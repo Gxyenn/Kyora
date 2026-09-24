@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Rational
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,7 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -45,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,12 +61,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -189,6 +198,14 @@ fun KyoraVideoPlayer(
     var selectedTextTrack by remember { mutableStateOf<Int?>(null) }
     var subtitlesOn by remember { mutableStateOf(false) }
 
+    /** Status pemutaran: dipakai untuk indikator buffering dan panel galat. */
+    var isBuffering by remember { mutableStateOf(false) }
+    var playerError by remember { mutableStateOf<String?>(null) }
+    var retryToken by remember { mutableIntStateOf(0) }
+
+    /** Posisi lanjut-tonton yang menunggu player siap sebelum diterapkan. */
+    var pendingResumeAt by remember { mutableStateOf<Long?>(null) }
+
     var seekPreviewFraction by remember { mutableFloatStateOf(-1f) }
     var gestureHud by remember { mutableStateOf<GestureHud?>(null) }
     var doubleTapSeek by remember { mutableStateOf<DoubleTapSeek?>(null) }
@@ -203,13 +220,17 @@ fun KyoraVideoPlayer(
 
     /* ----------------------------------------------------------- stream lifecycle ---- */
 
-    // Ganti URL stream = muat media baru, pertahankan posisi & kecepatan.
-    LaunchedEffect(streamUrl) {
-        val resumeAt = if (position > 0 && streamUrl.isNotEmpty()) position else startPositionMs
+    // Ganti URL stream (atau tekan "Coba Lagi") = muat media baru.
+    //
+    // Posisi lanjut-tonton TIDAK di-seek di sini. Pada titik ini durasi media belum diketahui, dan
+    // seek ke posisi di luar durasi membuat pemutaran gagal total — layar hitam dengan durasi
+    // 00:00. Nilainya ditahan dulu, lalu diterapkan setelah player benar-benar siap.
+    LaunchedEffect(streamUrl, retryToken) {
+        playerError = null
+        pendingResumeAt = if (position > 0 && streamUrl.isNotEmpty()) position else startPositionMs
         player.setMediaItem(MediaItem.fromUri(Uri.parse(streamUrl)))
         player.setPlaybackSpeed(speed)
         player.prepare()
-        if (resumeAt > 1000) player.seekTo(resumeAt)
         player.playWhenReady = true
     }
 
@@ -220,8 +241,31 @@ fun KyoraVideoPlayer(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
                 duration = player.duration.coerceAtLeast(0L)
+
+                if (playbackState == Player.STATE_READY) {
+                    playerError = null
+                    // Baru sekarang posisi lanjut-tonton bisa diterapkan dengan aman: durasi sudah
+                    // diketahui, dan nilainya dipangkas satu detik dari akhir supaya tidak langsung
+                    // memicu "selesai" dan melompat ke episode berikutnya.
+                    pendingResumeAt?.let { target ->
+                        val total = player.duration
+                        if (total > 0) {
+                            val clamped = target.coerceIn(0L, (total - 1_000L).coerceAtLeast(0L))
+                            if (clamped > 1_000L) player.seekTo(clamped)
+                        }
+                        pendingResumeAt = null
+                    }
+                }
+
                 if (playbackState == Player.STATE_ENDED) onEnded()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                // Tanpa ini, kegagalan pemutaran hanya tampak sebagai layar hitam tanpa penjelasan.
+                isBuffering = false
+                playerError = describePlayerError(error)
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -250,7 +294,8 @@ fun KyoraVideoPlayer(
         onDispose { player.removeListener(listener) }
     }
 
-    // Sinkronisasi progres ke UI + simpan berkala.
+    // Sinkronisasi progres ke UI + simpan berkala. Interval 250 ms supaya slider mengalir
+    // mulus, bukan melompat tiap setengah detik.
     LaunchedEffect(player) {
         while (true) {
             position = player.currentPosition.coerceAtLeast(0L)
@@ -259,7 +304,7 @@ fun KyoraVideoPlayer(
             if (controllerVisibleTicker(controlsVisible, isPlaying, position, duration)) {
                 onProgress(position, duration)
             }
-            delay(500)
+            delay(250)
         }
     }
 
@@ -273,6 +318,30 @@ fun KyoraVideoPlayer(
 
     // Terapkan kecepatan ke player.
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
+
+    // Layar penuh = benar-benar penuh: system bar disembunyikan supaya jam dan indikator baterai
+    // tidak menumpuk di atas video. Saat keluar dari layar penuh, bar-nya dikembalikan.
+    val view = LocalView.current
+    LaunchedEffect(isFullscreen) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (isFullscreen) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activity?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
 
     // Jaga layar tetap menyala selama video berjalan.
     DisposableEffect(isPlaying) {
@@ -301,8 +370,17 @@ fun KyoraVideoPlayer(
 
     /* ------------------------------------------------------------------- render ---- */
 
+    // Di mode normal video diturunkan ke bawah status bar supaya jam dan indikator baterai tidak
+    // menumpuk di atas gambar. Di mode layar penuh system bar disembunyikan, jadi video benar
+    // benar penuh layar tanpa ada yang bertabrakan.
     val videoBox = Modifier
-        .let { if (isFullscreen) it.fillMaxSize() else it.fillMaxWidth().aspectRatio(16f / 9f) }
+        .let {
+            if (isFullscreen) {
+                it.fillMaxSize()
+            } else {
+                it.statusBarsPadding().fillMaxWidth().aspectRatio(16f / 9f)
+            }
+        }
         .background(Color.Black)
 
     Box(
@@ -404,6 +482,73 @@ fun KyoraVideoPlayer(
             modifier = Modifier.fillMaxSize(),
         )
 
+        /* ----------------------------------------------------- status pemutaran video ---- */
+
+        // Indikator buffering di tengah. Tanpa ini, kotak hitam tanpa penjelasan terlihat
+        // seperti aplikasi yang rusak.
+        if (isBuffering && playerError == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+        }
+
+        // Panel galat: muncul kalau pemutaran benar-benar gagal, lengkap dengan tombol coba lagi,
+        // supaya penyebabnya kelihatan dan tidak berakhir sebagai layar hitam tanpa keterangan.
+        playerError?.let { message ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.78f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 28.dp),
+                ) {
+                    Icon(
+                        imageVector = KyoraIcons.CloudOff,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(30.dp),
+                    )
+                    Spacer(Modifier.height(11.dp))
+                    Text(
+                        "Video tidak bisa diputar",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        message,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 11.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(11.dp))
+                            .clickable { retryToken++ }
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            "Coba Lagi",
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+
         /* ------------------------------------------------------- gesture indicators ---- */
 
         gestureHud?.let { hud ->
@@ -463,10 +608,12 @@ fun KyoraVideoPlayer(
 
         /* ---------------------------------------------------------------- controls ---- */
 
+        // Hanya fade, tanpa slide: memindahkan seluruh lapisan kontrol sekaligus terasa meloncat,
+        // sedangkan fade terasa lebih halus.
         AnimatedVisibility(
             visible = controlsVisible,
-            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 6 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 6 },
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(160)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -496,17 +643,21 @@ fun KyoraVideoPlayer(
                 // Bar atas: satu pill judul (sekaligus tombol kembali) dan aksi bulat di kanan.
                 // statusBarsPadding menjaga semuanya tidak tertutup jam/notifikasi — targetSdk 36
                 // memaksa edge-to-edge, jadi inset harus diurus manual.
+                // Tanpa statusBarsPadding lagi: wadah videonya sendiri sudah diturunkan ke bawah
+                // status bar, jadi inset tambahan di sini hanya akan mendorong kontrol turun.
                 Row(
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .statusBarsPadding()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         Modifier
-                            .weight(1f, fill = false)
+                            // Lebar maksimum ditetapkan eksplisit. Sebelumnya pill ini memakai
+                            // weight bersamaan dengan Spacer berweight, sehingga ruangnya terbagi
+                            // dua dan judul terpotong jadi "Ep 12 · ...".
+                            .widthIn(max = 230.dp)
                             .clip(RoundedCornerShape(50))
                             .background(Color.Black.copy(alpha = 0.42f))
                             .border(
@@ -594,11 +745,13 @@ fun KyoraVideoPlayer(
                 }
 
                 // Bar bawah. navigationBarsPadding menjaga kontrol tidak tertutup gesture/nav bar.
+                // navigationBarsPadding hanya perlu saat layar penuh. Di mode normal wadah video
+                // ada di bagian atas layar, jadi padding itu cuma menggeser kontrol ke atas.
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     // Baris chip pengaturan pemutaran.
@@ -666,6 +819,7 @@ fun KyoraVideoPlayer(
                                 position = position,
                                 duration = duration,
                                 buffered = buffered,
+                                enabled = duration > 0,
                                 onSeek = { fraction ->
                                     duration.takeIf { it > 0 }
                                         ?.let { player.seekTo((it * fraction).toLong()) }
@@ -674,7 +828,9 @@ fun KyoraVideoPlayer(
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            formatTime(duration),
+                            // Durasi bisa belum diketahui saat media masih dibaca. "--:--" lebih
+                            // jujur daripada "00:00" yang terlihat seperti video rusak.
+                            if (duration > 0) formatTime(duration) else "--:--",
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -953,6 +1109,31 @@ fun formatSpeed(speed: Float): String =
 /** Label kecepatan untuk chip pemutar, mis. "1.0x" / "1.5x". */
 fun formatSpeedLabel(speed: Float): String = "%.1fx".format(speed)
 
+/** Terjemahkan galat ExoPlayer jadi kalimat yang bisa dimengerti pengguna. */
+private fun describePlayerError(error: PlaybackException): String = when (error.errorCode) {
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+    -> "Koneksi ke server video terputus atau terlalu lambat."
+
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+    PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
+    -> "Server video menolak permintaan berkas ini."
+
+    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    -> "Format video ini tidak didukung oleh perangkat."
+
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+    -> "Berkas video rusak atau formatnya tidak dikenal."
+
+    else -> "Terjadi kesalahan saat memutar video (${error.errorCodeName})."
+}
+
 /**
  * Tombol bulat kaca untuk aksi di dalam pemutar (kunci, PiP, layar penuh).
  */
@@ -993,24 +1174,23 @@ private fun CenterSideButton(
     onClick: () -> Unit,
 ) {
     val alpha by animateFloatAsState(
-        targetValue = if (enabled) 1f else 0.28f,
+        targetValue = if (enabled) 1f else 0.25f,
         label = "sideAlpha",
     )
+    // Tanpa latar bulat: hanya ikon, seperti pemutar pada umumnya. Sebelumnya ketiga tombol
+    // sama-sama punya lingkaran sehingga terlihat saling menumpuk di layar sempit.
     Box(
         Modifier
-            .size(46.dp)
+            .size(56.dp)
             .alpha(alpha)
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
-            .clickable(enabled = enabled) { onClick() },
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = Color.White,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(30.dp),
         )
     }
 }
@@ -1054,7 +1234,9 @@ private fun PlayerIconButton(
     Row(
         Modifier
             .clip(RoundedCornerShape(11.dp))
-            .background(if (active) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+            // Selalu ada latar tipis. Tanpa itu, ikon kontrol tampak melayang begitu saja di atas
+            // video dan terlihat berantakan.
+            .background(Color.White.copy(alpha = if (active) 0.22f else 0.10f))
             .clickable { onClick() }
             .padding(horizontal = if (showLabel != null) 8.dp else 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1118,6 +1300,7 @@ private fun SeekBar(
     position: Long,
     duration: Long,
     buffered: Long,
+    enabled: Boolean,
     onSeek: (Float) -> Unit,
 ) {
     var dragFraction by remember { mutableFloatStateOf(-1f) }
@@ -1131,22 +1314,27 @@ private fun SeekBar(
         (buffered.toFloat() / duration).coerceIn(0f, 1f)
     } else 0f
 
+    // Linear selama satu interval pembaruan posisi, supaya slider mengalir terus-menerus alih-alih
+    // melompat tiap tick. Saat pengguna menggeser, nilainya dipakai apa adanya agar responsif.
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(260),
+        animationSpec = tween(durationMillis = 500, easing = LinearEasing),
         label = "seekProgress",
     )
+    val shownProgress = if (dragFraction >= 0f) dragFraction else animatedProgress
 
     Box(
         Modifier
             .fillMaxWidth()
             .height(22.dp)
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures { offset ->
                     onSeek((offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f))
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
                         dragFraction =
@@ -1182,7 +1370,7 @@ private fun SeekBar(
         )
         Box(
             Modifier
-                .fillMaxWidth(animatedProgress)
+                .fillMaxWidth(shownProgress)
                 .height(3.5.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(
@@ -1193,7 +1381,7 @@ private fun SeekBar(
         )
         Box(
             Modifier
-                .fillMaxWidth(animatedProgress),
+                .fillMaxWidth(shownProgress),
             contentAlignment = Alignment.CenterEnd,
         ) {
             Box(
