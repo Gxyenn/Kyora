@@ -143,8 +143,16 @@ class VelyApi(private val context: Context) {
         parseDetail(raw(buildUrl("/detail/$slug", emptyMap())).getJSONObject("data"))
     }
 
+    /**
+     * URL stream di dalam respons ini membawa token (`lud`, `pid`, `sid`, …). Token bisa
+     * kedaluwarsa, jadi responsnya **tidak pernah di-cache** — selalu diambil segar dari API.
+     * Kalau di-cache, episode bisa terus memutar URL mati sampai cache dibersihkan.
+     */
     suspend fun episode(slug: String): EpisodeDetail = withContext(Dispatchers.IO) {
-        parseEpisodeDetail(raw(buildUrl("/episode/$slug", emptyMap())).getJSONObject("data"))
+        parseEpisodeDetail(
+            raw(buildUrl("/episode/$slug", emptyMap()), forceRefresh = true)
+                .getJSONObject("data")
+        )
     }
 
     suspend fun schedule(): List<ScheduleDay> = withContext(Dispatchers.IO) {
