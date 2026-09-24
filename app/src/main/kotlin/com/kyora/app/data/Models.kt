@@ -1,0 +1,217 @@
+package com.kyora.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Kualitas stream tunggal dari endpoint `episode`. */
+data class Stream(
+    val url: String,
+    val quality: String,
+    val type: String = "mp4",
+)
+
+/** Satu host download untuk sebuah kualitas. */
+data class DownloadLink(val url: String, val host: String)
+
+/** Grup link download untuk satu kualitas (360p / 480p / 720p / 1080p). */
+data class DownloadQuality(val quality: String, val links: List<DownloadLink>)
+
+data class Nav(val prevEpisode: String?, val nextEpisode: String?)
+
+/** Item anime generik — dipakai di grid mana pun (recent, ongoing, popular, search, genre, ...). */
+data class Anime(
+    val title: String,
+    val slug: String,
+    val poster: String? = null,
+    val type: String? = null,
+    val quality: String? = null,
+    val status: String? = null,
+    val score: String? = null,
+    val episode: String? = null,
+    val totalEpisodes: String? = null,
+    val episodeSlug: String? = null,
+    val source: String? = null,
+    val relation: String? = null,
+)
+
+data class Episode(
+    val title: String,
+    val number: String?,
+    val slug: String,
+)
+
+data class Genre(val name: String, val slug: String)
+
+data class AnimeDetail(
+    val title: String,
+    val slug: String,
+    val poster: String? = null,
+    val japaneseTitle: String? = null,
+    val synopsis: String? = null,
+    val score: String? = null,
+    val status: String? = null,
+    val type: String? = null,
+    val episodesTotal: String? = null,
+    val duration: String? = null,
+    val season: String? = null,
+    val studio: String? = null,
+    val aired: String? = null,
+    val country: String? = null,
+    val adaptation: String? = null,
+    val demographic: String? = null,
+    val theme: String? = null,
+    val quality: String? = null,
+    val fansCount: String? = null,
+    val ageRating: String? = null,
+    val credit: String? = null,
+    val source: String? = null,
+    val genres: List<Genre> = emptyList(),
+    val episodes: List<Episode> = emptyList(),
+    val related: List<Anime> = emptyList(),
+    val recommendations: List<Anime> = emptyList(),
+)
+
+data class EpisodeDetail(
+    val title: String,
+    val episode: String?,
+    val animeSlug: String?,
+    val animeTitle: String?,
+    val streams: List<Stream> = emptyList(),
+    val downloads: List<DownloadQuality> = emptyList(),
+    val nav: Nav? = null,
+)
+
+data class ScheduleDay(
+    val day: String,
+    val slug: String,
+    val count: Int,
+    val items: List<Anime>,
+)
+
+data class Page<T>(
+    val items: List<T>,
+    val page: Int,
+    val totalPages: Int,
+    val hasNext: Boolean,
+)
+
+/* --------------------------------------------------------------------------------------------
+ * Parsing helpers. The VelyDocs API is tolerant with its JSON shapes (some fields appear only
+ * for certain sources), so every accessor is defensive.
+ * ------------------------------------------------------------------------------------------ */
+
+internal fun JSONObject.optStr(key: String): String? =
+    if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() && it != "N/A" && it != "?" }
+
+private fun JSONArray.jsonObjects(): List<JSONObject> =
+    (0 until length()).mapNotNull { optJSONObject(it) }
+
+internal fun parseAnime(o: JSONObject): Anime = Anime(
+    title = o.optString("title"),
+    slug = o.optString("slug").ifBlank { o.optString("anime_slug") },
+    poster = o.optStr("poster"),
+    type = o.optStr("type"),
+    quality = o.optStr("quality"),
+    status = o.optStr("status"),
+    score = o.optStr("score"),
+    episode = o.optStr("episode"),
+    totalEpisodes = o.optStr("total_episodes"),
+    episodeSlug = o.optStr("episode_slug"),
+    source = o.optStr("source"),
+    relation = o.optStr("relation"),
+)
+
+internal fun parseAnimeList(a: JSONArray?): List<Anime> =
+    a?.jsonObjects()?.map { parseAnime(it) } ?: emptyList()
+
+internal fun parseGenres(a: JSONArray?): List<Genre> =
+    a?.jsonObjects()?.mapNotNull {
+        val n = it.optString("name").trim().trimEnd(',')
+        val s = it.optString("slug")
+        if (s.isBlank()) null else Genre(n.ifBlank { s }, s)
+    } ?: emptyList()
+
+internal fun parseEpisodes(a: JSONArray?): List<Episode> =
+    a?.jsonObjects()?.mapNotNull {
+        val slug = it.optString("slug")
+        if (slug.isBlank()) null
+        else Episode(
+            title = it.optString("title").ifBlank { "Episode" },
+            number = it.optStr("episode_number") ?: it.optStr("episode"),
+            slug = slug,
+        )
+    } ?: emptyList()
+
+internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
+    title = o.optString("title"),
+    slug = o.optString("slug"),
+    poster = o.optStr("poster"),
+    japaneseTitle = o.optStr("japanese_title"),
+    synopsis = o.optStr("synopsis"),
+    score = o.optStr("score"),
+    status = o.optStr("status"),
+    type = o.optStr("type"),
+    episodesTotal = o.optStr("episodes_total"),
+    duration = o.optStr("duration"),
+    season = o.optStr("season"),
+    studio = o.optStr("studio"),
+    aired = o.optStr("aired") ?: o.optStr("released"),
+    country = o.optStr("country"),
+    adaptation = o.optStr("adaptation"),
+    demographic = o.optStr("demographic"),
+    theme = o.optStr("theme"),
+    quality = o.optStr("quality"),
+    fansCount = o.optStr("fans_count"),
+    ageRating = o.optStr("age_rating"),
+    credit = o.optStr("credit"),
+    source = o.optStr("source"),
+    genres = parseGenres(o.optJSONArray("genres")),
+    episodes = parseEpisodes(o.optJSONArray("episodes")),
+    related = parseAnimeList(o.optJSONArray("related_anime")),
+    recommendations = parseAnimeList(o.optJSONArray("recommendations")),
+)
+
+internal fun parseStreams(a: JSONArray?): List<Stream> =
+    a?.jsonObjects()?.mapNotNull {
+        val url = it.optString("url")
+        if (url.isBlank()) null
+        else Stream(
+            url = url,
+            quality = it.optStr("quality") ?: it.optStr("size") ?: "Auto",
+            type = it.optStr("type") ?: "mp4",
+        )
+    }?.distinctBy { it.quality } ?: emptyList()
+
+internal fun parseDownloads(a: JSONArray?): List<DownloadQuality> =
+    a?.jsonObjects()?.mapNotNull { g ->
+        val q = g.optStr("quality") ?: return@mapNotNull null
+        val links = g.optJSONArray("links")?.jsonObjects()?.mapNotNull {
+            val u = it.optString("url")
+            if (u.isBlank()) null else DownloadLink(u, it.optStr("host") ?: "Host")
+        } ?: emptyList()
+        if (links.isEmpty()) null else DownloadQuality(q, links)
+    } ?: emptyList()
+
+internal fun parseEpisodeDetail(o: JSONObject): EpisodeDetail {
+    val navObj = o.optJSONObject("navigation")
+    return EpisodeDetail(
+        title = o.optString("title"),
+        episode = o.optStr("episode"),
+        animeSlug = o.optJSONObject("anime")?.optStr("slug"),
+        animeTitle = o.optJSONObject("anime")?.optStr("title"),
+        streams = parseStreams(o.optJSONArray("streams")),
+        downloads = parseDownloads(o.optJSONArray("download_qualities")),
+        nav = navObj?.let { Nav(it.optStr("prev_episode"), it.optStr("next_episode")) },
+    )
+}
+
+internal fun parseSchedule(a: JSONArray?): List<ScheduleDay> =
+    a?.jsonObjects()?.mapNotNull { d ->
+        val day = d.optString("day").ifBlank { return@mapNotNull null }
+        ScheduleDay(
+            day = day,
+            slug = d.optString("day_slug"),
+            count = d.optInt("count", 0),
+            items = parseAnimeList(d.optJSONArray("items")),
+        )
+    } ?: emptyList()

@@ -1,0 +1,362 @@
+package com.kyora.app.ui.components
+
+import android.os.Build
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.GlassBorder
+import com.kyora.app.ui.theme.GlassSurface
+import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBorder
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
+
+/** True bila perangkat mendukung blur GPU asli (RenderEffect, API 31+). */
+val supportsBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+fun Modifier.softBlur(radius: Dp): Modifier =
+    if (supportsBlur) this.blur(radius) else this
+
+/** Panel kaca (glassmorphism) yang dipakai di navbar, sheet, dan kontrol player. */
+@Composable
+fun GlassPanel(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(20.dp),
+    color: Color = GlassSurface,
+    borderColor: Color = GlassBorder,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .clip(shape)
+            .background(color)
+            .border(1.dp, borderColor, shape)
+    ) { content() }
+}
+
+/** Header seksi dengan judul + tautan "Lihat Semua", persis pola `AnimeSection` di web. */
+@Composable
+fun SectionHeader(
+    title: String,
+    icon: ImageVector? = null,
+    onSeeAll: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text = title,
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (onSeeAll != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSeeAll() }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    "Lihat Semua",
+                    color = KyoraPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Icon(
+                    imageVector = KyoraIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Chip informasi kecil (skor / status / tipe) — padanan `InfoChip` di DetailPage web. */
+@Composable
+fun InfoChip(
+    label: String,
+    icon: ImageVector? = null,
+    accent: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (accent) KyoraPrimary.copy(alpha = 0.15f) else KyoraCard)
+            .border(
+                1.dp,
+                if (accent) KyoraPrimary.copy(alpha = 0.35f) else KyoraBorder,
+                RoundedCornerShape(10.dp),
+            )
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (accent) KyoraPrimary else KyoraMutedForeground,
+                modifier = Modifier.size(11.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = label,
+            color = if (accent) KyoraPrimary else KyoraForeground,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Baris label/nilai untuk tabel informasi di halaman detail. */
+@Composable
+fun InfoRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Text(
+            text = label,
+            color = KyoraMutedForeground,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = value,
+            color = KyoraForeground,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Efek shimmer untuk skeleton loading. */
+@Composable
+fun ShimmerBox(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "shimmerAlpha",
+    )
+    Box(
+        modifier
+            .clip(shape)
+            .background(KyoraCard.copy(alpha = alpha))
+    )
+}
+
+/** Grid skeleton 3 kolom yang dipakai saat daftar masih dimuat. */
+@Composable
+fun SkeletonGrid(count: Int = 9, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        var remaining = count
+        while (remaining > 0) {
+            val inRow = minOf(3, remaining)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                repeat(inRow) {
+                    Column(Modifier.weight(1f)) {
+                        ShimmerBox(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(150.dp),
+                            RoundedCornerShape(14.dp),
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        ShimmerBox(
+                            Modifier
+                                .fillMaxWidth(0.9f)
+                                .height(10.dp),
+                            RoundedCornerShape(4.dp),
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        ShimmerBox(
+                            Modifier
+                                .fillMaxWidth(0.5f)
+                                .height(8.dp),
+                            RoundedCornerShape(4.dp),
+                        )
+                    }
+                }
+                repeat(3 - inRow) { Spacer(Modifier.weight(1f)) }
+            }
+            remaining -= inRow
+        }
+    }
+}
+
+/** Placeholder untuk daftar kosong / error, dengan tombol coba lagi. */
+@Composable
+fun StateMessage(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector = KyoraIcons.SearchOff,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 56.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(KyoraCard)
+                .border(1.dp, KyoraBorder, RoundedCornerShape(18.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = KyoraMutedForeground,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = title,
+            color = KyoraForeground,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (subtitle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(KyoraPrimary)
+                    .clickable { onAction() }
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    actionLabel,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    StateMessage(
+        title = "Gagal memuat data",
+        subtitle = message,
+        icon = KyoraIcons.CloudOff,
+        actionLabel = "Coba Lagi",
+        onAction = onRetry,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun LoadingDots(modifier: Modifier = Modifier) {
+    Box(modifier.padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            color = KyoraPrimary,
+            strokeWidth = 2.5.dp,
+            modifier = Modifier.size(26.dp),
+        )
+    }
+}
+
+/** Gradien aksen lembut untuk latar belakang halaman. */
+fun kyoraBackdropBrush(): Brush = Brush.verticalGradient(
+    colors = listOf(
+        KyoraPrimary.copy(alpha = 0.10f),
+        Color.Transparent,
+        KyoraAccent.copy(alpha = 0.05f),
+    )
+)

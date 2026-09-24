@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kyora</string>
+    <string name="tagline">Nonton anime favoritmu</string>
+    <string name="credit">Gxyenn</string>
+
+    <!--
+      Alias kompatibilitas.
+
+      Project CodeAssist bawaan (zip awal) membawa res/layout/activity_main.xml yang memakai
+      @string/hello_world. Berkas itu berada di path yang tidak ada di project ini (Kyora memakai
+      Jetpack Compose, tanpa layout XML), jadi kalau kamu menyalin isi zip ini ke project lama,
+      berkas itu tidak ikut tertimpa dan aapt2 akan gagal dengan:
+
+          resource string/hello_world (aka <package>:string/hello_world) not found.
+
+      Definisi ini membuat referensi lama tetap resolve. Layout-nya sendiri tidak pernah dipakai.
+
+      Kalau mau bersih, hapus saja sisa project bawaan:
+          app/src/main/res/layout/          (tidak dipakai Kyora)
+          app/src/main/res/mipmap/ic_launcher.xml
+          app/src/main/res/mipmap/ic_launcher_round.xml
+    -->
+    <string name="hello_world">Hello, World!</string>
+</resources>

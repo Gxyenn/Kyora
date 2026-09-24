@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Kyora selalu tampil gelap, jadi varian night sengaja identik dengan default.
+
+      Berkas ini punya satu tugas tambahan: menimpa sisa `res/values-night/themes.xml` dari
+      project CodeAssist bawaan, yang gayanya mereferensikan `@color/primary` lama. Selama
+      berkas itu ada dan warnanya tidak terdefinisi, aapt2 gagal dengan
+      "resource color/primary not found". Menyalin folder res/ dari zip ini akan menimpanya.
+    -->
+    <style name="Theme.Kyora" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/kyora_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowActivityTransitions">true</item>
+    </style>
+</resources>

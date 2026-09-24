@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Palet gelap Kyora, dihitung dari design token web Kyora -->
+    <color name="kyora_bg">#111522</color>
+    <color name="kyora_card">#181C26</color>
+    <color name="kyora_primary">#7C8CF0</color>
+    <color name="kyora_accent">#A385EC</color>
+    <color name="kyora_on_primary">#FFFFFF</color>
+    <color name="ic_launcher_background">#111522</color>
+
+    <!--
+      Alias kompatibilitas.
+
+      Project CodeAssist bawaan (zip awal) mendefinisikan warna bernama `primary` dan
+      `on_primary`, lalu memakainya di res/values/themes.xml dan res/values-night/themes.xml.
+      Kalau berkas lama itu masih tertinggal di project, aapt2 akan gagal dengan:
+
+          resource color/primary (aka <package>:color/primary) not found
+
+      Dua alias ini membuat referensi lama tetap resolve (dan warnanya tetap sesuai palet
+      Kyora), sehingga build tidak bisa lagi kena error itu.
+    -->
+    <color name="primary">#7C8CF0</color>
+    <color name="on_primary">#FFFFFF</color>
+</resources>

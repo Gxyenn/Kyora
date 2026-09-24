@@ -1,0 +1,76 @@
+package com.kyora.app.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kyora.app.data.Page
+
+/**
+ * State paging generik untuk daftar anime.
+ *
+ * Menyimpan halaman yang sudah dimuat, status loading awal, status loading tambahan,
+ * dan pesan error — dipakai semua layar daftar (recent, ongoing, popular, genre, search, ...).
+ */
+@Stable
+class Pager<T>(
+    private val loader: suspend (Int) -> Page<T>,
+) {
+    var items by mutableStateOf<List<T>>(emptyList())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var loadingMore by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var hasMore by mutableStateOf(true)
+        private set
+
+    private var page = 0
+    private var inFlight = false
+
+    /** Muat ulang dari halaman pertama. */
+    suspend fun refresh() {
+        if (inFlight) return
+        inFlight = true
+        loading = true
+        error = null
+        try {
+            val result = loader(1)
+            items = result.items
+            page = 1
+            hasMore = result.hasNext
+        } catch (t: Throwable) {
+            error = t.message ?: "Terjadi kesalahan tak terduga"
+            items = emptyList()
+            hasMore = false
+        } finally {
+            loading = false
+            inFlight = false
+        }
+    }
+
+    /** Muat halaman berikutnya (dipanggil saat trigger scroll terakhir terlihat). */
+    suspend fun loadMore() {
+        if (inFlight || loading || !hasMore) return
+        inFlight = true
+        loadingMore = true
+        try {
+            val result = loader(page + 1)
+            if (result.items.isEmpty()) {
+                hasMore = false
+            } else {
+                items = items + result.items
+                page += 1
+                hasMore = result.hasNext
+            }
+        } catch (_: Throwable) {
+            // Kegagalan paging tidak boleh menghapus daftar yang sudah tampil.
+            hasMore = false
+        } finally {
+            loadingMore = false
+            inFlight = false
+        }
+    }
+}

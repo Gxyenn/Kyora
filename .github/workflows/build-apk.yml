@@ -1,0 +1,33 @@
+# Build APK Kyora tanpa HP
+#
+# Opsional. Project ini adalah project CodeAssist (`.platform/` + `module.toml`), jadi bisa
+# di-build di runner GitHub memakai action resmi CodeAssist — hasil APK-nya muncul sebagai
+# artifact. Berguna karena build Compose + Media3 cukup berat kalau dikerjakan di perangkat.
+#
+# Cara pakai: commit seluruh project ini (termasuk `.platform/`) ke repo GitHub, lalu jalankan
+# workflow ini dari tab Actions. APK debug akan terbit sebagai artifact "kyora-debug".
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: tyron12233/CodeAssist@v1
+        id: build
+        with:
+          variant: debug
+          artifact-name: kyora-debug
+
+      - name: Ringkasan
+        if: always()
+        run: |
+          echo "status : ${{ steps.build.outputs.status }}"
+          echo "apk    : ${{ steps.build.outputs.apk }}"
+          echo "errors : ${{ steps.build.outputs.errors }}"

@@ -1,0 +1,19 @@
+# Caches / build output CodeAssist
+.platform/caches/
+build/
+*.iml
+.idea/
+local.properties
+
+# Android
+*.apk
+*.ap_
+*.dex
+*.class
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS
+.DS_Store
+Thumbs.db
