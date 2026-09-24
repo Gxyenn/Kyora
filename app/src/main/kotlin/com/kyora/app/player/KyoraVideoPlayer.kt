@@ -93,6 +93,7 @@ import com.kyora.app.data.ApiConfig
 import com.kyora.app.data.DownloadQuality
 import com.kyora.app.data.Episode
 import com.kyora.app.data.Stream
+import com.kyora.app.ui.components.kyoraClickableTight
 import com.kyora.app.ui.icons.KyoraIcons
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
@@ -207,6 +208,15 @@ fun KyoraVideoPlayer(
         )
     }
     var aspect by remember { mutableStateOf(AspectMode.FIT) }
+
+    /** Keterangan singkat saat mode ukuran berganti, mis. "Penuhi layar — sisi video terpotong". */
+    var aspectBadge by remember { mutableStateOf<String?>(null) }
+
+    val cycleAspect: () -> Unit = {
+        val next = AspectMode.entries[(aspect.ordinal + 1) % AspectMode.entries.size]
+        aspect = next
+        aspectBadge = "${next.label} · ${next.hint}"
+    }
 
     var showSettings by remember { mutableStateOf(false) }
     var showEpisodes by remember { mutableStateOf(false) }
@@ -346,6 +356,13 @@ fun KyoraVideoPlayer(
         }
     }
 
+    LaunchedEffect(aspectBadge) {
+        if (aspectBadge != null) {
+            delay(1600)
+            aspectBadge = null
+        }
+    }
+
     // Layar penuh: orientasi mendatar dan system bar disembunyikan, jadi video benar-benar penuh.
     LaunchedEffect(isFullscreen) {
         activity?.requestedOrientation = if (isFullscreen) {
@@ -397,6 +414,14 @@ fun KyoraVideoPlayer(
     // Di mode normal video diturunkan ke bawah status bar supaya jam dan indikator baterai tidak
     // menumpuk di atas gambar. Di mode layar penuh kotaknya memenuhi seluruh ruang yang diberikan
     // induknya (lihat catatan di atas komposable ini).
+    // Dibaca di scope composable, BUKAN di dalam lambda `update` milik AndroidView.
+    //
+    // Lambda `update` berjalan di fase tata letak, jadi pembacaan state di dalamnya tidak dilacak
+    // Compose: AndroidView tidak pernah dikomposisi ulang saat mode ukuran berubah dan resizeMode
+    // tidak pernah diperbarui. Itulah sebabnya Fit / Penuhi layar / Regangkan sebelumnya tidak
+    // berpengaruh sama sekali.
+    val resizeMode = aspect.resizeMode
+
     val frameModifier = if (isFullscreen) {
         Modifier.fillMaxSize()
     } else {
@@ -426,7 +451,7 @@ fun KyoraVideoPlayer(
                     this.player = player
                 }
             },
-            update = { it.resizeMode = aspect.resizeMode },
+            update = { it.resizeMode = resizeMode },
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -516,7 +541,10 @@ fun KyoraVideoPlayer(
 
         /* ------------------------------------------------------- status pemutaran ---- */
 
-        if (showLoading) {
+        // Indikator memuat besar hanya dipakai saat kontrol sedang tidak tampil. Kalau kontrol
+        // tampil, indikatornya menyatu di tombol putar (lihat PlayButton) supaya tidak menimpa
+        // tombolnya.
+        if (showLoading && (!controlsVisible || locked)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(
@@ -619,6 +647,27 @@ fun KyoraVideoPlayer(
             }
         }
 
+        aspectBadge?.let { text ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = 60.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Text(
+                    text,
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+
         seekPreviewFraction.takeIf { it >= 0f }?.let { fraction ->
             val target = (duration * fraction).toLong()
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -638,7 +687,7 @@ fun KyoraVideoPlayer(
         /* -------------------------------------------------------------- kontrol ---- */
 
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsVisible && !locked,
             enter = fadeIn(tween(220)),
             exit = fadeOut(tween(180)),
             modifier = Modifier.fillMaxSize(),
@@ -686,6 +735,7 @@ fun KyoraVideoPlayer(
                         onPip = { enterPip(activity) },
                         onEpisodes = { showEpisodes = true },
                         onSettings = { showSettings = true },
+                        onCycleAspect = cycleAspect,
                         onFullscreen = { onFullscreenChange(!isFullscreen) },
                     )
 
@@ -701,6 +751,7 @@ fun KyoraVideoPlayer(
                             hasNext = hasNext,
                             onPrev = onPrev,
                             onNext = onNext,
+                            isBuffering = isBuffering && playerError == null,
                             onTogglePlay = {
                                 if (player.isPlaying) player.pause() else player.play()
                                 controlsVisible = true
@@ -718,15 +769,21 @@ fun KyoraVideoPlayer(
                     )
                 }
 
-                if (locked) {
-                    Box(Modifier.align(Alignment.CenterStart).padding(14.dp)) {
-                        CircleIconButton(
-                            icon = KyoraIcons.LockOpen,
-                            label = "Buka kunci",
-                            size = 38,
-                            onClick = { locked = false },
-                        )
-                    }
+            }
+        }
+
+        // Terkunci: hanya tombol buka kunci yang tampil, dan lapisan gestur ikut dimatikan.
+        // Sebelumnya kontrol lain tetap tampil dan tetap bisa ditekan, sehingga tombol kunci
+        // terasa tidak berfungsi sama sekali.
+        if (locked) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.padding(16.dp)) {
+                    CircleIconButton(
+                        icon = KyoraIcons.LockOpen,
+                        label = "Buka kunci",
+                        size = 40,
+                        onClick = { locked = false; controlsVisible = true },
+                    )
                 }
             }
         }
@@ -809,6 +866,7 @@ private fun TopControls(
     onPip: () -> Unit,
     onEpisodes: () -> Unit,
     onSettings: () -> Unit,
+    onCycleAspect: () -> Unit,
     onFullscreen: () -> Unit,
 ) {
     Row(
@@ -877,6 +935,13 @@ private fun TopControls(
                     )
                 }
             }
+            // Ukuran layar (Fit / Penuhi / Regangkan) punya tombolnya sendiri di sini, bukan
+            // disembunyikan di dalam panel pengaturan — ini yang paling sering dipakai.
+            CircleIconButton(
+                icon = KyoraIcons.AspectRatio,
+                label = "Ukuran layar",
+                onClick = onCycleAspect,
+            )
             CircleIconButton(
                 icon = KyoraIcons.Settings,
                 label = "Pengaturan pemutaran",
@@ -894,6 +959,7 @@ private fun TopControls(
 @Composable
 private fun TransportRow(
     isPlaying: Boolean,
+    isBuffering: Boolean,
     hasPrev: Boolean,
     hasNext: Boolean,
     onPrev: () -> Unit,
@@ -910,7 +976,7 @@ private fun TransportRow(
             enabled = hasPrev,
             onClick = onPrev,
         )
-        PlayButton(isPlaying, onTogglePlay)
+        PlayButton(isPlaying = isPlaying, isBuffering = isBuffering, onClick = onTogglePlay)
         SideButton(
             icon = KyoraIcons.SkipNext,
             label = "Episode berikutnya",
@@ -920,8 +986,15 @@ private fun TransportRow(
     }
 }
 
+/**
+ * Tombol putar/jeda di tengah.
+ *
+ * Saat video sedang memuat, ikonnya berganti jadi indikator putar **di dalam tombol yang sama** —
+ * bukan lingkaran terpisah yang menimpa tombolnya. Jadi tidak ada dua elemen yang saling
+ * bertumpuk, dan posisinya tetap satu tempat.
+ */
 @Composable
-private fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) {
+private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .size(56.dp)
@@ -935,15 +1008,23 @@ private fun PlayButton(isPlaying: Boolean, onClick: () -> Unit) {
                 )
             )
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
-            .clickable { onClick() },
+            .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = if (isPlaying) KyoraIcons.Pause else KyoraIcons.PlayArrow,
-            contentDescription = if (isPlaying) "Jeda" else "Putar",
-            tint = Color.White,
-            modifier = Modifier.size(27.dp),
-        )
+        if (isBuffering) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(24.dp),
+            )
+        } else {
+            Icon(
+                imageVector = if (isPlaying) KyoraIcons.Pause else KyoraIcons.PlayArrow,
+                contentDescription = if (isPlaying) "Jeda" else "Putar",
+                tint = Color.White,
+                modifier = Modifier.size(27.dp),
+            )
+        }
     }
 }
 
@@ -962,7 +1043,7 @@ private fun SideButton(
         Modifier
             .size(52.dp)
             .alpha(alpha)
-            .clickable(enabled = enabled, onClick = onClick),
+            .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -987,7 +1068,7 @@ private fun CircleIconButton(
             .clip(RoundedCornerShape(50))
             .background(Color.Black.copy(alpha = 0.40f))
             .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
-            .clickable { onClick() },
+            .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -1147,7 +1228,7 @@ private fun PillButton(label: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.16f))
             .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(12.dp))
-            .clickable { onClick() }
+            .kyoraClickableTight(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
         Text(label, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)

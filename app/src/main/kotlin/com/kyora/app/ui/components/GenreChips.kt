@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -177,7 +179,14 @@ fun GenreBottomSheet(
     }
 }
 
-/** Grid chip untuk daftar genre di dalam layar (bukan sheet). */
+/**
+ * Deretan chip genre yang membungkus sendiri.
+ *
+ * Chip-nya selebar isinya, bukan dibagi rata per kolom. Versi sebelumnya memakai dua kolom
+ * ber-`weight`, sehingga tiap chip melar jadi setengah lebar layar dan menyisakan celah besar di
+ * tengah — terlihat berantakan dan merusak tampilan halaman.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GenreWrap(
     genres: List<Genre>,
@@ -185,20 +194,17 @@ fun GenreWrap(
     selectedSlug: String?,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        genres.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { g ->
-                    Box(Modifier.weight(1f)) {
-                        GenreChip(
-                            label = g.name,
-                            selected = g.slug == selectedSlug,
-                            onClick = { onGenre(g) },
-                        )
-                    }
-                }
-                repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        genres.forEach { g ->
+            GenreChip(
+                label = g.name,
+                selected = g.slug == selectedSlug,
+                onClick = { onGenre(g) },
+            )
         }
     }
 }

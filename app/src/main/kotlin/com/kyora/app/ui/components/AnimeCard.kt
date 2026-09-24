@@ -57,7 +57,7 @@ fun AnimeCard(
             .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard)
             .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-            .clickable { onClick() }
+            .kyoraClickable(onClick = onClick)
     ) {
         Box(
             Modifier
