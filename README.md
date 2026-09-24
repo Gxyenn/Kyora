@@ -186,12 +186,12 @@ mau peringatannya hilang, turunkan `targetSdk` ke 35 di `app/module.toml` — ta
 | Layar | Isi |
 |---|---|
 | Home | Kolom pencarian, hero populer yang **bergiliran otomatis** antar 3 anime teratas, chip genre, seksi Update Terbaru / Populer / Rekomendasi |
-| Browse | Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
+| Browse | Gaya editorial: judul besar + nomor kategori (`01 / 07`), tab ber-garis bawah, grid 2 kolom dengan kartu benomor. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
 | List | Layar katalog yang dibuka dari tombol "Lihat Semua" di beranda |
-| Jadwal | Jadwal rilis per hari (Senin–Minggu) |
+| Jadwal | Jadwal rilis per hari (Senin–Minggu), gaya editorial: judul besar, hari sebagai tab ber-garis bawah, baris anime dipisah garis rambut |
 | Cari | Pencarian judul + pintasan jelajah Genre / Tipe / A–Z |
 | Jelajah | Filter genre, tipe (TV/Movie/OVA/ONA/Special), dan alfabetis A–Z |
-| Detail | Sinopsis, chip skor/status/tipe, tabel info, **chip genre**, daftar episode (pencarian episode, urutan Terlama/Terbaru, daftar menurun, dan tombol Lihat Semua yang menyebut keadaannya), anime terkait, rekomendasi |
+| Detail | Sinopsis, chip skor/status/tipe, tabel info, **daftar genre vertikal** (menggulir ke bawah, bernomor urut), daftar episode (pencarian episode, urutan Terlama/Terbaru, daftar menurun, dan tombol Lihat Semua yang menyebut keadaannya), anime terkait, rekomendasi |
 | Tonton | Pemutar ExoPlayer dengan kontrol kaca, panel pengaturan popup (resolusi, kecepatan, ukuran layar, subtitle, download), dan daftar episode berbentuk baris angka yang bisa digeser |
 | Favorit / Riwayat | Simpanan lokal + riwayat tonton dengan progres dan resume |
 | Setelan | Kualitas default, autoplay, gestur, bersihkan cache, info aplikasi |
@@ -202,6 +202,9 @@ Tiga item saja — Home, **Browse**, Jadwal — dan **hanya ikon, tanpa label te
 lagi tulisan yang menabrak ikon. Tab "Ongoing" dan "Populer" yang dulu terpisah sekarang jadi
 pilihan kategori di dalam layar Browse. Navbar tetap tampil di Home, Browse, dan Jadwal.
 
+Permukaan navbar memakai `GlassNavSurface` yang jauh lebih opak (≈96%) daripada panel kaca
+biasa, sehingga isi halaman tidak lagi menembus dan mengganggu ikon.
+
 **Pemutar (ExoPlayer)**
 
 Pemutar selalu jadi anak pertama sebuah `Column` di layar Tonton — **bukan** di dalam item daftar
@@ -211,7 +214,7 @@ pemutar memakai `weight(1f)` saat layar penuh sehingga tingginya terbatas dan pa
 
 Pengaturan pemutaran tampil sebagai **popup**: kartu kaca melayang di atas scrim, memakai jendela
 `Dialog` agar tingginya tidak dibatasi kotak video (di portrait kotak 16:9 hanya ~200 dp). Isinya
-resolusi, kecepatan, ukuran layar (Fit / Crop / Stretch), subtitle, dan download multi-host.
+resolusi, kecepatan, ukuran layar (Fit / Full), subtitle, dan download multi-host.
 Resolusi dan download sengaja tinggal di dalam pemutar, jadi halaman di bawahnya tidak lagi
 memerlukan baris chip sendiri.
 
@@ -227,10 +230,14 @@ memerlukan baris chip sendiri.
   (lihat `player/KyoraVideoPlayer.kt`).
 - Tema kontrol **kaca transparan + blur** (blur GPU aktif di Android 12+), animasi
   fade/slide yang halus, dan kontrol yang hilang sendiri.
-- Fitur: kecepatan putar 0,25×–2×, pemilih kualitas, rasio (Fit/Crop/Stretch), subtitle
-  (aktif kalau video menyertakan track terpisah), kunci layar, Picture-in-Picture,
+- Fitur: kecepatan putar 0,25×–2×, pemilih kualitas, ukuran layar (Fit / Full — keduanya
+  **tanpa zoom** supaya subtitle di dasar video tidak terpotong), subtitle
+  (aktif kalau video menyertakan track terpisah), kunci layar,
   layar penuh, ±10 detik, episode sebelumnya/berikutnya, daftar episode, resume posisi,
   autoplay episode berikutnya.
+- Tombol ukuran layar (Fit / Full) **hanya tampil di layar penuh**; di portrait disembunyikan.
+  Tombol layar penuh sendiri tetap tampil di portrait supaya bisa dimasuki. Ikon
+  Picture-in-Picture dihapus.
 - Gestur: ketuk untuk kontrol, ketuk-dua kali kiri/kanan untuk lompat 10 detik,
   geser horizontal untuk mencari posisi, geser vertikal kiri untuk kecerahan dan
   kanan untuk volume.
@@ -256,8 +263,9 @@ app/src/main/kotlin/com/kyora/app/
 ```
 
 Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga paletnya
-identik: latar `hsl(225 15% 8%)`, kartu `hsl(225 15% 11%)`, primary `hsl(230 70% 65%)`,
-accent `hsl(260 55% 65%)`.
+monokrom abu netral: latar `#0D0D0F`, kartu `#17171A`, aksen/primary `#E8E8EA` (putih tulang,
+sehingga teks di atasnya memakai `KyoraPrimaryForeground` yang gelap), aksen kedua `#9A9AA2`.
+Tidak ada lagi gradien biru-ungu yang membuat aplikasi terkesan "AI".
 
 ---
 

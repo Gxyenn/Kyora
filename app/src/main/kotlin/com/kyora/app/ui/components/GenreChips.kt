@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -174,6 +175,62 @@ fun GenreBottomSheet(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Daftar genre vertikal untuk halaman detail.
+ *
+ * Diminta khusus: genre di halaman detail sekarang menggulir **ke bawah**, bukan membungkus ke
+ * samping. Tiap baris memakai pola editorial — nomor urut kecil, nama genre, garis rambut
+ * pemisah — jadi daftarnya terbaca seperti daftar isi dan tidak lagi mendorong konten lain
+ * jauh ke bawah saat genrenya banyak.
+ */
+@Composable
+fun GenreVerticalList(
+    genres: List<Genre>,
+    onGenre: (Genre) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = 246.dp),
+    ) {
+        itemsIndexed(genres, key = { _, g -> g.slug }) { index, g ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onGenre(g) }
+                    .padding(vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "%02d".format(index + 1),
+                    color = KyoraMutedForeground.copy(alpha = 0.7f),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.width(13.dp))
+                Text(
+                    g.name,
+                    color = KyoraForeground,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    KyoraIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = KyoraMutedForeground,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            if (index < genres.lastIndex) {
+                Hairline(color = KyoraBorder.copy(alpha = 0.55f))
             }
         }
     }

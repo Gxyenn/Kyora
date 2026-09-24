@@ -35,7 +35,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.GlassBorder
-import com.kyora.app.ui.theme.GlassSurface
+import com.kyora.app.ui.theme.GlassNavSurface
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 
@@ -59,6 +59,10 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
  * hanya menyalakan dan mematikan latarnya sendiri, sehingga perpindahan terasa melompat.
  *
  * Setiap ketukan juga memberi umpan balik haptik halus.
+ *
+ * Permukaannya memakai [GlassNavSurface] yang jauh lebih opak daripada panel kaca biasa.
+ * Sebelumnya navbar hanya 80% opak, sehingga tulisan di belakangnya masih mengganggu;
+ * sekarang isi halaman tidak lagi menembus navbar.
  */
 @Composable
 fun KyoraNavBar(
@@ -81,7 +85,7 @@ fun KyoraNavBar(
                 .fillMaxWidth()
                 .height(58.dp),
             shape = RoundedCornerShape(20.dp),
-            color = GlassSurface,
+            color = GlassNavSurface,
             borderColor = GlassBorder,
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {

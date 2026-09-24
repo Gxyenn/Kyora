@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,9 +31,10 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.Genre
 import com.kyora.app.ui.Pager
-import com.kyora.app.ui.components.AnimeCard
+import com.kyora.app.ui.components.EditorialAnimeCard
+import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.GenreChip
+import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.LoadingDots
 import com.kyora.app.ui.components.SkeletonGrid
@@ -53,8 +53,8 @@ private val TYPE_OPTIONS = listOf(
 private val LETTERS = (('A'..'Z').map { it.toString() } + listOf("0-9"))
 
 /**
- * Layar jelajah generik: baris chip filter di atas, hasil paging di bawah.
- * Dipakai untuk Genre, Tipe, dan A–Z.
+ * Layar jelajah generik bergaya editorial: baris tab ber-garis bawah di atas, hasil paging
+ * dua kolom di bawah. Dipakai untuk Genre, Tipe, dan A–Z.
  */
 @Composable
 private fun BrowseScaffold(
@@ -71,41 +71,48 @@ private fun BrowseScaffold(
         Modifier
             .fillMaxSize()
             .background(kyoraBackdropBrush())
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp)
     ) {
         KyoraTopBar(title = title, subtitle = subtitle, onBack = onBack)
         Box(Modifier.padding(bottom = 12.dp)) { chips() }
+        Hairline()
+        Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxSize()) {
             when {
-                pager.loading -> SkeletonGrid(count = 12)
+                pager.loading -> SkeletonGrid(count = 8)
                 pager.error != null -> ErrorState(pager.error!!, onRetry)
                 pager.items.isEmpty() -> com.kyora.app.ui.components.StateMessage(title = emptyText)
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 108.dp),
-                    horizontalArrangement = Arrangement.spacedBy(11.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
                     itemsIndexed(
                         items = pager.items,
                         key = { index, a -> "${a.slug}-$index" },
-                    ) { _, anime ->
-                        AnimeCard(anime = anime, onClick = { onOpen(anime) })
+                    ) { index, anime ->
+                        EditorialAnimeCard(
+                            anime = anime,
+                            index = index,
+                            onClick = { onOpen(anime) },
+                        )
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 14.dp),
+                                .padding(vertical = 18.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (pager.loadingMore) LoadingDots()
-                            else if (!pager.hasMore) androidx.compose.material3.Text(
-                                "— akhir daftar —",
-                                color = KyoraMutedForeground,
-                                fontSize = 10.5.sp,
-                            )
+                            else if (!pager.hasMore && pager.items.isNotEmpty())
+                                androidx.compose.material3.Text(
+                                    "— akhir daftar —",
+                                    color = KyoraMutedForeground,
+                                    fontSize = 10.5.sp,
+                                )
                         }
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -150,9 +157,9 @@ fun GenreBrowseScreen(
         title = "Genre",
         subtitle = genres.firstOrNull { it.slug == selected }?.name,
         chips = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 items(genres, key = { it.slug }) { g ->
-                    GenreChip(
+                    EditorialTab(
                         label = g.name,
                         selected = g.slug == selected,
                         onClick = { selected = g.slug },
@@ -187,9 +194,9 @@ fun TypeBrowseScreen(
         title = "Tipe",
         subtitle = TYPE_OPTIONS.firstOrNull { it.first == selected }?.second,
         chips = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 items(TYPE_OPTIONS) { (slug, label) ->
-                    GenreChip(
+                    EditorialTab(
                         label = label,
                         selected = slug == selected,
                         onClick = { selected = slug },
@@ -224,9 +231,9 @@ fun AzBrowseScreen(
         title = "A — Z",
         subtitle = "Awalan \"$selected\"",
         chips = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(LETTERS) { letter ->
-                    GenreChip(
+                    EditorialTab(
                         label = letter,
                         selected = letter == selected,
                         onClick = { selected = letter },

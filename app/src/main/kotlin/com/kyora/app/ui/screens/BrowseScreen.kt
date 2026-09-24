@@ -34,9 +34,10 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
-import com.kyora.app.ui.components.AnimeCard
+import com.kyora.app.ui.components.EditorialAnimeCard
+import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.GenreChip
+import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.LoadingDots
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
@@ -58,11 +59,15 @@ private val CATEGORIES = listOf(
 )
 
 /**
- * Layar Browse.
+ * Layar Browse — gaya **editorial**.
  *
- * Menggantikan tab "Ongoing" dan "Populer" yang dulu terpisah di navbar: keduanya — plus
- * kategori lain — sekarang jadi pilihan di dalam satu layar. Navbar bawah tetap tampil,
- * jadi perpindahan antar tab utama tidak hilang.
+ * Versi sebelumnya hanya chip kategori di atas grid 3 kolom kecil: benar, tetapi datar dan
+ * terasa seperti daftar bawaan. Halaman ini sekarang disusun seperti halaman majalah:
+ *
+ * - judul besar sebagai jangkar, dengan nomor kategori (`01 / 07`) di sisi kanan;
+ * - garis rambut sebagai pemisah, bukan kartu;
+ * - kategori berupa tab huruf besar ber-garis bawah, bukan chip bulat;
+ * - grid 2 kolom dengan poster telanjang bernomor urut, sehingga tiap judul punya ruang.
  */
 @Composable
 fun BrowseScreen(
@@ -72,52 +77,58 @@ fun BrowseScreen(
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(CATEGORIES.first().action) }
 
+    val selectedIndex = CATEGORIES.indexOfFirst { it.action == selected }.coerceAtLeast(0)
+
     val pager = remember(selected) {
         Pager<Anime> { page -> repo.api.list(selected, page) }
     }
 
     LaunchedEffect(selected) { pager.refresh() }
 
-    Box(
+    Column(
         Modifier
             .fillMaxSize()
             .background(kyoraBackdropBrush())
     ) {
-        when {
-            pager.loading -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                BrowseHeader(selected, onSelect = { selected = it })
-                SkeletonGrid(count = 15)
-            }
-            pager.error != null -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                BrowseHeader(selected, onSelect = { selected = it })
-                ErrorState(
-                    message = pager.error!!,
-                    onRetry = { scope.launch { pager.refresh() } },
-                )
-            }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    BrowseHeader(selected, onSelect = { selected = it })
-                }
+        BrowseHeader(
+            selectedIndex = selectedIndex,
+            selectedAction = selected,
+            onSelect = { selected = it },
+        )
 
+        when {
+            pager.loading -> Box(Modifier.padding(horizontal = 20.dp)) {
+                SkeletonGrid(count = 8)
+            }
+
+            pager.error != null -> ErrorState(
+                message = pager.error!!,
+                onRetry = { scope.launch { pager.refresh() } },
+            )
+
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 108.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
                 itemsIndexed(
                     items = pager.items,
                     key = { index, a -> "${a.slug}-$index" },
-                ) { _, anime ->
-                    AnimeCard(anime = anime, onClick = { onOpen(anime) })
+                ) { index, anime ->
+                    EditorialAnimeCard(
+                        anime = anime,
+                        index = index,
+                        onClick = { onOpen(anime) },
+                    )
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 16.dp),
+                            .padding(vertical = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
@@ -142,39 +153,65 @@ fun BrowseScreen(
 }
 
 @Composable
-private fun BrowseHeader(selected: String, onSelect: (String) -> Unit) {
+private fun BrowseHeader(
+    selectedIndex: Int,
+    selectedAction: String,
+    onSelect: (String) -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 12.dp, bottom = 14.dp)
+            .padding(top = 14.dp, bottom = 12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Browse",
-                color = KyoraForeground,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.4).sp,
-            )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Column {
+                Text(
+                    "Browse",
+                    color = KyoraForeground,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-1.2).sp,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Katalog anime",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.4.sp,
+                )
+            }
             Spacer(Modifier.weight(1f))
-            val label = CATEGORIES.firstOrNull { it.action == selected }?.label.orEmpty()
             Text(
-                label,
+                "%02d / %02d".format(selectedIndex + 1, CATEGORIES.size),
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
             )
         }
-        Spacer(Modifier.height(13.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+        Spacer(Modifier.height(16.dp))
+        Hairline(Modifier.padding(horizontal = 20.dp))
+
+        Spacer(Modifier.height(12.dp))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+        ) {
             items(CATEGORIES, key = { it.action }) { category ->
-                GenreChip(
+                EditorialTab(
                     label = category.label,
-                    selected = category.action == selected,
+                    selected = category.action == selectedAction,
                     onClick = { onSelect(category.action) },
                 )
             }
         }
+        Spacer(Modifier.height(14.dp))
     }
 }

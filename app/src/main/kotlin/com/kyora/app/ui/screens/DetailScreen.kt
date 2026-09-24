@@ -49,7 +49,7 @@ import com.kyora.app.data.Episode
 import com.kyora.app.ui.components.AnimeCard
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.GenreChip
-import com.kyora.app.ui.components.GenreWrap
+import com.kyora.app.ui.components.GenreVerticalList
 import com.kyora.app.ui.components.InfoChip
 import com.kyora.app.ui.components.InfoRow
 import com.kyora.app.ui.components.KyoraTopBar
@@ -63,6 +63,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraPrimaryForeground
 import kotlinx.coroutines.launch
 
 /** Halaman detail anime. */
@@ -362,10 +363,9 @@ private fun GenreSection(
             )
         }
         Spacer(Modifier.height(11.dp))
-        GenreWrap(
+        GenreVerticalList(
             genres = genres,
             onGenre = onOpenGenre,
-            selectedSlug = null,
         )
     }
 }
@@ -387,13 +387,13 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
         Icon(
             KyoraIcons.PlayArrow,
             contentDescription = null,
-            tint = Color.White,
+            tint = KyoraPrimaryForeground,
             modifier = Modifier.size(17.dp),
         )
         Spacer(Modifier.width(7.dp))
         Text(
             label,
-            color = Color.White,
+            color = KyoraPrimaryForeground,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
         )

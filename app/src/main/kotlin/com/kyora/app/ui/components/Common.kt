@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -320,7 +324,7 @@ fun StateMessage(
             ) {
                 Text(
                     actionLabel,
-                    color = Color.White,
+                    color = com.kyora.app.ui.theme.KyoraPrimaryForeground,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -352,11 +356,82 @@ fun LoadingDots(modifier: Modifier = Modifier) {
     }
 }
 
-/** Gradien aksen lembut untuk latar belakang halaman. */
+/**
+ * Latar belakang halaman.
+ *
+ * Dulu gradien ungu yang cukup pekat. Karena tema sekarang monokrom dan gaya halaman
+ * editorial, latarnya dibuat nyaris rata: hanya sapuan putih sangat tipis di atas dan
+ * bayangan tipis di bawah supaya halaman tidak terasa seperti blok warna.
+ */
 fun kyoraBackdropBrush(): Brush = Brush.verticalGradient(
     colors = listOf(
-        KyoraPrimary.copy(alpha = 0.10f),
+        Color.White.copy(alpha = 0.035f),
         Color.Transparent,
-        KyoraAccent.copy(alpha = 0.05f),
+        Color.Black.copy(alpha = 0.18f),
     )
 )
+
+/** Garis rambut pemisah — elemen utama gaya editorial. */
+@Composable
+fun Hairline(
+    modifier: Modifier = Modifier,
+    color: Color = KyoraBorder,
+) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(color)
+    )
+}
+
+/**
+ * Tab editorial: label huruf besar ber-jarak, garis bawah sebagai penanda terpilih.
+ * Dipakai di Browse dan Jadwal menggantikan chip bulat yang terasa generik.
+ */
+@Composable
+fun EditorialTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+) {
+    // Garis bawah digambar lewat `drawBehind`, bukan lewat `Box` ber-`fillMaxWidth`, supaya
+    // lebarnya otomatis persis selebar teks tanpa perlu pengukuran intrinsik (yang bisa gagal
+    // di dalam daftar yang menggulir).
+    Column(
+        modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable { onClick() }
+            .drawBehind {
+                if (selected) {
+                    val thickness = 2.dp.toPx()
+                    drawRect(
+                        color = KyoraPrimary,
+                        topLeft = Offset(0f, size.height - thickness),
+                        size = Size(size.width, thickness),
+                    )
+                }
+            }
+            .padding(top = 2.dp, bottom = 7.dp),
+    ) {
+        Text(
+            label.uppercase(),
+            color = if (selected) KyoraForeground else KyoraMutedForeground,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            letterSpacing = 1.3.sp,
+            maxLines = 1,
+        )
+        if (supporting != null) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                supporting,
+                color = if (selected) KyoraMutedForeground else KyoraMutedForeground.copy(alpha = 0.6f),
+                fontSize = 9.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}

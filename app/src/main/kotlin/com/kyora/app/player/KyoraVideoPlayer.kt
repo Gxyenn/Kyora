@@ -1,14 +1,11 @@
 package com.kyora.app.player
 
 import android.app.Activity
-import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
-import android.os.Build
-import android.util.Rational
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -99,11 +96,17 @@ import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-/** Cara video dipaskan ke kotak pemutarnya. */
+/**
+ * Cara video dipaskan ke kotak pemutarnya.
+ *
+ * Hanya dua mode, dan **keduanya tanpa zoom**. Mode "Penuhi layar (zoom)" dan "Regangkan"
+ * dihapus: keduanya memotong sisi bawah video, sehingga subtitle yang menempel di dasar
+ * gambar ikut terpotong. Yang membedakan dua mode ini bukan rasionya, melainkan kualitas
+ * berkas: [FULL] meminta resolusi tertinggi supaya gambar tetap tajam saat layar penuh.
+ */
 enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) {
-    FIT("Sesuai asli", "Seluruh gambar terlihat utuh", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    CROP("Penuhi layar", "Memenuhi layar, sisi video terpotong", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
-    STRETCH("Regangkan", "Gambar ditarik penuh, rasionya berubah", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+    FIT("Fit", "Gambar utuh, subtitle aman", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FULL("Full", "Resolusi tertinggi, tanpa zoom", AspectRatioFrameLayout.RESIZE_MODE_FIT),
 }
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -313,14 +316,16 @@ fun KyoraVideoPlayer(
 
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
 
-    // Masuk layar penuh: naikkan resolusi ke yang tertinggi, BUKAN memperbesar gambar.
+    // Mode "Full": naikkan resolusi ke yang tertinggi, BUKAN memperbesar gambar.
     //
-    // Memperbesar gambar (mode "Penuhi layar") memotong sisi video, jadi gambar bisa hilang di
-    // tepinya. Yang dilakukan di sini sebaliknya: resolusi berkasnya yang dinaikkan supaya gambar
-    // tetap sesuai dan tetap tajam di layar lebar. Rasionya tidak diubah, jadi tidak ada yang
-    // terpotong.
-    LaunchedEffect(isFullscreen) {
-        if (!isFullscreen) return@LaunchedEffect
+    // Memperbesar gambar (zoom) memotong sisi dan dasar video, sehingga subtitle bisa hilang.
+    // Yang dilakukan di sini sebaliknya: resolusi berkasnya yang dinaikkan supaya gambar tetap
+    // sesuai dan tetap tajam di layar lebar. Rasionya tidak pernah diubah.
+    // Sengaja hanya berkunci pada `aspect` (bukan `streamUrl`): kalau URL ikut jadi kunci,
+    // pilihan kualitas manual pengguna akan langsung ditimpa balik ke yang tertinggi. Dengan
+    // begini, penaikan otomatis hanya terjadi saat mode berpindah ke Full.
+    LaunchedEffect(aspect) {
+        if (aspect != AspectMode.FULL) return@LaunchedEffect
         val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
         val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
         if (best.url != streamUrl && qualityRank(best.quality) > currentRank) {
@@ -338,8 +343,12 @@ fun KyoraVideoPlayer(
 
     // Kontrol selalu muncul kembali saat masuk atau keluar layar penuh, supaya pengguna tidak
     // terjebak di layar tanpa satu pun tombol.
+    //
+    // Sekaligus memasang mode ukuran: masuk layar penuh = "Full" (resolusi tertinggi, tanpa
+    // zoom); kembali ke portrait = "Fit". Mode ukurannya hanya muncul di layar penuh.
     LaunchedEffect(isFullscreen) {
         controlsVisible = true
+        aspect = if (isFullscreen) AspectMode.FULL else AspectMode.FIT
     }
 
     LaunchedEffect(gestureHud) {
@@ -732,7 +741,6 @@ fun KyoraVideoPlayer(
                         hasEpisodes = episodes.isNotEmpty(),
                         onBack = onBack,
                         onToggleLock = { locked = !locked },
-                        onPip = { enterPip(activity) },
                         onEpisodes = { showEpisodes = true },
                         onSettings = { showSettings = true },
                         onCycleAspect = cycleAspect,
@@ -793,6 +801,7 @@ fun KyoraVideoPlayer(
 
     if (showSettings) {
         SettingsPopup(
+            isFullscreen = isFullscreen,
             speed = speed,
             onSpeed = { speed = it },
             streams = streams,
@@ -863,7 +872,6 @@ private fun TopControls(
     hasEpisodes: Boolean,
     onBack: () -> Unit,
     onToggleLock: () -> Unit,
-    onPip: () -> Unit,
     onEpisodes: () -> Unit,
     onSettings: () -> Unit,
     onCycleAspect: () -> Unit,
@@ -922,11 +930,6 @@ private fun TopControls(
                     label = if (locked) "Buka kunci" else "Kunci layar",
                     onClick = onToggleLock,
                 )
-                CircleIconButton(
-                    icon = KyoraIcons.PictureInPictureAlt,
-                    label = "Picture-in-Picture",
-                    onClick = onPip,
-                )
                 if (hasEpisodes) {
                     CircleIconButton(
                         icon = KyoraIcons.PlaylistPlay,
@@ -935,13 +938,15 @@ private fun TopControls(
                     )
                 }
             }
-            // Ukuran layar (Fit / Penuhi / Regangkan) punya tombolnya sendiri di sini, bukan
-            // disembunyikan di dalam panel pengaturan — ini yang paling sering dipakai.
-            CircleIconButton(
-                icon = KyoraIcons.AspectRatio,
-                label = "Ukuran layar",
-                onClick = onCycleAspect,
-            )
+            // Ukuran layar (Fit / Full) hanya relevan di layar penuh — di portrait tombolnya
+            // disembunyikan supaya deretan ikon tidak penuh dan tidak membingungkan.
+            if (isFullscreen) {
+                CircleIconButton(
+                    icon = KyoraIcons.AspectRatio,
+                    label = "Ukuran layar",
+                    onClick = onCycleAspect,
+                )
+            }
             CircleIconButton(
                 icon = KyoraIcons.Settings,
                 label = "Pengaturan pemutaran",
@@ -1280,6 +1285,7 @@ private fun HudPill(label: String, fraction: Float, icon: ImageVector) {
  */
 @Composable
 private fun SettingsPopup(
+    isFullscreen: Boolean,
     speed: Float,
     onSpeed: (Float) -> Unit,
     streams: List<Stream>,
@@ -1356,15 +1362,19 @@ private fun SettingsPopup(
                     )
                 }
 
-                PopupSection("Ukuran layar") {
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        AspectMode.entries.forEach { mode ->
-                            PopupRow(
-                                label = mode.label,
-                                trailing = mode.hint,
-                                selected = mode == aspect,
-                                onClick = { onAspect(mode) },
-                            )
+                // Ukuran layar hanya ditawarkan di layar penuh, sejalan dengan tombolnya yang
+                // juga disembunyikan di portrait.
+                if (isFullscreen) {
+                    PopupSection("Ukuran layar") {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            AspectMode.entries.forEach { mode ->
+                                PopupRow(
+                                    label = mode.label,
+                                    trailing = mode.hint,
+                                    selected = mode == aspect,
+                                    onClick = { onAspect(mode) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1758,14 +1768,4 @@ private fun applyBrightness(activity: Activity?, value: Float) {
 private fun volumeIcon(fraction: Float) =
     if (fraction <= 0.01f) KyoraIcons.VolumeOff else KyoraIcons.VolumeUp
 
-private fun enterPip(activity: Activity?) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-        runCatching {
-            activity.enterPictureInPictureMode(
-                PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-            )
-        }
-    }
-}
+

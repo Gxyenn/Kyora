@@ -39,6 +39,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraPrimaryForeground
 
 /**
  * Kartu anime — replika `AnimeCard.tsx` dari web Kyora.
@@ -108,7 +109,7 @@ fun AnimeCard(
                 ) {
                     Text(
                         "EP $ep",
-                        color = Color.White,
+                        color = KyoraPrimaryForeground,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -188,6 +189,109 @@ fun AnimeCard(
 
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
+
+/**
+ * Kartu katalog bergaya editorial untuk Browse.
+ *
+ * Bukan kartu kotak dengan border dan latar, melainkan poster telanjang dengan nomor urut
+ * kecil di atasnya dan judul besar di bawahnya — persis daftar isi majalah. Lebih lapang,
+ * lebih sedikit "kotak", dan tipografinya yang membawa hierarki.
+ */
+@Composable
+fun EditorialAnimeCard(
+    anime: Anime,
+    index: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() },
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(KyoraCard)
+                .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+        ) {
+            val poster = anime.poster
+            if (!poster.isNullOrBlank()) {
+                AsyncImage(
+                    model = poster,
+                    contentDescription = anime.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        KyoraIcons.BrokenImage,
+                        contentDescription = null,
+                        tint = KyoraMutedForeground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.35f),
+                            0.35f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.6f),
+                        )
+                    )
+            )
+            Text(
+                "%02d".format(index + 1),
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(9.dp)
+            )
+            anime.quality?.let { q ->
+                Text(
+                    q.uppercase(),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(9.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            text = anime.title,
+            color = KyoraForeground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            listOfNotNull(anime.type, anime.status).joinToString(" · ").uppercase(),
+            color = KyoraMutedForeground,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /**
  * Grid statis 3 kolom (dipakai di beranda, di mana tiap seksi hanya menampilkan 12 item).
