@@ -191,8 +191,8 @@ mau peringatannya hilang, turunkan `targetSdk` ke 35 di `app/module.toml` — ta
 | Jadwal | Jadwal rilis per hari (Senin–Minggu) |
 | Cari | Pencarian judul + pintasan jelajah Genre / Tipe / A–Z |
 | Jelajah | Filter genre, tipe (TV/Movie/OVA/ONA/Special), dan alfabetis A–Z |
-| Detail | Sinopsis, chip skor/status/tipe, tabel info, daftar episode, anime terkait, rekomendasi |
-| Tonton | Pemutar ExoPlayer, judul + label episode, chip kualitas / Ganti / Download, daftar episode berbentuk baris angka yang bisa digeser |
+| Detail | Sinopsis, chip skor/status/tipe, tabel info, **chip genre**, daftar episode (pencarian episode, urutan Terlama/Terbaru, daftar menurun, dan tombol Lihat Semua yang menyebut keadaannya), anime terkait, rekomendasi |
+| Tonton | Pemutar ExoPlayer dengan kontrol kaca, panel pengaturan popup (resolusi, kecepatan, ukuran layar, subtitle, download), dan daftar episode berbentuk baris angka yang bisa digeser |
 | Favorit / Riwayat | Simpanan lokal + riwayat tonton dengan progres dan resume |
 | Setelan | Kualitas default, autoplay, gestur, bersihkan cache, info aplikasi |
 
@@ -203,6 +203,17 @@ lagi tulisan yang menabrak ikon. Tab "Ongoing" dan "Populer" yang dulu terpisah 
 pilihan kategori di dalam layar Browse. Navbar tetap tampil di Home, Browse, dan Jadwal.
 
 **Pemutar (ExoPlayer)**
+
+Pemutar selalu jadi anak pertama sebuah `Column` di layar Tonton — **bukan** di dalam item daftar
+yang bisa di-scroll. Daftar memberi tinggi tak terbatas, sehingga `fillMaxHeight()` diabaikan dan
+di mode layar penuh kotak videonya ambruk jadi strip sempit di tengah layar. Dengan `Column`,
+pemutar memakai `weight(1f)` saat layar penuh sehingga tingginya terbatas dan pasti.
+
+Pengaturan pemutaran tampil sebagai **popup**: kartu kaca melayang di atas scrim, memakai jendela
+`Dialog` agar tingginya tidak dibatasi kotak video (di portrait kotak 16:9 hanya ~200 dp). Isinya
+resolusi, kecepatan, ukuran layar (Fit / Crop / Stretch), subtitle, dan download multi-host.
+Resolusi dan download sengaja tinggal di dalam pemutar, jadi halaman di bawahnya tidak lagi
+memerlukan baris chip sendiri.
 
 - Memutar **URL MP4 langsung** dari endpoint `episode` — bukan iframe, bukan WebView.
 - Header Kuramanime dikirim di setiap permintaan segmen:

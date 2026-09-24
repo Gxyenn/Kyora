@@ -100,9 +100,9 @@ import java.util.concurrent.TimeUnit
 
 /** Cara video dipaskan ke kotak pemutarnya. */
 enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) {
-    FIT("Fit", "Seluruh gambar terlihat", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    CROP("Crop", "Penuhi layar, sisi terpotong", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
-    STRETCH("Stretch", "Diregangkan penuh", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+    FIT("Sesuai asli", "Seluruh gambar terlihat utuh", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    CROP("Penuhi layar", "Memenuhi layar, sisi video terpotong", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    STRETCH("Regangkan", "Gambar ditarik penuh, rasionya berubah", AspectRatioFrameLayout.RESIZE_MODE_FILL),
 }
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -302,6 +302,22 @@ fun KyoraVideoPlayer(
     }
 
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
+
+    // Masuk layar penuh: naikkan resolusi ke yang tertinggi, BUKAN memperbesar gambar.
+    //
+    // Memperbesar gambar (mode "Penuhi layar") memotong sisi video, jadi gambar bisa hilang di
+    // tepinya. Yang dilakukan di sini sebaliknya: resolusi berkasnya yang dinaikkan supaya gambar
+    // tetap sesuai dan tetap tajam di layar lebar. Rasionya tidak diubah, jadi tidak ada yang
+    // terpotong.
+    LaunchedEffect(isFullscreen) {
+        if (!isFullscreen) return@LaunchedEffect
+        val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
+        val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
+        if (best.url != streamUrl && qualityRank(best.quality) > currentRank) {
+            pendingResumeAt = position
+            onSelectQuality(best)
+        }
+    }
 
     LaunchedEffect(controlsVisible, isPlaying, locked, showSettings, showEpisodes) {
         if (controlsVisible && isPlaying && !locked && !showSettings && !showEpisodes) {
@@ -1645,6 +1661,10 @@ private fun describePlayerError(error: PlaybackException): String = when (error.
 
     else -> "Terjadi kesalahan saat memutar video (${error.errorCodeName})."
 }
+
+/** Ambil angka dari label kualitas ("720p" -> 720) untuk membandingkan resolusi. */
+private fun qualityRank(quality: String?): Int =
+    quality?.filter { it.isDigit() }?.toIntOrNull() ?: 0
 
 private fun applyBrightness(activity: Activity?, value: Float) {
     activity?.window?.let { w ->

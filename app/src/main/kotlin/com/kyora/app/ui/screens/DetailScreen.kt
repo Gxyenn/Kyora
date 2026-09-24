@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,9 +30,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +49,7 @@ import com.kyora.app.data.Episode
 import com.kyora.app.ui.components.AnimeCard
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.GenreChip
+import com.kyora.app.ui.components.GenreWrap
 import com.kyora.app.ui.components.InfoChip
 import com.kyora.app.ui.components.InfoRow
 import com.kyora.app.ui.components.KyoraTopBar
@@ -75,7 +80,6 @@ fun DetailScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var synopsisExpanded by remember { mutableStateOf(false) }
-    var allEpisodes by remember { mutableStateOf(false) }
     var isFavourite by remember { mutableStateOf(repo.isFavourite(slug)) }
     var resumeEpisode by remember { mutableStateOf<Episode?>(null) }
 
@@ -153,6 +157,17 @@ fun DetailScreen(
                 ) {
                     item { DetailHeader(d) }
 
+                    // Genre tampil sebagai chip, bukan lagi satu baris teks abu-abu di header.
+                    if (d.genres.isNotEmpty()) {
+                        item {
+                            GenreSection(
+                                genres = d.genres,
+                                onOpenGenre = onOpenGenre,
+                            )
+                            Spacer(Modifier.height(20.dp))
+                        }
+                    }
+
                     item {
                         val target = resumeEpisode ?: d.episodes.lastOrNull()
                         if (target != null) {
@@ -204,18 +219,12 @@ fun DetailScreen(
 
                     if (d.episodes.isNotEmpty()) {
                         item {
-                            SectionHeader(
-                                title = "Daftar Episode",
-                                icon = KyoraIcons.LiveTv,
-                                onSeeAll = if (d.episodes.size > 48)
-                                    ({ allEpisodes = !allEpisodes }) else null,
-                            )
-                            EpisodePicker(
-                                episodes = if (allEpisodes) d.episodes else d.episodes.take(48),
+                            EpisodeSection(
+                                episodes = d.episodes,
                                 watchedSlug = resumeEpisode?.slug,
                                 onSelect = onWatch,
                             )
-                            Spacer(Modifier.height(22.dp))
+                            Spacer(Modifier.height(24.dp))
                         }
                     }
 
@@ -314,17 +323,50 @@ private fun DetailHeader(d: AnimeDetail) {
                     d.quality?.let { InfoChip(label = it) }
                 }
             }
-            if (d.genres.isNotEmpty()) {
-                Spacer(Modifier.height(9.dp))
-                Text(
-                    d.genres.take(3).joinToString(", ") { it.name },
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
+    }
+}
+
+/**
+ * Genre anime sebagai deretan chip yang bisa diketuk.
+ *
+ * Sebelumnya genre hanya ditulis sebagai satu baris teks abu-abu, jadi terlihat polos dan tidak
+ * memberi tanda bahwa ia bisa dijelajahi. Sekarang setiap genre punya chip sendiri.
+ */
+@Composable
+private fun GenreSection(
+    genres: List<com.kyora.app.data.Genre>,
+    onOpenGenre: (com.kyora.app.data.Genre) -> Unit,
+) {
+    if (genres.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = KyoraIcons.Apps,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Genre",
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${genres.size}",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
+        }
+        Spacer(Modifier.height(11.dp))
+        GenreWrap(
+            genres = genres,
+            onGenre = onOpenGenre,
+            selectedSlug = null,
+        )
     }
 }
 
@@ -395,44 +437,277 @@ private fun InfoPanel(d: AnimeDetail) {
     }
 }
 
+/** Berapa episode yang ditampilkan sebelum tombol "Lihat Semua" muncul. */
+private const val EPISODES_COLLAPSED = 12
+
+/**
+ * Daftar episode di halaman detail.
+ *
+ * Berbentuk **daftar menurun** — satu episode per baris, lengkap dengan nomor dan judulnya —
+ * bukan kisi kecil berisi angka saja. Di atasnya ada pencarian episode dan pemilih urutan
+ * (terlama / terbaru).
+ *
+ * Tombol "Lihat Semua" sengaja menyebutkan keadaannya: saat tertutup ia menulis berapa episode
+ * yang masih tersembunyi, dan saat terbuka berubah menjadi "Tampilkan Lebih Sedikit". Sebelumnya
+ * tombolnya hanya bertukar fungsi tanpa memberi tahu sedang dalam keadaan apa.
+ */
 @Composable
-private fun EpisodePicker(
+private fun EpisodeSection(
     episodes: List<Episode>,
     watchedSlug: String?,
     onSelect: (Episode) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        episodes.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                row.forEach { ep ->
-                    val isWatched = ep.slug == watchedSlug
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isWatched) KyoraPrimary.copy(alpha = 0.18f) else KyoraCard
-                            )
-                            .border(
-                                1.dp,
-                                if (isWatched) KyoraPrimary.copy(alpha = 0.5f) else KyoraBorder,
-                                RoundedCornerShape(10.dp),
-                            )
-                            .clickable { onSelect(ep) }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
-                            color = if (isWatched) KyoraPrimary else KyoraForeground,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+    var query by remember { mutableStateOf("") }
+    var newestFirst by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+
+    val ordered = remember(episodes, newestFirst) {
+        if (newestFirst) episodes.reversed() else episodes
+    }
+    val keyword = query.trim()
+    val filtered = remember(ordered, keyword) {
+        if (keyword.isBlank()) {
+            ordered
+        } else {
+            ordered.filter {
+                it.title.contains(keyword, ignoreCase = true) ||
+                    (it.number?.contains(keyword) ?: false)
             }
         }
+    }
+    val searching = keyword.isNotBlank()
+    val shown = if (searching || expanded) filtered else filtered.take(EPISODES_COLLAPSED)
+    val remaining = (filtered.size - shown.size).coerceAtLeast(0)
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = KyoraIcons.LiveTv,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Daftar Episode",
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (searching) "${filtered.size} dari ${episodes.size}" else "${episodes.size} episode",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Urutan episode: beberapa orang ingin mulai dari episode terbaru.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OrderChip("Terlama", selected = !newestFirst) { newestFirst = false }
+            OrderChip("Terbaru", selected = newestFirst) { newestFirst = true }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        EpisodeSearchField(value = query, onValueChange = { query = it })
+        Spacer(Modifier.height(12.dp))
+
+        if (filtered.isEmpty()) {
+            Text(
+                "Episode \"$keyword\" tidak ditemukan.",
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.forEach { ep ->
+                    EpisodeRowItem(
+                        episode = ep,
+                        watched = ep.slug == watchedSlug,
+                        onClick = { onSelect(ep) },
+                    )
+                }
+            }
+        }
+
+        if (!searching && filtered.size > EPISODES_COLLAPSED) {
+            Spacer(Modifier.height(12.dp))
+            SeeAllButton(
+                expanded = expanded,
+                remaining = remaining,
+                onClick = { expanded = !expanded },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) KyoraPrimary.copy(alpha = 0.18f) else KyoraCard)
+            .border(
+                1.dp,
+                if (selected) KyoraPrimary.copy(alpha = 0.45f) else KyoraBorder,
+                RoundedCornerShape(50),
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 15.dp, vertical = 8.dp)
+    ) {
+        Text(
+            label,
+            color = if (selected) KyoraPrimary else KyoraForeground,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = KyoraIcons.Search,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(9.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text("Cari episode…", color = KyoraMutedForeground, fontSize = 12.sp)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(color = KyoraForeground, fontSize = 12.sp),
+                cursorBrush = SolidColor(KyoraPrimary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(KyoraBorder.copy(alpha = 0.7f))
+                    .clickable { onValueChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = KyoraIcons.Close,
+                    contentDescription = "Hapus pencarian",
+                    tint = KyoraForeground,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Satu baris episode: nomor, judul, dan penanda kalau sudah pernah ditonton. */
+@Composable
+private fun EpisodeRowItem(episode: Episode, watched: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (watched) KyoraPrimary.copy(alpha = 0.14f) else KyoraCard)
+            .border(
+                1.dp,
+                if (watched) KyoraPrimary.copy(alpha = 0.45f) else KyoraBorder,
+                RoundedCornerShape(12.dp),
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (watched) KyoraPrimary else KyoraBorder.copy(alpha = 0.5f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" },
+                color = if (watched) Color.White else KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                episode.title,
+                color = KyoraForeground,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (watched) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Terakhir ditonton",
+                    color = KyoraPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+        Icon(
+            imageVector = KyoraIcons.PlayArrow,
+            contentDescription = null,
+            tint = if (watched) KyoraPrimary else KyoraMutedForeground,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** Tombol buka/tutup daftar episode, dengan label yang menyebut keadaannya. */
+@Composable
+private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(KyoraPrimary.copy(alpha = 0.12f))
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (expanded) "Tampilkan Lebih Sedikit" else "Lihat Semua · $remaining episode lagi",
+            color = KyoraPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.width(5.dp))
+        Icon(
+            imageVector = KyoraIcons.ChevronRight,
+            contentDescription = null,
+            tint = KyoraPrimary,
+            modifier = Modifier
+                .size(15.dp)
+                .rotate(if (expanded) -90f else 90f),
+        )
     }
 }
 
