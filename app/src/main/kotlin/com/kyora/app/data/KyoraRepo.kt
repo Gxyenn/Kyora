@@ -31,28 +31,12 @@ class KyoraRepo(context: Context) {
 
     val api = VelyApi(context)
 
-    init {
-        api.source = prefs.getString(KEY_SOURCE, ApiConfig.DEFAULT_SOURCE)
-            ?: ApiConfig.DEFAULT_SOURCE
-        api.apiKey = prefs.getString(KEY_API_KEY, "").orEmpty()
-    }
-
     /* -------------------------------------------------------------------- settings ---- */
 
-    var source: String
-        get() = api.source
-        set(v) {
-            api.source = v
-            prefs.edit().putString(KEY_SOURCE, v).apply()
-        }
-
-    var apiKey: String
-        get() = api.apiKey
-        set(v) {
-            api.apiKey = v
-            prefs.edit().putString(KEY_API_KEY, v).apply()
-        }
-
+    /**
+     * Kualitas yang dipilih terakhir. Ini satu-satunya preferensi tontonan yang disimpan.
+     * Sumber data dan kunci API tidak ada di sini dengan sengaja — keduanya bukan urusan pengguna.
+     */
     var preferQuality: String
         get() = prefs.getString(KEY_QUALITY, "720p") ?: "720p"
         set(v) = prefs.edit().putString(KEY_QUALITY, v).apply()
@@ -162,8 +146,6 @@ class KyoraRepo(context: Context) {
     }
 
     private companion object {
-        const val KEY_SOURCE = "source"
-        const val KEY_API_KEY = "api_key"
         const val KEY_QUALITY = "prefer_quality"
         const val KEY_AUTOPLAY = "autoplay_next"
         const val KEY_GESTURES = "gestures"

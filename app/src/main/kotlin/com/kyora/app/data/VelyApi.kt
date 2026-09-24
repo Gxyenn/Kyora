@@ -19,11 +19,17 @@ import java.util.concurrent.TimeUnit
  */
 class VelyApi(private val context: Context) {
 
-    /** Kunci API opsional. Kalau diisi, dikirim sebagai query `key` + header `X-API-Key`. */
-    @Volatile var apiKey: String = ""
+    /**
+     * Kunci API VelyDocs.
+     *
+     * Nilainya datang dari [ApiConfig.API_KEY] — diisi manual di kode, bukan dari UI, karena
+     * aplikasi ini dipakai sebagai klien pribadi. Kalau diisi, kunci dikirim sebagai query `key`
+     * sekaligus header `X-API-Key`.
+     */
+    @Volatile var apiKey: String = ApiConfig.API_KEY
 
-    /** Sumber default. User memakai kuramanime. */
-    @Volatile var source: String = ApiConfig.DEFAULT_SOURCE
+    /** Sumber data dikunci — Kyora dibangun khusus untuk satu sumber, tidak bisa diganti pengguna. */
+    val source: String = ApiConfig.DEFAULT_SOURCE
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -146,13 +152,12 @@ class VelyApi(private val context: Context) {
     }
 
     /**
-     * `random` tidak menyediakan data untuk source kuramanime (API membalas
-     * "No anime found to pick from"), jadi kita ambil acak dari katalog popular.
+     * Endpoint `random` tidak menyediakan data untuk sumber yang dipakai (API membalas
+     * "No anime found to pick from"), jadi pengacakan diambil dari katalog popular.
      */
     suspend fun randomAnime(): Anime {
-        val pool = list(if (source == "kuramanime") "popular" else "random").items
-        val alt = if (pool.isEmpty()) list("popular").items else pool
-        return alt.randomOrNull() ?: throw ApiException("Katalog kosong")
+        val pool = list("popular").items
+        return pool.randomOrNull() ?: throw ApiException("Katalog kosong")
     }
 
     fun clearCache() {
@@ -168,23 +173,41 @@ class ApiException(message: String) : Exception(message)
 object ApiConfig {
     const val BASE = "https://velydocs.ai.studio"
     const val PATH = "/gxyenn/api/anime"
+
+    /**
+     * Sumber data. Dikunci ke satu nilai dan sengaja tidak ditampilkan di UI.
+     *
+     * Ini detail internal: nama sumber tidak pernah muncul di antarmuka, dan pengguna tidak
+     * bisa menggantinya. Semua branding di aplikasi memakai nama Gxyenn / VelyDocs.
+     */
     const val DEFAULT_SOURCE = "kuramanime"
+
+    /**
+     * ─────────────────────────────────────────────────────────────────────────────────────
+     *  KUNCI API VELYDOCS — DIISI MANUAL OLEH GXYENN
+     * ─────────────────────────────────────────────────────────────────────────────────────
+     *
+     *  Tempel kunci di antara tanda kutip di bawah, lalu rebuild. Contoh bentuknya:
+     *
+     *      const val API_KEY: String = "kunci-kamu-di-sini"
+     *
+     *  Sengaja TIDAK dijadikan isian di layar Setelan: kunci ini milik pemilik aplikasi, bukan
+     *  sesuatu yang diisi pengguna. Kalau dibiarkan kosong, aplikasi tetap jalan memakai kuota
+     *  publik VelyDocs (60 permintaan/menit). Dengan kunci whitelist, kuota jauh lebih besar.
+     *
+     *  Kunci dikirim sebagai query `key` sekaligus header `X-API-Key`.
+     */
+    const val API_KEY: String = ""
 
     const val API_USER_AGENT =
         "Kyora/1.0 (Android; +https://velydocs.ai.studio)"
 
-    /** Header yang dipakai ExoPlayer saat mengambil stream dari Kuramanime. */
+    /**
+     * Header yang wajib dikirim ExoPlayer saat mengambil berkas video dari server sumber.
+     * Tanpa Referer dan User-Agent ini, permintaan segmen video ditolak.
+     */
     const val STREAM_REFERER = "https://v20.kuramanime.ing/"
     const val STREAM_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/120.0.0.0 Mobile Safari/537.36"
-
-    val SOURCES = listOf(
-        "kuramanime" to "Kuramanime",
-        "mirainime" to "Mirainime",
-        "otakudesu" to "Otakudesu",
-        "animeku" to "Animeku",
-        "ylnime" to "YLnime",
-        "oploverz" to "Oploverz",
-    )
 }

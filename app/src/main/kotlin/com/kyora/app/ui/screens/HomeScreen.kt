@@ -1,6 +1,9 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,13 +49,14 @@ import com.kyora.app.data.Genre
 import com.kyora.app.ui.components.AllGenresChip
 import com.kyora.app.ui.components.AnimeGridStatic
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.GenreChips
+import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.formatScore
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.GlassSurfaceSoft
+import com.kyora.app.ui.theme.GlassBorder
+import com.kyora.app.ui.theme.GlassSurface
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
@@ -59,6 +65,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 
 private class SectionState {
     var items by mutableStateOf<List<Anime>>(emptyList())
@@ -66,7 +73,13 @@ private class SectionState {
     var error by mutableStateOf<String?>(null)
 }
 
-/** Beranda Kyora: hero populer #1, chip genre, lalu tiga seksi katalog. */
+/** Berapa kartu populer yang ikut bergiliran di hero beranda. */
+private const val HERO_SLIDES = 3
+
+/** Lama tiap kartu hero tampil sebelum berganti, dalam milidetik. */
+private const val HERO_INTERVAL_MS = 5200L
+
+/** Beranda Kyora: pencarian, hero populer bergiliran, chip genre, lalu tiga seksi katalog. */
 @Composable
 fun HomeScreen(
     onOpenAnime: (Anime) -> Unit,
@@ -94,7 +107,7 @@ fun HomeScreen(
         state.loading = false
     }
 
-    var reloadToken by remember { mutableStateOf(0) }
+    var reloadToken by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(reloadToken) {
         coroutineScope {
@@ -118,16 +131,22 @@ fun HomeScreen(
         ) {
             item {
                 HomeHeader(
-                    onSearch = onSearch,
                     onFavourites = onFavourites,
                     onHistory = onHistory,
                     onSettings = onSettings,
                 )
             }
 
-            val hero = popular.items.firstOrNull()
-            if (hero != null) {
-                item { HeroBanner(hero) { onOpenAnime(hero) } }
+            // Kolom pencarian tampil sebagai elemen nyata di beranda — bukan sekadar ikon —
+            // dan diletakkan tepat di atas blok populer.
+            item {
+                KyoraSearchBar(onClick = onSearch)
+                Spacer(Modifier.height(16.dp))
+            }
+
+            val heroSlides = popular.items.take(HERO_SLIDES)
+            if (heroSlides.isNotEmpty()) {
+                item { PopularHeroCarousel(heroSlides, onOpenAnime) }
             }
 
             item {
@@ -141,10 +160,7 @@ fun HomeScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { AllGenresChip { showGenres = true } }
                     items(genres.take(18), key = { it.slug }) { g ->
-                        com.kyora.app.ui.components.GenreChip(
-                            label = g.name,
-                            onClick = { onOpenGenre(g) },
-                        )
+                        GenreChip(label = g.name, onClick = { onOpenGenre(g) })
                     }
                 }
                 Spacer(Modifier.height(26.dp))
@@ -189,7 +205,7 @@ fun HomeScreen(
 private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
     state: SectionState,
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onSeeAll: () -> Unit,
     onRetry: () -> Unit,
     onOpenAnime: (Anime) -> Unit,
@@ -211,10 +227,56 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
     }
 }
 
-/** Header beranda: logo Kyora, tagline, dan aksi cepat. */
+/**
+ * Kolom pencarian beranda.
+ *
+ * Bergaya sama dengan navbar melayang — pill kaca dengan border tipis — supaya terasa seperti
+ * bagian dari sistem navigasi, bukan ikon kecil yang mudah terlewat.
+ */
 @Composable
-fun HomeHeader(
-    onSearch: () -> Unit,
+fun KyoraSearchBar(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(GlassSurface)
+            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = KyoraIcons.Search,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(11.dp))
+        Text(
+            text = "Cari anime, genre, atau judul…",
+            color = KyoraMutedForeground,
+            fontSize = 12.5.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(KyoraPrimary.copy(alpha = 0.16f))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        ) {
+            Text(
+                "Cari",
+                color = KyoraPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** Header beranda: logo Kyora dan aksi cepat. Pencarian punya bar-nya sendiri di bawah. */
+@Composable
+private fun HomeHeader(
     onFavourites: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
@@ -262,8 +324,7 @@ fun HomeHeader(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            HeaderIcon(KyoraIcons.Search, "Cari", onSearch)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HeaderIcon(KyoraIcons.Favorite, "Favorit", onFavourites)
             HeaderIcon(KyoraIcons.History, "Riwayat", onHistory)
             HeaderIcon(KyoraIcons.Settings, "Setelan", onSettings)
@@ -272,11 +333,7 @@ fun HomeHeader(
 }
 
 @Composable
-private fun HeaderIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
+private fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(34.dp)
@@ -289,9 +346,64 @@ private fun HeaderIcon(
     }
 }
 
-/** Banner hero untuk anime populer #1. */
+/**
+ * Hero populer yang bergiliran sendiri.
+ *
+ * Menampilkan tiga anime populer teratas dan berpindah otomatis tiap beberapa detik, dengan
+ * crossfade halus. Titik indikator di bawah bisa diketuk untuk pindah langsung.
+ */
 @Composable
-private fun HeroBanner(anime: Anime, onClick: () -> Unit) {
+private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Unit) {
+    var index by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(slides.size) {
+        if (slides.size <= 1) return@LaunchedEffect
+        while (true) {
+            delay(HERO_INTERVAL_MS)
+            index = (index + 1) % slides.size
+        }
+    }
+
+    val safeIndex = index.coerceIn(0, slides.lastIndex)
+
+    Column(Modifier.fillMaxWidth()) {
+        Crossfade(
+            targetState = safeIndex,
+            animationSpec = tween(700),
+            label = "heroCrossfade",
+        ) { current ->
+            val anime = slides.getOrNull(current) ?: slides.first()
+            HeroCard(anime = anime, rank = current + 1) { onOpenAnime(anime) }
+        }
+
+        if (slides.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                slides.indices.forEach { i ->
+                    val active = i == safeIndex
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .size(width = if (active) 20.dp else 7.dp, height = 7.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                if (active) KyoraPrimary else KyoraMutedForeground.copy(alpha = 0.35f)
+                            )
+                            .clickable { index = i }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Satu kartu di dalam hero: poster, badge peringkat, judul, dan tombol tonton. */
+@Composable
+private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -345,7 +457,7 @@ private fun HeroBanner(anime: Anime, onClick: () -> Unit) {
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        "POPULER #1",
+                        "POPULER #$rank",
                         color = Color.White,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,

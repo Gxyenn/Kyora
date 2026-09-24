@@ -251,7 +251,7 @@ fun DetailScreen(
                         }
                     }
 
-                    item { CreditFooter(d.credit) }
+                    item { CreditFooter() }
                 }
             }
         }
@@ -471,9 +471,14 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
     }
 }
 
-/** Kredit sumber data — diisi otomatis dari respons API. */
+/**
+ * Penutup halaman detail.
+ *
+ * Hanya menampilkan branding pengembang. Nama sumber data tidak pernah ditampilkan di
+ * antarmuka — itu detail internal.
+ */
 @Composable
-private fun CreditFooter(credit: String?) {
+private fun CreditFooter() {
     Column(
         Modifier
             .fillMaxWidth()
@@ -481,16 +486,18 @@ private fun CreditFooter(credit: String?) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Sumber data: ${credit ?: "Kuramanime"}",
+            "Kyora",
+            color = KyoraForeground,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "Powered by Gxyenn · VelyDocs",
             color = KyoraMutedForeground,
             fontSize = 10.sp,
             textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "API by Gxyenn • VelyDocs",
-            color = KyoraMutedForeground.copy(alpha = 0.75f),
-            fontSize = 10.sp,
         )
     }
 }

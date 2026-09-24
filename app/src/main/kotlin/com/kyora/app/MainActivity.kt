@@ -29,6 +29,7 @@ import com.kyora.app.player.findActivity
 import com.kyora.app.ui.components.KyoraNavBar
 import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
+import com.kyora.app.ui.screens.BrowseScreen
 import com.kyora.app.ui.screens.DetailScreen
 import com.kyora.app.ui.screens.FavouritesScreen
 import com.kyora.app.ui.screens.GenreBrowseScreen
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
 
 private object Routes {
     const val HOME = "home"
+    const val BROWSE = "browse"
     const val LIST = "list/{action}"
     const val SCHEDULE = "schedule"
     const val SEARCH = "search"
@@ -75,11 +77,16 @@ private object Routes {
     fun watch(slug: String) = "watch/$slug"
 }
 
+/**
+ * Layar yang menampilkan navbar bawah.
+ *
+ * `list/{action}` sengaja TIDAK ada di sini: layar itu sekarang hanya dibuka lewat tombol
+ * "Lihat Semua" di beranda, bukan sebagai tab.
+ */
 private val TAB_ROUTES = setOf(
     KyoraTab.HOME.route,
-    KyoraTab.ONGOING.route,
+    KyoraTab.BROWSE.route,
     KyoraTab.SCHEDULE.route,
-    KyoraTab.POPULAR.route,
 )
 
 @Composable
@@ -113,6 +120,10 @@ private fun KyoraApp() {
                     onHistory = { nav.navigate(Routes.HISTORY) },
                     onSettings = { nav.navigate(Routes.SETTINGS) },
                 )
+            }
+
+            composable(Routes.BROWSE) {
+                BrowseScreen(onOpen = { nav.navigate(Routes.detail(it.slug)) })
             }
 
             composable(

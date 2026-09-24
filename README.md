@@ -1,8 +1,8 @@
 # Kyora — Android
 
-Klien Android untuk **VelyDocs API** (`velydocs.ai.studio`), sumber **Kuramanime**.
-Dibuat mengikuti tampilan dan alur aplikasi web Kyora, tetapi pemutar videonya **bukan**
-embed/WebView — video diputar langsung dengan **ExoPlayer (Media3)**.
+Pemutar anime untuk Android, dibangun di atas **VelyDocs API** (`velydocs.ai.studio`) oleh
+**Gxyenn**. Pemutar videonya **bukan** embed/WebView — video diputar langsung dengan
+**ExoPlayer (Media3)**.
 
 Project ini berformat **CodeAssist**: model project ada di `.platform/workspace.json` dan
 `app/module.toml`. Tidak ada `build.gradle`.
@@ -185,15 +185,22 @@ mau peringatannya hilang, turunkan `targetSdk` ke 35 di `app/module.toml` — ta
 
 | Layar | Isi |
 |---|---|
-| Home | Hero populer #1, chip genre, seksi Update Terbaru / Populer / Rekomendasi |
-| List | Katalog `recent-updates`, `ongoing`, `popular`, `recommended`, `completed`, `hype` dengan paging otomatis |
+| Home | Kolom pencarian, hero populer yang **bergiliran otomatis** antar 3 anime teratas, chip genre, seksi Update Terbaru / Populer / Rekomendasi |
+| Browse | Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
+| List | Layar katalog yang dibuka dari tombol "Lihat Semua" di beranda |
 | Jadwal | Jadwal rilis per hari (Senin–Minggu) |
 | Cari | Pencarian judul + pintasan jelajah Genre / Tipe / A–Z |
 | Jelajah | Filter genre, tipe (TV/Movie/OVA/ONA/Special), dan alfabetis A–Z |
 | Detail | Sinopsis, chip skor/status/tipe, tabel info, daftar episode, anime terkait, rekomendasi |
-| Tonton | Pemutar ExoPlayer + metadata, pemilih kualitas, daftar download multi-host, daftar episode |
+| Tonton | Pemutar ExoPlayer, judul + label episode, chip kualitas / Ganti / Download, daftar episode berbentuk baris angka yang bisa digeser |
 | Favorit / Riwayat | Simpanan lokal + riwayat tonton dengan progres dan resume |
-| Setelan | Sumber data, kunci API, kualitas default, autoplay, gestur, bersihkan cache |
+| Setelan | Kualitas default, autoplay, gestur, bersihkan cache, info aplikasi |
+
+**Navbar**
+
+Tiga item saja — Home, **Browse**, Jadwal — dan **hanya ikon, tanpa label teks**, supaya tidak ada
+lagi tulisan yang menabrak ikon. Tab "Ongoing" dan "Populer" yang dulu terpisah sekarang jadi
+pilihan kategori di dalam layar Browse. Navbar tetap tampil di Home, Browse, dan Jadwal.
 
 **Pemutar (ExoPlayer)**
 
@@ -264,8 +271,16 @@ Dua endpoint sengaja tidak dipakai:
   jadi pengacakan diambil dari katalog `popular`.
 - `batch` — kuramanime tidak menyediakan batch; API membalas pesan yang menjelaskan itu.
 
-Kunci API **opsional** (API publik dibatasi 60 permintaan/menit). Kalau diisi di Setelan,
-kunci dikirim sebagai query `key` sekaligus header `X-API-Key`.
+**Kunci API** diisi manual oleh pemilik aplikasi di `app/src/main/kotlin/com/kyora/app/data/VelyApi.kt`
+(konstanta `ApiConfig.API_KEY`).
+Sengaja **tidak ada di layar Setelan**: kunci itu milik pengembang, bukan isian pengguna.
+Kalau dibiarkan kosong, aplikasi tetap jalan dengan kuota publik (60 permintaan/menit);
+dengan kunci whitelist, kuota jauh lebih besar. Kunci dikirim sebagai query `key` sekaligus
+header `X-API-Key`.
+
+**Sumber data** dikunci di kode (`ApiConfig.DEFAULT_SOURCE`) dan tidak bisa diganti pengguna.
+Namanya juga tidak pernah ditampilkan di antarmuka — semua branding aplikasi memakai
+Gxyenn / VelyDocs.
 
 ---
 
@@ -286,7 +301,7 @@ kunci dikirim sebagai query `key` sekaligus header `X-API-Key`.
 
 ## Kredit
 
-- **API & dokumentasi:** [VelyDocs](https://velydocs.ai.studio) — **Gxyenn**
-- **Sumber konten:** Kuramanime
-- Aplikasi ini hanya klien. Seluruh video dialirkan langsung dari server sumber; tidak ada
-  konten yang di-host oleh aplikasi.
+- **Dikembangkan oleh:** Gxyenn
+- **API & dokumentasi:** [VelyDocs](https://velydocs.ai.studio)
+- Aplikasi ini hanya pemutar. Seluruh video dialirkan langsung ke ExoPlayer dari server yang
+  disediakan API; tidak ada konten yang di-host oleh aplikasi ini.

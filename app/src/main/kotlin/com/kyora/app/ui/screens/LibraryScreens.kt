@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -32,18 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
-import com.kyora.app.data.ApiConfig
 import com.kyora.app.data.HistoryEntry
 import com.kyora.app.ui.components.AnimeCard
 import com.kyora.app.ui.components.KyoraTopBar
@@ -266,12 +261,15 @@ private fun HistoryRow(
     }
 }
 
-/** Setelan aplikasi: sumber data, kunci API, preferensi pemutaran. */
+/**
+ * Setelan aplikasi.
+ *
+ * Sengaja tidak ada pilihan sumber data dan tidak ada isian kunci API: sumbernya dikunci di kode,
+ * dan kunci API diisi manual oleh pemilik aplikasi di `ApiConfig.API_KEY`, bukan oleh pengguna.
+ */
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val repo = KyoraApplication.repo
-    var source by remember { mutableStateOf(repo.source) }
-    var apiKey by remember { mutableStateOf(repo.apiKey) }
     var quality by remember { mutableStateOf(repo.preferQuality) }
     var autoplay by remember { mutableStateOf(repo.autoplayNext) }
     var gestures by remember { mutableStateOf(repo.gestures) }
@@ -291,69 +289,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            item {
-                SettingsGroup("Sumber Data") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ApiConfig.SOURCES) { (slug, label) ->
-                            com.kyora.app.ui.components.GenreChip(
-                                label = label,
-                                selected = slug == source,
-                                onClick = {
-                                    source = slug
-                                    repo.source = slug
-                                },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    Text(
-                        "Aplikasi ini dioptimalkan untuk Kuramanime (stream MP4 multi-resolusi).",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
-                }
-            }
-
-            item {
-                SettingsGroup("Kunci API VelyDocs") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(KyoraBorder.copy(alpha = 0.35f))
-                            .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 11.dp)
-                    ) {
-                        if (apiKey.isEmpty()) {
-                            Text(
-                                "Opsional — kosongkan untuk akses publik",
-                                color = KyoraMutedForeground,
-                                fontSize = 11.5.sp,
-                            )
-                        }
-                        BasicTextField(
-                            value = apiKey,
-                            onValueChange = {
-                                apiKey = it
-                                repo.apiKey = it.trim()
-                            },
-                            singleLine = true,
-                            textStyle = TextStyle(color = KyoraForeground, fontSize = 11.5.sp),
-                            cursorBrush = SolidColor(KyoraPrimary),
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "API publik dibatasi 60 permintaan/menit. Kunci whitelist memberi kuota lebih besar.",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-            }
-
             item {
                 SettingsGroup("Kualitas Default") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -404,14 +339,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             item {
                 SettingsGroup("Tentang") {
                     InfoLine("Aplikasi", "Kyora untuk Android")
-                    InfoLine("Sumber API", "VelyDocs — velydocs.ai.studio")
-                    InfoLine("Pembuat API", "Gxyenn")
-                    InfoLine("Sumber konten", "Kuramanime")
+                    InfoLine("Dikembangkan oleh", "Gxyenn")
+                    InfoLine("API", "VelyDocs — velydocs.ai.studio")
+                    InfoLine("Versi", "1.0")
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "Kyora adalah klien Android untuk VelyDocs API. Seluruh video dialirkan " +
-                            "langsung dari server sumber melalui ExoPlayer dengan header Referer " +
-                            "Kuramanime. Tidak ada konten yang di-host oleh aplikasi ini.",
+                        "Kyora adalah pemutar anime untuk Android yang dibangun di atas VelyDocs " +
+                            "API. Seluruh video dialirkan langsung ke ExoPlayer dari server yang " +
+                            "disediakan API, sehingga tidak ada konten yang di-host oleh aplikasi ini.",
                         color = KyoraMutedForeground,
                         fontSize = 10.5.sp,
                         lineHeight = 15.sp,

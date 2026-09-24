@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -492,79 +493,104 @@ fun KyoraVideoPlayer(
                         )
                 )
 
-                // Bar atas. statusBarsPadding menjaga tombol kembali & judul tidak tertutup
-                // jam/notifikasi — targetSdk 36 memaksa edge-to-edge, jadi inset harus manual.
+                // Bar atas: satu pill judul (sekaligus tombol kembali) dan aksi bulat di kanan.
+                // statusBarsPadding menjaga semuanya tidak tertutup jam/notifikasi — targetSdk 36
+                // memaksa edge-to-edge, jadi inset harus diurus manual.
                 Row(
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PlayerIconButton(KyoraIcons.ArrowBack, "Kembali", onBack)
-                    Spacer(Modifier.width(4.dp))
-                    Column(Modifier.weight(1f)) {
+                    Row(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .border(
+                                1.dp,
+                                Color.White.copy(alpha = 0.12f),
+                                RoundedCornerShape(50),
+                            )
+                            .clickable { onBack() }
+                            .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.13f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = KyoraIcons.ArrowBack,
+                                contentDescription = "Kembali",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(9.dp))
                         Text(
-                            title,
+                            text = episodeLabel?.let { "$it · $title" } ?: title,
                             color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        episodeLabel?.let {
-                            Text(
-                                it,
-                                color = Color.White.copy(alpha = 0.65f),
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                     }
-                    PlayerIconButton(
-                        if (locked) KyoraIcons.LockOpen else KyoraIcons.Lock,
-                        if (locked) "Buka kunci" else "Kunci",
-                        onClick = { locked = !locked },
-                    )
-                    PlayerIconButton(
-                        KyoraIcons.PictureInPictureAlt,
-                        "PiP",
-                        onClick = { enterPip(activity) },
-                    )
-                    PlayerIconButton(
-                        if (isFullscreen) KyoraIcons.FullscreenExit else KyoraIcons.Fullscreen,
-                        "Layar penuh",
-                        onClick = { isFullscreen = toggleFullscreen(activity, isFullscreen) },
-                    )
+
+                    Spacer(Modifier.weight(1f))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassRoundButton(
+                            icon = if (locked) KyoraIcons.LockOpen else KyoraIcons.Lock,
+                            label = if (locked) "Buka kunci" else "Kunci",
+                            onClick = { locked = !locked },
+                        )
+                        GlassRoundButton(
+                            icon = KyoraIcons.PictureInPictureAlt,
+                            label = "Picture-in-Picture",
+                            onClick = { enterPip(activity) },
+                        )
+                        GlassRoundButton(
+                            icon = if (isFullscreen) KyoraIcons.FullscreenExit
+                            else KyoraIcons.Fullscreen,
+                            label = "Layar penuh",
+                            onClick = { isFullscreen = toggleFullscreen(activity, isFullscreen) },
+                        )
+                    }
                 }
 
-                // Tombol tengah.
+                // Transport tengah: tiga tombol saja, jadi tidak berdesakan seperti sebelumnya.
+                // Lompat ±10 detik tetap tersedia lewat ketuk-dua-kali di sisi kiri/kanan layar.
                 Row(
                     Modifier.align(Alignment.Center),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    if (hasPrev) {
-                        PlayerIconButton(KyoraIcons.SkipPrevious, "Episode sebelumnya", onPrev, 30)
-                    }
-                    PlayerIconButton(KyoraIcons.Replay10, "Mundur 10 detik", {
-                        player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0))
-                    }, 30)
+                    CenterSideButton(
+                        icon = KyoraIcons.SkipPrevious,
+                        label = "Episode sebelumnya",
+                        enabled = hasPrev,
+                        onClick = onPrev,
+                    )
                     CenterPlayButton(isPlaying) {
                         if (player.isPlaying) player.pause() else player.play()
                         controlsVisible = true
                     }
-                    PlayerIconButton(KyoraIcons.Forward10, "Maju 10 detik", {
-                        player.seekTo(
-                            (player.currentPosition + 10_000)
-                                .coerceAtMost(duration.coerceAtLeast(0))
-                        )
-                    }, 30)
-                    if (hasNext) {
-                        PlayerIconButton(KyoraIcons.SkipNext, "Episode berikutnya", onNext, 30)
-                    }
+                    CenterSideButton(
+                        icon = KyoraIcons.SkipNext,
+                        label = "Episode berikutnya",
+                        enabled = hasNext,
+                        onClick = onNext,
+                    )
                 }
 
                 // Bar bawah. navigationBarsPadding menjaga kontrol tidak tertutup gesture/nav bar.
@@ -573,40 +599,86 @@ fun KyoraVideoPlayer(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    SeekBar(
-                        position = position,
-                        duration = duration,
-                        buffered = buffered,
-                        onSeek = { fraction ->
-                            duration.takeIf { it > 0 }?.let { player.seekTo((it * fraction).toLong()) }
-                        },
-                    )
-                    Spacer(Modifier.height(3.dp))
+                    // Baris chip pengaturan pemutaran.
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlayerIconButton(
+                            icon = KyoraIcons.Speed,
+                            label = "Kecepatan",
+                            onClick = { showSpeedSheet = true },
+                            size = 26,
+                            showLabel = formatSpeedLabel(speed),
+                        )
+                        PlayerIconButton(
+                            icon = KyoraIcons.HighQuality,
+                            label = "Kualitas",
+                            onClick = { showQualitySheet = true },
+                            size = 26,
+                            showLabel = currentQuality,
+                        )
+                        PlayerIconButton(
+                            icon = KyoraIcons.AspectRatio,
+                            label = "Rasio layar",
+                            onClick = { showAspectSheet = true },
+                            size = 26,
+                        )
+                        PlayerIconButton(
+                            icon = KyoraIcons.Subtitles,
+                            label = "Subtitle",
+                            onClick = { showSubtitleSheet = true },
+                            size = 26,
+                            active = subtitlesOn,
+                        )
+                        PlayerIconButton(
+                            icon = KyoraIcons.PlaylistPlay,
+                            label = "Daftar episode",
+                            onClick = { showEpisodeSheet = true },
+                            size = 26,
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Bar waktu: satu panel kaca berisi posisi, slider, dan durasi.
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .border(
+                                1.dp,
+                                Color.White.copy(alpha = 0.10f),
+                                RoundedCornerShape(18.dp),
+                            )
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            "${formatTime(position)} / ${formatTime(duration)}",
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 10.sp,
+                            formatTime(position),
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
                         )
-                        Spacer(Modifier.weight(1f))
-                        PlayerIconButton(KyoraIcons.Speed, "Kecepatan", {
-                            showSpeedSheet = true
-                        }, 26, showLabel = if (speed != 1f) formatSpeed(speed) else null)
-                        PlayerIconButton(KyoraIcons.HighQuality, "Kualitas", {
-                            showQualitySheet = true
-                        }, 26, showLabel = currentQuality)
-                        PlayerIconButton(KyoraIcons.AspectRatio, "Rasio", {
-                            showAspectSheet = true
-                        }, 26)
-                        PlayerIconButton(KyoraIcons.Subtitles, "Subtitle", {
-                            showSubtitleSheet = true
-                        }, 26, active = subtitlesOn)
-                        PlayerIconButton(KyoraIcons.PlaylistPlay, "Episode", {
-                            showEpisodeSheet = true
-                        }, 26)
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.weight(1f)) {
+                            SeekBar(
+                                position = position,
+                                duration = duration,
+                                buffered = buffered,
+                                onSeek = { fraction ->
+                                    duration.takeIf { it > 0 }
+                                        ?.let { player.seekTo((it * fraction).toLong()) }
+                                },
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            formatTime(duration),
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
 
@@ -877,6 +949,71 @@ fun formatTime(ms: Long): String {
 
 fun formatSpeed(speed: Float): String =
     if (speed == speed.toInt().toFloat()) "${speed.toInt()}" else "%.2f".format(speed).trimEnd('0').trimEnd('.')
+
+/** Label kecepatan untuk chip pemutar, mis. "1.0x" / "1.5x". */
+fun formatSpeedLabel(speed: Float): String = "%.1fx".format(speed)
+
+/**
+ * Tombol bulat kaca untuk aksi di dalam pemutar (kunci, PiP, layar penuh).
+ */
+@Composable
+private fun GlassRoundButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    size: Int = 34,
+) {
+    Box(
+        Modifier
+            .size(size.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.42f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Color.White,
+            modifier = Modifier.size((size - 14).dp),
+        )
+    }
+}
+
+/**
+ * Tombol episode sebelumnya / berikutnya di sisi tombol putar.
+ * Saat tidak ada episode tujuan, tombolnya diredupkan dan tidak bisa ditekan.
+ */
+@Composable
+private fun CenterSideButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val alpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.28f,
+        label = "sideAlpha",
+    )
+    Box(
+        Modifier
+            .size(46.dp)
+            .alpha(alpha)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
 
 @Composable
 private fun CenterPlayButton(isPlaying: Boolean, onClick: () -> Unit) {
