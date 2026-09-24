@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,11 +30,10 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
-import com.kyora.app.ui.components.EditorialAnimeCard
 import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.Hairline
-import com.kyora.app.ui.components.LoadingDots
+import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.theme.KyoraForeground
@@ -59,15 +54,11 @@ private val CATEGORIES = listOf(
 )
 
 /**
- * Layar Browse — gaya **editorial**.
+ * Layar Browse.
  *
- * Versi sebelumnya hanya chip kategori di atas grid 3 kolom kecil: benar, tetapi datar dan
- * terasa seperti daftar bawaan. Halaman ini sekarang disusun seperti halaman majalah:
- *
- * - judul besar sebagai jangkar, dengan nomor kategori (`01 / 07`) di sisi kanan;
- * - garis rambut sebagai pemisah, bukan kartu;
- * - kategori berupa tab huruf besar ber-garis bawah, bukan chip bulat;
- * - grid 2 kolom dengan poster telanjang bernomor urut, sehingga tiap judul punya ruang.
+ * Kategori sebagai tab ber-garis bawah, lalu daftar anime memakai [PagedAnimeList] — baris yang
+ * sama dengan layar Jadwal, lengkap dengan badge EP yang mencolok. Jadi Browse dan Jadwal
+ * terasa satu keluarga, dan nomor episode langsung terlihat.
  */
 @Composable
 fun BrowseScreen(
@@ -106,48 +97,12 @@ fun BrowseScreen(
                 onRetry = { scope.launch { pager.refresh() } },
             )
 
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 108.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
-            ) {
-                itemsIndexed(
-                    items = pager.items,
-                    key = { index, a -> "${a.slug}-$index" },
-                ) { index, anime ->
-                    EditorialAnimeCard(
-                        anime = anime,
-                        index = index,
-                        onClick = { onOpen(anime) },
-                    )
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        when {
-                            pager.loadingMore -> LoadingDots()
-                            !pager.hasMore && pager.items.isNotEmpty() -> Text(
-                                "— akhir daftar —",
-                                color = KyoraMutedForeground,
-                                fontSize = 10.5.sp,
-                            )
-                        }
-                    }
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    // Memicu pemuatan halaman berikutnya begitu bagian bawah grid terlihat.
-                    LaunchedEffect(pager.items.size) { pager.loadMore() }
-                    Spacer(Modifier.height(1.dp))
-                }
-            }
+            else -> PagedAnimeList(
+                pager = pager,
+                onOpen = onOpen,
+                modifier = Modifier.padding(horizontal = 20.dp),
+                onEndReached = { pager.loadMore() },
+            )
         }
     }
 }
@@ -174,16 +129,15 @@ private fun BrowseHeader(
                 Text(
                     "Browse",
                     color = KyoraForeground,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-1.2).sp,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "Katalog anime",
                     color = KyoraMutedForeground,
                     fontSize = 11.sp,
-                    letterSpacing = 0.4.sp,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -191,17 +145,16 @@ private fun BrowseHeader(
                 "%02d / %02d".format(selectedIndex + 1, CATEGORIES.size),
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
+                fontWeight = FontWeight.Medium,
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Hairline(Modifier.padding(horizontal = 20.dp))
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
             contentPadding = PaddingValues(horizontal = 20.dp),
         ) {
             items(CATEGORIES, key = { it.action }) { category ->
@@ -212,6 +165,6 @@ private fun BrowseHeader(
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }

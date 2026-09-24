@@ -324,7 +324,7 @@ fun StateMessage(
             ) {
                 Text(
                     actionLabel,
-                    color = com.kyora.app.ui.theme.KyoraPrimaryForeground,
+                    color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -356,18 +356,12 @@ fun LoadingDots(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Latar belakang halaman.
- *
- * Dulu gradien ungu yang cukup pekat. Karena tema sekarang monokrom dan gaya halaman
- * editorial, latarnya dibuat nyaris rata: hanya sapuan putih sangat tipis di atas dan
- * bayangan tipis di bawah supaya halaman tidak terasa seperti blok warna.
- */
+/** Gradien aksen lembut untuk latar belakang halaman. */
 fun kyoraBackdropBrush(): Brush = Brush.verticalGradient(
     colors = listOf(
-        Color.White.copy(alpha = 0.035f),
+        KyoraPrimary.copy(alpha = 0.10f),
         Color.Transparent,
-        Color.Black.copy(alpha = 0.18f),
+        KyoraAccent.copy(alpha = 0.05f),
     )
 )
 
@@ -417,19 +411,18 @@ fun EditorialTab(
             .padding(top = 2.dp, bottom = 7.dp),
     ) {
         Text(
-            label.uppercase(),
+            label,
             color = if (selected) KyoraForeground else KyoraMutedForeground,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            letterSpacing = 1.3.sp,
             maxLines = 1,
         )
         if (supporting != null) {
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 supporting,
-                color = if (selected) KyoraMutedForeground else KyoraMutedForeground.copy(alpha = 0.6f),
-                fontSize = 9.sp,
+                color = KyoraMutedForeground.copy(alpha = if (selected) 1f else 0.65f),
+                fontSize = 10.sp,
                 maxLines = 1,
             )
         }

@@ -63,7 +63,6 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.KyoraPrimaryForeground
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -304,7 +303,7 @@ private fun HomeHeader(
             ) {
                 Text(
                     "K",
-                    color = KyoraPrimaryForeground,
+                    color = Color.White,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Black,
                 )
@@ -459,7 +458,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 ) {
                     Text(
                         "POPULER #$rank",
-                        color = KyoraPrimaryForeground,
+                        color = Color.White,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -514,13 +513,13 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 Icon(
                     KyoraIcons.PlayArrow,
                     contentDescription = null,
-                    tint = KyoraPrimaryForeground,
+                    tint = Color.White,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     "Tonton Sekarang",
-                    color = KyoraPrimaryForeground,
+                    color = Color.White,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                 )

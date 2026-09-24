@@ -99,14 +99,16 @@ import java.util.concurrent.TimeUnit
 /**
  * Cara video dipaskan ke kotak pemutarnya.
  *
- * Hanya dua mode, dan **keduanya tanpa zoom**. Mode "Penuhi layar (zoom)" dan "Regangkan"
- * dihapus: keduanya memotong sisi bawah video, sehingga subtitle yang menempel di dasar
- * gambar ikut terpotong. Yang membedakan dua mode ini bukan rasionya, melainkan kualitas
- * berkas: [FULL] meminta resolusi tertinggi supaya gambar tetap tajam saat layar penuh.
+ * Dua mode, keduanya benar-benar bekerja:
+ *  - [FIT]  — seluruh gambar terlihat, ada bilah hitam di sisi yang kosong (aman, default).
+ *  - [FILL] — gambar dipaksa memenuhi layar.
+ *
+ * Mode zoom (potong sisi) tidak dipakai, jadi subtitle di dasar video tidak terpotong.
+ * Penaikan resolusi saat masuk layar penuh ditangani terpisah, bukan oleh mode ini.
  */
 enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) {
-    FIT("Fit", "Gambar utuh, subtitle aman", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    FULL("Full", "Resolusi tertinggi, tanpa zoom", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FIT("Fit", "Gambar utuh, ada bilah hitam", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FILL("Fill", "Penuhi layar penuh", AspectRatioFrameLayout.RESIZE_MODE_FILL),
 }
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -233,7 +235,6 @@ fun KyoraVideoPlayer(
     var brightness by remember { mutableFloatStateOf(0.5f) }
     var volume by remember { mutableFloatStateOf(1f) }
     var dragSession by remember { mutableStateOf<DragSession?>(null) }
-    var pendingSeek by remember { mutableStateOf<Long?>(null) }
     val gestureFlags = remember { GestureFlags() }
 
     /* ----------------------------------------------------------- stream lifecycle ---- */
@@ -316,24 +317,6 @@ fun KyoraVideoPlayer(
 
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
 
-    // Mode "Full": naikkan resolusi ke yang tertinggi, BUKAN memperbesar gambar.
-    //
-    // Memperbesar gambar (zoom) memotong sisi dan dasar video, sehingga subtitle bisa hilang.
-    // Yang dilakukan di sini sebaliknya: resolusi berkasnya yang dinaikkan supaya gambar tetap
-    // sesuai dan tetap tajam di layar lebar. Rasionya tidak pernah diubah.
-    // Sengaja hanya berkunci pada `aspect` (bukan `streamUrl`): kalau URL ikut jadi kunci,
-    // pilihan kualitas manual pengguna akan langsung ditimpa balik ke yang tertinggi. Dengan
-    // begini, penaikan otomatis hanya terjadi saat mode berpindah ke Full.
-    LaunchedEffect(aspect) {
-        if (aspect != AspectMode.FULL) return@LaunchedEffect
-        val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
-        val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
-        if (best.url != streamUrl && qualityRank(best.quality) > currentRank) {
-            pendingResumeAt = position
-            onSelectQuality(best)
-        }
-    }
-
     LaunchedEffect(controlsVisible, isPlaying, locked, showSettings, showEpisodes) {
         if (controlsVisible && isPlaying && !locked && !showSettings && !showEpisodes) {
             delay(AUTO_HIDE_MS)
@@ -341,14 +324,19 @@ fun KyoraVideoPlayer(
         }
     }
 
-    // Kontrol selalu muncul kembali saat masuk atau keluar layar penuh, supaya pengguna tidak
-    // terjebak di layar tanpa satu pun tombol.
-    //
-    // Sekaligus memasang mode ukuran: masuk layar penuh = "Full" (resolusi tertinggi, tanpa
-    // zoom); kembali ke portrait = "Fit". Mode ukurannya hanya muncul di layar penuh.
+    // Saat masuk layar penuh: tampilkan kontrol lagi, pasang mode ukuran yang aman ("Fit",
+    // gambar utuh), dan naikkan resolusi ke yang tertinggi supaya gambar tetap tajam. Penaikan
+    // resolusi ini sengaja terpisah dari mode ukuran, jadi Fit/Fill tidak lagi bergantung kualitas.
     LaunchedEffect(isFullscreen) {
         controlsVisible = true
-        aspect = if (isFullscreen) AspectMode.FULL else AspectMode.FIT
+        aspect = AspectMode.FIT
+        if (!isFullscreen) return@LaunchedEffect
+        val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
+        val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
+        if (best.url != streamUrl && qualityRank(best.quality) > currentRank) {
+            pendingResumeAt = position
+            onSelectQuality(best)
+        }
     }
 
     LaunchedEffect(gestureHud) {
@@ -505,14 +493,11 @@ fun KyoraVideoPlayer(
                             )
                         },
                         onDragEnd = {
-                            pendingSeek?.let { player.seekTo(it) }
-                            pendingSeek = null
                             seekPreviewFraction = -1f
                             dragSession = null
                             gestureFlags.lastDragEndAt = System.currentTimeMillis()
                         },
                         onDragCancel = {
-                            pendingSeek = null
                             seekPreviewFraction = -1f
                             dragSession = null
                             gestureFlags.lastDragEndAt = System.currentTimeMillis()
@@ -520,16 +505,10 @@ fun KyoraVideoPlayer(
                         onDrag = { change, dragAmount ->
                             change.consume()
                             val session = dragSession ?: return@detectDragGestures
-                            if (kotlin.math.abs(dragAmount.x) > kotlin.math.abs(dragAmount.y)) {
-                                session.accumulatedX += dragAmount.x
-                                val total = duration.coerceAtLeast(1L)
-                                val delta = session.accumulatedX / session.width * total
-                                val target = (session.startPosition + delta.toLong())
-                                    .coerceIn(0L, duration.coerceAtLeast(0L))
-                                pendingSeek = target
-                                seekPreviewFraction =
-                                    if (duration > 0) target.toFloat() / duration else 0f
-                            } else {
+                            // Geser ke kanan/kiri untuk melompati waktu SUDAH DIHAPUS — sebelumnya
+                            // gerakan itu tanpa sengaja menggeser posisi video. Yang tersisa hanya
+                            // geser vertikal: kiri layar = kecerahan, kanan layar = volume.
+                            if (kotlin.math.abs(dragAmount.y) >= kotlin.math.abs(dragAmount.x)) {
                                 session.accumulatedY += dragAmount.y
                                 val delta = -session.accumulatedY / session.height
                                 if (session.isLeft) {

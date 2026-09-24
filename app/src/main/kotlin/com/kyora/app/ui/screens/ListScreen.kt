@@ -18,7 +18,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraTopBar
-import com.kyora.app.ui.components.PagedAnimeGrid
+import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import kotlinx.coroutines.launch
@@ -65,7 +65,7 @@ fun ListScreen(
                     message = pager.error!!,
                     onRetry = { scope.launch { pager.refresh() } },
                 )
-                else -> PagedAnimeGrid(
+                else -> PagedAnimeList(
                     pager = pager,
                     onOpen = onOpen,
                     onEndReached = { pager.loadMore() },

@@ -38,7 +38,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraTopBar
-import com.kyora.app.ui.components.PagedAnimeGrid
+import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.StateMessage
 import com.kyora.app.ui.components.kyoraBackdropBrush
@@ -111,7 +111,7 @@ fun SearchScreen(
                     subtitle = "Coba kata kunci lain, misalnya \"naruto\".",
                     icon = KyoraIcons.SearchOff,
                 )
-                else -> PagedAnimeGrid(
+                else -> PagedAnimeList(
                     pager = pager,
                     onOpen = onOpen,
                     onEndReached = { pager.loadMore() },

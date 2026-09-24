@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -37,9 +38,9 @@ import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
+import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.KyoraPrimaryForeground
 
 /**
  * Kartu anime — replika `AnimeCard.tsx` dari web Kyora.
@@ -103,15 +104,23 @@ fun AnimeCard(
                     Modifier
                         .align(Alignment.TopStart)
                         .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(KyoraPrimary)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .shadow(
+                            6.dp,
+                            RoundedCornerShape(7.dp),
+                            ambientColor = KyoraPrimary,
+                            spotColor = KyoraPrimary,
+                        )
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(
+                            Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent))
+                        )
+                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
                 ) {
                     Text(
                         "EP $ep",
-                        color = KyoraPrimaryForeground,
+                        color = Color.White,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                 }
             }
@@ -189,6 +198,131 @@ fun AnimeCard(
 
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
+
+/**
+ * Baris daftar anime — dipakai bersama oleh Jadwal, Browse, dan Cari.
+ *
+ * Bentuknya seragam (poster, judul, meta, badge EP, skor) supaya ketiga layar terasa satu
+ * keluarga. Badge EP dibuat mencolok: gradien aksen + bayangan berwarna, jadi nomor episode
+ * langsung terbaca tanpa harus dicari.
+ */
+@Composable
+fun AnimeListRow(
+    anime: Anime,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    index: Int? = null,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (index != null) {
+            Text(
+                "%02d".format(index + 1),
+                color = KyoraMutedForeground.copy(alpha = 0.75f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(24.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+
+        Box(
+            Modifier
+                .size(width = 56.dp, height = 76.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(KyoraCard)
+        ) {
+            anime.poster?.let {
+                AsyncImage(
+                    model = it,
+                    contentDescription = anime.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.6f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.35f),
+                        )
+                    )
+            )
+        }
+
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                anime.title,
+                color = KyoraForeground,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                anime.type?.let {
+                    Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
+                }
+                anime.quality?.let {
+                    Text("  ·  ", color = KyoraMutedForeground.copy(alpha = 0.5f), fontSize = 10.sp)
+                    Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
+                }
+                anime.episode?.let { ep ->
+                    Spacer(Modifier.width(9.dp))
+                   EpisodeBadge(ep)
+                }
+            }
+        }
+
+        anime.score?.let { s ->
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("★", color = KyoraGold, fontSize = 11.sp)
+                Text(
+                    formatScore(s),
+                    color = KyoraForeground,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/** Badge "EP n" bergradien dengan bayangan berwarna supaya menonjol. */
+@Composable
+fun EpisodeBadge(number: String) {
+    Box(
+        Modifier
+            .shadow(
+                6.dp,
+                RoundedCornerShape(7.dp),
+                ambientColor = KyoraPrimary,
+                spotColor = KyoraPrimary,
+            )
+            .clip(RoundedCornerShape(7.dp))
+            .background(Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent)))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            "EP $number",
+            color = Color.White,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+    }
+}
 
 /**
  * Kartu katalog bergaya editorial untuk Browse.

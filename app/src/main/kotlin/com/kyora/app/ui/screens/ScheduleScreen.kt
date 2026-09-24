@@ -40,6 +40,7 @@ import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.ScheduleDay
+import com.kyora.app.ui.components.AnimeListRow
 import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.Hairline
@@ -135,7 +136,11 @@ fun ScheduleScreen(
                             current.items,
                             key = { _, a -> a.slug + a.title },
                         ) { index, anime ->
-                            ScheduleRow(anime = anime, index = index) { onOpen(anime) }
+                            AnimeListRow(
+                                anime = anime,
+                                index = index,
+                                onClick = { onOpen(anime) },
+                            )
                             if (index < current.items.lastIndex) Hairline()
                         }
                     }
@@ -178,11 +183,11 @@ private fun ScheduleHeader(
         Row(verticalAlignment = Alignment.Bottom) {
             Column {
                 Text(
-                    "Jadwal",
+                    "Jadwal Rilis",
                     color = KyoraForeground,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-1.2).sp,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -204,71 +209,5 @@ private fun ScheduleHeader(
         Spacer(Modifier.height(16.dp))
         Hairline()
         Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun ScheduleRow(anime: Anime, index: Int, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "%02d".format(index + 1),
-            color = KyoraMutedForeground.copy(alpha = 0.75f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(24.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .size(width = 54.dp, height = 74.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(KyoraCard)
-        ) {
-            anime.poster?.let {
-                AsyncImage(
-                    model = it,
-                    contentDescription = anime.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                anime.title,
-                color = KyoraForeground,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                anime.type?.let {
-                    Text(it.uppercase(), color = KyoraMutedForeground, fontSize = 9.5.sp, letterSpacing = 0.6.sp)
-                }
-                anime.quality?.let {
-                    Text("  ·  ", color = KyoraMutedForeground.copy(alpha = 0.5f), fontSize = 10.sp)
-                    Text(it.uppercase(), color = KyoraMutedForeground, fontSize = 9.5.sp, letterSpacing = 0.6.sp)
-                }
-                anime.episode?.let {
-                    Text("  ·  ", color = KyoraMutedForeground.copy(alpha = 0.5f), fontSize = 10.sp)
-                    Text(
-                        "EP $it",
-                        color = KyoraPrimary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
     }
 }

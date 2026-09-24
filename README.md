@@ -186,12 +186,12 @@ mau peringatannya hilang, turunkan `targetSdk` ke 35 di `app/module.toml` — ta
 | Layar | Isi |
 |---|---|
 | Home | Kolom pencarian, hero populer yang **bergiliran otomatis** antar 3 anime teratas, chip genre, seksi Update Terbaru / Populer / Rekomendasi |
-| Browse | Gaya editorial: judul besar + nomor kategori (`01 / 07`), tab ber-garis bawah, grid 2 kolom dengan kartu benomor. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
+| Browse | Kategori sebagai tab ber-garis bawah, lalu daftar anime bergaya baris (sama seperti Jadwal) dengan badge EP mencolok. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
 | List | Layar katalog yang dibuka dari tombol "Lihat Semua" di beranda |
-| Jadwal | Jadwal rilis per hari (Senin–Minggu), gaya editorial: judul besar, hari sebagai tab ber-garis bawah, baris anime dipisah garis rambut |
+| Jadwal | Jadwal rilis per hari (Senin–Minggu): hari sebagai tab ber-garis bawah, baris anime dipisah garis rambut. Cari dan Browse memakai baris yang sama |
 | Cari | Pencarian judul + pintasan jelajah Genre / Tipe / A–Z |
 | Jelajah | Filter genre, tipe (TV/Movie/OVA/ONA/Special), dan alfabetis A–Z |
-| Detail | Sinopsis, chip skor/status/tipe, tabel info, **daftar genre vertikal** (menggulir ke bawah, bernomor urut), daftar episode (pencarian episode, urutan Terlama/Terbaru, daftar menurun, dan tombol Lihat Semua yang menyebut keadaannya), anime terkait, rekomendasi |
+| Detail | Hero: poster di tengah dengan latar poster blur, informasi di bawah poster. Sinopsis, chip skor/status/tipe, tabel info, **genre bergeser horizontal**, daftar episode (pencarian episode, urutan Terlama/Terbaru, daftar menurun, dan tombol Lihat Semua yang menyebut keadaannya), anime terkait, rekomendasi |
 | Tonton | Pemutar ExoPlayer dengan kontrol kaca, panel pengaturan popup (resolusi, kecepatan, ukuran layar, subtitle, download), dan daftar episode berbentuk baris angka yang bisa digeser |
 | Favorit / Riwayat | Simpanan lokal + riwayat tonton dengan progres dan resume |
 | Setelan | Kualitas default, autoplay, gestur, bersihkan cache, info aplikasi |
@@ -230,17 +230,18 @@ memerlukan baris chip sendiri.
   (lihat `player/KyoraVideoPlayer.kt`).
 - Tema kontrol **kaca transparan + blur** (blur GPU aktif di Android 12+), animasi
   fade/slide yang halus, dan kontrol yang hilang sendiri.
-- Fitur: kecepatan putar 0,25×–2×, pemilih kualitas, ukuran layar (Fit / Full — keduanya
-  **tanpa zoom** supaya subtitle di dasar video tidak terpotong), subtitle
-  (aktif kalau video menyertakan track terpisah), kunci layar,
-  layar penuh, ±10 detik, episode sebelumnya/berikutnya, daftar episode, resume posisi,
-  autoplay episode berikutnya.
-- Tombol ukuran layar (Fit / Full) **hanya tampil di layar penuh**; di portrait disembunyikan.
+- Fitur: kecepatan putar 0,25×–2×, pemilih kualitas, ukuran layar (Fit / Fill — Fit menampilkan
+  gambar utuh, Fill memenuhi layar), subtitle (aktif kalau video menyertakan track terpisah),
+  kunci layar, layar penuh, ±10 detik (ketuk-dua kali), episode sebelumnya/berikutnya, daftar
+  episode, resume posisi, autoplay episode berikutnya.
+- Tombol ukuran layar (Fit / Fill) **hanya tampil di layar penuh**; di portrait disembunyikan.
   Tombol layar penuh sendiri tetap tampil di portrait supaya bisa dimasuki. Ikon
   Picture-in-Picture dihapus.
+- Masuk layar penuh otomatis menaikkan resolusi ke yang tertinggi.
+- **Geser kanan/kiri untuk melompati waktu dihapus** — sebelumnya gerakan itu tanpa sengaja
+  menggeser posisi video. Yang tersisa hanya geser vertikal (kiri = kecerahan, kanan = volume).
 - Gestur: ketuk untuk kontrol, ketuk-dua kali kiri/kanan untuk lompat 10 detik,
-  geser horizontal untuk mencari posisi, geser vertikal kiri untuk kecerahan dan
-  kanan untuk volume.
+  geser vertikal kiri untuk kecerahan dan kanan untuk volume.
 
 **Arsitektur**
 
@@ -263,9 +264,8 @@ app/src/main/kotlin/com/kyora/app/
 ```
 
 Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga paletnya
-monokrom abu netral: latar `#0D0D0F`, kartu `#17171A`, aksen/primary `#E8E8EA` (putih tulang,
-sehingga teks di atasnya memakai `KyoraPrimaryForeground` yang gelap), aksen kedua `#9A9AA2`.
-Tidak ada lagi gradien biru-ungu yang membuat aplikasi terkesan "AI".
+indigo-ungu seperti versi web: latar `hsl(225 15% 8%)`, kartu `hsl(225 15% 11%)`,
+primary `hsl(230 70% 65%)`, accent `hsl(260 55% 65%)`.
 
 ---
 

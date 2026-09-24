@@ -15,11 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -41,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -139,7 +144,7 @@ fun PagedAnimeGrid(
             item(span = { GridItemSpan(maxLineSpan) }) { header() }
         }
 
-        itemsIndexed(
+        gridItemsIndexed(
             items = pager.items,
             key = { index, a -> "${a.slug}-$index" },
         ) { _, anime ->
@@ -194,5 +199,74 @@ fun IconAction(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(17.dp))
+    }
+}
+
+/**
+ * Daftar anime dengan paging otomatis, memakai [AnimeListRow] yang sama dengan layar Jadwal.
+ * Dipakai di Browse, Genre/Tipe/A–Z, Search, dan katalog "Lihat Semua" supaya semuanya seragam.
+ */
+@Composable
+fun PagedAnimeList(
+    pager: Pager<Anime>,
+    onOpen: (Anime) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    numbered: Boolean = false,
+    onEndReached: suspend () -> Unit,
+) {
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = listState.layoutInfo.totalItemsCount
+            total > 0 && lastVisible >= total - 6
+        }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { shouldLoadMore }.collect { if (it) onEndReached() }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 108.dp),
+    ) {
+        itemsIndexed(
+            items = pager.items,
+            key = { index, a -> "${a.slug}-$index" },
+        ) { index, anime ->
+            AnimeListRow(
+                anime = anime,
+                index = if (numbered) index else null,
+                onClick = { onOpen(anime) },
+            )
+            if (index < pager.items.lastIndex) {
+                Hairline(color = KyoraBorder.copy(alpha = 0.5f))
+            }
+        }
+
+        item {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    pager.loadingMore -> LoadingDots()
+                    !pager.hasMore && pager.items.isNotEmpty() -> Text(
+                        "— akhir daftar —",
+                        color = com.kyora.app.ui.theme.KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                    )
+                }
+            }
+        }
+
+        item {
+            LaunchedEffect(pager.items.size) { pager.loadMore() }
+            Spacer(Modifier.height(1.dp))
+        }
     }
 }

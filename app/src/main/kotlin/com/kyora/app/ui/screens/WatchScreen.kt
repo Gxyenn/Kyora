@@ -56,7 +56,6 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.KyoraPrimaryForeground
 import kotlinx.coroutines.launch
 
 /**
@@ -338,7 +337,7 @@ private fun EpisodeRow(
                 label = "epBg",
             )
             val fg by animateColorAsState(
-                targetValue = if (isCurrent) KyoraPrimaryForeground else KyoraForeground,
+                targetValue = if (isCurrent) Color.White else KyoraForeground,
                 label = "epFg",
             )
             Box(

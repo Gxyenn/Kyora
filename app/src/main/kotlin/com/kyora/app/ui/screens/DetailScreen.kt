@@ -49,12 +49,13 @@ import com.kyora.app.data.Episode
 import com.kyora.app.ui.components.AnimeCard
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.GenreChip
-import com.kyora.app.ui.components.GenreVerticalList
+import com.kyora.app.ui.components.GenreChips
 import com.kyora.app.ui.components.InfoChip
 import com.kyora.app.ui.components.InfoRow
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.kyoraBackdropBrush
+import com.kyora.app.ui.components.softBlur
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBorder
@@ -63,7 +64,6 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.KyoraPrimaryForeground
 import kotlinx.coroutines.launch
 
 /** Halaman detail anime. */
@@ -268,58 +268,104 @@ fun DetailScreen(
     }
 }
 
+/**
+ * Hero halaman detail.
+ *
+ * Poster ditampilkan di tengah dengan latar poster yang sama dalam keadaan **blur**, lalu seluruh
+ * informasi (judul, judul Jepang, skor/tipe/status/kualitas) diletakkan di bawah poster — bukan
+ * lagi berdampingan kiri-kanan. Fotonya jadi "menyatu" dengan halaman, dan informasi tetap
+ * terbaca karena ada lapisan gelap di atas latar blur.
+ */
 @Composable
 private fun DetailHeader(d: AnimeDetail) {
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(bottom = 18.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(KyoraCard)
     ) {
+        if (!d.poster.isNullOrBlank()) {
+            AsyncImage(
+                model = d.poster,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .softBlur(30.dp),
+            )
+        }
+        // Lapisan gelap supaya tulisan tetap kontras di atas poster yang terang.
         Box(
             Modifier
-                .size(width = 118.dp, height = 168.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(KyoraCard)
-        ) {
-            d.poster?.let {
-                AsyncImage(
-                    model = it,
-                    contentDescription = d.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            KyoraBackground.copy(alpha = 0.55f),
+                            KyoraBackground.copy(alpha = 0.86f),
+                            KyoraBackground.copy(alpha = 0.96f),
+                        )
+                    )
                 )
+        )
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier
+                    .size(width = 132.dp, height = 188.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(KyoraCard)
+            ) {
+                d.poster?.let {
+                    AsyncImage(
+                        model = it,
+                        contentDescription = d.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
-        }
-        Column(Modifier.weight(1f)) {
+
+            Spacer(Modifier.height(16.dp))
             Text(
                 d.title,
                 color = KyoraForeground,
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 20.sp,
+                lineHeight = 22.sp,
+                textAlign = TextAlign.Center,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!d.japaneseTitle.isNullOrBlank()) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     d.japaneseTitle!!,
                     color = KyoraMutedForeground,
                     fontSize = 10.5.sp,
+                    textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(9.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     d.score?.let {
                         InfoChip(label = it, icon = KyoraIcons.Star, accent = true)
                     }
                     d.type?.let { InfoChip(label = it, icon = KyoraIcons.MovieCreation) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     d.status?.let { InfoChip(label = it, icon = KyoraIcons.CalendarMonth) }
                     d.quality?.let { InfoChip(label = it) }
                 }
@@ -363,9 +409,12 @@ private fun GenreSection(
             )
         }
         Spacer(Modifier.height(11.dp))
-        GenreVerticalList(
+        // Dikembalikan ke geser horizontal (dengan chip yang sama seperti beranda), sesuai
+        // permintaan. Semua genre ditampilkan, bukan dipotong di 16.
+        GenreChips(
             genres = genres,
             onGenre = onOpenGenre,
+            limit = genres.size,
         )
     }
 }
@@ -387,13 +436,13 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
         Icon(
             KyoraIcons.PlayArrow,
             contentDescription = null,
-            tint = KyoraPrimaryForeground,
+            tint = Color.White,
             modifier = Modifier.size(17.dp),
         )
         Spacer(Modifier.width(7.dp))
         Text(
             label,
-            color = KyoraPrimaryForeground,
+            color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
         )
