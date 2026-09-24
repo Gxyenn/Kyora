@@ -58,6 +58,7 @@ import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.components.softBlur
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
