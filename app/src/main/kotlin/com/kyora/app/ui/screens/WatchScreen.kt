@@ -1,13 +1,6 @@
 package com.kyora.app.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,14 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AnimeDetail
-import com.kyora.app.data.DownloadQuality
 import com.kyora.app.data.Episode
 import com.kyora.app.data.EpisodeDetail
 import com.kyora.app.data.HistoryEntry
@@ -69,10 +61,17 @@ import kotlinx.coroutines.launch
 /**
  * Layar tonton.
  *
- * Susunannya mengikuti pola pemutar anime pada umumnya:
- *  - pemutar penuh di bagian atas (full-bleed);
- *  - di bawahnya: judul, label episode, lalu chip kualitas / Ganti / Download;
- *  - di bawah itu: daftar episode berbentuk baris tombol angka yang bisa digeser.
+ * **Susunan penting.** Pemutar diletakkan sebagai anak langsung sebuah `Column`, BUKAN di dalam
+ * item `LazyColumn`. Daftar yang bisa di-scroll memberi tinggi tak terbatas, sehingga permintaan
+ * "penuhi layar" di mode layar penuh diabaikan dan kotak video ambruk jadi strip sempit di tengah
+ * layar dengan bar hitam besar di kiri-kanan.
+ *
+ * Dengan `Column`, pemutar memakai `weight(1f)` saat layar penuh — tinggi yang diberikan jadi
+ * terbatas dan pasti, jadi videonya benar-benar penuh layar. Halaman di bawahnya disembunyikan
+ * selama layar penuh, dan muncul lagi saat kembali.
+ *
+ * Resolusi dan download tidak lagi punya baris chip sendiri di halaman ini: keduanya pindah ke
+ * panel pengaturan di dalam pemutar.
  */
 @Composable
 fun WatchScreen(
@@ -82,7 +81,6 @@ fun WatchScreen(
     onBack: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var episode by remember { mutableStateOf<EpisodeDetail?>(null) }
@@ -90,11 +88,10 @@ fun WatchScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedStream by remember { mutableStateOf<Stream?>(null) }
-    var showDownloads by remember { mutableStateOf(false) }
-    var showQuality by remember { mutableStateOf(false) }
     var startPosition by remember { mutableLongStateOf(0L) }
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
+    var fullscreen by remember { mutableStateOf(false) }
 
     suspend fun load() {
         loading = true
@@ -120,8 +117,7 @@ fun WatchScreen(
         anime = null
         currentPosition = 0L
         duration = 0L
-        showQuality = false
-        showDownloads = false
+        fullscreen = false
         load()
     }
 
@@ -145,237 +141,163 @@ fun WatchScreen(
                 val stream = selectedStream
                 val episodes = anime?.episodes.orEmpty()
 
-                LazyColumn(Modifier.fillMaxSize()) {
-                    item {
-                        if (stream != null) {
-                            KyoraVideoPlayer(
-                                streamUrl = stream.url,
-                                streams = ep.streams,
-                                title = anime?.title ?: ep.animeTitle ?: "Kyora",
-                                episodeLabel = "Ep ${ep.episode ?: "-"}",
-                                startPositionMs = startPosition,
-                                episodes = episodes,
-                                currentEpisodeSlug = episodeSlug,
-                                hasNext = nextEpisodeSlug(anime, episodeSlug) != null,
-                                hasPrev = prevEpisodeSlug(anime, episodeSlug) != null,
-                                onSelectQuality = { chosen ->
-                                    if (chosen.url != stream.url) {
-                                        startPosition = currentPosition
-                                        selectedStream = chosen
-                                        repo.preferQuality = chosen.quality
-                                    }
-                                },
-                                onSelectEpisode = { onOpenEpisode(it.slug) },
-                                onNext = {
-                                    nextEpisodeSlug(anime, episodeSlug)?.let { onOpenEpisode(it) }
-                                },
-                                onPrev = {
-                                    prevEpisodeSlug(anime, episodeSlug)?.let { onOpenEpisode(it) }
-                                },
-                                onBack = onBack,
-                                onProgress = { pos, dur ->
-                                    currentPosition = pos
-                                    duration = dur
-                                    repo.saveProgress(
-                                        HistoryEntry(
-                                            episodeSlug = episodeSlug,
-                                            animeSlug = ep.animeSlug ?: "",
-                                            animeTitle = anime?.title ?: ep.animeTitle ?: "",
-                                            episodeTitle = "Episode ${ep.episode ?: "-"}",
-                                            poster = anime?.poster,
-                                            positionMs = pos,
-                                            durationMs = dur,
-                                            updatedAt = System.currentTimeMillis(),
-                                        )
+                Column(Modifier.fillMaxSize()) {
+                    if (stream != null) {
+                        KyoraVideoPlayer(
+                            streamUrl = stream.url,
+                            streams = ep.streams,
+                            downloads = ep.downloads,
+                            title = anime?.title ?: ep.animeTitle ?: "Kyora",
+                            episodeLabel = "Ep ${ep.episode ?: "-"}",
+                            startPositionMs = startPosition,
+                            episodes = episodes,
+                            currentEpisodeSlug = episodeSlug,
+                            hasNext = nextEpisodeSlug(anime, episodeSlug) != null,
+                            hasPrev = prevEpisodeSlug(anime, episodeSlug) != null,
+                            isFullscreen = fullscreen,
+                            onFullscreenChange = { fullscreen = it },
+                            onSelectQuality = { chosen ->
+                                if (chosen.url != stream.url) {
+                                    startPosition = currentPosition
+                                    selectedStream = chosen
+                                    repo.preferQuality = chosen.quality
+                                }
+                            },
+                            onSelectEpisode = { onOpenEpisode(it.slug) },
+                            onNext = {
+                                nextEpisodeSlug(anime, episodeSlug)?.let { onOpenEpisode(it) }
+                            },
+                            onPrev = {
+                                prevEpisodeSlug(anime, episodeSlug)?.let { onOpenEpisode(it) }
+                            },
+                            onBack = onBack,
+                            onProgress = { pos, dur ->
+                                currentPosition = pos
+                                duration = dur
+                                repo.saveProgress(
+                                    HistoryEntry(
+                                        episodeSlug = episodeSlug,
+                                        animeSlug = ep.animeSlug ?: "",
+                                        animeTitle = anime?.title ?: ep.animeTitle ?: "",
+                                        episodeTitle = "Episode ${ep.episode ?: "-"}",
+                                        poster = anime?.poster,
+                                        positionMs = pos,
+                                        durationMs = dur,
+                                        updatedAt = System.currentTimeMillis(),
                                     )
-                                },
-                                onEnded = {
-                                    val next = nextEpisodeSlug(anime, episodeSlug)
-                                    if (next != null && repo.autoplayNext) onOpenEpisode(next)
-                                },
-                            )
-                        } else {
-                            NoStreamPanel(onRetry = { scope.launch { load() } })
-                        }
+                                )
+                            },
+                            onEnded = {
+                                val next = nextEpisodeSlug(anime, episodeSlug)
+                                if (next != null && repo.autoplayNext) onOpenEpisode(next)
+                            },
+                            modifier = if (fullscreen) Modifier.weight(1f) else Modifier,
+                        )
+                    } else {
+                        NoStreamPanel(onRetry = { scope.launch { load() } })
                     }
 
-                    item {
-                        Column(Modifier.padding(horizontal = 16.dp)) {
-                            Spacer(Modifier.height(16.dp))
+                    // Halaman di bawah pemutar disembunyikan selama layar penuh.
+                    if (!fullscreen) {
+                        LazyColumn(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentPadding = PaddingValues(bottom = 110.dp),
+                        ) {
+                            item {
+                                Column(Modifier.padding(horizontal = 16.dp)) {
+                                    Spacer(Modifier.height(16.dp))
 
-                            Text(
-                                anime?.title ?: ep.animeTitle ?: ep.title,
-                                color = KyoraForeground,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                lineHeight = 25.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Episode ${ep.episode ?: "-"}",
-                                color = KyoraMutedForeground,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-
-                            ep.animeSlug?.let { slug ->
-                                Spacer(Modifier.height(6.dp))
-                                Row(
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onOpenAnime(slug) },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
                                     Text(
-                                        "Lihat detail anime",
-                                        color = KyoraPrimary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Spacer(Modifier.width(3.dp))
-                                    Icon(
-                                        KyoraIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = KyoraPrimary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
-
-                            Spacer(Modifier.height(14.dp))
-
-                            // Baris chip: kualitas saat ini, aksi ganti, dan download.
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item {
-                                    Chip(
-                                        label = stream?.quality ?: "Kualitas",
-                                        active = showQuality,
-                                        onClick = { showQuality = !showQuality; showDownloads = false },
-                                    )
-                                }
-                                item {
-                                    Chip(
-                                        label = "Ganti",
-                                        active = showQuality,
-                                        onClick = { showQuality = !showQuality; showDownloads = false },
-                                    )
-                                }
-                                if (ep.downloads.isNotEmpty()) {
-                                    item {
-                                        Chip(
-                                            label = "Download",
-                                            active = showDownloads,
-                                            onClick = {
-                                                showDownloads = !showDownloads
-                                                showQuality = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = showQuality,
-                                enter = fadeIn() + slideInVertically { -it / 4 },
-                                exit = fadeOut() + slideOutVertically { -it / 4 },
-                            ) {
-                                Column(Modifier.padding(top = 10.dp)) {
-                                    if (ep.streams.isEmpty()) {
-                                        Text(
-                                            "Episode ini tidak menyediakan berkas video.",
-                                            color = KyoraMutedForeground,
-                                            fontSize = 11.5.sp,
-                                        )
-                                    } else {
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(ep.streams, key = { it.url }) { s ->
-                                                QualityOption(
-                                                    label = s.quality,
-                                                    selected = s.url == stream?.url,
-                                                    onClick = {
-                                                        if (s.url != stream?.url) {
-                                                            startPosition = currentPosition
-                                                            selectedStream = s
-                                                            repo.preferQuality = s.quality
-                                                        }
-                                                        showQuality = false
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = showDownloads && ep.downloads.isNotEmpty(),
-                                enter = fadeIn() + slideInVertically { -it / 4 },
-                                exit = fadeOut() + slideOutVertically { -it / 4 },
-                            ) {
-                                Column(
-                                    Modifier.padding(top = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    ep.downloads.forEach { dq ->
-                                        DownloadGroup(dq) { url ->
-                                            runCatching {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (episodes.isNotEmpty()) {
-                                Spacer(Modifier.height(22.dp))
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        KyoraIcons.PlaylistPlay,
-                                        contentDescription = null,
-                                        tint = KyoraPrimary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "Daftar Episode",
+                                        anime?.title ?: ep.animeTitle ?: ep.title,
                                         color = KyoraForeground,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        lineHeight = 25.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    Spacer(Modifier.weight(1f))
+                                    Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "${episodes.size} episode",
+                                        "Episode ${ep.episode ?: "-"}",
                                         color = KyoraMutedForeground,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
                                     )
-                                }
-                                Spacer(Modifier.height(12.dp))
-                                EpisodeRow(
-                                    episodes = episodes,
-                                    currentSlug = episodeSlug,
-                                    onSelect = { onOpenEpisode(it.slug) },
-                                )
-                            }
 
-                            Spacer(Modifier.height(26.dp))
-                            Column(
-                                Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    "Powered by Gxyenn · VelyDocs",
-                                    color = KyoraMutedForeground.copy(alpha = 0.75f),
-                                    fontSize = 10.sp,
-                                )
+                                    ep.animeSlug?.let { slug ->
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { onOpenAnime(slug) },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                "Lihat detail anime",
+                                                color = KyoraPrimary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Spacer(Modifier.width(3.dp))
+                                            Icon(
+                                                KyoraIcons.ChevronRight,
+                                                contentDescription = null,
+                                                tint = KyoraPrimary,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+
+                                    if (episodes.isNotEmpty()) {
+                                        Spacer(Modifier.height(24.dp))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                KyoraIcons.PlaylistPlay,
+                                                contentDescription = null,
+                                                tint = KyoraPrimary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                "Daftar Episode",
+                                                color = KyoraForeground,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Spacer(Modifier.weight(1f))
+                                            Text(
+                                                "${episodes.size} episode",
+                                                color = KyoraMutedForeground,
+                                                fontSize = 10.5.sp,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        EpisodeRow(
+                                            episodes = episodes,
+                                            currentSlug = episodeSlug,
+                                            onSelect = { onOpenEpisode(it.slug) },
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(26.dp))
+                                    Column(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            "Powered by Gxyenn · VelyDocs",
+                                            color = KyoraMutedForeground.copy(alpha = 0.75f),
+                                            fontSize = 10.sp,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                }
                             }
-                            Spacer(Modifier.height(110.dp))
                         }
                     }
                 }
@@ -385,7 +307,7 @@ fun WatchScreen(
 }
 
 /**
- * Daftar episode sebagai baris tombol angka yang bisa digeser, bukan grid tiga kolom.
+ * Daftar episode sebagai baris tombol angka yang bisa digeser.
  * Episode yang sedang diputar disorot dan otomatis digulirkan ke posisi terlihat.
  */
 @Composable
@@ -399,7 +321,6 @@ private fun EpisodeRow(
 
     LaunchedEffect(currentSlug, episodes.size) {
         if (currentIndex >= 0) {
-            // Tampilkan beberapa episode sebelum yang aktif supaya konteksnya tetap terlihat.
             listState.animateScrollToItem((currentIndex - 2).coerceAtLeast(0))
         }
     }
@@ -472,6 +393,7 @@ private fun NoStreamPanel(onRetry: () -> Unit) {
             "Coba muat ulang, atau pilih episode lain di daftar bawah.",
             color = Color.White.copy(alpha = 0.5f),
             fontSize = 10.5.sp,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(14.dp))
         Box(
@@ -503,137 +425,4 @@ private fun prevEpisodeSlug(anime: AnimeDetail?, current: String): String? {
     val index = list.indexOfFirst { it.slug == current }
     if (index <= 0) return null
     return list[index - 1].slug
-}
-
-/** Chip aksi di bawah pemutar. */
-@Composable
-private fun Chip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    val bg by animateColorAsState(
-        targetValue = if (active) KyoraPrimary.copy(alpha = 0.16f) else KyoraCard,
-        label = "chipBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (active) KyoraPrimary else KyoraForeground,
-        label = "chipFg",
-    )
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(bg)
-            .border(
-                1.dp,
-                if (active) KyoraPrimary.copy(alpha = 0.4f) else KyoraBorder,
-                RoundedCornerShape(50),
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 15.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            color = fg,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-/** Pilihan satu kualitas video. */
-@Composable
-private fun QualityOption(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) KyoraPrimary else KyoraCard)
-            .border(
-                1.dp,
-                if (selected) KyoraPrimary else KyoraBorder,
-                RoundedCornerShape(50),
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 18.dp, vertical = 10.dp)
-    ) {
-        Text(
-            label,
-            color = if (selected) Color.White else KyoraForeground,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-/** Grup link download untuk satu kualitas, bisa dibuka-tutup. */
-@Composable
-private fun DownloadGroup(group: DownloadQuality, onOpen: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                group.quality,
-                color = KyoraForeground,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "${group.links.size} server",
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                KyoraIcons.ChevronRight,
-                contentDescription = null,
-                tint = KyoraMutedForeground,
-                modifier = Modifier.size(15.dp),
-            )
-        }
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                group.links.forEach { link ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpen(link.url) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            link.host,
-                            color = KyoraForeground,
-                            fontSize = 11.5.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            KyoraIcons.OpenInNew,
-                            contentDescription = "Buka",
-                            tint = KyoraMutedForeground,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
