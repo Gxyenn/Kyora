@@ -197,7 +197,8 @@ fun KyoraVideoPlayer(
         if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // Coba dengan aksi kustom (next/prev) dulu. Kalau sistem menolaknya (mis. aksi
             // tidak valid), jatuh ke mode popup polos supaya fiturnya tetap jalan.
-            val withActions = runCatching {
+            var entered = false
+            try {
                 val actions = buildList<RemoteAction> {
                     if (hasPrev) add(
                         pipAction(context, PIP_ACTION_PREV, android.R.drawable.ic_media_previous, "Sebelumnya")
@@ -216,18 +217,25 @@ fun KyoraVideoPlayer(
                         }
                     }
                     .build()
-                act.enterPictureInPictureMode(params)
-            }.getOrDefault(false)
+                entered = act.enterPictureInPictureMode(params)
+            } catch (_: Throwable) {
+                entered = false
+            }
 
-            if (!withActions) {
-                val plain = runCatching { act.enterPictureInPictureMode() }.getOrDefault(false)
-                if (!plain) {
-                    Toast.makeText(
-                        context,
-                        "Mode popup tidak didukung di perangkat ini",
-                        Toast.LENGTH_SHORT,
-                    ).show()
+            if (!entered) {
+                entered = try {
+                    act.enterPictureInPictureMode()
+                } catch (_: Throwable) {
+                    false
                 }
+            }
+
+            if (!entered) {
+                Toast.makeText(
+                    context,
+                    "Mode popup tidak didukung di perangkat ini",
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
