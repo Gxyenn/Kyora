@@ -279,8 +279,14 @@ fun EpisodeBadgeText(raw: String?): String? {
     val text = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
     // API sudah menaruh awalan "Eps"/"Episode", sehingga badge sempat tampil ganda
     // ("EP Eps 12"). Buang awalannya, lalu sisakan yang benar-benar angka.
-    val cleaned = text.replaceFirst(Regex("(?i)^(episode|eps?\.?)\\s*"), "").trim()
-    return cleaned.takeIf { it.isNotBlank() && it.any(Char::isDigit) }
+    val lowered = text.lowercase()
+    val withoutPrefix = when {
+        lowered.startsWith("episode") -> text.substring(7)
+        lowered.startsWith("eps") -> text.substring(3)
+        lowered.startsWith("ep") -> text.substring(2)
+        else -> text
+    }.trim().trimStart('.', ':', '-', ' ', '\t')
+    return withoutPrefix.takeIf { it.isNotBlank() && it.any(Char::isDigit) }
 }
 
 /**
