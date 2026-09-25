@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,7 +22,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.Genre
 import com.kyora.app.ui.Pager
-import com.kyora.app.ui.components.EditorialTab
+import com.kyora.app.ui.components.PillTab
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.KyoraTopBar
@@ -89,7 +90,7 @@ fun GenreBrowseScreen(
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
-    var selected by remember { mutableStateOf(initialSlug) }
+    var selected by rememberSaveable { mutableStateOf(initialSlug) }
 
     LaunchedEffect(Unit) {
         runCatching { repo.api.genres() }.onSuccess { genres = it }
@@ -113,7 +114,7 @@ fun GenreBrowseScreen(
         chips = {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 items(genres, key = { it.slug }) { g ->
-                    EditorialTab(
+                    PillTab(
                         label = g.name,
                         selected = g.slug == selected,
                         onClick = { selected = g.slug },
@@ -137,7 +138,7 @@ fun TypeBrowseScreen(
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf(TYPE_OPTIONS.first().first) }
+    var selected by rememberSaveable { mutableStateOf(TYPE_OPTIONS.first().first) }
 
     val pager = remember(selected) {
         Pager<Anime> { page -> repo.api.byType(selected, page) }
@@ -150,7 +151,7 @@ fun TypeBrowseScreen(
         chips = {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 items(TYPE_OPTIONS) { (slug, label) ->
-                    EditorialTab(
+                    PillTab(
                         label = label,
                         selected = slug == selected,
                         onClick = { selected = slug },
@@ -174,7 +175,7 @@ fun AzBrowseScreen(
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf("A") }
+    var selected by rememberSaveable { mutableStateOf("A") }
 
     val pager = remember(selected) {
         Pager<Anime> { page -> repo.api.byLetter(selected, page) }
@@ -187,7 +188,7 @@ fun AzBrowseScreen(
         chips = {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(LETTERS) { letter ->
-                    EditorialTab(
+                    PillTab(
                         label = letter,
                         selected = letter == selected,
                         onClick = { selected = letter },

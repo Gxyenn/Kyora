@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,22 +67,26 @@ import kotlinx.coroutines.launch
  * "penuhi layar" di mode layar penuh diabaikan dan kotak video ambruk jadi strip sempit di tengah
  * layar dengan bar hitam besar di kiri-kanan.
  *
- * Dengan `Column`, pemutar memakai `weight(1f)` saat layar penuh — tinggi yang diberikan jadi
- * terbatas dan pasti, jadi videonya benar-benar penuh layar. Halaman di bawahnya disembunyikan
- * selama layar penuh, dan muncul lagi saat kembali.
+ * **Pindah episode tanpa keluar layar penuh.** Episode berikutnya/sebelumnya tidak lagi membuka
+ * rute baru. [`currentSlug`] diubah di tempat, lalu `.episode/...` dimuat ulang dan `streamUrl`
+ * pemutar berganti — jadi video berpindah sendiri sementara layar tetap penuh, tanpa mundur ke
+ * portrait dan tanpa halaman perantara.
  *
- * Resolusi dan download tidak lagi punya baris chip sendiri di halaman ini: keduanya pindah ke
- * panel pengaturan di dalam pemutar.
+ * Tombol kembali di pemutar mengarah ke halaman detail anime; saat layar penuh, tombol kembali
+ * justru mengembalikan ke sebelum layar penuh (ditangani di dalam pemutar).
  */
 @Composable
 fun WatchScreen(
     episodeSlug: String,
-    onOpenAnime: (String) -> Unit,
-    onOpenEpisode: (String) -> Unit,
+    onBackToDetail: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
+
+    // Slug episode yang sedang diputar. Direset ke slug rute saat rute berubah, tetapi tetap
+    // tersimpan saat aplikasi dibuat ulang.
+    var currentSlug by rememberSaveable(episodeSlug) { mutableStateOf(episodeSlug) }
 
     var episode by remember { mutableStateOf<EpisodeDetail?>(null) }
     var anime by remember { mutableStateOf<AnimeDetail?>(null) }
@@ -91,34 +96,48 @@ fun WatchScreen(
     var startPosition by remember { mutableLongStateOf(0L) }
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
-    var fullscreen by remember { mutableStateOf(false) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
 
-    suspend fun load() {
-        loading = true
+    suspend fun load(showSpinner: Boolean) {
+        if (showSpinner) loading = true
         error = null
-        runCatching { repo.api.episode(episodeSlug) }
+        val slug = currentSlug
+        runCatching { repo.api.episode(slug) }
             .onSuccess { ep ->
                 episode = ep
-                startPosition = repo.resumePosition(episodeSlug)
+                startPosition = repo.resumePosition(slug)
                 val preferred = repo.preferQuality
                 selectedStream = ep.streams.firstOrNull { it.quality.equals(preferred, true) }
                     ?: ep.streams.firstOrNull { it.quality == "720p" }
                     ?: ep.streams.firstOrNull()
-                ep.animeSlug?.let { slug ->
-                    runCatching { repo.api.detail(slug) }
+                ep.animeSlug?.let { animeSlug ->
+                    runCatching { repo.api.detail(animeSlug) }
                         .onSuccess { anime = it }
                 }
             }
             .onFailure { error = it.message }
-        loading = false
+        if (showSpinner) loading = false
+    }
+
+    /**
+     * Berpindah ke episode lain tanpa berpindah halaman.
+     * Tidak memakai `onOpenEpisode` + navigasi supaya layar penuh tidak ikut di-reset.
+     */
+    fun switchEpisode(slug: String) {
+        if (slug == currentSlug) return
+        currentSlug = slug
+        currentPosition = 0L
+        duration = 0L
+        scope.launch { load(showSpinner = false) }
     }
 
     LaunchedEffect(episodeSlug) {
+        // Rute berubah (dibuka dari detail/riwayat): mulai bersih, keluar dari layar penuh.
         anime = null
         currentPosition = 0L
         duration = 0L
         fullscreen = false
-        load()
+        load(showSpinner = true)
     }
 
     Box(
@@ -127,16 +146,16 @@ fun WatchScreen(
             .background(KyoraBackground)
     ) {
         when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            episode == null && error != null -> ErrorState(
+                message = error!!,
+                onRetry = { scope.launch { load(showSpinner = true) } },
+            )
+
+            episode == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingDots()
             }
 
-            error != null -> ErrorState(
-                message = error!!,
-                onRetry = { scope.launch { load() } },
-            )
-
-            episode != null -> {
+            else -> {
                 val ep = episode!!
                 val stream = selectedStream
                 val episodes = anime?.episodes.orEmpty()
@@ -150,10 +169,11 @@ fun WatchScreen(
                             title = anime?.title ?: ep.animeTitle ?: "Kyora",
                             episodeLabel = "Ep ${ep.episode ?: "-"}",
                             startPositionMs = startPosition,
+                            mediaId = currentSlug,
                             episodes = episodes,
-                            currentEpisodeSlug = episodeSlug,
-                            hasNext = nextEpisodeSlug(anime, episodeSlug) != null,
-                            hasPrev = prevEpisodeSlug(anime, episodeSlug) != null,
+                            currentEpisodeSlug = currentSlug,
+                            hasNext = nextEpisodeSlug(anime, currentSlug) != null,
+                            hasPrev = prevEpisodeSlug(anime, currentSlug) != null,
                             isFullscreen = fullscreen,
                             onFullscreenChange = { fullscreen = it },
                             onSelectQuality = { chosen ->
@@ -163,20 +183,24 @@ fun WatchScreen(
                                     repo.preferQuality = chosen.quality
                                 }
                             },
-                            onSelectEpisode = { onOpenEpisode(it.slug) },
+                            onSelectEpisode = { switchEpisode(it.slug) },
                             onNext = {
-                                nextEpisodeSlug(anime, episodeSlug)?.let { onOpenEpisode(it) }
+                                nextEpisodeSlug(anime, currentSlug)?.let { switchEpisode(it) }
                             },
                             onPrev = {
-                                prevEpisodeSlug(anime, episodeSlug)?.let { onOpenEpisode(it) }
+                                prevEpisodeSlug(anime, currentSlug)?.let { switchEpisode(it) }
                             },
-                            onBack = onBack,
+                            onBack = {
+                                // Di luar layar penuh, tombol kembali menuju detail anime ini.
+                                val slug = anime?.slug ?: ep.animeSlug
+                                if (slug != null) onBackToDetail(slug) else onBack()
+                            },
                             onProgress = { pos, dur ->
                                 currentPosition = pos
                                 duration = dur
                                 repo.saveProgress(
                                     HistoryEntry(
-                                        episodeSlug = episodeSlug,
+                                        episodeSlug = currentSlug,
                                         animeSlug = ep.animeSlug ?: "",
                                         animeTitle = anime?.title ?: ep.animeTitle ?: "",
                                         episodeTitle = "Episode ${ep.episode ?: "-"}",
@@ -188,13 +212,13 @@ fun WatchScreen(
                                 )
                             },
                             onEnded = {
-                                val next = nextEpisodeSlug(anime, episodeSlug)
-                                if (next != null && repo.autoplayNext) onOpenEpisode(next)
+                                val next = nextEpisodeSlug(anime, currentSlug)
+                                if (next != null && repo.autoplayNext) switchEpisode(next)
                             },
                             modifier = if (fullscreen) Modifier.weight(1f) else Modifier,
                         )
                     } else {
-                        NoStreamPanel(onRetry = { scope.launch { load() } })
+                        NoStreamPanel(onRetry = { scope.launch { load(showSpinner = true) } })
                     }
 
                     // Halaman di bawah pemutar disembunyikan selama layar penuh.
@@ -226,30 +250,6 @@ fun WatchScreen(
                                         fontWeight = FontWeight.Medium,
                                     )
 
-                                    ep.animeSlug?.let { slug ->
-                                        Spacer(Modifier.height(8.dp))
-                                        Row(
-                                            Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { onOpenAnime(slug) },
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                "Lihat detail anime",
-                                                color = KyoraPrimary,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Spacer(Modifier.width(3.dp))
-                                            Icon(
-                                                KyoraIcons.ChevronRight,
-                                                contentDescription = null,
-                                                tint = KyoraPrimary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                    }
-
                                     if (episodes.isNotEmpty()) {
                                         Spacer(Modifier.height(24.dp))
                                         Row(
@@ -279,8 +279,8 @@ fun WatchScreen(
                                         Spacer(Modifier.height(12.dp))
                                         EpisodeRow(
                                             episodes = episodes,
-                                            currentSlug = episodeSlug,
-                                            onSelect = { onOpenEpisode(it.slug) },
+                                            currentSlug = currentSlug,
+                                            onSelect = { switchEpisode(it.slug) },
                                         )
                                     }
 

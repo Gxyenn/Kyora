@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -380,8 +381,57 @@ fun Hairline(
 }
 
 /**
- * Tab editorial: label huruf besar ber-jarak, garis bawah sebagai penanda terpilih.
- * Dipakai di Browse dan Jadwal menggantikan chip bulat yang terasa generik.
+ * Tab pil membulat dengan keadaan terpilih bergradien.
+ * Dipakai di Browse; memberi penanda terpilih yang jelas tanpa huruf besar semua.
+ */
+@Composable
+fun PillTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier
+            .then(
+                if (selected) {
+                    Modifier.shadow(
+                        10.dp,
+                        shape,
+                        ambientColor = KyoraPrimary,
+                        spotColor = KyoraPrimary,
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
+            .then(
+                if (selected) {
+                    Modifier.background(
+                        Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent))
+                    )
+                } else {
+                    Modifier.background(KyoraCard).border(1.dp, KyoraBorder, shape)
+                }
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 15.dp, vertical = 8.dp)
+    ) {
+        Text(
+            label,
+            color = if (selected) Color.White else KyoraMutedForeground,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Tab editorial: label dengan garis bawah sebagai penanda terpilih.
+ * Dipakai di Jadwal dan halaman jelajah.
  */
 @Composable
 fun EditorialTab(

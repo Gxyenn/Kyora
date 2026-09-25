@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,8 +63,10 @@ fun SearchScreen(
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    var submitted by remember { mutableStateOf("") }
+    // rememberSaveable: kueri dan hasil pencarian bertahan saat pengguna membuka detail lalu
+    // menekan kembali — sebelumnya layar kembali kosong karena state ini hilang.
+    var query by rememberSaveable { mutableStateOf("") }
+    var submitted by rememberSaveable { mutableStateOf("") }
 
     val pager = remember {
         Pager<Anime> { page -> repo.api.search(submitted, page) }

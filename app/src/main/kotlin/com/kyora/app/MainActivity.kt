@@ -204,8 +204,18 @@ private fun KyoraApp() {
                 }
                 WatchScreen(
                     episodeSlug = slug,
-                    onOpenAnime = { nav.navigate(Routes.detail(it)) },
-                    onOpenEpisode = { nav.navigate(Routes.watch(it)) },
+                    onBackToDetail = { animeSlug ->
+                        // Kalau pemutar dibuka dari detail (kasus paling umum), cukup kembali
+                        // supaya tidak menumpuk halaman detail yang sama.
+                        if (nav.previousBackStackEntry?.destination?.route == Routes.DETAIL) {
+                            nav.popBackStack()
+                        } else {
+                            nav.navigate(Routes.detail(animeSlug)) {
+                                popUpTo(entry.destination.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                     onBack = { nav.popBackStack() },
                 )
             }

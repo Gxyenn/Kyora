@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -149,6 +150,7 @@ fun KyoraVideoPlayer(
     title: String,
     episodeLabel: String?,
     startPositionMs: Long,
+    mediaId: String = "",
     episodes: List<Episode>,
     currentEpisodeSlug: String?,
     hasNext: Boolean,
@@ -204,6 +206,7 @@ fun KyoraVideoPlayer(
     var retryToken by remember { mutableIntStateOf(0) }
     var pendingResumeAt by remember { mutableStateOf<Long?>(null) }
     var lastSavedAt by remember { mutableLongStateOf(0L) }
+    var lastMediaId by remember { mutableStateOf<String?>(null) }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
@@ -237,16 +240,28 @@ fun KyoraVideoPlayer(
     var dragSession by remember { mutableStateOf<DragSession?>(null) }
     val gestureFlags = remember { GestureFlags() }
 
+    // Saat layar penuh, tombol kembali (sistem maupun tombol di pemutar) mengembalikan ke
+    // kondisi sebelum layar penuh — bukan langsung keluar dari layar tonton.
+    BackHandler(enabled = isFullscreen) { onFullscreenChange(false) }
+
     /* ----------------------------------------------------------- stream lifecycle ---- */
 
     // Memuat media baru setiap kali URL berubah, atau saat tombol "Coba Lagi" ditekan.
     //
     // Posisi lanjut-tonton TIDAK di-seek di sini: durasi belum diketahui, dan seek ke posisi di
     // luar durasi membuat pemutaran gagal total (layar hitam, durasi kosong).
+    //
+    // `mediaId` (slug episode) membedakan dua sebab perubahan URL:
+    //  - media sama (ganti kualitas / coba lagi) → lanjutkan dari posisi sekarang;
+    //  - media beda (pindah episode)            → mulai dari `startPositionMs` episode baru,
+    //    BUKAN dari posisi episode lama. Tanpa ini, pindah episode akan melompat ke detik yang
+    //    sama di episode sebelumnya.
     LaunchedEffect(streamUrl, retryToken) {
         playerError = null
         isBuffering = true
-        pendingResumeAt = if (position > 0 && streamUrl.isNotEmpty()) position else startPositionMs
+        val sameMedia = lastMediaId == mediaId
+        pendingResumeAt = if (sameMedia && position > 0) position else startPositionMs
+        lastMediaId = mediaId
         player.setMediaItem(MediaItem.fromUri(Uri.parse(streamUrl)))
         player.setPlaybackSpeed(speed)
         player.prepare()
@@ -868,7 +883,7 @@ private fun TopControls(
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.42f))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
-                .clickable { onBack() }
+                .clickable { if (isFullscreen) onFullscreen() else onBack() }
                 .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

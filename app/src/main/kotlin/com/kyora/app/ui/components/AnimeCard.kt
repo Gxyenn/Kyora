@@ -104,15 +104,12 @@ fun AnimeCard(
                     Modifier
                         .align(Alignment.TopStart)
                         .padding(7.dp)
-                        .shadow(
-                            6.dp,
-                            RoundedCornerShape(7.dp),
-                            ambientColor = KyoraPrimary,
-                            spotColor = KyoraPrimary,
-                        )
                         .clip(RoundedCornerShape(7.dp))
-                        .background(
-                            Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.22f),
+                            RoundedCornerShape(7.dp),
                         )
                         .padding(horizontal = 7.dp, vertical = 2.5.dp)
                 ) {
@@ -300,19 +297,19 @@ fun AnimeListRow(
     }
 }
 
-/** Badge "EP n" bergradien dengan bayangan berwarna supaya menonjol. */
+/**
+ * Badge "EP n" kaca transparan.
+ *
+ * Sebelumnya bergradien ungu dengan cahaya berwarna. Sekarang memakai latar gelap tembus pandang
+ * plus garis tipis, jadi tetap terbaca di atas poster tanpa menabrak tema.
+ */
 @Composable
 fun EpisodeBadge(number: String) {
     Box(
         Modifier
-            .shadow(
-                6.dp,
-                RoundedCornerShape(7.dp),
-                ambientColor = KyoraPrimary,
-                spotColor = KyoraPrimary,
-            )
             .clip(RoundedCornerShape(7.dp))
-            .background(Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent)))
+            .background(Color.Black.copy(alpha = 0.42f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(7.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(

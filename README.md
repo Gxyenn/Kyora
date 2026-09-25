@@ -186,7 +186,7 @@ mau peringatannya hilang, turunkan `targetSdk` ke 35 di `app/module.toml` — ta
 | Layar | Isi |
 |---|---|
 | Home | Kolom pencarian, hero populer yang **bergiliran otomatis** antar 3 anime teratas, chip genre, seksi Update Terbaru / Populer / Rekomendasi |
-| Browse | Kategori sebagai tab ber-garis bawah, lalu daftar anime bergaya baris (sama seperti Jadwal) dengan badge EP mencolok. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
+| Browse | Kategori sebagai pil bergradien, satu **kartu unggulan** besar dari judul teratas, lalu daftar bernomor (sama seperti Jadwal) dengan badge EP kaca. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
 | List | Layar katalog yang dibuka dari tombol "Lihat Semua" di beranda |
 | Jadwal | Jadwal rilis per hari (Senin–Minggu): hari sebagai tab ber-garis bawah, baris anime dipisah garis rambut. Cari dan Browse memakai baris yang sama |
 | Cari | Pencarian judul + pintasan jelajah Genre / Tipe / A–Z |
@@ -240,6 +240,12 @@ memerlukan baris chip sendiri.
 - Masuk layar penuh otomatis menaikkan resolusi ke yang tertinggi.
 - **Geser kanan/kiri untuk melompati waktu dihapus** — sebelumnya gerakan itu tanpa sengaja
   menggeser posisi video. Yang tersisa hanya geser vertikal (kiri = kecerahan, kanan = volume).
+- **Pindah episode tidak keluar dari layar penuh.** Episode berikutnya/sebelumnya memuat ulang
+  stream di tempat (bukan membuka halaman baru), jadi tetap fullscreen dan video langsung ganti.
+- **Tombol kembali pemutar:** saat bukan layar penuh → halaman detail anime; saat layar penuh →
+  kembali ke sebelum layar penuh (bukan keluar dari layar tonton).
+- Kueri/hasil Cari, kategori Browse, dan hari Jadwal memakai `rememberSaveable`, jadi tetap utuh
+  saat pengguna membuka detail lalu kembali.
 - Gestur: ketuk untuk kontrol, ketuk-dua kali kiri/kanan untuk lompat 10 detik,
   geser vertikal kiri untuk kecerahan dan kanan untuk volume.
 

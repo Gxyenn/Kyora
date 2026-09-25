@@ -213,6 +213,8 @@ fun PagedAnimeList(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     numbered: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
+    skipFirst: Boolean = false,
     onEndReached: suspend () -> Unit,
 ) {
     val shouldLoadMore by remember {
@@ -227,21 +229,28 @@ fun PagedAnimeList(
         snapshotFlow { shouldLoadMore }.collect { if (it) onEndReached() }
     }
 
+    // `skipFirst` dipakai Browse: item pertama tampil sebagai kartu unggulan di [header].
+    val rows = if (skipFirst) pager.items.drop(1) else pager.items
+
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 108.dp),
     ) {
+        if (header != null) {
+            item { header() }
+        }
+
         itemsIndexed(
-            items = pager.items,
+            items = rows,
             key = { index, a -> "${a.slug}-$index" },
         ) { index, anime ->
             AnimeListRow(
                 anime = anime,
-                index = if (numbered) index else null,
+                index = if (numbered) (if (skipFirst) index + 1 else index) else null,
                 onClick = { onOpen(anime) },
             )
-            if (index < pager.items.lastIndex) {
+            if (index < rows.lastIndex) {
                 Hairline(color = KyoraBorder.copy(alpha = 0.5f))
             }
         }
