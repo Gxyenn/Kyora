@@ -254,7 +254,9 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
             ) {
                 anime.type?.let { MiniGlassChip(it) }
                 anime.quality?.let { MiniGlassChip(it) }
-                anime.episode?.let { EpisodeBadge(it, overPoster = true) }
+                com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)?.let {
+                    EpisodeBadge(it, overPoster = true)
+                }
             }
             Spacer(Modifier.height(9.dp))
             Text(

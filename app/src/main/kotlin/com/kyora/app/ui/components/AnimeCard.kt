@@ -99,7 +99,7 @@ fun AnimeCard(
                     )
             )
 
-            anime.episode?.let { ep ->
+            EpisodeBadgeText(anime.episode)?.let { ep ->
                 Box(Modifier.align(Alignment.TopStart).padding(7.dp)) {
                     EpisodeBadge(ep, overPoster = true)
                 }
@@ -264,7 +264,7 @@ fun AnimeListRow(
         // Badge EP dan skor diletakkan di kolom kanan sendiri, bukan diselipkan ke baris meta.
         // Sebelumnya badge EP ikut berdesakan di baris "tipe · kualitas" sehingga teksnya
         // terpotong/bertabrakan di layar sempit.
-        val episodeLabel = anime.episode?.trim()?.takeIf { it.isNotBlank() }
+        val episodeLabel = EpisodeBadgeText(anime.episode)
         if (episodeLabel != null || anime.score != null) {
             Spacer(Modifier.width(12.dp))
             Column(
@@ -288,6 +288,15 @@ fun AnimeListRow(
         }
     }
 }
+
+/**
+ * Nilai episode yang layak ditampilkan sebagai badge.
+ *
+ * Kalau kolom episode kosong atau bukan angka (mis. berupa kata status), badge tidak ditampilkan
+ * supaya tidak muncul teks aneh seperti "EP MISS".
+ */
+fun EpisodeBadgeText(raw: String?): String? =
+    raw?.trim()?.takeIf { it.isNotBlank() && it.any(Char::isDigit) }
 
 /**
  * Badge "EP n".
