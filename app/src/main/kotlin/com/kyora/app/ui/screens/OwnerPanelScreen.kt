@@ -48,6 +48,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AdminEntry
 import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.BroadcastPopup
+import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.MaintenanceState
 import com.kyora.app.data.SocialLinks
 import com.kyora.app.ui.components.KyoraFaceAvatar
@@ -87,6 +88,8 @@ import org.json.JSONObject
 fun OwnerPanelScreen(
     onBack: () -> Unit,
     onOpenUpdate: (AppUpdate) -> Unit,
+    /** Membuka percakapan dengan salah satu pengguna yang mengirim pesan. */
+    onOpenChat: (String, String, String?) -> Unit = { _, _, _ -> },
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
@@ -109,9 +112,30 @@ fun OwnerPanelScreen(
     }
 
     /* ----------------------------------------------------------------------- sosial ---- */
-    var social by remember { mutableStateOf(config.social) }
-    // Ikuti nilai terbaru dari server begitu konfigurasi selesai dimuat.
-    LaunchedEffect(config.social) { social = config.social }
+    // Satu state per kolom. Sebelumnya nilai dibaca-balik dari objek SocialLinks di dalam
+    // konstruktornya, dan itu membuat isian mudah "kembali kosong" sebelum sempat disimpan.
+    var ig by remember { mutableStateOf("") }
+    var tw by remember { mutableStateOf("") }
+    var dc by remember { mutableStateOf("") }
+    var tg by remember { mutableStateOf("") }
+    var yt by remember { mutableStateOf("") }
+    var tk by remember { mutableStateOf("") }
+    var web by remember { mutableStateOf("") }
+    // Nilai yang benar-benar tersimpan di server — ditampilkan sebagai bukti setelah menyimpan.
+    var sosialTersimpan by remember { mutableStateOf<String?>(null) }
+
+    // Muat nilai dari server sekali, lalu setiap kali nilai di server benar-benar berubah.
+    LaunchedEffect(config.social) {
+        val soc = config.social
+        ig = soc.instagram
+        tw = soc.x
+        dc = soc.discord
+        tg = soc.telegram
+        yt = soc.youtube
+        tk = soc.tiktok
+        web = soc.website
+        sosialTersimpan = if (soc.isEmpty) null else soc.entries.joinToString(" · ") { it.first }
+    }
 
     /* ------------------------------------------------------------------------ popup ---- */
     var popup by remember { mutableStateOf(config.broadcast) }
@@ -126,7 +150,15 @@ fun OwnerPanelScreen(
     /* ------------------------------------------------------------------------ rilis ---- */
     var checkingUpdate by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { loadAdmins() }
+    /* ------------------------------------------------------------------------ pesan ---- */
+    val percakapan = remember { mutableStateListOf<ChatPartner>() }
+
+    LaunchedEffect(Unit) {
+        loadAdmins()
+        // Daftar percakapan ikut dimuat di sini; pembaruannya berkala lewat pemanggilan ulang
+        // setelah aksi apa pun di panel.
+        repo.cloud.chatPartners().onSuccess { list -> percakapan.clear(); percakapan.addAll(list) }
+    }
 
     fun save(key: String, value: JSONObject, okMessage: String) {
         scope.launch {
@@ -197,27 +229,51 @@ fun OwnerPanelScreen(
                                         modifier = Modifier.padding(end = 4.dp),
                                     )
                                 } else {
-                                    IconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                busy = true
-                                                repo.removeAdmin(entry.email)
-                                                    .onSuccess { note = "${entry.email} bukan admin lagi."; loadAdmins() }
-                                                    .onFailure { note = it.message }
-                                                busy = false
+                                    // Tombol "Cabut" berbentuk teks, bukan ikon kecil: sebelumnya
+                                    // ikon silang abu-abu mudah terlewat sehingga terasa seperti
+                                    // tidak ada cara mencabut admin sama sekali.
+                                    Row(
+                                        Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(KyoraRose.copy(alpha = 0.14f))
+                                            .border(1.dp, KyoraRose.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
+                                            .clickable(enabled = !busy) {
+                                                scope.launch {
+                                                    busy = true
+                                                    repo.removeAdmin(entry.email)
+                                                        .onSuccess {
+                                                            note = "${entry.email} bukan admin lagi."
+                                                            loadAdmins()
+                                                        }
+                                                        .onFailure { note = it.message ?: "Gagal mencabut admin" }
+                                                    busy = false
+                                                }
                                             }
-                                        },
-                                        enabled = !busy,
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
                                             KyoraIcons.Close,
-                                            contentDescription = "Cabut admin",
+                                            contentDescription = null,
                                             tint = KyoraRose,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(13.dp),
                                         )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("Cabut", color = KyoraRose, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
+                        }
+
+                        if (admins.none { !it.isOwner }) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Belum ada admin tambahan. Begitu kamu menambahkan satu, tombol " +
+                                    "\"Cabut\" muncul di barisnya.",
+                                color = KyoraMutedForeground,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp,
+                            )
                         }
 
                         Spacer(Modifier.height(10.dp))
@@ -262,30 +318,39 @@ fun OwnerPanelScreen(
                 PanelCard(
                     icon = KyoraIcons.Person,
                     title = "Pengaturan Sosial",
-                    subtitle = "Tautan ini bisa ditampilkan di aplikasi. Kosongkan yang tidak dipakai.",
+                    subtitle = "Tautan yang diisi akan muncul di aplikasi, pada popup **Tentang Kyora** " +
+                        " (ikon info di beranda). Yang dikosongkan tidak ditampilkan.",
                 ) {
-                    social = SocialLinks(
-                        instagram = socialField("Instagram", social.instagram) { social = social.copy(instagram = it) },
-                        x = socialField("X / Twitter", social.x) { social = social.copy(x = it) },
-                        discord = socialField("Discord", social.discord) { social = social.copy(discord = it) },
-                        telegram = socialField("Telegram", social.telegram) { social = social.copy(telegram = it) },
-                        youtube = socialField("YouTube", social.youtube) { social = social.copy(youtube = it) },
-                        tiktok = socialField("TikTok", social.tiktok) { social = social.copy(tiktok = it) },
-                        website = socialField("Website", social.website) { social = social.copy(website = it) },
+                    PanelField(label = "Instagram", value = ig, hint = "https://instagram.com/namamu", onValueChange = { ig = it })
+                    PanelField(label = "X / Twitter", value = tw, hint = "https://x.com/namamu", onValueChange = { tw = it })
+                    PanelField(label = "Discord", value = dc, hint = "https://discord.gg/…", onValueChange = { dc = it })
+                    PanelField(label = "Telegram", value = tg, hint = "https://t.me/namamu", onValueChange = { tg = it })
+                    PanelField(label = "YouTube", value = yt, hint = "https://youtube.com/@namamu", onValueChange = { yt = it })
+                    PanelField(label = "TikTok", value = tk, hint = "https://tiktok.com/@namamu", onValueChange = { tk = it })
+                    PanelField(label = "Website", value = web, hint = "https://…", onValueChange = { web = it })
+
+                    // Bukti: apa yang benar-benar tersimpan di server, bukan yang sedang diketik.
+                    Text(
+                        sosialTersimpan?.let { "Tersimpan: $it" }
+                            ?: "Belum ada tautan yang tersimpan.",
+                        color = if (sosialTersimpan != null) KyoraSuccess else KyoraMutedForeground,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
                     )
+
                     Spacer(Modifier.height(6.dp))
                     SaveButton(busy) {
                         save(
                             "social",
                             JSONObject()
-                                .put("instagram", social.instagram)
-                                .put("x", social.x)
-                                .put("discord", social.discord)
-                                .put("telegram", social.telegram)
-                                .put("youtube", social.youtube)
-                                .put("tiktok", social.tiktok)
-                                .put("website", social.website),
-                            "Pengaturan sosial disimpan.",
+                                .put("instagram", ig.trim())
+                                .put("x", tw.trim())
+                                .put("discord", dc.trim())
+                                .put("telegram", tg.trim())
+                                .put("youtube", yt.trim())
+                                .put("tiktok", tk.trim())
+                                .put("website", web.trim()),
+                            "Pengaturan sosial disimpan. Buka ikon info di beranda untuk melihatnya.",
                         )
                     }
                 }
@@ -439,6 +504,85 @@ fun OwnerPanelScreen(
                                 .put("until_ms", until),
                             if (maintenance.enabled) "Mode perawatan disimpan." else "Perawatan dimatikan.",
                         )
+                    }
+                }
+            }
+
+            /* --------------------------------------------------------------- pesan ---- */
+            item {
+                PanelCard(
+                    icon = KyoraIcons.Notif,
+                    title = "Pesan Pengguna",
+                    subtitle = "Hanya kamu (pemilik) yang bisa memulai dan membalas percakapan. " +
+                        "Pengguna lain tidak bisa saling mengirim pesan.",
+                ) {
+                    if (percakapan.isEmpty()) {
+                        Text(
+                            "Belum ada pengguna yang mengirim pesan.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
+                        )
+                    } else {
+                        percakapan.forEach { partner ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 5.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (partner.unread > 0) KyoraPrimary.copy(alpha = 0.10f) else KyoraInput)
+                                    .border(
+                                        1.dp,
+                                        if (partner.unread > 0) KyoraPrimary.copy(alpha = 0.4f) else KyoraBorder,
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                    .clickable { onOpenChat(partner.id, partner.name, partner.avatarUrl) }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                UserAvatar(partner.avatarUrl, partner.name, size = 34.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            partner.name,
+                                            color = KyoraForeground,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        if (partner.unread > 0) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Box(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(KyoraPrimary)
+                                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                                            ) {
+                                                Text(
+                                                    "${partner.unread}",
+                                                    color = KyoraForeground,
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        partner.last,
+                                        color = KyoraMutedForeground,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    KyoraIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = KyoraMutedForeground,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

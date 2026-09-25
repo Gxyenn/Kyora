@@ -260,6 +260,7 @@ class KyoraRepo(context: Context) {
 
     /* ---------------------------------------------------------------------- history ---- */
 
+    /** Riwayat **mentah**: satu baris per episode. Dipakai untuk lanjut-tonton dan simpan posisi. */
     fun history(limit: Int = 60): List<HistoryEntry> = runCatching {
         val arr = JSONArray(prefs.getString(scoped(KEY_HISTORY), "[]"))
         (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseHistoryEntry) }
@@ -267,8 +268,41 @@ class KyoraRepo(context: Context) {
             .take(limit)
     }.getOrElse { emptyList() }
 
+    /**
+     * Riwayat **untuk ditampilkan**: satu baris per anime, bukan per episode.
+     *
+     * Sebelumnya menonton tiga episode anime yang sama menghasilkan tiga baris riwayat, sehingga
+     * daftar terasa berisi judul berulang. Sekarang yang mewakili satu anime adalah **episode
+     * paling tinggi** yang pernah ditonton — bukan episode terakhir yang dibuka. Ini penting:
+     * kalau pengguna membuka ulang episode 1 dari anime yang sudah sampai episode 5, yang dicatat
+     * tetap episode 5 (perkembangan tontonan tidak pernah mundur).
+     *
+     * Disebut "semua", urutannya tetap dari yang paling baru ditonton supaya terasa alami.
+     */
+    fun historyByAnime(limit: Int = 60): List<HistoryEntry> =
+        history(500)
+            .groupBy { it.animeSlug }
+            .mapNotNull { (_, daftar) ->
+                // Episode tertinggi menang; bila nomornya sama, yang paling baru diperbarui menang.
+                daftar.maxWithOrNull(
+                    compareBy({ episodeNumberFrom(it.episodeSlug) }, { it.updatedAt }),
+                )
+            }
+            .sortedByDescending { it.updatedAt }
+            .take(limit)
+
+    /**
+     * Episode yang pernah ditonton sebuah anime → nomor episode tertinggi yang tercatat.
+     * Dipakai untuk menandai daftar episode di halaman detail.
+     */
+    fun watchedEpisodes(animeSlug: String): Map<String, HistoryEntry> =
+        history(500).filter { it.animeSlug == animeSlug }.associateBy { it.episodeSlug }
+
+    /** Entri riwayat terjauh (episode tertinggi) untuk sebuah anime — dipakai tombol lanjut-tonton. */
     fun historyFor(animeSlug: String): HistoryEntry? =
-        history(200).firstOrNull { it.animeSlug == animeSlug }
+        history(500)
+            .filter { it.animeSlug == animeSlug }
+            .maxWithOrNull(compareBy({ episodeNumberFrom(it.episodeSlug) }, { it.updatedAt }))
 
     fun saveProgress(entry: HistoryEntry) {
         val list = history(200).filterNot { it.episodeSlug == entry.episodeSlug }.toMutableList()
@@ -292,7 +326,26 @@ class KyoraRepo(context: Context) {
         }
     }
 
-    /* ------------------------------------------------------------------- komentar ---- */
+    /* -------------------------------------------------------------------- komentar ---- */
+
+    /** Waktu komentar terakhir yang berhasil dikirim — dipakai menghitung jeda di antarmuka. */
+    var lastCommentAt: Long
+        get() = prefs.getLong(KEY_LAST_COMMENT, 0L)
+        private set(v) = prefs.edit().putLong(KEY_LAST_COMMENT, v).apply()
+
+    /** Sisa jeda (detik) sebelum boleh berkomentar lagi. `0` berarti sudah boleh. */
+    fun commentCooldownRemaining(): Int {
+        val lewat = (System.currentTimeMillis() - lastCommentAt) / 1000
+        return (COMMENT_COOLDOWN_DETIK - lewat).coerceAtLeast(0L).toInt()
+    }
+
+    /**
+     * Komentar bersih dari kata kasar?
+     *
+     * Diperiksa lebih dulu di perangkat supaya pengguna langsung dapat jawaban tanpa menunggu
+     * jaringan. Server tetap memeriksa ulang — itu yang sebenarnya menjaga.
+     */
+    fun isCommentClean(text: String): Boolean = !KataKasar.terdeteksi(text)
 
     suspend fun comments(episodeSlug: String): List<Comment> =
         cloud.comments(episodeSlug, currentUser?.id).getOrDefault(emptyList())
@@ -306,8 +359,43 @@ class KyoraRepo(context: Context) {
         val user = currentUser
             ?: return Result.failure(ApiException("Kamu harus login untuk berkomentar"))
         if (body.isBlank()) return Result.failure(ApiException("Komentar tidak boleh kosong"))
+        if (!isCommentClean(body)) {
+            return Result.failure(
+                ApiException("Ada kata yang tidak boleh dipakai. Tolong tulis dengan cara lain."),
+            )
+        }
+        val sisa = commentCooldownRemaining()
+        if (sisa > 0) {
+            return Result.failure(
+                ApiException("Sabar ya — beri jeda $sisa detik sebelum mengirim komentar lagi."),
+            )
+        }
         return cloud.postComment(episodeSlug, animeSlug, body.trim(), user, parentId)
+            .onSuccess { lastCommentAt = System.currentTimeMillis() }
     }
+
+    /* -------------------------------------------------------------------- kotak masuk ---- */
+
+    /** Notifikasi terakhir (balasan komentar + chat pemilik). */
+    var inbox: InboxState by mutableStateOf(InboxState())
+        private set
+
+    /** Tarik kotak masuk dari server. Aman dipanggil berulang — ini yang membuat notifikasi terasa
+     *  langsung muncul (dipanggil berkala oleh layar yang membutuhkannya). */
+    suspend fun refreshInbox(): InboxState {
+        if (!cloud.configured || !isSignedIn) return inbox
+        cloud.inbox().onSuccess { inbox = it }
+        return inbox
+    }
+
+    suspend fun sendChat(body: String, to: String? = null): Result<Unit> =
+        cloud.sendChat(body, to).onSuccess { refreshInbox() }
+
+    suspend fun markInboxRead(): Result<Unit> =
+        cloud.markInboxRead(all = true).onSuccess { refreshInbox() }
+
+    suspend fun deleteInbox(id: String): Result<Unit> =
+        cloud.deleteInbox(id).onSuccess { refreshInbox() }
 
     suspend fun deleteComment(id: String): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
@@ -405,5 +493,9 @@ class KyoraRepo(context: Context) {
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"
         const val KEY_BROADCAST_SEEN = "broadcast_seen"
+        const val KEY_LAST_COMMENT = "last_comment_at"
+
+        /** Harus sama dengan JEDA_KOMENTAR_DETIK di backend. */
+        const val COMMENT_COOLDOWN_DETIK = 12L
     }
 }

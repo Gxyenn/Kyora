@@ -47,10 +47,14 @@ import com.kyora.app.ui.Pager
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.PagedAnimeGrid
+import com.kyora.app.ui.components.KyoraFaceLoadingRing
+import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.StateMessage
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.GlassSurface
+import com.kyora.app.ui.theme.GlassBorder
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
@@ -136,7 +140,23 @@ fun SearchScreen(
                     icon = KyoraIcons.Search,
                 )
 
-                pager.loading -> SkeletonGrid(count = 12)
+                // Memuat: memakai penanda yang sama dengan halaman detail (potret bulat + cincin
+                // kemajuan) supaya bahasa "sedang memuat" aplikasi ini konsisten. Skeleton tetap
+                // dipakai di tempat yang isinya sudah pasti berbentuk kartu (beranda & jelajah).
+                pager.loading && pager.items.isEmpty() -> Box(
+                    Modifier.fillMaxSize().padding(top = 40.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        KyoraFaceLoadingRing(size = 92.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "Mencari judul…",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
 
                 pager.error != null -> ErrorState(
                     message = pager.error!!,
@@ -149,9 +169,30 @@ fun SearchScreen(
                     icon = KyoraIcons.SearchOff,
                 )
 
-                else -> PagedAnimeGrid(
+                // Hasil ditampilkan sebagai baris lebar (poster di kiri, keterangan di kanan) —
+                // sama seperti kartu di beranda, bukan grid kecil tiga kolom yang terasa sempit.
+                else -> PagedAnimeList(
                     pager = pager,
                     onOpen = onOpen,
+                    header = {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Hasil untuk \"$submitted\"",
+                                color = KyoraForeground,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${pager.items.size} judul",
+                                color = KyoraMutedForeground,
+                                fontSize = 10.5.sp,
+                            )
+                        }
+                    },
                     onEndReached = { pager.loadMore() },
                 )
             }
@@ -249,35 +290,35 @@ private fun SearchField(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 13.dp, vertical = 10.dp),
+            .clip(RoundedCornerShape(18.dp))
+            .background(GlassSurface)
+            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             KyoraIcons.Search,
             contentDescription = null,
-            tint = KyoraMutedForeground,
-            modifier = Modifier.size(17.dp),
+            tint = KyoraPrimary,
+            modifier = Modifier.size(20.dp),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         // Gaya teks dipakai bersama oleh placeholder dan input, sehingga kursor (blink) duduk
         // rapi di garis yang sama dan tidak melewati batas bawah kolom pencarian.
         val inputStyle = TextStyle(
             color = KyoraForeground,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            fontSize = 14.5.sp,
+            lineHeight = 20.sp,
         )
         Box(
             Modifier
                 .weight(1f)
-                .heightIn(min = 18.dp),
+                .heightIn(min = 20.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty()) {
                 Text(
-                    text = "Cari judul anime…",
+                    text = "Cari judul anime, genre, atau tipe…",
                     color = KyoraMutedForeground,
                     style = inputStyle,
                 )

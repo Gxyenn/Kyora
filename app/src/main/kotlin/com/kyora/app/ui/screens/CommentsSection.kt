@@ -62,6 +62,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -119,6 +120,25 @@ fun CommentsSection(
 
     LaunchedEffect(episodeSlug, me?.id) { refresh() }
 
+    // Pembaruan berkala: komentar orang lain muncul sendiri tanpa perlu keluar-masuk halaman.
+    // Dijeda saat pengguna sedang menulis atau mengirim, supaya isian tidak terasa "berkedip".
+    LaunchedEffect(episodeSlug, me?.id) {
+        while (true) {
+            delay(15_000)
+            if (draft.isBlank() && replyDraft.isBlank() && !sending) refresh()
+        }
+    }
+
+    // Hitung mundur jeda kirim komentar (server juga menghitungnya sendiri).
+    var cooldown by remember { mutableStateOf(repo.commentCooldownRemaining()) }
+    LaunchedEffect(cooldown, comments.size) {
+        while (true) {
+            cooldown = repo.commentCooldownRemaining()
+            if (cooldown <= 0) break
+            delay(1000)
+        }
+    }
+
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(KyoraIcons.Forum, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
@@ -146,7 +166,11 @@ fun CommentsSection(
                 role = me.role,
                 value = draft,
                 onValueChange = { draft = it },
-                hint = "Tulis komentar untuk episode ini…",
+                hint = if (cooldown > 0) {
+                    "Tunggu $cooldown detik sebelum berkomentar lagi…"
+                } else {
+                    "Tulis komentar untuk episode ini…"
+                },
                 sending = sending,
                 onSend = {
                     val body = draft.trim()
@@ -191,12 +215,15 @@ fun CommentsSection(
                         isAdminViewer = me?.role == UserRole.ADMIN,
                         replyTarget = replyTo,
                         replyDraft = replyDraft,
-                        onReplyClick = { c, parent ->
-                            if (replyTo?.id == parent.id) {
+                        // `target` = komentar yang benar-benar dibalas. Menekan "Balas" pada sebuah
+                        // balasan akan menempel ke **balasan itu**, bukan ke induk utasnya — jadi
+                        // garis penghubungnya menunjuk ke orang yang tepat.
+                        onReplyClick = { target, rootId ->
+                            if (replyTo?.id == target.id) {
                                 replyTo = null
                             } else {
-                                replyTo = parent
-                                replyDraft = if (c.id == parent.id) "" else "@${c.author.name} "
+                                replyTo = target
+                                replyDraft = if (target.id == rootId) "" else "@${target.author.name} "
                             }
                         },
                         onReplyDraft = { replyDraft = it },
@@ -286,105 +313,92 @@ private fun CommentThread(
     isAdminViewer: Boolean,
     replyTarget: Comment?,
     replyDraft: String,
-    onReplyClick: (Comment, Comment) -> Unit,
+    onReplyClick: (Comment, String) -> Unit,
     onReplyDraft: (String) -> Unit,
     onReplySend: () -> Unit,
     onDelete: (Comment) -> Unit,
 ) {
-    // Balasan TERSEMBUNYI saat pertama dibuka, sesuai permintaan: daftar tetap ringkas, dan
-    // yang ingin membaca percakapannya mengetuk "Lihat N balasan".
+    // Balasan TERSEMBUNYI saat pertama dibuka: daftar tetap ringkas, dan yang ingin membaca
+    // percakapannya mengetuk "Lihat N balasan".
     var showReplies by remember(comment.id) { mutableStateOf(false) }
+
+    // Semua id di utas ini (induk + seluruh turunannya). Dipakai untuk tahu apakah kotak balasan
+    // perlu ditampilkan di sini — balasan bisa menempel pada komentar mana pun di utas.
+    val threadIds = remember(comment) { kumpulkanId(comment) }
 
     Column(Modifier.fillMaxWidth()) {
         CommentItem(
             comment = comment,
             canDelete = comment.author.id == viewerId || isAdminViewer,
-            onReply = { onReplyClick(comment, comment) },
+            onReply = { onReplyClick(comment, comment.id) },
             onDelete = { onDelete(comment) },
         )
 
         if (comment.replies.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            ReplyToggle(expanded = showReplies, count = comment.replies.size, onClick = { showReplies = !showReplies })
+            ReplyToggle(
+                expanded = showReplies,
+                count = hitungBalasan(comment),
+                onClick = { showReplies = !showReplies },
+            )
 
             AnimatedVisibility(
                 visible = showReplies,
                 enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
                 exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
             ) {
-                // ── UI garis penghubung ──────────────────────────────────────────────────────
-                //
-                // Garis tegak mulai tepat di bawah avatar komentar induk, lalu setiap balasan
-                // disambung oleh siku mendatar setinggi avatarnya. Jadi kelihatan jelas balasan
-                // ini menempel ke komentar yang mana — bukan sekadar menjorok ke kanan.
-                Row(
-                    Modifier
-                        .padding(top = 8.dp, start = 17.dp) // 17 dp = setengah avatar induk (34/2)
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                ) {
-                    Box(
-                        Modifier
-                            .width(2.dp)
-                            .fillMaxHeight()
-                            .background(KyoraPrimary.copy(alpha = 0.40f))
-                    )
-                    Column(Modifier.weight(1f)) {
-                        comment.replies.forEach { reply ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                            ) {
-                                // Siku mendatar: dari garis tegak menuju avatar balasan.
-                                Box(
-                                    Modifier
-                                        .width(14.dp)
-                                        .fillMaxHeight()
-                                        .drawBehind {
-                                            val y = 14.dp.toPx() // tengah avatar balasan (28/2)
-                                            drawLine(
-                                                color = KyoraPrimary.copy(alpha = 0.40f),
-                                                start = Offset(0f, y),
-                                                end = Offset(size.width, y),
-                                                strokeWidth = 2.dp.toPx(),
-                                            )
-                                        }
-                                )
-                                CommentItem(
-                                    comment = reply,
-                                    canDelete = reply.author.id == viewerId || isAdminViewer,
-                                    onReply = { onReplyClick(reply, comment) },
-                                    onDelete = { onDelete(reply) },
-                                    compact = true,
-                                    replyToName = if (reply.author.name == comment.author.name) null else comment.author.name,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(bottom = 14.dp),
-                                )
-                            }
-                        }
-                    }
-                }
+                ReplyTree(
+                    parent = comment,
+                    depth = 0,
+                    viewerId = viewerId,
+                    isAdminViewer = isAdminViewer,
+                    onReplyClick = onReplyClick,
+                    onDelete = onDelete,
+                )
             }
         }
 
         AnimatedVisibility(
-            visible = replyTarget?.id == comment.id,
+            visible = replyTarget != null && replyTarget.id in threadIds,
             enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
             exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
         ) {
             val repo = KyoraApplication.repo
             val me = repo.currentUser
-            if (me != null) {
+            if (me != null && replyTarget != null) {
                 Column(Modifier.padding(top = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            KyoraIcons.Reply,
+                            contentDescription = null,
+                            tint = KyoraPrimary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "Membalas ${replyTarget.author.name}",
+                            color = KyoraPrimary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Batal",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .clickable { onReplyClick(replyTarget, replyTarget.id) }
+                                .padding(4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Composer(
                         avatar = me.avatarUrl,
                         name = me.displayName,
                         role = me.role,
                         value = replyDraft,
                         onValueChange = onReplyDraft,
-                        hint = "Balas ${comment.author.name}…",
+                        hint = "Balas ${replyTarget.author.name}…",
                         sending = false,
                         onSend = onReplySend,
                     )
@@ -393,6 +407,118 @@ private fun CommentThread(
         }
     }
 }
+
+/**
+ * Pohon balasan.
+ *
+ * Setiap lapisan menggambar **garisnya sendiri** tepat di bawah avatar komentar induknya, lalu
+ * setiap balasan disambung siku mendatar setinggi avatarnya. Karena garisnya milik masing-masing
+ * induk (bukan satu garis panjang dari akar), balasan berlapis tidak lagi terlihat "semua menuju
+ * komentar pertama" — garisnya menunjuk ke orang yang benar-benar dibalas.
+ *
+ * Kedalaman indentasi dibatasi 2 lapisan; lebih dalam dari itu balasan tetap tampil rapi dengan
+ * penanda "Membalas <nama>" tanpa menjorok terus ke kanan.
+ */
+@Composable
+private fun ReplyTree(
+    parent: Comment,
+    depth: Int,
+    viewerId: String?,
+    isAdminViewer: Boolean,
+    onReplyClick: (Comment, String) -> Unit,
+    onDelete: (Comment) -> Unit,
+) {
+    if (parent.replies.isEmpty()) return
+    val menjorok = depth < 2
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = if (menjorok) 17.dp else 0.dp),
+    ) {
+        parent.replies.forEach { reply ->
+            var anakTerbuka by remember(reply.id) { mutableStateOf(false) }
+            val jumlahAnak = hitungBalasan(reply)
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                if (menjorok) {
+                    // Garis tegak milik induk + siku mendatar menuju avatar balasan ini.
+                    Box(
+                        Modifier
+                            .width(16.dp)
+                            .fillMaxHeight()
+                            .drawBehind {
+                                val x = 1.dp.toPx()
+                                val y = 14.dp.toPx()
+                                val garis = KyoraPrimary.copy(alpha = 0.38f)
+                                val tebal = 2.dp.toPx()
+                                // garis tegak: dari atas sampai setinggi siku
+                                drawLine(garis, start = Offset(x, 0f), end = Offset(x, y), strokeWidth = tebal)
+                                // siku mendatar: dari garis tegak ke avatar balasan
+                                drawLine(garis, start = Offset(x, y), end = Offset(size.width, y), strokeWidth = tebal)
+                                // lanjutan garis ke bawah bila induk masih punya balasan lain
+                                drawLine(garis, start = Offset(x, y), end = Offset(x, size.height), strokeWidth = tebal)
+                            },
+                    )
+                }
+
+                Column(Modifier.weight(1f)) {
+                    CommentItem(
+                        comment = reply,
+                        canDelete = reply.author.id == viewerId || isAdminViewer,
+                        onReply = { onReplyClick(reply, parent.id) },
+                        onDelete = { onDelete(reply) },
+                        compact = depth > 0,
+                        // Menyebut siapa yang dibalas: ini yang membuat utas tidak membingungkan.
+                        replyToName = parent.author.name,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+
+                    if (jumlahAnak > 0) {
+                        ReplyToggle(
+                            expanded = anakTerbuka,
+                            count = jumlahAnak,
+                            onClick = { anakTerbuka = !anakTerbuka },
+                        )
+                        AnimatedVisibility(
+                            visible = anakTerbuka,
+                            enter = expandVertically(tween(200, easing = EaseOutCubic)) + fadeIn(tween(160)),
+                            exit = shrinkVertically(tween(150)) + fadeOut(tween(120)),
+                        ) {
+                            ReplyTree(
+                                parent = reply,
+                                depth = depth + 1,
+                                viewerId = viewerId,
+                                isAdminViewer = isAdminViewer,
+                                onReplyClick = onReplyClick,
+                                onDelete = onDelete,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Semua id di dalam satu utas (induk + turunannya, sedalam apa pun). */
+private fun kumpulkanId(akar: Comment): Set<String> {
+    val hasil = mutableSetOf(akar.id)
+    fun turun(c: Comment) {
+        c.replies.forEach { hasil.add(it.id); turun(it) }
+    }
+    turun(akar)
+    return hasil
+}
+
+/** Jumlah seluruh balasan (termasuk balasan dari balasan) di bawah satu komentar. */
+private fun hitungBalasan(c: Comment): Int =
+    c.replies.sumOf { 1 + hitungBalasan(it) }
 
 /**
  * Satu kartu komentar.

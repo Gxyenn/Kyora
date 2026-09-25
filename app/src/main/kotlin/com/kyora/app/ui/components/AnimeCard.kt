@@ -182,24 +182,13 @@ fun AnimeListRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(vertical = 12.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (index != null) {
-            Text(
-                "%02d".format(index + 1),
-                color = KyoraMutedForeground.copy(alpha = 0.75f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(24.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-
         Box(
             Modifier
-                .size(width = 56.dp, height = 76.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(width = 66.dp, height = 92.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(KyoraCard)
         ) {
             anime.poster?.let {
@@ -222,22 +211,48 @@ fun AnimeListRow(
             )
         }
 
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 13.5.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 17.sp,
+                lineHeight = 19.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 anime.type?.let {
-                    Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
+                    Text(it, color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
+                anime.status?.takeIf { it.isNotBlank() }?.let { status ->
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .size(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraBorder),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        status,
+                        color = KyoraMutedForeground.copy(alpha = 0.85f),
+                        fontSize = 10.5.sp,
+                    )
+                }
+            }
+            // Nomor indeks pindah ke sini sebagai label kecil, jadi tidak lagi memakan lebar di
+            // kiri dan poster bisa dibuat lebih besar.
+            if (index != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Urutan #${index + 1}",
+                    color = KyoraPrimary.copy(alpha = 0.75f),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
 

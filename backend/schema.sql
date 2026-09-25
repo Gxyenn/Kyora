@@ -169,3 +169,51 @@ UPDATE public.users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
 --     SELECT relname AS tabel, relrowsecurity AS rls
 --       FROM pg_class WHERE relname IN
 --            ('users','bookmarks','history','episode_comments') ORDER BY relname;
+
+-- ------------------------------------------------------------------------------------ inbox ----
+-- Kotak masuk per pengguna: balasan komentar dan **chat dengan pemilik**.
+--
+-- Kenapa satu tabel untuk dua hal: keduanya sama-sama "pesan yang ditujukan ke satu orang", dan
+-- keduanya ditampilkan di panel notifikasi yang sama. Bedanya hanya `kind` dan apakah `thread_key`
+-- diisi:
+--
+--   • kind = 'reply' → pemberitahuan bahwa komentar kita dibalas. `thread_key` kosong karena
+--     balasannya hidup di dalam halaman episode, bukan percakapan pribadi.
+--   • kind = 'chat'  → percakapan pribadi pengguna ↔ pemilik. `thread_key` memuat pasangan id
+--     yang diurutkan (`<id-kecil>|<id-besar>`), jadi kedua arah percakapan berada di kunci yang
+--     sama dan bisa diambil sebagai satu percakapan utuh.
+--
+-- `from_id` disimpan supaya aplikasi tahu siapa lawan bicaranya tanpa perlu memanggil backend
+-- berkali-kali. Penulis pesan (dari sisi backend) selalu ditentukan ID token, bukan kiriman klien.
+CREATE TABLE IF NOT EXISTS public.inbox (
+  id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     text        NOT NULL,
+  kind        text        NOT NULL DEFAULT 'system',
+  thread_key  text        NOT NULL DEFAULT '',
+  title       text        NOT NULL DEFAULT '',
+  body        text        NOT NULL DEFAULT '',
+  ref_id      text        NOT NULL DEFAULT '',
+  ref_slug    text        NOT NULL DEFAULT '',
+  from_id     text        NOT NULL DEFAULT '',
+  from_name   text        NOT NULL DEFAULT '',
+  from_avatar text        NOT NULL DEFAULT '',
+  is_read     boolean     NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS inbox_user_idx   ON public.inbox (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS inbox_thread_idx ON public.inbox (thread_key, created_at);
+
+ALTER TABLE public.inbox ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS kyora_public_all ON public.inbox;
+REVOKE ALL ON public.inbox FROM anon, authenticated;
+
+-- Pemilik selalu admin (dan sekarang ada dua akun pemilik).
+UPDATE public.users SET role = 'admin' WHERE email IN ('gxyenndev@gmail.com', 'gxyenn5@gmail.com');
+
+-- Verifikasi: harus rls = true semuanya.
+--
+--     SELECT relname AS tabel, relrowsecurity AS rls
+--       FROM pg_class WHERE relname IN
+--            ('users','bookmarks','history','episode_comments','app_settings','inbox')
+--       ORDER BY relname;

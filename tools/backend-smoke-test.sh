@@ -27,9 +27,9 @@ AUTH_TOKEN=()
 [ -n "$TOK" ] && AUTH_TOKEN=(-H "x-kyora-token: $TOK")
 
 # Identitas uji. Hanya diterima backend saat KYORA_TEST_MODE=1.
-ADMIN="x-kyora-test-actor: t-admin|gxyenndev@gmail.com|Gxyenn"
-MEMBER="x-kyora-test-actor: t-member|member@example.com|Member"
-OTHER="x-kyora-test-actor: t-other|other@example.com|Other"
+ADMIN="x-kyora-test-actor: t-admin|t-admin@kyora.test|Gxyenn"
+MEMBER="x-kyora-test-actor: t-member|t-member@kyora.test|Member"
+OTHER="x-kyora-test-actor: t-other|t-other@kyora.test|Other"
 BOGUS="x-google-id-token: not.a.real.jwt"
 
 pass=0; fail=0
@@ -105,6 +105,48 @@ curl -s "${AUTH_TOKEN[@]}" -X POST "$B/history" -H "$J" -H "$MEMBER" \
 H=$(curl -s "${AUTH_TOKEN[@]}" "$B/history" -H "$MEMBER" | json "f\"{len(d['data'])}|{int(d['data'][0]['position_ms'])}\"")
 check "progres ter-update (upsert, bukan duplikat)" "1|300000" "$H"
 
+echo "== saringan kata & jeda =="
+KASAR=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$OTHER" \
+  -d '{"episode_slug":"t-ep2","body":"dasar a n j i n g kamu"}' | json "'ditolak' if 'error' in d else 'lolos'")
+check "kata kasar (walau disisipi spasi) ditolak" ditolak "$KASAR"
+BERSIH=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$OTHER" \
+  -d '{"episode_slug":"t-ep2","body":"komentar bersih pertama"}' | json "'ok' if 'error' not in d else 'error'")
+check "komentar bersih tetap diterima" ok "$BERSIH"
+JEDA=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$OTHER" \
+  -d '{"episode_slug":"t-ep2","body":"komentar kedua terlalu cepat"}' | json "'ada' if 'jeda' in d.get('error','').lower() else 'tidak'")
+check "jeda antar komentar aktif" ada "$JEDA"
+
+echo "== notifikasi balasan =="
+curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$ADMIN" \
+  -d '{"episode_slug":"t-ep3","anime_slug":"t-3","body":"komentar induk untuk notifikasi"}' >/dev/null
+ID_INDUK=$(curl -s "${AUTH_TOKEN[@]}" "$B/comments?episode=t-ep3" | json "d['data'][0]['id'] if d['data'] else 'none'")
+curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$MEMBER" \
+  -d "{\"episode_slug\":\"t-ep3\",\"anime_slug\":\"t-3\",\"parent_id\":\"$ID_INDUK\",\"body\":\"balasan untuk memicu notifikasi\"}" >/dev/null
+NOTIF=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$ADMIN" | json "sum(1 for i in d['data']['items'] if i['kind']=='reply' and i['ref_slug']=='t-ep3')")
+check "penulis komentar menerima notifikasi balasan" 1 "$NOTIF"
+UNREAD=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$ADMIN" | json "1 if d['data']['unread'] >= 1 else 0")
+check "jumlah belum dibaca ikut dilaporkan" 1 "$UNREAD"
+DIBACA=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/read" -H "$J" -H "$ADMIN" -d '{"all":true}' | json "'ok' if 'error' not in d else 'error'")
+check "tandai sudah dibaca" ok "$DIBACA"
+UNREAD=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$ADMIN" | json "d['data']['unread']")
+check "setelah ditandai, belum dibaca = 0" 0 "$UNREAD"
+
+echo "== chat dengan pemilik =="
+KIRIM=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/chat" -H "$J" -H "$MEMBER" \
+  -d '{"body":"halo pemilik, saya mau bertanya"}' | json "'ok' if 'error' not in d else 'error'")
+check "pengguna bisa mengirim chat ke pemilik" ok "$KIRIM"
+BALAS=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/chat" -H "$J" -H "$ADMIN" \
+  -d '{"to":"t-member","body":"halo, ada yang bisa dibantu?"}' | json "'ok' if 'error' not in d else 'error'")
+check "pemilik bisa membalas chat" ok "$BALAS"
+ISI=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/thread?with=t-admin" -H "$MEMBER" | json "len(d['data'])")
+check "percakapan memuat dua arah (2 pesan)" 2 "$ISI"
+DAFTAR=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/threads" -H "$ADMIN" | json "len(d['data'])")
+check "pemilik melihat daftar percakapan" 1 "$DAFTAR"
+TIDAK=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/threads" -H "$MEMBER" | json "'ditolak' if 'error' in d else 'lolos'")
+check "pengguna biasa tidak boleh melihat daftar percakapan" ditolak "$TIDAK"
+BOGUS=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$BOGUS" | json "'ditolak' if 'error' in d else 'lolos'")
+check "kotak masuk tanpa identitas sah ditolak" ditolak "$BOGUS"
+
 fi
 
 echo "== keamanan: identitas harus terbukti =="
@@ -126,7 +168,7 @@ curl -s "${AUTH_TOKEN[@]}" -X PUT "$B/profile" -H "$J" -H "$MEMBER" \
 ESC=$(curl -s "${AUTH_TOKEN[@]}" "$B/profile?sub=t-member" | json "d['data']['role']")
 check "klien kirim role=admin -> tetap member" member "$ESC"
 
-NOADMIN=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/admins" -H "$J" -H "$MEMBER" -d '{"email":"gxyenndev@gmail.com"}' | json "'error' if 'error' in d else 'ok'")
+NOADMIN=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/admins" -H "$J" -H "$MEMBER" -d '{"email":"t-admin@kyora.test"}' | json "'error' if 'error' in d else 'ok'")
 check "member TIDAK boleh menambah admin" error "$NOADMIN"
 fi
 

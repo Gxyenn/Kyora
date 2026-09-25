@@ -554,6 +554,16 @@ object KyoraIcons {
         )
     }
 
+    /** `notifications` — lonceng, dipakai untuk kotak masuk (balasan komentar & chat pemilik). */
+    val Notif: ImageVector by lazy {
+        materialIcon(
+            name = "Notif",
+            pathData = listOf(
+            "M160-200q-17 0-28.5-11.5T120-240q0-17 11.5-28.5T160-280h40v-280q0-90 51-162.5T380-806v-34q0-42 29-71t71-29q42 0 71 29t29 71v34q78 11 129 83.5T760-560v280h40q17 0 28.5 11.5T840-240q0 17-11.5 28.5T800-200H160Zm320-300Zm0 420q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM280-280h400v-280q0-83-58.5-141.5T480-760q-83 0-141.5 58.5T280-560v280Z",
+            ),
+        )
+    }
+
     /** `more_vert` — menu titik tiga. */
     val MoreVert: ImageVector by lazy {
         materialIcon(

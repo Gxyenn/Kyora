@@ -242,6 +242,39 @@ const isPrivilegedEmail = (email) => {
   return !!e && (OWNER_EMAILS.has(e) || ADMIN_EMAILS.has(e));
 };
 
+/* -------------------------------------------------------------------------- saringan kata ---- */
+
+/**
+ * Kata kasar yang tidak diizinkan di komentar. Sama persis dengan daftar di Edge Function, supaya
+ * kedua backend berperilaku identik.
+ */
+const KATA_KASAR = [
+  "anjing", "anjg", "anjir", "anjay", "ajg", "bangsat", "bgst", "bajingan", "kontol", "kntl",
+  "memek", "mmk", "ngentot", "ngentd", "entot", "pepek", "titit", "pukimak", "kimak", "jancok",
+  "jancuk", "kampret", "keparat", "goblok", "gblk", "tolol", "idiot", "bego", "dungu", "sialan",
+  "monyet", "babi", "taik", "brengsek", "setan",
+  "fuck", "fck", "fuk", "shit", "bitch", "bastard", "asshole", "dickhead", "motherfucker",
+  "pussy", "cunt", "whore", "slut", "nigger",
+];
+
+/** Kata pendek: hanya dicocokkan sebagai kata utuh supaya tidak salah tangkap. */
+const KATA_KASAR_PENDEK = ["asu", "tai", "cok", "anj", "telk", "sex"];
+
+/** Buang pemisah, kecilkan huruf, padatkan huruf berulang: "An-jiiing!" → "anjing". */
+const padatkan = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(.)\1{2,}/g, "$1");
+
+/** Kata kasar yang ditemukan, atau null bila bersih. */
+function cariKataKasar(text) {
+  const padat = padatkan(text);
+  for (const kata of KATA_KASAR) if (padat.includes(kata)) return kata;
+  const kataAsli = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (const kata of KATA_KASAR_PENDEK) if (kataAsli.includes(kata)) return kata;
+  return null;
+}
+
+/** Jeda antar komentar dari satu pengguna (detik). */
+const JEDA_KOMENTAR_DETIK = 12;
+
 /* ----------------------------------------------------------------------------- identitas ---- */
 
 /** Cache hasil verifikasi per ID token — satu token berlaku ±1 jam, jadi Google hanya sekali dihubungi. */
@@ -617,6 +650,24 @@ const server = http.createServer(async (req, res) => {
       const me = await identify(req, author.id, author.email, author.name);
       if (!me) return fail(res, 401, "Login Google diperlukan");
 
+      // Jeda antar komentar — dijaga di server supaya tidak bisa dilewati dengan mengubah APK.
+      const { rows: terakhir } = await pool.query(
+        "SELECT created_at FROM episode_comments WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1",
+        [me.sub],
+      );
+      if (terakhir[0]) {
+        const selisih = (Date.now() - ms(terakhir[0].created_at)) / 1000;
+        if (selisih < JEDA_KOMENTAR_DETIK) {
+          const sisa = Math.ceil(JEDA_KOMENTAR_DETIK - selisih);
+          return fail(res, 429, `Sabar ya — beri jeda ${sisa} detik sebelum mengirim komentar lagi.`);
+        }
+      }
+
+      // Kata kasar ditolak, bukan disensor — supaya jelas dan tidak terkesan dibiarkan.
+      if (cariKataKasar(body)) {
+        return fail(res, 400, "Komentar memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
+      }
+
       // Pastikan penulis ada di tabel users (komentar pertama sebelum sinkron profil).
       const saved = await upsertUser({
         id: me.sub,
@@ -636,6 +687,36 @@ const server = http.createServer(async (req, res) => {
         [b.episode_slug, b.anime_slug || "", me.sub, parentId, body],
       );
       const r = rows[0];
+
+      // Beri tahu penulis komentar induk. Kegagalannya tidak boleh menggagalkan komentarnya.
+      if (parentId) {
+        try {
+          const { rows: induk } = await pool.query(
+            "SELECT user_id FROM episode_comments WHERE id = $1",
+            [parentId],
+          );
+          const kepada = String(induk[0]?.user_id || "");
+          if (kepada && kepada !== me.sub) {
+            await pool.query(
+              `INSERT INTO inbox (user_id, kind, title, body, ref_id, ref_slug, from_id, from_name, from_avatar)
+                    VALUES ($1,'reply',$2,$3,$4,$5,$6,$7,$8)`,
+              [
+                kepada,
+                saved?.name || "Seseorang",
+                body.slice(0, 200),
+                String(r.id || ""),
+                b.episode_slug || "",
+                me.sub,
+                saved?.name || "Pengguna",
+                saved?.avatar_url || "",
+              ],
+            );
+          }
+        } catch {
+          /* pemberitahuan hanya tambahan */
+        }
+      }
+
       return json(res, 200, {
         data: {
           ...r,
@@ -676,6 +757,169 @@ const server = http.createServer(async (req, res) => {
       if (!isOwner && !isAdmin) return fail(res, 403, "Tidak boleh menghapus komentar ini");
 
       await pool.query("DELETE FROM episode_comments WHERE id = $1", [b.id]);
+      return json(res, 200, { data: { ok: true } });
+    }
+
+    /* ------------------------------------------------------------------------ kotak masuk ---- */
+
+    const mapInbox = (r) => ({
+      id: r.id,
+      kind: r.kind || "system",
+      title: r.title || "",
+      body: r.body || "",
+      ref_id: r.ref_id || "",
+      ref_slug: r.ref_slug || "",
+      from_id: r.from_id || "",
+      from_name: r.from_name || "",
+      from_avatar: r.from_avatar || "",
+      is_read: !!r.is_read,
+      created_at: ms(r.created_at),
+    });
+
+    /** Sub pemilik pertama yang punya baris di `users` — tujuan chat dari pengguna biasa. */
+    async function ownerIdentity() {
+      const { rows } = await pool.query(
+        "SELECT id, name, avatar_url, email FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 50",
+      );
+      for (const r of rows) {
+        if (OWNER_EMAILS.has(String(r.email || "").trim().toLowerCase())) {
+          return { sub: r.id, name: r.name || "Gxyenn", avatar: r.avatar_url || "" };
+        }
+      }
+      return null;
+    }
+
+    /** Kunci percakapan: pasangan id terurut, jadi kedua arah memakai kunci yang sama. */
+    const threadKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+    if (path === "/inbox" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"), null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const limit = Math.min(Number(q.get("limit") || 100) || 100, 200);
+      const { rows } = await pool.query(
+        "SELECT * FROM inbox WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+        [me.sub, limit],
+      );
+      const { rows: belum } = await pool.query(
+        "SELECT count(*)::int AS n FROM inbox WHERE user_id = $1 AND is_read = false",
+        [me.sub],
+      );
+      return json(res, 200, { data: { items: rows.map(mapInbox), unread: belum[0].n } });
+    }
+
+    if (path === "/inbox/thread" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"), null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const lawan = String(q.get("with") || "");
+      if (!lawan) return fail(res, 400, "Parameter with wajib");
+      const { rows } = await pool.query(
+        "SELECT * FROM inbox WHERE thread_key = $1 ORDER BY created_at ASC LIMIT 200",
+        [threadKey(me.sub, lawan)],
+      );
+      return json(res, 200, { data: rows.map(mapInbox) });
+    }
+
+    if (path === "/inbox/threads" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"), null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(me.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya pemilik aplikasi yang boleh melihat daftar percakapan");
+      }
+      const { rows } = await pool.query(
+        `SELECT user_id, from_id, from_name, from_avatar, body, created_at, is_read
+           FROM inbox WHERE kind = 'chat' ORDER BY created_at DESC LIMIT 500`,
+      );
+      const peta = new Map();
+      for (const r of rows) {
+        const lawan = r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id;
+        if (!lawan || lawan === me.sub) continue;
+        const ada = peta.get(lawan);
+        if (!ada) {
+          peta.set(lawan, {
+            id: lawan,
+            name: r.from_id === lawan ? r.from_name : "Pengguna",
+            avatar_url: r.from_id === lawan ? r.from_avatar : "",
+            last: r.body || "",
+            last_at: ms(r.created_at),
+            unread: r.user_id === me.sub && !r.is_read ? 1 : 0,
+          });
+        } else if (r.user_id === me.sub && !r.is_read) {
+          ada.unread += 1;
+        }
+      }
+      return json(res, 200, { data: [...peta.values()].sort((a, b) => b.last_at - a.last_at) });
+    }
+
+    if (path === "/inbox/read" && method === "POST") {
+      const b = await readBody(req);
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      if (b.all) {
+        await pool.query("UPDATE inbox SET is_read = true WHERE user_id = $1 AND is_read = false", [me.sub]);
+      } else {
+        const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+        if (ids.length) {
+          await pool.query(
+            "UPDATE inbox SET is_read = true WHERE user_id = $1 AND id = ANY($2::uuid[])",
+            [me.sub, ids],
+          );
+        }
+      }
+      return json(res, 200, { data: { ok: true } });
+    }
+
+    if (path === "/inbox" && method === "DELETE") {
+      const b = await readBody(req);
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      if (!b.id) return fail(res, 400, "id wajib");
+      const milikPemilik = OWNER_EMAILS.has(String(me.email).trim().toLowerCase());
+      await pool.query(
+        milikPemilik
+          ? "DELETE FROM inbox WHERE id = $1"
+          : "DELETE FROM inbox WHERE id = $1 AND user_id = $2",
+        milikPemilik ? [b.id] : [b.id, me.sub],
+      );
+      return json(res, 200, { data: { ok: true } });
+    }
+
+    if (path === "/inbox/chat" && method === "POST") {
+      const b = await readBody(req);
+      const me = await identify(req, b.sub, b.email, b.name);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+
+      const text = String(b.body || "").trim();
+      if (!text) return fail(res, 400, "Pesan tidak boleh kosong");
+      if (text.length > 1000) return fail(res, 400, "Pesan terlalu panjang (maks 1000)");
+
+      const akuPemilik = OWNER_EMAILS.has(String(me.email).trim().toLowerCase());
+      let kepada = String(b.to || "");
+      if (akuPemilik) {
+        if (!kepada) return fail(res, 400, "Parameter to wajib untuk pemilik");
+      } else {
+        const pemilik = await ownerIdentity();
+        if (!pemilik) return fail(res, 503, "Pemilik aplikasi belum dikenal server");
+        kepada = pemilik.sub;
+      }
+      if (kepada === me.sub) return fail(res, 400, "Tidak bisa mengirim pesan ke diri sendiri");
+
+      const { rows: aku } = await pool.query(
+        "SELECT name, avatar_url FROM users WHERE id = $1",
+        [me.sub],
+      );
+      await pool.query(
+        `INSERT INTO inbox (user_id, kind, thread_key, title, body, from_id, from_name, from_avatar)
+              VALUES ($1,'chat',$2,$3,$4,$5,$6,$7)`,
+        [
+          kepada,
+          threadKey(me.sub, kepada),
+          aku[0]?.name || "Pesan",
+          text,
+          me.sub,
+          aku[0]?.name || "Pengguna",
+          aku[0]?.avatar_url || "",
+        ],
+      );
       return json(res, 200, { data: { ok: true } });
     }
 
