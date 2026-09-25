@@ -2,7 +2,10 @@
 # Uji end-to-end backend Kyora terhadap CockroachDB yang sebenarnya.
 # Semua data uji dibersihkan di akhir.
 set -u
-B=http://localhost:8787
+# Basis API yang diuji. Bisa diarahkan ke backend lokal ATAU ke Edge Function yang sudah
+# di-deploy:
+#   KYORA_API_BASE="https://<ref>.supabase.co/functions/v1/kyora" bash tools/backend-smoke-test.sh
+B="${KYORA_API_BASE:-http://localhost:8787}"
 J='content-type: application/json'
 
 pass=0; fail=0

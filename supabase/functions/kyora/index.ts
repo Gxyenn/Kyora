@@ -224,12 +224,19 @@ const mapComment = (r: any) => ({
 Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
 
-  // Buang prefiks `/functions/v1/<slug>` supaya sisa path sama seperti backend Node,
-  // sehingga aplikasi tidak perlu tahu bedanya.
-  const prefix = `/functions/v1/${FUNCTION_SLUG}`;
-  const path = (url.pathname.startsWith(prefix)
-    ? url.pathname.slice(prefix.length)
-    : url.pathname).replace(/\/+$/, "") || "/";
+  // Rapikan path supaya sama seperti backend Node, sehingga aplikasi tidak perlu tahu bedanya.
+  //
+  // Bentuk path berbeda-beda tergantung runtime:
+  //   • di Supabase, `/functions/v1` SUDAH dibuang sebelum fungsi dipanggil → `/kyora/health`
+  //   • saat dijalankan lokal (Deno polos / di belakang proksi) → `/functions/v1/kyora/health`
+  // Keduanya harus menghasilkan `/health`.
+  const path = (() => {
+    let p = url.pathname.replace(/^\/functions\/v1/, "");
+    const slug = `/${FUNCTION_SLUG}`;
+    if (p === slug) return "/";
+    if (p.startsWith(`${slug}/`)) p = p.slice(slug.length);
+    return p.replace(/\/+$/, "") || "/";
+  })();
   const method = req.method.toUpperCase();
   const q = url.searchParams;
 
