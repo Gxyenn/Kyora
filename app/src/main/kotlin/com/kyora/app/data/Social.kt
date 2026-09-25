@@ -171,6 +171,23 @@ object AccountConfig {
     )
 
     /**
+     * Email **pemilik** aplikasi.
+     *
+     * Hanya email ini yang boleh mengangkat/mencabut admin, mengubah popup, mode perawatan,
+     * dan tautan sosial. Panel Pengaturan Sosial juga hanya terbuka untuk email ini.
+     *
+     * Admin yang diangkat pemilik tetap memakai centang biru, tetapi **tidak** mendapat
+     * wewenang tersebut — dan di aplikasi mereka tidak melihat panel pemilik sama sekali.
+     */
+    val OWNER_EMAILS: Set<String> = setOf(
+        "gxyenndev@gmail.com",
+    )
+
+    /** Pemilik selalu kebal mode perawatan, supaya tidak bisa mengunci dirinya sendiri. */
+    fun isOwner(email: String?): Boolean =
+        email != null && OWNER_EMAILS.any { it.equals(email.trim(), ignoreCase = true) }
+
+    /**
      * OAuth Client ID tipe **Web application** dari Google Cloud Console.
      *
      * Dipakai `GetGoogleIdOption.setServerClientId(...)` di Google Account Picker.

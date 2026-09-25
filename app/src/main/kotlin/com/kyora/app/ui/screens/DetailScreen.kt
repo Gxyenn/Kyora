@@ -161,9 +161,10 @@ fun DetailScreen(
 
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                // Lingkaran maskot dengan cincin kemajuan — halaman detail paling sering ditunggu,
-                // jadi penandanya dibuat lebih besar dan lebih informatif.
-                com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 88.dp)
+                // Potret bulat maskot dengan cincin kemajuan **tepat di sisinya** — halaman detail
+                // paling sering ditunggu, jadi penandanya dibuat lebih besar (96 dp) supaya jelas
+                // terlihat bahwa aplikasi sedang bekerja, bukan berhenti.
+                com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 96.dp)
             }
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { load() } })
             detail != null -> {

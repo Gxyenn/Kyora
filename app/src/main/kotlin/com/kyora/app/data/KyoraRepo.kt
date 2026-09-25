@@ -2,6 +2,9 @@ package com.kyora.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -127,11 +130,65 @@ class KyoraRepo(context: Context) {
         return result
     }
 
+    /**
+     * Keluar dari akun.
+     *
+     * Riwayat tonton yang sedang berjalan ikut dihentikan di sisi UI (`PlayerHub.close()`),
+     * sebab kalau pemutar masih jalan setelah akun berganti, posisi tonton akun lama akan
+     * tercatat sebagai milik akun yang baru — inilah penyebab riwayat “nyasar” antar akun.
+     */
     suspend fun signOut(context: Context) {
         GoogleAuth.signOut(context)
         currentUser = null
         idToken = null
         idTokenAt = 0L
+    }
+
+    /* ------------------------------------------------------- konfigurasi pemilik ---- */
+
+    /**
+     * Konfigurasi terakhir dari backend.
+     *
+     * Disimpan sebagai state Compose supaya layar mana pun yang membacanya ikut diperbarui
+     * begitu nilainya berubah (mis. mode perawatan baru dimatikan pemilik).
+     */
+    var remoteConfig by mutableStateOf(RemoteConfig())
+        private set
+
+    /** Tarik konfigurasi terbaru; kembaliannya nilai yang berlaku sekarang. */
+    suspend fun refreshRemoteConfig(): RemoteConfig {
+        if (!cloud.configured) return remoteConfig
+        cloud.settings().onSuccess { remoteConfig = it }
+        return remoteConfig
+    }
+
+    /** Sudah pernah ditutup pengguna di perangkat ini? Supaya popup tidak muncul berulang. */
+    fun broadcastAlreadyShown(popup: BroadcastPopup): Boolean =
+        prefs.getString(KEY_BROADCAST_SEEN, null) == popup.fingerprint
+
+    fun markBroadcastShown(popup: BroadcastPopup) {
+        prefs.edit().putString(KEY_BROADCAST_SEEN, popup.fingerprint).apply()
+    }
+
+    /* --------------------------------------------------------------- panel pemilik ---- */
+
+    suspend fun saveSetting(key: String, value: JSONObject): Result<Unit> {
+        val result = cloud.putSetting(key, value)
+        if (result.isSuccess) refreshRemoteConfig()
+        return result
+    }
+
+    suspend fun admins(): Result<List<AdminEntry>> = cloud.admins()
+
+    suspend fun addAdmin(email: String): Result<Unit> = cloud.addAdmin(email)
+
+    suspend fun removeAdmin(email: String): Result<Unit> = cloud.removeAdmin(email)
+
+    /** Minta backend membaca rilis terbaru dari GitHub Release. */
+    suspend fun refreshUpdateInfo(): Result<AppUpdate?> {
+        val result = cloud.refreshUpdate()
+        if (result.isSuccess) refreshRemoteConfig()
+        return result
     }
 
     /** Ubah username tampilan; disinkronkan ke cloud bila memungkinkan. */
@@ -347,5 +404,6 @@ class KyoraRepo(context: Context) {
         const val KEY_ID_TOKEN_AT = "account_id_token_at"
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"
+        const val KEY_BROADCAST_SEEN = "broadcast_seen"
     }
 }
