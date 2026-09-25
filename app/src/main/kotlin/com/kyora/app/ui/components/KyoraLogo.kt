@@ -34,6 +34,7 @@ import com.kyora.app.R
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
 
 /**
  * Identitas visual Kyora.
