@@ -223,10 +223,14 @@ fun KyoraVideoPlayer(
             }
 
             if (!entered) {
-                entered = try {
-                    act.enterPictureInPictureMode()
+                // Fallback memakai versi ber-parameter juga (tanpa aksi kustom).
+                try {
+                    val plain = PictureInPictureParams.Builder()
+                        .setAspectRatio(Rational(16, 9))
+                        .build()
+                    entered = act.enterPictureInPictureMode(plain)
                 } catch (_: Throwable) {
-                    false
+                    entered = false
                 }
             }
 
