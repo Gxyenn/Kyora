@@ -28,6 +28,16 @@ const PORT = Number(process.env.PORT || 8787);
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const API_TOKEN = process.env.KYORA_API_TOKEN || "";
 
+/** OAuth Client ID tipe Web — dipakai memeriksa klaim `aud` ID token Google. */
+const GOOGLE_CLIENT_ID = process.env.KYORA_GOOGLE_CLIENT_ID ||
+  "836836326925-q767ho4qqb306mnlhj13kshl0nm1p493.apps.googleusercontent.com";
+
+/** `1` (bawaan): identitas wajib dibuktikan ID token Google. `0` = mode kompatibilitas lama. */
+const REQUIRE_GOOGLE = (process.env.KYORA_REQUIRE_GOOGLE || "1") !== "0";
+
+/** HANYA untuk pengujian lokal. Jangan pernah disetel di server sungguhan. */
+const TEST_MODE = process.env.KYORA_TEST_MODE === "1";
+
 /**
  * Penyedia katalog anime.
  *
@@ -100,6 +110,89 @@ const resolveRole = (email, serverRole) => {
   return serverRole === "admin" ? "admin" : "member";
 };
 
+/** Daftar email yang berhak jadi admin karena diatur di server (bukan klaim klien). */
+const OWNER_EMAILS = new Set(
+  (process.env.KYORA_OWNER_EMAILS || "gxyenndev@gmail.com")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+);
+
+/** Email yang otomatis berperan admin karena diatur di server. */
+const isPrivilegedEmail = (email) => {
+  const e = String(email || "").trim().toLowerCase();
+  return !!e && (OWNER_EMAILS.has(e) || ADMIN_EMAILS.has(e));
+};
+
+/* ----------------------------------------------------------------------------- identitas ---- */
+
+/** Cache hasil verifikasi per ID token — satu token berlaku ±1 jam, jadi Google hanya sekali dihubungi. */
+const verifiedTokens = new Map();
+
+/**
+ * Verifikasi ID token Google lewat `tokeninfo`.
+ *
+ * Google yang memvalidasi tanda tangan, `iss`, dan masa berlaku. Yang kita periksa sendiri:
+ * `aud` harus Client ID Web aplikasi ini, dan `email_verified` harus benar. Hasilnya `sub`,
+ * `email`, dan `name` di bawah ini tidak bisa dipalsukan klien.
+ */
+async function verifyGoogleIdToken(idToken) {
+  const cached = verifiedTokens.get(idToken);
+  if (cached && cached.expMs > Date.now()) return cached;
+
+  try {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+      { signal: AbortSignal.timeout(8000) },
+    );
+    if (!res.ok) return null;
+    const d = await res.json();
+
+    if (String(d.aud || "") !== GOOGLE_CLIENT_ID) return null;
+    if (d.email_verified !== true && d.email_verified !== "true") return null;
+    const expMs = Number(d.exp) * 1000;
+    if (!Number.isFinite(expMs) || expMs <= Date.now()) return null;
+    if (!d.sub || !d.email) return null;
+
+    const identity = {
+      sub: String(d.sub),
+      email: String(d.email),
+      name: String(d.name || ""),
+      avatar: String(d.picture || ""),
+    };
+    if (verifiedTokens.size > 500) verifiedTokens.clear();
+    verifiedTokens.set(idToken, { ...identity, expMs });
+    return identity;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Identitas pemanggil, atau `null` bila tidak terbukti.
+ *
+ * Bila header ID token ada tetapi tidak sah, permintaan **ditolak** — tidak pernah jatuh ke
+ * jalur yang lebih lemah.
+ */
+async function identify(req, legacySub, legacyEmail, legacyName) {
+  const idToken = req.headers["x-google-id-token"] || "";
+  if (idToken) return await verifyGoogleIdToken(idToken);
+
+  if (TEST_MODE) {
+    const raw = req.headers["x-kyora-test-actor"] || "";
+    if (raw) {
+      const [sub, email, name] = String(raw).split("|");
+      if (sub && email) return { sub, email, name: name || "", avatar: "" };
+    }
+  }
+
+  if (!REQUIRE_GOOGLE && legacySub) {
+    return { sub: String(legacySub), email: String(legacyEmail || ""), name: String(legacyName || ""), avatar: "" };
+  }
+
+  return null;
+}
+
 /**
  * Kolom epoch sudah dalam milidetik (lihat `(extract(epoch ...) * 1000)::int8`), dan driver
  * `pg` mengembalikan INT8 sebagai string. Jadi cukup diubah ke Number — JANGAN dibungkus
@@ -147,7 +240,22 @@ const userPayload = (u, role) => [
  * `duplicate key ... users_email_key`.
  */
 async function upsertUser(u) {
-  const role = resolveRole(u.email, u.role);
+  // ── PERAN TIDAK PERNAH DIAMBIL DARI KLIEN ────────────────────────────────────────────────
+  // Sebelumnya `role` ikut dibaca dari isi permintaan, jadi siapa pun bisa mengirim
+  // {"role":"admin"} lalu menjadi admin. Sekarang hanya dua sumber yang sah: daftar email yang
+  // diatur di server, dan peran yang sudah tersimpan di database.
+  const previousRole = await withTx(async (c) => {
+    const byId = await c.query("SELECT role FROM users WHERE id = $1", [u.id]);
+    if (byId.rows[0]) return String(byId.rows[0].role || "");
+    const byEmail = await c.query("SELECT role FROM users WHERE email = $1", [u.email]);
+    return String(byEmail.rows[0]?.role || "");
+  });
+  const role = isPrivilegedEmail(u.email)
+    ? "admin"
+    : previousRole === "admin"
+    ? "admin"
+    : "member";
+
   return withTx(async (c) => {
     const byId = await c.query("SELECT id FROM users WHERE id = $1", [u.id]);
     if (byId.rows[0]) {
@@ -225,15 +333,24 @@ const server = http.createServer(async (req, res) => {
 
     if (path === "/profile" && method === "PUT") {
       const b = await readBody(req);
-      if (!b.id || !b.email) return fail(res, 400, "id dan email wajib");
-      const row = await upsertUser(b);
+      // `id` dan `email` diambil dari ID token, bukan dari isi permintaan.
+      const me = await identify(req, b.id || b.sub, b.email, b.name);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const row = await upsertUser({
+        id: me.sub,
+        email: me.email,
+        name: b.name || me.name,
+        avatar_url: b.avatar_url || me.avatar,
+        username: b.username,
+      });
       return json(res, 200, { data: row });
     }
 
     /* --------------------------------------------------------------------- bookmark ---- */
     if (path === "/bookmarks" && method === "GET") {
-      const sub = q.get("sub") || "";
-      if (!sub) return fail(res, 400, "Parameter sub wajib");
+      const me = await identify(req, q.get("sub"), null, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const sub = me.sub;
       const { rows } = await pool.query(
         `SELECT anime_slug AS slug, title, poster, type, quality, status, score,
                 episode, total_episodes, episode_slug, source
@@ -246,14 +363,16 @@ const server = http.createServer(async (req, res) => {
     if (path === "/bookmarks" && method === "POST") {
       const b = await readBody(req);
       const a = b.anime || {};
-      if (!b.sub || !a.slug) return fail(res, 400, "sub dan anime.slug wajib");
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      if (!a.slug) return fail(res, 400, "anime.slug wajib");
       await pool.query(
         `INSERT INTO bookmarks (user_id, anime_slug, title, poster, type, quality, status,
                                 score, episode, total_episodes, episode_slug, source)
               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          ON CONFLICT (user_id, anime_slug) DO NOTHING`,
         [
-          b.sub, a.slug, a.title || "", a.poster || "", a.type || "", a.quality || "",
+          me.sub, a.slug, a.title || "", a.poster || "", a.type || "", a.quality || "",
           a.status || "", a.score || "", a.episode || "", a.total_episodes || "",
           a.episode_slug || "", a.source || "",
         ],
@@ -263,16 +382,19 @@ const server = http.createServer(async (req, res) => {
 
     if (path === "/bookmarks" && method === "DELETE") {
       const b = await readBody(req);
-      if (!b.sub || !b.slug) return fail(res, 400, "sub dan slug wajib");
-      await pool.query("DELETE FROM bookmarks WHERE user_id = $1 AND anime_slug = $2", [b.sub, b.slug]);
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      if (!b.slug) return fail(res, 400, "slug wajib");
+      await pool.query("DELETE FROM bookmarks WHERE user_id = $1 AND anime_slug = $2", [me.sub, b.slug]);
       return json(res, 200, { data: { ok: true } });
     }
 
     /* ---------------------------------------------------------------------- riwayat ---- */
     if (path === "/history" && method === "GET") {
-      const sub = q.get("sub") || "";
+      const me = await identify(req, q.get("sub"), null, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const sub = me.sub;
       const limit = Math.min(Number(q.get("limit") || 200) || 200, 500);
-      if (!sub) return fail(res, 400, "Parameter sub wajib");
       const { rows } = await pool.query(
         `SELECT episode_slug, anime_slug, anime_title, episode_title, poster,
                 position_ms::float8 AS position_ms, duration_ms::float8 AS duration_ms,
@@ -287,7 +409,9 @@ const server = http.createServer(async (req, res) => {
     if (path === "/history" && method === "POST") {
       const b = await readBody(req);
       const e = b.entry || {};
-      if (!b.sub || !e.episode_slug) return fail(res, 400, "sub dan entry.episode_slug wajib");
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      if (!e.episode_slug) return fail(res, 400, "entry.episode_slug wajib");
       await pool.query(
         `INSERT INTO history (user_id, episode_slug, anime_slug, anime_title, episode_title,
                               poster, position_ms, duration_ms, updated_at)
@@ -297,7 +421,7 @@ const server = http.createServer(async (req, res) => {
                      duration_ms = excluded.duration_ms,
                      updated_at = excluded.updated_at`,
         [
-          b.sub, e.episode_slug, e.anime_slug || "", e.anime_title || "", e.episode_title || "",
+          me.sub, e.episode_slug, e.anime_slug || "", e.anime_title || "", e.episode_title || "",
           e.poster || "", e.position_ms || 0, e.duration_ms || 0,
           e.updated_at || Date.now(),
         ],
@@ -307,8 +431,9 @@ const server = http.createServer(async (req, res) => {
 
     if (path === "/history" && method === "DELETE") {
       const b = await readBody(req);
-      if (!b.sub) return fail(res, 400, "sub wajib");
-      await pool.query("DELETE FROM history WHERE user_id = $1", [b.sub]);
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      await pool.query("DELETE FROM history WHERE user_id = $1", [me.sub]);
       return json(res, 200, { data: { ok: true } });
     }
 
@@ -369,17 +494,19 @@ const server = http.createServer(async (req, res) => {
       const body = String(b.body || "").trim();
       if (!b.episode_slug || !body) return fail(res, 400, "episode_slug dan body wajib");
       if (body.length > 2000) return fail(res, 400, "Komentar terlalu panjang (maks 2000)");
-      if (!author.id) return fail(res, 401, "Penulis komentar tidak dikenali");
+
+      // Penulis ditentukan ID token, bukan `author.id` kiriman klien.
+      const me = await identify(req, author.id, author.email, author.name);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
 
       // Pastikan penulis ada di tabel users (komentar pertama sebelum sinkron profil).
-      const role = resolveRole(author.email, author.role);
-      await upsertUser({
-        id: author.id,
-        email: author.email || "",
-        name: author.name || "",
-        avatar_url: author.avatar_url || "",
-        role,
+      const saved = await upsertUser({
+        id: me.sub,
+        email: me.email,
+        name: author.name || me.name,
+        avatar_url: author.avatar_url || me.avatar,
       });
+      const role = resolveRole(me.email, saved?.role);
 
       const parentId = b.parent_id ? String(b.parent_id) : null;
       const { rows } = await pool.query(
@@ -388,7 +515,7 @@ const server = http.createServer(async (req, res) => {
            RETURNING id, episode_slug, anime_slug, parent_id::text AS parent_id, body,
                      (extract(epoch from created_at) * 1000)::int8 AS created_at,
                      (extract(epoch from updated_at) * 1000)::int8 AS updated_at`,
-        [b.episode_slug, b.anime_slug || "", author.id, parentId, body],
+        [b.episode_slug, b.anime_slug || "", me.sub, parentId, body],
       );
       const r = rows[0];
       return json(res, 200, {
@@ -397,9 +524,9 @@ const server = http.createServer(async (req, res) => {
           created_at: ms(r.created_at),
           updated_at: ms(r.updated_at),
           author: {
-            id: author.id,
-            name: author.name || "Pengguna",
-            avatar_url: author.avatar_url || "",
+            id: me.sub,
+            name: saved?.name || "Pengguna",
+            avatar_url: saved?.avatar_url || "",
             role,
           },
           replies: [],
@@ -409,11 +536,13 @@ const server = http.createServer(async (req, res) => {
 
     if (path === "/comments" && method === "DELETE") {
       const b = await readBody(req);
-      if (!b.id || !b.sub) return fail(res, 400, "id dan sub wajib");
+      if (!b.id) return fail(res, 400, "id wajib");
 
       // Pemilik komentar boleh menghapus miliknya; admin boleh menghapus apa pun.
-      // PENTING: yang diperiksa perannya adalah **yang menghapus** (`b.sub`), bukan penulis
-      // komentar — kalau tertukar, member biasa bisa menghapus komentar admin.
+      // PENTING: yang diperiksa perannya adalah **yang menghapus**, dan identitasnya datang
+      // dari ID token — bukan dari `b.sub` kiriman klien.
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
       const { rows: commentRows } = await pool.query(
         "SELECT user_id FROM episode_comments WHERE id = $1",
         [b.id],
@@ -421,13 +550,11 @@ const server = http.createServer(async (req, res) => {
       if (!commentRows[0]) return fail(res, 404, "Komentar tidak ditemukan");
 
       const { rows: actorRows } = await pool.query(
-        "SELECT COALESCE(email, '') AS email, COALESCE(role, 'member') AS role FROM users WHERE id = $1",
-        [b.sub],
+        "SELECT COALESCE(role, 'member') AS role FROM users WHERE id = $1",
+        [me.sub],
       );
-      const isOwner = commentRows[0].user_id === b.sub;
-      const isAdmin = actorRows[0]
-        ? resolveRole(actorRows[0].email, actorRows[0].role) === "admin"
-        : false;
+      const isOwner = commentRows[0].user_id === me.sub;
+      const isAdmin = isPrivilegedEmail(me.email) || actorRows[0]?.role === "admin";
       if (!isOwner && !isAdmin) return fail(res, 403, "Tidak boleh menghapus komentar ini");
 
       await pool.query("DELETE FROM episode_comments WHERE id = $1", [b.id]);
@@ -499,4 +626,5 @@ server.listen(PORT, () => {
   console.log(`  katalog  : via backend (sumber disembunyikan dari aplikasi)`);
   console.log(`  admin    : ${[...ADMIN_EMAILS].join(", ")}`);
   console.log(`  token    : ${API_TOKEN ? "aktif" : "nonaktif (KYORA_API_TOKEN kosong)"}`);
+  console.log(`  identitas: ${REQUIRE_GOOGLE ? "wajib ID token Google" : "mode kompatibilitas (tanpa token)"}`);
 });

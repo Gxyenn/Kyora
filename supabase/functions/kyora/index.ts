@@ -66,6 +66,28 @@ const FUNCTION_SLUG = Deno.env.get("KYORA_FUNCTION_SLUG") ?? "kyora";
 
 const API_TOKEN = Deno.env.get("KYORA_API_TOKEN") ?? "";
 
+/**
+ * OAuth Client ID tipe **Web** dari Google Cloud Console — dipakai memeriksa klaim `aud`
+ * sebuah ID token. Nilainya memang publik (ikut tertanam di APK), jadi aman dijadikan
+ * nilai bawaan di sini.
+ */
+const GOOGLE_CLIENT_ID = Deno.env.get("KYORA_GOOGLE_CLIENT_ID") ??
+  "836836326925-q767ho4qqb306mnlhj13kshl0nm1p493.apps.googleusercontent.com";
+
+/**
+ * `1` (bawaan): identitas wajib dibuktikan dengan ID token Google yang sah.
+ * `0`          : mode kompatibilitas darurat untuk APK lama — identitas dipercaya dari isi
+ *                permintaan (perilaku lama). Jangan dipakai dalam keadaan normal.
+ */
+const REQUIRE_GOOGLE = (Deno.env.get("KYORA_REQUIRE_GOOGLE") ?? "1") !== "0";
+
+/**
+ * HANYA untuk pengujian lokal (`tools/backend-smoke-test.sh`). Bila menyala, header
+ * `x-kyora-test-actor: <sub>|<email>` diterima sebagai identitas tanpa ID token Google.
+ * **Jangan pernah** disetel di Supabase.
+ */
+const TEST_MODE = Deno.env.get("KYORA_TEST_MODE") === "1";
+
 const ADMIN_EMAILS = new Set(
   (Deno.env.get("KYORA_ADMIN_EMAILS") ?? "gxyenndev@gmail.com")
     .split(",")
@@ -175,6 +197,119 @@ const actorIsAdmin = (a: any) => !!a && resolveRole(a.email, a.role) === "admin"
 const actorIsOwner = (a: any) =>
   !!a && OWNER_EMAILS.has(String(a.email ?? "").trim().toLowerCase());
 
+/** Email yang berhak menjadi admin karena diatur di sisi server (bukan karena klaim klien). */
+const isPrivilegedEmail = (email: string | null | undefined): boolean => {
+  const e = String(email ?? "").trim().toLowerCase();
+  return !!e && (OWNER_EMAILS.has(e) || ADMIN_EMAILS.has(e));
+};
+
+/* -------------------------------------------------------------------------- identitas ---- */
+
+/** Identitas pengguna yang **sudah terbukti** — diambil dari ID token, bukan dari isi permintaan. */
+interface Identity {
+  sub: string;
+  email: string;
+  name: string;
+  avatar: string;
+}
+
+/**
+ * Cache hasil verifikasi per ID token. Satu token berlaku ±1 jam, jadi Google hanya dihubungi
+ * sekali per token — bukan sekali per permintaan.
+ */
+const verifiedTokens = new Map<string, Identity & { expMs: number }>();
+
+/**
+ * Verifikasi ID token Google.
+ *
+ * Token diperiksa langsung ke Google (`tokeninfo`), sehingga tanda tangan RS256, masa berlaku,
+ * dan penerbitnya (iss) divalidasi oleh Google sendiri. Yang masih harus kita periksa sendiri:
+ *
+ *   • `aud` harus sama dengan Client ID Web aplikasi ini — mencegah token milik aplikasi lain
+ *     dipakai untuk masuk,
+ *   • `email_verified` harus benar — email belum tentu terverifikasi,
+ *   • `exp` belum lewat.
+ *
+ * Hasilnya: `sub`, `email`, dan `name` di bawah ini **tidak bisa dipalsukan klien**.
+ */
+async function verifyGoogleIdToken(idToken: string): Promise<Identity | null> {
+  const cached = verifiedTokens.get(idToken);
+  if (cached && cached.expMs > Date.now()) return cached;
+
+  try {
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${enc(idToken)}`);
+    if (!res.ok) return null;
+    // deno-lint-ignore no-explicit-any
+    const d: any = await res.json();
+
+    if (String(d.aud ?? "") !== GOOGLE_CLIENT_ID) return null;
+    if (d.email_verified !== true && d.email_verified !== "true") return null;
+    const expMs = Number(d.exp) * 1000;
+    if (!Number.isFinite(expMs) || expMs <= Date.now()) return null;
+    if (!d.sub || !d.email) return null;
+
+    const identity: Identity = {
+      sub: String(d.sub),
+      email: String(d.email),
+      name: String(d.name ?? ""),
+      avatar: String(d.picture ?? ""),
+    };
+    if (verifiedTokens.size > 500) verifiedTokens.clear();
+    verifiedTokens.set(idToken, { ...identity, expMs });
+    return identity;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Identitas pemanggil, atau `null` bila tidak terbukti.
+ *
+ * Urutannya:
+ *   1. header `x-google-id-token` → diverifikasi (satu-satunya jalur yang sah di produksi),
+ *   2. header `x-kyora-test-actor` → **hanya** saat `KYORA_TEST_MODE=1` (pengujian lokal),
+ *   3. mode kompatibilitas saat `KYORA_REQUIRE_GOOGLE=0`.
+ *
+ * Kalau header ID token ada tetapi tidak sah, permintaan **ditolak** — tidak pernah jatuh ke
+ * jalur yang lebih lemah.
+ */
+async function identify(
+  req: Request,
+  legacySub?: string | null,
+  legacyEmail?: string | null,
+  legacyName?: string | null,
+): Promise<Identity | null> {
+  const idToken = req.headers.get("x-google-id-token") ?? "";
+  if (idToken) return await verifyGoogleIdToken(idToken);
+
+  if (TEST_MODE) {
+    const raw = req.headers.get("x-kyora-test-actor") ?? "";
+    if (raw) {
+      const [sub, email, name] = raw.split("|");
+      if (sub && email) return { sub, email, name: name ?? "", avatar: "" };
+    }
+  }
+
+  if (!REQUIRE_GOOGLE && legacySub) {
+    return { sub: String(legacySub), email: String(legacyEmail ?? ""), name: String(legacyName ?? ""), avatar: "" };
+  }
+
+  return null;
+}
+
+/** Sama seperti [identify], tetapi sekaligus menyentuh tabel `users` supaya barisnya ada. */
+async function identifyAndSave(req: Request, legacy?: { sub?: string | null; email?: string | null; name?: string | null; avatar?: string | null }): Promise<{ id: Identity; row: any } | null> {
+  const id = await identify(req, legacy?.sub, legacy?.email, legacy?.name);
+  if (!id) return null;
+  const saved = await upsertUser({
+    id: id.sub,
+    email: id.email,
+    name: legacy?.name || id.name || id.email.split("@")[0],
+    avatar_url: legacy?.avatar || id.avatar,
+  });
+  return { id, row: saved };
+}
+
 /* ---------------------------------------------------------------------------------- user ---- */
 
 // deno-lint-ignore no-explicit-any
@@ -197,42 +332,51 @@ const mapUser = (r: any) => ({
  */
 // deno-lint-ignore no-explicit-any
 async function upsertUser(u: any) {
-  const role = resolveRole(u.email, u.role);
+  const email = String(u.email ?? "").trim();
+  const id = String(u.id ?? "");
+
+  // ── PERAN TIDAK PERNAH DIAMBIL DARI KLIEN ────────────────────────────────────────────────
+  // Sebelumnya `role` ikut dibaca dari isi permintaan, sehingga siapa pun bisa mengirim
+  // `{"role":"admin"}` lalu menjadi admin. Sekarang hanya dua sumber yang sah:
+  //   1. daftar email di KYORA_OWNER_EMAILS / KYORA_ADMIN_EMAILS (diatur di server), dan
+  //   2. peran yang **sudah tersimpan di database** (mis. hasil pengangkatan lewat /admins).
+  const byId = await rows(`users?select=id,role&id=eq.${enc(id)}`);
+  const byEmail = byId.length ? [] : await rows(`users?select=id,role&email=eq.${enc(email)}`);
+  // deno-lint-ignore no-explicit-any
+  const previousRole = String((byId[0] ?? byEmail[0])?.role ?? "");
+  const role = isPrivilegedEmail(email) ? "admin" : previousRole === "admin" ? "admin" : "member";
+
   // `username` hanya dikirim kalau tidak kosong, supaya nilai lama tidak tertimpa string kosong.
   // deno-lint-ignore no-explicit-any
   const patch: any = {
-    email: u.email ?? "",
+    email,
     name: u.name ?? "",
     avatar_url: u.avatar_url ?? "",
     role,
   };
   if (u.username) patch.username = u.username;
 
-  const byId = await rows(`users?select=id&id=eq.${enc(u.id)}`);
   if (byId.length) {
     await rows(`users?id=eq.${enc(u.id)}`, {
       method: "PATCH",
       headers: REPR,
       body: JSON.stringify(patch),
     });
+  } else if (byEmail.length) {
+    await rows(`users?email=eq.${enc(email)}`, {
+      method: "PATCH",
+      headers: REPR,
+      body: JSON.stringify({ ...patch, id }),
+    });
   } else {
-    const byEmail = await rows(`users?select=id&email=eq.${enc(u.email ?? "")}`);
-    if (byEmail.length) {
-      await rows(`users?email=eq.${enc(u.email ?? "")}`, {
-        method: "PATCH",
-        headers: REPR,
-        body: JSON.stringify({ ...patch, id: u.id }),
-      });
-    } else {
-      await rows("users", {
-        method: "POST",
-        headers: REPR,
-        body: JSON.stringify({ ...patch, id: u.id }),
-      });
-    }
+    await rows("users", {
+      method: "POST",
+      headers: REPR,
+      body: JSON.stringify({ ...patch, id }),
+    });
   }
 
-  const saved = await rows(`users?select=*&id=eq.${enc(u.id)}`);
+  const saved = await rows(`users?select=*&id=eq.${enc(id)}`);
   return saved[0];
 }
 
@@ -313,15 +457,26 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     if (path === "/profile" && method === "PUT") {
       const payload = await readBody();
-      if (!payload.id || !payload.email) return fail(400, "id dan email wajib");
-      const saved = await upsertUser(payload);
+      // `id` dan `email` sengaja DIABAIKAN dari isi permintaan: keduanya diambil dari ID token.
+      const me = await identifyAndSave(req, {
+        sub: payload.id ?? payload.sub,
+        email: payload.email,
+        name: payload.name,
+        avatar: payload.avatar_url,
+      });
+      if (!me) return fail(401, "Login Google diperlukan");
+      // `username` satu-satunya yang memang milik pengguna dan boleh diubah bebas.
+      const saved = payload.username
+        ? await upsertUser({ id: me.id.sub, email: me.id.email, name: payload.name ?? me.row?.name ?? "", avatar_url: payload.avatar_url ?? me.row?.avatar_url ?? "", username: payload.username })
+        : me.row;
       return ok(saved ? mapUser(saved) : null);
     }
 
     /* ---------------------------------------------------------------------- bookmark ---- */
     if (path === "/bookmarks" && method === "GET") {
-      const sub = q.get("sub") ?? "";
-      if (!sub) return fail(400, "Parameter sub wajib");
+      const me = await identify(req, q.get("sub"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const sub = me.sub;
       const found = await rows(
         `bookmarks?user_id=eq.${enc(sub)}&select=anime_slug,title,poster,type,quality,status,` +
           `score,episode,total_episodes,episode_slug,source&order=created_at.desc`,
@@ -334,12 +489,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/bookmarks" && method === "POST") {
       const payload = await readBody();
       const a = payload.anime ?? {};
-      if (!payload.sub || !a.slug) return fail(400, "sub dan anime.slug wajib");
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!a.slug) return fail(400, "anime.slug wajib");
       await rows("bookmarks?on_conflict=user_id,anime_slug", {
         method: "POST",
         headers: MERGE,
         body: JSON.stringify({
-          user_id: payload.sub,
+          user_id: me.sub,
           anime_slug: a.slug,
           title: a.title ?? "",
           poster: a.poster ?? "",
@@ -358,8 +515,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     if (path === "/bookmarks" && method === "DELETE") {
       const payload = await readBody();
-      if (!payload.sub || !payload.slug) return fail(400, "sub dan slug wajib");
-      await rows(`bookmarks?user_id=eq.${enc(payload.sub)}&anime_slug=eq.${enc(payload.slug)}`, {
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!payload.slug) return fail(400, "slug wajib");
+      await rows(`bookmarks?user_id=eq.${enc(me.sub)}&anime_slug=eq.${enc(payload.slug)}`, {
         method: "DELETE",
       });
       return ok({ ok: true });
@@ -367,8 +526,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     /* ----------------------------------------------------------------------- riwayat ---- */
     if (path === "/history" && method === "GET") {
-      const sub = q.get("sub") ?? "";
-      if (!sub) return fail(400, "Parameter sub wajib");
+      const me = await identify(req, q.get("sub"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const sub = me.sub;
       const limit = Math.min(Number(q.get("limit") ?? 200) || 200, 500);
       const found = await rows(
         `history?user_id=eq.${enc(sub)}&select=episode_slug,anime_slug,anime_title,` +
@@ -382,12 +542,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/history" && method === "POST") {
       const payload = await readBody();
       const e = payload.entry ?? {};
-      if (!payload.sub || !e.episode_slug) return fail(400, "sub dan entry.episode_slug wajib");
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!e.episode_slug) return fail(400, "entry.episode_slug wajib");
       await rows("history?on_conflict=user_id,episode_slug", {
         method: "POST",
         headers: MERGE,
         body: JSON.stringify({
-          user_id: payload.sub,
+          user_id: me.sub,
           episode_slug: e.episode_slug,
           anime_slug: e.anime_slug ?? "",
           anime_title: e.anime_title ?? "",
@@ -404,8 +566,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     if (path === "/history" && method === "DELETE") {
       const payload = await readBody();
-      if (!payload.sub) return fail(400, "sub wajib");
-      await rows(`history?user_id=eq.${enc(payload.sub)}`, { method: "DELETE" });
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      await rows(`history?user_id=eq.${enc(me.sub)}`, { method: "DELETE" });
       return ok({ ok: true });
     }
 
@@ -442,16 +605,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const text = String(payload.body ?? "").trim();
       if (!payload.episode_slug || !text) return fail(400, "episode_slug dan body wajib");
       if (text.length > 2000) return fail(400, "Komentar terlalu panjang (maks 2000)");
-      if (!author.id) return fail(401, "Penulis komentar tidak dikenali");
 
-      // Pastikan penulis ada (komentar pertama sebelum profil tersinkron).
-      await upsertUser({
-        id: author.id,
-        email: author.email ?? "",
-        name: author.name ?? "",
-        avatar_url: author.avatar_url ?? "",
-        role: author.role,
+      // Penulis ditentukan oleh ID token, bukan oleh `author.id` kiriman klien — jadi komentar
+      // tidak bisa lagi ditulis atas nama orang lain.
+      const me = await identifyAndSave(req, {
+        sub: author.id,
+        email: author.email,
+        name: author.name,
+        avatar: author.avatar_url,
       });
+      if (!me) return fail(401, "Login Google diperlukan");
 
       const inserted = await rows("episode_comments", {
         method: "POST",
@@ -459,32 +622,35 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         body: JSON.stringify({
           episode_slug: payload.episode_slug,
           anime_slug: payload.anime_slug ?? "",
-          user_id: author.id,
+          user_id: me.id.sub,
           parent_id: payload.parent_id || null,
           body: text,
         }),
       });
       const created = mapComment(inserted[0]);
       created.author = {
-        id: author.id,
-        name: author.name || "Pengguna",
-        avatar_url: author.avatar_url ?? "",
-        role: resolveRole(author.email, author.role),
+        id: me.id.sub,
+        name: me.row?.name || "Pengguna",
+        avatar_url: me.row?.avatar_url ?? "",
+        role: resolveRole(me.id.email, me.row?.role),
       };
       return ok(created);
     }
 
     if (path === "/comments" && method === "DELETE") {
       const payload = await readBody();
-      if (!payload.id || !payload.sub) return fail(400, "id dan sub wajib");
+      if (!payload.id) return fail(400, "id wajib");
+
+      // Yang diperiksa adalah **yang menghapus**, dan identitasnya datang dari ID token.
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
 
       const target = await rows(`episode_comments?select=user_id&id=eq.${enc(payload.id)}`);
       if (!target.length) return fail(404, "Komentar tidak ditemukan");
 
-      // Yang diperiksa perannya adalah **yang menghapus**, bukan penulis komentar.
-      const actor = await rows(`users?select=email,role&id=eq.${enc(payload.sub)}`);
-      const isOwner = target[0].user_id === payload.sub;
-      const isAdmin = actor[0] ? resolveRole(actor[0].email, actor[0].role) === "admin" : false;
+      const actorRow = await rows(`users?select=role&id=eq.${enc(who.sub)}`);
+      const isOwner = target[0].user_id === who.sub;
+      const isAdmin = isPrivilegedEmail(who.email) || actorRow[0]?.role === "admin";
       if (!isOwner && !isAdmin) return fail(403, "Tidak boleh menghapus komentar ini");
 
       await rows(`episode_comments?id=eq.${enc(payload.id)}`, { method: "DELETE" });
@@ -505,8 +671,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     // Hanya pemilik yang boleh mengubah.
     if (path === "/settings" && method === "PUT") {
       const payload = await readBody();
-      const me = await actor(payload.sub);
-      if (!actorIsOwner(me)) {
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
         return fail(403, "Hanya pemilik aplikasi yang boleh mengubah pengaturan");
       }
       const key = String(payload.key ?? "");
@@ -539,26 +706,29 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     if (path === "/admins" && method === "POST") {
       const payload = await readBody();
-      const me = await actor(payload.sub);
-      if (!actorIsOwner(me)) {
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
         return fail(403, "Hanya pemilik aplikasi yang boleh menambah admin");
       }
-      const email = String(payload.email ?? "").trim().toLowerCase();
-      if (!email) return fail(400, "email wajib");
-      const target = await rows(`users?select=id&email=eq.${enc(email)}`);
+      const targetEmail = String(payload.email ?? "").trim().toLowerCase();
+      if (!targetEmail) return fail(400, "email wajib");
+      if (OWNER_EMAILS.has(targetEmail)) return ok({ ok: true, email: targetEmail });
+      const target = await rows(`users?select=id&email=eq.${enc(targetEmail)}`);
       if (!target.length) return fail(404, "Email itu belum pernah masuk ke Kyora");
-      await rows(`users?email=eq.${enc(email)}`, {
+      await rows(`users?email=eq.${enc(targetEmail)}`, {
         method: "PATCH",
         headers: REPR,
-        body: JSON.stringify({ role: "admin", added_by: me.email }),
+        body: JSON.stringify({ role: "admin", added_by: who.email }),
       });
-      return ok({ ok: true, email });
+      return ok({ ok: true, email: targetEmail });
     }
 
     if (path === "/admins" && method === "DELETE") {
       const payload = await readBody();
-      const me = await actor(payload.sub);
-      if (!actorIsOwner(me)) {
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
         return fail(403, "Hanya pemilik aplikasi yang boleh mencabut admin");
       }
       const email = String(payload.email ?? "").trim().toLowerCase();
@@ -576,8 +746,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     // Ambil rilis terbaru dari repo publik lalu simpan ke pengaturan `update`.
     if (path === "/update/check" && method === "POST") {
       const payload = await readBody();
-      const me = await actor(payload.sub);
-      if (!actorIsOwner(me)) {
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
         return fail(403, "Hanya pemilik aplikasi yang boleh menyegarkan info rilis");
       }
       try {

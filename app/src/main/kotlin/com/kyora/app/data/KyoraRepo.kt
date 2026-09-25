@@ -46,6 +46,43 @@ class KyoraRepo(context: Context) {
     /** Klien backend Supabase. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
     val cloud = KyoraCloud()
 
+    init {
+        // Setiap permintaan ke backend membawa ID token Google yang masih berlaku.
+        // Backend memakainya untuk membuktikan identitas, jadi `sub` yang dikirim badan
+        // permintaan tidak lagi bisa dipalsukan.
+        cloud.idTokenProvider = { freshIdToken() }
+    }
+
+    /** ID token Google terakhir yang kita pegang (belum tentu masih berlaku). */
+    private var idToken: String?
+        get() = prefs.getString(KEY_ID_TOKEN, null)
+        set(v) = prefs.edit().putString(KEY_ID_TOKEN, v).apply()
+
+    private var idTokenAt: Long
+        get() = prefs.getLong(KEY_ID_TOKEN_AT, 0L)
+        set(v) = prefs.edit().putLong(KEY_ID_TOKEN_AT, v).apply()
+
+    /**
+     * ID token yang siap dipakai: dipakai ulang selama belum mendekati kedaluwarsa (±1 jam),
+     * dan disegarkan secara senyap lewat Credential Manager bila sudah waktunya.
+     *
+     * Mengembalikan `null` kalau akun sudah tidak bisa dipakai lagi — pemanggil backend akan
+     * menerima 401 dan aplikasi meminta pengguna masuk ulang.
+     */
+    suspend fun freshIdToken(): String? {
+        val now = System.currentTimeMillis()
+        val current = idToken
+        if (!current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS) {
+            return current
+        }
+        val refreshed = GoogleAuth.silentIdToken(appContext) ?: current
+        if (refreshed != null && refreshed != current) {
+            idToken = refreshed
+            idTokenAt = now
+        }
+        return refreshed
+    }
+
     /** Scope khusus sinkronisasi latar; tidak menahan UI dan tidak pernah melempar ke pemanggil. */
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -80,6 +117,9 @@ class KyoraRepo(context: Context) {
     suspend fun signInWithGoogle(context: Context): GoogleSignInResult {
         val result = GoogleAuth.signIn(context)
         if (result is GoogleSignInResult.Success) {
+            // Simpan ID token lebih dulu supaya upsertProfile di bawah ikut terbukti identitasnya.
+            idToken = result.idToken
+            idTokenAt = System.currentTimeMillis()
             currentUser = result.user
             cloud.upsertProfile(result.user)
             syncScope.launch { pullFromCloud() }
@@ -90,6 +130,8 @@ class KyoraRepo(context: Context) {
     suspend fun signOut(context: Context) {
         GoogleAuth.signOut(context)
         currentUser = null
+        idToken = null
+        idTokenAt = 0L
     }
 
     /** Ubah username tampilan; disinkronkan ke cloud bila memungkinkan. */
@@ -301,6 +343,8 @@ class KyoraRepo(context: Context) {
         const val KEY_FAVOURITES = "favourites"
         const val KEY_HISTORY = "history"
         const val KEY_USER = "account_user"
+        const val KEY_ID_TOKEN = "account_id_token"
+        const val KEY_ID_TOKEN_AT = "account_id_token_at"
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"
     }

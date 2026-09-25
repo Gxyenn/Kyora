@@ -26,3 +26,6 @@ backend/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Uji lokal (berisi service role key) — JANGAN di-commit
+supabase/.env.local

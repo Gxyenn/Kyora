@@ -24,6 +24,18 @@ import java.util.concurrent.TimeUnit
  */
 class KyoraCloud {
 
+    /**
+     * Penyedia ID token Google.
+     *
+     * Diisi oleh [KyoraRepo]. Sebelum setiap permintaan, token diambil dari sini — kalau sudah
+     * kedaluwarsa, penyedianya yang menyegarkan lewat Credential Manager (tanpa membuka picker
+     * bila memungkinkan).
+     *
+     * Backend memakai token ini untuk **membuktikan identitas** pemanggil, sehingga `sub`/`email`
+     * yang ditulis di badan permintaan tidak lagi bisa dipalsukan.
+     */
+    var idTokenProvider: (suspend () -> String?)? = null
+
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -52,12 +64,16 @@ class KyoraCloud {
         body: JSONObject? = null,
     ): JSONObject = withContext(Dispatchers.IO) {
         check(configured) { "Backend belum dikonfigurasi" }
+        val idToken = runCatching { idTokenProvider?.invoke() }.getOrNull()
         val builder = Request.Builder()
             .url(url(path))
             .header("Accept", "application/json")
             .apply {
                 if (AccountConfig.CLOUD_API_TOKEN.isNotBlank()) {
                     header("x-kyora-token", AccountConfig.CLOUD_API_TOKEN)
+                }
+                if (!idToken.isNullOrBlank()) {
+                    header(AccountConfig.CLOUD_ID_TOKEN_HEADER, idToken)
                 }
             }
         val jsonType = "application/json; charset=utf-8".toMediaType()
