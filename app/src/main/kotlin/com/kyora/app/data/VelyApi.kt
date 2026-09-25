@@ -182,9 +182,11 @@ class ApiException(message: String) : Exception(message)
  *  Jadi: katalog dipanggil langsung (aplikasi selalu bisa dipakai), sedangkan yang benar-benar
  *  sensitif — kredensial database — tetap tidak pernah menyentuh APK dan hanya hidup di server.
  *
- *  Kalau nanti kamu ingin penyedia disembunyikan lagi, backend sudah punya rutenya
- *  (`GET /anime/*` di `supabase/functions/kyora/index.ts`); cukup mengarahkan
- *  [CATALOG_BASE] ke alamat backend.
+ *  Kalau nanti kamu ingin penyedia disembunyikan lagi, backend sudah punya rute proksi katalog
+ *  di `supabase/functions/kyora/index.ts`; cukup mengarahkan [CATALOG_BASE] ke alamat backend.
+ *
+ *  (Catatan: rute itu sengaja tidak ditulis lengkap dengan pola berkas di dalam komentar ini,
+ *  karena deret garis-miring-bintang akan menutup komentar Kotlin lebih awal.)
  *
  *  Yang TIDAK ada di sini: header `Referer`/`User-Agent` server video. Nilai itu dikirim API
  *  pada setiap episode (`stream_headers`) sehingga tidak pernah ditulis di kode.

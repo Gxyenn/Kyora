@@ -29,7 +29,10 @@ import com.kyora.app.ui.theme.KyoraPrimary
  * **Nilai-nilai ini dipakai bersama tiga tempat** dan tidak boleh diubah sendiri-sendiri:
  *   1. berkas ini (tanda di dalam aplikasi),
  *   2. `res/drawable/ic_launcher_foreground.xml` (ikon peluncur, Android 8+),
- *   3. `mipmap-*/ic_launcher*.png` (ikon peluncur untuk perangkat lama).
+ *   3. berkas PNG di folder `mipmap-*` (ikon peluncur untuk perangkat lama).
+ *
+ * Catatan: jangan menuliskan pola berkas yang memuat pasangan garis-miring-bintang di dalam
+ * komentar Kotlin — deret itu menutup komentar lebih awal dan berkasnya gagal dikompilasi.
  *
  * Kotak pembatasnya x 34..74 dan y 25..83, jadi pusatnya tepat (54, 54) — monogram tidak
  * terlihat bergeser, dan tidak mungkin terpotong mask peluncur karena seluruhnya ada di dalam
