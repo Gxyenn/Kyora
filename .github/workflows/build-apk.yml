@@ -1,5 +1,10 @@
-# Build APK Kyora dengan Gradle (tanpa CodeAssist, tanpa HP)
-name: Build APK
+# ============================================================================================
+#  DEBUG — HANYA UNTUK MEMERIKSA KODE BISA DIKOMPILASI.
+#
+#  Jangan dipasang di HP: ukurannya jauh lebih besar dan lebih lambat karena tanpa penyusutan.
+#  Yang dipasang adalah hasil workflow **APK Rilis**.
+# ============================================================================================
+name: Debug (uji kompilasi)
 
 on:
   push:

@@ -1,6 +1,12 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,11 +15,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,17 +61,15 @@ import kotlinx.coroutines.launch
 /**
  * Komentar per episode.
  *
- * Disusun supaya alurnya jelas tanpa perlu dijelaskan:
+ * Tiga hal yang sengaja dibuat jelas, karena versi sebelumnya membingungkan:
  *
- *  - **Satu tingkat balasan saja.** Komentar induk, lalu balasannya menjorok ke kanan dengan
- *    garis tipis sebagai penghubung. Tidak ada sarang tak terbatas yang membingungkan.
- *  - **Balasan bisa disembunyikan.** "Lihat 3 balasan" / "Sembunyikan" — jadi daftar panjang
- *    tetap ringkas.
- *  - **Penulis komentar punya tombol balas; komentar sendiri (atau admin) punya tombol hapus.**
- *  - **Admin ditandai centang biru + label ADMIN.** Member biasa tidak punya tanda apa pun.
- *
- * Data disimpan di Supabase lewat [com.kyora.app.data.KyoraCloud]. Kalau backend belum
- * dikonfigurasi, bagian ini menampilkan pesan yang jujur — bukan komentar palsu.
+ *  1. **Komentar terbaru ada di paling atas.** Orang membuka komentar untuk melihat yang baru,
+ *     bukan menggulir ke bawah dulu. Balasan di dalam satu utas tetap urut waktu (atas → bawah)
+ *     supaya percakapannya terbaca alami.
+ *  2. **Balasan tidak pernah bisa tertukar.** Setiap balasan duduk di dalam kotak tersendiri
+ *     dengan garis aksen di kiri, dan di kepalanya tertulis "Membalas <nama>" — jadi asal
+ *     balasannya selalu kelihatan, bahkan saat komentar induknya panjang.
+ *  3. **Satu tingkat balasan.** Tidak ada sarang tak terbatas yang membuat daftar tak terbaca.
  */
 @Composable
 fun CommentsSection(
@@ -90,16 +96,12 @@ fun CommentsSection(
         loading = true
         error = null
         if (!configured) {
-            // Jangan pakai istilah teknis ("backend") di antarmuka pengguna.
             error = "Komentar belum aktif untuk versi ini"
             loading = false
             return
         }
-        // Ditangani sebagai Result, bukan `getOrDefault`, supaya kegagalan tidak menyamar
-        // sebagai "belum ada komentar" — dan pesan mentah seperti "HTTP 404" tidak pernah
-        // tampil ke pengguna.
         repo.cloud.comments(episodeSlug, me?.id)
-            .onSuccess { comments = it }
+            .onSuccess { comments = it.sortedByDescending { c -> c.createdAt } }
             .onFailure {
                 comments = emptyList()
                 error = "Komentar belum bisa dimuat. Coba lagi nanti."
@@ -110,21 +112,10 @@ fun CommentsSection(
     LaunchedEffect(episodeSlug, me?.id) { refresh() }
 
     Column(modifier.fillMaxWidth()) {
-        // ---------------------------------------------------------------- header ----
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                KyoraIcons.Forum,
-                contentDescription = null,
-                tint = KyoraPrimary,
-                modifier = Modifier.size(16.dp),
-            )
+            Icon(KyoraIcons.Forum, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text(
-                "Komentar",
-                color = KyoraForeground,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("Komentar", color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text(
                 when {
@@ -138,7 +129,6 @@ fun CommentsSection(
         }
         Spacer(Modifier.height(12.dp))
 
-        // ------------------------------------------------------------- composer ----
         if (me == null) {
             LoginPrompt(onClick = onRequireLogin)
         } else {
@@ -167,7 +157,6 @@ fun CommentsSection(
 
         Spacer(Modifier.height(16.dp))
 
-        // ----------------------------------------------------------------- isi ----
         when {
             error != null && comments.isEmpty() -> CommentNote(
                 title = "Komentar belum tersedia",
@@ -175,18 +164,18 @@ fun CommentsSection(
             )
 
             loading && comments.isEmpty() -> Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 22.dp),
+                Modifier.fillMaxWidth().padding(vertical = 22.dp),
                 contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp)) }
+            ) {
+                CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp))
+            }
 
             comments.isEmpty() -> CommentNote(
                 title = "Belum ada komentar",
                 subtitle = "Jadi yang pertama membahas episode ini.",
             )
 
-            else -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 comments.forEach { comment ->
                     CommentThread(
                         comment = comment,
@@ -194,7 +183,14 @@ fun CommentsSection(
                         isAdminViewer = me?.role == UserRole.ADMIN,
                         replyTarget = replyTo,
                         replyDraft = replyDraft,
-                        onReplyClick = { c -> replyTo = if (replyTo?.id == c.id) null else c; replyDraft = "" },
+                        onReplyClick = { c, parent ->
+                            if (replyTo?.id == parent.id) {
+                                replyTo = null
+                            } else {
+                                replyTo = parent
+                                replyDraft = if (c.id == parent.id) "" else "@${c.author.name} "
+                            }
+                        },
                         onReplyDraft = { replyDraft = it },
                         onReplySend = {
                             val parent = replyTo
@@ -207,11 +203,7 @@ fun CommentsSection(
                                 }
                             }
                         },
-                        onDelete = { c ->
-                            scope.launch {
-                                repo.deleteComment(c.id).onSuccess { refresh() }
-                            }
-                        },
+                        onDelete = { c -> scope.launch { repo.deleteComment(c.id).onSuccess { refresh() } } },
                     )
                 }
             }
@@ -219,8 +211,14 @@ fun CommentsSection(
     }
 }
 
-/* ---------------------------------------------------------------------------------- item ---- */
+/* ---------------------------------------------------------------------------------- satu utas ---- */
 
+/**
+ * Satu komentar beserta balasannya.
+ *
+ * Balasan dibungkus kotak sendiri dengan garis aksen di kiri, dan setiap balasan menyebut siapa
+ * yang dibalas. Dengan begitu tidak ada lagi kebingungan "ini balasan dari komentar mana".
+ */
 @Composable
 private fun CommentThread(
     comment: Comment,
@@ -228,7 +226,7 @@ private fun CommentThread(
     isAdminViewer: Boolean,
     replyTarget: Comment?,
     replyDraft: String,
-    onReplyClick: (Comment) -> Unit,
+    onReplyClick: (Comment, Comment) -> Unit,
     onReplyDraft: (String) -> Unit,
     onReplySend: () -> Unit,
     onDelete: (Comment) -> Unit,
@@ -239,42 +237,48 @@ private fun CommentThread(
         CommentItem(
             comment = comment,
             canDelete = comment.author.id == viewerId || isAdminViewer,
-            onReply = { onReplyClick(comment) },
+            onReply = { onReplyClick(comment, comment) },
             onDelete = { onDelete(comment) },
         )
 
         if (comment.replies.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            ReplyToggle(
-                expanded = showReplies,
-                count = comment.replies.size,
-                onClick = { showReplies = !showReplies },
-            )
-            AnimatedVisibility(visible = showReplies) {
-                Column(
+            ReplyToggle(expanded = showReplies, count = comment.replies.size, onClick = { showReplies = !showReplies })
+
+            AnimatedVisibility(
+                visible = showReplies,
+                enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
+            ) {
+                // Kotak balasan: latar sedikit berbeda + garis aksen kiri sebagai penanda visual
+                // bahwa seluruh isi kotak ini menempel pada komentar di atasnya.
+                Row(
                     Modifier
-                        .padding(start = 14.dp, top = 10.dp)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(top = 10.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(KyoraBorder.copy(alpha = 0.18f)),
                 ) {
-                    comment.replies.forEach { reply ->
-                        Row(Modifier.fillMaxWidth()) {
-                            // Garis penghubung tipis, penanda visual bahwa ini balasan.
-                            Box(
-                                Modifier
-                                    .padding(end = 10.dp)
-                                    .width(2.dp)
-                                    .height(if (reply.replies.isEmpty()) 42.dp else 54.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(KyoraBorder)
-                            )
+                    Box(
+                        Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(KyoraPrimary.copy(alpha = 0.55f))
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        comment.replies.forEach { reply ->
                             CommentItem(
                                 comment = reply,
                                 canDelete = reply.author.id == viewerId || isAdminViewer,
-                                onReply = { onReplyClick(comment) },
+                                onReply = { onReplyClick(reply, comment) },
                                 onDelete = { onDelete(reply) },
                                 compact = true,
-                                modifier = Modifier.weight(1f),
+                                replyToName = if (reply.author.name == comment.author.name) null else comment.author.name,
                             )
                         }
                     }
@@ -282,12 +286,15 @@ private fun CommentThread(
             }
         }
 
-        // Kotak balasan muncul tepat di bawah komentar yang sedang dibalas.
-        AnimatedVisibility(visible = replyTarget?.id == comment.id) {
+        AnimatedVisibility(
+            visible = replyTarget?.id == comment.id,
+            enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
+        ) {
             val repo = KyoraApplication.repo
             val me = repo.currentUser
             if (me != null) {
-                Column(Modifier.padding(start = 14.dp, top = 10.dp)) {
+                Column(Modifier.padding(top = 10.dp)) {
                     Composer(
                         avatar = me.avatarUrl,
                         name = me.displayName,
@@ -297,7 +304,6 @@ private fun CommentThread(
                         hint = "Balas ${comment.author.name}…",
                         sending = false,
                         onSend = onReplySend,
-                        autoFocus = true,
                     )
                 }
             }
@@ -305,6 +311,11 @@ private fun CommentThread(
     }
 }
 
+/**
+ * Satu kartu komentar.
+ *
+ * @param replyToName kalau bukan null, komentar ini adalah balasan dan menyebut siapa yang dibalas.
+ */
 @Composable
 private fun CommentItem(
     comment: Comment,
@@ -312,9 +323,10 @@ private fun CommentItem(
     onReply: () -> Unit,
     onDelete: () -> Unit,
     compact: Boolean = false,
+    replyToName: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val avatarSize = if (compact) 30.dp else 36.dp
+    val avatarSize = if (compact) 28.dp else 34.dp
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
             UserAvatar(comment.author.avatarUrl, comment.author.name, avatarSize)
@@ -332,6 +344,29 @@ private fun CommentItem(
                         AdminTag()
                     }
                 }
+
+                // Penanda "membalas siapa" — inilah yang menghilangkan kebingungan.
+                if (replyToName != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            KyoraIcons.Reply,
+                            contentDescription = null,
+                            tint = KyoraPrimary.copy(alpha = 0.85f),
+                            modifier = Modifier.size(11.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "Membalas $replyToName",
+                            color = KyoraPrimary.copy(alpha = 0.85f),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = timeAgo(comment.createdAt) + if (comment.isEdited) " · diedit" else "",
@@ -340,19 +375,17 @@ private fun CommentItem(
                 )
             }
         }
+
         Spacer(Modifier.height(7.dp))
         Text(
             text = comment.body,
             color = KyoraForeground,
             fontSize = if (compact) 12.sp else 12.5.sp,
             lineHeight = 18.sp,
-            modifier = Modifier.padding(start = (avatarSize + 10.dp)),
+            modifier = Modifier.padding(start = avatarSize + 10.dp),
         )
         Spacer(Modifier.height(4.dp))
-        Row(
-            Modifier.padding(start = (avatarSize + 10.dp)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(Modifier.padding(start = avatarSize + 10.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionLabel("Balas", KyoraIcons.Reply, onClick = onReply)
             if (canDelete) {
                 Spacer(Modifier.width(14.dp))
@@ -370,10 +403,7 @@ private fun ActionLabel(
     danger: Boolean = false,
 ) {
     Row(
-        Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClick() }.padding(horizontal = 4.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -396,7 +426,7 @@ private fun ActionLabel(
 private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit) {
     Row(
         Modifier
-            .padding(start = 46.dp)
+            .padding(start = 44.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -406,13 +436,11 @@ private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit) {
             KyoraIcons.ChevronRight,
             contentDescription = null,
             tint = KyoraPrimary,
-            modifier = Modifier
-                .size(13.dp)
-                .rotate(if (expanded) 90f else 0f),
+            modifier = Modifier.size(13.dp).rotate(if (expanded) 90f else 0f),
         )
         Spacer(Modifier.width(5.dp))
         Text(
-            if (expanded) "Sembunyikan balasan" else "Lihat $count balasan",
+            if (expanded) "Sembunyikan $count balasan" else "Lihat $count balasan",
             color = KyoraPrimary,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
@@ -432,7 +460,6 @@ private fun Composer(
     hint: String,
     sending: Boolean,
     onSend: () -> Unit,
-    autoFocus: Boolean = false,
 ) {
     Row(
         Modifier
@@ -470,20 +497,13 @@ private fun Composer(
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (value.isBlank() || sending) KyoraBorder.copy(alpha = 0.5f)
-                            else KyoraPrimary
-                        )
+                        .background(if (value.isBlank() || sending) KyoraBorder.copy(alpha = 0.5f) else KyoraPrimary)
                         .clickable(enabled = value.isNotBlank() && !sending) { onSend() }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (sending) {
-                        CircularProgressIndicator(
-                            color = KyoraForeground,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(13.dp),
-                        )
+                        CircularProgressIndicator(color = KyoraForeground, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
                     } else {
                         Icon(
                             KyoraIcons.Send,
@@ -559,8 +579,7 @@ private fun CommentNote(title: String, subtitle: String) {
 
 /* ------------------------------------------------------------------------------- helper ---- */
 
-private fun countAll(list: List<Comment>): Int =
-    list.sumOf { 1 + it.replies.size }
+private fun countAll(list: List<Comment>): Int = list.sumOf { 1 + it.replies.size }
 
 /** Waktu relatif sederhana, bahasa Indonesia. */
 internal fun timeAgo(epochMs: Long): String {

@@ -1,5 +1,12 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -28,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -221,27 +230,26 @@ fun DetailScreen(
                         }
                     }
 
-                    // Anime terkait & rekomendasi diletakkan SEBELUM daftar episode.
+                    // Anime terkait & rekomendasi TERLIPAT secara bawaan.
                     //
-                    // Daftar episode bisa sangat panjang (ratusan baris), sehingga kalau rail ini
-                    // ditaruh sesudahnya praktis tidak pernah terlihat — pengguna harus menggulir
-                    // jauh dulu. Di atas, keduanya langsung tampil begitu halaman dibuka.
-                    if (d.related.isNotEmpty()) {
+                    // Halaman detail jadi lebih pendek dan fokus ke episode; rail-nya dibuka hanya
+                    // kalau memang dicari. Keduanya di atas daftar episode supaya tidak terkubur
+                    // saat daftar episodenya panjang.
+                    if (d.related.isNotEmpty() || d.recommendations.isNotEmpty()) {
                         item {
-                            SectionHeader(title = "Anime Terkait")
-                            RelatedRail(
-                                list = d.related,
+                            CollapsibleRail(
+                                title = "Anime Terkait",
+                                count = d.related.size,
+                                items = d.related,
                                 onOpen = { onOpenAnimeSlug(it.slug) },
                             )
-                            Spacer(Modifier.height(20.dp))
-                        }
-                    }
-
-                    if (d.recommendations.isNotEmpty()) {
-                        item {
-                            SectionHeader(title = "Rekomendasi")
-                            RelatedRail(
-                                list = d.recommendations,
+                            if (d.related.isNotEmpty() && d.recommendations.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            CollapsibleRail(
+                                title = "Rekomendasi",
+                                count = d.recommendations.size,
+                                items = d.recommendations,
                                 onOpen = { onOpenAnimeSlug(it.slug) },
                             )
                             Spacer(Modifier.height(22.dp))
@@ -395,6 +403,80 @@ private fun DetailHeader(d: AnimeDetail, onInfo: () -> Unit) {
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
+        }
+    }
+}
+
+/**
+ * Satu seksi yang bisa dibuka-tutup (terkait / rekomendasi).
+ *
+ * Keadaannya **tertutup saat halaman baru dibuka**, dan pilihannya diingat per judul — jadi kamu
+ * tidak perlu membukanya berulang kali saat berpindah antar-episode.
+ */
+@Composable
+private fun CollapsibleRail(
+    title: String,
+    count: Int,
+    items: List<Anime>,
+    onOpen: (Anime) -> Unit,
+) {
+    if (items.isEmpty()) return
+    // Kunci berdasarkan judul seksi supaya "Terkait" dan "Rekomendasi" punya keadaan sendiri.
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(13.dp))
+                .background(KyoraCard)
+                .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(13.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                color = KyoraForeground,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(KyoraBorder.copy(alpha = 0.6f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text("$count", color = KyoraMutedForeground, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (expanded) "Sembunyikan" else "Tampilkan",
+                color = KyoraPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                KyoraIcons.ChevronRight,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier
+                    .size(15.dp)
+                    .rotate(if (expanded) 90f else 0f),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(240, easing = EaseOutCubic)) + fadeIn(tween(200)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+        ) {
+            Column {
+                Spacer(Modifier.height(12.dp))
+                RelatedRail(list = items, onOpen = onOpen)
+            }
         }
     }
 }

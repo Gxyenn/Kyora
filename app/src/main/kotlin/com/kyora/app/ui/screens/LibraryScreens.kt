@@ -77,7 +77,11 @@ fun LibraryScreen(
     var reload by remember { mutableStateOf(0) }
 
     // Segarkan ketika halaman ini tampil lagi (mis. setelah menandai favorit di detail).
+    //
+    // Sekaligus menarik dari database lebih dulu, supaya yang tampil adalah isi akun — bukan
+    // hanya sisa simpanan lokal di perangkat ini.
     LaunchedEffect(tab, reload, reloadKey) {
+        repo.pullFromCloud()
         favourites = repo.favourites()
         history = repo.history()
     }

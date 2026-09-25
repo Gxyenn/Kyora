@@ -218,34 +218,46 @@ class KyoraRepo(context: Context) {
     /* -------------------------------------------------------------------- sinkron ---- */
 
     /**
-     * Tarik bookmark + riwayat dari Supabase dan gabungkan dengan yang lokal.
+     * Sinkronkan bookmark & riwayat dengan database — **dua arah**.
      *
-     * Bookmark: item cloud ditambahkan kalau belum ada. Riwayat: entri dengan `updatedAt` terbaru
-     * yang menang, sehingga progres paling akhir selalu yang dipakai.
+     * Sebelumnya hanya satu arah (server → perangkat). Akibatnya bookmark yang dibuat saat
+     * backend belum aktif hanya menumpuk di perangkat dan tidak pernah ikut ke database.
+     * Sekarang:
+     *   • yang ada di server ditambahkan ke lokal, dan
+     *   • yang masih ada di lokal tapi belum ada di server **dikirim naik**.
+     *
+     * Jadi database benar-benar menjadi tempat penyimpanan, bukan sekadar cermin.
+     *
+     * Riwayat: entri dengan `updatedAt` terbaru yang menang (progres paling akhir), lalu entri yang
+     * belum ada di server dikirim naik.
      */
     suspend fun pullFromCloud() {
         val user = currentUser ?: return
         if (!cloud.configured) return
 
+        // ── bookmark ──────────────────────────────────────────────────────────────────────────
+        val localFav = favourites()
         cloud.bookmarks(user.id).onSuccess { remote ->
-            if (remote.isNotEmpty()) {
-                val local = favourites().toMutableList()
-                val known = local.map { it.slug }.toSet()
-                var changed = false
-                remote.forEach { if (it.slug !in known) { local.add(it); changed = true } }
-                if (changed) writeAnimeArray(KEY_FAVOURITES, local)
+            val remoteSlugs = remote.map { it.slug }.toSet()
+            val merged = remote + localFav.filterNot { it.slug in remoteSlugs }
+            if (merged.map { it.slug } != localFav.map { it.slug }) {
+                writeAnimeArray(KEY_FAVOURITES, merged)
             }
+            localFav.filterNot { it.slug in remoteSlugs }.forEach { cloud.addBookmark(user.id, it) }
         }
 
+        // ── riwayat ──────────────────────────────────────────────────────────────────────────
+        val localHist = history(200)
         cloud.history(user.id).onSuccess { remote ->
-            if (remote.isNotEmpty()) {
-                val merged = history(200).associateBy { it.episodeSlug }.toMutableMap()
-                remote.forEach { r ->
-                    val existing = merged[r.episodeSlug]
-                    if (existing == null || r.updatedAt > existing.updatedAt) merged[r.episodeSlug] = r
-                }
-                writeHistory(merged.values.sortedByDescending { it.updatedAt }.take(200))
+            val merged = localHist.associateBy { it.episodeSlug }.toMutableMap()
+            remote.forEach { r ->
+                val existing = merged[r.episodeSlug]
+                if (existing == null || r.updatedAt > existing.updatedAt) merged[r.episodeSlug] = r
             }
+            writeHistory(merged.values.sortedByDescending { it.updatedAt }.take(200))
+
+            val remoteSlugs = remote.map { it.episodeSlug }.toSet()
+            localHist.filterNot { it.episodeSlug in remoteSlugs }.forEach { cloud.putHistory(user.id, it) }
         }
     }
 

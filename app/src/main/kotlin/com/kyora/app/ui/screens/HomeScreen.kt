@@ -293,7 +293,7 @@ private fun HomeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            com.kyora.app.ui.components.KyoraFaceMark(size = 38.dp)
+            com.kyora.app.ui.components.KyoraFaceAvatar(size = 38.dp)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(

@@ -2,13 +2,15 @@
 <!--
   Ikon adaptif Kyora (Android 8+).
 
-  Latar & depan memakai VEKTOR, bukan PNG. Berkas PNG bisa salah skala antar kepadatan layar —
-  itu penyebab ikon terlihat "nge-zoom" sebelumnya. Vektor selalu tajam dan proporsinya pasti.
+  Latar : bidang hitam (`@drawable/ic_launcher_background`).
+  Depan  : PNG `@mipmap/ic_launcher_foreground` — wajah maskot pada ukuran safe zone, dibuat
+           per kepadatan layar (`mipmap-*`) supaya tidak diperbesar sistem dan tetap tajam.
+  Mono   : memakai berkas depan yang sama untuk ikon bertema Android 13+.
 
-  PNG `mipmap-*/ic_launcher*.png` tetap disediakan hanya untuk perangkat lama (pra-Android 8).
+  PNG `mipmap-*/ic_launcher.png` tetap disediakan untuk perangkat lama (pra-Android 8).
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_foreground" />
 </adaptive-icon>

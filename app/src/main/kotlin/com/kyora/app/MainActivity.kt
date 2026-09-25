@@ -148,6 +148,14 @@ private fun KyoraApp() {
 @Composable
 private fun KyoraShell() {
     val nav = rememberNavController()
+    val repo = com.kyora.app.KyoraApplication.repo
+
+    // Begitu aplikasi dibuka, tarik bookmark & riwayat dari database sekali. Tanpa ini, pengguna
+    // yang sesinya masih tersimpan tidak pernah menarik datanya, sehingga koleksi terlihat kosong
+    // di perangkat baru walau sudah ada di server.
+    LaunchedEffect(Unit) {
+        if (repo.isSignedIn) repo.pullFromCloud()
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val backStackEntry by nav.currentBackStackEntryAsState()

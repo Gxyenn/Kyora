@@ -1,16 +1,19 @@
-# Build APK **rilis bertanda tangan** memakai keystore asli Kyora.
+# ============================================================================================
+#  APK RILIS — inilah build yang dipasang di HP.
 #
-# Kredensial diambil dari GitHub Secrets (tidak pernah ikut ter-commit):
-#   KEYSTORE_BASE64     — berkas kyora-release.jks di-encode base64
-#   KEYSTORE_PASSWORD   — store password
-#   KEY_ALIAS           — alias kunci (kyora)
-#   KEY_PASSWORD        — key password
+#  Hasilnya muncul di DUA tempat:
+#    1. Halaman **Releases** repo  → tautan unduh tetap, mis.
+#       https://github.com/Gxyenn/Kyora/releases/download/v1.0/Kyora-1.0.apk
+#    2. Artifact di halaman run ini (nama: kyora-release)
 #
-# Kalau secret belum diisi, job berhenti dengan pesan jelas (bukan gagal misterius).
-name: Build Release APK
+#  R8 aktif (menyusutkan kode + sumber daya), ditandatangani keystore rilis, dan tanda tangannya
+#  diverifikasi sebelum diterbitkan.
+#
+#  Kredensial diambil dari GitHub Secrets (tidak pernah ikut ter-commit):
+#    KEYSTORE_BASE64 · KEYSTORE_PASSWORD · KEY_ALIAS · KEY_PASSWORD
+# ============================================================================================
+name: APK Rilis
 
-# Dijalankan otomatis setiap push ke main supaya APK rilis yang paling baru selalu tersedia
-# di tab Actions (artifact `kyora-release`), plus bisa dipicu manual dan lewat tag versi.
 on:
   workflow_dispatch:
   push:
@@ -19,7 +22,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write      # perlu untuk menerbitkan Release
 
 jobs:
   release:
@@ -61,11 +64,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          # base64 -d rata-rata menerima pembungkus baris; -i agar spasi/baris baru diabaikan.
           printf '%s' "$KEYSTORE_BASE64" | base64 -di > kyora-release.jks
           test -s kyora-release.jks || { echo "::error::Keystore hasil decode kosong"; exit 1; }
-
-          # storeFile relatif terhadap root project (lihat app/build.gradle.kts).
           cat > keystore.properties <<EOF
           storeFile=kyora-release.jks
           storePassword=${KEYSTORE_PASSWORD}
@@ -74,10 +74,17 @@ jobs:
           EOF
           echo "keystore.properties ditulis ($(wc -l < keystore.properties) baris)"
 
+      - name: Baca versi aplikasi
+        id: ver
+        run: |
+          V="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)"
+          echo "version=${V:-1.0}" >> "$GITHUB_OUTPUT"
+          echo "Versi: ${V:-1.0}"
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build release APK
+      - name: Build release APK (R8 aktif)
         run: ./gradlew assembleRelease --stacktrace --no-daemon
 
       - name: Verifikasi tanda tangan APK
@@ -86,14 +93,35 @@ jobs:
           echo "APK: $APK"
           APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f | sort | tail -1)
           "$APKSIGNER" verify --print-certs "$APK"
-          # Gagalkan build kalau APK ternyata tidak bertanda tangan.
-          "$APKSIGNER" verify "$APK" || {
-            echo "::error::APK terbit tanpa tanda tangan yang valid"
-            exit 1
-          }
+          "$APKSIGNER" verify "$APK" || { echo "::error::APK tidak bertanda tangan valid"; exit 1; }
 
-      - name: Upload APK rilis
+      - name: Siapkan berkas APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk "dist/Kyora-${{ steps.ver.outputs.version }}.apk"
+          ls -lh dist/
+
+      - name: Unggah sebagai artifact
         uses: actions/upload-artifact@v4
         with:
           name: kyora-release
-          path: app/build/outputs/apk/release/*.apk
+          path: dist/*.apk
+
+      - name: Terbitkan Release (muncul di halaman Releases repo)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Kyora ${{ steps.ver.outputs.version }}
+          body: |
+            APK rilis Kyora versi ${{ steps.ver.outputs.version }} — siap dipasang.
+
+            * **Ukuran kecil**: R8 aktif (kode & sumber daya disusutkan).
+            * **Ditandatangani** dengan keystore rilis, tanda tangan diverifikasi saat build.
+            * **Pasang**: unduh APK di bawah. Kalau ada versi lama terpasang, uninstall dulu
+              (tanda tangannya berbeda).
+
+            Commit: ${{ github.sha }}
+          files: dist/*.apk
+          overwrite_files: true
+          make_latest: true
+          fail_on_unmatched_files: true
