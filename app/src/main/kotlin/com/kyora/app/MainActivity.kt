@@ -140,13 +140,15 @@ private fun KyoraApp() {
                 onSignedIn = { gate = EntryGate.App }
             )
 
-            EntryGate.App -> KyoraShell()
+            // Keluar dari akun mengembalikan pengguna ke **gerbang login**, bukan ke penyambut
+            // atau splash: syarat & ketentuan sudah pernah disetujui, jadi langsung ke login.
+            EntryGate.App -> KyoraShell(onSignedOut = { gate = EntryGate.Login })
         }
     }
 }
 
 @Composable
-private fun KyoraShell() {
+private fun KyoraShell(onSignedOut: () -> Unit) {
     val nav = rememberNavController()
     val repo = com.kyora.app.KyoraApplication.repo
 
@@ -200,6 +202,7 @@ private fun KyoraShell() {
                     onOpenGenre = { genre -> nav.navigate(Routes.genre(genre.slug)) },
                     onSearch = { nav.navigate(Routes.SEARCH) },
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
+                    onSignedOut = onSignedOut,
                 )
             }
 
@@ -350,6 +353,7 @@ private fun MainPagerScreen(
     onOpenGenre: (Genre) -> Unit,
     onSearch: () -> Unit,
     onRequireLogin: () -> Unit,
+    onSignedOut: () -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -388,7 +392,7 @@ private fun MainPagerScreen(
             else -> ProfileScreen(
                 reloadKey = libraryReload,
                 onRequireLogin = onRequireLogin,
-                onSignedOut = {},
+                onSignedOut = onSignedOut,
             )
         }
     }

@@ -1,31 +1,53 @@
 # ============================================================================================
-#  APK RILIS — inilah build yang dipasang di HP.
+#  APK RILIS / DEBUG — satu workflow, bisa diatur.
 #
-#  Hasilnya muncul di DUA tempat:
-#    1. Halaman **Releases** repo  → tautan unduh tetap, mis.
-#       https://github.com/Gxyenn/Kyora/releases/download/v1.0/Kyora-1.0.apk
-#    2. Artifact di halaman run ini (nama: kyora-release)
+#  Pilih **Run workflow** lalu tentukan:
+#     • version     — versi yang dipakai (kosongkan untuk memakai nilai di build.gradle.kts)
+#     • versionCode — nomor versi; WAJIB naik tiap rilis agar pembaruan terdeteksi
+#     • buildType   — release (yang dipasang) atau debug (hanya untuk uji)
 #
-#  R8 aktif (menyusutkan kode + sumber daya), ditandatangani keystore rilis, dan tanda tangannya
-#  diverifikasi sebelum diterbitkan.
+#  Build `release` otomatis:
+#     1. disusutkan dengan R8 (ukuran jauh lebih kecil),
+#     2. ditandatangani keystore rilis + diverifikasi,
+#     3. diterbitkan sebagai GitHub Release di repo PUBLIK `Kyora-app`
+#        → aplikasi memeriksa pembaruan dari sana tanpa perlu token.
 #
-#  Kredensial diambil dari GitHub Secrets (tidak pernah ikut ter-commit):
+#  Push ke `main` juga otomatis membuat rilis (memakai versi di build.gradle.kts).
+#
+#  Kredensial yang dibutuhkan (GitHub Secrets):
 #    KEYSTORE_BASE64 · KEYSTORE_PASSWORD · KEY_ALIAS · KEY_PASSWORD
+#    RELEASE_REPO_TOKEN  — token yang boleh menulis Release di repo publik
 # ============================================================================================
 name: APK Rilis
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versi aplikasi (mis. 1.1). Kosongkan = pakai build.gradle.kts'
+        required: false
+        default: ''
+      versionCode:
+        description: 'versionCode (mis. 10100). Harus naik tiap rilis'
+        required: false
+        default: ''
+      buildType:
+        description: 'Jenis build'
+        required: true
+        type: choice
+        options:
+          - release
+          - debug
+        default: release
   push:
     branches: [main, master]
-    tags:
-      - 'v*'
+    tags: ['v*']
 
 permissions:
-  contents: write      # perlu untuk menerbitkan Release
+  contents: write
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +67,30 @@ jobs:
           echo "sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Tentukan versi & jenis build
+        id: cfg
+        run: |
+          # Push otomatis → release; atau sesuai pilihan di Run workflow.
+          TYPE="${{ github.event.inputs.buildType }}"
+          [ -z "$TYPE" ] && TYPE="release"
+
+          VER="${{ github.event.inputs.version }}"
+          CODE="${{ github.event.inputs.versionCode }}"
+          # Ambil nilai cadangan dari build.gradle.kts (pola `... ?: 1.0` / `... ?: 10000`).
+          if [ -z "$VER" ]; then
+            VER="$(grep -oP 'versionName\s*=.*\?\:\s*"\K[^"]+' app/build.gradle.kts | head -1)"
+            [ -z "$VER" ] && VER="1.0"
+          fi
+          if [ -z "$CODE" ]; then
+            CODE="$(grep -oP 'versionCode\s*=.*\?\:\s*\K[0-9]+' app/build.gradle.kts | head -1)"
+            [ -z "$CODE" ] && CODE="10000"
+          fi
+
+          echo "type=$TYPE"   >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE"   >> "$GITHUB_OUTPUT"
+          echo "Jenis: $TYPE · versi: $VER ($CODE)"
 
       - name: Pastikan kredensial tersedia
         run: |
@@ -72,56 +118,58 @@ jobs:
           keyAlias=${KEY_ALIAS}
           keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
           EOF
-          echo "keystore.properties ditulis ($(wc -l < keystore.properties) baris)"
-
-      - name: Baca versi aplikasi
-        id: ver
-        run: |
-          V="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)"
-          echo "version=${V:-1.0}" >> "$GITHUB_OUTPUT"
-          echo "Versi: ${V:-1.0}"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build release APK (R8 aktif)
-        run: ./gradlew assembleRelease --stacktrace --no-daemon
-
-      - name: Verifikasi tanda tangan APK
+      - name: Build
         run: |
-          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
-          echo "APK: $APK"
+          ./gradlew "assemble${{ steps.cfg.outputs.type == 'debug' && 'Debug' || 'Release' }}" \
+            -PkyoraVersionName="${{ steps.cfg.outputs.version }}" \
+            -PkyoraVersionCode="${{ steps.cfg.outputs.code }}" \
+            --stacktrace --no-daemon
+
+      - name: Siapkan berkas APK
+        run: |
+          VAR="${{ steps.cfg.outputs.type == 'debug' && 'debug' || 'release' }}"
+          SUFFIX="${{ steps.cfg.outputs.type == 'debug' && '-debug' || '' }}"
+          mkdir -p dist
+          cp app/build/outputs/apk/$VAR/*.apk \
+             "dist/Kyora-${{ steps.cfg.outputs.version }}${SUFFIX}.apk"
+          ls -lh dist/
+
+      - name: Verifikasi tanda tangan (khusus release)
+        if: steps.cfg.outputs.type == 'release'
+        run: |
+          APK=$(find dist -name '*.apk' | head -1)
           APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f | sort | tail -1)
           "$APKSIGNER" verify --print-certs "$APK"
           "$APKSIGNER" verify "$APK" || { echo "::error::APK tidak bertanda tangan valid"; exit 1; }
 
-      - name: Siapkan berkas APK
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/release/*.apk "dist/Kyora-${{ steps.ver.outputs.version }}.apk"
-          ls -lh dist/
-
       - name: Unggah sebagai artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kyora-release
+          name: kyora-${{ steps.cfg.outputs.type }}
           path: dist/*.apk
 
-      - name: Terbitkan Release (muncul di halaman Releases repo)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.version }}
-          name: Kyora ${{ steps.ver.outputs.version }}
-          body: |
-            APK rilis Kyora versi ${{ steps.ver.outputs.version }} — siap dipasang.
+      # ── terbitkan ke repo PUBLIK supaya aplikasi bisa memeriksa pembaruan ────────────────
+      - name: Terbitkan Release di repo publik
+        if: steps.cfg.outputs.type == 'release' && secrets.RELEASE_REPO_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          TAG="v${{ steps.cfg.outputs.version }}"
+          REPO="Gxyenn/Kyora-app"
+          NOTES="Kyora ${{ steps.cfg.outputs.version }} — APK rilis siap dipasang.
 
-            * **Ukuran kecil**: R8 aktif (kode & sumber daya disusutkan).
-            * **Ditandatangani** dengan keystore rilis, tanda tangan diverifikasi saat build.
-            * **Pasang**: unduh APK di bawah. Kalau ada versi lama terpasang, uninstall dulu
-              (tanda tangannya berbeda).
+          - Ukuran kecil: R8 aktif (kode & sumber daya disusutkan).
+          - Ditandatangani keystore rilis dan diverifikasi saat build.
+          - Pasang: unduh APK di bawah. Kalau ada versi lama, uninstall dulu.
 
-            Commit: ${{ github.sha }}
-          files: dist/*.apk
-          overwrite_files: true
-          make_latest: true
-          fail_on_unmatched_files: true
+          Commit: ${{ github.sha }}"
+
+          # Buat atau perbarui rilis, lalu pastikan berkas APK-nya ikut terunggah.
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$REPO" --title "Kyora ${{ steps.cfg.outputs.version }}" --notes "$NOTES"
+          gh release upload "$TAG" dist/*.apk --repo "$REPO" --clobber
+          echo "Rilis terbit di https://github.com/$REPO/releases/tag/$TAG"

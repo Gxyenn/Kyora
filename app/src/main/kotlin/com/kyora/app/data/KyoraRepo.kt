@@ -134,7 +134,7 @@ class KyoraRepo(context: Context) {
 
     /* ------------------------------------------------------------------- favourites ---- */
 
-    fun favourites(): List<Anime> = readAnimeArray(KEY_FAVOURITES)
+    fun favourites(): List<Anime> = readAnimeArray(scoped(KEY_FAVOURITES))
 
     fun isFavourite(slug: String): Boolean = favourites().any { it.slug == slug }
 
@@ -146,7 +146,7 @@ class KyoraRepo(context: Context) {
         val list = favourites().toMutableList()
         val removed = list.removeAll { it.slug == a.slug }
         if (!removed) list.add(0, a)
-        writeAnimeArray(KEY_FAVOURITES, list)
+        writeAnimeArray(scoped(KEY_FAVOURITES), list)
 
         currentUser?.let { user ->
             if (cloud.configured) {
@@ -162,7 +162,7 @@ class KyoraRepo(context: Context) {
     /* ---------------------------------------------------------------------- history ---- */
 
     fun history(limit: Int = 60): List<HistoryEntry> = runCatching {
-        val arr = JSONArray(prefs.getString(KEY_HISTORY, "[]"))
+        val arr = JSONArray(prefs.getString(scoped(KEY_HISTORY), "[]"))
         (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseHistoryEntry) }
             .sortedByDescending { it.updatedAt }
             .take(limit)
@@ -187,7 +187,7 @@ class KyoraRepo(context: Context) {
         history(200).firstOrNull { it.episodeSlug == episodeSlug }?.positionMs ?: 0L
 
     fun clearHistory() {
-        prefs.edit().remove(KEY_HISTORY).apply()
+        prefs.edit().remove(scoped(KEY_HISTORY)).apply()
         currentUser?.let { user ->
             if (cloud.configured) syncScope.launch { cloud.clearHistory(user.id) }
         }
@@ -241,7 +241,7 @@ class KyoraRepo(context: Context) {
             val remoteSlugs = remote.map { it.slug }.toSet()
             val merged = remote + localFav.filterNot { it.slug in remoteSlugs }
             if (merged.map { it.slug } != localFav.map { it.slug }) {
-                writeAnimeArray(KEY_FAVOURITES, merged)
+                writeAnimeArray(scoped(KEY_FAVOURITES), merged)
             }
             localFav.filterNot { it.slug in remoteSlugs }.forEach { cloud.addBookmark(user.id, it) }
         }
@@ -266,7 +266,7 @@ class KyoraRepo(context: Context) {
     private fun writeHistory(list: List<HistoryEntry>) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        prefs.edit().putString(KEY_HISTORY, arr.toString()).apply()
+        prefs.edit().putString(scoped(KEY_HISTORY), arr.toString()).apply()
     }
 
     private fun readAnimeArray(key: String): List<Anime> = runCatching {
@@ -279,6 +279,17 @@ class KyoraRepo(context: Context) {
         list.forEach { arr.put(it.toJson()) }
         prefs.edit().putString(key, arr.toString()).apply()
     }
+
+    /* ------------------------------------------------------------------ kunci simpanan ---- */
+
+    /**
+     * Kunci penyimpanan lokal **per akun**.
+     *
+     * Sebelumnya bookmark dan riwayat memakai kunci tetap, sehingga data satu akun terbaca oleh
+     * akun lain di perangkat yang sama — inilah penyebab riwayat "nyasar" saat berganti akun.
+     * Sekarang setiap akun punya ruangnya sendiri.
+     */
+    private fun scoped(base: String): String = "${base}__${currentUser?.id ?: "guest"}"
 
     private companion object {
         const val KEY_QUALITY = "prefer_quality"

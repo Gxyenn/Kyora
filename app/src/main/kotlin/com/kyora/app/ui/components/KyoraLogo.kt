@@ -8,11 +8,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -85,6 +87,30 @@ fun KyoraFaceAvatar(
                 else Modifier
             ),
     )
+}
+
+/**
+ * Potret maskot bulat dengan **cincin kemajuan** yang berputar di sisinya.
+ *
+ * Dipakai untuk memuat satu halaman penuh (mis. halaman detail anime) — di situ pengguna menunggu
+ * cukup lama, sehingga cincin berputar lebih informatif daripada sekadar gambar berdenyut.
+ * Cincinnya diberi jarak 6 dp dari gambar supaya tidak menempel dan tetap terbaca sebagai dua
+ * lapisan.
+ */
+@Composable
+fun KyoraFaceLoadingRing(
+    size: Dp = 72.dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            color = KyoraPrimary,
+            strokeWidth = 2.5.dp,
+            trackColor = KyoraBorder.copy(alpha = 0.30f),
+            modifier = Modifier.size(size),
+        )
+        KyoraFaceAvatar(size = size - 12.dp, border = false)
+    }
 }
 
 /**

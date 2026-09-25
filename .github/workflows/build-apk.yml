@@ -4,13 +4,13 @@
 #  Jangan dipasang di HP: ukurannya jauh lebih besar dan lebih lambat karena tanpa penyusutan.
 #  Yang dipasang adalah hasil workflow **APK Rilis**.
 # ============================================================================================
-name: Debug (uji kompilasi)
+name: Cek Kompilasi
 
+# Sengaja TIDAK jalan otomatis tiap push: workflow "APK Rilis" sudah membangun release
+# (yang sekaligus memverifikasi kompilasi). Ini hanya untuk memeriksa cepat saat ragu.
 on:
-  push:
-    branches: [main, master]
-  pull_request:
   workflow_dispatch:
+  pull_request:
 
 jobs:
   build:
@@ -65,7 +65,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build debug APK
+      - name: Build debug APK (hanya cek kompilasi)
         run: ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Verifikasi tanda tangan APK debug

@@ -114,6 +114,55 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
 --
 --     UPDATE public.users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
 
+-- ============================================================================================
+--  PENGATURAN APLIKASI
+-- ============================================================================================
+--  Berisi hal-hal yang diubah pemilik (Gxyenn) dari dalam aplikasi dan dibaca semua pengguna:
+--  pengumuman, mode perawatan, tautan sosial, dan info versi terbaru.
+--
+--  Bentuk `value` (JSON):
+--    maintenance : {"enabled": true, "title": "...", "message": "...", "until": 1790000000000}
+--    broadcast   : {"enabled": true, "title": "...", "message": "...", "link": "https://...",
+--                   "linkLabel": "Buka", "delaySeconds": 3}
+--    social      : {"github": "...", "instagram": "...", "youtube": "...", "whatsapp": "..."}
+--    update      : {"version": "1.1", "versionCode": 2, "url": "https://...apk",
+--                   "notes": "...", "mandatory": true}
+CREATE TABLE IF NOT EXISTS public.app_settings (
+    key        TEXT PRIMARY KEY,
+    value      JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS kyora_public_all ON public.app_settings;
+REVOKE ALL ON public.app_settings FROM anon, authenticated;
+
+-- Nilai awal supaya sisi aplikasi selalu menerima bentuk yang pasti.
+INSERT INTO public.app_settings (key, value) VALUES
+    ('maintenance', '{"enabled": false}'::jsonb),
+    ('broadcast',   '{"enabled": false}'::jsonb),
+    ('social',      '{}'::jsonb),
+    ('update',      '{"version": "1.0", "versionCode": 1, "mandatory": false}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
+-- ---------------------------------------------------------------------------- hierarki admin ----
+-- `added_by` mencatat siapa yang mengangkat admin tersebut.
+--
+-- Bedanya penting: pemilik (gxyenndev@gmail.com, tanpa `added_by`) boleh mengangkat dan mencabut
+-- admin. Admin yang diangkat pemilik **tidak** boleh mengangkat admin lain — jadi penyalahgunaan
+-- wewenang tidak bisa menyebar.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS added_by TEXT;
+
+-- Pemilik selalu admin, tidak bisa dicabut lewat aplikasi.
+UPDATE public.users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
+
+-- --------------------------------------------------------------------------- pemeriksaan ------
+-- Verifikasi setelah migrasi (harus rls = true semua):
+--
+--     SELECT relname AS tabel, relrowsecurity AS rls
+--       FROM pg_class WHERE relname IN
+--            ('users','bookmarks','history','episode_comments','app_settings') ORDER BY relname;
+
 -- --------------------------------------------------------------------------- pemeriksaan ------
 -- Verifikasi setelah migrasi (harus rls = true untuk keempat tabel):
 --

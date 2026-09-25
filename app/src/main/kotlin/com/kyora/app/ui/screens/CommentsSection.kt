@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,9 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +61,7 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.launch
 
 /**
@@ -88,6 +94,8 @@ fun CommentsSection(
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Comment?>(null) }
     var replyDraft by remember { mutableStateOf("") }
+    // Komentar yang menunggu konfirmasi hapus. Menghapus tanpa bertanya terlalu mudah salah ketuk.
+    var confirmDelete by remember { mutableStateOf<Comment?>(null) }
 
     val me = repo.currentUser
     val configured = repo.cloud.configured
@@ -203,11 +211,63 @@ fun CommentsSection(
                                 }
                             }
                         },
-                        onDelete = { c -> scope.launch { repo.deleteComment(c.id).onSuccess { refresh() } } },
+                        onDelete = { c -> confirmDelete = c },
                     )
                 }
             }
         }
+    }
+
+    // ── popup konfirmasi hapus ─────────────────────────────────────────────────────────────────
+    confirmDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            containerColor = KyoraCard,
+            title = {
+                Text(
+                    "Hapus komentar ini?",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        "\"" + target.body.take(110) + if (target.body.length > 110) "…\"" else "\"",
+                        color = KyoraMutedForeground,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (target.replies.isEmpty()) {
+                            "Komentar ini akan dihapus permanen."
+                        } else {
+                            "Komentar ini beserta ${target.replies.size} balasannya akan dihapus permanen."
+                        },
+                        color = KyoraRose,
+                        fontSize = 11.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = target.id
+                        confirmDelete = null
+                        scope.launch { repo.deleteComment(id).onSuccess { refresh() } }
+                    },
+                ) {
+                    Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
+            },
+        )
     }
 }
 
@@ -231,7 +291,9 @@ private fun CommentThread(
     onReplySend: () -> Unit,
     onDelete: (Comment) -> Unit,
 ) {
-    var showReplies by remember(comment.id) { mutableStateOf(true) }
+    // Balasan TERSEMBUNYI saat pertama dibuka, sesuai permintaan: daftar tetap ringkas, dan
+    // yang ingin membaca percakapannya mengetuk "Lihat N balasan".
+    var showReplies by remember(comment.id) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth()) {
         CommentItem(
@@ -250,36 +312,57 @@ private fun CommentThread(
                 enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
                 exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
             ) {
-                // Kotak balasan: latar sedikit berbeda + garis aksen kiri sebagai penanda visual
-                // bahwa seluruh isi kotak ini menempel pada komentar di atasnya.
+                // ── UI garis penghubung ──────────────────────────────────────────────────────
+                //
+                // Garis tegak mulai tepat di bawah avatar komentar induk, lalu setiap balasan
+                // disambung oleh siku mendatar setinggi avatarnya. Jadi kelihatan jelas balasan
+                // ini menempel ke komentar yang mana — bukan sekadar menjorok ke kanan.
                 Row(
                     Modifier
-                        .padding(top = 10.dp)
+                        .padding(top = 8.dp, start = 17.dp) // 17 dp = setengah avatar induk (34/2)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(KyoraBorder.copy(alpha = 0.18f)),
+                        .height(IntrinsicSize.Min),
                 ) {
                     Box(
                         Modifier
-                            .width(3.dp)
+                            .width(2.dp)
                             .fillMaxHeight()
-                            .background(KyoraPrimary.copy(alpha = 0.55f))
+                            .background(KyoraPrimary.copy(alpha = 0.40f))
                     )
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .padding(11.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
+                    Column(Modifier.weight(1f)) {
                         comment.replies.forEach { reply ->
-                            CommentItem(
-                                comment = reply,
-                                canDelete = reply.author.id == viewerId || isAdminViewer,
-                                onReply = { onReplyClick(reply, comment) },
-                                onDelete = { onDelete(reply) },
-                                compact = true,
-                                replyToName = if (reply.author.name == comment.author.name) null else comment.author.name,
-                            )
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                            ) {
+                                // Siku mendatar: dari garis tegak menuju avatar balasan.
+                                Box(
+                                    Modifier
+                                        .width(14.dp)
+                                        .fillMaxHeight()
+                                        .drawBehind {
+                                            val y = 14.dp.toPx() // tengah avatar balasan (28/2)
+                                            drawLine(
+                                                color = KyoraPrimary.copy(alpha = 0.40f),
+                                                start = Offset(0f, y),
+                                                end = Offset(size.width, y),
+                                                strokeWidth = 2.dp.toPx(),
+                                            )
+                                        }
+                                )
+                                CommentItem(
+                                    comment = reply,
+                                    canDelete = reply.author.id == viewerId || isAdminViewer,
+                                    onReply = { onReplyClick(reply, comment) },
+                                    onDelete = { onDelete(reply) },
+                                    compact = true,
+                                    replyToName = if (reply.author.name == comment.author.name) null else comment.author.name,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(bottom = 14.dp),
+                                )
+                            }
                         }
                     }
                 }

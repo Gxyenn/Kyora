@@ -316,9 +316,8 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
         "Aplikasi" to "Kyora",
         "Versi" to appVersion,
         "Pengembang" to "Gxyenn",
-        "Pemutar" to "ExoPlayer (Media3)",
         "Masuk dengan" to "Akun Google",
-        "Penyimpanan" to "Disinkronkan ke akunmu",
+        "Koleksi" to "Tersimpan di akunmu",
     )
     KyoraSheet(onDismiss = onDismiss) {
         SheetHeader(

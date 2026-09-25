@@ -34,8 +34,22 @@ android {
         applicationId = "com.kyora.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+
+        //
+        // Versi bisa ditimpa dari workflow GitHub Actions tanpa mengubah berkas ini:
+        //     ./gradlew assembleRelease -PkyoraVersionName=1.2 -PkyoraVersionCode=10200
+        //
+        // Dipakai oleh workflow "APK Rilis" yang punya isian versi. Kalau tidak diisi, nilai
+        // bawaan di bawah yang dipakai.
+        //
+        //
+        // Skema versionCode: major*10000 + minor*100 + patch.
+        //    1.0.0 → 10000      1.2   → 10200      2.0 → 20000
+        // Skema ini harus SAMA dengan yang dipakai Edge Function saat membaca tag rilis
+        // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
+        //
+        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 10000
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "1.0"
     }
 
     signingConfigs {
@@ -104,6 +118,8 @@ android {
 
     buildFeatures {
         compose = true
+        // Aplikasi membaca versinya sendiri (BuildConfig.VERSION_CODE) untuk memeriksa pembaruan.
+        buildConfig = true
     }
 
     packaging {

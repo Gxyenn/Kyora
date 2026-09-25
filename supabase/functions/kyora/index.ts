@@ -73,6 +73,27 @@ const ADMIN_EMAILS = new Set(
     .filter(Boolean),
 );
 
+/**
+ * Email **pemilik**. Hanya email ini yang boleh:
+ *   • mengangkat / mencabut admin lain,
+ *   • mengubah pengumuman, mode perawatan, tautan sosial, dan info rilis.
+ *
+ * Admin yang diangkat pemilik memakai centang biru yang sama, tapi **tidak** mendapat wewenang
+ * itu — lihat `added_by` di backend/schema.sql.
+ */
+const OWNER_EMAILS = new Set(
+  (Deno.env.get("KYORA_OWNER_EMAILS") ?? "gxyenndev@gmail.com")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+);
+
+/** Repo **publik** tempat APK dirilis — dipakai untuk memeriksa versi terbaru. */
+const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
+
+/** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update"]);
+
 const CATALOG_BASE = Deno.env.get("KYORA_CATALOG_BASE") ?? "https://velydocs.ai.studio";
 const CATALOG_PATH = Deno.env.get("KYORA_CATALOG_PATH") ?? "/gxyenn/api/anime";
 const CATALOG_SOURCE = Deno.env.get("KYORA_CATALOG_SOURCE") ?? "kuramanime";
@@ -137,6 +158,22 @@ async function rows<T = any>(path: string, init?: RequestInit): Promise<T[]> {
   if (!res.ok) throw new Error(text || `HTTP ${res.status}`);
   return text ? (JSON.parse(text) as T[]) : [];
 }
+
+/* ------------------------------------------------------------------------------ pemeran ---- */
+
+/** Ambil baris pengguna dari `sub` (Google subject) yang dikirim aplikasi. */
+// deno-lint-ignore no-explicit-any
+async function actor(sub: string | null | undefined): Promise<any | null> {
+  if (!sub) return null;
+  const found = await rows(`users?select=id,email,name,role,added_by&id=eq.${enc(sub)}`);
+  return found[0] ?? null;
+}
+
+// deno-lint-ignore no-explicit-any
+const actorIsAdmin = (a: any) => !!a && resolveRole(a.email, a.role) === "admin";
+// deno-lint-ignore no-explicit-any
+const actorIsOwner = (a: any) =>
+  !!a && OWNER_EMAILS.has(String(a.email ?? "").trim().toLowerCase());
 
 /* ---------------------------------------------------------------------------------- user ---- */
 
@@ -452,6 +489,133 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       await rows(`episode_comments?id=eq.${enc(payload.id)}`, { method: "DELETE" });
       return ok({ ok: true });
+    }
+
+    /* -------------------------------------------------------------------- pengaturan ---- */
+    // Dibaca TANPA login: pengumuman dan mode perawatan harus bisa diketahui sebelum masuk,
+    // karena keduanya bisa memblokir aplikasi. Isinya bukan rahasia.
+    if (path === "/settings" && method === "GET") {
+      const found = await rows("app_settings?select=key,value");
+      const out: Record<string, unknown> = {};
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) out[r.key] = r.value;
+      return ok(out);
+    }
+
+    // Hanya pemilik yang boleh mengubah.
+    if (path === "/settings" && method === "PUT") {
+      const payload = await readBody();
+      const me = await actor(payload.sub);
+      if (!actorIsOwner(me)) {
+        return fail(403, "Hanya pemilik aplikasi yang boleh mengubah pengaturan");
+      }
+      const key = String(payload.key ?? "");
+      if (!SETTING_KEYS.has(key)) return fail(400, "Kunci pengaturan tidak dikenal");
+      const value = payload.value ?? {};
+      await rows("app_settings?on_conflict=key", {
+        method: "POST",
+        headers: MERGE,
+        body: JSON.stringify({ key, value, updated_at: new Date().toISOString() }),
+      });
+      const saved = await rows(`app_settings?select=key,value&key=eq.${enc(key)}`);
+      return ok(saved[0] ?? { key, value });
+    }
+
+    /* ------------------------------------------------------------------------- admin ---- */
+    if (path === "/admins" && method === "GET") {
+      const found = await rows(
+        "users?select=id,email,name,avatar_url,role,added_by&role=eq.admin&order=created_at.asc",
+      );
+      // deno-lint-ignore no-explicit-any
+      return ok((found as any[]).map((r) => ({
+        id: r.id,
+        email: r.email,
+        name: r.name ?? "",
+        avatar_url: r.avatar_url ?? "",
+        addedBy: r.added_by ?? null,
+        isOwner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
+      })));
+    }
+
+    if (path === "/admins" && method === "POST") {
+      const payload = await readBody();
+      const me = await actor(payload.sub);
+      if (!actorIsOwner(me)) {
+        return fail(403, "Hanya pemilik aplikasi yang boleh menambah admin");
+      }
+      const email = String(payload.email ?? "").trim().toLowerCase();
+      if (!email) return fail(400, "email wajib");
+      const target = await rows(`users?select=id&email=eq.${enc(email)}`);
+      if (!target.length) return fail(404, "Email itu belum pernah masuk ke Kyora");
+      await rows(`users?email=eq.${enc(email)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ role: "admin", added_by: me.email }),
+      });
+      return ok({ ok: true, email });
+    }
+
+    if (path === "/admins" && method === "DELETE") {
+      const payload = await readBody();
+      const me = await actor(payload.sub);
+      if (!actorIsOwner(me)) {
+        return fail(403, "Hanya pemilik aplikasi yang boleh mencabut admin");
+      }
+      const email = String(payload.email ?? "").trim().toLowerCase();
+      if (OWNER_EMAILS.has(email)) return fail(400, "Pemilik aplikasi tidak bisa dicabut");
+      const changed = await rows(`users?email=eq.${enc(email)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ role: "member", added_by: null }),
+      });
+      if (!changed.length) return fail(404, "Admin tidak ditemukan");
+      return ok({ ok: true, email });
+    }
+
+    /* ------------------------------------------------------------------------ rilis ---- */
+    // Ambil rilis terbaru dari repo publik lalu simpan ke pengaturan `update`.
+    if (path === "/update/check" && method === "POST") {
+      const payload = await readBody();
+      const me = await actor(payload.sub);
+      if (!actorIsOwner(me)) {
+        return fail(403, "Hanya pemilik aplikasi yang boleh menyegarkan info rilis");
+      }
+      try {
+        const res = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, {
+          headers: { accept: "application/vnd.github+json", "user-agent": "Kyora/1.0" },
+        });
+        if (!res.ok) return fail(502, `GitHub membalas ${res.status}`);
+        // deno-lint-ignore no-explicit-any
+        const rel: any = await res.json();
+        const tag = String(rel.tag_name ?? "").replace(/^v/i, "");
+        // deno-lint-ignore no-explicit-any
+        const asset = (rel.assets ?? []).find((a: any) =>
+          String(a.name ?? "").toLowerCase().endsWith(".apk")
+        );
+        if (!tag || !asset) return fail(502, "Rilis terbaru belum memuat berkas APK");
+
+        // versionCode diturunkan dari nama versi: 1.2.3 → 10203, sehingga bisa dibandingkan
+        // secara angka (1.10 lebih baru dari 1.9).
+        const parts = tag.split(".").map((n) => parseInt(n, 10) || 0);
+        const versionCode = (parts[0] ?? 0) * 10000 + (parts[1] ?? 0) * 100 + (parts[2] ?? 0);
+
+        const value = {
+          version: tag,
+          versionCode,
+          url: asset.browser_download_url,
+          notes: String(rel.body ?? "").slice(0, 2000),
+          publishedAt: Date.parse(rel.published_at) || Date.now(),
+          mandatory: true,
+        };
+        await rows("app_settings?on_conflict=key", {
+          method: "POST",
+          headers: MERGE,
+          body: JSON.stringify({ key: "update", value, updated_at: new Date().toISOString() }),
+        });
+        return ok(value);
+      } catch (err) {
+        return fail(502, `Gagal menghubungi GitHub: ${(err as Error).message}`);
+      }
     }
 
     /* ----------------------------------------------------------------------- katalog ---- */
