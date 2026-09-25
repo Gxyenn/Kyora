@@ -8,6 +8,7 @@ data class Stream(
     val url: String,
     val quality: String,
     val type: String = "mp4",
+    val resolution: String? = null,
 )
 
 /** Satu host download untuk sebuah kualitas. */
@@ -65,6 +66,9 @@ data class AnimeDetail(
     val ageRating: String? = null,
     val credit: String? = null,
     val source: String? = null,
+    val animeId: String? = null,
+    val batch: String? = null,
+    val explicit: String? = null,
     val genres: List<Genre> = emptyList(),
     val episodes: List<Episode> = emptyList(),
     val related: List<Anime> = emptyList(),
@@ -79,6 +83,12 @@ data class EpisodeDetail(
     val streams: List<Stream> = emptyList(),
     val downloads: List<DownloadQuality> = emptyList(),
     val nav: Nav? = null,
+    /**
+     * Header HTTP yang diminta API untuk episode ini (biasanya `Referer` + `User-Agent`).
+     * Nilainya bisa berubah antar sumber, jadi dipakai pemutar kalau ada — kalau kosong,
+     * pemutar jatuh ke [ApiConfig.STREAM_REFERER] / [ApiConfig.STREAM_USER_AGENT].
+     */
+    val streamHeaders: Map<String, String> = emptyMap(),
 )
 
 data class ScheduleDay(
@@ -165,6 +175,9 @@ internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
     ageRating = o.optStr("age_rating"),
     credit = o.optStr("credit"),
     source = o.optStr("source"),
+    animeId = o.optStr("anime_id"),
+    batch = o.optStr("batch"),
+    explicit = o.optStr("explicit"),
     genres = parseGenres(o.optJSONArray("genres")),
     episodes = parseEpisodes(o.optJSONArray("episodes")),
     related = parseAnimeList(o.optJSONArray("related_anime")),
@@ -179,8 +192,17 @@ internal fun parseStreams(a: JSONArray?): List<Stream> =
             url = url,
             quality = it.optStr("quality") ?: it.optStr("size") ?: "Auto",
             type = it.optStr("type") ?: "mp4",
+            resolution = it.optStr("resolution"),
         )
     }?.distinctBy { it.quality } ?: emptyList()
+
+/** `stream_headers` — peta header HTTP yang diminta API (Referer/User-Agent). */
+internal fun parseHeaders(o: JSONObject?): Map<String, String> {
+    if (o == null) return emptyMap()
+    return o.keys().asSequence().mapNotNull { key ->
+        o.optString(key).takeIf { it.isNotBlank() }?.let { key to it }
+    }.toMap()
+}
 
 internal fun parseDownloads(a: JSONArray?): List<DownloadQuality> =
     a?.jsonObjects()?.mapNotNull { g ->
@@ -202,6 +224,7 @@ internal fun parseEpisodeDetail(o: JSONObject): EpisodeDetail {
         streams = parseStreams(o.optJSONArray("streams")),
         downloads = parseDownloads(o.optJSONArray("download_qualities")),
         nav = navObj?.let { Nav(it.optStr("prev_episode"), it.optStr("next_episode")) },
+        streamHeaders = parseHeaders(o.optJSONObject("stream_headers")),
     )
 }
 

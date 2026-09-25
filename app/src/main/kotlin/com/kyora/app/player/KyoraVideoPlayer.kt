@@ -333,6 +333,9 @@ fun KyoraVideoPlayer(
     }
 
     var showSettings by remember { mutableStateOf(false) }
+    // Sheet unduhan terpisah: daftar kualitas + server. Dibuka dari satu baris "Download"
+    // di dalam panel pengaturan, supaya panel itu tidak dipenuhi daftar host.
+    var showDownloadSheet by remember { mutableStateOf(false) }
     var showEpisodes by remember { mutableStateOf(false) }
     var subtitlesOn by remember { mutableStateOf(false) }
     var textTracks by remember { mutableStateOf<List<TrackChoice>>(emptyList()) }
@@ -976,7 +979,24 @@ fun KyoraVideoPlayer(
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
             },
+            onRequestDownloadSheet = {
+                showSettings = false
+                showDownloadSheet = true
+            },
             onDismiss = { showSettings = false },
+        )
+    }
+
+    if (showDownloadSheet) {
+        com.kyora.app.ui.components.DownloadSheet(
+            downloads = downloads,
+            episodeLabel = episodeLabel,
+            onOpen = { url ->
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            },
+            onDismiss = { showDownloadSheet = false },
         )
     }
 
@@ -1465,6 +1485,7 @@ private fun SettingsPopup(
     onSubtitleTrack: (TrackChoice) -> Unit,
     downloads: List<DownloadQuality>,
     onOpenDownload: (String) -> Unit,
+    onRequestDownloadSheet: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -1570,10 +1591,44 @@ private fun SettingsPopup(
                     if (downloads.isEmpty()) {
                         PopupNote("Episode ini tidak menyediakan tautan unduhan.")
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            downloads.forEach { group ->
-                                DownloadGroupBlock(group, onOpenDownload)
-                            }
+                        // Satu baris pintu masuk saja — daftar kualitas & host muncul di sheet
+                        // terpisah (DownloadSheet), sama seperti di halaman Tonton.
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                                .clickable { onRequestDownloadSheet() }
+                                .padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = KyoraIcons.Download,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Download",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${downloads.size} kualitas",
+                                color = Color.White.copy(alpha = 0.5f),
+                                fontSize = 10.sp,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = KyoraIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier.size(15.dp),
+                            )
                         }
                     }
                 }

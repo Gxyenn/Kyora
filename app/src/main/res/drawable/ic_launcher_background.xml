@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Latar ikon adaptif Kyora: gradien diagonal biru → teal.
+
+  Warna dan arah gradiennya sama persis dengan tanda Kyora di dalam aplikasi
+  (`KyoraLogoMark`) dan dengan PNG `ic_launcher`, jadi ikon di launcher tidak pernah
+  "beda warna" dengan logo di dalam aplikasi.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -13,9 +20,8 @@
                 android:endX="108"
                 android:endY="108"
                 android:type="linear">
-                <item android:offset="0" android:color="#FF6C7BF0" />
-                <item android:offset="0.55" android:color="#FF8A7CF2" />
-                <item android:offset="1" android:color="#FFA385EC" />
+                <item android:offset="0" android:color="#FF3B82F6" />
+                <item android:offset="1" android:color="#FF14B8A6" />
             </gradient>
         </aapt:attr>
     </path>

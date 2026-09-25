@@ -203,6 +203,65 @@ fun InfoRow(
     }
 }
 
+/**
+ * Baris aksi bergaya daftar setelan: ikon kecil, label, keterangan opsional, dan panah.
+ *
+ * Dipakai di halaman Profil supaya semua aksi (bersihkan cache, sinkronkan, tentang, keluar)
+ * punya bentuk yang sama dan mudah dipindai.
+ */
+@Composable
+fun ActionRow(
+    label: String,
+    icon: ImageVector,
+    trailing: String? = null,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val accent = if (danger) com.kyora.app.ui.theme.KyoraRose else KyoraPrimary
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (danger) KyoraCard else KyoraBorder.copy(alpha = 0.25f))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Text(
+            label,
+            color = if (danger) com.kyora.app.ui.theme.KyoraRose else KyoraForeground,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Text(trailing, color = KyoraMutedForeground, fontSize = 10.5.sp)
+            Spacer(Modifier.width(5.dp))
+        }
+        Icon(
+            imageVector = KyoraIcons.ChevronRight,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
 /** Efek shimmer untuk skeleton loading. */
 @Composable
 fun ShimmerBox(

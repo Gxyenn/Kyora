@@ -36,6 +36,16 @@ val KyoraSuccess = Color(0xFF22C55E)
 val KyoraRose = Color(0xFFF43F5E)
 
 /**
+ * Warna peran pengguna.
+ *
+ *  - [KyoraAdminBadge] — biru verified, HANYA untuk admin (mis. gxyenndev@gmail.com).
+ *  - [KyoraMemberBadge] — abu netral untuk member biasa: tanpa centang biru sama sekali,
+ *    supaya tidak ada kesan "semua orang terverifikasi".
+ */
+val KyoraAdminBadge = Color(0xFF1D9BF0)
+val KyoraMemberBadge = Color(0xFF8B8B93)
+
+/**
  * Permukaan bottom sheet / popup pengaturan.
  *
  * Hitam pekat, tetapi sedikit terangkat dari latar `#000000` (dan diberi garis tipis) supaya

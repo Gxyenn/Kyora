@@ -2,6 +2,10 @@ package com.kyora.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,22 +25,88 @@ data class HistoryEntry(
 }
 
 /**
- * Repositori tunggal aplikasi: pembungkus tipis di atas [VelyApi] plus penyimpanan lokal
- * (favorit, riwayat tonton, posisi resume, dan setelan).
+ * Repositori tunggal aplikasi.
+ *
+ * Membungkus [VelyApi] (katalog anime) + [KyoraCloud] (backend CockroachDB) + penyimpanan lokal.
+ *
+ * **Pola penyimpanannya offline-first.** Bookmark dan riwayat selalu ditulis ke `SharedPreferences`
+ * lebih dulu supaya UI instan dan tetap jalan tanpa internet, lalu **disalin ke CockroachDB** di
+ * belakang (bila pengguna sudah login dan backend dikonfigurasi). Saat aplikasi dibuka, salinan
+ * cloud ditarik dan menggabungkan yang lokal — jadi data tidak hilang walau aplikasi dipasang ulang.
  */
 class KyoraRepo(context: Context) {
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences("kyora_store", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
 
-    val api = VelyApi(context)
+    private val prefs: SharedPreferences =
+        appContext.getSharedPreferences("kyora_store", Context.MODE_PRIVATE)
+
+    val api = VelyApi(appContext)
+
+    /** Klien backend CockroachDB. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
+    val cloud = KyoraCloud()
+
+    /** Scope khusus sinkronisasi latar; tidak menahan UI dan tidak pernah melempar ke pemanggil. */
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /* ----------------------------------------------------------------------- akun ---- */
+
+    /** Pengguna yang sedang login, atau `null` bila belum login. */
+    var currentUser: KyoraUser?
+        get() = runCatching {
+            prefs.getString(KEY_USER, null)?.let { parseUser(JSONObject(it)) }
+        }.getOrNull()
+        private set(value) {
+            if (value == null) {
+                prefs.edit().remove(KEY_USER).apply()
+            } else {
+                prefs.edit().putString(KEY_USER, value.toJson().toString()).apply()
+            }
+        }
+
+    val isSignedIn: Boolean get() = currentUser != null
+
+    /** Syarat & ketentuan sudah dicentang dan onboarding sudah dilewati. */
+    var termsAccepted: Boolean
+        get() = prefs.getBoolean(KEY_TERMS, false)
+        set(v) = prefs.edit().putBoolean(KEY_TERMS, v).apply()
+
+    /** Apakah splash sudah pernah ditampilkan (supaya animasi panjang tidak diulang terus). */
+    var splashSeen: Boolean
+        get() = prefs.getBoolean(KEY_SPLASH_SEEN, false)
+        set(v) = prefs.edit().putBoolean(KEY_SPLASH_SEEN, v).apply()
+
+    /** Login Google lewat Account Picker, lalu simpan sesi + dorong profil ke CockroachDB. */
+    suspend fun signInWithGoogle(context: Context): GoogleSignInResult {
+        val result = GoogleAuth.signIn(context)
+        if (result is GoogleSignInResult.Success) {
+            currentUser = result.user
+            cloud.upsertProfile(result.user)
+            syncScope.launch { pullFromCloud() }
+        }
+        return result
+    }
+
+    suspend fun signOut(context: Context) {
+        GoogleAuth.signOut(context)
+        currentUser = null
+    }
+
+    /** Ubah username tampilan; disinkronkan ke cloud bila memungkinkan. */
+    fun updateUsername(name: String) {
+        val user = currentUser ?: return
+        val updated = user.copy(username = name.trim().ifBlank { null })
+        currentUser = updated
+        syncScope.launch { cloud.upsertProfile(updated) }
+    }
+
+    fun updateRole(role: UserRole) {
+        val user = currentUser ?: return
+        currentUser = user.copy(role = role)
+    }
 
     /* -------------------------------------------------------------------- settings ---- */
 
-    /**
-     * Kualitas yang dipilih terakhir. Ini satu-satunya preferensi tontonan yang disimpan.
-     * Sumber data dan kunci API tidak ada di sini dengan sengaja — keduanya bukan urusan pengguna.
-     */
     var preferQuality: String
         get() = prefs.getString(KEY_QUALITY, "720p") ?: "720p"
         set(v) = prefs.edit().putString(KEY_QUALITY, v).apply()
@@ -53,7 +123,11 @@ class KyoraRepo(context: Context) {
         get() = prefs.getFloat(KEY_SPEED, 1f)
         set(v) = prefs.edit().putFloat(KEY_SPEED, v).apply()
 
-    /** Penanda apakah penjelasan Mini Popup (Picture-in-Picture) sudah pernah ditampilkan. */
+    /** Kirim notifikasi balasan komentar (setelan tampilan; ditepati sisi UI). */
+    var commentNotifications: Boolean
+        get() = prefs.getBoolean(KEY_COMMENT_NOTIF, true)
+        set(v) = prefs.edit().putBoolean(KEY_COMMENT_NOTIF, v).apply()
+
     var pipCoachSeen: Boolean
         get() = prefs.getBoolean(KEY_PIP_COACH, false)
         set(v) = prefs.edit().putBoolean(KEY_PIP_COACH, v).apply()
@@ -64,11 +138,24 @@ class KyoraRepo(context: Context) {
 
     fun isFavourite(slug: String): Boolean = favourites().any { it.slug == slug }
 
+    /**
+     * Tandai/lepas bookmark. Penyimpanan lokal langsung berubah (UI responsif), lalu perubahan
+     * disalin ke CockroachDB di belakang.
+     */
     fun toggleFavourite(a: Anime): Boolean {
         val list = favourites().toMutableList()
         val removed = list.removeAll { it.slug == a.slug }
         if (!removed) list.add(0, a)
         writeAnimeArray(KEY_FAVOURITES, list)
+
+        currentUser?.let { user ->
+            if (cloud.configured) {
+                syncScope.launch {
+                    if (removed) cloud.removeBookmark(user.id, a.slug)
+                    else cloud.addBookmark(user.id, a)
+                }
+            }
+        }
         return !removed
     }
 
@@ -76,20 +163,9 @@ class KyoraRepo(context: Context) {
 
     fun history(limit: Int = 60): List<HistoryEntry> = runCatching {
         val arr = JSONArray(prefs.getString(KEY_HISTORY, "[]"))
-        (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.let { o ->
-                HistoryEntry(
-                    episodeSlug = o.optString("episodeSlug"),
-                    animeSlug = o.optString("animeSlug"),
-                    animeTitle = o.optString("animeTitle"),
-                    episodeTitle = o.optString("episodeTitle"),
-                    poster = o.optString("poster").takeIf { it.isNotBlank() },
-                    positionMs = o.optLong("positionMs"),
-                    durationMs = o.optLong("durationMs"),
-                    updatedAt = o.optLong("updatedAt"),
-                )
-            }
-        }.sortedByDescending { it.updatedAt }.take(limit)
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseHistoryEntry) }
+            .sortedByDescending { it.updatedAt }
+            .take(limit)
     }.getOrElse { emptyList() }
 
     fun historyFor(animeSlug: String): HistoryEntry? =
@@ -98,55 +174,97 @@ class KyoraRepo(context: Context) {
     fun saveProgress(entry: HistoryEntry) {
         val list = history(200).filterNot { it.episodeSlug == entry.episodeSlug }.toMutableList()
         list.add(0, entry)
-        val arr = JSONArray()
-        list.take(200).forEach { e ->
-            arr.put(
-                JSONObject()
-                    .put("episodeSlug", e.episodeSlug)
-                    .put("animeSlug", e.animeSlug)
-                    .put("animeTitle", e.animeTitle)
-                    .put("episodeTitle", e.episodeTitle)
-                    .put("poster", e.poster ?: "")
-                    .put("positionMs", e.positionMs)
-                    .put("durationMs", e.durationMs)
-                    .put("updatedAt", e.updatedAt)
-            )
+        writeHistory(list.take(200))
+
+        currentUser?.let { user ->
+            if (cloud.configured) {
+                syncScope.launch { cloud.putHistory(user.id, entry) }
+            }
         }
-        prefs.edit().putString(KEY_HISTORY, arr.toString()).apply()
     }
 
     fun resumePosition(episodeSlug: String): Long =
         history(200).firstOrNull { it.episodeSlug == episodeSlug }?.positionMs ?: 0L
 
-    fun clearHistory() = prefs.edit().remove(KEY_HISTORY).apply()
+    fun clearHistory() {
+        prefs.edit().remove(KEY_HISTORY).apply()
+        currentUser?.let { user ->
+            if (cloud.configured) syncScope.launch { cloud.clearHistory(user.id) }
+        }
+    }
+
+    /* ------------------------------------------------------------------- komentar ---- */
+
+    suspend fun comments(episodeSlug: String): List<Comment> =
+        cloud.comments(episodeSlug, currentUser?.id).getOrDefault(emptyList())
+
+    suspend fun postComment(
+        episodeSlug: String,
+        animeSlug: String?,
+        body: String,
+        parentId: String? = null,
+    ): Result<Comment> {
+        val user = currentUser
+            ?: return Result.failure(ApiException("Kamu harus login untuk berkomentar"))
+        if (body.isBlank()) return Result.failure(ApiException("Komentar tidak boleh kosong"))
+        return cloud.postComment(episodeSlug, animeSlug, body.trim(), user, parentId)
+    }
+
+    suspend fun deleteComment(id: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.deleteComment(id, user.id)
+    }
+
+    /* -------------------------------------------------------------------- sinkron ---- */
+
+    /**
+     * Tarik bookmark + riwayat dari CockroachDB dan gabungkan dengan yang lokal.
+     *
+     * Bookmark: item cloud ditambahkan kalau belum ada. Riwayat: entri dengan `updatedAt` terbaru
+     * yang menang, sehingga progres paling akhir selalu yang dipakai.
+     */
+    suspend fun pullFromCloud() {
+        val user = currentUser ?: return
+        if (!cloud.configured) return
+
+        cloud.bookmarks(user.id).onSuccess { remote ->
+            if (remote.isNotEmpty()) {
+                val local = favourites().toMutableList()
+                val known = local.map { it.slug }.toSet()
+                var changed = false
+                remote.forEach { if (it.slug !in known) { local.add(it); changed = true } }
+                if (changed) writeAnimeArray(KEY_FAVOURITES, local)
+            }
+        }
+
+        cloud.history(user.id).onSuccess { remote ->
+            if (remote.isNotEmpty()) {
+                val merged = history(200).associateBy { it.episodeSlug }.toMutableMap()
+                remote.forEach { r ->
+                    val existing = merged[r.episodeSlug]
+                    if (existing == null || r.updatedAt > existing.updatedAt) merged[r.episodeSlug] = r
+                }
+                writeHistory(merged.values.sortedByDescending { it.updatedAt }.take(200))
+            }
+        }
+    }
 
     /* ------------------------------------------------------------------------ misc ---- */
 
+    private fun writeHistory(list: List<HistoryEntry>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it.toJson()) }
+        prefs.edit().putString(KEY_HISTORY, arr.toString()).apply()
+    }
+
     private fun readAnimeArray(key: String): List<Anime> = runCatching {
         val arr = JSONArray(prefs.getString(key, "[]"))
-        (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.let { parseAnime(it) }
-        }
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseAnime) }
     }.getOrElse { emptyList() }
 
     private fun writeAnimeArray(key: String, list: List<Anime>) {
         val arr = JSONArray()
-        list.forEach { a ->
-            arr.put(
-                JSONObject()
-                    .put("title", a.title)
-                    .put("slug", a.slug)
-                    .put("poster", a.poster ?: "")
-                    .put("type", a.type ?: "")
-                    .put("quality", a.quality ?: "")
-                    .put("status", a.status ?: "")
-                    .put("score", a.score ?: "")
-                    .put("episode", a.episode ?: "")
-                    .put("total_episodes", a.totalEpisodes ?: "")
-                    .put("episode_slug", a.episodeSlug ?: "")
-                    .put("source", a.source ?: "")
-            )
-        }
+        list.forEach { arr.put(it.toJson()) }
         prefs.edit().putString(key, arr.toString()).apply()
     }
 
@@ -155,8 +273,12 @@ class KyoraRepo(context: Context) {
         const val KEY_AUTOPLAY = "autoplay_next"
         const val KEY_GESTURES = "gestures"
         const val KEY_SPEED = "playback_speed"
+        const val KEY_COMMENT_NOTIF = "comment_notifications"
         const val KEY_PIP_COACH = "pip_coach_seen"
         const val KEY_FAVOURITES = "favourites"
         const val KEY_HISTORY = "history"
+        const val KEY_USER = "account_user"
+        const val KEY_TERMS = "terms_accepted"
+        const val KEY_SPLASH_SEEN = "splash_seen"
     }
 }

@@ -50,6 +50,7 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
     BROWSE("browse", "Browse", KyoraIcons.Apps),
     SCHEDULE("schedule", "Jadwal", KyoraIcons.CalendarMonth),
     LIBRARY("library", "Koleksi", KyoraIcons.Bookmark),
+    PROFILE("profile", "Profil", KyoraIcons.Person),
 }
 
 /**
@@ -104,7 +105,9 @@ fun KyoraNavBar(
                         .offset(x = indicatorOffset)
                         .width(itemWidth)
                         .fillMaxHeight()
-                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                        // Dengan lima tab, jarak dalam penanda dikecilkan supaya bentuknya tetap
+                        // seimbang dan tidak bertabrakan dengan ikon tetangga.
+                        .padding(horizontal = 8.dp, vertical = 11.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(KyoraPrimary.copy(alpha = 0.16f))
                 )

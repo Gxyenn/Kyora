@@ -12,6 +12,17 @@ captures/
 *.dex
 *.class
 
+# Tanda tangan rilis — JANGAN pernah di-commit.
+# Tanpa berkas ini pemiliknya tidak bisa merilis pembaruan aplikasi; kalau bocor,
+# orang lain bisa membuat APK yang dianggap resmi.
+keystore.properties
+*.jks
+*.keystore
+
+# Backend
+backend/node_modules/
+backend/.env
+
 # OS
 .DS_Store
 Thumbs.db

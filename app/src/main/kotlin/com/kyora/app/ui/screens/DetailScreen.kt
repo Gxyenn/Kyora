@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.AnimeDetail
 import com.kyora.app.data.Episode
 import com.kyora.app.ui.components.AnimeCard
+import com.kyora.app.ui.components.AnimeInfoSheet
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.GenreChips
@@ -84,6 +87,7 @@ fun DetailScreen(
     var synopsisExpanded by remember { mutableStateOf(false) }
     var isFavourite by remember { mutableStateOf(repo.isFavourite(slug)) }
     var resumeEpisode by remember { mutableStateOf<Episode?>(null) }
+    var showInfo by remember { mutableStateOf(false) }
 
     suspend fun load() {
         loading = true
@@ -157,7 +161,7 @@ fun DetailScreen(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
                 ) {
-                    item { DetailHeader(d) }
+                    item { DetailHeader(d, onInfo = { showInfo = true }) }
 
                     // Genre tampil sebagai chip, bukan lagi satu baris teks abu-abu di header.
                     if (d.genres.isNotEmpty()) {
@@ -217,8 +221,6 @@ fun DetailScreen(
                         }
                     }
 
-                    item { InfoPanel(d); Spacer(Modifier.height(18.dp)) }
-
                     if (d.episodes.isNotEmpty()) {
                         item {
                             EpisodeSection(
@@ -230,34 +232,27 @@ fun DetailScreen(
                         }
                     }
 
+                    // Anime terkait: sekarang **geser horizontal**, menggantikan daftar menurun
+                    // yang dulu memakan tinggi halaman.
                     if (d.related.isNotEmpty()) {
                         item {
                             SectionHeader(title = "Anime Terkait")
-                            d.related.forEach { related ->
-                                RelatedRow(related) { onOpenAnimeSlug(related.slug) }
-                                Spacer(Modifier.height(8.dp))
-                            }
-                            Spacer(Modifier.height(16.dp))
+                            RelatedRail(
+                                list = d.related,
+                                onOpen = { onOpenAnimeSlug(it.slug) },
+                            )
+                            Spacer(Modifier.height(22.dp))
                         }
                     }
 
+                    // Rekomendasi juga deretan horizontal supaya halaman tetap ringkas.
                     if (d.recommendations.isNotEmpty()) {
                         item {
                             SectionHeader(title = "Rekomendasi")
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                d.recommendations.chunked(3).forEach { row ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                                        row.forEach { rec ->
-                                            AnimeCard(
-                                                anime = rec,
-                                                onClick = { onOpenAnimeSlug(rec.slug) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                }
-                            }
+                            RelatedRail(
+                                list = d.recommendations,
+                                onOpen = { onOpenAnimeSlug(it.slug) },
+                            )
                             Spacer(Modifier.height(20.dp))
                         }
                     }
@@ -265,6 +260,13 @@ fun DetailScreen(
                     item { CreditFooter() }
                 }
             }
+        }
+    }
+
+    // Sheet informasi anime — dibuka dari ikon tanda seru di kanan atas hero.
+    if (showInfo) {
+        detail?.let { anime ->
+            AnimeInfoSheet(detail = anime, onDismiss = { showInfo = false })
         }
     }
 }
@@ -278,7 +280,7 @@ fun DetailScreen(
  * terbaca karena ada lapisan gelap di atas latar blur.
  */
 @Composable
-private fun DetailHeader(d: AnimeDetail) {
+private fun DetailHeader(d: AnimeDetail, onInfo: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -370,6 +372,46 @@ private fun DetailHeader(d: AnimeDetail) {
                     d.status?.let { InfoChip(label = it, icon = KyoraIcons.CalendarMonth) }
                     d.quality?.let { InfoChip(label = it) }
                 }
+            }
+        }
+
+        // Tombol informasi: ikon tanda seru bulat di pojok kanan atas, di atas latar blur.
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(12.dp)
+                .size(34.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.45f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                .clickable { onInfo() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = KyoraIcons.Info,
+                contentDescription = "Informasi anime",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Deretan horizontal kartu anime (terkait / rekomendasi).
+ *
+ * Kartunya berukuran tetap supaya semuanya sama tinggi, dan tepi kanan diberi jarak 16 dp
+ * agar kartu terakhir tidak menempel ke tepi layar.
+ */
+@Composable
+private fun RelatedRail(list: List<Anime>, onOpen: (Anime) -> Unit) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        contentPadding = PaddingValues(end = 4.dp),
+    ) {
+        items(list, key = { it.slug }) { anime ->
+            Box(Modifier.width(118.dp)) {
+                AnimeCard(anime = anime, onClick = { onOpen(anime) })
             }
         }
     }

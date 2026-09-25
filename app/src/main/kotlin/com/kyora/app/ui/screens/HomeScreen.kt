@@ -86,7 +86,6 @@ fun HomeScreen(
     onSeeAll: (String) -> Unit,
     onOpenGenre: (Genre) -> Unit,
     onSearch: () -> Unit,
-    onSettings: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
 
@@ -95,6 +94,7 @@ fun HomeScreen(
     val recommended = remember { SectionState() }
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
     var showGenres by remember { mutableStateOf(false) }
+    var showAppInfo by remember { mutableStateOf(false) }
 
     suspend fun loadSection(state: SectionState, action: String) {
         state.loading = true
@@ -127,7 +127,7 @@ fun HomeScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 108.dp),
         ) {
-            item { HomeHeader(onSettings = onSettings) }
+            item { HomeHeader(onInfo = { showAppInfo = true }) }
 
             // Kolom pencarian tampil sebagai elemen nyata di beranda — bukan sekadar ikon —
             // dan diletakkan tepat di atas blok populer.
@@ -190,6 +190,14 @@ fun HomeScreen(
             genres = genres,
             onGenre = { showGenres = false; onOpenGenre(it) },
             onDismiss = { showGenres = false },
+        )
+    }
+
+    // Popup informasi aplikasi — muncul hanya setelah ikon info diketuk.
+    if (showAppInfo) {
+        com.kyora.app.ui.components.AppInfoSheet(
+            appVersion = "1.0",
+            onDismiss = { showAppInfo = false },
         )
     }
 }
@@ -266,10 +274,15 @@ fun KyoraSearchBar(onClick: () -> Unit) {
     }
 }
 
-/** Header beranda: logo Kyora dan aksi cepat. Pencarian punya bar-nya sendiri di bawah. */
+/**
+ * Header beranda: logo Kyora dan tombol informasi.
+ *
+ * Ikon gerigi (Setelan) sudah dipindahkan ke tab Profil di navbar, jadi header tidak lagi jadi
+ * pintu masuk pengaturan. Yang tersisa hanya ikon **info** yang membuka popup informasi aplikasi.
+ */
 @Composable
 private fun HomeHeader(
-    onSettings: () -> Unit,
+    onInfo: () -> Unit,
 ) {
     Row(
         Modifier
@@ -280,20 +293,7 @@ private fun HomeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(KyoraPrimary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "K",
-                    color = Color.White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Black,
-                )
-            }
+            com.kyora.app.ui.components.KyoraLogoMark(size = 38.dp)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(
@@ -310,10 +310,9 @@ private fun HomeHeader(
                 )
             }
         }
-        // Pintasan Favorit & Riwayat dihapus dari header: keduanya sudah jadi satu tab
-        // "Koleksi" di navbar bawah.
+        // Setelan pindah ke tab Profil. Di sini hanya tersisa ikon info aplikasi.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            HeaderIcon(KyoraIcons.Settings, "Setelan", onSettings)
+            HeaderIcon(KyoraIcons.Info, "Tentang aplikasi", onInfo)
         }
     }
 }

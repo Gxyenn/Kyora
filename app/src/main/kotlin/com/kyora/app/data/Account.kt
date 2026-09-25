@@ -1,0 +1,132 @@
+package com.kyora.app.data
+
+import android.content.Context
+import android.util.Base64
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import org.json.JSONObject
+
+/** Hasil login Google yang sudah dinormalkan ke model Kyora. */
+sealed interface GoogleSignInResult {
+    data class Success(val user: KyoraUser) : GoogleSignInResult
+    /** Pengguna menutup picker — bukan error, cukup dibiarkan. */
+    data object Cancelled : GoogleSignInResult
+    /** Belum ada Client ID / tidak ada akun terdaftar di perangkat. */
+    data class Unavailable(val message: String) : GoogleSignInResult
+    data class Failed(val message: String) : GoogleSignInResult
+}
+
+/**
+ * Login Google memakai **Google Account Picker** (Credential Manager API).
+ *
+ * Ini cara yang Google anjurkan sekarang: sheet akun asli milik sistem (bukan WebView, bukan
+ * dialog buatan sendiri), plus dukungan passkey/One Tap. Yang dibutuhkan hanya **Web Client ID**
+ * dari Google Cloud Console — lihat `docs/SETUP.md` bagian Google.
+ *
+ * Token yang dikembalikan adalah **ID token (JWT)**. Payload-nya kita baca untuk mengambil
+ * `sub`, `email`, `name`, dan `picture`. Untuk produksi, verifikasi tanda tangan token di
+ * backend (langkah opsional tapi disarankan, dijelaskan di panduan).
+ */
+object GoogleAuth {
+
+    /** Buka picker. [context] harus Activity context (Credential Manager butuh itu). */
+    suspend fun signIn(context: Context): GoogleSignInResult {
+        val clientId = AccountConfig.GOOGLE_WEB_CLIENT_ID
+        if (clientId.isBlank()) {
+            return GoogleSignInResult.Unavailable(
+                "GOOGLE_WEB_CLIENT_ID belum diisi di data/Social.kt. Lihat docs/SETUP.md."
+            )
+        }
+
+        return try {
+            val credentialManager = CredentialManager.create(context)
+            val googleIdOption = GetGoogleIdOption.Builder()
+                // false: tampilkan semua akun di perangkat, bukan hanya yang pernah login.
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(clientId)
+                // true: kalau hanya ada satu akun, langsung dipakai tanpa diketuk.
+                .setAutoSelectEnabled(true)
+                .build()
+
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+
+            val result = credentialManager.getCredential(
+                context = context,
+                request = request,
+            )
+            val credential = result.credential
+
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                val google = GoogleIdTokenCredential.createFrom(credential.data)
+                val claims = decodeIdToken(google.idToken)
+                val email = google.email ?: claims.optString("email")
+                val sub = google.id ?: claims.optString("sub")
+                val name = google.displayName
+                    ?: claims.optString("name").ifBlank { email.substringBefore('@') }
+                val picture = google.profilePictureUri?.toString()
+                    ?: claims.optString("picture").takeIf { it.isNotBlank() }
+
+                if (sub.isBlank()) {
+                    GoogleSignInResult.Failed("ID token tidak memuat subjek pengguna")
+                } else {
+                    GoogleSignInResult.Success(
+                        KyoraUser(
+                            id = sub,
+                            email = email,
+                            name = name,
+                            avatarUrl = picture,
+                            role = UserRole.fromEmail(email),
+                            createdAt = System.currentTimeMillis(),
+                        )
+                    )
+                }
+            } else {
+                GoogleSignInResult.Failed("Jenis kredensial tidak didukung")
+            }
+        } catch (_: GetCredentialCancellationException) {
+            GoogleSignInResult.Cancelled
+        } catch (_: NoCredentialException) {
+            GoogleSignInResult.Unavailable(
+                "Tidak ada akun Google di perangkat ini. Tambahkan akun di Setelan Android, " +
+                    "atau pastikan SHA-1 aplikasi sudah didaftarkan di Google Cloud Console."
+            )
+        } catch (e: GetCredentialException) {
+            GoogleSignInResult.Failed(e.message ?: "Login Google gagal")
+        } catch (e: Exception) {
+            GoogleSignInResult.Failed(e.message ?: "Login Google gagal")
+        }
+    }
+
+    /** Lupakan status kredensial (dipanggil saat pengguna logout). */
+    suspend fun signOut(context: Context) {
+        runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+    }
+
+    /**
+     * Baca payload JWT tanpa memverifikasi tanda tangan.
+     *
+     * Aman untuk mengambil identitas tampilan: token datang langsung dari Credential Manager,
+     * bukan dari jaringan pihak ketiga. Verifikasi penuh tetap dilakukan di backend bila
+     * diaktifkan (`backend/README.md`).
+     */
+    private fun decodeIdToken(idToken: String?): JSONObject {
+        if (idToken.isNullOrBlank()) return JSONObject()
+        val parts = idToken.split('.')
+        if (parts.size < 2) return JSONObject()
+        return runCatching {
+            val payload = Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+            JSONObject(String(payload, Charsets.UTF_8))
+        }.getOrElse { JSONObject() }
+    }
+}

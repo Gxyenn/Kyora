@@ -88,6 +88,7 @@ fun WatchScreen(
     episodeSlug: String,
     onBackToDetail: (String) -> Unit,
     onBack: () -> Unit,
+    onRequireLogin: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -106,6 +107,7 @@ fun WatchScreen(
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var showDownload by remember { mutableStateOf(false) }
     // Mode popup (Picture-in-Picture): pemutar memenuhi jendela kecil dan halaman bawah
     // disembunyikan, sama seperti layar penuh.
     var inPip by remember { mutableStateOf(false) }
@@ -273,18 +275,15 @@ fun WatchScreen(
                                         fontWeight = FontWeight.Medium,
                                     )
 
-                                    // Download diletakkan di bawah pemutar, tepat sebelum daftar episode.
+                                    // Download sekarang **satu baris saja** (ikon + judul).
+                                    // Daftar kualitas & server muncul di bottom sheet setelah
+                                    // baris ini diketuk — lihat DownloadSheet.
                                     if (ep.downloads.isNotEmpty()) {
                                         Spacer(Modifier.height(22.dp))
-                                        DownloadSection(
-                                            downloads = ep.downloads,
-                                            onOpen = { url ->
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                    )
-                                                }
-                                            },
+                                        DownloadEntryRow(
+                                            episodeLabel = "Episode ${ep.episode ?: "-"}",
+                                            qualityCount = ep.downloads.size,
+                                            onClick = { showDownload = true },
                                         )
                                     }
 
@@ -322,6 +321,14 @@ fun WatchScreen(
                                         )
                                     }
 
+                                    // Komentar per episode, tepat di bawah daftar episode.
+                                    Spacer(Modifier.height(28.dp))
+                                    CommentsSection(
+                                        episodeSlug = currentSlug,
+                                        animeSlug = anime?.slug ?: ep.animeSlug,
+                                        onRequireLogin = onRequireLogin,
+                                    )
+
                                     Spacer(Modifier.height(24.dp))
                                 }
                             }
@@ -331,114 +338,81 @@ fun WatchScreen(
             }
         }
     }
-}
 
-/**
- * Seksi unduhan di halaman tonton — tepat di bawah pemutar, di atas daftar episode.
- * Tiap kualitas bisa dibuka untuk melihat server/host-nya.
- */
-@Composable
-private fun DownloadSection(
-    downloads: List<DownloadQuality>,
-    onOpen: (String) -> Unit,
-) {
-    if (downloads.isEmpty()) return
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                KyoraIcons.Download,
-                contentDescription = null,
-                tint = KyoraPrimary,
-                modifier = Modifier.size(16.dp),
+    if (showDownload) {
+        val downloads = episode?.downloads.orEmpty()
+        if (downloads.isNotEmpty()) {
+            com.kyora.app.ui.components.DownloadSheet(
+                downloads = downloads,
+                episodeLabel = "Episode ${episode?.episode ?: "-"}",
+                onOpen = { url ->
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+                },
+                onDismiss = { showDownload = false },
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Download",
-                color = KyoraForeground,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                "${downloads.size} kualitas",
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        downloads.forEach { group ->
-            DownloadQualityRow(group, onOpen)
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
+/**
+ * Satu baris pintu masuk ke unduhan: **ikon unduh + judul "Download"** saja.
+ *
+ * Dulu seluruh kualitas dan server terhampar di sini — panjang, dan mendorong daftar episode
+ * jauh ke bawah. Sekarang semuanya masuk ke [com.kyora.app.ui.components.DownloadSheet].
+ */
 @Composable
-private fun DownloadQualityRow(group: DownloadQuality, onOpen: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(
+private fun DownloadEntryRow(
+    episodeLabel: String,
+    qualityCount: Int,
+    onClick: () -> Unit,
+) {
+    Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(13.dp))
+            .border(1.dp, KyoraBorder.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 13.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(
             Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(KyoraPrimary.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                group.quality,
-                color = KyoraForeground,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "${group.links.size} server",
-                color = KyoraMutedForeground,
-                fontSize = 10.sp,
-            )
-            Spacer(Modifier.width(6.dp))
             Icon(
-                KyoraIcons.ChevronRight,
+                KyoraIcons.Download,
                 contentDescription = null,
-                tint = KyoraMutedForeground,
-                modifier = Modifier
-                    .size(15.dp)
-                    .rotate(if (expanded) 90f else 0f),
+                tint = KyoraPrimary,
+                modifier = Modifier.size(17.dp),
             )
         }
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(horizontal = 7.dp, vertical = 2.dp)) {
-                group.links.forEach { link ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpen(link.url) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            link.host,
-                            color = KyoraForeground,
-                            fontSize = 11.5.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            KyoraIcons.OpenInNew,
-                            contentDescription = "Buka",
-                            tint = KyoraMutedForeground,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Download",
+                color = KyoraForeground,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(
+                "$episodeLabel · $qualityCount kualitas",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
         }
+        Icon(
+            KyoraIcons.ChevronRight,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

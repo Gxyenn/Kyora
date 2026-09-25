@@ -9,6 +9,28 @@ Project ini sekarang **full Gradle** (Android Gradle Plugin + Kotlin + Compose).
 
 ---
 
+## Yang perlu kamu isi sendiri
+
+Tiga hal butuh akunmu dan tidak bisa dibuat di dalam repo: **OAuth Client ID Google**,
+**cluster CockroachDB**, dan **keystore (signature)**. Panduan langkah demi langkah beserta
+nama berkas tempat menempel nilainya ada di:
+
+➡️ **[`docs/SETUP.md`](docs/SETUP.md)**
+
+Ringkasnya:
+
+| Nilai | Ditempel di |
+|---|---|
+| Web Client ID Google | `data/Social.kt` → `AccountConfig.GOOGLE_WEB_CLIENT_ID` |
+| Alamat backend | `data/Social.kt` → `AccountConfig.CLOUD_BASE_URL` |
+| Token backend | `data/Social.kt` → `AccountConfig.CLOUD_API_TOKEN` |
+| Password & SHA-1 keystore | `keystore.properties` + `app/build.gradle.kts` |
+
+Tanpa mengisi apa pun aplikasi tetap jalan: login menampilkan panduan singkat, komentar
+menampilkan "Backend belum dikonfigurasi", dan bookmark/riwayat disimpan lokal.
+
+---
+
 ## Cara build
 
 **Lewat Android Studio**
@@ -68,22 +90,39 @@ Gradle secara terpisah.
 
 | Layar | Isi |
 |---|---|
-| Home | Kolom pencarian, hero populer yang **bergiliran otomatis** antar 3 anime teratas, chip genre, seksi Update Terbaru / Populer / Rekomendasi |
-| Browse | Kategori sebagai pil aksen datar, satu **kartu unggulan** besar dari judul teratas, lalu daftar bernomor (sama seperti Jadwal) dengan badge EP kaca. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
-| List | Layar katalog yang dibuka dari tombol "Lihat Semua" di beranda |
-| Jadwal | Jadwal rilis per hari (Senin–Minggu): hari sebagai tab ber-garis bawah, baris anime dipisah garis rambut. Cari dan Browse memakai baris yang sama |
+| **Splash** | Logo Kyora muncul dengan animasi membesar halus. Tidak langsung masuk aplikasi |
+| **Onboarding** | Tiga halaman "berikutnya" (pemutar, komentar, koleksi) + **persetujuan syarat & ketentuan** di langkah terakhir. Tombol lanjut mati sampai kotak dicentang |
+| **Login** | Gerbang wajib: tombol "Lanjutkan dengan Google" yang membuka **Google Account Picker** lewat Credential Manager API |
+| Home | Kolom pencarian, hero populer bergiliran antar 3 anime teratas, chip genre, seksi Update Terbaru / Populer / Rekomendasi. Header hanya punya logo + **ikon info** (popup Tentang Kyora) |
+| Browse | Kategori sebagai pil aksen datar, satu kartu unggulan besar dari judul teratas, lalu daftar bernomor dengan badge EP kaca. Paging otomatis |
+| List | Layar katalog dari tombol "Lihat Semua" di beranda |
+| Jadwal | Jadwal rilis per hari (Senin–Minggu), hari sebagai tab ber-garis bawah |
 | Cari | Pencarian judul + pintasan jelajah Genre / Tipe / A–Z |
 | Jelajah | Filter genre, tipe (TV/Movie/OVA/ONA/Special), dan alfabetis A–Z |
-| Detail | Hero: poster di tengah dengan latar poster blur, informasi di bawah poster. Sinopsis, chip skor/status/tipe, tabel info, **genre bergeser horizontal**, daftar episode (pencarian episode, urutan Terlama/Terbaru, daftar menurun, dan tombol Lihat Semua yang menyebut keadaannya), anime terkait, rekomendasi |
-| Tonton | Pemutar ExoPlayer dengan kontrol kaca, panel pengaturan popup (resolusi, kecepatan, ukuran layar, subtitle, download), dan daftar episode berbentuk baris angka yang bisa digeser |
-| Favorit / Riwayat | Simpanan lokal + riwayat tonton dengan progres dan resume |
-| Setelan | Kualitas default, autoplay, gestur, bersihkan cache, info aplikasi |
+| Detail | Hero poster dengan latar blur, **ikon tanda seru** di kanan atas → bottom sheet **Informasi**. Tabel info panjang di halaman **dihapus**. Sinopsis, chip, genre horizontal, daftar episode, lalu **Anime Terkait & Rekomendasi sebagai rail horizontal** |
+| Tonton | Pemutar ExoPlayer + panel pengaturan. Di bawah pemutar: satu baris **Download** (ikon + judul) yang membuka bottom sheet kualitas/server, daftar episode, dan **kolom Komentar per episode** |
+| Koleksi | Bookmark + riwayat tonton dengan progres & resume, disinkronkan ke CockroachDB |
+| Profil | Foto profil, nama (bisa diubah), email, peran (**centang biru admin**), statistik, lalu seluruh pengaturan: kualitas default, autoplay, gestur, notifikasi komentar, bersihkan cache, sinkronkan ulang, Tentang Aplikasi, dan Keluar |
 
 **Navbar**
 
-Tiga item saja — Home, **Browse**, Jadwal — dan **hanya ikon, tanpa label teks**, supaya tidak ada
-lagi tulisan yang menabrak ikon. Tab "Ongoing" dan "Populer" yang dulu terpisah sekarang jadi
-pilihan kategori di dalam layar Browse. Navbar tetap tampil di Home, Browse, dan Jadwal.
+Lima item — Home, **Browse**, Jadwal, Koleksi, **Profil** — dan **hanya ikon, tanpa label teks**,
+supaya tidak ada tulisan yang menabrak ikon. Setelan yang dulu jadi ikon gerigi di header beranda
+sudah dipindahkan ke dalam tab Profil.
+
+**Komentar per episode**
+
+Satu tingkat balasan saja (induk + balasan menjorok dengan garis penghubung), balasan bisa
+disembunyikan ("Lihat 3 balasan"), penulis bisa membalas/hapus, admin bisa menghapus apa pun.
+Admin ditandai **centang biru + label ADMIN**; member biasa tidak punya tanda apa pun.
+Data tersimpan di tabel `episode_comments` CockroachDB.
+
+**Logo & ikon aplikasi**
+
+Tanda Kyora = kotak membulat bergradien biru → teal dengan monogram **K** dari tiga goresan
+putih berujung bulat. Geometri yang sama dipakai di tiga tempat sehingga tidak pernah berbeda:
+`KyoraLogoMark` (Compose), `ic_launcher_foreground.xml` + `ic_launcher_background.xml` (vektor
+ikon adaptif), dan PNG `mipmap-*/ic_launcher.png`.
 
 Permukaan navbar memakai `GlassNavSurface` yang jauh lebih opak (≈96%) daripada panel kaca
 biasa, sehingga isi halaman tidak lagi menembus dan mengganggu ikon.
@@ -141,20 +180,32 @@ memerlukan baris chip sendiri.
 
 ```
 app/src/main/kotlin/com/kyora/app/
-├── MainActivity.kt            NavHost + bottom nav
+├── MainActivity.kt            Gerbang (splash→syarat→login→app) + NavHost + bottom nav
 ├── KyoraApplication.kt        pemegang KyoraRepo
 ├── data/
 │   ├── Models.kt              model + parser JSON defensif
 │   ├── VelyApi.kt             klien VelyDocs (OkHttp, cache memori + disk)
-│   └── KyoraRepo.kt           favorit, riwayat, resume, setelan
+│   ├── Social.kt              model user/komentar/peran + AccountConfig (nilai yang kamu isi)
+│   ├── KyoraCloud.kt          klien REST backend CockroachDB
+│   ├── Account.kt             login Google (Credential Manager / Account Picker)
+│   └── KyoraRepo.kt           sesi, favorit, riwayat, resume, setelan, sinkron cloud
 ├── player/
 │   └── KyoraVideoPlayer.kt    ExoPlayer + overlay kontrol kaca
 └── ui/
     ├── Pager.kt               paging generik
     ├── icons/KyoraIcons.kt    ikon Material Symbols (path data di-embed)
     ├── theme/                 token warna hasil konversi dari desain web
-    ├── components/            AnimeCard, chip genre, navbar, panel kaca, dsb.
-    └── screens/               Home, List, Schedule, Search, Browse, Detail, Watch, Library, Settings
+    ├── components/            AnimeCard, chip genre, navbar, logo, sheet, avatar/badge, dsb.
+    └── screens/               Splash/Auth, Home, List, Schedule, Search, Browse,
+                               Detail, Watch, Comments, Library, Profile
+
+backend/                       REST di depan CockroachDB (Node + pg)
+├── server.mjs                 endpoint profil, bookmark, riwayat, komentar
+├── schema.sql                 skema CockroachDB (jalankan di SQL Shell)
+├── package.json
+└── .env.example
+
+docs/SETUP.md                  panduan Google + CockroachDB + signature, langkah demi langkah
 ```
 
 Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga paletnya
@@ -195,6 +246,29 @@ header `X-API-Key`.
 **Sumber data** dikunci di kode (`ApiConfig.DEFAULT_SOURCE`) dan tidak bisa diganti pengguna.
 Namanya juga tidak pernah ditampilkan di antarmuka — semua branding aplikasi memakai
 Gxyenn / VelyDocs.
+
+---
+
+## Backend Kyora (CockroachDB)
+
+Aplikasi **tidak** menyambung langsung ke CockroachDB — connection string adalah kredensial
+penuh dan tidak boleh ikut di APK. Jadi ada satu server kecil di [`backend/`](backend/) yang
+memegang kredensial dan menerjemahkan SQL menjadi REST.
+
+| Endpoint | Dipakai untuk |
+|---|---|
+| `GET/PUT /profile` | profil pengguna (nama, avatar, username, role) |
+| `GET/POST/DELETE /bookmarks` | bookmark |
+| `GET/POST/DELETE /history` | riwayat tonton + posisi resume |
+| `GET/POST/DELETE /comments` | komentar per episode (sudah berbentuk pohon) |
+| `GET /health` | cek koneksi database |
+
+Tabel CockroachDB: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
+[`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header
+`x-kyora-token`.
+
+Admin (`gxyenndev@gmail.com`) dinaikkan otomatis ke `role = 'admin'` oleh backend; hanya peran
+itu yang mendapat centang biru.
 
 ---
 

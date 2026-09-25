@@ -16,11 +16,13 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,9 +52,12 @@ import com.kyora.app.ui.screens.GenreBrowseScreen
 import com.kyora.app.ui.screens.HomeScreen
 import com.kyora.app.ui.screens.LibraryScreen
 import com.kyora.app.ui.screens.ListScreen
+import com.kyora.app.ui.screens.LoginScreen
+import com.kyora.app.ui.screens.OnboardingScreen
+import com.kyora.app.ui.screens.ProfileScreen
 import com.kyora.app.ui.screens.ScheduleScreen
 import com.kyora.app.ui.screens.SearchScreen
-import com.kyora.app.ui.screens.SettingsScreen
+import com.kyora.app.ui.screens.SplashScreen
 import com.kyora.app.ui.screens.TypeBrowseScreen
 import com.kyora.app.ui.screens.WatchScreen
 import com.kyora.app.ui.theme.KyoraBackground
@@ -82,7 +87,7 @@ private object Routes {
     const val BROWSE_AZ = "browse/az"
     const val DETAIL = "detail/{slug}"
     const val WATCH = "watch/{slug}"
-    const val SETTINGS = "settings"
+    const val LOGIN = "login"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
@@ -93,8 +98,55 @@ private object Routes {
 
 private const val LIBRARY_PAGE = 3
 
+/**
+ * Gerbang masuk aplikasi.
+ *
+ * Alurnya sengaja tidak langsung: **splash → syarat & ketentuan → login Google → aplikasi**.
+ * Pengguna yang sudah pernah menyetujui syarat dan masih punya sesi login langsung dilewatkan
+ * ke aplikasi, jadi tidak ada pengulangan yang menjengkelkan.
+ */
+private enum class EntryGate { Splash, Onboarding, Login, App }
+
 @Composable
 private fun KyoraApp() {
+    val repo = com.kyora.app.KyoraApplication.repo
+    var gate by remember { mutableStateOf(EntryGate.Splash) }
+
+    androidx.compose.animation.AnimatedContent(
+        targetState = gate,
+        transitionSpec = {
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) togetherWith
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))
+        },
+        label = "entryGate",
+    ) { current ->
+        when (current) {
+            EntryGate.Splash -> SplashScreen(
+                onFinished = {
+                    repo.splashSeen = true
+                    gate = when {
+                        !repo.termsAccepted -> EntryGate.Onboarding
+                        !repo.isSignedIn -> EntryGate.Login
+                        else -> EntryGate.App
+                    }
+                }
+            )
+
+            EntryGate.Onboarding -> OnboardingScreen(
+                onAccepted = { gate = EntryGate.Login }
+            )
+
+            EntryGate.Login -> LoginScreen(
+                onSignedIn = { gate = EntryGate.App }
+            )
+
+            EntryGate.App -> KyoraShell()
+        }
+    }
+}
+
+@Composable
+private fun KyoraShell() {
     val nav = rememberNavController()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,7 +191,7 @@ private fun KyoraApp() {
                     onSeeAll = { nav.navigate(Routes.list(it)) },
                     onOpenGenre = { genre -> nav.navigate(Routes.genre(genre.slug)) },
                     onSearch = { nav.navigate(Routes.SEARCH) },
-                    onSettings = { nav.navigate(Routes.SETTINGS) },
+                    onRequireLogin = { nav.navigate(Routes.LOGIN) },
                 )
             }
 
@@ -223,6 +275,7 @@ private fun KyoraApp() {
                 }
                 WatchScreen(
                     episodeSlug = slug,
+                    onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onBackToDetail = { animeSlug ->
                         if (nav.previousBackStackEntry?.destination?.route == Routes.DETAIL) {
                             nav.popBackStack()
@@ -237,8 +290,8 @@ private fun KyoraApp() {
                 )
             }
 
-            composable(Routes.SETTINGS) {
-                SettingsScreen(onBack = { nav.popBackStack() })
+            composable(Routes.LOGIN) {
+                LoginScreen(onSignedIn = { nav.popBackStack() })
             }
         }
 
@@ -288,7 +341,7 @@ private fun MainPagerScreen(
     onSeeAll: (String) -> Unit,
     onOpenGenre: (Genre) -> Unit,
     onSearch: () -> Unit,
-    onSettings: () -> Unit,
+    onRequireLogin: () -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -308,20 +361,26 @@ private fun MainPagerScreen(
                 onSeeAll = onSeeAll,
                 onOpenGenre = onOpenGenre,
                 onSearch = onSearch,
-                onSettings = onSettings,
             )
 
             KyoraTab.BROWSE.ordinal -> BrowseScreen(onOpen = onOpenAnime)
 
             KyoraTab.SCHEDULE.ordinal -> ScheduleScreen(onOpen = onOpenAnime, onBack = null)
 
-            else -> LibraryScreen(
+            KyoraTab.LIBRARY.ordinal -> LibraryScreen(
                 tab = libraryTab,
                 reloadKey = libraryReload,
                 onTab = onLibraryTab,
                 onOpenAnime = onOpenAnime,
                 onOpenAnimeSlug = onOpenAnimeSlug,
                 onOpenEpisode = onOpenEpisode,
+            )
+
+            // Tab Profil: identitas akun + seluruh pengaturan aplikasi.
+            else -> ProfileScreen(
+                reloadKey = libraryReload,
+                onRequireLogin = onRequireLogin,
+                onSignedOut = {},
             )
         }
     }

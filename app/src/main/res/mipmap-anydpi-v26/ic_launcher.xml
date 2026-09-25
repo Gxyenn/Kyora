@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ikon adaptif Kyora (API 26+).
+
+  Latar  : vektor gradien biru → teal (`@drawable/ic_launcher_background`).
+  Depan  : PNG `@mipmap/ic_launcher_foreground` (monogram K putih) — sama dengan
+           `@drawable/ic_launcher_foreground` versi vektor, hanya berbeda format.
+  Mono   : versi vektor, dipakai untuk ikon bertema (themed icons) Android 13+.
+-->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
     <monochrome android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

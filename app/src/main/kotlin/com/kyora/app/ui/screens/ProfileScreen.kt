@@ -1,0 +1,514 @@
+package com.kyora.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyora.app.KyoraApplication
+import com.kyora.app.data.UserRole
+import com.kyora.app.ui.components.ActionRow
+import com.kyora.app.ui.components.AdminTag
+import com.kyora.app.ui.components.AppInfoSheet
+import com.kyora.app.ui.components.GenreChip
+import com.kyora.app.ui.components.SectionHeader
+import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAdminBadge
+import com.kyora.app.ui.theme.KyoraBorder
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.launch
+
+/**
+ * Tab **Profil**.
+ *
+ * Semua yang berhubungan dengan akun dan pengaturan aplikasi tinggal di sini — bukan lagi ikon
+ * gerigi di header beranda. Isinya:
+ *
+ *  1. **Identitas**: foto profil, nama (bisa diubah), email, dan peran. Admin mendapat centang
+ *     biru + label ADMIN; member biasa tidak mendapat tanda apa pun.
+ *  2. **Pengaturan tontonan**: kualitas default, autoplay, gestur.
+ *  3. **Komentar**: notifikasi balasan.
+ *  4. **Penyimpanan**: bersihkan cache API.
+ *  5. **Tentang Aplikasi** (membuka popup) dan **Keluar**.
+ */
+@Composable
+fun ProfileScreen(
+    reloadKey: Int,
+    onRequireLogin: () -> Unit,
+    onSignedOut: () -> Unit,
+) {
+    val repo = KyoraApplication.repo
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var user by remember { mutableStateOf(repo.currentUser) }
+    var quality by remember { mutableStateOf(repo.preferQuality) }
+    var autoplay by remember { mutableStateOf(repo.autoplayNext) }
+    var gestures by remember { mutableStateOf(repo.gestures) }
+    var notif by remember { mutableStateOf(repo.commentNotifications) }
+    var cacheCleared by remember { mutableStateOf(false) }
+    var editingName by remember { mutableStateOf(false) }
+    var showAppInfo by remember { mutableStateOf(false) }
+
+    var bookmarkCount by remember { mutableStateOf(repo.favourites().size) }
+    var historyCount by remember { mutableStateOf(repo.history().size) }
+
+    LaunchedEffect(reloadKey) {
+        user = repo.currentUser
+        bookmarkCount = repo.favourites().size
+        historyCount = repo.history().size
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(com.kyora.app.ui.components.kyoraBackdropBrush())
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 128.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 14.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Profil",
+                        color = KyoraForeground,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.4).sp,
+                    )
+                }
+            }
+
+            if (user == null) {
+                item { SignedOutCard(onLogin = onRequireLogin) }
+            } else {
+                item {
+                    IdentityCard(
+                        name = user!!.displayName,
+                        email = user!!.email,
+                        avatarUrl = user!!.avatarUrl,
+                        role = user!!.role,
+                        bookmarkCount = bookmarkCount,
+                        historyCount = historyCount,
+                        onEditName = { editingName = true },
+                    )
+                }
+            }
+
+            item {
+                SettingsGroup("Kualitas Default") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf("360p", "480p", "720p", "1080p")) { q ->
+                            GenreChip(
+                                label = q,
+                                selected = q == quality,
+                                onClick = { quality = q; repo.preferQuality = q },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsGroup("Pemutaran") {
+                    ToggleRow(
+                        title = "Putar episode berikutnya otomatis",
+                        subtitle = "Lanjut ke episode selanjutnya saat video habis",
+                        checked = autoplay,
+                        onChange = { autoplay = it; repo.autoplayNext = it },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ToggleRow(
+                        title = "Gestur layar",
+                        subtitle = "Geser untuk kecerahan & volume, ketuk dua kali untuk lompat 10 detik",
+                        checked = gestures,
+                        onChange = { gestures = it; repo.gestures = it },
+                    )
+                }
+            }
+
+            item {
+                SettingsGroup("Komentar") {
+                    ToggleRow(
+                        title = "Notifikasi balasan",
+                        subtitle = "Tandai komentar yang dibalas ke kamu",
+                        checked = notif,
+                        onChange = { notif = it; repo.commentNotifications = it },
+                    )
+                }
+            }
+
+            item {
+                SettingsGroup("Penyimpanan") {
+                    ActionRow(
+                        label = if (cacheCleared) "Cache dibersihkan" else "Bersihkan cache API",
+                        icon = KyoraIcons.DeleteSweep,
+                        trailing = if (cacheCleared) "Selesai" else null,
+                        onClick = {
+                            repo.api.clearCache()
+                            cacheCleared = true
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ActionRow(
+                        label = "Sinkronkan ulang dari database",
+                        icon = KyoraIcons.History,
+                        trailing = if (repo.cloud.configured) "CockroachDB" else "Lokal",
+                        onClick = { scope.launch { repo.pullFromCloud(); bookmarkCount = repo.favourites().size; historyCount = repo.history().size } },
+                    )
+                }
+            }
+
+            item {
+                SettingsGroup("Lainnya") {
+                    ActionRow(
+                        label = "Tentang Aplikasi",
+                        icon = KyoraIcons.Info,
+                        onClick = { showAppInfo = true },
+                    )
+                    if (user != null) {
+                        Spacer(Modifier.height(8.dp))
+                        ActionRow(
+                            label = "Keluar dari akun",
+                            icon = KyoraIcons.Logout,
+                            danger = true,
+                            onClick = {
+                                scope.launch {
+                                    repo.signOut(context)
+                                    user = null
+                                    onSignedOut()
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    "Kyora · VelyDocs API · CockroachDB",
+                    color = KyoraMutedForeground.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+
+    if (showAppInfo) {
+        AppInfoSheet(appVersion = "1.0", onDismiss = { showAppInfo = false })
+    }
+
+    if (editingName) {
+        UsernameDialog(
+            initial = user?.displayName.orEmpty(),
+            onDismiss = { editingName = false },
+            onConfirm = {
+                repo.updateUsername(it)
+                user = repo.currentUser
+                editingName = false
+            },
+        )
+    }
+}
+
+/* --------------------------------------------------------------------------------- kartu akun ---- */
+
+@Composable
+private fun IdentityCard(
+    name: String,
+    email: String,
+    avatarUrl: String?,
+    role: UserRole,
+    bookmarkCount: Int,
+    historyCount: Int,
+    onEditName: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            UserAvatar(avatarUrl, name, 58.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        name,
+                        color = KyoraForeground,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (role == UserRole.ADMIN) {
+                        Spacer(Modifier.width(5.dp))
+                        Icon(
+                            KyoraIcons.Verified,
+                            contentDescription = "Admin",
+                            tint = KyoraAdminBadge,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    email,
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(7.dp))
+                if (role == UserRole.ADMIN) {
+                    AdminTag()
+                } else {
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(KyoraBorder.copy(alpha = 0.6f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            "MEMBER",
+                            color = KyoraMutedForeground,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(KyoraBorder.copy(alpha = 0.5f))
+                    .clickable { onEditName() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.Settings,
+                    contentDescription = "Ubah nama",
+                    tint = KyoraForeground,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth()) {
+            MiniStat("Bookmark", bookmarkCount.toString(), Modifier.weight(1f))
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .height(30.dp)
+                    .background(KyoraBorder)
+            )
+            MiniStat("Riwayat", historyCount.toString(), Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = KyoraMutedForeground, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun SignedOutCard(onLogin: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(KyoraIcons.AccountCircle, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(38.dp))
+        Spacer(Modifier.height(10.dp))
+        Text("Belum masuk", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Masuk dengan Google untuk menyimpan bookmark, riwayat, dan berkomentar.",
+            color = KyoraMutedForeground,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(KyoraPrimary)
+                .clickable { onLogin() }
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+        ) {
+            Text("Masuk dengan Google", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/* ------------------------------------------------------------------------------- pengaturan ---- */
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .padding(15.dp),
+    ) {
+        SectionHeader(title = title)
+        content()
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = KyoraMutedForeground, fontSize = 10.5.sp, lineHeight = 14.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = KyoraPrimary,
+                uncheckedThumbColor = KyoraMutedForeground,
+                uncheckedTrackColor = KyoraBorder,
+            ),
+        )
+    }
+}
+
+/* ---------------------------------------------------------------------------------- dialog ---- */
+
+@Composable
+private fun UsernameDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var value by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = KyoraCard,
+        title = {
+            Text("Ubah nama tampilan", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KyoraBorder.copy(alpha = 0.4f))
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                ) {
+                    if (value.isEmpty()) {
+                        Text("Nama baru…", color = KyoraMutedForeground, fontSize = 12.5.sp)
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { value = it.take(28) },
+                        singleLine = true,
+                        textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                        cursorBrush = SolidColor(KyoraPrimary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Nama ini tampil di komentar dan halaman profil.",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.5.sp,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(value) }) {
+                Text("Simpan", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = KyoraMutedForeground)
+            }
+        },
+    )
+}
+

@@ -1,0 +1,344 @@
+# Kyora · Panduan Pemasangan (Google Sign-In + CockroachDB)
+
+Dokumen ini mengisi semua nilai yang **harus kamu buat sendiri** (tidak bisa saya buatkan karena
+butuh akunmu): OAuth Client ID Google, cluster CockroachDB, alamat backend, dan signature
+(keystore/SHA-1). Semuanya langkah demi langkah, lengkap dengan **nama berkas** tempat nilainya
+ditempel.
+
+Setelah ketiga bagian selesai, aplikasi akan: menampilkan splash → syarat & ketentuan → **login
+Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan di CockroachDB.
+
+> Tanpa mengisi apa pun, aplikasi tetap bisa di-build dan dibuka: login akan menampilkan pesan
+> "GOOGLE_WEB_CLIENT_ID belum diisi", dan komentar menampilkan "Backend belum dikonfigurasi".
+> Bookmark & riwayat tetap berfungsi (disimpan lokal di perangkat).
+
+---
+
+## Ringkasan nilai yang harus diisi
+
+| Nilai | Berkasi & konstanta | Dari mana |
+|---|---|---|
+| Web Client ID | `app/src/main/kotlin/com/kyora/app/data/Social.kt` → `AccountConfig.GOOGLE_WEB_CLIENT_ID` | Langkah 1 |
+| Alamat backend | `.../data/Social.kt` → `AccountConfig.CLOUD_BASE_URL` | Langkah 3 |
+| Token backend | `.../data/Social.kt` → `AccountConfig.CLOUD_API_TOKEN` | Langkah 2 |
+| Email admin | `.../data/Social.kt` → `AccountConfig.ADMIN_EMAILS` (sudah terisi `gxyenndev@gmail.com`) | — |
+| Keystore + password | `app/build.gradle.kts` (blok `signingConfigs`) | Langkah 4 |
+
+---
+
+## Langkah 1 — Login Google (Google Account Picker)
+
+Aplikasi memakai **Credential Manager API** dengan `GetGoogleIdOption` — inilah "Google Account
+Picker" yang kamu minta: sheet akun asli milik sistem Android.
+
+### 1.1 Buat project & OAuth consent screen
+
+1. Buka <https://console.cloud.google.com/> → **Select a project** → **New Project**.
+   Beri nama misalnya `Kyora`, klik **Create**.
+2. Menu **APIs & Services → OAuth consent screen**.
+   - **User type**: *External* → **Create**.
+   - **App name**: `Kyora`, **User support email**: emailmu, **Developer contact**: emailmu.
+   - **Save and continue**.
+   - **Scopes**: cukup `.../auth/userinfo.email`, `.../auth/userinfo.profile`, `openid`
+     (biasanya sudah ditambahkan otomatis). **Save and continue**.
+   - **Test users**: tambahkan akun Google yang akan kamu pakai untuk tes
+     (mis. `gxyenndev@gmail.com`). **Save**.
+   - Kalau aplikasi belum dipublikasikan, hanya test user yang bisa login. Untuk publik:
+     **Publish app**.
+
+### 1.2 Ambil SHA-1 aplikasi (signature)
+
+Google perlu tahu "tanda tangan" aplikasi-mu. Caranya di **Langkah 4** (bagian keystore).
+Sementara ini, ambil SHA-1 debug dulu:
+
+```bash
+# macOS / Linux
+keytool -list -v -keystore ~/.android/debug.keystore \
+  -alias androiddebugkey -storepass android -keypass android
+```
+
+Atau dari dalam project (paling akurat, sekaligus untuk release):
+
+```bash
+./gradlew signingReport
+```
+
+Cari baris `SHA1:` (dan `SHA-256:`). Salin nilainya.
+
+### 1.3 Buat **Android** OAuth Client
+
+**APIs & Services → Credentials → Create credentials → OAuth client ID**
+
+- **Application type**: `Android`
+- **Package name**: `com.kyora.app` (harus persis — ini `applicationId` di `app/build.gradle.kts`)
+- **SHA-1 certificate fingerprint**: tempel dari Langkah 1.2
+- **Create**
+
+> Kalau nanti kamu ganti keystore (release), ulangi langkah ini dengan SHA-1 release —
+> atau tambahkan sebagai client ID Android kedua. Satu client per (package + SHA-1).
+
+### 1.4 Buat **Web** OAuth Client
+
+**Create credentials → OAuth client ID**
+
+- **Application type**: `Web application`
+- **Name**: `Kyora Android`
+- **Authorized redirect URIs**: tidak perlu diisi untuk alur ini.
+- **Create**
+
+Salin **Client ID** yang muncul (bentuknya `1234567890-abc....apps.googleusercontent.com`).
+
+### 1.5 Tempel ke aplikasi
+
+Buka `app/src/main/kotlin/com/kyora/app/data/Social.kt`, cari:
+
+```kotlin
+const val GOOGLE_WEB_CLIENT_ID: String = ""
+```
+
+Isi dengan Client ID **Web** dari Langkah 1.4:
+
+```kotlin
+const val GOOGLE_WEB_CLIENT_ID: String = "1234567890-abc....apps.googleusercontent.com"
+```
+
+> Yang dipakai di kode adalah Client ID **Web** (karena `setServerClientId` menerima audiens
+> token). Client ID **Android** tetap wajib dibuat supaya Google Play Services mengizinkan
+> aplikasi meminta token.
+
+---
+
+## Langkah 2 — Database CockroachDB
+
+### 2.1 Buat cluster
+
+1. Buka <https://cockroachlabs.cloud/> → **Sign up** (ada paket Free/Serverless).
+2. **Create Cluster** → pilih **Serverless** → region terdekat (mis. Singapore) → **Create**.
+3. Tunggu sampai status **Active**.
+
+### 2.2 Buat database & jalankan SQL
+
+1. Di halaman cluster, klik **Connect** → tab **SQL Shell** (browser).
+2. Buka berkas [`backend/schema.sql`](../backend/schema.sql) di repo ini.
+3. Salin **seluruh isinya**, tempel ke SQL Shell, lalu **Run**.
+   (Berkas itu sudah termasuk `CREATE DATABASE kyora;`.)
+4. Verifikasi:
+
+   ```sql
+   SHOW TABLES;
+   -- harus muncul: bookmarks, episode_comments, history, users
+   ```
+
+### 2.3 Ambil connection string
+
+Di halaman **Connect** → **Connection string** → pilih driver **Node.js / Postgres**.
+Bentuknya:
+
+```
+postgresql://namamu:PASSWORD@namamu-xxxx.g8z.cockroachlabs.cloud:26257/kyora?sslmode=verify-full
+```
+
+Pastikan di akhir ada `/kyora` (nama database). Simpan — dipakai di Langkah 3.
+
+---
+
+## Langkah 3 — Deploy backend (penghubung Android ↔ CockroachDB)
+
+Aplikasi **tidak** menyambung langsung ke CockroachDB. Alasannya: connection string adalah
+kredensial penuh; kalau ditaruh di APK, siapa pun bisa mengekstraknya dan menghapus database.
+Jadi ada satu server kecil di [`backend/`](../backend/) yang memegang kredensial itu.
+
+### 3.1 Jalankan lokal dulu (untuk tes)
+
+```bash
+cd backend
+npm install
+node --env-file=.env.example server.mjs      # isi .env dulu, atau set env manual
+curl http://localhost:8787/health
+# → {"data":{"ok":true,...}}
+```
+
+Buat `.env` dari contoh:
+
+```bash
+cp .env.example .env
+# buka .env, isi DATABASE_URL, KYORA_API_TOKEN (acak panjang), KYORA_ADMIN_EMAILS
+```
+
+Buat token acak:
+
+```bash
+openssl rand -hex 32
+```
+
+### 3.2 Deploy ke hosting (pilih salah satu)
+
+**Render.com (paling mudah)**
+
+1. Push repo ini ke GitHub (sudah ada).
+2. Render → **New → Web Service** → hubungkan repo → **Root Directory**: `backend`.
+3. **Build Command**: `npm install` · **Start Command**: `node server.mjs`
+4. **Environment**: tambahkan `DATABASE_URL`, `KYORA_API_TOKEN`, `KYORA_ADMIN_EMAILS`
+   (persis seperti `.env`). Jangan commit `.env` ke GitHub.
+5. Deploy → salin URL-nya, mis. `https://kyora-api.onrender.com`.
+
+**Railway / Fly.io / VPS**: sama — jalankan `npm install` lalu `node server.mjs`,
+isi tiga environment variable itu. Butuh koneksi TCP ke CockroachDB, jadi **bukan**
+Cloudflare Workers standar.
+
+### 3.3 Tempel ke aplikasi
+
+Di `app/src/main/kotlin/com/kyora/app/data/Social.kt`:
+
+```kotlin
+const val CLOUD_BASE_URL: String = "https://kyora-api.onrender.com"
+const val CLOUD_API_TOKEN: String = "token-acak-yang-sama-dengan-KYORA_API_TOKEN"
+```
+
+Build ulang. Selesai — bookmark, riwayat, dan komentar sekarang tersimpan di CockroachDB.
+
+### 3.4 Cek admin (centang biru)
+
+Saat `gxyenndev@gmail.com` login, backend otomatis memberinya `role = 'admin'`. Kalau barisnya
+sudah ada dari sebelumnya (pernah login sebelum aturan admin dipasang), jalankan sekali di SQL
+Shell:
+
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
+```
+
+Admin terlihat dari **centang biru + label ADMIN** di komentar dan halaman profil.
+Member biasa **tidak** punya tanda apa pun.
+
+---
+
+## Langkah 4 — Signature: keystore, password, dan SHA-1
+
+Android menandatangani APK dengan **keystore**. Password keystore inilah "seperti password"
+yang kamu tanyakan, dan **SHA-1** dari sertifikatnya itulah "signature" yang harus didaftarkan
+ke Google (Langkah 1.3).
+
+### 4.1 Buat keystore release
+
+```bash
+keytool -genkeypair -v \
+  -keystore kyora-release.jks \
+  -alias kyora \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -storepass KyoraSign2026! \
+  -keypass KyoraSign2026! \
+  -dname "CN=Gxyenn, OU=Kyora, O=Kyora, L=Jakarta, S=DKI Jakarta, C=ID"
+```
+
+**Yang perlu kamu catat (simpan di tempat aman):**
+
+| Item | Nilai yang dipakai di contoh ini |
+|---|---|
+| Berkas keystore | `kyora-release.jks` |
+| Alias | `kyora` |
+| Store password | `KyoraSign2026!` |
+| Key password | `KyoraSign2026!` |
+| Masa berlaku | 10.000 hari |
+
+> **Ganti passwordnya** kalau mau — tapi setelah dipakai untuk rilis ke Play Store, password dan
+> berkas `.jks` **tidak boleh hilang**: tanpa itu kamu tidak bisa merilis pembaruan aplikasi.
+> Jangan commit `kyora-release.jks` ke GitHub (masukkan ke `.gitignore`).
+
+### 4.2 Ambil SHA-1 / SHA-256 dari keystore itu
+
+```bash
+keytool -list -v -keystore kyora-release.jks -alias kyora -storepass KyoraSign2026!
+```
+
+Salin `SHA1:` dan `SHA-256:` → daftarkan ke Google (Langkah 1.3) sebagai OAuth client **Android**
+dengan package `com.kyora.app`. Kalau kamu juga masih memakai keystore debug, tambahkan SHA-1
+debug sebagai client Android kedua.
+
+### 4.3 Pasang signing di Gradle
+
+Buat `keystore.properties` di root project (jangan di-commit):
+
+```properties
+storeFile=../kyora-release.jks
+storePassword=KyoraSign2026!
+keyAlias=kyora
+keyPassword=KyoraSign2026!
+```
+
+Lalu tambahkan di `app/build.gradle.kts` (di atas blok `android { }`):
+
+```kotlin
+import java.util.Properties
+import java.io.FileInputStream
+
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) FileInputStream(f).use { load(it) }
+}
+
+android {
+    signingConfigs {
+        create("release") {
+            if (rootProject.file("keystore.properties").exists()) {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            // ...
+        }
+    }
+}
+```
+
+Tambahkan ke `.gitignore`:
+
+```
+keystore.properties
+*.jks
+*.keystore
+```
+
+---
+
+## Langkah 5 — Build & verifikasi
+
+```bash
+./gradlew assembleDebug      # atau assembleRelease
+```
+
+Checklist cepat:
+
+1. **Splash** beranimasi, lalu masuk ke **onboarding** (bukan langsung ke beranda).
+2. Langkah terakhir onboarding punya **kotak persetujuan**; tombol "Setuju & Lanjut" mati
+   sampai dicentang.
+3. Setelah itu muncul **layar login** dengan tombol "Lanjutkan dengan Google" →
+   membuka **Google Account Picker**.
+4. Setelah login, navbar punya **5 tab**: Home, Browse, Jadwal, Koleksi, **Profil**.
+5. Header beranda **tidak ada ikon gerigi** lagi; yang ada ikon **info** → membuka popup
+   "Tentang Kyora".
+6. Tab **Profil**: foto, nama (bisa diubah), email, peran, dan seluruh pengaturan.
+7. Di **Tonton**: ada baris **Download** (ikon + judul). Ketuk → bottom sheet kualitas & server.
+8. Di **Detail**: tabel informasi yang panjang sudah hilang, diganti **rail horizontal**
+   Anime Terkait + Rekomendasi, dan ada **ikon tanda seru** kanan atas hero → sheet informasi.
+9. Di **Tonton**, di bawah daftar episode ada **Komentar**: tulis, balas, dan centang biru
+   muncul hanya untuk admin.
+
+---
+
+## Kalau ada masalah
+
+| Gejala | Penyebab & solusi |
+|---|---|
+| "Tidak ada akun Google di perangkat ini" | SHA-1 belum didaftarkan (Langkah 1.3) atau email belum jadi *test user* (Langkah 1.1). |
+| "GOOGLE_WEB_CLIENT_ID belum diisi" | Belum mengisi konstanta di `data/Social.kt` (Langkah 1.5). |
+| "Backend belum dikonfigurasi" di komentar | `CLOUD_BASE_URL` masih kosong (Langkah 3.3). |
+| Komentar "Token tidak valid" | `CLOUD_API_TOKEN` di app ≠ `KYORA_API_TOKEN` di server. |
+| Backend gagal konek database | `DATABASE_URL` harus diakhiri `/kyora` dan memakai `?sslmode=verify-full`. |
+| Peran tidak jadi admin | Jalankan `UPDATE users SET role='admin' WHERE email='gxyenndev@gmail.com';`. |
+| `signingReport` tidak menemukan keystore | Pastikan `keystore.properties` ada di root project, bukan di dalam `app/`. |

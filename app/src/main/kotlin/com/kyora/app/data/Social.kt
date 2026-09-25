@@ -1,0 +1,193 @@
+package com.kyora.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Peran pengguna di Kyora.
+ *
+ * Aturan produknya sederhana dan sengaja tegas:
+ *  - **[ADMIN]** mendapat **centang biru** (`verified`) di samping namanya.
+ *  - **[MEMBER]** member biasa: **tidak ada centang biru sama sekali** — bukan centang abu,
+ *    bukan centang kosong. Hanya nama biasa.
+ *
+ * Peran ditentukan dari email Google yang login. Daftar email admin ada di
+ * [AccountConfig.ADMIN_EMAILS]; sisi server (CockroachDB) juga menyimpannya di kolom `role`
+ * supaya penandaan tetap benar walau email diperiksa dari klien.
+ */
+enum class UserRole(val wire: String) {
+    ADMIN("admin"),
+    MEMBER("member");
+
+    companion object {
+        fun fromWire(value: String?): UserRole =
+            entries.firstOrNull { it.wire.equals(value, ignoreCase = true) } ?: MEMBER
+
+        /** Admin ditentukan oleh email, bukan oleh input pengguna. */
+        fun fromEmail(email: String?): UserRole =
+            if (email != null && AccountConfig.ADMIN_EMAILS.any { it.equals(email.trim(), true) }) {
+                ADMIN
+            } else {
+                MEMBER
+            }
+
+        /** Role akhir: server boleh menaikkan, tapi tidak boleh menurunkan admin yang sah. */
+        fun resolve(email: String?, serverRole: String?): UserRole {
+            val byEmail = fromEmail(email)
+            if (byEmail == ADMIN) return ADMIN
+            return fromWire(serverRole)
+        }
+    }
+}
+
+/** Profil pengguna Kyora — cerminan baris tabel `users` di CockroachDB. */
+data class KyoraUser(
+    /** Google `sub` — id stabil, dipakai sebagai PRIMARY KEY. */
+    val id: String,
+    val email: String,
+    val name: String,
+    val avatarUrl: String? = null,
+    val username: String? = null,
+    val role: UserRole = UserRole.MEMBER,
+    val createdAt: Long = 0L,
+) {
+    /** Nama yang ditampilkan; username kustom menang atas nama Google. */
+    val displayName: String
+        get() = username?.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
+}
+
+/** Penulis sebuah komentar — salinan ringkas profil supaya komentar bisa dirender sendiri. */
+data class CommentAuthor(
+    val id: String,
+    val name: String,
+    val avatarUrl: String? = null,
+    val role: UserRole = UserRole.MEMBER,
+)
+
+/**
+ * Satu komentar di sebuah episode.
+ *
+ * Balasan tidak disimpan sebagai anak `Comment` bersarang tak terbatas — hanya **satu tingkat**
+ * (`parentId`), supaya UI mudah dipahami: daftar utama + balasan yang bisa dibuka.
+ */
+data class Comment(
+    val id: String,
+    val episodeSlug: String,
+    val animeSlug: String? = null,
+    val parentId: String? = null,
+    val body: String,
+    val createdAt: Long,
+    val updatedAt: Long? = null,
+    val author: CommentAuthor,
+    val replies: List<Comment> = emptyList(),
+) {
+    val isReply: Boolean get() = parentId != null
+    val isEdited: Boolean get() = updatedAt != null && updatedAt != createdAt
+    val isAdmin: Boolean get() = author.role == UserRole.ADMIN
+}
+
+/* --------------------------------------------------------------------------------------------
+ * Serialisasi — JSON ringkas yang sama dipakai untuk REST (CockroachDB lewat backend) dan
+ * cache lokal, jadi kedua jalur tidak pernah berbeda bentuk.
+ * ------------------------------------------------------------------------------------------ */
+
+internal fun KyoraUser.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("email", email)
+    .put("name", name)
+    .put("avatar_url", avatarUrl ?: "")
+    .put("username", username ?: "")
+    .put("role", role.wire)
+    .put("created_at", createdAt)
+
+internal fun parseUser(o: JSONObject): KyoraUser {
+    val email = o.optString("email")
+    return KyoraUser(
+        id = o.optString("id"),
+        email = email,
+        name = o.optString("name"),
+        avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+        username = o.optString("username").takeIf { it.isNotBlank() },
+        role = UserRole.resolve(email, o.optString("role")),
+        createdAt = o.optLong("created_at"),
+    )
+}
+
+internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("name", name)
+    .put("avatar_url", avatarUrl ?: "")
+    .put("role", role.wire)
+
+internal fun parseAuthor(o: JSONObject?): CommentAuthor {
+    if (o == null) return CommentAuthor(id = "", name = "Pengguna")
+    return CommentAuthor(
+        id = o.optString("id"),
+        name = o.optString("name").ifBlank { "Pengguna" },
+        avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+        role = UserRole.fromWire(o.optString("role")),
+    )
+}
+
+internal fun parseComment(o: JSONObject): Comment {
+    val replies = o.optJSONArray("replies")?.let { arr ->
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parseComment) }
+    }.orEmpty()
+    return Comment(
+        id = o.optString("id").ifBlank { o.optString("comment_id") },
+        episodeSlug = o.optString("episode_slug"),
+        animeSlug = o.optString("anime_slug").takeIf { it.isNotBlank() },
+        parentId = o.optString("parent_id").takeIf { it.isNotBlank() },
+        body = o.optString("body"),
+        createdAt = o.optLong("created_at"),
+        updatedAt = o.optLong("updated_at").takeIf { it > 0L },
+        author = parseAuthor(o.optJSONObject("author")),
+        replies = replies,
+    )
+}
+
+internal fun parseCommentList(a: JSONArray?): List<Comment> =
+    a?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parseComment) } }
+        .orEmpty()
+
+/**
+ * Konfigurasi akun: admin, kredensial Google, dan alamat backend.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ *  SEMUA NILAI DI SINI DIISI MANUAL. Aplikasi tetap berjalan (mode lokal) kalau dikosongkan,
+ *  jadi kamu bisa isi bertahap. Panduan langkah demi langkah ada di `docs/SETUP.md`.
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ */
+object AccountConfig {
+
+    /**
+     * Email yang otomatis mendapat **centang biru admin**.
+     *
+     * Pemeriksaan ini hanya untuk tampilan; sumber kebenarannya tetap kolom `role` di tabel
+     * `users` CockroachDB yang di-set oleh backend (lihat `backend/schema.sql`).
+     */
+    val ADMIN_EMAILS: Set<String> = setOf(
+        "gxyenndev@gmail.com",
+    )
+
+    /**
+     * OAuth Client ID tipe **Web application** dari Google Cloud Console.
+     *
+     * Dipakai `GetGoogleIdOption.setServerClientId(...)` di Google Account Picker. Bentuknya:
+     * `1234567890-abcdefg.apps.googleusercontent.com`.
+     *
+     * Kalau dibiarkan kosong, layar login menampilkan panduan singkat alih-alih membuka picker.
+     */
+    const val GOOGLE_WEB_CLIENT_ID: String = ""
+
+    /**
+     * Alamat backend REST di depan CockroachDB (Cloudflare Worker / Vercel / Deno Deploy).
+     *
+     * Contoh: `https://kyora-api.namamu.workers.dev`. Kosong = aplikasi memakai penyimpanan
+     * lokal saja (bookmark, riwayat, komentar tidak disinkronkan).
+     */
+    const val CLOUD_BASE_URL: String = ""
+
+    /** Token yang dikirim sebagai header `x-kyora-token`. samakan dengan secret di backend. */
+    const val CLOUD_API_TOKEN: String = ""
+}
