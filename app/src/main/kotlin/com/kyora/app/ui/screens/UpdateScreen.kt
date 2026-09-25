@@ -180,7 +180,7 @@ fun UpdateScreen(
                     .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
                     .padding(14.dp),
             ) {
-                Column(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column {
                     Text(
                         "Yang baru",
                         color = KyoraForeground,
