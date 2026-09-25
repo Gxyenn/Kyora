@@ -153,11 +153,20 @@ jobs:
           path: dist/*.apk
 
       # ── terbitkan ke repo PUBLIK supaya aplikasi bisa memeriksa pembaruan ────────────────
+      # CATATAN PENTING: `secrets` TIDAK BOLEH dipakai di `if:`. GitHub menolak seluruh berkas
+      # workflow kalau ada `if:` yang menyentuh `secrets.*` — akibatnya workflow gagal dimuat dan
+      # setiap push menampilkan kegagalan “.github/workflows/release-apk.yml” tanpa satu pun job.
+      # Karena itu syaratnya diperiksa di dalam skrip, bukan di `if:`.
       - name: Terbitkan Release di repo publik
-        if: steps.cfg.outputs.type == 'release' && secrets.RELEASE_REPO_TOKEN != ''
+        if: steps.cfg.outputs.type == 'release'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
         run: |
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::warning::RELEASE_REPO_TOKEN belum diisi — rilis publik dilewati (APK tetap jadi artifact)."
+            exit 0
+          fi
+
           TAG="v${{ steps.cfg.outputs.version }}"
           REPO="Gxyenn/Kyora-app"
           NOTES="Kyora ${{ steps.cfg.outputs.version }} — APK rilis siap dipasang.
