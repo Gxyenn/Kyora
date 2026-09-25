@@ -1,0 +1,31 @@
+# Render Blueprint — deploy backend Kyora dalam sekali klik.
+#
+# Cara pakai:
+#   1. Push repo ini ke GitHub.
+#   2. Buka https://dashboard.render.com/blueprints → New Blueprint Instance → pilih repo Kyora.
+#   3. Render membaca berkas ini, lalu meminta nilai untuk variabel `sync: false`:
+#         DATABASE_URL      → connection string CockroachDB (lihat backend/.env)
+#         KYORA_API_TOKEN   → opsional; biarkan kosong kalau tidak mau autentikasi token
+#   4. Deploy. Salin URL hasilnya (mis. https://kyora-api.onrender.com) ke
+#      AccountConfig.CLOUD_BASE_URL.
+
+services:
+  - type: web
+    name: kyora-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATABASE_URL
+        sync: false
+      - key: KYORA_API_TOKEN
+        sync: false
+      - key: KYORA_ADMIN_EMAILS
+        value: gxyenndev@gmail.com

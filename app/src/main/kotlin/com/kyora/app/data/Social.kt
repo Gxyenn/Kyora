@@ -173,12 +173,24 @@ object AccountConfig {
     /**
      * OAuth Client ID tipe **Web application** dari Google Cloud Console.
      *
-     * Dipakai `GetGoogleIdOption.setServerClientId(...)` di Google Account Picker. Bentuknya:
-     * `1234567890-abcdefg.apps.googleusercontent.com`.
+     * Dipakai `GetGoogleIdOption.setServerClientId(...)` di Google Account Picker.
+     * Client ID ini bukan rahasia — memang selalu terlihat di klien — jadi aman di-commit.
+     * Yang harus dijaga kerahasiaannya adalah Client **Secret**, dan itu tidak dipakai di sini.
      *
-     * Kalau dibiarkan kosong, layar login menampilkan panduan singkat alih-alih membuka picker.
+     * Client ID tipe **Android** (package `com.kyora.app` + SHA-1) tetap wajib terdaftar di
+     * Google Cloud Console, tapi nilainya tidak ditempel di kode.
      */
-    const val GOOGLE_WEB_CLIENT_ID: String = ""
+    const val GOOGLE_WEB_CLIENT_ID: String =
+        "836836326925-q767ho4qqb306mnlhj13kshl0nm1p493.apps.googleusercontent.com"
+
+    /**
+     * SHA-1 sertifikat penandatangan (untuk rujukan; didaftarkan di Google Cloud Console,
+     * bukan dipakai aplikasi).
+     *
+     *   debug   : (lihat `./gradlew signingReport`)
+     *   release : 5F:AE:20:C7:0E:72:DD:51:C9:F2:C1:84:36:79:83:59:8C:4C:50:07
+     */
+    const val RELEASE_SHA1: String = "5F:AE:20:C7:0E:72:DD:51:C9:F2:C1:84:36:79:83:59:8C:4C:50:07"
 
     /**
      * Alamat backend REST di depan CockroachDB (Cloudflare Worker / Vercel / Deno Deploy).

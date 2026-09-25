@@ -8,6 +8,24 @@ ditempel.
 Setelah ketiga bagian selesai, aplikasi akan: menampilkan splash → syarat & ketentuan → **login
 Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan di CockroachDB.
 
+---
+
+## Status saat ini (sudah dikerjakan)
+
+| Bagian | Keadaan |
+|---|---|
+| Database CockroachDB | ✅ **Sudah dibuat.** Tabel `users`, `bookmarks`, `history`, `episode_comments` sudah ada di database `defaultdb` pada cluster `kyoraapp-34319` (CockroachDB v26.2.6) |
+| Skema SQL | ✅ Sudah dijalankan lewat `backend/scripts/migrate.mjs`. Aman dijalankan ulang |
+| Backend REST | ✅ Sudah diuji lokal terhadap cluster itu — **12/12 uji lolos** (profil, komentar + balasan, izin hapus, bookmark, riwayat) |
+| Google Web Client ID | ✅ Sudah ditempel di `data/Social.kt` |
+| SHA-1 rilis | ✅ Sudah dicatat di `data/Social.kt` (`AccountConfig.RELEASE_SHA1`) |
+| Keystore rilis | ✅ Sudah dipasang di root project sebagai `kyora-release.jks` |
+| **Deploy backend** | ⬜ **Belum** — ini satu-satunya langkah yang butuh akunmu (Langkah 3) |
+| **OAuth client Android** | ⬜ **Pastikan sudah dibuat** di Google Cloud Console (Langkah 1.3) — hanya kamu yang bisa memverifikasi ini |
+
+Jadi: jalan pintasnya, kerjakan **Langkah 1.3** (kalau belum) dan **Langkah 3**, lalu isi
+`CLOUD_BASE_URL`.
+
 > Tanpa mengisi apa pun, aplikasi tetap bisa di-build dan dibuka: login akan menampilkan pesan
 > "GOOGLE_WEB_CLIENT_ID belum diisi", dan komentar menampilkan "Backend belum dikonfigurasi".
 > Bookmark & riwayat tetap berfungsi (disimpan lokal di perangkat).
@@ -118,16 +136,24 @@ const val GOOGLE_WEB_CLIENT_ID: String = "1234567890-abc....apps.googleuserconte
 
 ### 2.2 Buat database & jalankan SQL
 
-1. Di halaman cluster, klik **Connect** → tab **SQL Shell** (browser).
-2. Buka berkas [`backend/schema.sql`](../backend/schema.sql) di repo ini.
-3. Salin **seluruh isinya**, tempel ke SQL Shell, lalu **Run**.
-   (Berkas itu sudah termasuk `CREATE DATABASE kyora;`.)
-4. Verifikasi:
+Cluster ini memakai database `defaultdb` (sesuai connection string), dan tabelnya **sudah dibuat**.
+Kalau kamu membuat cluster baru atau ingin menjalankannya lagi:
 
-   ```sql
-   SHOW TABLES;
-   -- harus muncul: bookmarks, episode_comments, history, users
-   ```
+```bash
+cd backend
+cp .env.example .env      # isi DATABASE_URL
+node scripts/migrate.mjs  # menjalankan schema.sql
+```
+
+Atau lewat SQL Shell: **Connect → SQL Shell**, tempel seluruh isi
+[`backend/schema.sql`](../backend/schema.sql).
+
+Verifikasi:
+
+```sql
+SHOW TABLES;
+-- harus muncul: bookmarks, episode_comments, history, users
+```
 
 ### 2.3 Ambil connection string
 
@@ -135,10 +161,11 @@ Di halaman **Connect** → **Connection string** → pilih driver **Node.js / Po
 Bentuknya:
 
 ```
-postgresql://namamu:PASSWORD@namamu-xxxx.g8z.cockroachlabs.cloud:26257/kyora?sslmode=verify-full
+postgresql://namamu:PASSWORD@namamu-xxxx.g8z.cockroachlabs.cloud:26257/defaultdb?sslmode=verify-full
 ```
 
-Pastikan di akhir ada `/kyora` (nama database). Simpan — dipakai di Langkah 3.
+Pastikan di akhir ada `/<nama-database>` — pada cluster Kyora ini `defaultdb`. Simpan — dipakai di
+Langkah 3 (sudah tersimpan di `backend/.env`).
 
 ---
 
@@ -153,9 +180,15 @@ Jadi ada satu server kecil di [`backend/`](../backend/) yang memegang kredensial
 ```bash
 cd backend
 npm install
-node --env-file=.env.example server.mjs      # isi .env dulu, atau set env manual
+node --env-file=.env server.mjs
 curl http://localhost:8787/health
 # → {"data":{"ok":true,...}}
+```
+
+Uji cepat seluruh alur (profil, komentar + balasan, izin hapus, bookmark, riwayat):
+
+```bash
+bash ../tools/backend-smoke-test.sh
 ```
 
 Buat `.env` dari contoh:
@@ -173,14 +206,20 @@ openssl rand -hex 32
 
 ### 3.2 Deploy ke hosting (pilih salah satu)
 
-**Render.com (paling mudah)**
+**Render.com (paling mudah — ada Blueprint)**
 
 1. Push repo ini ke GitHub (sudah ada).
-2. Render → **New → Web Service** → hubungkan repo → **Root Directory**: `backend`.
-3. **Build Command**: `npm install` · **Start Command**: `node server.mjs`
-4. **Environment**: tambahkan `DATABASE_URL`, `KYORA_API_TOKEN`, `KYORA_ADMIN_EMAILS`
-   (persis seperti `.env`). Jangan commit `.env` ke GitHub.
-5. Deploy → salin URL-nya, mis. `https://kyora-api.onrender.com`.
+2. Buka <https://dashboard.render.com/blueprints> → **New Blueprint Instance** → pilih repo
+   `Kyora`. Berkas [`render.yaml`](../render.yaml) di root sudah menyetel semuanya
+   (root dir `backend`, build `npm install`, start `node server.mjs`, health check `/health`).
+3. Render akan meminta nilai untuk `DATABASE_URL` (tempel connection string dari Langkah 2.3)
+   dan `KYORA_API_TOKEN` (boleh dikosongkan).
+4. Deploy → salin URL-nya, mis. `https://kyora-api.onrender.com`.
+
+**Manual (kalau tidak mau pakai Blueprint)**
+
+Render → **New → Web Service** → repo → **Root Directory** `backend` → Build `npm install` →
+Start `node server.mjs` → tambahkan env `DATABASE_URL` + `KYORA_ADMIN_EMAILS`.
 
 **Railway / Fly.io / VPS**: sama — jalankan `npm install` lalu `node server.mjs`,
 isi tiga environment variable itu. Butuh koneksi TCP ke CockroachDB, jadi **bukan**

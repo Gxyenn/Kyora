@@ -89,7 +89,92 @@ const resolveRole = (email, serverRole) => {
   return serverRole === "admin" ? "admin" : "member";
 };
 
-const iso = (value) => (value ? new Date(value).getTime() : 0);
+/**
+ * Kolom epoch sudah dalam milidetik (lihat `(extract(epoch ...) * 1000)::int8`), dan driver
+ * `pg` mengembalikan INT8 sebagai string. Jadi cukup diubah ke Number — JANGAN dibungkus
+ * `new Date(...)`: `new Date("1790351234123")` dianggap tanggal tak valid dan menghasilkan
+ * NaN, yang lalu terserialisasi menjadi `null`.
+ */
+const ms = (value) => {
+  if (value === null || value === undefined || value === "") return 0;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Jalankan beberapa query dalam satu transaksi. */
+async function withTx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const out = await fn(client);
+    await client.query("COMMIT");
+    return out;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+const USER_COLUMNS = `id, email, name, avatar_url, username, role,
+                     (extract(epoch from created_at) * 1000)::int8 AS created_at`;
+
+const userPayload = (u, role) => [
+  u.id, u.email, u.name || "", u.avatar_url || "", u.username || "", role,
+];
+
+/**
+ * Simpan / segarkan profil pengguna, tahan terhadap tiga kemungkinan keadaan:
+ *
+ *   1. subject sudah ada              → perbarui barisnya (jalur normal).
+ *   2. subject baru, email sudah ada  → baris lama diadopsi subject baru (id ikut dipindah,
+ *      anak-anaknya mengikuti lewat `ON UPDATE CASCADE`).
+ *   3. benar-benar baru               → INSERT.
+ *
+ * Versi pertama hanya memakai `ON CONFLICT (id)`, sehingga kasus 2 meledak dengan
+ * `duplicate key ... users_email_key`.
+ */
+async function upsertUser(u) {
+  const role = resolveRole(u.email, u.role);
+  return withTx(async (c) => {
+    const byId = await c.query("SELECT id FROM users WHERE id = $1", [u.id]);
+    if (byId.rows[0]) {
+      const { rows } = await c.query(
+        `UPDATE users
+            SET email = $2, name = $3, avatar_url = $4,
+                username = CASE WHEN $5 <> '' THEN $5 ELSE username END,
+                role = $6
+          WHERE id = $1
+      RETURNING ${USER_COLUMNS}`,
+        userPayload(u, role),
+      );
+      return rows[0];
+    }
+
+    const byEmail = await c.query("SELECT id FROM users WHERE email = $1", [u.email]);
+    if (byEmail.rows[0]) {
+      const { rows } = await c.query(
+        `UPDATE users
+            SET id = $1, name = $3, avatar_url = $4,
+                username = CASE WHEN $5 <> '' THEN $5 ELSE username END,
+                role = $6
+          WHERE email = $2
+      RETURNING ${USER_COLUMNS}`,
+        userPayload(u, role),
+      );
+      return rows[0];
+    }
+
+    const { rows } = await c.query(
+      `INSERT INTO users (id, email, name, avatar_url, username, role)
+            VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING ${USER_COLUMNS}`,
+      userPayload(u, role),
+    );
+    return rows[0];
+  });
+}
 
 /* --------------------------------------------------------------------------------- rute ---- */
 
@@ -130,22 +215,8 @@ const server = http.createServer(async (req, res) => {
     if (path === "/profile" && method === "PUT") {
       const b = await readBody(req);
       if (!b.id || !b.email) return fail(res, 400, "id dan email wajib");
-      const role = resolveRole(b.email, b.role);
-      const { rows } = await pool.query(
-        `INSERT INTO users (id, email, name, avatar_url, username, role)
-              VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (id) DO UPDATE
-                 SET email = excluded.email,
-                     name = excluded.name,
-                     avatar_url = excluded.avatar_url,
-                     username = CASE WHEN excluded.username <> '' THEN excluded.username
-                                     ELSE users.username END,
-                     role = excluded.role
-           RETURNING id, email, name, avatar_url, username, role,
-                     (extract(epoch from created_at) * 1000)::int8 AS created_at`,
-        [b.id, b.email, b.name || "", b.avatar_url || "", b.username || "", role],
-      );
-      return json(res, 200, { data: rows[0] });
+      const row = await upsertUser(b);
+      return json(res, 200, { data: row });
     }
 
     /* --------------------------------------------------------------------- bookmark ---- */
@@ -193,7 +264,7 @@ const server = http.createServer(async (req, res) => {
       if (!sub) return fail(res, 400, "Parameter sub wajib");
       const { rows } = await pool.query(
         `SELECT episode_slug, anime_slug, anime_title, episode_title, poster,
-                position_ms, duration_ms,
+                position_ms::float8 AS position_ms, duration_ms::float8 AS duration_ms,
                 (extract(epoch from updated_at) * 1000)::int8 AS updated_at
            FROM history WHERE user_id = $1
           ORDER BY updated_at DESC LIMIT $2`,
@@ -256,8 +327,8 @@ const server = http.createServer(async (req, res) => {
         anime_slug: r.anime_slug,
         parent_id: r.parent_id,
         body: r.body,
-        created_at: iso(r.created_at),
-        updated_at: iso(r.updated_at),
+        created_at: ms(r.created_at),
+        updated_at: ms(r.updated_at),
         author: {
           id: r.author_id,
           name: r.author_name,
@@ -289,12 +360,13 @@ const server = http.createServer(async (req, res) => {
 
       // Pastikan penulis ada di tabel users (komentar pertama sebelum sinkron profil).
       const role = resolveRole(author.email, author.role);
-      await pool.query(
-        `INSERT INTO users (id, email, name, avatar_url, role)
-              VALUES ($1,$2,$3,$4,$5)
-         ON CONFLICT (id) DO UPDATE SET name = excluded.name, avatar_url = excluded.avatar_url`,
-        [author.id, author.email || "", author.name || "", author.avatar_url || "", role],
-      );
+      await upsertUser({
+        id: author.id,
+        email: author.email || "",
+        name: author.name || "",
+        avatar_url: author.avatar_url || "",
+        role,
+      });
 
       const parentId = b.parent_id ? String(b.parent_id) : null;
       const { rows } = await pool.query(
@@ -309,8 +381,8 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         data: {
           ...r,
-          created_at: iso(r.created_at),
-          updated_at: iso(r.updated_at),
+          created_at: ms(r.created_at),
+          updated_at: ms(r.updated_at),
           author: {
             id: author.id,
             name: author.name || "Pengguna",
@@ -327,15 +399,22 @@ const server = http.createServer(async (req, res) => {
       if (!b.id || !b.sub) return fail(res, 400, "id dan sub wajib");
 
       // Pemilik komentar boleh menghapus miliknya; admin boleh menghapus apa pun.
-      const { rows } = await pool.query(
-        `SELECT c.user_id, COALESCE(u.email, '') AS email, COALESCE(u.role, 'member') AS role
-           FROM episode_comments c LEFT JOIN users u ON u.id = c.user_id
-          WHERE c.id = $1`,
+      // PENTING: yang diperiksa perannya adalah **yang menghapus** (`b.sub`), bukan penulis
+      // komentar — kalau tertukar, member biasa bisa menghapus komentar admin.
+      const { rows: commentRows } = await pool.query(
+        "SELECT user_id FROM episode_comments WHERE id = $1",
         [b.id],
       );
-      if (!rows[0]) return fail(res, 404, "Komentar tidak ditemukan");
-      const isOwner = rows[0].user_id === b.sub;
-      const isAdmin = resolveRole(rows[0].email, rows[0].role) === "admin";
+      if (!commentRows[0]) return fail(res, 404, "Komentar tidak ditemukan");
+
+      const { rows: actorRows } = await pool.query(
+        "SELECT COALESCE(email, '') AS email, COALESCE(role, 'member') AS role FROM users WHERE id = $1",
+        [b.sub],
+      );
+      const isOwner = commentRows[0].user_id === b.sub;
+      const isAdmin = actorRows[0]
+        ? resolveRole(actorRows[0].email, actorRows[0].role) === "admin"
+        : false;
       if (!isOwner && !isAdmin) return fail(res, 403, "Tidak boleh menghapus komentar ini");
 
       await pool.query("DELETE FROM episode_comments WHERE id = $1", [b.id]);

@@ -1,18 +1,20 @@
 -- ============================================================================================
 --  Kyora · Skema CockroachDB
 -- ============================================================================================
---  Jalankan seluruh berkas ini SEKALI di CockroachDB Serverless (SQL Shell / `cockroach sql`).
+--  Jalankan seluruh berkas ini SEKALI, di database yang ada di connection string-mu.
 --  Semua pernyataan idempoten, jadi aman dijalankan ulang.
 --
---  Cara cepat:
---    1. Buka CockroachDB Cloud → cluster → "Connect" → "SQL Shell" (atau pakai connection string
---       dengan `cockroach sql --url "<CONNECTION_STRING>"`).
---    2. Tempel seluruh isi berkas ini, jalankan.
---    3. Cek: SELECT table_name FROM [SHOW TABLES];
+--  PENTING soal nama database:
+--  Berkas ini TIDAK membuat database dan TIDAK memilih database. Tabel dibuat di database
+--  yang sedang aktif pada koneksimu. Connection string Kyora menunjuk ke `defaultdb`, jadi
+--  di situlah tabel akan dibuat — backend memakai connection string yang sama, sehingga
+--  keduanya pasti menunjuk database yang sama.
+--
+--  Cara menjalankan:
+--    • SQL Shell: CockroachDB Cloud → cluster → Connect → SQL Shell, lalu tempel isi berkas ini.
+--    • Terminal:  node backend/scripts/migrate.mjs   (pakai DATABASE_URL dari backend/.env)
+--    • Cek hasil: SHOW TABLES;  → users, bookmarks, history, episode_comments
 -- ============================================================================================
-
-CREATE DATABASE IF NOT EXISTS kyora;
-SET DATABASE = kyora;
 
 -- --------------------------------------------------------------------------------- pengguna ----
 -- `sub` dari Google dipakai sebagai PRIMARY KEY karena stabil (email bisa berubah, sub tidak).
@@ -28,8 +30,11 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- --------------------------------------------------------------------------------- bookmark ----
+-- `ON UPDATE CASCADE` penting: kalau subject Google sebuah akun berubah (atau baris lama
+-- diadopsi oleh subject baru — lihat upsertUser di server.mjs), id pengguna ikut berpindah dan
+-- seluruh bookmark-nya harus ikut pindah, bukan gagal karena constraint.
 CREATE TABLE IF NOT EXISTS bookmarks (
-    user_id         STRING NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id         STRING NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
     anime_slug      STRING NOT NULL,
     title           STRING NOT NULL DEFAULT '',
     poster          STRING NOT NULL DEFAULT '',
@@ -48,7 +53,7 @@ CREATE INDEX IF NOT EXISTS bookmarks_user_idx ON bookmarks (user_id, created_at 
 
 -- ---------------------------------------------------------------------------------- riwayat ----
 CREATE TABLE IF NOT EXISTS history (
-    user_id        STRING NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id        STRING NOT NULL REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
     episode_slug   STRING NOT NULL,
     anime_slug     STRING NOT NULL DEFAULT '',
     anime_title    STRING NOT NULL DEFAULT '',
@@ -67,7 +72,7 @@ CREATE TABLE IF NOT EXISTS episode_comments (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     episode_slug  STRING NOT NULL,
     anime_slug    STRING NOT NULL DEFAULT '',
-    user_id       STRING REFERENCES users(id) ON DELETE SET NULL,
+    user_id       STRING REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
     parent_id     UUID REFERENCES episode_comments(id) ON DELETE CASCADE,
     body          STRING NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -79,7 +84,8 @@ CREATE INDEX IF NOT EXISTS comments_parent_idx ON episode_comments (parent_id);
 
 -- ----------------------------------------------------------------------------------- admin ----
 -- Admin ditentukan oleh email di backend (lihat ADMIN_EMAILS di server.mjs) DAN di sini.
--- Jalankan baris ini setelah admin login pertama kali (baris `users` dibuat saat login):
+-- Backend otomatis menaikkan role ke 'admin' saat profil di-upsert, jadi baris di bawah hanya
+-- untuk memperbaiki data lama. Jalankan setelah admin login pertama kali:
 --
 --     UPDATE users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
 --
