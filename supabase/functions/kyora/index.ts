@@ -113,8 +113,31 @@ const OWNER_EMAILS = new Set(
 /** Repo **publik** tempat APK dirilis — dipakai untuk memeriksa versi terbaru. */
 const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 
+/**
+ * Token GitHub **opsional** untuk membaca rilis.
+ *
+ * Tanpa token, kuota GitHub hanya 60 permintaan/jam **per alamat IP** — dan alamat IP Edge
+ * Function dipakai bersama banyak project, jadi kuota itu bisa habis kapan saja. Kalau diisi
+ * (token publik, tanpa izin tulis), kuotanya 5.000/jam.
+ *
+ * Karena kuota tetap bisa habis, pembacaan rilis punya jalur cadangan yang **sama sekali tidak
+ * memakai API GitHub** — lihat [releaseFromRedirect].
+ */
+const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
+
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
 const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update"]);
+
+/**
+ * Seberapa sering info rilis boleh diambil ulang dari GitHub saat `GET /settings`.
+ *
+ * Dipakai agar pembaruan terdeteksi **sendiri** setelah APK baru terbit: tanpa ini, satu-satunya
+ * pemicu adalah tombol manual di panel pemilik, sehingga pengguna tidak pernah ditawari pembaruan.
+ *
+ * Batas waktunya juga melindungi kuota GitHub: berapa pun banyaknya permintaan dari aplikasi,
+ * GitHub dihubungi paling banyak sekali per [RELEASE_REFRESH_MS].
+ */
+const RELEASE_REFRESH_MS = 15 * 60 * 1000;
 
 const CATALOG_BASE = Deno.env.get("KYORA_CATALOG_BASE") ?? "https://velydocs.ai.studio";
 const CATALOG_PATH = Deno.env.get("KYORA_CATALOG_PATH") ?? "/gxyenn/api/anime";
@@ -308,6 +331,143 @@ async function identifyAndSave(req: Request, legacy?: { sub?: string | null; ema
     avatar_url: legacy?.avatar || id.avatar,
   });
   return { id, row: saved };
+}
+
+/* --------------------------------------------------------------------------------- rilis ---- */
+
+/**
+ * Baca rilis terbaru dari repo publik, lalu kembalikan nilainya untuk disimpan di pengaturan.
+ *
+ * `versionCode` diturunkan dari tag: 1.0 → 10000, 1.2.3 → 10203. Skema ini harus sama dengan
+ * `major*10000 + minor*100 + patch` di `app/build.gradle.kts`; kalau berbeda, aplikasi akan
+ * mengira ada pembaruan terus-menerus.
+ */
+/** `1.2.3` → `10203`. Skema ini harus sama dengan `versionCode` di `app/build.gradle.kts`. */
+const versionCodeOf = (version: string): number => {
+  const parts = version.split(".").map((n) => parseInt(n, 10) || 0);
+  return (parts[0] ?? 0) * 10000 + (parts[1] ?? 0) * 100 + (parts[2] ?? 0);
+};
+
+/**
+ * Jalur utama: API GitHub (paling akurat — termasuk asset dan catatan rilis).
+ * Mengembalikan `null` bila ditolak (mis. kuota habis atau GitHub sedang bermasalah), supaya
+ * pemanggil bisa memakai jalur cadangan.
+ */
+// deno-lint-ignore no-explicit-any
+async function releaseFromApi(): Promise<any | null> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, {
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": "Kyora/1.0",
+        ...(GITHUB_TOKEN ? { authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
+      },
+    });
+    if (!res.ok) return null;
+
+    // deno-lint-ignore no-explicit-any
+    const rel: any = await res.json();
+    const version = String(rel.tag_name ?? "").replace(/^v/i, "");
+    // deno-lint-ignore no-explicit-any
+    const asset = (rel.assets ?? []).find((a: any) =>
+      String(a.name ?? "").toLowerCase().endsWith(".apk")
+    );
+    if (!version || !asset) return null;
+
+    return {
+      version,
+      versionCode: versionCodeOf(version),
+      url: asset.browser_download_url,
+      notes: String(rel.body ?? "").slice(0, 2000),
+      publishedAt: Date.parse(rel.published_at) || Date.now(),
+      mandatory: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Jalur cadangan **tanpa kuota API GitHub**.
+ *
+ * Halaman `github.com/<repo>/releases/latest` mengalihkan ke alamat tag rilis terbaru
+ * (mis. `.../releases/tag/v1.1`), dan alamat berkasnya berbentuk
+ * `.../releases/download/v1.1/Kyora-1.1.apk` — keduanya di github.com, bukan api.github.com,
+ * jadi tidak terhitung kuota 60/jam.
+ *
+ * Catatan rilis tidak tersedia di jalur ini, jadi catatan lama dipakai ulang bila versinya sama.
+ */
+// deno-lint-ignore no-explicit-any
+async function releaseFromRedirect(
+  previous?: { version: string; notes: string },
+): Promise<any | null> {
+  try {
+    const res = await fetch(`https://github.com/${RELEASE_REPO}/releases/latest`, {
+      redirect: "manual",
+      headers: { "user-agent": "Kyora/1.0" },
+    });
+    const location = res.headers.get("location") ?? "";
+    const tagRaw = location.split("/tag/")[1] ?? "";
+    const tag = tagRaw.split(/[?#]/)[0];
+    if (!tag) return null;
+
+    const version = tag.replace(/^v/i, "");
+    const url = `https://github.com/${RELEASE_REPO}/releases/download/${tag}/Kyora-${version}.apk`;
+
+    // Pastikan berkasnya benar-benar ada (masih di github.com, tetap tanpa kuota API).
+    const head = await fetch(url, {
+      method: "HEAD",
+      redirect: "manual",
+      headers: { "user-agent": "Kyora/1.0" },
+    });
+    if (head.status >= 400) return null;
+
+    return {
+      version,
+      versionCode: versionCodeOf(version),
+      url,
+      // Catatan hanya dipertahankan kalau versinya memang sama; kalau versi baru, catatan lama
+      // akan menyesatkan.
+      notes: previous && previous.version === version && previous.notes
+        ? previous.notes
+        : `Rilis ${version} — perbaikan dan peningkatan.`,
+      publishedAt: Date.now(),
+      mandatory: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Rilis terbaru: API dulu, lalu jalur cadangan. */
+// deno-lint-ignore no-explicit-any
+async function fetchLatestRelease(
+  previous?: { version: string; notes: string },
+): Promise<any | null> {
+  return (await releaseFromApi()) ?? (await releaseFromRedirect(previous));
+}
+
+/**
+ * Segarkan info rilis kalau nilainya sudah lebih tua dari [RELEASE_REFRESH_MS].
+ * Dipanggil dari `GET /settings`, jadi aplikasi selalu melihat rilis terbaru tanpa diminta.
+ */
+async function refreshReleaseIfStale(): Promise<void> {
+  const found = await rows("app_settings?select=value,updated_at&key=eq.update");
+  const updatedAt = found[0]?.updated_at ? Date.parse(found[0].updated_at) : 0;
+  if (Number.isFinite(updatedAt) && Date.now() - updatedAt < RELEASE_REFRESH_MS) return;
+
+  // Kalau jalur cadangan yang dipakai, catatan rilis lama dipakai ulang hanya bila versinya sama.
+  const previous = {
+    version: String(found[0]?.value?.version ?? ""),
+    notes: String(found[0]?.value?.notes ?? ""),
+  };
+  const value = await fetchLatestRelease(previous);
+  if (!value) return;
+  await rows("app_settings?on_conflict=key", {
+    method: "POST",
+    headers: MERGE,
+    body: JSON.stringify({ key: "update", value, updated_at: new Date().toISOString() }),
+  });
 }
 
 /* ---------------------------------------------------------------------------------- user ---- */
@@ -661,6 +821,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     // Dibaca TANPA login: pengumuman dan mode perawatan harus bisa diketahui sebelum masuk,
     // karena keduanya bisa memblokir aplikasi. Isinya bukan rahasia.
     if (path === "/settings" && method === "GET") {
+      // Info rilis disegarkan sendiri (paling sering sekali per 15 menit) supaya pengguna
+      // ditawari pembaruan begitu APK baru terbit — tanpa perlu ada yang menekan tombol.
+      await refreshReleaseIfStale().catch(() => {});
       const found = await rows("app_settings?select=key,value");
       const out: Record<string, unknown> = {};
       // deno-lint-ignore no-explicit-any
@@ -752,32 +915,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(403, "Hanya pemilik aplikasi yang boleh menyegarkan info rilis");
       }
       try {
-        const res = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, {
-          headers: { accept: "application/vnd.github+json", "user-agent": "Kyora/1.0" },
-        });
-        if (!res.ok) return fail(502, `GitHub membalas ${res.status}`);
-        // deno-lint-ignore no-explicit-any
-        const rel: any = await res.json();
-        const tag = String(rel.tag_name ?? "").replace(/^v/i, "");
-        // deno-lint-ignore no-explicit-any
-        const asset = (rel.assets ?? []).find((a: any) =>
-          String(a.name ?? "").toLowerCase().endsWith(".apk")
-        );
-        if (!tag || !asset) return fail(502, "Rilis terbaru belum memuat berkas APK");
-
-        // versionCode diturunkan dari nama versi: 1.2.3 → 10203, sehingga bisa dibandingkan
-        // secara angka (1.10 lebih baru dari 1.9).
-        const parts = tag.split(".").map((n) => parseInt(n, 10) || 0);
-        const versionCode = (parts[0] ?? 0) * 10000 + (parts[1] ?? 0) * 100 + (parts[2] ?? 0);
-
-        const value = {
-          version: tag,
-          versionCode,
-          url: asset.browser_download_url,
-          notes: String(rel.body ?? "").slice(0, 2000),
-          publishedAt: Date.parse(rel.published_at) || Date.now(),
-          mandatory: true,
-        };
+        const value = await fetchLatestRelease();
+        if (!value) return fail(502, "Rilis terbaru belum memuat berkas APK");
         await rows("app_settings?on_conflict=key", {
           method: "POST",
           headers: MERGE,
