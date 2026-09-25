@@ -246,6 +246,11 @@ memerlukan baris chip sendiri.
   kembali ke sebelum layar penuh (bukan keluar dari layar tonton).
 - Kueri/hasil Cari, kategori Browse, dan hari Jadwal memakai `rememberSaveable`, jadi tetap utuh
   saat pengguna membuka detail lalu kembali.
+- **Mini Player.** Pemutar dimiliki satu `PlayerHub` (ExoPlayer tunggal) yang dipakai bersama
+  layar Tonton. Saat pengguna membuka halaman lain, video mengecil jadi kartu mengambang di atas
+  navbar dan **tetap berjalan** (bukan diputar ulang). Kartunya menampilkan judul + episode,
+  tombol putar/jeda, tombol tutup, dan mengetuknya kembali ke layar Tonton.
+- Latar seluruh halaman **hitam pekat `#000000`** (`kyoraBackdropBrush` kini warna solid).
 - Gestur: ketuk untuk kontrol, ketuk-dua kali kiri/kanan untuk lompat 10 detik,
   geser vertikal kiri untuk kecerahan dan kanan untuk volume.
 
@@ -270,7 +275,7 @@ app/src/main/kotlin/com/kyora/app/
 ```
 
 Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga paletnya
-indigo-ungu seperti versi web: latar `hsl(225 15% 8%)`, kartu `hsl(225 15% 11%)`,
+indigo-ungu seperti versi web: **latar hitam pekat `#000000`**, kartu `hsl(225 15% 11%)`,
 primary `hsl(230 70% 65%)`, accent `hsl(260 55% 65%)`.
 
 ---

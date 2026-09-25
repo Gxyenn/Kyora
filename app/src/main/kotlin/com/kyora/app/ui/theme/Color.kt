@@ -3,12 +3,12 @@ package com.kyora.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Palet Kyora — dikembalikan ke token warna versi sebelumnya (dark theme indigo-ungu).
+ * Palet Kyora — token warna versi sebelumnya (dark theme indigo-ungu), dengan latar **hitam pekat**.
  *
- * Sempat dicoba versi monokrom abu, tetapi atas permintaan dikembalikan ke palet ini supaya
- * identik lagi dengan web Kyora.
+ * Sebelumnya latar `#111317` (abu kebiruan). Atas permintaan, latar dibuat `#000000` murni supaya
+ * halaman benar-benar hitam.
  */
-val KyoraBackground = Color(0xFF111317)
+val KyoraBackground = Color(0xFF000000)
 val KyoraForeground = Color(0xFFE2E4E9)
 val KyoraCard = Color(0xFF181A20)
 val KyoraCardForeground = Color(0xFFE2E4E9)

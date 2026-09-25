@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +49,7 @@ import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.GlassBorder
 import com.kyora.app.ui.theme.GlassSurface
 import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
@@ -357,14 +359,8 @@ fun LoadingDots(modifier: Modifier = Modifier) {
     }
 }
 
-/** Gradien aksen lembut untuk latar belakang halaman. */
-fun kyoraBackdropBrush(): Brush = Brush.verticalGradient(
-    colors = listOf(
-        KyoraPrimary.copy(alpha = 0.10f),
-        Color.Transparent,
-        KyoraAccent.copy(alpha = 0.05f),
-    )
-)
+/** Latar halaman: hitam pekat murni. */
+fun kyoraBackdropBrush(): Brush = SolidColor(KyoraBackground)
 
 /** Garis rambut pemisah — elemen utama gaya editorial. */
 @Composable

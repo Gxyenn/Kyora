@@ -48,6 +48,8 @@ import com.kyora.app.data.EpisodeDetail
 import com.kyora.app.data.HistoryEntry
 import com.kyora.app.data.Stream
 import com.kyora.app.player.KyoraVideoPlayer
+import com.kyora.app.player.NowPlaying
+import com.kyora.app.player.PlayerHub
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.LoadingDots
 import com.kyora.app.ui.icons.KyoraIcons
@@ -162,6 +164,16 @@ fun WatchScreen(
 
                 Column(Modifier.fillMaxSize()) {
                     if (stream != null) {
+                        // Beri tahu PlayerHub apa yang sedang diputar, supaya Mini Player bisa
+                        // menampilkan judul dan episode yang benar saat pengguna pindah halaman.
+                        LaunchedEffect(ep, anime, currentSlug) {
+                            PlayerHub.nowPlaying = NowPlaying(
+                                episodeSlug = currentSlug,
+                                animeSlug = anime?.slug ?: ep.animeSlug,
+                                title = anime?.title ?: ep.animeTitle ?: ep.title,
+                                episodeLabel = "Ep ${ep.episode ?: "-"}",
+                            )
+                        }
                         KyoraVideoPlayer(
                             streamUrl = stream.url,
                             streams = ep.streams,

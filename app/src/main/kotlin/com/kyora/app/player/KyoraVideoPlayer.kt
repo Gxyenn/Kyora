@@ -172,27 +172,10 @@ fun KyoraVideoPlayer(
 
     /* ------------------------------------------------------------------ player ---- */
 
-    val dataSourceFactory = remember {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
-        OkHttpDataSource.Factory(client)
-            .setDefaultRequestProperties(
-                mapOf(
-                    "Referer" to ApiConfig.STREAM_REFERER,
-                    "User-Agent" to ApiConfig.STREAM_USER_AGENT,
-                    "Accept" to "*/*",
-                )
-            )
-    }
-
-    val player = remember {
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
-            .build()
-            .apply { playWhenReady = true }
-    }
+    // Pemutar bersama seluruh aplikasi (lihat [PlayerHub]). Sengaja TIDAK dibuat di sini,
+    // supaya instance-nya tidak ikut hancur saat pengguna meninggalkan layar Tonton — video
+    // lanjut berjalan di Mini Player tanpa memuat ulang dari awal.
+    val player = remember(context) { PlayerHub.player(context) }
 
     /* -------------------------------------------------------------------- state ---- */
 
@@ -259,9 +242,20 @@ fun KyoraVideoPlayer(
     LaunchedEffect(streamUrl, retryToken) {
         playerError = null
         isBuffering = true
+        // Kalau media yang sama sudah termuat (mis. kembali dari Mini Player ke layar Tonton),
+        // jangan muat ulang — cukup lanjutkan pemutaran yang sedang berjalan.
+        val alreadyLoaded = PlayerHub.loadedUrl == streamUrl &&
+            PlayerHub.loadedMediaId == mediaId &&
+            player.mediaItemCount > 0
+        if (alreadyLoaded) {
+            lastMediaId = mediaId
+            return@LaunchedEffect
+        }
         val sameMedia = lastMediaId == mediaId
         pendingResumeAt = if (sameMedia && position > 0) position else startPositionMs
         lastMediaId = mediaId
+        PlayerHub.loadedUrl = streamUrl
+        PlayerHub.loadedMediaId = mediaId
         player.setMediaItem(MediaItem.fromUri(Uri.parse(streamUrl)))
         player.setPlaybackSpeed(speed)
         player.prepare()
@@ -406,7 +400,7 @@ fun KyoraVideoPlayer(
             activity?.window?.clearFlags(
                 android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
             )
-            runCatching { player.release() }
+            // Pemutar TIDAK di-release di sini: ia milik PlayerHub dan lanjut dipakai Mini Player.
         }
     }
 
@@ -464,6 +458,7 @@ fun KyoraVideoPlayer(
                 }
             },
             update = { it.resizeMode = resizeMode },
+            onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -602,7 +597,10 @@ fun KyoraVideoPlayer(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
-                    PillButton(label = "Coba Lagi") { retryToken++ }
+                    PillButton(label = "Coba Lagi") {
+                        PlayerHub.invalidateLoadedMedia()
+                        retryToken++
+                    }
                 }
             }
         }
