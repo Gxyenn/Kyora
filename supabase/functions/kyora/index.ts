@@ -89,7 +89,7 @@ const REQUIRE_GOOGLE = (Deno.env.get("KYORA_REQUIRE_GOOGLE") ?? "1") !== "0";
 const TEST_MODE = Deno.env.get("KYORA_TEST_MODE") === "1";
 
 const ADMIN_EMAILS = new Set(
-  (Deno.env.get("KYORA_ADMIN_EMAILS") ?? "gxyenndev@gmail.com,gxyenn5@gmail.com")
+  (Deno.env.get("KYORA_ADMIN_EMAILS") ?? "gxyenndev@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
@@ -104,7 +104,7 @@ const ADMIN_EMAILS = new Set(
  * itu — lihat `added_by` di backend/schema.sql.
  */
 const OWNER_EMAILS = new Set(
-  (Deno.env.get("KYORA_OWNER_EMAILS") ?? "gxyenndev@gmail.com,gxyenn5@gmail.com")
+  (Deno.env.get("KYORA_OWNER_EMAILS") ?? "gxyenndev@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
@@ -915,6 +915,37 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       await rows(`episode_comments?id=eq.${enc(payload.id)}`, { method: "DELETE" });
       return ok({ ok: true });
+    }
+
+    /* --------------------------------------------------------------------------- pengguna ---- */
+
+    /**
+     * Daftar pengguna aplikasi — **khusus pemilik**.
+     *
+     * Dipakai panel pemilik untuk memulai percakapan pribadi dengan pengguna mana pun, bukan
+     * hanya menunggu mereka mengirim pesan lebih dulu. Admin biasa tidak bisa mengaksesnya.
+     */
+    if (path === "/users" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"));
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya pemilik aplikasi yang boleh melihat daftar pengguna");
+      }
+      const cari = String(q.get("q") ?? "").trim().toLowerCase();
+      const found = await rows("users?select=id,email,name,avatar_url,role,created_at&order=created_at.desc&limit=200");
+      const daftar = (found as any[])
+        .map((r) => ({
+          id: r.id,
+          email: r.email ?? "",
+          name: r.name || String(r.email ?? "").split("@")[0],
+          avatar_url: r.avatar_url ?? "",
+          role: resolveRole(r.email, r.role),
+          is_owner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
+        }))
+        .filter((u) =>
+          !cari || String(u.name).toLowerCase().includes(cari) || String(u.email).toLowerCase().includes(cari)
+        );
+      return ok(daftar);
     }
 
     /* ------------------------------------------------------------------------kotak masuk ---- */

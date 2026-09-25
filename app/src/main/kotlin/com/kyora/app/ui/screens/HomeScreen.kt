@@ -92,8 +92,8 @@ fun HomeScreen(
     onSeeAll: (String) -> Unit,
     onOpenGenre: (Genre) -> Unit,
     onSearch: () -> Unit,
-    /** Membuka episode dari sebuah notifikasi balasan komentar. */
-    onOpenEpisode: (String) -> Unit = {},
+    /** Membuka episode dari sebuah notifikasi balasan komentar (slug episode, id komentar). */
+    onOpenEpisode: (String, String?) -> Unit = { _, _ -> },
     /** Membuka percakapan dengan pemilik (atau dengan pengguna, bila pemilik yang membuka). */
     onOpenChat: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> },
 ) {
@@ -235,12 +235,16 @@ fun HomeScreen(
             onDismiss = { showNotif = false },
             onOpenReply = { item ->
                 showNotif = false
-                // Notifikasi balasan selalu menunjuk ke sebuah episode. Episode itu berasal dari
-                // judul beranda, jadi rutenya sama dengan membuka episode dari kartu.
-                if (item.refSlug.isNotBlank()) onOpenEpisode(item.refSlug)
+                // Notifikasi yang diketuk langsung ditandai terbaca — angkanya di lonceng ikut
+                // turun tanpa perlu menekan "tandai semua".
+                scope.launch { repo.markInboxRead(item.id) }
+                // Buka episodenya sambil membawa id komentar: di sana komentar itu otomatis
+                // dibuka, disorot, dan tampilan bergulir ke sana.
+                if (item.refSlug.isNotBlank()) onOpenEpisode(item.refSlug, item.refId)
             },
             onOpenChat = { item ->
                 showNotif = false
+                scope.launch { repo.markInboxRead(item.id) }
                 onOpenChat(
                     item.fromId,
                     item.fromName,

@@ -221,6 +221,18 @@ class KyoraCloud {
         Unit
     }
 
+    /**
+     * Daftar pengguna aplikasi — **khusus pemilik**.
+     *
+     * Dipakai panel pemilik untuk memulai percakapan pribadi dengan pengguna mana pun, bukan
+     * hanya menunggu mereka menulis lebih dulu. Admin biasa akan ditolak server.
+     */
+    suspend fun users(query: String = ""): Result<List<AppUser>> = runCatching {
+        val suffix = if (query.isBlank()) "" else "?q=${enc(query)}"
+        val obj = call("GET", "/users$suffix")
+        parseAppUsers(obj.optJSONArray("data"))
+    }
+
     suspend fun deleteInbox(id: String): Result<Unit> = runCatching {
         call("DELETE", "/inbox", JSONObject().put("id", id))
         Unit
@@ -269,6 +281,31 @@ class KyoraCloud {
         Unit
     }
 
+}
+
+/** Satu pengguna aplikasi dari `GET /users` (khusus pemilik). */
+data class AppUser(
+    val id: String,
+    val email: String,
+    val name: String,
+    val avatarUrl: String?,
+    val role: UserRole,
+    val isOwner: Boolean,
+)
+
+internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
+    if (a == null) return emptyList()
+    return (0 until a.length()).mapNotNull { i ->
+        val o = a.optJSONObject(i) ?: return@mapNotNull null
+        AppUser(
+            id = o.optString("id"),
+            email = o.optString("email"),
+            name = o.optString("name").ifBlank { o.optString("email").substringBefore('@') },
+            avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+            role = UserRole.fromWire(o.optString("role")),
+            isOwner = o.optBoolean("is_owner", false),
+        )
+    }
 }
 
 /** Satu baris daftar admin dari `GET /admins`. */

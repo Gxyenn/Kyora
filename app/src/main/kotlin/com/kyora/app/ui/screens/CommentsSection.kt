@@ -1,7 +1,18 @@
+// `BringIntoViewRequester` (dipakai untuk menggulir ke komentar yang disorot) masih ditandai
+// eksperimental di Compose Foundation. Opt-in ini disengaja: API-nya stabil dipakai dan
+// tidak ada penggantinya untuk kebutuhan "gulir ke elemen ini".
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.kyora.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -22,6 +33,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -33,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,10 +67,10 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Comment
 import com.kyora.app.data.UserRole
-import com.kyora.app.ui.components.AdminTag
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.UserNameWithRole
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
@@ -68,21 +83,26 @@ import kotlinx.coroutines.launch
 /**
  * Komentar per episode.
  *
- * Tiga hal yang sengaja dibuat jelas, karena versi sebelumnya membingungkan:
+ * Aturan tampilannya, dan alasan di baliknya:
  *
- *  1. **Komentar terbaru ada di paling atas.** Orang membuka komentar untuk melihat yang baru,
- *     bukan menggulir ke bawah dulu. Balasan di dalam satu utas tetap urut waktu (atas → bawah)
- *     supaya percakapannya terbaca alami.
- *  2. **Balasan tidak pernah bisa tertukar.** Setiap balasan duduk di dalam kotak tersendiri
- *     dengan garis aksen di kiri, dan di kepalanya tertulis "Membalas <nama>" — jadi asal
- *     balasannya selalu kelihatan, bahkan saat komentar induknya panjang.
- *  3. **Satu tingkat balasan.** Tidak ada sarang tak terbatas yang membuat daftar tak terbaca.
+ *  1. **Komentar terbaru di paling atas.** Orang membuka komentar untuk melihat yang baru.
+ *  2. **Balasan tersembunyi** sampai diketuk, jadi daftar tetap ringkas.
+ *  3. **Garis penghubung milik masing-masing induk.** Setiap balasan disambung oleh garis yang
+ *     berasal dari **komentar yang dibalas**, bukan dari akar utas. Jadi komentar B yang dibalas
+ *     oleh induknya akan tersambung ke B, dan balasan berikutnya tersambung ke komentar yang
+ *     benar-benar dibalas — bukan semua mengarah ke komentar pertama.
+ *  4. **Membalas tetap di UI ini.** Menekan "Balas" tidak membuka kotak baru; yang muncul hanya
+ *     penanda kecil "Membalas <nama>" di atas kotak tulis, dan itu bisa dibatalkan dengan tombol ×.
+ *  5. **Setelah mengirim balasan, cabangnya tetap terbuka** dan tampilan otomatis bergulir ke
+ *     komentar yang dibalas, disertai sorotan singkat supaya jelas ke mana balasan itu menempel.
  */
 @Composable
 fun CommentsSection(
     episodeSlug: String,
     animeSlug: String?,
     onRequireLogin: () -> Unit,
+    /** Komentar yang harus dibuka & disorot — dipakai saat datang dari notifikasi. */
+    focusCommentId: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val repo = KyoraApplication.repo
@@ -94,10 +114,16 @@ fun CommentsSection(
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Comment?>(null) }
-    var replyDraft by remember { mutableStateOf("") }
-    // Komentar yang menunggu konfirmasi hapus. Menghapus tanpa bertanya terlalu mudah salah ketuk.
     var confirmDelete by remember { mutableStateOf<Comment?>(null) }
 
+    // Cabang yang dibuka. Diletakkan di level ini (bukan di dalam tiap kartu) supaya tetap
+    // terbuka setelah daftar dimuat ulang — inilah yang membuat balasan tidak "menghilang"
+    // sesaat setelah dikirim.
+    val terbuka = remember { mutableStateMapOf<String, Boolean>() }
+    var sorot by remember { mutableStateOf<String?>(null) }
+    var fokusSelesai by remember { mutableStateOf(false) }
+
+    val requester = remember { BringIntoViewRequester() }
     val me = repo.currentUser
     val configured = repo.cloud.configured
 
@@ -110,7 +136,7 @@ fun CommentsSection(
             return
         }
         repo.cloud.comments(episodeSlug, me?.id)
-            .onSuccess { comments = it.sortedByDescending { c -> c.createdAt } }
+            .onSuccess { comments = it }
             .onFailure {
                 comments = emptyList()
                 error = "Komentar belum bisa dimuat. Coba lagi nanti."
@@ -120,16 +146,15 @@ fun CommentsSection(
 
     LaunchedEffect(episodeSlug, me?.id) { refresh() }
 
-    // Pembaruan berkala: komentar orang lain muncul sendiri tanpa perlu keluar-masuk halaman.
-    // Dijeda saat pengguna sedang menulis atau mengirim, supaya isian tidak terasa "berkedip".
+    // Pembaruan berkala: komentar orang lain muncul sendiri. Dijeda saat pengguna sedang menulis.
     LaunchedEffect(episodeSlug, me?.id) {
         while (true) {
             delay(15_000)
-            if (draft.isBlank() && replyDraft.isBlank() && !sending) refresh()
+            if (draft.isBlank() && !sending) refresh()
         }
     }
 
-    // Hitung mundur jeda kirim komentar (server juga menghitungnya sendiri).
+    // Hitung mundur jeda kirim (server juga menghitungnya sendiri).
     var cooldown by remember { mutableStateOf(repo.commentCooldownRemaining()) }
     LaunchedEffect(cooldown, comments.size) {
         while (true) {
@@ -137,6 +162,31 @@ fun CommentsSection(
             if (cooldown <= 0) break
             delay(1000)
         }
+    }
+
+    // ── Membuka & menyorot komentar tujuan (dari notifikasi, atau setelah membalas) ──────────
+    suspend fun bukaDanSorot(id: String) {
+        // Buka semua cabang yang memuat komentar ini supaya benar-benar terlihat.
+        val jalur = jalurKe(comments, id)
+        jalur.dropLast(1).forEach { terbuka[it] = true }
+        sorot = id
+    }
+
+    LaunchedEffect(focusCommentId, comments) {
+        val target = focusCommentId ?: return@LaunchedEffect
+        if (fokusSelesai || comments.isEmpty()) return@LaunchedEffect
+        if (cariKomentar(comments, target) == null) return@LaunchedEffect
+        bukaDanSorot(target)
+        fokusSelesai = true
+    }
+
+    // Setelah sorotan dipasang, gulirkan ke sana lalu hilangkan sorotannya.
+    LaunchedEffect(sorot) {
+        if (sorot == null) return@LaunchedEffect
+        delay(260) // beri waktu tata letak selesai dan cabangnya terbuka
+        runCatching { requester.bringIntoView() }
+        delay(1800)
+        sorot = null
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -166,19 +216,31 @@ fun CommentsSection(
                 role = me.role,
                 value = draft,
                 onValueChange = { draft = it },
-                hint = if (cooldown > 0) {
-                    "Tunggu $cooldown detik sebelum berkomentar lagi…"
-                } else {
-                    "Tulis komentar untuk episode ini…"
+                hint = when {
+                    cooldown > 0 -> "Tunggu $cooldown detik sebelum berkomentar lagi…"
+                    replyTo != null -> "Tulis balasan untuk ${replyTo!!.author.name}…"
+                    else -> "Tulis komentar untuk episode ini…"
                 },
                 sending = sending,
+                // Penanda balasan hidup di dalam kotak tulis yang sama — bukan kotak baru.
+                replyToName = replyTo?.author?.name,
+                onCancelReply = { replyTo = null },
                 onSend = {
                     val body = draft.trim()
+                    val target = replyTo
                     if (body.isNotEmpty() && !sending) {
                         sending = true
                         scope.launch {
-                            repo.postComment(episodeSlug, animeSlug, body)
-                                .onSuccess { draft = ""; refresh() }
+                            repo.postComment(episodeSlug, animeSlug, body, target?.id)
+                                .onSuccess {
+                                    draft = ""
+                                    replyTo = null
+                                    // Cabang tujuan dibuka supaya balasan barunya terlihat, lalu
+                                    // tampilan bergulir ke komentar yang dibalas.
+                                    if (target != null) terbuka[target.id] = true
+                                    refresh()
+                                    if (target != null) bukaDanSorot(target.id)
+                                }
                                 .onFailure { error = it.message }
                             sending = false
                         }
@@ -207,37 +269,17 @@ fun CommentsSection(
                 subtitle = "Jadi yang pertama membahas episode ini.",
             )
 
-            else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 comments.forEach { comment ->
                     CommentThread(
                         comment = comment,
                         viewerId = me?.id,
                         isAdminViewer = me?.role == UserRole.ADMIN,
-                        replyTarget = replyTo,
-                        replyDraft = replyDraft,
-                        // `target` = komentar yang benar-benar dibalas. Menekan "Balas" pada sebuah
-                        // balasan akan menempel ke **balasan itu**, bukan ke induk utasnya — jadi
-                        // garis penghubungnya menunjuk ke orang yang tepat.
-                        onReplyClick = { target, rootId ->
-                            if (replyTo?.id == target.id) {
-                                replyTo = null
-                            } else {
-                                replyTo = target
-                                replyDraft = if (target.id == rootId) "" else "@${target.author.name} "
-                            }
-                        },
-                        onReplyDraft = { replyDraft = it },
-                        onReplySend = {
-                            val parent = replyTo
-                            val body = replyDraft.trim()
-                            if (parent != null && body.isNotEmpty()) {
-                                scope.launch {
-                                    repo.postComment(episodeSlug, animeSlug, body, parent.id)
-                                        .onSuccess { replyTo = null; replyDraft = ""; refresh() }
-                                        .onFailure { error = it.message }
-                                }
-                            }
-                        },
+                        terbuka = terbuka,
+                        sorot = sorot,
+                        requester = requester,
+                        onReply = { target -> replyTo = target },
+                        onJumpTo = { id -> scope.launch { bukaDanSorot(id) } },
                         onDelete = { c -> confirmDelete = c },
                     )
                 }
@@ -271,7 +313,7 @@ fun CommentsSection(
                         if (target.replies.isEmpty()) {
                             "Komentar ini akan dihapus permanen."
                         } else {
-                            "Komentar ini beserta ${target.replies.size} balasannya akan dihapus permanen."
+                            "Komentar ini beserta ${countAll(listOf(target))} balasannya akan dihapus permanen."
                         },
                         color = KyoraRose,
                         fontSize = 11.sp,
@@ -301,49 +343,48 @@ fun CommentsSection(
 /* ---------------------------------------------------------------------------------- satu utas ---- */
 
 /**
- * Satu komentar beserta balasannya.
+ * Satu komentar beserta seluruh cabang balasannya.
  *
- * Balasan dibungkus kotak sendiri dengan garis aksen di kiri, dan setiap balasan menyebut siapa
- * yang dibalas. Dengan begitu tidak ada lagi kebingungan "ini balasan dari komentar mana".
+ * Garis penghubung digambar oleh **induk yang memiliki balasan itu** (lihat [ReplyTree]), bukan
+ * oleh akar utas. Karena itu garisnya selalu menunjuk ke komentar yang benar-benar dibalas,
+ * sedalam apa pun percakapannya.
  */
 @Composable
 private fun CommentThread(
     comment: Comment,
     viewerId: String?,
     isAdminViewer: Boolean,
-    replyTarget: Comment?,
-    replyDraft: String,
-    onReplyClick: (Comment, String) -> Unit,
-    onReplyDraft: (String) -> Unit,
-    onReplySend: () -> Unit,
+    terbuka: MutableMap<String, Boolean>,
+    sorot: String?,
+    requester: BringIntoViewRequester,
+    onReply: (Comment) -> Unit,
+    onJumpTo: (String) -> Unit,
     onDelete: (Comment) -> Unit,
 ) {
-    // Balasan TERSEMBUNYI saat pertama dibuka: daftar tetap ringkas, dan yang ingin membaca
-    // percakapannya mengetuk "Lihat N balasan".
-    var showReplies by remember(comment.id) { mutableStateOf(false) }
-
-    // Semua id di utas ini (induk + seluruh turunannya). Dipakai untuk tahu apakah kotak balasan
-    // perlu ditampilkan di sini — balasan bisa menempel pada komentar mana pun di utas.
-    val threadIds = remember(comment) { kumpulkanId(comment) }
+    val jumlah = hitungBalasan(comment)
+    val expanded = terbuka[comment.id] == true
 
     Column(Modifier.fillMaxWidth()) {
         CommentItem(
             comment = comment,
             canDelete = comment.author.id == viewerId || isAdminViewer,
-            onReply = { onReplyClick(comment, comment.id) },
+            onReply = { onReply(comment) },
             onDelete = { onDelete(comment) },
+            sorot = comment.id == sorot,
+            requester = if (comment.id == sorot) requester else null,
         )
 
         if (comment.replies.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             ReplyToggle(
-                expanded = showReplies,
-                count = hitungBalasan(comment),
-                onClick = { showReplies = !showReplies },
+                expanded = expanded,
+                count = jumlah,
+                onClick = { terbuka[comment.id] = !expanded },
+                indent = 0,
             )
 
             AnimatedVisibility(
-                visible = showReplies,
+                visible = expanded,
                 enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
                 exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
             ) {
@@ -352,72 +393,27 @@ private fun CommentThread(
                     depth = 0,
                     viewerId = viewerId,
                     isAdminViewer = isAdminViewer,
-                    onReplyClick = onReplyClick,
+                    terbuka = terbuka,
+                    sorot = sorot,
+                    requester = requester,
+                    onReply = onReply,
+                    onJumpTo = onJumpTo,
                     onDelete = onDelete,
                 )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = replyTarget != null && replyTarget.id in threadIds,
-            enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
-        ) {
-            val repo = KyoraApplication.repo
-            val me = repo.currentUser
-            if (me != null && replyTarget != null) {
-                Column(Modifier.padding(top = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            KyoraIcons.Reply,
-                            contentDescription = null,
-                            tint = KyoraPrimary,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            "Membalas ${replyTarget.author.name}",
-                            color = KyoraPrimary,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            "Batal",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.sp,
-                            modifier = Modifier
-                                .clickable { onReplyClick(replyTarget, replyTarget.id) }
-                                .padding(4.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Composer(
-                        avatar = me.avatarUrl,
-                        name = me.displayName,
-                        role = me.role,
-                        value = replyDraft,
-                        onValueChange = onReplyDraft,
-                        hint = "Balas ${replyTarget.author.name}…",
-                        sending = false,
-                        onSend = onReplySend,
-                    )
-                }
             }
         }
     }
 }
 
 /**
- * Pohon balasan.
+ * Cabang balasan milik [parent].
  *
- * Setiap lapisan menggambar **garisnya sendiri** tepat di bawah avatar komentar induknya, lalu
- * setiap balasan disambung siku mendatar setinggi avatarnya. Karena garisnya milik masing-masing
- * induk (bukan satu garis panjang dari akar), balasan berlapis tidak lagi terlihat "semua menuju
- * komentar pertama" — garisnya menunjuk ke orang yang benar-benar dibalas.
+ * Setiap anak disambung dengan **sikunya sendiri**: garis tegak turun dari tepat di bawah avatar
+ * [parent], lalu membelok mendatar ke avatar anak. Garis tegak berhenti di anak terakhir sehingga
+ * tidak terlihat seperti masih ada lanjutan yang tersembunyi.
  *
- * Kedalaman indentasi dibatasi 2 lapisan; lebih dalam dari itu balasan tetap tampil rapi dengan
- * penanda "Membalas <nama>" tanpa menjorok terus ke kanan.
+ * Warna garis makin lembut pada lapisan yang lebih dalam, jadi mata bisa membedakan lapisannya
+ * tanpa perlu banyak lekukan.
  */
 @Composable
 private fun ReplyTree(
@@ -425,19 +421,27 @@ private fun ReplyTree(
     depth: Int,
     viewerId: String?,
     isAdminViewer: Boolean,
-    onReplyClick: (Comment, String) -> Unit,
+    terbuka: MutableMap<String, Boolean>,
+    sorot: String?,
+    requester: BringIntoViewRequester,
+    onReply: (Comment) -> Unit,
+    onJumpTo: (String) -> Unit,
     onDelete: (Comment) -> Unit,
 ) {
     if (parent.replies.isEmpty()) return
+
     val menjorok = depth < 2
+    val warna = if (depth % 2 == 0) KyoraPrimary else KyoraAccent
+    val alfa = (0.42f - depth * 0.09f).coerceAtLeast(0.2f)
 
     Column(
         Modifier
             .fillMaxWidth()
             .padding(start = if (menjorok) 17.dp else 0.dp),
     ) {
-        parent.replies.forEach { reply ->
-            var anakTerbuka by remember(reply.id) { mutableStateOf(false) }
+        parent.replies.forEachIndexed { index, reply ->
+            val terakhir = index == parent.replies.lastIndex
+            val anakTerbuka = terbuka[reply.id] == true
             val jumlahAnak = hitungBalasan(reply)
 
             Row(
@@ -446,22 +450,40 @@ private fun ReplyTree(
                     .height(IntrinsicSize.Min),
             ) {
                 if (menjorok) {
-                    // Garis tegak milik induk + siku mendatar menuju avatar balasan ini.
                     Box(
                         Modifier
-                            .width(16.dp)
+                            .width(17.dp)
                             .fillMaxHeight()
                             .drawBehind {
                                 val x = 1.dp.toPx()
-                                val y = 14.dp.toPx()
-                                val garis = KyoraPrimary.copy(alpha = 0.38f)
+                                val y = 14.dp.toPx()      // tengah avatar balasan
+                                val r = 6.dp.toPx()       // jari-jari belokan
                                 val tebal = 2.dp.toPx()
-                                // garis tegak: dari atas sampai setinggi siku
-                                drawLine(garis, start = Offset(x, 0f), end = Offset(x, y), strokeWidth = tebal)
-                                // siku mendatar: dari garis tegak ke avatar balasan
-                                drawLine(garis, start = Offset(x, y), end = Offset(size.width, y), strokeWidth = tebal)
-                                // lanjutan garis ke bawah bila induk masih punya balasan lain
-                                drawLine(garis, start = Offset(x, y), end = Offset(x, size.height), strokeWidth = tebal)
+
+                                val path = Path().apply {
+                                    moveTo(x, 0f)
+                                    // garis tegak; pada anak terakhir berhenti di belokan
+                                    lineTo(x, y - r)
+                                    quadraticBezierTo(x, y, x + r, y)
+                                    lineTo(size.width, y)
+                                }
+                                drawPath(path, warna.copy(alpha = alfa), style = androidx.compose.ui.graphics.drawscope.Stroke(width = tebal))
+
+                                // Titik kecil di ujung: penegas "balasan ini menempel ke sini".
+                                drawCircle(
+                                    color = warna.copy(alpha = (alfa + 0.25f).coerceAtMost(0.9f)),
+                                    radius = 2.2.dp.toPx(),
+                                    center = Offset(size.width, y),
+                                )
+                                // Bayangan tipis di bawah bila masih ada lanjutan (biar terasa nyambung).
+                                if (!terakhir) {
+                                    drawLine(
+                                        color = warna.copy(alpha = alfa * 0.7f),
+                                        start = Offset(x, y),
+                                        end = Offset(x, size.height),
+                                        strokeWidth = tebal,
+                                    )
+                                }
                             },
                     )
                 }
@@ -470,19 +492,23 @@ private fun ReplyTree(
                     CommentItem(
                         comment = reply,
                         canDelete = reply.author.id == viewerId || isAdminViewer,
-                        onReply = { onReplyClick(reply, parent.id) },
+                        // Menekan "Balas" pada balasan akan menempel ke **balasan ini**.
+                        onReply = { onReply(reply) },
                         onDelete = { onDelete(reply) },
                         compact = depth > 0,
-                        // Menyebut siapa yang dibalas: ini yang membuat utas tidak membingungkan.
                         replyToName = parent.author.name,
-                        modifier = Modifier.padding(bottom = 6.dp),
+                        onJumpTo = onJumpTo,
+                        sorot = reply.id == sorot,
+                        requester = if (reply.id == sorot) requester else null,
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
 
                     if (jumlahAnak > 0) {
                         ReplyToggle(
                             expanded = anakTerbuka,
                             count = jumlahAnak,
-                            onClick = { anakTerbuka = !anakTerbuka },
+                            onClick = { terbuka[reply.id] = !anakTerbuka },
+                            indent = if (menjorok) 16 else 0,
                         )
                         AnimatedVisibility(
                             visible = anakTerbuka,
@@ -494,36 +520,28 @@ private fun ReplyTree(
                                 depth = depth + 1,
                                 viewerId = viewerId,
                                 isAdminViewer = isAdminViewer,
-                                onReplyClick = onReplyClick,
+                                terbuka = terbuka,
+                                sorot = sorot,
+                                requester = requester,
+                                onReply = onReply,
+                                onJumpTo = onJumpTo,
                                 onDelete = onDelete,
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
     }
 }
 
-/** Semua id di dalam satu utas (induk + turunannya, sedalam apa pun). */
-private fun kumpulkanId(akar: Comment): Set<String> {
-    val hasil = mutableSetOf(akar.id)
-    fun turun(c: Comment) {
-        c.replies.forEach { hasil.add(it.id); turun(it) }
-    }
-    turun(akar)
-    return hasil
-}
-
-/** Jumlah seluruh balasan (termasuk balasan dari balasan) di bawah satu komentar. */
-private fun hitungBalasan(c: Comment): Int =
-    c.replies.sumOf { 1 + hitungBalasan(it) }
-
 /**
  * Satu kartu komentar.
  *
  * @param replyToName kalau bukan null, komentar ini adalah balasan dan menyebut siapa yang dibalas.
+ * @param onJumpTo dipakai oleh chip "Membalas <nama>": menekannya akan menggulir ke komentar yang
+ *   dibalas dan menyorotnya — jadi asal sebuah balasan bisa dilacak sekali ketuk.
  */
 @Composable
 private fun CommentItem(
@@ -533,41 +551,79 @@ private fun CommentItem(
     onDelete: () -> Unit,
     compact: Boolean = false,
     replyToName: String? = null,
+    onJumpTo: ((String) -> Unit)? = null,
+    sorot: Boolean = false,
+    requester: BringIntoViewRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     val avatarSize = if (compact) 28.dp else 34.dp
-    Column(modifier.fillMaxWidth()) {
+
+    // Sorotan: kartu berdenyut lembut beberapa saat setelah digulir ke sini.
+    val denyut by rememberInfiniteTransition(label = "sorotKomentar").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = EaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "denyutSorot",
+    )
+    val alfaSorot by animateFloatAsState(
+        targetValue = if (sorot) 0.16f + 0.12f * denyut else 0f,
+        animationSpec = tween(260),
+        label = "alfaSorot",
+    )
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(KyoraPrimary.copy(alpha = alfaSorot))
+            .then(
+                if (requester != null) {
+                    Modifier
+                        .bringIntoViewRequester(requester)
+                        .padding(horizontal = 4.dp)
+                } else {
+                    Modifier.padding(horizontal = 4.dp)
+                },
+            )
+            .padding(vertical = 4.dp),
+    ) {
         Row(verticalAlignment = Alignment.Top) {
             UserAvatar(comment.author.avatarUrl, comment.author.name, avatarSize)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    UserNameWithRole(
-                        name = comment.author.name,
-                        role = comment.author.role,
-                        fontSize = if (compact) 11.5f else 12f,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (comment.author.role == UserRole.ADMIN) {
-                        Spacer(Modifier.width(6.dp))
-                        AdminTag()
-                    }
-                }
+                // Centang biru saja untuk admin — tanpa label, seperti permintaan.
+                UserNameWithRole(
+                    name = comment.author.name,
+                    role = comment.author.role,
+                    fontSize = if (compact) 11.5f else 12f,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
 
-                // Penanda "membalas siapa" — inilah yang menghilangkan kebingungan.
                 if (replyToName != null) {
                     Spacer(Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(KyoraPrimary.copy(alpha = 0.10f))
+                            .clickable(enabled = onJumpTo != null && comment.parentId != null) {
+                                comment.parentId?.let { onJumpTo?.invoke(it) }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Icon(
                             KyoraIcons.Reply,
                             contentDescription = null,
-                            tint = KyoraPrimary.copy(alpha = 0.85f),
-                            modifier = Modifier.size(11.dp),
+                            tint = KyoraPrimary,
+                            modifier = Modifier.size(10.dp),
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            "Membalas $replyToName",
-                            color = KyoraPrimary.copy(alpha = 0.85f),
+                            "ke $replyToName",
+                            color = KyoraPrimary,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -632,11 +688,12 @@ private fun ActionLabel(
 }
 
 @Composable
-private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit) {
+private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit, indent: Int = 0) {
     Row(
         Modifier
-            .padding(start = 44.dp)
+            .padding(start = (44 + indent).dp)
             .clip(RoundedCornerShape(8.dp))
+            .background(KyoraPrimary.copy(alpha = 0.07f))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -659,6 +716,12 @@ private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit) {
 
 /* ----------------------------------------------------------------------------- composer ---- */
 
+/**
+ * Kotak tulis.
+ *
+ * [replyToName] bukan null berarti pengguna sedang membalas: muncul **penanda kecil** di atas
+ * kolom tulis (bukan kotak baru) dengan tombol × untuk membatalkan.
+ */
 @Composable
 private fun Composer(
     avatar: String?,
@@ -668,6 +731,8 @@ private fun Composer(
     onValueChange: (String) -> Unit,
     hint: String,
     sending: Boolean,
+    replyToName: String? = null,
+    onCancelReply: (() -> Unit)? = null,
     onSend: () -> Unit,
 ) {
     Row(
@@ -675,7 +740,11 @@ private fun Composer(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+            .border(
+                1.dp,
+                if (replyToName != null) KyoraPrimary.copy(alpha = 0.5f) else KyoraBorder.copy(alpha = 0.7f),
+                RoundedCornerShape(14.dp),
+            )
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -684,9 +753,57 @@ private fun Composer(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UserNameWithRole(name, role, fontSize = 11f)
-                Spacer(Modifier.width(6.dp))
-                if (role == UserRole.ADMIN) AdminTag()
             }
+
+            // Penanda balasan: kecil, jelas, dan bisa ditutup.
+            AnimatedVisibility(
+                visible = replyToName != null,
+                enter = expandVertically(tween(180, easing = EaseOutCubic)) + fadeIn(tween(140)),
+                exit = shrinkVertically(tween(140)) + fadeOut(tween(110)),
+            ) {
+                Row(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.12f))
+                        .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
+                        .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.Reply,
+                        contentDescription = null,
+                        tint = KyoraPrimary,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "Membalas ${replyToName ?: ""}",
+                        color = KyoraPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    // Tombol tutup: membatalkan mode balas.
+                    Box(
+                        Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .clickable { onCancelReply?.invoke() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            KyoraIcons.Close,
+                            contentDescription = "Batal membalas",
+                            tint = KyoraRose,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth()) {
                 if (value.isEmpty()) {
@@ -723,7 +840,7 @@ private fun Composer(
                     }
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "Kirim",
+                        if (replyToName != null) "Balas" else "Kirim",
                         color = if (value.isBlank()) KyoraMutedForeground else KyoraForeground,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -788,7 +905,39 @@ private fun CommentNote(title: String, subtitle: String) {
 
 /* ------------------------------------------------------------------------------- helper ---- */
 
-private fun countAll(list: List<Comment>): Int = list.sumOf { 1 + it.replies.size }
+/** Jumlah seluruh balasan (termasuk balasan dari balasan) di bawah satu komentar. */
+private fun hitungBalasan(c: Comment): Int = c.replies.sumOf { 1 + hitungBalasan(it) }
+
+/** Jumlah seluruh komentar termasuk balasan (sedalam apa pun). */
+private fun countAll(list: List<Comment>): Int = list.sumOf { 1 + hitungBalasan(it) }
+
+// Catatan: `Comment.replies` boleh berisi balasan lagi (bukan hanya satu tingkat). Backend
+// menyusunnya sebagai pohon bebas; `mapComment` membuat array `replies` kosong untuk setiap
+// komentar, jadi balasan berlapis langsung terbentuk tanpa perubahan skema.
+
+/** Cari komentar berdasarkan id, sedalam apa pun. */
+private fun cariKomentar(list: List<Comment>, id: String): Comment? {
+    for (c in list) {
+        if (c.id == id) return c
+        cariKomentar(c.replies, id)?.let { return it }
+    }
+    return null
+}
+
+/**
+ * Jalur dari akar sampai sebuah komentar: `[akar, …, id]`.
+ *
+ * Dipakai untuk membuka **semua cabang** yang memuat komentar tujuan, sehingga balasan berlapis
+ * pun ikut terbentang saat datang dari notifikasi.
+ */
+private fun jalurKe(list: List<Comment>, id: String): List<String> {
+    for (c in list) {
+        if (c.id == id) return listOf(c.id)
+        val dalam = jalurKe(c.replies, id)
+        if (dalam.isNotEmpty()) return listOf(c.id) + dalam
+    }
+    return emptyList()
+}
 
 /** Waktu relatif sederhana, bahasa Indonesia. */
 internal fun timeAgo(epochMs: Long): String {

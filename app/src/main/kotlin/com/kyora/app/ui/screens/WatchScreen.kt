@@ -59,6 +59,7 @@ import com.kyora.app.player.PlayerHub
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.LoadingDots
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
@@ -89,6 +90,8 @@ fun WatchScreen(
     onBackToDetail: (String) -> Unit,
     onBack: () -> Unit,
     onRequireLogin: () -> Unit,
+    /** Komentar yang harus dibuka & disorot — datang dari notifikasi balasan. */
+    focusCommentId: String? = null,
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -111,6 +114,9 @@ fun WatchScreen(
     // Mode popup (Picture-in-Picture): pemutar memenuhi jendela kecil dan halaman bawah
     // disembunyikan, sama seperti layar penuh.
     var inPip by remember { mutableStateOf(false) }
+    // Episode yang pernah ditonton untuk judul ini — dipakai menandai daftar episode di bawah
+    // pemutar, sama seperti penanda di halaman detail.
+    var ditonton by remember { mutableStateOf<Map<String, com.kyora.app.data.HistoryEntry>>(emptyMap()) }
 
     suspend fun load(showSpinner: Boolean) {
         if (showSpinner) loading = true
@@ -127,6 +133,7 @@ fun WatchScreen(
                 ep.animeSlug?.let { animeSlug ->
                     runCatching { repo.api.detail(animeSlug) }
                         .onSuccess { anime = it }
+                    ditonton = repo.watchedEpisodes(animeSlug)
                 }
             }
             .onFailure { error = it.message }
@@ -142,12 +149,16 @@ fun WatchScreen(
         currentSlug = slug
         currentPosition = 0L
         duration = 0L
-        scope.launch { load(showSpinner = false) }
+        scope.launch {
+            load(showSpinner = false)
+            (anime?.slug ?: episode?.animeSlug)?.let { ditonton = repo.watchedEpisodes(it) }
+        }
     }
 
     LaunchedEffect(episodeSlug) {
         // Rute berubah (dibuka dari detail/riwayat): mulai bersih, keluar dari layar penuh.
         anime = null
+        ditonton = emptyMap()
         currentPosition = 0L
         duration = 0L
         fullscreen = false
@@ -165,8 +176,18 @@ fun WatchScreen(
                 onRetry = { scope.launch { load(showSpinner = true) } },
             )
 
+            // Memuat episode: memakai penanda yang sama dengan halaman detail, jadi bahasa
+            // "sedang memuat" aplikasi ini seragam.
             episode == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingDots()
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 92.dp)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Menyiapkan pemutar…",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.5.sp,
+                    )
+                }
             }
 
             else -> {
@@ -320,6 +341,7 @@ fun WatchScreen(
                                         EpisodeRow(
                                             episodes = episodes,
                                             currentSlug = currentSlug,
+                                            ditonton = ditonton,
                                             onSelect = { switchEpisode(it.slug) },
                                         )
                                     }
@@ -330,6 +352,9 @@ fun WatchScreen(
                                         episodeSlug = currentSlug,
                                         animeSlug = anime?.slug ?: ep.animeSlug,
                                         onRequireLogin = onRequireLogin,
+                                        // Dari notifikasi: komentar tujuan langsung dibuka,
+                                        // disorot, dan tampilan bergulir ke sana.
+                                        focusCommentId = focusCommentId,
                                     )
 
                                     Spacer(Modifier.height(24.dp))
@@ -427,6 +452,8 @@ private fun DownloadEntryRow(
 private fun EpisodeRow(
     episodes: List<Episode>,
     currentSlug: String,
+    /** Episode yang pernah ditonton → entri riwayatnya. */
+    ditonton: Map<String, com.kyora.app.data.HistoryEntry> = emptyMap(),
     onSelect: (Episode) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -445,33 +472,76 @@ private fun EpisodeRow(
     ) {
         items(episodes, key = { it.slug }) { ep ->
             val isCurrent = ep.slug == currentSlug
+            val entri = ditonton[ep.slug]
+            val sudah = entri != null && entri.durationMs > 0 && entri.progress >= 0.95f
+            val sebagian = entri != null && !sudah && entri.positionMs > 0
+
             val bg by animateColorAsState(
-                targetValue = if (isCurrent) KyoraPrimary else KyoraCard,
+                targetValue = when {
+                    isCurrent -> KyoraPrimary
+                    sudah -> KyoraPrimary.copy(alpha = 0.18f)
+                    else -> KyoraCard
+                },
                 label = "epBg",
             )
             val fg by animateColorAsState(
                 targetValue = if (isCurrent) Color.White else KyoraForeground,
                 label = "epFg",
             )
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(bg)
-                    .border(
-                        1.dp,
-                        if (isCurrent) KyoraPrimary else KyoraBorder,
-                        RoundedCornerShape(50),
-                    )
-                    .clickable { onSelect(ep) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
-                    color = fg,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(bg)
+                        .border(
+                            1.dp,
+                            when {
+                                isCurrent -> KyoraPrimary
+                                sudah -> KyoraPrimary.copy(alpha = 0.55f)
+                                else -> KyoraBorder
+                            },
+                            RoundedCornerShape(50),
+                        )
+                        .clickable { onSelect(ep) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (sudah && !isCurrent) {
+                        // Centang kecil: cukup jelas bahwa episode ini sudah ditonton.
+                        Icon(
+                            KyoraIcons.CheckCircle,
+                            contentDescription = "Sudah ditonton",
+                            tint = KyoraPrimary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    } else {
+                        Text(
+                            text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
+                            color = fg,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                // Garis progres mini di bawah nomor: hanya untuk episode yang baru separuh.
+                if (sebagian && !isCurrent && entri != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        Modifier
+                            .width(30.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(KyoraBorder),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(entri.progress.coerceIn(0.05f, 0.98f))
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(KyoraAccent),
+                        )
+                    }
+                }
             }
         }
     }

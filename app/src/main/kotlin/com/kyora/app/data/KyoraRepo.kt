@@ -394,6 +394,18 @@ class KyoraRepo(context: Context) {
     suspend fun markInboxRead(): Result<Unit> =
         cloud.markInboxRead(all = true).onSuccess { refreshInbox() }
 
+    /**
+     * Tandai **satu** notifikasi sudah dibaca.
+     *
+     * Dipakai saat notifikasi diketuk: begitu dibuka, notifikasi itu memang sudah terbaca — jadi
+     * angkanya di lonceng ikut turun tanpa perlu menekan "tandai semua".
+     */
+    suspend fun markInboxRead(id: String): Result<Unit> =
+        cloud.markInboxRead(all = false, ids = listOf(id)).onSuccess { refreshInbox() }
+
+    /** Daftar pengguna untuk memulai chat (khusus pemilik; server menolak yang lain). */
+    suspend fun users(query: String = ""): Result<List<AppUser>> = cloud.users(query)
+
     suspend fun deleteInbox(id: String): Result<Unit> =
         cloud.deleteInbox(id).onSuccess { refreshInbox() }
 
