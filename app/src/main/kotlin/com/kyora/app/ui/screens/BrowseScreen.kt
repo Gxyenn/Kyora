@@ -254,7 +254,7 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
             ) {
                 anime.type?.let { MiniGlassChip(it) }
                 anime.quality?.let { MiniGlassChip(it) }
-                anime.episode?.let { EpisodeBadge(it) }
+                anime.episode?.let { EpisodeBadge(it, overPoster = true) }
             }
             Spacer(Modifier.height(9.dp))
             Text(
@@ -287,9 +287,7 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(
-                            Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent))
-                        )
+                        .background(KyoraPrimary)
                         .padding(horizontal = 13.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -426,9 +426,7 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent))
-            )
+            .background(KyoraPrimary)
             .clickable { onClick() }
             .padding(vertical = 13.dp),
         horizontalArrangement = Arrangement.Center,

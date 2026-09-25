@@ -1195,14 +1195,7 @@ private fun SeekBar(
                 .fillMaxWidth(shown)
                 .height(3.5.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            com.kyora.app.ui.theme.KyoraPrimary,
-                            com.kyora.app.ui.theme.KyoraAccent,
-                        )
-                    )
-                )
+                .background(com.kyora.app.ui.theme.KyoraPrimary)
         )
         Box(
             Modifier.fillMaxWidth(shown),

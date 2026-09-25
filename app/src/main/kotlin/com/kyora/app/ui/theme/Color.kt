@@ -3,37 +3,40 @@ package com.kyora.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Palet Kyora — token warna versi sebelumnya (dark theme indigo-ungu), dengan latar **hitam pekat**.
+ * Palet Kyora — tema gelap sinematik yang **netral**, bukan gradien neon ala "AI".
  *
- * Sebelumnya latar `#111317` (abu kebiruan). Atas permintaan, latar dibuat `#000000` murni supaya
- * halaman benar-benar hitam.
+ * Prinsipnya: latar hitam pekat, permukaan abu-grafit netral (tanpa semburat biru/ungu),
+ * garis tipis sebagai pemisah, dan **satu** warna aksen untuk aksi. Tidak ada gradien
+ * biru-ungu, tidak ada cahaya berwarna, tidak ada efek kaca berlebihan — supaya terasa
+ * seperti aplikasi yang dirancang manusia, bukan hasil generate.
+ *
+ *  - [KyoraPrimary] — biru bersih, untuk tombol aksi utama.
+ *  - [KyoraAccent]  — teal, dipakai sangat hemat untuk penanda (mis. chip genre terpilih).
  */
 val KyoraBackground = Color(0xFF000000)
-val KyoraForeground = Color(0xFFE2E4E9)
-val KyoraCard = Color(0xFF181A20)
-val KyoraCardForeground = Color(0xFFE2E4E9)
-val KyoraPrimary = Color(0xFF677CE4)
+val KyoraForeground = Color(0xFFF4F4F5)
+val KyoraCard = Color(0xFF121214)
+val KyoraCardForeground = Color(0xFFF4F4F5)
+val KyoraPrimary = Color(0xFF3B82F6)
 val KyoraPrimaryForeground = Color(0xFFFFFFFF)
-val KyoraSecondary = Color(0xFF21232C)
-val KyoraSecondaryForeground = Color(0xFFD3D7DE)
-val KyoraMuted = Color(0xFF24262E)
-val KyoraMutedForeground = Color(0xFF818898)
-val KyoraAccent = Color(0xFF9575D7)
-val KyoraAccentForeground = Color(0xFFFFFFFF)
-val KyoraDestructive = Color(0xFFE23636)
-val KyoraBorder = Color(0xFF282B33)
-val KyoraInput = Color(0xFF282B33)
-val KyoraRing = Color(0xFF677CE4)
+val KyoraSecondary = Color(0xFF1B1B1F)
+val KyoraSecondaryForeground = Color(0xFFD4D4D8)
+val KyoraMuted = Color(0xFF1B1B1F)
+val KyoraMutedForeground = Color(0xFF8B8B93)
+val KyoraAccent = Color(0xFF14B8A6)
+val KyoraAccentForeground = Color(0xFF031A18)
+val KyoraDestructive = Color(0xFFEF4444)
+val KyoraBorder = Color(0xFF27272A)
+val KyoraInput = Color(0xFF1B1B1F)
+val KyoraRing = Color(0xFF3B82F6)
 
-/** Warna aksen tambahan yang dipakai di web (bintang skor, badge kualitas, dsb). */
-val KyoraGold = Color(0xFFFACC15)
+/** Warna aksen tambahan. */
+val KyoraGold = Color(0xFFF5B301)
 val KyoraSuccess = Color(0xFF22C55E)
 val KyoraRose = Color(0xFFF43F5E)
 
-/** Latar belakang glassmorphism untuk panel melayang & kontrol player. */
-val GlassSurface = Color(0xCC1B1E27)
-val GlassSurfaceSoft = Color(0x991B1E27)
-
-/** Permukaan navbar bawah — versi lebih opak dari [GlassSurface] supaya tidak tembus pandang. */
-val GlassNavSurface = Color(0xF51B1E27)
-val GlassBorder = Color(0x33FFFFFF)
+/** Permukaan mengambang (Mini Player, panel, kontrol pemutar). */
+val GlassSurface = Color(0xE6121216)
+val GlassSurfaceSoft = Color(0xA6121216)
+val GlassNavSurface = Color(0xF5121216)
+val GlassBorder = Color(0x1FFFFFFF)

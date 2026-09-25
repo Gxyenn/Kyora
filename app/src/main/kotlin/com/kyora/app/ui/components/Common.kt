@@ -55,6 +55,7 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraPrimaryForeground
 
 /** True bila perangkat mendukung blur GPU asli (RenderEffect, API 31+). */
 val supportsBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -390,34 +391,19 @@ fun PillTab(
     val shape = RoundedCornerShape(50)
     Box(
         modifier
-            .then(
-                if (selected) {
-                    Modifier.shadow(
-                        10.dp,
-                        shape,
-                        ambientColor = KyoraPrimary,
-                        spotColor = KyoraPrimary,
-                    )
-                } else {
-                    Modifier
-                }
-            )
             .clip(shape)
-            .then(
-                if (selected) {
-                    Modifier.background(
-                        Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent))
-                    )
-                } else {
-                    Modifier.background(KyoraCard).border(1.dp, KyoraBorder, shape)
-                }
+            .background(if (selected) KyoraPrimary else KyoraCard)
+            .border(
+                1.dp,
+                if (selected) KyoraPrimary else KyoraBorder,
+                shape,
             )
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 8.dp)
     ) {
         Text(
             label,
-            color = if (selected) Color.White else KyoraMutedForeground,
+            color = if (selected) KyoraPrimaryForeground else KyoraMutedForeground,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,

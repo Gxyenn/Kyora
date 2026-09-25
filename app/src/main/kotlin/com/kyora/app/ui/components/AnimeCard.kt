@@ -100,25 +100,8 @@ fun AnimeCard(
             )
 
             anime.episode?.let { ep ->
-                Box(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(7.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .border(
-                            1.dp,
-                            Color.White.copy(alpha = 0.22f),
-                            RoundedCornerShape(7.dp),
-                        )
-                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
-                ) {
-                    Text(
-                        "EP $ep",
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                Box(Modifier.align(Alignment.TopStart).padding(7.dp)) {
+                    EpisodeBadge(ep, overPoster = true)
                 }
             }
 
@@ -275,48 +258,63 @@ fun AnimeListRow(
                     Text("  ·  ", color = KyoraMutedForeground.copy(alpha = 0.5f), fontSize = 10.sp)
                     Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
                 }
-                anime.episode?.let { ep ->
-                    Spacer(Modifier.width(9.dp))
-                   EpisodeBadge(ep)
-                }
             }
         }
 
-        anime.score?.let { s ->
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("★", color = KyoraGold, fontSize = 11.sp)
-                Text(
-                    formatScore(s),
-                    color = KyoraForeground,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+        // Badge EP dan skor diletakkan di kolom kanan sendiri, bukan diselipkan ke baris meta.
+        // Sebelumnya badge EP ikut berdesakan di baris "tipe · kualitas" sehingga teksnya
+        // terpotong/bertabrakan di layar sempit.
+        val episodeLabel = anime.episode?.trim()?.takeIf { it.isNotBlank() }
+        if (episodeLabel != null || anime.score != null) {
+            Spacer(Modifier.width(12.dp))
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                episodeLabel?.let { EpisodeBadge(it) }
+                anime.score?.let { s ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("★", color = KyoraGold, fontSize = 11.sp)
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            formatScore(s),
+                            color = KyoraForeground,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 /**
- * Badge "EP n" kaca transparan.
+ * Badge "EP n".
  *
- * Sebelumnya bergradien ungu dengan cahaya berwarna. Sekarang memakai latar gelap tembus pandang
- * plus garis tipis, jadi tetap terbaca di atas poster tanpa menabrak tema.
+ * @param overPoster `true` saat dipasang di atas poster (latar gelap transparan); `false` saat
+ *   berada di atas permukaan gelap aplikasi (kaca terang transparan). Tidak ada gradien atau
+ *   cahaya berwarna, jadi tidak bertabrakan dengan tema.
  */
 @Composable
-fun EpisodeBadge(number: String) {
+fun EpisodeBadge(number: String, overPoster: Boolean = false) {
+    val shape = RoundedCornerShape(6.dp)
+    val bg = if (overPoster) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
+    val border = if (overPoster) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.22f)
+    val fg = if (overPoster) Color.White else KyoraForeground
     Box(
         Modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(Color.Black.copy(alpha = 0.42f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(7.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {
         Text(
-            "EP $number",
-            color = Color.White,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.ExtraBold,
+            text = "EP $number",
+            color = fg,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
     }
 }

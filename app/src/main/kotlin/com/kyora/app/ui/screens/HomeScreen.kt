@@ -294,11 +294,7 @@ private fun HomeHeader(
                 Modifier
                     .size(38.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(KyoraPrimary, com.kyora.app.ui.theme.KyoraAccent)
-                        )
-                    ),
+                    .background(KyoraPrimary),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

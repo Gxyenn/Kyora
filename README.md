@@ -4,180 +4,63 @@ Pemutar anime untuk Android, dibangun di atas **VelyDocs API** (`velydocs.ai.stu
 **Gxyenn**. Pemutar videonya **bukan** embed/WebView — video diputar langsung dengan
 **ExoPlayer (Media3)**.
 
-Project ini berformat **CodeAssist**: model project ada di `.platform/workspace.json` dan
-`app/module.toml`. Tidak ada `build.gradle`.
+Project ini sekarang **full Gradle** (Android Gradle Plugin + Kotlin + Compose). Tidak ada lagi
+`.platform/` maupun `module.toml` bawaan CodeAssist.
 
 ---
 
 ## Cara build
 
-**1. Di CodeAssist**
+**Lewat Android Studio**
 
-> ### Jangan salin-tempel ke project lama
->
-> Kalau kamu sudah punya project Kyora dari zip sebelumnya, **hapus dulu foldernya**, lalu ekstrak
-> zip ini sebagai project baru. Kalau isi zip ini disalin *ke atas* project lama, berkas bawaan yang
-> tidak ada padanannya di zip ini akan tertinggal dan aapt2 gagal menautkannya.
->
-> Yang tertinggal dan harus dihapus kalau kamu memilih menyalin ke project lama:
->
-> ```
-> app/src/main/res/layout/                       (Kyora memakai Compose, tanpa layout XML)
-> app/src/main/res/mipmap/ic_launcher.xml
-> app/src/main/res/mipmap/ic_launcher_round.xml
-> ```
->
-> Zip ini sudah mengirim alias `@color/primary` dan `@string/hello_world`, jadi walau ketiga
-> berkas itu masih tertinggal, build tetap jalan. Tapi memulai dari folder bersih lebih rapi.
+1. Buka folder project ini di Android Studio (Giraffe/terbaru).
+2. Tunggu sinkronisasi Gradle selesai (unduhan pertama butuh waktu).
+3. Jalankan konfigurasi `app` ke perangkat/emulator, atau **Build → Build APK(s)**.
 
-1. Ekstrak folder `kyora/` ini ke penyimpanan perangkat (folder baru, kosong).
-2. Buka CodeAssist → **Open project** → pilih folder `kyora`.
-3. Tunggu proses *resolve dependencies* selesai (pertama kali butuh waktu — Compose + Media3
-   cukup banyak artefak, jadi sediakan koneksi yang stabil).
-4. Jalankan task `assemble` → varian `debug`.
+**Lewat baris perintah**
+
+```bash
+./gradlew assembleDebug
+```
 
 Hasil APK ada di `app/build/outputs/apk/debug/`.
 
-**2. Di runner GitHub (paling andal, tanpa HP)**
+Prasyarat: **JDK 17**, Android SDK dengan `compileSdk 35`, dan koneksi internet untuk mengunduh
+dependensi.
 
-Workflow `.github/workflows/build-apk.yml` sudah disertakan. Push project ini apa adanya
-(termasuk folder `.platform/`) ke GitHub, lalu jalankan workflow dari tab **Actions**.
-APK akan terbit sebagai artifact.
+**Lewat GitHub Actions**
 
-Ini jalur yang paling kecil kemungkinan gagalnya, karena:
-
-- dijalankan dengan Gradle-free CodeAssist engine yang sama, tetapi di runner Linux;
-- jaringan stabil, tidak ada batas kuota mobile;
-- tidak ada batas heap ART di perangkat;
-- tanpa perlu menyalin `.platform/caches/`.
+Workflow `.github/workflows/build-apk.yml` sudah disetel untuk Gradle: setiap push ke `main`
+menjalankan `./gradlew assembleDebug` di runner Ubuntu dan mengunggah APK sebagai artifact.
 
 ---
 
-## Kalau dependensi gagal diunduh
+## Detail build
 
-Pesan `Couldn't download from the configured repositories` di CodeAssist bisa berasal dari dua hal
-yang berbeda. Urutan penanganannya:
+| | |
+|---|---|
+| Namespace / Application ID | `com.kyora.app` |
+| compileSdk / targetSdk | 35 |
+| minSdk | 26 |
+| JDK | 17 |
+| AGP | 8.7.3 |
+| Gradle | 8.9 (via wrapper) |
+| Kotlin | 2.0.21 (+ Compose Compiler plugin) |
+| Compose | BOM `2024.12.01` |
 
-**1. Tekan "Coba lagi" dulu.**
-
-Ini bukan saran kosong — ini juga tes diagnostik:
-
-- kalau daftar dependensi yang gagal **berubah atau berkurang** setelah dicoba ulang → masalahnya
-  jaringan/timeout saat menarik closure yang besar (Compose + Media3 memang ratusan berkas);
-- kalau dependensi yang gagal **persis sama** lagi → resolver-nya yang bermasalah, lanjut ke poin 3.
-
-**2. Yakinkan repositori Google Maven aktif.**
-
-Sebagian besar AndroidX hanya ada di `https://maven.google.com`, bukan Maven Central. Kalau repo itu
-belum ada di daftar repositori, tambahkan lewat pengaturan Library/Repositories di CodeAssist.
-
-**3. Soal koordinat `-android`.**
-
-Compose/AndroidX dipublikasikan sebagai library multiplatform. Pada koordinat **root**, mis.
-`androidx.compose.ui:ui:1.7.6`, AAR-nya hanya stub kosong ~283 byte tanpa `classes.jar` dan POM-nya
-cuma menunjuk ke varian `-android`:
-
-| koordinat | ukuran AAR | isi |
-|---|---|---|
-| `androidx.compose.ui:ui:1.7.6` | 283 B | stub kosong |
-| `androidx.compose.ui:ui-android:1.7.6` | 5.031.134 B | kode sebenarnya |
-
-`module.toml` di project ini **sudah memakai koordinat `-android`** untuk seluruh artefak Compose,
-lifecycle, dan material3, supaya resolver tidak perlu membuka AAR stub sama sekali. Kalau sebelumnya
-kamu memakai koordinat root, ganti ke bentuk `-android` seperti di berkas ini.
-
-**4. Kalau masih gagal, pakai jalur runner.**
-
-Lihat cara nomor 2 di atas (`tyron12233/CodeAssist@v1` action). Jalur ini melewati resolver di
-perangkat sepenuhnya dan sudah terbukti dipakai CodeAssist sendiri untuk CI.
+`gradlew`, `gradlew.bat`, dan `gradle/wrapper/` sudah disertakan, jadi tidak perlu memasang
+Gradle secara terpisah.
 
 ---
 
-## Kenapa `module.toml` memakai koordinat root
+## Catatan teknis lain
 
-Sempat ada percobaan mengganti seluruh artefak Compose ke varian `-android`
-(mis. `androidx.compose.ui:ui-android:1.7.6`), dengan alasan bahwa AAR di koordinat root
-hanya stub ~283 byte. **Itu terbukti salah di CodeAssist.**
-
-Hasilnya: tidak ada dialog dependensi yang gagal, tetapi **seluruh classpath kosong** —
-resolver tidak mengenali artefak `-android` sebagai library, jadi tidak satu pun yang masuk
-classpath. Kompilasi lalu gagal serentak:
-
-```
-import androidx.compose.foundation.clickable
-                                    ^ Unresolved reference 'compose'
-import coil.compose.AsyncImage      ^ Unresolved reference 'coil'
-import kotlinx.coroutines.launch    ^ Unresolved reference 'kotlinx'
-```
-
-Pola "semua paket eksternal tidak resolve" itu ciri khas classpath kosong, bukan ciri satu
-library yang kurang. Karena itu `module.toml` kembali memakai **koordinat root**, dan resolver
-yang mengikuti penunjuk root → `-android` sendiri.
-
-Catatan penting: ini juga menunjukkan bahwa yang bermasalah **bukan Compose secara khusus**.
-Yang berat adalah penelusuran pohon dependensi AndroidX yang besar. Mengganti UI ke XML Views
-pun akan menempuh jalur resolver yang sama (`appcompat`, `material`, `recyclerview` sama-sama
-memiliki pohon dependensi besar). Jadi kalau resolver di perangkat mentok, jalur runner di
-*Cara build* nomor 2 adalah jawabannya, bukan mengganti toolkit UI.
-
----
-
-## Kalau aapt2 gagal: `resource ... not found` / `failed linking`
-
-```
-error: values-night/values.xml:3: resource color/primary (aka <package>:color/primary) not found.
-error: layout/activity_main.xml:7: resource string/hello_world (aka <package>:string/hello_world) not found.
-error: failed linking references. / failed linking file resources.
-```
-
-**Semuanya berasal dari berkas sisa project CodeAssist bawaan**, bukan dari project ini. Project
-awal punya dua berkas di path yang tidak ada padanannya di Kyora, sehingga kalau isi zip disalin
-*ke atas* project lama, berkas-berkas ini tertinggal:
-
-| Berkas sisa | Yang direferensikan | Kenapa gagal |
-|---|---|---|
-| `res/values-night/themes.xml` | `@color/primary` | Kyora memakai nama `kyora_primary` |
-| `res/layout/activity_main.xml` | `@string/hello_world` | Kyora tidak punya layout XML sama sekali |
-| `res/mipmap/ic_launcher.xml`, `ic_launcher_round.xml` | `@drawable/ic_launcher_*` | **aman**, drawable-nya ada di Kyora |
-
-Kyora memakai skema penamaan `kyora_*` dan seluruh UI-nya Jetpack Compose, jadi resource lama itu
-tidak punya target.
-
-**Cara tercepat: mulai dari folder bersih** (lihat catatan di bagian *Cara build* di atas).
-
-**Kalau kamu memilih menyalin ke project lama**, hapus tiga path ini:
-
-```
-app/src/main/res/layout/
-app/src/main/res/mipmap/ic_launcher.xml
-app/src/main/res/mipmap/ic_launcher_round.xml
-```
-
-Zip ini juga sudah bersifat defensif, jadi build **tetap jalan** walau berkas sisa itu belum
-dihapus:
-
-- `res/values-night/themes.xml` ikut dikirim → menyalin folder `res/` menimpanya;
-- `colors.xml` mendefinisikan ulang `primary` + `on_primary` sebagai alias palet Kyora;
-- `strings.xml` mendefinisikan ulang `hello_world`.
-
----
-
-## Peringatan `targetSdk 36 enables edge-to-edge`
-
-Ini **peringatan, bukan error** — build tetap lanjut. Untuk Kyora peringatan ini tidak berlaku,
-karena inset-nya sudah ditangani secara manual:
-
-- `MainActivity` memanggil `enableEdgeToEdge()` (yang di dalamnya menjalankan
-  `WindowCompat.setDecorFitsSystemWindows(window, false)` — persis yang disarankan pesan itu);
-- `HomeHeader` dan `KyoraTopBar` memakai `statusBarsPadding()`;
-- `KyoraNavBar` memakai `navigationBarsPadding()`;
-- bar atas dan bar bawah pemutar video juga memakai `statusBarsPadding()` /
-  `navigationBarsPadding()`.
-
-Manifest merger cuma bisa menilai dari `targetSdk`, jadi ia tidak tahu inset sudah diurus. Kalau
-mau peringatannya hilang, turunkan `targetSdk` ke 35 di `app/module.toml` — tapi tidak perlu.
-
----
+- `local.properties` (berisi `sdk.dir`) **tidak** ikut di-commit; Android Studio membuatnya
+  sendiri.
+- Ikon peluncur memakai `mipmap-anydpi-v26` + PNG di tiap densitas.
+- Subtitle: berkas MP4 dari sumber ini umumnya sudah memuat sub Indo menyatu di dalam video,
+  jadi daftar subtitle bisa kosong — pemilih subtitle menampilkan penjelasan dalam kasus itu.
+- Tanpa `material-icons-extended`: ikon Material di-embed sebagai path data di `KyoraIcons.kt`.
 
 ## Yang ada di dalamnya
 
@@ -186,7 +69,7 @@ mau peringatannya hilang, turunkan `targetSdk` ke 35 di `app/module.toml` — ta
 | Layar | Isi |
 |---|---|
 | Home | Kolom pencarian, hero populer yang **bergiliran otomatis** antar 3 anime teratas, chip genre, seksi Update Terbaru / Populer / Rekomendasi |
-| Browse | Kategori sebagai pil bergradien, satu **kartu unggulan** besar dari judul teratas, lalu daftar bernomor (sama seperti Jadwal) dengan badge EP kaca. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
+| Browse | Kategori sebagai pil aksen datar, satu **kartu unggulan** besar dari judul teratas, lalu daftar bernomor (sama seperti Jadwal) dengan badge EP kaca. Kategori Populer / Ongoing / Selesai / Terbaru / Rekomendasi / Hype / Semua, dengan paging otomatis |
 | List | Layar katalog yang dibuka dari tombol "Lihat Semua" di beranda |
 | Jadwal | Jadwal rilis per hari (Senin–Minggu): hari sebagai tab ber-garis bawah, baris anime dipisah garis rambut. Cari dan Browse memakai baris yang sama |
 | Cari | Pencarian judul + pintasan jelajah Genre / Tipe / A–Z |
@@ -275,8 +158,9 @@ app/src/main/kotlin/com/kyora/app/
 ```
 
 Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga paletnya
-indigo-ungu seperti versi web: **latar hitam pekat `#000000`**, kartu `hsl(225 15% 11%)`,
-primary `hsl(230 70% 65%)`, accent `hsl(260 55% 65%)`.
+netral sinematik: **latar hitam pekat `#000000`**, permukaan grafit `#121214` tanpa semburat
+biru/ungu, border `#27272A`, aksen tunggal biru `#3B82F6` + teal `#14B8A6`. Gradien neon dan
+cahaya berwarna dihapus supaya tampilannya tidak terkesan "hasil AI".
 
 ---
 

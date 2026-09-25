@@ -1,18 +1,16 @@
-# Caches / build output CodeAssist
-.platform/caches/
+# Gradle / Android
+.gradle/
 build/
+local.properties
 *.iml
 .idea/
-local.properties
-
-# Android
+captures/
+.externalNativeBuild/
+.cxx/
 *.apk
 *.ap_
 *.dex
 *.class
-captures/
-.externalNativeBuild/
-.cxx/
 
 # OS
 .DS_Store

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.Genre
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
@@ -66,17 +67,15 @@ fun GenreChip(
     onClick: () -> Unit,
     selected: Boolean = false,
 ) {
-    val bg = if (selected) KyoraPrimary else KyoraCard
-    val fg = if (selected) Color.White else KyoraForeground
+    // Genre memakai aksen teal (hemat pemakaian) supaya berbeda dari biru tombol aksi.
+    val bg = if (selected) KyoraAccent.copy(alpha = 0.16f) else KyoraCard
+    val border = if (selected) KyoraAccent.copy(alpha = 0.55f) else KyoraBorder
+    val fg = if (selected) KyoraAccent else KyoraForeground
     Box(
         Modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(bg)
-            .border(
-                1.dp,
-                if (selected) KyoraPrimary else KyoraBorder,
-                RoundedCornerShape(11.dp),
-            )
+            .border(1.dp, border, RoundedCornerShape(9.dp))
             .clickable { onClick() }
             .padding(horizontal = 13.dp, vertical = 7.dp)
     ) {
