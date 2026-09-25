@@ -1268,6 +1268,7 @@ private fun HudPill(label: String, fraction: Float, icon: ImageVector) {
  * Isinya sengaja menampung resolusi, subtitle, dan download sekaligus, sehingga deretan chip di
  * bawah pemutar tidak lagi diperlukan.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsPopup(
     isFullscreen: Boolean,
@@ -1287,30 +1288,27 @@ private fun SettingsPopup(
     onOpenDownload: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .clickable { onDismiss() },
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Column(
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
+        scrimColor = Color.Black.copy(alpha = 0.6f),
+        dragHandle = {
+            Box(
                 Modifier
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
-                    .widthIn(max = 330.dp)
-                    .fillMaxHeight(0.92f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xF01A1D26))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
-                    // Klik di dalam kartu tidak menutup panel.
-                    .clickable(enabled = false) { }
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp)
-            ) {
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.22f))
+            )
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 28.dp)
+        ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Pengaturan",
@@ -1402,7 +1400,6 @@ private fun SettingsPopup(
                 }
 
                 Spacer(Modifier.height(6.dp))
-            }
         }
     }
 }
@@ -1486,7 +1483,7 @@ private fun EpisodeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xF01A1D26),
+        containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
         scrimColor = Color.Black.copy(alpha = 0.6f),
         dragHandle = {
             Box(

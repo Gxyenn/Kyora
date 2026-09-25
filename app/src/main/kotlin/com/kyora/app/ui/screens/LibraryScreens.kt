@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +45,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.HistoryEntry
 import com.kyora.app.ui.components.AnimeCard
 import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.PillTab
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.StateMessage
 import com.kyora.app.ui.components.kyoraBackdropBrush
@@ -52,18 +56,31 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 
-/** Daftar anime yang disimpan pengguna. */
+/**
+ * Tab **Koleksi** — Bookmark dan Riwayat disatukan.
+ *
+ * Sebelumnya keduanya layar terpisah tanpa navbar bawah. Sekarang menjadi satu halaman di dalam
+ * pager tab utama, jadi navbar tetap tampil dan pengguna bisa menggeser dari/ke tab lain.
+ */
 @Composable
-fun FavouritesScreen(
-    onOpen: (Anime) -> Unit,
-    onBack: () -> Unit,
+fun LibraryScreen(
+    tab: Int,
+    reloadKey: Int,
+    onTab: (Int) -> Unit,
+    onOpenAnime: (Anime) -> Unit,
+    onOpenAnimeSlug: (String) -> Unit,
+    onOpenEpisode: (String) -> Unit,
 ) {
     val repo = KyoraApplication.repo
     var favourites by remember { mutableStateOf(repo.favourites()) }
+    var history by remember { mutableStateOf(repo.history()) }
     var reload by remember { mutableStateOf(0) }
 
-    // Muat ulang ketika layar dibuka kembali.
-    remember(reload) { favourites = repo.favourites() }
+    // Segarkan ketika halaman ini tampil lagi (mis. setelah menandai favorit di detail).
+    LaunchedEffect(tab, reload, reloadKey) {
+        favourites = repo.favourites()
+        history = repo.history()
+    }
 
     Column(
         Modifier
@@ -71,99 +88,109 @@ fun FavouritesScreen(
             .background(kyoraBackdropBrush())
             .padding(horizontal = 16.dp)
     ) {
-        KyoraTopBar(title = "Favorit", subtitle = "${favourites.size} anime", onBack = onBack)
-        if (favourites.isEmpty()) {
-            StateMessage(
-                title = "Belum ada favorit",
-                subtitle = "Tandai anime dengan ikon hati di halaman detail.",
-                icon = KyoraIcons.FavoriteBorder,
-            )
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 110.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(favourites.chunked(3)) { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                        row.forEach { anime ->
-                            AnimeCard(
-                                anime = anime,
-                                onClick = { onOpen(anime) },
-                                modifier = Modifier.weight(1f),
-                            )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 14.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Column {
+                Text(
+                    "Koleksi",
+                    color = KyoraForeground,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (tab == 0) "${favourites.size} bookmark" else "${history.size} riwayat",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            PillTab(label = "Bookmark", selected = tab == 0, onClick = { onTab(0) })
+            PillTab(label = "Riwayat", selected = tab == 1, onClick = { onTab(1) })
+        }
+        Spacer(Modifier.height(16.dp))
+
+        if (tab == 0) {
+            if (favourites.isEmpty()) {
+                StateMessage(
+                    title = "Belum ada bookmark",
+                    subtitle = "Tandai anime dengan ikon hati di halaman detail.",
+                    icon = KyoraIcons.FavoriteBorder,
+                )
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 128.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(favourites.chunked(3), key = { row -> row.joinToString("|") { it.slug } }) { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            row.forEach { anime ->
+                                AnimeCard(
+                                    anime = anime,
+                                    onClick = { onOpenAnime(anime) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                }
-                item {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ActionPill("Hapus semua favorit", KyoraIcons.DeleteSweep, danger = true) {
-                            favourites.forEach { repo.toggleFavourite(it) }
-                            favourites = emptyList()
-                            reload++
+                    item {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ActionPill("Hapus semua bookmark", KyoraIcons.DeleteSweep, danger = true) {
+                                favourites.forEach { repo.toggleFavourite(it) }
+                                favourites = emptyList()
+                                reload++
+                            }
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-/** Riwayat tonton dengan posisi resume. */
-@Composable
-fun HistoryScreen(
-    onOpenEpisode: (String) -> Unit,
-    onOpenAnime: (String) -> Unit,
-    onBack: () -> Unit,
-) {
-    val repo = KyoraApplication.repo
-    var history by remember { mutableStateOf(repo.history()) }
-    var reload by remember { mutableStateOf(0) }
-    remember(reload) { history = repo.history() }
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(kyoraBackdropBrush())
-            .padding(horizontal = 16.dp)
-    ) {
-        KyoraTopBar(title = "Riwayat", subtitle = "${history.size} judul", onBack = onBack)
-        if (history.isEmpty()) {
-            StateMessage(
-                title = "Belum ada riwayat",
-                subtitle = "Anime yang kamu tonton akan muncul di sini.",
-                icon = KyoraIcons.History,
-            )
         } else {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 110.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                items(history, key = { it.episodeSlug }) { entry ->
-                    HistoryRow(
-                        entry = entry,
-                        onResume = { onOpenEpisode(entry.episodeSlug) },
-                        onOpenAnime = { onOpenAnime(entry.animeSlug) },
-                    )
-                }
-                item {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ActionPill("Bersihkan riwayat", KyoraIcons.DeleteSweep, danger = true) {
-                            repo.clearHistory()
-                            history = emptyList()
-                            reload++
+            if (history.isEmpty()) {
+                StateMessage(
+                    title = "Belum ada riwayat",
+                    subtitle = "Anime yang kamu tonton akan muncul di sini.",
+                    icon = KyoraIcons.History,
+                )
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 128.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    items(history, key = { it.episodeSlug }) { entry ->
+                        HistoryRow(
+                            entry = entry,
+                            onResume = { onOpenEpisode(entry.episodeSlug) },
+                            onOpenAnime = { onOpenAnimeSlug(entry.animeSlug) },
+                        )
+                    }
+                    item {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ActionPill("Bersihkan riwayat", KyoraIcons.DeleteSweep, danger = true) {
+                                repo.clearHistory()
+                                history = emptyList()
+                                reload++
+                            }
                         }
                     }
                 }
@@ -286,7 +313,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         KyoraTopBar(title = "Setelan", onBack = onBack)
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp),
+            contentPadding = PaddingValues(bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {

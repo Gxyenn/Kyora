@@ -493,10 +493,6 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 anime.type?.let {
                     Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
                 }
-                anime.quality?.let {
-                    Text("  •  ", color = Color.White.copy(alpha = 0.5f), fontSize = 10.5.sp)
-                    Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
-                }
             }
             Spacer(Modifier.height(11.dp))
             Row(

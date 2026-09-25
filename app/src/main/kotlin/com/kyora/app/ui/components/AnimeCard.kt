@@ -105,24 +105,8 @@ fun AnimeCard(
                 }
             }
 
-            anime.quality?.let { q ->
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(GlassSurfaceSoft)
-                        .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        q,
-                        color = KyoraForeground,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
+            // Tag kualitas (HD/WEB-DL) sengaja dihapus dari kartu: tidak informatif dan
+            // mengotori poster. Cukup tipe di bawah judul.
 
             val score = anime.score
             if (!score.isNullOrBlank()) {
@@ -254,10 +238,6 @@ fun AnimeListRow(
                 anime.type?.let {
                     Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
                 }
-                anime.quality?.let {
-                    Text("  ·  ", color = KyoraMutedForeground.copy(alpha = 0.5f), fontSize = 10.sp)
-                    Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
-                }
             }
         }
 
@@ -295,8 +275,13 @@ fun AnimeListRow(
  * Kalau kolom episode kosong atau bukan angka (mis. berupa kata status), badge tidak ditampilkan
  * supaya tidak muncul teks aneh seperti "EP MISS".
  */
-fun EpisodeBadgeText(raw: String?): String? =
-    raw?.trim()?.takeIf { it.isNotBlank() && it.any(Char::isDigit) }
+fun EpisodeBadgeText(raw: String?): String? {
+    val text = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    // API sudah menaruh awalan "Eps"/"Episode", sehingga badge sempat tampil ganda
+    // ("EP Eps 12"). Buang awalannya, lalu sisakan yang benar-benar angka.
+    val cleaned = text.replaceFirst(Regex("(?i)^(episode|eps?\.?)\\s*"), "").trim()
+    return cleaned.takeIf { it.isNotBlank() && it.any(Char::isDigit) }
+}
 
 /**
  * Badge "EP n".
@@ -394,18 +379,6 @@ fun EditorialAnimeCard(
                     .align(Alignment.TopStart)
                     .padding(9.dp)
             )
-            anime.quality?.let { q ->
-                Text(
-                    q.uppercase(),
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(9.dp)
-                )
-            }
         }
         Spacer(Modifier.height(9.dp))
         Text(

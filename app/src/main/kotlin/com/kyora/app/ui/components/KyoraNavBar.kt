@@ -49,6 +49,7 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
     HOME("home", "Home", KyoraIcons.Home),
     BROWSE("browse", "Browse", KyoraIcons.Apps),
     SCHEDULE("schedule", "Jadwal", KyoraIcons.CalendarMonth),
+    LIBRARY("library", "Koleksi", KyoraIcons.Favorite),
 }
 
 /**
@@ -66,13 +67,12 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
  */
 @Composable
 fun KyoraNavBar(
-    currentRoute: String?,
-    onSelect: (KyoraTab) -> Unit,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tabs = KyoraTab.entries
-    val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }
-        .coerceIn(0, tabs.lastIndex)
+    val safeIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
 
     Box(
         modifier
@@ -91,7 +91,7 @@ fun KyoraNavBar(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val itemWidth = maxWidth / tabs.size
                 val indicatorOffset by animateDpAsState(
-                    targetValue = itemWidth * selectedIndex,
+                    targetValue = itemWidth * safeIndex,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow,
@@ -111,11 +111,11 @@ fun KyoraNavBar(
 
                 Row(Modifier.fillMaxSize()) {
                     tabs.forEachIndexed { index, tab ->
-                        val selected = index == selectedIndex
+                        val selected = index == safeIndex
                         NavBarItem(
                             tab = tab,
                             selected = selected,
-                            onClick = { onSelect(tab) },
+                            onClick = { onSelect(index) },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),

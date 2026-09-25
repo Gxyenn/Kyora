@@ -5,21 +5,26 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +36,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kyora.app.data.Anime
+import com.kyora.app.data.Genre
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
@@ -39,10 +46,9 @@ import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
 import com.kyora.app.ui.screens.BrowseScreen
 import com.kyora.app.ui.screens.DetailScreen
-import com.kyora.app.ui.screens.FavouritesScreen
 import com.kyora.app.ui.screens.GenreBrowseScreen
-import com.kyora.app.ui.screens.HistoryScreen
 import com.kyora.app.ui.screens.HomeScreen
+import com.kyora.app.ui.screens.LibraryScreen
 import com.kyora.app.ui.screens.ListScreen
 import com.kyora.app.ui.screens.ScheduleScreen
 import com.kyora.app.ui.screens.SearchScreen
@@ -51,6 +57,7 @@ import com.kyora.app.ui.screens.TypeBrowseScreen
 import com.kyora.app.ui.screens.WatchScreen
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -66,44 +73,45 @@ class MainActivity : ComponentActivity() {
 }
 
 private object Routes {
-    const val HOME = "home"
-    const val BROWSE = "browse"
+    /** Satu rute untuk empat tab utama; perpindahannya memakai HorizontalPager, bukan NavHost. */
+    const val MAIN = "main"
     const val LIST = "list/{action}"
-    const val SCHEDULE = "schedule"
     const val SEARCH = "search"
-    const val BROWSE_GENRE = "browse/genre"
+    const val BROWSE_GENRE = "browse/genre?slug={slug}"
     const val BROWSE_TYPE = "browse/type"
     const val BROWSE_AZ = "browse/az"
     const val DETAIL = "detail/{slug}"
     const val WATCH = "watch/{slug}"
-    const val FAVOURITES = "favourites"
-    const val HISTORY = "history"
     const val SETTINGS = "settings"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
     fun watch(slug: String) = "watch/$slug"
+    fun genre(slug: String?) =
+        if (slug.isNullOrBlank()) "browse/genre" else "browse/genre?slug=$slug"
 }
 
-/**
- * Layar yang menampilkan navbar bawah.
- *
- * `list/{action}` sengaja TIDAK ada di sini: layar itu sekarang hanya dibuka lewat tombol
- * "Lihat Semua" di beranda, bukan sebagai tab.
- */
-private val TAB_ROUTES = setOf(
-    KyoraTab.HOME.route,
-    KyoraTab.BROWSE.route,
-    KyoraTab.SCHEDULE.route,
-)
+private const val LIBRARY_PAGE = 3
 
 @Composable
 private fun KyoraApp() {
     val nav = rememberNavController()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
-    val showNavBar = route in TAB_ROUTES
+    val showTabs = route == Routes.MAIN
+
+    // Keadaan pager di-hoist ke sini supaya perpindahan tab tetap mulus (tanpa recreate halaman)
+    // dan halaman yang sedang dibuka tidak hilang saat membuka detail/pemutar.
+    val pagerState = rememberPagerState(pageCount = { KyoraTab.entries.size })
+    var libraryTab by rememberSaveable { mutableIntStateOf(0) }
+    // Dinaikkan setiap kembali ke rute utama, supaya daftar Koleksi ikut diperbarui
+    // (mis. setelah menandai bookmark di halaman detail).
+    var libraryReload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(route) {
+        if (route == Routes.MAIN) libraryReload++
+    }
 
     Box(
         Modifier
@@ -112,27 +120,31 @@ private fun KyoraApp() {
     ) {
         NavHost(
             navController = nav,
-            startDestination = Routes.HOME,
+            startDestination = Routes.MAIN,
             modifier = Modifier.fillMaxSize(),
-            enterTransition = { slideInHorizontally(tween(260)) { it / 8 } + fadeIn(tween(200)) },
-            exitTransition = { fadeOut(tween(160)) },
-            popEnterTransition = { fadeIn(tween(200)) },
-            popExitTransition = { slideOutHorizontally(tween(240)) { it / 8 } + fadeOut(tween(160)) },
+            enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
+            exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) },
+            popEnterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
+            popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) },
         ) {
-            composable(Routes.HOME) {
-                HomeScreen(
+            composable(Routes.MAIN) {
+                MainPagerScreen(
+                    pagerState = pagerState,
+                    libraryTab = libraryTab,
+                    libraryReload = libraryReload,
+                    onLibraryTab = { libraryTab = it },
+                    onOpenLibrary = { tab ->
+                        libraryTab = tab
+                        scope.launch { pagerState.animateScrollToPage(LIBRARY_PAGE) }
+                    },
                     onOpenAnime = { nav.navigate(Routes.detail(it.slug)) },
+                    onOpenAnimeSlug = { nav.navigate(Routes.detail(it)) },
+                    onOpenEpisode = { nav.navigate(Routes.watch(it)) },
                     onSeeAll = { nav.navigate(Routes.list(it)) },
-                    onOpenGenre = { nav.navigate(Routes.BROWSE_GENRE) },
+                    onOpenGenre = { genre -> nav.navigate(Routes.genre(genre.slug)) },
                     onSearch = { nav.navigate(Routes.SEARCH) },
-                    onFavourites = { nav.navigate(Routes.FAVOURITES) },
-                    onHistory = { nav.navigate(Routes.HISTORY) },
                     onSettings = { nav.navigate(Routes.SETTINGS) },
                 )
-            }
-
-            composable(Routes.BROWSE) {
-                BrowseScreen(onOpen = { nav.navigate(Routes.detail(it.slug)) })
             }
 
             composable(
@@ -146,23 +158,25 @@ private fun KyoraApp() {
                 )
             }
 
-            composable(Routes.SCHEDULE) {
-                ScheduleScreen(onOpen = { nav.navigate(Routes.detail(it.slug)) })
-            }
-
             composable(Routes.SEARCH) {
                 SearchScreen(
                     onOpen = { nav.navigate(Routes.detail(it.slug)) },
-                    onBrowseGenre = { nav.navigate(Routes.BROWSE_GENRE) },
-                    onBrowseType = { nav.navigate(Routes.BROWSE_TYPE) },
-                    onBrowseAz = { nav.navigate(Routes.BROWSE_AZ) },
                     onBack = { nav.popBackStack() },
                 )
             }
 
-            composable(Routes.BROWSE_GENRE) {
+            composable(
+                route = Routes.BROWSE_GENRE,
+                arguments = listOf(
+                    navArgument("slug") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
                 GenreBrowseScreen(
-                    initialSlug = null,
+                    initialSlug = entry.arguments?.getString("slug"),
                     onOpen = { nav.navigate(Routes.detail(it.slug)) },
                     onBack = { nav.popBackStack() },
                 )
@@ -191,7 +205,7 @@ private fun KyoraApp() {
                     slug = slug,
                     onWatch = { nav.navigate(Routes.watch(it.slug)) },
                     onOpenAnimeSlug = { nav.navigate(Routes.detail(it)) },
-                    onOpenGenre = { nav.navigate(Routes.BROWSE_GENRE) },
+                    onOpenGenre = { genre -> nav.navigate(Routes.genre(genre.slug)) },
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -214,8 +228,6 @@ private fun KyoraApp() {
                 WatchScreen(
                     episodeSlug = slug,
                     onBackToDetail = { animeSlug ->
-                        // Kalau pemutar dibuka dari detail (kasus paling umum), cukup kembali
-                        // supaya tidak menumpuk halaman detail yang sama.
                         if (nav.previousBackStackEntry?.destination?.route == Routes.DETAIL) {
                             nav.popBackStack()
                         } else {
@@ -225,21 +237,6 @@ private fun KyoraApp() {
                             }
                         }
                     },
-                    onBack = { nav.popBackStack() },
-                )
-            }
-
-            composable(Routes.FAVOURITES) {
-                FavouritesScreen(
-                    onOpen = { nav.navigate(Routes.detail(it.slug)) },
-                    onBack = { nav.popBackStack() },
-                )
-            }
-
-            composable(Routes.HISTORY) {
-                HistoryScreen(
-                    onOpenEpisode = { nav.navigate(Routes.watch(it)) },
-                    onOpenAnime = { nav.navigate(Routes.detail(it)) },
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -262,21 +259,83 @@ private fun KyoraApp() {
                     modifier = Modifier
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .then(
-                            if (showNavBar) Modifier else Modifier.navigationBarsPadding()
+                            if (showTabs) Modifier else Modifier.navigationBarsPadding()
                         ),
                 )
             }
-            if (showNavBar) {
+            if (showTabs) {
                 KyoraNavBar(
-                    currentRoute = route,
-                    onSelect = { tab -> nav.navigateToTab(tab) },
+                    selectedIndex = pagerState.currentPage,
+                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
                 )
             }
         }
     }
 }
 
-/** Pindah tab tanpa menumpuk riwayat navigasi. */
+/**
+ * Empat tab utama dalam satu `HorizontalPager`.
+ *
+ * Bisa digeser kiri/kanan, bukan hanya ditekan. Ambang snap dinaikkan (0.6) supaya halaman
+ * tidak berpindah karena geseran kecil — jadi tidak terlalu sensitif, dan perpindahannya mulus
+ * karena halaman tidak dibangun ulang.
+ */
+@Composable
+private fun MainPagerScreen(
+    pagerState: PagerState,
+    libraryTab: Int,
+    libraryReload: Int,
+    onLibraryTab: (Int) -> Unit,
+    onOpenLibrary: (Int) -> Unit,
+    onOpenAnime: (Anime) -> Unit,
+    onOpenAnimeSlug: (String) -> Unit,
+    onOpenEpisode: (String) -> Unit,
+    onSeeAll: (String) -> Unit,
+    onOpenGenre: (Genre) -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+        // Semua halaman tetap terpasang supaya perpindahan tidak membangun ulang layar
+        // (tidak ada kedipan loading saat menggeser antar tab).
+        beyondViewportPageCount = KyoraTab.entries.size - 1,
+        flingBehavior = PagerDefaults.flingBehavior(
+            state = pagerState,
+            pagerSnapDistance = PagerSnapDistance.atMost(1),
+            snapPositionalThreshold = 0.6f,
+        ),
+    ) { page ->
+        when (page) {
+            KyoraTab.HOME.ordinal -> HomeScreen(
+                onOpenAnime = onOpenAnime,
+                onSeeAll = onSeeAll,
+                onOpenGenre = onOpenGenre,
+                onSearch = onSearch,
+                onFavourites = { onOpenLibrary(0) },
+                onHistory = { onOpenLibrary(1) },
+                onSettings = onSettings,
+            )
+
+            KyoraTab.BROWSE.ordinal -> BrowseScreen(onOpen = onOpenAnime)
+
+            KyoraTab.SCHEDULE.ordinal -> ScheduleScreen(onOpen = onOpenAnime, onBack = null)
+
+            else -> LibraryScreen(
+                tab = libraryTab,
+                reloadKey = libraryReload,
+                onTab = onLibraryTab,
+                onOpenAnime = onOpenAnime,
+                onOpenAnimeSlug = onOpenAnimeSlug,
+                onOpenEpisode = onOpenEpisode,
+            )
+        }
+    }
+}
+
+/** Pindah tab tanpa menumpuk riwayat navigasi (tidak dipakai lagi, dipertahankan untuk referensi). */
+@Suppress("unused")
 private fun NavHostController.navigateToTab(tab: KyoraTab) {
     navigate(tab.route) {
         popUpTo(KyoraTab.HOME.route) { saveState = true }

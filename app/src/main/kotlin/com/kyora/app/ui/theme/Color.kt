@@ -35,6 +35,15 @@ val KyoraGold = Color(0xFFF5B301)
 val KyoraSuccess = Color(0xFF22C55E)
 val KyoraRose = Color(0xFFF43F5E)
 
+/**
+ * Permukaan bottom sheet / popup pengaturan.
+ *
+ * Hitam pekat, tetapi sedikit terangkat dari latar `#000000` (dan diberi garis tipis) supaya
+ * panelnya tetap terlihat dan tidak menyatu dengan halaman.
+ */
+val KyoraSheetSurface = Color(0xFF0C0C0E)
+val KyoraSheetBorder = Color(0xFF26262A)
+
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar). */
 val GlassSurface = Color(0xE6121216)
 val GlassSurfaceSoft = Color(0xA6121216)

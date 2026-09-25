@@ -41,6 +41,7 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraSheetSurface
 
 /** Deretan chip genre yang bisa di-scroll horizontal. */
 @Composable
@@ -131,7 +132,7 @@ fun GenreBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = KyoraCard,
+        containerColor = KyoraSheetSurface,
         scrimColor = Color.Black.copy(alpha = 0.6f),
         dragHandle = {
             Box(

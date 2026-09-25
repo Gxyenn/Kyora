@@ -253,7 +253,6 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 anime.type?.let { MiniGlassChip(it) }
-                anime.quality?.let { MiniGlassChip(it) }
                 com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)?.let {
                     EpisodeBadge(it, overPoster = true)
                 }
