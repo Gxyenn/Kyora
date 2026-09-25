@@ -81,6 +81,7 @@ fun ProfileScreen(
     reloadKey: Int,
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
+    onOpenOwnerPanel: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -223,6 +224,30 @@ fun ProfileScreen(
                 }
             }
 
+            // Panel pemilik HANYA muncul untuk email di AccountConfig.OWNER_EMAILS. Admin yang
+            // diangkat pemilik tidak melihat baris ini — dan seandainya mereka membukanya paksa,
+            // backend tetap menolak setiap perubahan pengaturan.
+            if (com.kyora.app.data.AccountConfig.isOwner(user?.email)) {
+                item {
+                    SettingsGroup("Pemilik") {
+                        ActionRow(
+                            label = "Panel Pemilik",
+                            icon = KyoraIcons.AdminPanelSettings,
+                            trailing = "Kelola",
+                            onClick = onOpenOwnerPanel,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Kelola admin, popup pengumuman, tautan sosial, mode perawatan, dan rilis.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            }
+
             item {
                 SettingsGroup("Lainnya") {
                     ActionRow(
@@ -261,7 +286,10 @@ fun ProfileScreen(
     }
 
     if (showAppInfo) {
-        AppInfoSheet(appVersion = "1.0", onDismiss = { showAppInfo = false })
+        AppInfoSheet(
+            appVersion = com.kyora.app.BuildConfig.VERSION_NAME,
+            onDismiss = { showAppInfo = false },
+        )
     }
 
     if (editingName) {

@@ -171,6 +171,23 @@ object AccountConfig {
     )
 
     /**
+     * Email **pemilik** aplikasi.
+     *
+     * Hanya email ini yang boleh mengangkat/mencabut admin, mengubah popup, mode perawatan,
+     * dan tautan sosial. Panel Pengaturan Sosial juga hanya terbuka untuk email ini.
+     *
+     * Admin yang diangkat pemilik tetap memakai centang biru, tetapi **tidak** mendapat
+     * wewenang tersebut — dan di aplikasi mereka tidak melihat panel pemilik sama sekali.
+     */
+    val OWNER_EMAILS: Set<String> = setOf(
+        "gxyenndev@gmail.com",
+    )
+
+    /** Pemilik selalu kebal mode perawatan, supaya tidak bisa mengunci dirinya sendiri. */
+    fun isOwner(email: String?): Boolean =
+        email != null && OWNER_EMAILS.any { it.equals(email.trim(), ignoreCase = true) }
+
+    /**
      * OAuth Client ID tipe **Web application** dari Google Cloud Console.
      *
      * Dipakai `GetGoogleIdOption.setServerClientId(...)` di Google Account Picker.
@@ -204,6 +221,19 @@ object AccountConfig {
     const val CLOUD_BASE_URL: String =
         "https://exroacinloirouierqkj.supabase.co/functions/v1/kyora"
 
-    /** Token yang dikirim sebagai header `x-kyora-token`. samakan dengan secret di backend. */
-    const val CLOUD_API_TOKEN: String = ""
+    /**
+     * Token bersama APK ↔ backend, dikirim sebagai header `x-kyora-token`.
+     * Nilainya harus sama dengan secret `KYORA_API_TOKEN` di Supabase.
+     *
+     * Ini **bukan** token akun dan **bukan** token Google. Gunanya hanya menyaring permintaan
+     * yang datang dari luar aplikasi; identitas pengguna tetap dibuktikan dengan ID token Google
+     * (lihat `CLOUD_ID_TOKEN_HEADER` dan `GoogleAuth`).
+     */
+    const val CLOUD_API_TOKEN: String = "31049f25a59b07b28988ab8e191a3265b550acf9c99b26bec8cdd50f348b7b13"
+
+    /** Nama header tempat aplikasi mengirim ID token Google (JWT) ke backend. */
+    const val CLOUD_ID_TOKEN_HEADER: String = "x-google-id-token"
+
+    /** Selama token Google belum kadaluarsa, token itu dipakai ulang (tidak minta ulang). */
+    const val GOOGLE_TOKEN_TTL_MS: Long = 45L * 60L * 1000L
 }

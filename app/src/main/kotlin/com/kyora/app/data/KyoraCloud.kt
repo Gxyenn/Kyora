@@ -24,6 +24,18 @@ import java.util.concurrent.TimeUnit
  */
 class KyoraCloud {
 
+    /**
+     * Penyedia ID token Google.
+     *
+     * Diisi oleh [KyoraRepo]. Sebelum setiap permintaan, token diambil dari sini — kalau sudah
+     * kedaluwarsa, penyedianya yang menyegarkan lewat Credential Manager (tanpa membuka picker
+     * bila memungkinkan).
+     *
+     * Backend memakai token ini untuk **membuktikan identitas** pemanggil, sehingga `sub`/`email`
+     * yang ditulis di badan permintaan tidak lagi bisa dipalsukan.
+     */
+    var idTokenProvider: (suspend () -> String?)? = null
+
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -52,12 +64,16 @@ class KyoraCloud {
         body: JSONObject? = null,
     ): JSONObject = withContext(Dispatchers.IO) {
         check(configured) { "Backend belum dikonfigurasi" }
+        val idToken = runCatching { idTokenProvider?.invoke() }.getOrNull()
         val builder = Request.Builder()
             .url(url(path))
             .header("Accept", "application/json")
             .apply {
                 if (AccountConfig.CLOUD_API_TOKEN.isNotBlank()) {
                     header("x-kyora-token", AccountConfig.CLOUD_API_TOKEN)
+                }
+                if (!idToken.isNullOrBlank()) {
+                    header(AccountConfig.CLOUD_ID_TOKEN_HEADER, idToken)
                 }
             }
         val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -171,6 +187,74 @@ class KyoraCloud {
         Unit
     }
 
+    /* --------------------------------------------------------------- pengaturan jauh ---- */
+
+    /**
+     * Konfigurasi pemilik: perawatan, popup, sosial, dan info rilis.
+     *
+     * Bisa dibaca **tanpa login** — mode perawatan dan pengumuman harus diketahui sebelum
+     * pengguna masuk. Isinya bukan rahasia.
+     */
+    suspend fun settings(): Result<RemoteConfig> = runCatching {
+        val obj = call("GET", "/settings")
+        RemoteConfig.from(obj.optJSONObject("data"))
+    }
+
+    /** Simpan satu kunci pengaturan. Hanya diterima backend bila pemanggil adalah pemilik. */
+    suspend fun putSetting(key: String, value: JSONObject): Result<Unit> = runCatching {
+        call("PUT", "/settings", JSONObject().put("key", key).put("value", value))
+        Unit
+    }
+
+    /** Minta backend menyegarkan info rilis dari GitHub Release, lalu kembalikan nilainya. */
+    suspend fun refreshUpdate(): Result<AppUpdate?> = runCatching {
+        val obj = call("POST", "/update/check", JSONObject())
+        AppUpdate.from(obj.optJSONObject("data"))
+    }
+
+    /* ------------------------------------------------------------------------- admin ---- */
+
+    /** Daftar admin (termasuk pemilik). Terbaca siapa pun yang sudah login. */
+    suspend fun admins(): Result<List<AdminEntry>> = runCatching {
+        val obj = call("GET", "/admins")
+        parseAdminList(obj.optJSONArray("data"))
+    }
+
+    suspend fun addAdmin(email: String): Result<Unit> = runCatching {
+        call("POST", "/admins", JSONObject().put("email", email))
+        Unit
+    }
+
+    suspend fun removeAdmin(email: String): Result<Unit> = runCatching {
+        call("DELETE", "/admins", JSONObject().put("email", email))
+        Unit
+    }
+
+}
+
+/** Satu baris daftar admin dari `GET /admins`. */
+data class AdminEntry(
+    val id: String,
+    val email: String,
+    val name: String,
+    val avatarUrl: String?,
+    val addedBy: String?,
+    val isOwner: Boolean,
+)
+
+internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
+    if (a == null) return emptyList()
+    return (0 until a.length()).mapNotNull { i ->
+        val o = a.optJSONObject(i) ?: return@mapNotNull null
+        AdminEntry(
+            id = o.optString("id"),
+            email = o.optString("email"),
+            name = o.optString("name").ifBlank { o.optString("email").substringBefore('@') },
+            avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+            addedBy = o.optString("addedBy").takeIf { it.isNotBlank() },
+            isOwner = o.optBoolean("isOwner", false),
+        )
+    }
 }
 
 /* --------------------------------------------------------------------------------------------

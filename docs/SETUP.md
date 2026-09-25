@@ -34,8 +34,11 @@ dan sisa aplikasi tetap normal.
 | Keamanan tabel | ✅ RLS aktif di keempat tabel, tanpa policy, dan hak `anon`/`authenticated` dicabut — REST Supabase tidak bisa menyentuhnya |
 | Jalur koneksi | ✅ Memakai connection **pooler** IPv4 `aws-0-ap-southeast-1.pooler.supabase.com` (koneksi langsung `db.<ref>.supabase.co` IPv6-only dan gagal dari hosting) |
 | Proksi katalog | ✅ Endpoint `/anime/*` sudah diuji: daftar, detail, dan episode (termasuk `stream_headers`) jalan; klien tidak bisa menimpa nama sumber |
-| Backend (dua bentuk, endpoint sama) | ✅ **Edge Function** `supabase/functions/kyora/index.ts` diuji **12/12 lolos** terhadap Supabase sungguhan · ✅ versi Node `backend/` juga 12/12 |
-| Edge Function sudah di-deploy? | ⬜ **Belum** — tempel kodenya di dashboard Supabase (Langkah 3.1), lalu isi `CLOUD_BASE_URL` |
+| Backend (dua bentuk, endpoint sama) | ✅ **Edge Function** `supabase/functions/kyora/index.ts` diuji terhadap Supabase sungguhan · ✅ versi Node `backend/` juga diuji |
+| Edge Function sudah di-deploy? | ✅ **Sudah** — versi 4, `verify_jwt` mati, dan kodenya sama dengan repo |
+| Autentikasi identitas | ✅ **ID token Google diverifikasi** ke Google (`aud`, `exp`, `iss`, `email_verified`). `sub`/`email` diambil dari token, bukan dari isi permintaan |
+| Token bersama APK↔backend | ✅ `KYORA_API_TOKEN` diisi di Supabase Secrets, dan nilai yang sama ada di `AccountConfig.CLOUD_API_TOKEN` |
+| Uji backend terbaru | ✅ **22/22 lolos** (12 fungsional + 10 keamanan) lewat `tools/backend-smoke-test.sh` |
 | Google Web Client ID | ✅ Sudah ditempel di `data/Social.kt` |
 | SHA-1 rilis | ✅ Sudah dicatat di `data/Social.kt` (`AccountConfig.RELEASE_SHA1`) |
 | Keystore rilis | ✅ Terpasang dan **terverifikasi** (SHA-1 & SHA-256 cocok, kunci RSA valid) |
@@ -479,3 +482,74 @@ Checklist cepat:
 | Tabel tidak ditemukan | `migrate.mjs` dijalankan ke database lain. `DATABASE_URL` harus diakhiri `/postgres`. |
 | Peran tidak jadi admin | Jalankan `UPDATE users SET role='admin' WHERE email='gxyenndev@gmail.com';`. |
 | `signingReport` tidak menemukan keystore | Pastikan `keystore.properties` ada di root project, bukan di dalam `app/`. |
+
+
+---
+
+## Langkah 6 — Menjalankan uji backend (setelah ada perubahan)
+
+Dua mode, dan keduanya memakai database Supabase yang sama seperti produksi:
+
+**Lokal** — fungsi Edge dijalankan dengan Deno terhadap PostgREST sungguhan, tanpa deploy:
+
+```bash
+# 1) siapkan env lokal (berisi kunci service role; sudah masuk .gitignore)
+cat > supabase/.env.local <<'EOF'
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
+EOF
+
+# 2) jalankan + uji + bersihkan data uji
+KYORA_TEST_MODE=1 KYORA_REQUIRE_GOOGLE=1 KYORA_API_TOKEN="<token>" \
+  deno run --allow-net --allow-env --env-file=supabase/.env.local \
+  supabase/functions/kyora/index.ts
+
+KYORA_API_TOKEN="<token>" bash tools/backend-smoke-test.sh
+```
+
+**Produksi** — hanya uji penolakan, karena tanpa APK tidak ada ID token Google yang asli:
+
+```bash
+KYORA_PROD=1 KYORA_API_TOKEN="<token>" \
+  KYORA_API_BASE="https://<project-ref>.supabase.co/functions/v1/kyora" \
+  bash tools/backend-smoke-test.sh
+```
+
+> `KYORA_TEST_MODE=1` membuat header `x-kyora-test-actor` diterima sebagai identitas. **Jangan
+> pernah** menyetelnya di Supabase — kalau menyala di produksi, identitas kembali bisa dipalsukan.
+
+### Variabel yang mengatur keamanan
+
+| Variabel | Default | Guna |
+|---|---|---|
+| `KYORA_API_TOKEN` | kosong | token bersama yang harus dikirim APK. Kalau kosong, gerbang ini dilewati |
+| `KYORA_GOOGLE_CLIENT_ID` | Client ID Web Kyora | nilai `aud` yang sah untuk ID token |
+| `KYORA_REQUIRE_GOOGLE` | `1` | `0` = mode kompatibilitas darurat untuk APK lama (identitas dipercaya dari isi permintaan). **Jangan dipakai** kecuali darurat |
+| `KYORA_TEST_MODE` | tidak diset | khusus pengujian lokal. Jangan diset di Supabase |
+
+## Langkah 7 — Fitur yang diatur pemilik dari aplikasi
+
+Setelah masuk sebagai **pemilik** (`gxyenndev@gmail.com`), tab **Profil** memuat **Panel Pemilik**:
+
+| Bagian | Gunanya |
+|---|---|
+| Admin | angkat/cabut admin. Hanya pemilik; admin yang diangkat pemilik tidak bisa mengangkat admin lain |
+| Pengaturan Sosial | tautan Instagram, X, Discord, Telegram, YouTube, TikTok, website |
+| Popup Pengumuman | judul, pesan, tautan berikon, foto pemilik/ikon Kyora, jeda detik |
+| Mode Perawatan | mengunci aplikasi sampai dimatikan atau batas waktunya lewat. Pemilik selalu kebal |
+| Rilis & Pembaruan | menyegarkan info rilis dari GitHub Release, lalu memasangnya |
+
+Admin yang **bukan** pemilik tidak melihat panel ini, dan backend juga menolak setiap perubahan
+pengaturan dari mereka.
+
+## Langkah 8 — Menerbitkan APK
+
+Workflow **APK Rilis** punya tiga isian: **versi**, **versionCode**, dan **release/debug**.
+
+- Push ke `main` → otomatis membangun rilis dengan versi di `app/build.gradle.kts`.
+- Manual: jalankan workflow dengan versi/versionCode yang diinginkan.
+- Hasilnya diterbitkan ke repo publik `Gxyenn/Kyora-app` lewat `RELEASE_REPO_TOKEN`, sehingga
+  aplikasi bisa memeriksa pembaruan tanpa membawa token.
+
+Versi **wajib naik** setiap rilis, karena aplikasi membandingkan `versionCode`. Skema:
+`major*10000 + minor*100 + patch` — jadi 1.1 → `10100`.

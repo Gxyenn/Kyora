@@ -2,6 +2,9 @@ package com.kyora.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +49,43 @@ class KyoraRepo(context: Context) {
     /** Klien backend Supabase. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
     val cloud = KyoraCloud()
 
+    init {
+        // Setiap permintaan ke backend membawa ID token Google yang masih berlaku.
+        // Backend memakainya untuk membuktikan identitas, jadi `sub` yang dikirim badan
+        // permintaan tidak lagi bisa dipalsukan.
+        cloud.idTokenProvider = { freshIdToken() }
+    }
+
+    /** ID token Google terakhir yang kita pegang (belum tentu masih berlaku). */
+    private var idToken: String?
+        get() = prefs.getString(KEY_ID_TOKEN, null)
+        set(v) = prefs.edit().putString(KEY_ID_TOKEN, v).apply()
+
+    private var idTokenAt: Long
+        get() = prefs.getLong(KEY_ID_TOKEN_AT, 0L)
+        set(v) = prefs.edit().putLong(KEY_ID_TOKEN_AT, v).apply()
+
+    /**
+     * ID token yang siap dipakai: dipakai ulang selama belum mendekati kedaluwarsa (±1 jam),
+     * dan disegarkan secara senyap lewat Credential Manager bila sudah waktunya.
+     *
+     * Mengembalikan `null` kalau akun sudah tidak bisa dipakai lagi — pemanggil backend akan
+     * menerima 401 dan aplikasi meminta pengguna masuk ulang.
+     */
+    suspend fun freshIdToken(): String? {
+        val now = System.currentTimeMillis()
+        val current = idToken
+        if (!current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS) {
+            return current
+        }
+        val refreshed = GoogleAuth.silentIdToken(appContext) ?: current
+        if (refreshed != null && refreshed != current) {
+            idToken = refreshed
+            idTokenAt = now
+        }
+        return refreshed
+    }
+
     /** Scope khusus sinkronisasi latar; tidak menahan UI dan tidak pernah melempar ke pemanggil. */
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -80,6 +120,9 @@ class KyoraRepo(context: Context) {
     suspend fun signInWithGoogle(context: Context): GoogleSignInResult {
         val result = GoogleAuth.signIn(context)
         if (result is GoogleSignInResult.Success) {
+            // Simpan ID token lebih dulu supaya upsertProfile di bawah ikut terbukti identitasnya.
+            idToken = result.idToken
+            idTokenAt = System.currentTimeMillis()
             currentUser = result.user
             cloud.upsertProfile(result.user)
             syncScope.launch { pullFromCloud() }
@@ -87,9 +130,65 @@ class KyoraRepo(context: Context) {
         return result
     }
 
+    /**
+     * Keluar dari akun.
+     *
+     * Riwayat tonton yang sedang berjalan ikut dihentikan di sisi UI (`PlayerHub.close()`),
+     * sebab kalau pemutar masih jalan setelah akun berganti, posisi tonton akun lama akan
+     * tercatat sebagai milik akun yang baru — inilah penyebab riwayat “nyasar” antar akun.
+     */
     suspend fun signOut(context: Context) {
         GoogleAuth.signOut(context)
         currentUser = null
+        idToken = null
+        idTokenAt = 0L
+    }
+
+    /* ------------------------------------------------------- konfigurasi pemilik ---- */
+
+    /**
+     * Konfigurasi terakhir dari backend.
+     *
+     * Disimpan sebagai state Compose supaya layar mana pun yang membacanya ikut diperbarui
+     * begitu nilainya berubah (mis. mode perawatan baru dimatikan pemilik).
+     */
+    var remoteConfig by mutableStateOf(RemoteConfig())
+        private set
+
+    /** Tarik konfigurasi terbaru; kembaliannya nilai yang berlaku sekarang. */
+    suspend fun refreshRemoteConfig(): RemoteConfig {
+        if (!cloud.configured) return remoteConfig
+        cloud.settings().onSuccess { remoteConfig = it }
+        return remoteConfig
+    }
+
+    /** Sudah pernah ditutup pengguna di perangkat ini? Supaya popup tidak muncul berulang. */
+    fun broadcastAlreadyShown(popup: BroadcastPopup): Boolean =
+        prefs.getString(KEY_BROADCAST_SEEN, null) == popup.fingerprint
+
+    fun markBroadcastShown(popup: BroadcastPopup) {
+        prefs.edit().putString(KEY_BROADCAST_SEEN, popup.fingerprint).apply()
+    }
+
+    /* --------------------------------------------------------------- panel pemilik ---- */
+
+    suspend fun saveSetting(key: String, value: JSONObject): Result<Unit> {
+        val result = cloud.putSetting(key, value)
+        if (result.isSuccess) refreshRemoteConfig()
+        return result
+    }
+
+    suspend fun admins(): Result<List<AdminEntry>> = cloud.admins()
+
+    suspend fun addAdmin(email: String): Result<Unit> = cloud.addAdmin(email)
+
+    suspend fun removeAdmin(email: String): Result<Unit> = cloud.removeAdmin(email)
+
+    /** Minta backend membaca rilis terbaru dari GitHub Release. */
+    suspend fun refreshUpdateInfo(): Result<AppUpdate?> {
+        val result = cloud.refreshUpdate()
+        if (result.isSuccess) refreshRemoteConfig()
+        return result
     }
 
     /** Ubah username tampilan; disinkronkan ke cloud bila memungkinkan. */
@@ -301,7 +400,10 @@ class KyoraRepo(context: Context) {
         const val KEY_FAVOURITES = "favourites"
         const val KEY_HISTORY = "history"
         const val KEY_USER = "account_user"
+        const val KEY_ID_TOKEN = "account_id_token"
+        const val KEY_ID_TOKEN_AT = "account_id_token_at"
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"
+        const val KEY_BROADCAST_SEEN = "broadcast_seen"
     }
 }

@@ -15,7 +15,14 @@ import org.json.JSONObject
 
 /** Hasil login Google yang sudah dinormalkan ke model Kyora. */
 sealed interface GoogleSignInResult {
-    data class Success(val user: KyoraUser) : GoogleSignInResult
+    /**
+     * Login berhasil.
+     *
+     * [idToken] adalah ID token Google (JWT) yang masih berlaku ±1 jam. Token inilah yang
+     * dikirim aplikasi ke backend pada header `x-google-id-token` supaya identitas pengguna
+     * terbukti (bukan sekadar dipercaya dari isi permintaan).
+     */
+    data class Success(val user: KyoraUser, val idToken: String) : GoogleSignInResult
     /** Pengguna menutup picker — bukan error, cukup dibiarkan. */
     data object Cancelled : GoogleSignInResult
     /** Belum ada Client ID / tidak ada akun terdaftar di perangkat. */
@@ -83,14 +90,15 @@ object GoogleAuth {
                     GoogleSignInResult.Failed("ID token tidak memuat subjek pengguna")
                 } else {
                     GoogleSignInResult.Success(
-                        KyoraUser(
+                        user = KyoraUser(
                             id = sub,
                             email = email,
                             name = name,
                             avatarUrl = picture,
                             role = UserRole.fromEmail(email),
                             createdAt = System.currentTimeMillis(),
-                        )
+                        ),
+                        idToken = google.idToken,
                     )
                 }
             } else {
@@ -107,6 +115,41 @@ object GoogleAuth {
             GoogleSignInResult.Failed(e.message ?: "Login Google gagal")
         } catch (e: Exception) {
             GoogleSignInResult.Failed(e.message ?: "Login Google gagal")
+        }
+    }
+
+    /**
+     * Ambil ID token baru **tanpa membuka picker** bila memungkinkan.
+     *
+     * ID token Google hanya berlaku ±1 jam, sedangkan sesi aplikasi bertahan berhari-hari.
+     * Karena itu token perlu disegarkan di latar belakang:
+     *
+     *  • `setFilterByAuthorizedAccounts(true)` → hanya akun yang **sudah memberi izin** ke aplikasi
+     *    ini yang dipertimbangkan,
+     *  • `setAutoSelectEnabled(true)` → akun itu dipilih otomatis, jadi biasanya tidak muncul UI.
+     *
+     * Bila gagal (mis. akun dihapus dari perangkat, atau izin dicabut), kembaliannya `null` dan
+     * pemanggil cukup meminta pengguna masuk ulang.
+     */
+    suspend fun silentIdToken(context: Context): String? {
+        if (AccountConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) return null
+        return try {
+            val option = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(true)
+                .setServerClientId(AccountConfig.GOOGLE_WEB_CLIENT_ID)
+                .setAutoSelectEnabled(true)
+                .build()
+            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+            val credential = CredentialManager.create(context).getCredential(context, request).credential
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                GoogleIdTokenCredential.createFrom(credential.data).idToken
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

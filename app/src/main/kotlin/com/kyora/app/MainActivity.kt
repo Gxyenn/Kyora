@@ -38,11 +38,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.Anime
+import com.kyora.app.data.AppUpdate
+import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.Genre
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
+import com.kyora.app.ui.components.BroadcastDialog
 import com.kyora.app.ui.components.KyoraNavBar
 import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
@@ -53,15 +57,19 @@ import com.kyora.app.ui.screens.HomeScreen
 import com.kyora.app.ui.screens.LibraryScreen
 import com.kyora.app.ui.screens.ListScreen
 import com.kyora.app.ui.screens.LoginScreen
+import com.kyora.app.ui.screens.MaintenanceScreen
 import com.kyora.app.ui.screens.OnboardingScreen
+import com.kyora.app.ui.screens.OwnerPanelScreen
 import com.kyora.app.ui.screens.ProfileScreen
 import com.kyora.app.ui.screens.ScheduleScreen
 import com.kyora.app.ui.screens.SearchScreen
 import com.kyora.app.ui.screens.SplashScreen
 import com.kyora.app.ui.screens.TypeBrowseScreen
+import com.kyora.app.ui.screens.UpdateScreen
 import com.kyora.app.ui.screens.WatchScreen
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -88,6 +96,8 @@ private object Routes {
     const val DETAIL = "detail/{slug}"
     const val WATCH = "watch/{slug}"
     const val LOGIN = "login"
+    /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
+    const val OWNER = "owner"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
@@ -111,44 +121,141 @@ private enum class EntryGate { Splash, Onboarding, Login, App }
 private fun KyoraApp() {
     val repo = com.kyora.app.KyoraApplication.repo
     var gate by remember { mutableStateOf(EntryGate.Splash) }
+    var checkingConfig by remember { mutableStateOf(false) }
+    // Versi pembaruan yang sudah dilewati pengguna. Kosong = belum ada yang dilewati.
+    var skippedUpdate by remember { mutableStateOf<String?>(null) }
+    // Pengumuman yang sedang tampil.
+    var broadcast by remember { mutableStateOf<BroadcastPopup?>(null) }
+    // Pembaruan yang dibuka **sengaja** dari panel pemilik (bukan karena wajib).
+    var manualUpdate by remember { mutableStateOf<AppUpdate?>(null) }
 
-    androidx.compose.animation.AnimatedContent(
-        targetState = gate,
-        transitionSpec = {
-            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) togetherWith
-                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))
-        },
-        label = "entryGate",
-    ) { current ->
-        when (current) {
-            EntryGate.Splash -> SplashScreen(
-                onFinished = {
-                    repo.splashSeen = true
-                    gate = when {
-                        !repo.termsAccepted -> EntryGate.Onboarding
-                        !repo.isSignedIn -> EntryGate.Login
-                        else -> EntryGate.App
+    val config = repo.remoteConfig
+    val owner = AccountConfig.isOwner(repo.currentUser?.email)
+    val gateScope = rememberCoroutineScope()
+
+    // Konfigurasi pemilik diperiksa saat aplikasi dibuka. Kegagalan diabaikan — tanpa konfigurasi
+    // pun aplikasi tetap berjalan normal (perawatan mati, tanpa popup).
+    LaunchedEffect(Unit) { repo.refreshRemoteConfig() }
+
+    // Mode perawatan: berlaku untuk semua orang KECUALI pemilik, supaya pemilik selalu bisa masuk
+    // untuk mematikannya.
+    val maintenanceActive = config.maintenance.blocksNow() && !owner
+
+    // Pembaruan yang tersedia dari GitHub Release (info rilis diisi backend, bukan dikarang app).
+    val offered: AppUpdate? = config.update?.takeIf { it.isNewerThan(BuildConfig.VERSION_CODE) }
+    val showUpdate = offered != null && skippedUpdate != offered.version
+
+    // Popup pengumuman muncul setelah jeda yang diatur pemilik. Tidak muncul saat perawatan atau
+    // saat pembaruan sedang dipaksakan — supaya tidak ada dua hal yang berebut perhatian.
+    LaunchedEffect(gate, maintenanceActive, showUpdate, config.broadcast.fingerprint) {
+        broadcast = null
+        if (gate != EntryGate.App || maintenanceActive || showUpdate) return@LaunchedEffect
+        val popup = config.broadcast
+        if (!popup.hasContent) return@LaunchedEffect
+        if (popup.showOnce && repo.broadcastAlreadyShown(popup)) return@LaunchedEffect
+        delay(popup.delaySeconds * 1000L)
+        broadcast = popup
+    }
+
+    Box(Modifier.fillMaxSize().background(KyoraBackground)) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = gate,
+            transitionSpec = {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))
+            },
+            label = "entryGate",
+        ) { current ->
+            when (current) {
+                EntryGate.Splash -> SplashScreen(
+                    onFinished = {
+                        repo.splashSeen = true
+                        gate = when {
+                            !repo.termsAccepted -> EntryGate.Onboarding
+                            !repo.isSignedIn -> EntryGate.Login
+                            else -> EntryGate.App
+                        }
                     }
+                )
+
+                EntryGate.Onboarding -> OnboardingScreen(
+                    onAccepted = { gate = EntryGate.Login }
+                )
+
+                EntryGate.Login -> LoginScreen(
+                    onSignedIn = { gate = EntryGate.App }
+                )
+
+                EntryGate.App -> when {
+                    // 1. Perawatan mengunci semuanya lebih dulu.
+                    maintenanceActive -> MaintenanceScreen(
+                        state = config.maintenance,
+                        isOwner = owner,
+                        checking = checkingConfig,
+                        onCheckAgain = {
+                            checkingConfig = true
+                            gateScope.launch {
+                                repo.refreshRemoteConfig()
+                                checkingConfig = false
+                            }
+                        },
+                        onOwnerEnter = {},
+                    )
+
+                    // 2. Lalu pembaruan, kalau ada rilis yang lebih baru.
+                    showUpdate && offered != null -> UpdateScreen(
+                        update = offered,
+                        installedVersion = BuildConfig.VERSION_NAME,
+                        // Pemilik selalu boleh menunda: kalau tidak, satu rilis bermasalah bisa
+                        // mengunci pemiliknya sendiri dari aplikasi. Pengguna lain tetap wajib.
+                        mandatory = offered.mandatory && !owner,
+                        onDismiss = { skippedUpdate = offered.version },
+                    )
+
+                    // 3. Baru aplikasi.
+                    else -> KyoraShell(
+                        // Keluar dari akun memutar ulang alur penyambut (splash) lalu langsung
+                        // berhenti di bagian login — syarat & ketentuan tidak ditanyakan lagi.
+                        // Pemutar ikut dihentikan: kalau tidak, posisi tonton akun lama akan
+                        // tercatat sebagai milik akun berikutnya (riwayat “nyasar”).
+                        onSignedOut = {
+                            PlayerHub.close()
+                            gate = EntryGate.Splash
+                        },
+                        onForceUpdate = { manualUpdate = it },
+                    )
                 }
-            )
+            }
+        }
 
-            EntryGate.Onboarding -> OnboardingScreen(
-                onAccepted = { gate = EntryGate.Login }
+        // Pembaruan yang dibuka dari panel pemilik — menumpuk di atas seluruh aplikasi.
+        manualUpdate?.let { update ->
+            UpdateScreen(
+                update = update,
+                installedVersion = BuildConfig.VERSION_NAME,
+                mandatory = false,
+                onDismiss = { manualUpdate = null },
             )
+        }
 
-            EntryGate.Login -> LoginScreen(
-                onSignedIn = { gate = EntryGate.App }
+        // Popup pengumuman di lapisan teratas, di atas layar mana pun.
+        broadcast?.let { popup ->
+            BroadcastDialog(
+                popup = popup,
+                onDismiss = {
+                    repo.markBroadcastShown(popup)
+                    broadcast = null
+                },
             )
-
-            // Keluar dari akun mengembalikan pengguna ke **gerbang login**, bukan ke penyambut
-            // atau splash: syarat & ketentuan sudah pernah disetujui, jadi langsung ke login.
-            EntryGate.App -> KyoraShell(onSignedOut = { gate = EntryGate.Login })
         }
     }
 }
 
 @Composable
-private fun KyoraShell(onSignedOut: () -> Unit) {
+private fun KyoraShell(
+    onSignedOut: () -> Unit,
+    onForceUpdate: (AppUpdate) -> Unit,
+) {
     val nav = rememberNavController()
     val repo = com.kyora.app.KyoraApplication.repo
 
@@ -203,6 +310,14 @@ private fun KyoraShell(onSignedOut: () -> Unit) {
                     onSearch = { nav.navigate(Routes.SEARCH) },
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onSignedOut = onSignedOut,
+                    onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
+                )
+            }
+
+            composable(Routes.OWNER) {
+                OwnerPanelScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenUpdate = onForceUpdate,
                 )
             }
 
@@ -354,6 +469,7 @@ private fun MainPagerScreen(
     onSearch: () -> Unit,
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
+    onOpenOwnerPanel: () -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -393,6 +509,7 @@ private fun MainPagerScreen(
                 reloadKey = libraryReload,
                 onRequireLogin = onRequireLogin,
                 onSignedOut = onSignedOut,
+                onOpenOwnerPanel = onOpenOwnerPanel,
             )
         }
     }
