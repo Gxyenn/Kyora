@@ -251,9 +251,17 @@ Gxyenn / VelyDocs.
 
 ## Backend Kyora (Supabase)
 
-Aplikasi **tidak** menyambung langsung ke Supabase — connection string adalah kredensial
-penuh dan tidak boleh ikut di APK. Jadi ada satu server kecil di [`backend/`](backend/) yang
-memegang kredensial dan menerjemahkan SQL menjadi REST.
+Aplikasi **tidak** menyambung langsung ke Supabase — connection string adalah kredensial penuh
+dan tidak boleh ikut di APK.
+
+Ada **dua bentuk server dengan endpoint identik**; pilih salah satu:
+
+| Bentuk | Berkas | Kapan dipakai |
+|---|---|---|
+| **Edge Function** (default) | [`supabase/functions/kyora/index.ts`](supabase/functions/kyora/index.ts) | Berjalan **di dalam project Supabase** — tanpa akun hosting tambahan, tanpa server yang tidur. Kredensial DB disuntik otomatis oleh Supabase |
+| Node | [`backend/`](backend/) | Kalau memang ingin host sendiri (VPS/Railway/Fly), atau untuk menguji perubahan secara lokal |
+
+Keduanya memakai tabel dan aturan yang sama, jadi aplikasi tidak perlu tahu mana yang dipakai.
 
 | Endpoint | Dipakai untuk |
 |---|---|
@@ -271,7 +279,11 @@ Tabel Supabase: `users`, `bookmarks`, `history`, `episode_comments` — semuanya
 Admin (`gxyenndev@gmail.com`) dinaikkan otomatis ke `role = 'admin'` oleh backend; hanya peran
 itu yang mendapat centang biru.
 
-**Dua hal yang mudah salah di Supabase:**
+**Tiga hal yang mudah salah di Supabase:**
+
+0. **Edge Function: matikan *Enforce JWT Verification*.** Aplikasi tidak memakai JWT Supabase;
+kalau verifikasi JWT dibiarkan aktif, semua permintaan ditolak `401`. Deploy dengan
+`--no-verify-jwt` atau matikan di Settings fungsi.
 
 1. **Pakai connection pooler, bukan koneksi langsung.** `db.<project-ref>.supabase.co:5432`
 hanya punya record IPv6, sehingga backend di Render/Railway gagal dengan `ENETUNREACH`.

@@ -1,14 +1,11 @@
-# Render Blueprint — deploy backend Kyora dalam sekali klik.
+# OPTIONAL — tidak dipakai lagi oleh Kyora.
 #
-# Cara pakai:
-#   1. Push repo ini ke GitHub.
-#   2. Buka https://dashboard.render.com/blueprints → New Blueprint Instance → pilih repo Kyora.
-#   3. Render membaca berkas ini, lalu meminta nilai untuk variabel `sync: false`:
-#         DATABASE_URL      → connection string Supabase lewat POOLER (lihat backend/.env)
-#                             (db.<ref>.supabase.co hanya IPv6 — pakai pooler agar jalan di Render)
-#         KYORA_API_TOKEN   → opsional; biarkan kosong kalau tidak mau autentikasi token
-#   4. Deploy. Salin URL hasilnya (mis. https://kyora-api.onrender.com) ke
-#      AccountConfig.CLOUD_BASE_URL.
+# Backend Kyora sekarang berjalan sebagai Edge Function DI DALAM Supabase
+# (lihat `supabase/functions/kyora/index.ts`), jadi tidak perlu hosting tambahan.
+# Cara mengaktifkannya ada di docs/SETUP.md Langkah 3.
+#
+# Berkas ini disimpan hanya untuk kasus kamu memang ingin menjalankan versi Node
+# (`backend/`) di Render. Kalau tidak, abaikan saja.
 
 services:
   - type: web

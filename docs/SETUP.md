@@ -10,18 +10,16 @@ Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan
 
 ---
 
-## ⚠️ Backend sekarang WAJIB
+## ⚠️ Backend sekarang WAJIB (tapi tanpa hosting tambahan)
 
-Setelah perubahan terakhir, aplikasi **tidak lagi menyimpan alamat penyedia katalog, nama sumber,
-maupun kunci API** di dalam APK — semuanya diteruskan oleh backend. Konsekuensinya:
+Aplikasi **tidak lagi menyimpan alamat penyedia katalog, nama sumber, maupun kunci API di dalam
+APK** — semuanya diteruskan oleh backend. Konsekuensinya:
 
-> **Aplikasi baru bisa menampilkan anime setelah backend di-deploy** (Langkah 3) dan
+> **Aplikasi baru bisa menampilkan anime setelah Edge Function diaktifkan** (Langkah 3) dan
 > `CLOUD_BASE_URL` diisi. Sebelum itu, layar akan menampilkan "Katalog belum aktif".
 
-Ini pertukaran yang disengaja: kalau kamu lebih suka aplikasi tetap bisa dipakai tanpa backend
-(memanggil penyedia langsung), bilang saja — tinggal dikembalikan.
-
-Selain katalog, backend juga menangani profil, bookmark, riwayat, dan komentar.
+Tapi backend itu **tidak perlu Render**: ia berjalan sebagai Edge Function di dalam project
+Supabase yang sudah kamu punya. Tidak ada akun baru, dan tidak ada server yang tidur.
 
 ---
 
@@ -34,7 +32,8 @@ Selain katalog, backend juga menangani profil, bookmark, riwayat, dan komentar.
 | Keamanan tabel | ✅ RLS aktif di keempat tabel, tanpa policy, dan hak `anon`/`authenticated` dicabut — REST Supabase tidak bisa menyentuhnya |
 | Jalur koneksi | ✅ Memakai connection **pooler** IPv4 `aws-0-ap-southeast-1.pooler.supabase.com` (koneksi langsung `db.<ref>.supabase.co` IPv6-only dan gagal dari hosting) |
 | Proksi katalog | ✅ Endpoint `/anime/*` sudah diuji: daftar, detail, dan episode (termasuk `stream_headers`) jalan; klien tidak bisa menimpa nama sumber |
-| Backend REST | ✅ Sudah diuji terhadap Supabase — **12/12 uji lolos** (profil, komentar + balasan, izin hapus, bookmark, riwayat) |
+| Backend (dua bentuk, endpoint sama) | ✅ **Edge Function** `supabase/functions/kyora/index.ts` diuji **12/12 lolos** terhadap Supabase sungguhan · ✅ versi Node `backend/` juga 12/12 |
+| Edge Function sudah di-deploy? | ⬜ **Belum** — tempel kodenya di dashboard Supabase (Langkah 3.1), lalu isi `CLOUD_BASE_URL` |
 | Google Web Client ID | ✅ Sudah ditempel di `data/Social.kt` |
 | SHA-1 rilis | ✅ Sudah dicatat di `data/Social.kt` (`AccountConfig.RELEASE_SHA1`) |
 | Keystore rilis | ✅ Terpasang dan **terverifikasi** (SHA-1 & SHA-256 cocok, kunci RSA valid) |
@@ -81,7 +80,7 @@ Hasilnya ada di artifact `kyora-release`. Workflow ini juga memverifikasi tanda 
 | Nilai | Berkasi & konstanta | Dari mana |
 |---|---|---|
 | Web Client ID | `app/src/main/kotlin/com/kyora/app/data/Social.kt` → `AccountConfig.GOOGLE_WEB_CLIENT_ID` | Langkah 1 |
-| Alamat backend | `.../data/Social.kt` → `AccountConfig.CLOUD_BASE_URL` | Langkah 3 |
+| Alamat backend | `.../data/Social.kt` → `AccountConfig.CLOUD_BASE_URL` (`https://<ref>.supabase.co/functions/v1/kyora`) | Langkah 3 |
 | Token backend | `.../data/Social.kt` → `AccountConfig.CLOUD_API_TOKEN` | Langkah 2 |
 | Email admin | `.../data/Social.kt` → `AccountConfig.ADMIN_EMAILS` (sudah terisi `gxyenndev@gmail.com`) | — |
 | Keystore + password | `app/build.gradle.kts` (blok `signingConfigs`) | Langkah 4 |
@@ -235,89 +234,90 @@ baca/tulis normal.
 
 ---
 
-## Langkah 3 — Deploy backend (penghubung Android ↔ Supabase)
+## Langkah 3 — Aktifkan backend DI DALAM Supabase (Edge Function)
 
-Ini **satu-satunya langkah yang masih menunggu kamu**, karena butuh akun hosting. Aplikasi tidak
-boleh menyambung langsung ke database: connection string adalah kredensial penuh dan tidak mungkin
-dirahasiakan di dalam APK.
+**Tidak perlu Render, tidak perlu akun hosting apa pun.** Backend Kyora berjalan sebagai Edge
+Function di project Supabase yang sudah kamu punya.
 
-Aplikasi **tidak** menyambung langsung ke Supabase. Alasannya: connection string adalah
-kredensial penuh; kalau ditaruh di APK, siapa pun bisa mengekstraknya dan menghapus database.
-Jadi ada satu server kecil di [`backend/`](../backend/) yang memegang kredensial itu.
+### Kenapa masih perlu server kecil sama sekali?
 
-### 3.1 Jalankan lokal dulu (untuk tes)
+Tiga hal, dan ketiganya tidak boleh ada di dalam APK:
+
+1. **Kredensial database.** Password/connection string tidak mungkin dirahasiakan di APK.
+2. **Keputusan yang tidak boleh dipercaya klien:** siapa admin (ditentukan dari email di server,
+   bukan dari klaim aplikasi), siapa yang boleh menghapus komentar, penggabungan riwayat,
+   penyusunan pohon komentar.
+3. **Proxy katalog** — supaya alamat penyedia dan kunci API tidak ikut ke APK.
+
+Edge Function menjalankan ketiganya, tapi **di dalam project Supabase-mu**, jadi tidak ada
+layanan pihak ketiga dan tidak ada server yang "tidur" seperti free tier hosting.
+
+> Kredensial database pun tidak perlu diisi manual: Supabase otomatis menyuntikkan
+> `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` ke setiap Edge Function.
+
+### 3.1 Deploy (cara termudah — dari dashboard)
+
+1. Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**.
+2. Nama fungsi: **`kyora`** (harus persis).
+3. Hapus isi contoh, lalu tempel **seluruh** isi
+   [`supabase/functions/kyora/index.ts`](../supabase/functions/kyora/index.ts).
+4. **Deploy**.
+5. Buka fungsi itu → **Settings** → **matikan** *Enforce JWT Verification*.
+
+   Langkah 5 penting: aplikasi tidak memakai JWT Supabase, melainkan header `x-kyora-token`
+   (kalau kamu mengisinya). Kalau JWT masih diwajibkan, semua permintaan akan ditolak `401`.
+
+### 3.2 Deploy lewat CLI (alternatif)
 
 ```bash
-cd backend
-npm install
-node --env-file=.env server.mjs
-curl http://localhost:8787/health
-# → {"data":{"ok":true,...}}
+supabase functions deploy kyora --no-verify-jwt
 ```
 
-Uji cepat seluruh alur (profil, komentar + balasan, izin hapus, bookmark, riwayat):
+### 3.3 Variabel opsional (Edge Functions → Secrets)
 
-```bash
-bash ../tools/backend-smoke-test.sh
-```
+Semuanya boleh dikosongkan — nilai defaultnya sudah benar untuk Kyora.
 
-Buat `.env` dari contoh:
+| Variabel | Default | Guna |
+|---|---|---|
+| `KYORA_API_TOKEN` | (kosong) | token yang harus dikirim aplikasi lewat header `x-kyora-token` |
+| `KYORA_ADMIN_EMAILS` | `gxyenndev@gmail.com` | email yang otomatis dapat centang biru admin |
+| `KYORA_CATALOG_BASE` / `_PATH` / `_SOURCE` / `_KEY` | penyedia katalog Kyora | alamat, nama sumber, dan kunci API katalog |
 
-```bash
-cp .env.example .env
-# buka .env, isi DATABASE_URL, KYORA_API_TOKEN (acak panjang), KYORA_ADMIN_EMAILS
-```
-
-Buat token acak:
-
-```bash
-openssl rand -hex 32
-```
-
-### 3.2 Deploy ke hosting (pilih salah satu)
-
-**Render.com (paling mudah — ada Blueprint)**
-
-1. Push repo ini ke GitHub (sudah ada).
-2. Buka <https://dashboard.render.com/blueprints> → **New Blueprint Instance** → pilih repo
-   `Kyora`. Berkas [`render.yaml`](../render.yaml) di root sudah menyetel semuanya
-   (root dir `backend`, build `npm install`, start `node server.mjs`, health check `/health`).
-3. Render akan meminta nilai untuk `DATABASE_URL` (tempel connection string dari Langkah 2.3)
-   dan `KYORA_API_TOKEN` (boleh dikosongkan).
-4. Deploy → salin URL-nya, mis. `https://kyora-api.onrender.com`.
-
-**Manual (kalau tidak mau pakai Blueprint)**
-
-Render → **New → Web Service** → repo → **Root Directory** `backend` → Build `npm install` →
-Start `node server.mjs` → tambahkan env `DATABASE_URL` + `KYORA_ADMIN_EMAILS`.
-
-**Railway / Fly.io / VPS**: sama — jalankan `npm install` lalu `node server.mjs`,
-isi tiga environment variable itu. Butuh koneksi TCP ke Supabase, jadi **bukan**
-Cloudflare Workers standar.
-
-### 3.3 Tempel ke aplikasi
+### 3.4 Tempel ke aplikasi
 
 Di `app/src/main/kotlin/com/kyora/app/data/Social.kt`:
 
 ```kotlin
-const val CLOUD_BASE_URL: String = "https://kyora-api.onrender.com"
-const val CLOUD_API_TOKEN: String = "token-acak-yang-sama-dengan-KYORA_API_TOKEN"
+const val CLOUD_BASE_URL: String = "https://<project-ref>.supabase.co/functions/v1/kyora"
+const val CLOUD_API_TOKEN: String = ""   // samakan dengan KYORA_API_TOKEN kalau diisi
 ```
 
-Build ulang. Selesai — bookmark, riwayat, dan komentar sekarang tersimpan di Supabase.
+Build ulang. Setelah ini katalog, login, komentar, bookmark, dan riwayat semuanya aktif.
 
-### 3.4 Cek admin (centang biru)
+> URL itu memang harus ada di aplikasi — ia **alamat servernya**, bukan kredensial. Tidak ada
+> password, kunci, maupun nama layanan apa pun di dalam APK.
 
-Saat `gxyenndev@gmail.com` login, backend otomatis memberinya `role = 'admin'`. Kalau barisnya
-sudah ada dari sebelumnya (pernah login sebelum aturan admin dipasang), jalankan sekali di SQL
-Shell:
+### 3.5 Cek admin (centang biru)
+
+Saat `gxyenndev@gmail.com` login, server otomatis memberinya `role = 'admin'`. Kalau barisnya
+sudah ada dari sebelumnya, jalankan sekali di SQL Editor:
 
 ```sql
-UPDATE users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
+UPDATE public.users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
 ```
 
-Admin terlihat dari **centang biru + label ADMIN** di komentar dan halaman profil.
-Member biasa **tidak** punya tanda apa pun.
+Admin terlihat dari **centang biru + label ADMIN**. Member biasa **tidak** punya tanda apa pun.
+
+### 3.6 Alternatif: backend Node (`backend/`)
+
+Folder [`backend/`](../backend/) berisi versi Node dari server yang sama (endpoint identik).
+Pakai ini hanya kalau kamu memang ingin menyimpan backend di tempat lain (VPS sendiri, Railway,
+Fly.io). Jalankan lokal untuk menguji perubahan tanpa deploy:
+
+```bash
+cd backend && npm install && node --env-file=.env server.mjs
+bash ../tools/backend-smoke-test.sh   # 12 uji: profil, komentar, izin, bookmark, riwayat
+```
 
 ---
 
@@ -470,7 +470,9 @@ Checklist cepat:
 | Backend gagal konek (`ENETUNREACH`) | Kamu memakai koneksi langsung `db.<ref>.supabase.co` yang IPv6-only. Ganti ke host pooler `aws-0-<region>.pooler.supabase.com:5432` dengan user `postgres.<project-ref>`. |
 | Backend gagal konek (`password authentication failed`) | Password salah, atau user belum berbentuk `postgres.<project-ref>` (pooler mewajibkan bentuk itu). |
 | Backend jalan tapi error `type "string" does not exist` | Sisa sintaks CockroachDB. Gunakan `::text`, bukan `::string`. |
-| Aplikasi menampilkan "Katalog belum aktif" | `CLOUD_BASE_URL` di `data/Social.kt` masih kosong, atau backend belum di-deploy. |
+| Aplikasi menampilkan "Katalog belum aktif" | `CLOUD_BASE_URL` di `data/Social.kt` masih kosong, atau Edge Function belum di-deploy. |
+| Edge Function membalas `401` / `Missing authorization header` | *Enforce JWT Verification* masih aktif. Matikan di Settings fungsi (Langkah 3.1 poin 5), atau deploy dengan `--no-verify-jwt`. |
+| Edge Function `500 SUPABASE_URL / SERVICE_ROLE_KEY tidak tersedia` | Fungsi dideploy di luar Supabase, atau nama fungsinya bukan `kyora`. |
 | Katalog error 502 | Backend tidak bisa menjangkau penyedia katalog. Cek `KYORA_CATALOG_*` di `backend/.env`. |
 | Tabel tidak ditemukan | `migrate.mjs` dijalankan ke database lain. `DATABASE_URL` harus diakhiri `/postgres`. |
 | Peran tidak jadi admin | Jalankan `UPDATE users SET role='admin' WHERE email='gxyenndev@gmail.com';`. |
