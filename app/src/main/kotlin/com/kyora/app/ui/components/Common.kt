@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -408,14 +407,16 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
     )
 }
 
+/**
+ * Indikator memuat Kyora: wajah aplikasi yang berkedip pelan.
+ *
+ * Menggantikan lingkaran berputar generik supaya memuat pun terasa bagian dari aplikasi —
+ * gaya yang sama dengan ikon peluncur dan layar splash.
+ */
 @Composable
 fun LoadingDots(modifier: Modifier = Modifier) {
     Box(modifier.padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            color = KyoraPrimary,
-            strokeWidth = 2.5.dp,
-            modifier = Modifier.size(26.dp),
-        )
+        KyoraFaceLoading(size = 34.dp)
     }
 }
 

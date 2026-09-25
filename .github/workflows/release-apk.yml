@@ -9,9 +9,12 @@
 # Kalau secret belum diisi, job berhenti dengan pesan jelas (bukan gagal misterius).
 name: Build Release APK
 
+# Dijalankan otomatis setiap push ke main supaya APK rilis yang paling baru selalu tersedia
+# di tab Actions (artifact `kyora-release`), plus bisa dipicu manual dan lewat tag versi.
 on:
   workflow_dispatch:
   push:
+    branches: [main, master]
     tags:
       - 'v*'
 

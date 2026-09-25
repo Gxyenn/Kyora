@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Bagian depan ikon adaptif: monogram "K" dari tiga goresan putih berujung bulat.
+  Bagian depan ikon adaptif: wajah Kyora.
 
-  Digambar sebagai vektor (bukan PNG) supaya skalanya pasti di semua kepadatan layar — inilah
-  yang membuat ikon pernah terlihat "nge-zoom" ketika memakai berkas PNG.
+  Kanvas 108 unit — geometrinya sama persis dengan `KyoraFaceMark` di Compose dan dengan PNG
+  `mipmap-*/ic_launcher.png`, jadi bentuk di aplikasi tidak mungkin berbeda dari ikonnya:
 
-  Geometri (kanvas 108 unit) — sama persis dengan `KyoraLogoMark` di Compose:
-      batang tegak  x = 40, dari y = 31 ke y = 77
-      lengan atas   (40, 54) → (68, 31)
-      lengan bawah  (40, 54) → (68, 77)
-      tebal goresan 12, ujung bulat
+      tepi atas wajah (poni)  : gelombang dua lekuk, dari y=32 turun ke ±49 lalu naik ke ±36
+      mata kiri               : bulatan di (36, 66), jari-jari 5
+      mata kanan (kedip)      : garis mendatar (56, 66) → (76, 66), tebal 10, ujung bulat
+      mulut                   : lengkung senyum (44, 79) → (59, 79)
 
-  Kotak pembatas monogram: x 34..74, y 25..83 → pusatnya tepat (54, 54), jadi tidak terlihat
-  bergeser. Tinggi 58 dari 108 (± 54 %) — cukup besar untuk terbaca, tapi tetap punya napas
-  sehingga tidak terasa sesak. Seluruhnya berada di dalam safe zone 72 dp (18..90),
-  jadi tidak mungkin terpotong oleh mask bulat/squircle peluncur.
+  Seluruh fitur berada jauh di dalam safe zone 72 unit (18..90), jadi tidak mungkin terpotong
+  oleh mask bulat/squircle peluncur.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -22,24 +19,29 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Batang tegak -->
+    <!-- Wajah: tepi atas bergelombang, lalu menutup sisi kiri/kanan dan dasar. -->
     <path
-        android:pathData="M40,31 L40,77"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="12"
+        android:pathData="M0,32 C14,54 30,54 44,40 C58,26 78,46 108,32 L108,108 L0,108 Z"
+        android:fillColor="#FFF4F6F7" />
+
+    <!-- Mata kiri: bulatan. -->
+    <path
+        android:pathData="M31,66 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 Z"
+        android:fillColor="#FF0B0D10" />
+
+    <!-- Mata kanan: kedipan (garis mendatar berujung bulat). -->
+    <path
+        android:pathData="M56,66 L76,66"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF0B0D10"
+        android:strokeWidth="10"
         android:strokeLineCap="round" />
 
-    <!-- Lengan atas -->
+    <!-- Mulut: lengkung senyum pendek. -->
     <path
-        android:pathData="M40,54 L68,31"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="12"
-        android:strokeLineCap="round" />
-
-    <!-- Lengan bawah -->
-    <path
-        android:pathData="M40,54 L68,77"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="12"
+        android:pathData="M44,79 Q51.5,86 59,79"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF0B0D10"
+        android:strokeWidth="4"
         android:strokeLineCap="round" />
 </vector>

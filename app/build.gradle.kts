@@ -71,8 +71,18 @@ android {
             }
         }
         release {
-            isMinifyEnabled = false
+            //
+            // R8 aktif: menyusutkan kode + sumber daya. Inilah yang membuat APK rilis jauh lebih
+            // kecil dan aplikasinya lebih cepat dibuka dibanding APK debug.
+            //
+            // `isShrinkResources` hanya bekerja kalau `isMinifyEnabled` juga aktif — keduanya
+            // harus menyala bersamaan.
+            //
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
+                // `-optimize` mengaktifkan optimasi lanjutan (inlining, penghapusan kelas mati,
+                // penyederhanaan enum) — hasilnya lebih kecil daripada profil bawaan biasa.
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
@@ -98,6 +108,12 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Berkas debug/versi yang tidak dipakai aplikasi hanya menambah ukuran.
+        resources.excludes += "/META-INF/*.version"
+        resources.excludes += "/META-INF/*.kotlin_module"
+        resources.excludes += "/META-INF/com/android/build/gradle/**"
+        resources.excludes += "DebugProbesKt.bin"
+        resources.excludes += "kotlin-tooling-metadata.json"
     }
 }
 

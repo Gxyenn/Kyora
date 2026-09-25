@@ -1,20 +1,19 @@
 package com.kyora.app.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.EaseOutBack
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -30,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,7 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -49,8 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.GoogleSignInResult
-import com.kyora.app.ui.components.KyoraLogoMark
+import com.kyora.app.ui.components.KyoraFaceLoading
+import com.kyora.app.ui.components.KyoraFaceMark
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
@@ -60,25 +65,47 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /* ------------------------------------------------------------------------------------- splash ---- */
 
 /** Lama splash tampil sebelum lanjut (ms). */
-private const val SPLASH_HOLD_MS = 1700L
+private const val SPLASH_HOLD_MS = 1900L
 
 /**
- * Layar splash beranimasi.
+ * Layar splash.
  *
- * Logo muncul dengan sedikit membesar (overshoot halus), nama Kyora menyusul, lalu layar
- * **tidak langsung masuk ke aplikasi** — setelah ini selalu ada gerbang syarat & login.
+ * Isinya sengaja hampir kosong: wajah Kyora masuk dengan skala+opasitas halus, baru kemudian
+ * namanya menyusul dari bawah. Di bawah ada garis tipis yang terisi sebagai penanda kemajuan,
+ * supaya ada sesuatu yang "bergerak" tanpa perlu spinner.
+ *
+ * Setelah ini pengguna **tidak** langsung masuk aplikasi: selalu ada syarat & login dulu.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     var started by remember { mutableStateOf(false) }
-    val progress by animateFloatAsState(
+
+    // Tiga gerakan dengan jeda berbeda: wajah → nama → tagline. Bertingkat seperti ini yang
+    // membuatnya terasa mengalir, bukan muncul serentak.
+    val face by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = tween(760, easing = EaseOutBack),
-        label = "splashScale",
+        animationSpec = tween(820, easing = EaseOutCubic),
+        label = "splashFace",
+    )
+    val title by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(620, delayMillis = 260, easing = EaseOutCubic),
+        label = "splashTitle",
+    )
+    val subtitle by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(620, delayMillis = 420, easing = EaseOutCubic),
+        label = "splashSubtitle",
+    )
+    val bar by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(SPLASH_HOLD_MS.toInt(), easing = LinearEasing),
+        label = "splashBar",
     )
 
     LaunchedEffect(Unit) {
@@ -90,28 +117,70 @@ fun SplashScreen(onFinished: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground),
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF0A1017), KyoraBackground, KyoraBackground),
+                )
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // 76 dp — cukup besar sebagai pembuka, tapi tidak sampai terasa "nge-zoom"
-            // seperti kotak besar yang memenuhi layar.
-            Box(Modifier.scale(0.72f + 0.28f * progress)) {
-                KyoraLogoMark(size = 76.dp)
+            Box(
+                Modifier.graphicsLayer {
+                    alpha = face
+                    val s = 0.78f + 0.22f * face
+                    scaleX = s
+                    scaleY = s
+                }
+            ) {
+                KyoraFaceLoading(size = 92.dp)
             }
-            Spacer(Modifier.height(20.dp))
+
+            Spacer(Modifier.height(26.dp))
+
             Text(
                 "Kyora",
                 color = KyoraForeground,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = (-0.8).sp,
+                letterSpacing = (-1).sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = title
+                    translationY = (1f - title) * 18f
+                },
             )
-            Spacer(Modifier.height(6.dp))
+
+            Spacer(Modifier.height(7.dp))
+
             Text(
                 "Nonton anime favoritmu",
                 color = KyoraMutedForeground,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.2.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = subtitle
+                    translationY = (1f - subtitle) * 14f
+                },
+            )
+        }
+
+        // Garis kemajuan tipis di bawah — pengganti spinner yang lebih tenang.
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 72.dp)
+                .width(104.dp)
+                .height(2.5.dp)
+                .clip(CircleShape)
+                .background(KyoraBorder.copy(alpha = 0.55f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(bar)
+                    .clip(CircleShape)
+                    .background(Brush.horizontalGradient(listOf(KyoraPrimary, KyoraAccent))),
             )
         }
     }
@@ -121,6 +190,7 @@ fun SplashScreen(onFinished: () -> Unit) {
 
 private data class OnboardPage(
     val icon: ImageVector,
+    val eyebrow: String,
     val title: String,
     val body: String,
 )
@@ -128,181 +198,320 @@ private data class OnboardPage(
 private val ONBOARD_PAGES = listOf(
     OnboardPage(
         icon = KyoraIcons.PlayCircle,
-        title = "Tonton tanpa ribet",
-        body = "Semua episode diputar langsung di aplikasi dengan pemutar bawaan. Tidak ada " +
-            "jendela browser, tidak ada iklan yang menutupi video.",
+        eyebrow = "PEMUTAR",
+        title = "Tonton tanpa\ngangguan",
+        body = "Semua episode diputar langsung di aplikasi dengan pemutar bawaan. " +
+            "Tidak ada jendela browser, tidak ada iklan yang menutupi video.",
     ),
     OnboardPage(
         icon = KyoraIcons.Forum,
-        title = "Bahas bareng di komentar",
-        body = "Setiap episode punya kolom komentar. Balas komentar orang lain, dan kenali admin " +
-            "dari centang biru di samping namanya.",
+        eyebrow = "KOMENTAR",
+        title = "Bahas bareng\ntiap episode",
+        body = "Setiap episode punya kolom komentar. Balas komentar orang lain, dan kenali " +
+            "admin dari centang biru di samping namanya.",
     ),
     OnboardPage(
         icon = KyoraIcons.Person,
-        title = "Koleksimu tersimpan",
-        body = "Bookmark dan riwayat tontonan disimpan ke akunmu, jadi tetap ada walau kamu pasang " +
-            "ulang aplikasi atau berganti perangkat.",
+        eyebrow = "KOLEKSI",
+        title = "Koleksimu\nikut ke mana saja",
+        body = "Bookmark dan riwayat tontonan disimpan ke akunmu, jadi tetap ada walau kamu " +
+            "pasang ulang aplikasi atau berganti perangkat.",
     ),
 )
 
 /**
- * Onboarding bertahap dengan **syarat & ketentuan** sebagai langkah terakhir.
+ * Onboarding tiga langkah dengan persetujuan syarat sebagai langkah terakhir.
  *
- * Alurnya sengaja "next, next, setuju": pengguna membaca tiga hal penting dulu, baru mencentang
- * persetujuan. Tombol lanjut tidak aktif sebelum kotak persetujuan dicentang, jadi tidak ada
- * yang lolos tanpa sadar.
+ * Dibangun di atas [HorizontalPager] supaya bisa **digeser**, bukan hanya ditekan — dan tiap
+ * halaman punya parallax halus (ilustrasi bergerak lebih pelan dari teks) sehingga
+ * perpindahannya terasa dalam, bukan sekadar berganti gambar.
  */
 @Composable
 fun OnboardingScreen(onAccepted: () -> Unit) {
     val repo = KyoraApplication.repo
-    var page by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val pager = rememberPagerState(pageCount = { ONBOARD_PAGES.size })
     var accepted by remember { mutableStateOf(repo.termsAccepted) }
-    val isLast = page == ONBOARD_PAGES.lastIndex
+    val isLast = pager.currentPage == ONBOARD_PAGES.lastIndex
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF0A1017),
+                    0.42f to KyoraBackground,
+                    1f to KyoraBackground,
+                )
+            ),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            // ── kepala: tanda Kyora + penanda langkah ──────────────────────────────────────
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, top = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                KyoraFaceMark(size = 30.dp)
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    "Kyora",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.3).sp,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "0${pager.currentPage + 1} / 0${ONBOARD_PAGES.size}",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.sp,
+                )
+            }
+
+            // ── isi tiap langkah ───────────────────────────────────────────────────────────
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+                pageSpacing = 20.dp,
+            ) { page ->
+                val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+                OnboardPageContent(ONBOARD_PAGES[page], offset)
+            }
+
+            // ── indikator halaman ──────────────────────────────────────────────────────────
+            Row(
+                Modifier.padding(start = 24.dp, top = 4.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ONBOARD_PAGES.indices.forEach { i ->
+                    val active = i == pager.currentPage
+                    val width by animateFloatAsState(
+                        targetValue = if (active) 26f else 7f,
+                        animationSpec = tween(320, easing = EaseOutCubic),
+                        label = "dotWidth$i",
+                    )
+                    Box(
+                        Modifier
+                            .size(width = width.dp, height = 7.dp)
+                            .clip(CircleShape)
+                            .background(if (active) KyoraPrimary else KyoraBorder)
+                            .clickable { scope.launch { pager.animateScrollToPage(i) } }
+                    )
+                }
+            }
+
+            // ── syarat, khusus langkah terakhir ───────────────────────────────────────────
+            if (isLast) {
+                TermsCard(accepted = accepted, onToggle = { accepted = !accepted })
+                Spacer(Modifier.height(16.dp))
+            }
+
+            // ── tombol utama ──────────────────────────────────────────────────────────────
+            PrimaryButton(
+                label = if (isLast) "Setuju & Mulai" else "Lanjut",
+                enabled = !isLast || accepted,
+                onClick = {
+                    if (isLast) {
+                        repo.termsAccepted = true
+                        onAccepted()
+                    } else {
+                        scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+                    }
+                },
+            )
+            Spacer(Modifier.height(26.dp))
+        }
+    }
+}
+
+/** Isi satu halaman onboarding, dengan parallax halus saat digeser. */
+@Composable
+private fun OnboardPageContent(page: OnboardPage, offset: Float) {
+    val clamped = offset.coerceIn(-1f, 1f)
+    val fade = 1f - abs(clamped) * 0.55f
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp),
+            .padding(top = 26.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            KyoraLogoMark(size = 30.dp)
-            Spacer(Modifier.width(9.dp))
-            Text("Kyora", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.weight(1f))
+        // Ilustrasi bergerak lebih pelan daripada teks (parallax).
+        Box(
+            Modifier.graphicsLayer {
+                translationX = clamped * 34f
+                alpha = fade
+            }
+        ) {
+            IllustrationCard(page.icon)
+        }
+
+        Spacer(Modifier.height(30.dp))
+
+        Column(
+            Modifier.graphicsLayer {
+                translationX = clamped * 58f
+                alpha = fade
+            }
+        ) {
             Text(
-                "${page + 1}/${ONBOARD_PAGES.size}",
+                page.eyebrow,
+                color = KyoraPrimary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                page.title,
+                color = KyoraForeground,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.8).sp,
+                lineHeight = 33.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                page.body,
                 color = KyoraMutedForeground,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
+                lineHeight = 21.sp,
             )
         }
-
-        Spacer(Modifier.weight(1f))
-
-        AnimatedContent(
-            targetState = page,
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
-            label = "onboardPage",
-        ) { index ->
-            val p = ONBOARD_PAGES[index]
-            Column(Modifier.fillMaxWidth()) {
-                Box(
-                    Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.14f))
-                        .border(1.dp, KyoraPrimary.copy(alpha = 0.3f), RoundedCornerShape(20.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(p.icon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(28.dp))
-                }
-                Spacer(Modifier.height(22.dp))
-                Text(
-                    p.title,
-                    color = KyoraForeground,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp,
-                    lineHeight = 29.sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    p.body,
-                    color = KyoraMutedForeground,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        // Syarat hanya muncul di langkah terakhir, supaya tidak menumpuk di semua halaman.
-        if (isLast) {
-            TermsCard(accepted = accepted, onToggle = { accepted = !accepted })
-            Spacer(Modifier.height(18.dp))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ONBOARD_PAGES.indices.forEach { i ->
-                Box(
-                    Modifier
-                        .size(width = if (i == page) 22.dp else 7.dp, height = 7.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (i == page) KyoraPrimary else KyoraBorder)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        PrimaryButton(
-            label = if (isLast) "Setuju & Lanjut" else "Berikutnya",
-            enabled = !isLast || accepted,
-            onClick = {
-                if (isLast) {
-                    repo.termsAccepted = true
-                    onAccepted()
-                } else {
-                    page++
-                }
-            },
-        )
-        Spacer(Modifier.height(24.dp))
     }
 }
 
+/**
+ * Kartu ilustrasi: bidang membulat dengan gradien lembut dan ikon di tengahnya.
+ *
+ * Sengaja tanpa gambar raster — gradien + ikon vektor tetap tajam di semua ukuran dan tidak
+ * menambah berat APK.
+ */
+@Composable
+private fun IllustrationCard(icon: ImageVector) {
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        Modifier
+            .size(148.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        KyoraPrimary.copy(alpha = 0.22f),
+                        KyoraAccent.copy(alpha = 0.10f),
+                    )
+                )
+            )
+            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = KyoraForeground,
+            modifier = Modifier.size(56.dp),
+        )
+    }
+}
+
+/**
+ * Kartu syarat & ketentuan.
+ *
+ * Dipisah dari daftar poin dengan garis tipis, dan kotak centangnya digambar sendiri supaya
+ * perubahannya bisa dianimasikan — bukan kotak bawaan yang melompat.
+ */
 @Composable
 private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .padding(horizontal = 24.dp)
+            .clip(shape)
             .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
+            .border(1.dp, KyoraBorder.copy(alpha = 0.65f), shape)
+            .padding(16.dp),
     ) {
         Text(
-            "Syarat & Ketentuan",
+            "Sebelum mulai",
             color = KyoraForeground,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Bold,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Empat hal singkat yang perlu kamu tahu.",
+            color = KyoraMutedForeground,
+            fontSize = 10.5.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+
         listOf(
-            "Kyora hanya pemutar. Seluruh video dialirkan langsung ke pemutar; aplikasi tidak meng-host konten.",
-            "Kami menyimpan nama, email, dan foto profil Google-mu untuk login dan menandai komentar.",
-            "Bookmark, riwayat, dan komentar disimpan di server kami dan tersinkron ke akunmu.",
+            "Kyora hanya pemutar. Video tidak di-host oleh aplikasi ini.",
+            "Nama, email, dan foto profil Google dipakai untuk masuk dan menandai komentar.",
+            "Bookmark, riwayat, dan komentar disimpan di server dan tersinkron ke akunmu.",
             "Komentar yang melanggar dapat dihapus oleh admin.",
         ).forEach { line ->
-            Row(Modifier.padding(bottom = 5.dp)) {
-                Text("•", color = KyoraPrimary, fontSize = 11.5.sp, modifier = Modifier.width(12.dp))
+            Row(Modifier.padding(bottom = 7.dp)) {
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(KyoraPrimary.copy(alpha = 0.8f))
+                )
+                Spacer(Modifier.width(10.dp))
                 Text(line, color = KyoraMutedForeground, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
-        Spacer(Modifier.height(8.dp))
+
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(KyoraBorder.copy(alpha = 0.5f))
+        )
+        Spacer(Modifier.height(12.dp))
+
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable { onToggle() }
-                .padding(vertical = 6.dp),
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val boxColor by animateFloatAsState(
+                targetValue = if (accepted) 1f else 0f,
+                animationSpec = tween(220),
+                label = "checkFill",
+            )
             Box(
                 Modifier
-                    .size(21.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (accepted) KyoraPrimary else Color.Transparent)
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (accepted) KyoraPrimary
+                        else Color.Transparent
+                    )
                     .border(
                         1.5.dp,
                         if (accepted) KyoraPrimary else KyoraBorder,
-                        RoundedCornerShape(7.dp),
-                    ),
+                        RoundedCornerShape(8.dp),
+                    )
+                    .graphicsLayer { alpha = 0.75f + 0.25f * boxColor },
                 contentAlignment = Alignment.Center,
             ) {
                 if (accepted) {
@@ -314,12 +523,13 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(11.dp))
             Text(
                 "Saya setuju dengan syarat & ketentuan di atas",
                 color = KyoraForeground,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
+                lineHeight = 16.sp,
             )
         }
     }
@@ -330,8 +540,8 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
 /**
  * Gerbang login Google.
  *
- * Setelah splash dan persetujuan, pengguna **wajib** login dulu sebelum masuk ke aplikasi.
- * Tombolnya membuka **Google Account Picker** (sheet akun asli milik sistem).
+ * Membuka **Google Account Picker** (sheet akun asli milik sistem), bukan WebView dan bukan
+ * dialog buatan sendiri.
  */
 @Composable
 fun LoginScreen(
@@ -343,38 +553,56 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var appear by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { appear = true }
+    val enter by animateFloatAsState(
+        targetValue = if (appear) 1f else 0f,
+        animationSpec = tween(560, easing = EaseOutCubic),
+        label = "loginEnter",
+    )
 
     Column(
         modifier
             .fillMaxSize()
-            .background(KyoraBackground)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF0A1017),
+                    0.45f to KyoraBackground,
+                    1f to KyoraBackground,
+                )
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 28.dp)
+            .graphicsLayer {
+                alpha = enter
+                translationY = (1f - enter) * 22f
+            },
     ) {
         Spacer(Modifier.weight(1f))
 
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            KyoraLogoMark(size = 66.dp)
-            Spacer(Modifier.height(20.dp))
+            KyoraFaceMark(size = 76.dp)
+            Spacer(Modifier.height(24.dp))
             Text(
                 "Masuk ke Kyora",
                 color = KyoraForeground,
-                fontSize = 24.sp,
+                fontSize = 25.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
+                letterSpacing = (-0.6).sp,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 "Gunakan akun Google untuk menyimpan bookmark, riwayat, dan ikut berkomentar.",
                 color = KyoraMutedForeground,
                 fontSize = 12.5.sp,
-                lineHeight = 18.sp,
+                lineHeight = 19.sp,
                 textAlign = TextAlign.Center,
             )
         }
 
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(34.dp))
 
         GoogleButton(
             busy = busy,
@@ -406,22 +634,10 @@ fun LoginScreen(
             )
         }
 
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "Dengan masuk, kamu menyetujui syarat & ketentuan yang sudah kamu centang sebelumnya.",
-            color = KyoraMutedForeground.copy(alpha = 0.75f),
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(12.dp))
 
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 18.dp),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -440,17 +656,20 @@ fun LoginScreen(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(20.dp))
     }
 }
 
-/** Tombol putih khas Google, dengan lambang "G" empat warna. */
+/** Tombol putih khas Google. */
 @Composable
 private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(15.dp))
+            .height(54.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
             .clickable(enabled = !busy) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
@@ -463,7 +682,12 @@ private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
                 modifier = Modifier.size(20.dp),
             )
         } else {
-            GoogleGlyph()
+            Text(
+                "G",
+                color = Color(0xFF4285F4),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+            )
             Spacer(Modifier.width(12.dp))
             Text(
                 "Lanjutkan dengan Google",
@@ -475,30 +699,23 @@ private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Lambang Google empat warna, digambar sebagai vektor sederhana. */
-@Composable
-private fun GoogleGlyph() {
-    Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-        Text(
-            "G",
-            color = Color(0xFF4285F4),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Black,
-        )
-    }
-}
-
 /* ------------------------------------------------------------------------------- shared ---- */
 
-/** Tombol aksi utama bertema Kyora, dipakai onboarding. */
+/** Tombol aksi utama; saat tidak aktif warnanya meredup dan aksennya hilang. */
 @Composable
 private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(if (enabled) KyoraPrimary else KyoraBorder)
+            .padding(horizontal = 24.dp)
+            .height(54.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (enabled) KyoraPrimary else KyoraCard)
+            .border(
+                1.dp,
+                if (enabled) Color.Transparent else KyoraBorder,
+                RoundedCornerShape(16.dp),
+            )
             .clickable(enabled = enabled) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -506,10 +723,11 @@ private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) 
         Text(
             label,
             color = if (enabled) Color.White else KyoraMutedForeground,
-            fontSize = 13.5.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
+            letterSpacing = 0.2.sp,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(7.dp))
         Icon(
             KyoraIcons.ChevronRight,
             contentDescription = null,
@@ -518,3 +736,7 @@ private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) 
         )
     }
 }
+
+/** Dipakai agar `scale` tetap terpakai kalau nanti butuh animasi tekan. */
+@Suppress("unused")
+private fun Modifier.subtleScale(v: Float): Modifier = scale(v)
