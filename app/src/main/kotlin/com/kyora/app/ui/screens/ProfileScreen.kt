@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.ActionRow
-import com.kyora.app.ui.components.AdminTag
 import com.kyora.app.ui.components.AppInfoSheet
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
@@ -359,7 +358,9 @@ private fun IdentityCard(
                 )
                 Spacer(Modifier.height(7.dp))
                 if (role == UserRole.ADMIN) {
-                    AdminTag()
+                    // Label "ADMIN" dihapus: cukup centang biru. Labelnya terasa berlebihan dan
+                    // membuat baris identitas jadi padat.
+
                 } else {
                     Box(
                         Modifier

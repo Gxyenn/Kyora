@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AdminEntry
 import com.kyora.app.data.AppUpdate
+import com.kyora.app.data.AppUser
 import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.MaintenanceState
@@ -152,12 +153,20 @@ fun OwnerPanelScreen(
 
     /* ------------------------------------------------------------------------ pesan ---- */
     val percakapan = remember { mutableStateListOf<ChatPartner>() }
+    val pengguna = remember { mutableStateListOf<AppUser>() }
+    var cariPengguna by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         loadAdmins()
         // Daftar percakapan ikut dimuat di sini; pembaruannya berkala lewat pemanggilan ulang
         // setelah aksi apa pun di panel.
         repo.cloud.chatPartners().onSuccess { list -> percakapan.clear(); percakapan.addAll(list) }
+        repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
+    }
+
+    // Pencarian pengguna dilakukan di server supaya tetap ringan walau penggunanya banyak.
+    LaunchedEffect(cariPengguna) {
+        repo.users(cariPengguna.trim()).onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
     }
 
     fun save(key: String, value: JSONObject, okMessage: String) {
@@ -581,6 +590,79 @@ fun OwnerPanelScreen(
                                     tint = KyoraMutedForeground,
                                     modifier = Modifier.size(15.dp),
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* ---------------------------------------------------------- chat pribadi ---- */
+            item {
+                PanelCard(
+                    icon = KyoraIcons.Send,
+                    title = "Chat Pribadi",
+                    subtitle = "Pilih pengguna mana pun untuk memulai percakapan pribadi. Fitur ini " +
+                        "hanya ada di panel pemilik — admin biasa tidak melihatnya, dan pengguna " +
+                        "tidak bisa saling mengirim pesan.",
+                ) {
+                    PanelField(
+                        label = "Cari pengguna",
+                        value = cariPengguna,
+                        hint = "nama atau email",
+                        onValueChange = { cariPengguna = it },
+                    )
+                    if (pengguna.isEmpty()) {
+                        Text(
+                            "Tidak ada pengguna yang cocok.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
+                        )
+                    } else {
+                        pengguna.take(30).forEach { u ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(KyoraInput)
+                                    .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
+                                    .clickable { onOpenChat(u.id, u.name, u.avatarUrl) }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                UserAvatar(u.avatarUrl, u.name, size = 32.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            u.name,
+                                            color = KyoraForeground,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        if (u.role == com.kyora.app.data.UserRole.ADMIN) {
+                                            Spacer(Modifier.width(5.dp))
+                                            com.kyora.app.ui.components.AdminBadge(size = 13.dp)
+                                        }
+                                        if (u.isOwner) {
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("PEMILIK", color = KyoraAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+                                    Text(u.email, color = KyoraMutedForeground, fontSize = 10.sp)
+                                }
+                                Row(
+                                    Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                                        .border(1.dp, KyoraPrimary.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
+                                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(KyoraIcons.Send, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(12.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Chat", color = KyoraPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }

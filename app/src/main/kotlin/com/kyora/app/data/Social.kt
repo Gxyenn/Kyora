@@ -67,8 +67,11 @@ data class CommentAuthor(
 /**
  * Satu komentar di sebuah episode.
  *
- * Balasan tidak disimpan sebagai anak `Comment` bersarang tak terbatas — hanya **satu tingkat**
- * (`parentId`), supaya UI mudah dipahami: daftar utama + balasan yang bisa dibuka.
+ * `parentId` menunjuk ke komentar yang **benar-benar dibalas** — bisa komentar utama, bisa juga
+ * sebuah balasan. Dengan begitu percakapan bisa bercabang seperti balasan sungguhan, dan UI
+ * menggambar garis penghubung dari induk masing-masing (bukan semuanya dari akar utas).
+ *
+ * `replies` berisi anak langsung komentar ini; isinya disusun server.
  */
 data class Comment(
     val id: String,
@@ -168,9 +171,6 @@ object AccountConfig {
      */
     val ADMIN_EMAILS: Set<String> = setOf(
         "gxyenndev@gmail.com",
-        // Akun yang benar-benar dipakai di perangkat. Dua-duanya milik pemilik, jadi keduanya
-        // harus diperlakukan sama — kalau tidak, panel pemilik hanya muncul di satu akun saja.
-        "gxyenn5@gmail.com",
     )
 
     /**
@@ -184,7 +184,6 @@ object AccountConfig {
      */
     val OWNER_EMAILS: Set<String> = setOf(
         "gxyenndev@gmail.com",
-        "gxyenn5@gmail.com",
     )
 
     /** Pemilik selalu kebal mode perawatan, supaya tidak bisa mengunci dirinya sendiri. */

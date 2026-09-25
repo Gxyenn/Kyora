@@ -95,7 +95,7 @@ private object Routes {
     const val BROWSE_TYPE = "browse/type"
     const val BROWSE_AZ = "browse/az"
     const val DETAIL = "detail/{slug}"
-    const val WATCH = "watch/{slug}"
+    const val WATCH = "watch/{slug}?comment={comment}"
     const val LOGIN = "login"
     /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
     const val OWNER = "owner"
@@ -104,7 +104,8 @@ private object Routes {
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
-    fun watch(slug: String) = "watch/$slug"
+    fun watch(slug: String, commentId: String? = null): String =
+        if (commentId.isNullOrBlank()) "watch/$slug" else "watch/$slug?comment=${android.net.Uri.encode(commentId)}"
     fun genre(slug: String?) =
         if (slug.isNullOrBlank()) "browse/genre" else "browse/genre?slug=$slug"
 
@@ -331,6 +332,9 @@ private fun KyoraShell(
                     onOpenChat = { peer, name, avatar, owner ->
                         nav.navigate(Routes.chat(peer, name, avatar, owner))
                     },
+                    onOpenEpisodeFromNotif = { episodeSlug, commentId ->
+                        nav.navigate(Routes.watch(episodeSlug, commentId))
+                    },
                 )
             }
 
@@ -434,7 +438,14 @@ private fun KyoraShell(
 
             composable(
                 route = Routes.WATCH,
-                arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+                arguments = listOf(
+                    navArgument("slug") { type = NavType.StringType },
+                    navArgument("comment") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
             ) { entry ->
                 val slug = entry.arguments?.getString("slug").orEmpty()
                 val hostActivity = LocalContext.current.findActivity()
@@ -449,6 +460,7 @@ private fun KyoraShell(
                 }
                 WatchScreen(
                     episodeSlug = slug,
+                    focusCommentId = entry.arguments?.getString("comment"),
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onBackToDetail = { animeSlug ->
                         if (nav.previousBackStackEntry?.destination?.route == Routes.DETAIL) {
@@ -519,6 +531,7 @@ private fun MainPagerScreen(
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
     onOpenChat: (String, String, String?, Boolean) -> Unit,
+    onOpenEpisodeFromNotif: (String, String?) -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -538,7 +551,7 @@ private fun MainPagerScreen(
                 onSeeAll = onSeeAll,
                 onOpenGenre = onOpenGenre,
                 onSearch = onSearch,
-                onOpenEpisode = onOpenEpisode,
+                onOpenEpisode = onOpenEpisodeFromNotif,
                 onOpenChat = onOpenChat,
             )
 

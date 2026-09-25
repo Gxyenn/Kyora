@@ -97,7 +97,7 @@ fun UserAvatar(author: CommentAuthor, size: Dp = 40.dp, modifier: Modifier = Mod
  * pengguna melihat centang biru, artinya pasti admin.
  */
 @Composable
-fun AdminBadge(size: Dp = 14.dp, modifier: Modifier = Modifier) {
+fun AdminBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
     // ── Centang admin yang "hidup" ────────────────────────────────────────────────────────────
     //
     // Tiga lapis yang bergerak pelan dan selaras, jadi terlihat megah tanpa berisik:
@@ -200,64 +200,10 @@ fun UserNameWithRole(
         )
         if (role == UserRole.ADMIN) {
             Spacer(Modifier.width(4.dp))
-            AdminBadge(size = (fontSize + 2).dp)
+            // Sedikit lebih besar dari tinggi teks: centang biru harus langsung terlihat,
+            // tanpa perlu label "ADMIN" di sebelahnya.
+            AdminBadge(size = (fontSize + 3.5f).dp)
         }
     }
 }
 
-/**
- * Label kecil "ADMIN" di samping nama — dipakai di kartu komentar supaya perannya langsung
- * terbaca, bukan hanya dari centang biru.
- */
-@Composable
-fun AdminTag(modifier: Modifier = Modifier) {
-    // Label ADMIN bergaya kaca beraksen: gradien lembut di dasar, garis tepi bercahaya, dan
-    // cahaya yang bernapas pelan — pasangan yang konsisten dengan [AdminBadge] di sebelahnya.
-    val transisi = rememberInfiniteTransition(label = "adminTag")
-    val napas by transisi.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "napasTag",
-    )
-
-    Box(
-        modifier
-            .clip(CircleShape)
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        KyoraAdminBadge.copy(alpha = 0.16f + 0.10f * napas),
-                        Color(0xFF14B8A6).copy(alpha = 0.14f + 0.10f * napas),
-                    ),
-                ),
-            )
-            .border(
-                1.dp,
-                KyoraAdminBadge.copy(alpha = 0.38f + 0.24f * napas),
-                CircleShape,
-            )
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(4.dp)
-                    .clip(CircleShape)
-                    .background(KyoraAdminBadge.copy(alpha = 0.55f + 0.45f * napas)),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                "ADMIN",
-                color = KyoraAdminBadge,
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.5.sp,
-            )
-        }
-    }
-}

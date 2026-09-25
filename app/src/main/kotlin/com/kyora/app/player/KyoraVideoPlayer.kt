@@ -106,6 +106,7 @@ import com.kyora.app.data.DownloadQuality
 import com.kyora.app.data.Episode
 import com.kyora.app.data.Stream
 import com.kyora.app.ui.components.kyoraClickableTight
+import com.kyora.app.ui.components.KyoraFaceLoadingRing
 import com.kyora.app.ui.icons.KyoraIcons
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
@@ -697,11 +698,9 @@ fun KyoraVideoPlayer(
         if (showLoading && (!controlsVisible || locked)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(34.dp),
-                    )
+                    // Penanda yang sama dengan halaman detail: potret bulat dengan cincin kemajuan
+                    // di sisinya. Ukurannya disesuaikan supaya tetap ringkas di atas video.
+                    KyoraFaceLoadingRing(size = 76.dp)
                     Spacer(Modifier.height(12.dp))
                     val percent = if (duration > 0) {
                         ((buffered.toFloat() / duration) * 100).toInt().coerceIn(0, 100)
@@ -1219,11 +1218,8 @@ private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> 
         contentAlignment = Alignment.Center,
     ) {
         if (isBuffering) {
-            CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(24.dp),
-            )
+            // Cincin potret juga di sini, ukuran kecil supaya pas di dalam tombol 56 dp.
+            KyoraFaceLoadingRing(size = 42.dp)
         } else {
             Icon(
                 imageVector = if (isPlaying) KyoraIcons.Pause else KyoraIcons.PlayArrow,

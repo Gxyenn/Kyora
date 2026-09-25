@@ -159,7 +159,9 @@ fun PagedAnimeGrid(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    pager.loadingMore -> LoadingDots()
+                    // Halaman berikutnya sedang diambil: memakai penanda yang sama dengan
+                    // halaman detail (potret + cincin), ukuran kecil karena hanya penanda tambahan.
+                    pager.loadingMore -> KyoraFaceLoadingRing(size = 46.dp)
                     !pager.hasMore && pager.items.isNotEmpty() -> Text(
                         "— akhir daftar —",
                         color = com.kyora.app.ui.theme.KyoraMutedForeground,
@@ -263,7 +265,9 @@ fun PagedAnimeList(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    pager.loadingMore -> LoadingDots()
+                    // Halaman berikutnya sedang diambil: memakai penanda yang sama dengan
+                    // halaman detail (potret + cincin), ukuran kecil karena hanya penanda tambahan.
+                    pager.loadingMore -> KyoraFaceLoadingRing(size = 46.dp)
                     !pager.hasMore && pager.items.isNotEmpty() -> Text(
                         "— akhir daftar —",
                         color = com.kyora.app.ui.theme.KyoraMutedForeground,
