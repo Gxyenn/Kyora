@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -101,6 +103,9 @@ fun SearchScreen(
         Modifier
             .fillMaxSize()
             .background(kyoraBackdropBrush())
+            // imePadding: daftar saran/hasil ikut naik saat keyboard muncul, jadi bagian bawah
+            // (footer) tidak tertutup keyboard.
+            .imePadding()
             .padding(horizontal = 16.dp)
     ) {
         KyoraTopBar(title = "Cari Anime", onBack = onBack)
@@ -247,7 +252,7 @@ private fun SearchField(
             .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard)
             .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 13.dp, vertical = 11.dp),
+            .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -257,22 +262,31 @@ private fun SearchField(
             modifier = Modifier.size(17.dp),
         )
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
+        // Gaya teks dipakai bersama oleh placeholder dan input, sehingga kursor (blink) duduk
+        // rapi di garis yang sama dan tidak melewati batas bawah kolom pencarian.
+        val inputStyle = TextStyle(
+            color = KyoraForeground,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        Box(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 18.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             if (value.isEmpty()) {
                 Text(
-                    "Cari judul anime…",
+                    text = "Cari judul anime…",
                     color = KyoraMutedForeground,
-                    fontSize = 12.5.sp,
+                    style = inputStyle,
                 )
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(
-                    color = KyoraForeground,
-                    fontSize = 12.5.sp,
-                ),
+                textStyle = inputStyle,
                 cursorBrush = SolidColor(KyoraPrimary),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     imeAction = androidx.compose.ui.text.input.ImeAction.Search,

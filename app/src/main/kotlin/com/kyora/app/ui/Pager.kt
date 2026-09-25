@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kyora.app.data.Page
+import kotlinx.coroutines.CancellationException
 
 /**
  * State paging generik untuk daftar anime.
@@ -41,6 +42,11 @@ class Pager<T>(
             items = result.items
             page = 1
             hasMore = result.hasNext
+        } catch (c: CancellationException) {
+            // Pembatalan (mis. layar dikomposisi ulang) BUKAN kegagalan. Sebelumnya ini
+            // ditangkap sebagai error sehingga daftar tampil "Gagal memuat" dan baru benar
+            // setelah menekan "Coba Lagi".
+            throw c
         } catch (t: Throwable) {
             error = t.message ?: "Terjadi kesalahan tak terduga"
             items = emptyList()
@@ -65,6 +71,8 @@ class Pager<T>(
                 page += 1
                 hasMore = result.hasNext
             }
+        } catch (c: CancellationException) {
+            throw c
         } catch (_: Throwable) {
             // Kegagalan paging tidak boleh menghapus daftar yang sudah tampil.
             hasMore = false

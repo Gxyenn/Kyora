@@ -92,10 +92,6 @@ fun GenreBrowseScreen(
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
     var selected by rememberSaveable { mutableStateOf(initialSlug) }
 
-    LaunchedEffect(Unit) {
-        runCatching { repo.api.genres() }.onSuccess { genres = it }
-    }
-
     val pager = remember(selected) {
         Pager<Anime> { page ->
             val slug = selected ?: genres.firstOrNull()?.slug ?: "action"
@@ -103,9 +99,18 @@ fun GenreBrowseScreen(
         }
     }
 
-    LaunchedEffect(selected, genres) {
-        if (selected == null && genres.isNotEmpty()) selected = genres.first().slug
-        else if (selected != null) pager.refresh()
+    LaunchedEffect(Unit) {
+        runCatching { repo.api.genres() }.onSuccess {
+            genres = it
+            if (selected == null && it.isNotEmpty()) selected = it.first().slug
+        }
+    }
+
+    // Refresh HANYA saat genre terpilih berubah. Sebelumnya effect ini juga berkunci pada
+    // `genres`, sehingga begitu daftar genre selesai dimuat permintaan pertama dibatalkan dan
+    // tampil sebagai error — pengguna harus menekan "Coba Lagi" dulu.
+    LaunchedEffect(selected) {
+        if (selected != null) pager.refresh()
     }
 
     BrowseScaffold(

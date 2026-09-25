@@ -365,19 +365,11 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             item {
                 SettingsGroup("Tentang") {
-                    InfoLine("Aplikasi", "Kyora untuk Android")
-                    InfoLine("Dikembangkan oleh", "Gxyenn")
-                    InfoLine("API", "VelyDocs — velydocs.ai.studio")
+                    // Informasi sengaja ringkas: pengembang, versi, dan slot sosial media
+                    // (diisi menyusul).
+                    InfoLine("Pengembang", "Gxyenn")
                     InfoLine("Versi", "1.0")
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "Kyora adalah pemutar anime untuk Android yang dibangun di atas VelyDocs " +
-                            "API. Seluruh video dialirkan langsung ke ExoPlayer dari server yang " +
-                            "disediakan API, sehingga tidak ada konten yang di-host oleh aplikasi ini.",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                    )
+                    InfoLine("Sosial media", "—")
                 }
             }
         }
