@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.util.Rational
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -189,38 +190,62 @@ fun KyoraVideoPlayer(
 
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     var showPipCoach by remember { mutableStateOf(false) }
+    var pipPending by remember { mutableStateOf(false) }
 
     val enterPipNow: () -> Unit = {
         val act = activity
         if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Keluar dulu dari layar penuh supaya popup tidak mewarisi orientasi landscape.
-            onFullscreenChange(false)
-            val actions = buildList<RemoteAction> {
-                if (hasPrev) add(
-                    pipAction(context, PIP_ACTION_PREV, android.R.drawable.ic_media_previous, "Sebelumnya")
-                )
-                if (hasNext) add(
-                    pipAction(context, PIP_ACTION_NEXT, android.R.drawable.ic_media_next, "Berikutnya")
-                )
-            }
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .setActions(actions)
-                .apply {
-                    // Android 12+: jendela bisa diubah ukuran dengan mulus.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        setSeamlessResizeEnabled(true)
-                    }
+            // Coba dengan aksi kustom (next/prev) dulu. Kalau sistem menolaknya (mis. aksi
+            // tidak valid), jatuh ke mode popup polos supaya fiturnya tetap jalan.
+            val withActions = runCatching {
+                val actions = buildList<RemoteAction> {
+                    if (hasPrev) add(
+                        pipAction(context, PIP_ACTION_PREV, android.R.drawable.ic_media_previous, "Sebelumnya")
+                    )
+                    if (hasNext) add(
+                        pipAction(context, PIP_ACTION_NEXT, android.R.drawable.ic_media_next, "Berikutnya")
+                    )
                 }
-                .build()
-            runCatching { act.enterPictureInPictureMode(params) }
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .apply { if (actions.isNotEmpty()) setActions(actions) }
+                    .apply {
+                        // Android 12+: jendela bisa diubah ukuran dengan mulus.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            setSeamlessResizeEnabled(true)
+                        }
+                    }
+                    .build()
+                act.enterPictureInPictureMode(params)
+            }.getOrDefault(false)
+
+            if (!withActions) {
+                val plain = runCatching { act.enterPictureInPictureMode() }.getOrDefault(false)
+                if (!plain) {
+                    Toast.makeText(
+                        context,
+                        "Mode popup tidak didukung di perangkat ini",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    // Permintaan PiP ditunda satu frame (dan setelah dialog tertutup) — kalau dipanggil dari
+    // dalam klik dialog, jendela dialog masih menghalangi sehingga PiP gagal senyap.
+    LaunchedEffect(pipPending) {
+        if (pipPending) {
+            delay(220)
+            enterPipNow()
+            pipPending = false
         }
     }
 
     // Sekali pertama, jelaskan dulu apa yang akan terjadi sebelum masuk mode popup.
     val onPipClick: () -> Unit = {
         val repo = com.kyora.app.KyoraApplication.repo
-        if (repo.pipCoachSeen) enterPipNow() else showPipCoach = true
+        if (repo.pipCoachSeen) pipPending = true else showPipCoach = true
     }
 
     // Aksi "Sebelumnya/Berikutnya" dari jendela popup dikirim lewat broadcast.
@@ -973,7 +998,7 @@ fun KyoraVideoPlayer(
                     onClick = {
                         showPipCoach = false
                         com.kyora.app.KyoraApplication.repo.pipCoachSeen = true
-                        enterPipNow()
+                        pipPending = true
                     }
                 ) { Text("Coba sekarang") }
             },
@@ -1011,7 +1036,9 @@ private fun TopControls(
         // bersamaan dengan Spacer berweight membuat ruangnya terbagi dua dan judul terpotong.
         Row(
             Modifier
-                .widthIn(max = 210.dp)
+                // Dibuat lebih pendek supaya deretan ikon (popup, pengaturan, layar penuh)
+                // tidak terpotong di perangkat berlayar sempit.
+                .widthIn(max = 152.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.42f))
                 .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
