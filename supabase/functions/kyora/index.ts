@@ -226,6 +226,60 @@ const isPrivilegedEmail = (email: string | null | undefined): boolean => {
   return !!e && (OWNER_EMAILS.has(e) || ADMIN_EMAILS.has(e));
 };
 
+/* ---------------------------------------------------------------------- saringan kata ---- */
+
+/**
+ * Kata kasar yang tidak diizinkan di komentar.
+ *
+ * Cara pencocokannya sengaja longgar, karena orang menulis kata kasar dengan berbagai cara:
+ *   • huruf besar/kecil diabaikan ("AnJing"),
+ *   • pemisah dibuang ("a n j i n g", "anj1ng", "anj!ng"),
+ *   • huruf yang diulang dipadatkan ("anjiiing" → "anjing").
+ *
+ * Untuk kata pendek yang berisiko salah tangkap (mis. "asu", "tai", "cok"), pencocokannya hanya
+ * dilakukan pada kata utuh — kalau tidak, kata biasa seperti "kaus" atau "pantai" akan ikut
+ * tertolak. Tambahkan kata baru di sini bila perlu; daftar ini dipakai server, jadi klien tidak
+ * bisa melewatinya.
+ */
+const KATA_KASAR: readonly string[] = [
+  // Indonesia
+  "anjing", "anjg", "anjir", "anjay", "ajg", "bangsat", "bgst", "bajingan", "kontol", "kntl",
+  "memek", "mmk", "ngentot", "ngentd", "entot", "pepek", "titit", "pukimak", "kimak", "jancok",
+  "jancuk", "kampret", "keparat", "goblok", "gblk", "tolol", "idiot", "bego", "dungu", "sialan",
+  "keparat", "monyet", "babi", "taik", "brengsek", "setan",
+  // Inggris
+  "fuck", "fck", "fuk", "shit", "bitch", "bastard", "asshole", "dickhead", "motherfucker",
+  "pussy", "cunt", "whore", "slut", "nigger",
+];
+
+/** Kata pendek: hanya dicocokkan sebagai kata utuh supaya tidak salah tangkap. */
+const KATA_KASAR_PENDEK: readonly string[] = ["asu", "tai", "cok", "anj", "telk", "sex"];
+
+/** Buang pemisah, kecilkan huruf, padatkan huruf berulang: "An-jiiing!" → "anjing". */
+const padatkan = (s: string): string =>
+  s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(.)\1{2,}/g, "$1");
+
+/**
+ * Kembalikan kata kasar yang ditemukan, atau `null` bila komentar bersih.
+ *
+ * Dipakai server sebelum menyimpan komentar — jadi meskipun klien dilewati (mis. dengan
+ * mengubah APK), komentar berkata kasar tetap tidak masuk.
+ */
+function cariKataKasar(text: string): string | null {
+  const padat = padatkan(text);
+  for (const kata of KATA_KASAR) {
+    if (padat.includes(kata)) return kata;
+  }
+  const kataAsli = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (const kata of KATA_KASAR_PENDEK) {
+    if (kataAsli.includes(kata)) return kata;
+  }
+  return null;
+}
+
+/** Jeda antar komentar dari satu pengguna (detik). Mencegah spam dan perang komentar. */
+const JEDA_KOMENTAR_DETIK = 12;
+
 /* -------------------------------------------------------------------------- identitas ---- */
 
 /** Identitas pengguna yang **sudah terbukti** — diambil dari ID token, bukan dari isi permintaan. */
@@ -776,6 +830,24 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
       if (!me) return fail(401, "Login Google diperlukan");
 
+      // Jeda antar komentar: dijaga di server supaya tidak bisa dilewati dengan mengubah APK.
+      const terakhir = await rows(
+        `episode_comments?select=created_at&user_id=eq.${enc(me.id.sub)}&order=created_at.desc&limit=1`,
+      );
+      if (terakhir[0]?.created_at) {
+        const selisih = (Date.now() - ms(terakhir[0].created_at)) / 1000;
+        if (selisih < JEDA_KOMENTAR_DETIK) {
+          const sisa = Math.ceil(JEDA_KOMENTAR_DETIK - selisih);
+          return fail(429, `Sabar ya — beri jeda ${sisa} detik sebelum mengirim komentar lagi.`);
+        }
+      }
+
+      // Kata kasar: ditolak, bukan disensor, supaya jelas dan tidak memberi kesan dibiarkan.
+      const kasar = cariKataKasar(text);
+      if (kasar) {
+        return fail(400, "Komentar memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
+      }
+
       const inserted = await rows("episode_comments", {
         method: "POST",
         headers: REPR,
@@ -787,6 +859,34 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           body: text,
         }),
       });
+      // Beri tahu penulis komentar induk bahwa komentarnya dibalas. Tidak dikirim ke diri sendiri,
+      // dan kegagalannya tidak boleh menggagalkan pengiriman komentar.
+      if (payload.parent_id) {
+        try {
+          const induk = await rows(
+            `episode_comments?select=user_id,body,anime_slug&id=eq.${enc(payload.parent_id)}&limit=1`,
+          );
+          const kepada = String(induk[0]?.user_id ?? "");
+          if (kepada && kepada !== me.id.sub) {
+            await rows("inbox", {
+              method: "POST",
+              headers: REPR,
+              body: JSON.stringify({
+                user_id: kepada,
+                kind: "reply",
+                title: me.row?.name || "Seseorang",
+                body: text.slice(0, 200),
+                ref_id: String(inserted[0]?.id ?? ""),
+                ref_slug: payload.episode_slug,
+                from_id: me.id.sub,
+                from_name: me.row?.name || "Pengguna",
+                from_avatar: me.row?.avatar_url ?? "",
+              }),
+            });
+          }
+        } catch { /* pemberitahuan bersifat tambahan, bukan syarat komentar terkirim */ }
+      }
+
       const created = mapComment(inserted[0]);
       created.author = {
         id: me.id.sub,
@@ -814,6 +914,192 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!isOwner && !isAdmin) return fail(403, "Tidak boleh menghapus komentar ini");
 
       await rows(`episode_comments?id=eq.${enc(payload.id)}`, { method: "DELETE" });
+      return ok({ ok: true });
+    }
+
+    /* ------------------------------------------------------------------------kotak masuk ---- */
+
+    /** Satu baris pesan untuk aplikasi. `created_at` selalu angka (epoch ms). */
+    // deno-lint-ignore no-explicit-any
+    const mapInbox = (r: any) => ({
+      id: r.id,
+      kind: r.kind ?? "system",
+      title: r.title ?? "",
+      body: r.body ?? "",
+      ref_id: r.ref_id ?? "",
+      ref_slug: r.ref_slug ?? "",
+      from_id: r.from_id ?? "",
+      from_name: r.from_name ?? "",
+      from_avatar: r.from_avatar ?? "",
+      is_read: !!r.is_read,
+      created_at: ms(r.created_at),
+    });
+
+    /** Sub pemilik pertama yang punya baris di `users` — tujuan chat dari pengguna biasa. */
+    async function ownerIdentity(): Promise<{ sub: string; name: string; avatar: string } | null> {
+      const daftar = [...OWNER_EMAILS];
+      const found = await rows(
+        `users?select=id,name,avatar_url,email&role=eq.admin&order=created_at.asc&limit=50`,
+      );
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) {
+        if (daftar.includes(String(r.email ?? "").trim().toLowerCase())) {
+          return { sub: String(r.id), name: r.name || "Gxyenn", avatar: r.avatar_url ?? "" };
+        }
+      }
+      return null;
+    }
+
+    /** Kunci percakapan: pasangan id yang diurutkan, jadi kedua arah memakai kunci yang sama. */
+    const threadKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+    // Daftar notifikasi & chat milikku. Juga mengirim jumlah yang belum dibaca.
+    if (path === "/inbox" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const limit = Math.min(Number(q.get("limit") ?? 100) || 100, 200);
+      const found = await rows(
+        `inbox?user_id=eq.${enc(me.sub)}&select=*&order=created_at.desc&limit=${limit}`,
+      );
+      const belum = await rows(
+        `inbox?user_id=eq.${enc(me.sub)}&is_read=eq.false&select=id&limit=200`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const items = (found as any[]).map(mapInbox);
+      // deno-lint-ignore no-explicit-any
+      return ok({ items, unread: (belum as any[]).length });
+    }
+
+    // Satu percakapan utuh dengan seseorang (kedua arah).
+    if (path === "/inbox/thread" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const lawan = String(q.get("with") ?? "");
+      if (!lawan) return fail(400, "Parameter with wajib");
+      const found = await rows(
+        `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.asc&limit=200`,
+      );
+      // deno-lint-ignore no-explicit-any
+      return ok((found as any[]).map(mapInbox));
+    }
+
+    // Daftar percakapan (khusus pemilik): siapa saja yang pernah mengirim pesan.
+    if (path === "/inbox/threads" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(me.email.trim().toLowerCase())) {
+        return fail(403, "Hanya pemilik aplikasi yang boleh melihat daftar percakapan");
+      }
+      const found = await rows(
+        "inbox?kind=eq.chat&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read" +
+          "&order=created_at.desc&limit=500",
+      );
+      // Satu baris per lawan bicara: pesan terbaru menang, plus jumlah yang belum dibaca.
+      // deno-lint-ignore no-explicit-any
+      const peta = new Map<string, any>();
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) {
+        // Lawan bicara = yang bukan aku, dari pasangan mana pun.
+        const lawan = r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id;
+        if (!lawan || lawan === me.sub) continue;
+        const ada = peta.get(lawan);
+        if (!ada) {
+          peta.set(lawan, {
+            id: lawan,
+            name: r.from_id === lawan ? r.from_name : "Pengguna",
+            avatar_url: r.from_id === lawan ? r.from_avatar : "",
+            last: r.body ?? "",
+            last_at: ms(r.created_at),
+            unread: r.user_id === me.sub && !r.is_read ? 1 : 0,
+          });
+        } else if (r.user_id === me.sub && !r.is_read) {
+          ada.unread += 1;
+        }
+      }
+      return ok([...peta.values()].sort((a, b) => b.last_at - a.last_at));
+    }
+
+    if (path === "/inbox/read" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (payload.all) {
+        await rows(`inbox?user_id=eq.${enc(me.sub)}&is_read=eq.false`, {
+          method: "PATCH",
+          headers: REPR,
+          body: JSON.stringify({ is_read: true }),
+        });
+        return ok({ ok: true });
+      }
+      const ids: string[] = Array.isArray(payload.ids) ? payload.ids.map(String) : [];
+      for (const id of ids) {
+        await rows(`inbox?id=eq.${enc(id)}&user_id=eq.${enc(me.sub)}`, {
+          method: "PATCH",
+          headers: REPR,
+          body: JSON.stringify({ is_read: true }),
+        });
+      }
+      return ok({ ok: true });
+    }
+
+    if (path === "/inbox" && method === "DELETE") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!payload.id) return fail(400, "id wajib");
+      // Pemilik boleh menghapus pesan apa pun; pengguna lain hanya miliknya sendiri.
+      const filter = OWNER_EMAILS.has(me.email.trim().toLowerCase())
+        ? `inbox?id=eq.${enc(payload.id)}`
+        : `inbox?id=eq.${enc(payload.id)}&user_id=eq.${enc(me.sub)}`;
+      await rows(filter, { method: "DELETE" });
+      return ok({ ok: true });
+    }
+
+    // Kirim pesan chat.
+    //
+    // • Pengguna biasa hanya bisa mengirim **ke pemilik** — tidak ada jalur pengguna ke pengguna.
+    // • Pemilik bisa mengirim ke siapa pun (dipakai untuk menjawab).
+    if (path === "/inbox/chat" && method === "POST") {
+      const payload = await readBody();
+      const me = await identifyAndSave(req, {
+        sub: payload.sub,
+        email: payload.email,
+        name: payload.name,
+        avatar: payload.avatar_url,
+      });
+      if (!me) return fail(401, "Login Google diperlukan");
+
+      const text = String(payload.body ?? "").trim();
+      if (!text) return fail(400, "Pesan tidak boleh kosong");
+      if (text.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
+
+      const akuPemilik = OWNER_EMAILS.has(me.id.email.trim().toLowerCase());
+      let kepada = String(payload.to ?? "");
+
+      if (akuPemilik) {
+        if (!kepada) return fail(400, "Parameter to wajib untuk pemilik");
+      } else {
+        const pemilik = await ownerIdentity();
+        if (!pemilik) return fail(503, "Pemilik aplikasi belum dikenal server");
+        kepada = pemilik.sub;
+      }
+      if (kepada === me.id.sub) return fail(400, "Tidak bisa mengirim pesan ke diri sendiri");
+
+      await rows("inbox", {
+        method: "POST",
+        headers: REPR,
+        body: JSON.stringify({
+          user_id: kepada,
+          kind: "chat",
+          thread_key: threadKey(me.id.sub, kepada),
+          title: me.row?.name || "Pesan",
+          body: text,
+          from_id: me.id.sub,
+          from_name: me.row?.name || "Pengguna",
+          from_avatar: me.row?.avatar_url ?? "",
+          is_read: false,
+        }),
+      });
       return ok({ ok: true });
     }
 
