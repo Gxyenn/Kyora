@@ -32,11 +32,42 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
+      # APK debug juga ditandatangani dengan keystore rilis supaya SHA-1-nya stabil di setiap
+      # build CI (keystore debug bawaan dibuat acak oleh runner, sehingga Google Sign-In gagal).
+      # Kalau secret belum ada — mis. PR dari fork — langkah ini dilewati dan Gradle memakai
+      # keystore debug biasa; build tetap jalan.
+      - name: Siapkan keystore (opsional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Tanpa keystore — APK debug akan memakai keystore debug bawaan Gradle."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -di > kyora-release.jks
+          test -s kyora-release.jks || { echo "::error::Keystore hasil decode kosong"; exit 1; }
+          cat > keystore.properties <<EOF
+          storeFile=kyora-release.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+          EOF
+          echo "keystore.properties ditulis — SHA-1 APK akan stabil."
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace --no-daemon
+
+      - name: Verifikasi tanda tangan APK debug
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f | sort | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | grep -E "Signer|SHA-1 digest" | head -5 || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

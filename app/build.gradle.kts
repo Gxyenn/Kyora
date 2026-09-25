@@ -52,6 +52,23 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            //
+            // PENTING untuk Google Sign-In.
+            //
+            // Secara bawaan Gradle menandatangani debug dengan `~/.android/debug.keystore`.
+            // Di runner CI, berkas itu tidak ada sehingga dibuat baru **setiap kali build**,
+            // artinya SHA-1 APK debug berubah-ubah tiap run — dan Google hanya mengenali SHA-1
+            // yang terdaftar, jadi login akan gagal dengan "tidak ada akun Google".
+            //
+            // Karena itu, kalau keystore rilis tersedia, APK debug ikut ditandatangani dengan
+            // kunci itu. Hasilnya: satu SHA-1 saja yang perlu didaftarkan (lihat
+            // AccountConfig.RELEASE_SHA1), dan APK debug dari CI langsung bisa dipakai tes login.
+            //
+            // Catatan: APK debug lama (yang bertanda tangan debug.keystore) harus di-uninstall
+            // dulu karena tanda tangannya berbeda.
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             isMinifyEnabled = false

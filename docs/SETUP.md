@@ -19,12 +19,37 @@ Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan
 | Backend REST | ✅ Sudah diuji lokal terhadap cluster itu — **12/12 uji lolos** (profil, komentar + balasan, izin hapus, bookmark, riwayat) |
 | Google Web Client ID | ✅ Sudah ditempel di `data/Social.kt` |
 | SHA-1 rilis | ✅ Sudah dicatat di `data/Social.kt` (`AccountConfig.RELEASE_SHA1`) |
-| Keystore rilis | ✅ Sudah dipasang di root project sebagai `kyora-release.jks` |
-| **Deploy backend** | ⬜ **Belum** — ini satu-satunya langkah yang butuh akunmu (Langkah 3) |
+| Keystore rilis | ✅ Terpasang dan **terverifikasi** (SHA-1 & SHA-256 cocok, kunci RSA valid) |
+| Build rilis bertanda tangan di CI | ✅ Workflow `release-apk.yml` — APK terbukti bersertifikat `5F:AE:20:...:50:07` |
+| Kredensial CI | ✅ GitHub Secrets sudah diisi: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` |
+| **Deploy backend** | ⬜ **Belum** — langkah yang butuh akunmu (Langkah 3) |
 | **OAuth client Android** | ⬜ **Pastikan sudah dibuat** di Google Cloud Console (Langkah 1.3) — hanya kamu yang bisa memverifikasi ini |
 
 Jadi: jalan pintasnya, kerjakan **Langkah 1.3** (kalau belum) dan **Langkah 3**, lalu isi
 `CLOUD_BASE_URL`.
+
+### Sertifikat yang perlu didaftarkan
+
+Hanya **satu** SHA-1 yang perlu kamu daftarkan di Google Cloud Console, karena APK rilis **dan**
+APK debug dari CI sama-sama ditandatangani dengan keystore rilis:
+
+```
+SHA-1   : 5F:AE:20:C7:0E:72:DD:51:C9:F2:C1:84:36:79:83:59:8C:4C:50:07
+SHA-256 : E6:47:85:CD:64:1F:0D:5C:4A:44:88:F0:EE:CD:E2:0E:1D:B4:49:B5:45:7D:63:70:AA:80:3F:7D:D5:20:08:BD
+```
+
+> APK debug lama yang pernah terpasang dari CI sebelumnya memakai `debug.keystore` runner, jadi
+> tanda tangannya berbeda — **uninstall dulu** sebelum memasang APK dari workflow yang baru.
+
+### Membuat APK rilis
+
+Dua cara:
+
+1. **Manual** — tab Actions → **Build Release APK** → **Run workflow**.
+2. **Otomatis** — push tag versi, mis. `git tag v1.0 && git push origin v1.0`.
+
+Hasilnya ada di artifact `kyora-release`. Workflow ini juga memverifikasi tanda tangan dengan
+`apksigner` dan **menggagalkan build** kalau APK ternyata tidak bertanda tangan valid.
 
 > Tanpa mengisi apa pun, aplikasi tetap bisa di-build dan dibuka: login akan menampilkan pesan
 > "GOOGLE_WEB_CLIENT_ID belum diisi", dan komentar menampilkan "Backend belum dikonfigurasi".
@@ -256,6 +281,25 @@ Member biasa **tidak** punya tanda apa pun.
 Android menandatangani APK dengan **keystore**. Password keystore inilah "seperti password"
 yang kamu tanyakan, dan **SHA-1** dari sertifikatnya itulah "signature" yang harus didaftarkan
 ke Google (Langkah 1.3).
+
+> **Keadaan sekarang: sudah selesai.** Keystore `kyora-release.jks` (alias `kyora`) ada di root
+> project dan sudah diverifikasi; `app/build.gradle.kts` sudah membaca `keystore.properties`; dan
+> keempat nilai itu sudah tersimpan sebagai GitHub Secrets. Bagian di bawah hanya untuk rujukan —
+> kalau suatu saat kamu perlu membuat keystore baru.
+
+### Menyiapkan keystore.properties (untuk build di komputermu sendiri)
+
+Buat berkas `keystore.properties` di **root project** (bukan di `app/`):
+
+```properties
+storeFile=kyora-release.jks
+storePassword=<store password>
+keyAlias=kyora
+keyPassword=<key password>
+```
+
+Berkas ini sudah masuk `.gitignore`, jadi tidak akan pernah ter-commit. Karena `storeFile`
+dibaca relatif terhadap root project, taruh `kyora-release.jks` di root juga.
 
 ### 4.1 Buat keystore release
 
