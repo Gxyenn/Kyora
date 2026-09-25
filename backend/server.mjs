@@ -51,11 +51,129 @@ const CATALOG_KEY = process.env.KYORA_CATALOG_KEY || "";
 
 /** Email yang otomatis mendapat peran admin. Samakan dengan AccountConfig.ADMIN_EMAILS di app. */
 const ADMIN_EMAILS = new Set(
-  (process.env.KYORA_ADMIN_EMAILS || "gxyenndev@gmail.com")
+  (process.env.KYORA_ADMIN_EMAILS || "gxyenndev@gmail.com,gxyenn5@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
 );
+
+/**
+ * Kunci pengaturan yang boleh disimpan lewat `/settings`. Menolak kunci lain mencegah data
+ * sampah masuk ke tabel `app_settings`.
+ */
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update"]);
+
+/** Repo publik tempat APK dirilis — dipakai memeriksa versi terbaru. */
+const RELEASE_REPO = process.env.KYORA_RELEASE_REPO || "Gxyenn/Kyora-app";
+
+/** Token GitHub opsional: menaikkan kuota dari 60/jam menjadi 5.000/jam. */
+const GITHUB_TOKEN = process.env.KYORA_GITHUB_TOKEN || "";
+
+/** Jeda minimal penyegaran info rilis — juga menahan pemakaian kuota GitHub. */
+const RELEASE_REFRESH_MS = 15 * 60 * 1000;
+
+/** `1.2.3` → `10203`. Skema ini harus sama dengan versionCode di app/build.gradle.kts. */
+const versionCodeOf = (version) =>
+  version.split(".").reduce((acc, part, i) => {
+    const n = parseInt(part, 10) || 0;
+    return acc + n * (i === 0 ? 10000 : i === 1 ? 100 : 1);
+  }, 0);
+
+/**
+ * Jalur utama: API GitHub (paling akurat — termasuk daftar aset dan catatan rilis).
+ * Mengembalikan null bila ditolak, supaya pemanggil bisa memakai jalur cadangan.
+ */
+async function releaseFromApi() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, {
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": "Kyora/1.0",
+        ...(GITHUB_TOKEN ? { authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return null;
+    const rel = await res.json();
+    const version = String(rel.tag_name || "").replace(/^v/i, "");
+    const asset = (rel.assets || []).find((a) => String(a.name || "").toLowerCase().endsWith(".apk"));
+    if (!version || !asset) return null;
+    return {
+      version,
+      versionCode: versionCodeOf(version),
+      url: asset.browser_download_url,
+      notes: String(rel.body || "").slice(0, 2000),
+      publishedAt: Date.parse(rel.published_at) || Date.now(),
+      mandatory: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Jalur cadangan TANPA kuota API GitHub: tag dibaca dari pengalihan halaman rilis, lalu alamat
+ * berkasnya dibentuk dari tag itu dan keberadaannya diperiksa lewat HEAD.
+ */
+async function releaseFromRedirect(previous) {
+  try {
+    const res = await fetch(`https://github.com/${RELEASE_REPO}/releases/latest`, {
+      redirect: "manual",
+      headers: { "user-agent": "Kyora/1.0" },
+      signal: AbortSignal.timeout(10000),
+    });
+    const location = res.headers.get("location") || "";
+    const tag = (location.split("/tag/")[1] || "").split(/[?#]/)[0];
+    if (!tag) return null;
+
+    const version = tag.replace(/^v/i, "");
+    const url = `https://github.com/${RELEASE_REPO}/releases/download/${tag}/Kyora-${version}.apk`;
+    const head = await fetch(url, {
+      method: "HEAD",
+      redirect: "manual",
+      headers: { "user-agent": "Kyora/1.0" },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (head.status >= 400) return null;
+
+    return {
+      version,
+      versionCode: versionCodeOf(version),
+      url,
+      notes: previous && previous.version === version && previous.notes
+        ? previous.notes
+        : `Rilis ${version} — perbaikan dan peningkatan.`,
+      publishedAt: Date.now(),
+      mandatory: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Rilis terbaru: API dulu, lalu jalur cadangan. */
+async function fetchLatestRelease(previous) {
+  return (await releaseFromApi()) ?? (await releaseFromRedirect(previous));
+}
+
+/** Segarkan info rilis kalau nilainya sudah lebih tua dari RELEASE_REFRESH_MS. */
+async function refreshReleaseIfStale() {
+  const { rows } = await pool.query("SELECT value, updated_at FROM app_settings WHERE key = 'update'");
+  const updatedAt = rows[0]?.updated_at ? new Date(rows[0].updated_at).getTime() : 0;
+  if (Number.isFinite(updatedAt) && Date.now() - updatedAt < RELEASE_REFRESH_MS) return;
+
+  const previous = {
+    version: String(rows[0]?.value?.version || ""),
+    notes: String(rows[0]?.value?.notes || ""),
+  };
+  const value = await fetchLatestRelease(previous);
+  if (!value) return;
+  await pool.query(
+    `INSERT INTO app_settings (key, value, updated_at) VALUES ('update', $1, now())
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`,
+    [value],
+  );
+}
 
 if (!DATABASE_URL) {
   console.error("DATABASE_URL belum diisi. Lihat docs/SETUP.md.");
@@ -112,7 +230,7 @@ const resolveRole = (email, serverRole) => {
 
 /** Daftar email yang berhak jadi admin karena diatur di server (bukan klaim klien). */
 const OWNER_EMAILS = new Set(
-  (process.env.KYORA_OWNER_EMAILS || "gxyenndev@gmail.com")
+  (process.env.KYORA_OWNER_EMAILS || "gxyenndev@gmail.com,gxyenn5@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
@@ -559,6 +677,110 @@ const server = http.createServer(async (req, res) => {
 
       await pool.query("DELETE FROM episode_comments WHERE id = $1", [b.id]);
       return json(res, 200, { data: { ok: true } });
+    }
+
+    /* --------------------------------------------------------------- pengaturan jauh ---- */
+    // Dibaca tanpa login: perawatan dan pengumuman harus diketahui sebelum pengguna masuk.
+    if (path === "/settings" && method === "GET") {
+      // Info rilis disegarkan sendiri supaya pembaruan terdeteksi tanpa perlu ada yang menekan
+      // tombol — dan dibatasi waktunya supaya kuota GitHub tidak terbuang.
+      await refreshReleaseIfStale().catch(() => {});
+      const { rows } = await pool.query("SELECT key, value FROM app_settings");
+      const out = {};
+      for (const r of rows) out[r.key] = r.value;
+      return json(res, 200, { data: out });
+    }
+
+    if (path === "/settings" && method === "PUT") {
+      const b = await readBody(req);
+      const who = await identify(req, b.sub, b.email, null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya pemilik aplikasi yang boleh mengubah pengaturan");
+      }
+      const key = String(b.key || "");
+      if (!SETTING_KEYS.has(key)) return fail(res, 400, "Kunci pengaturan tidak dikenal");
+      const value = b.value || {};
+      await pool.query(
+        `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, now())
+           ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`,
+        [key, value],
+      );
+      const { rows } = await pool.query("SELECT key, value FROM app_settings WHERE key = $1", [key]);
+      return json(res, 200, { data: rows[0] || { key, value } });
+    }
+
+    /* ------------------------------------------------------------------------- admin ---- */
+    if (path === "/admins" && method === "GET") {
+      const { rows } = await pool.query(
+        `SELECT id, email, name, avatar_url, role, added_by
+           FROM users WHERE role = 'admin' ORDER BY created_at ASC`,
+      );
+      return json(res, 200, {
+        data: rows.map((r) => ({
+          id: r.id,
+          email: r.email,
+          name: r.name || "",
+          avatar_url: r.avatar_url || "",
+          addedBy: r.added_by || null,
+          isOwner: OWNER_EMAILS.has(String(r.email || "").trim().toLowerCase()),
+        })),
+      });
+    }
+
+    if (path === "/admins" && method === "POST") {
+      const b = await readBody(req);
+      const who = await identify(req, b.sub, b.email, null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya pemilik aplikasi yang boleh menambah admin");
+      }
+      const email = String(b.email || "").trim().toLowerCase();
+      if (!email) return fail(res, 400, "email wajib");
+      if (OWNER_EMAILS.has(email)) return json(res, 200, { data: { ok: true, email } });
+
+      const changed = await pool.query(
+        "UPDATE users SET role = 'admin', added_by = $2 WHERE email = $1 RETURNING id",
+        [email, who.email],
+      );
+      if (!changed.rows[0]) return fail(res, 404, "Email itu belum pernah masuk ke Kyora");
+      return json(res, 200, { data: { ok: true, email } });
+    }
+
+    if (path === "/admins" && method === "DELETE") {
+      const b = await readBody(req);
+      const who = await identify(req, b.sub, b.email, null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya pemilik aplikasi yang boleh mencabut admin");
+      }
+      const email = String(b.email || "").trim().toLowerCase();
+      if (OWNER_EMAILS.has(email)) return fail(res, 400, "Pemilik aplikasi tidak bisa dicabut");
+
+      const changed = await pool.query(
+        "UPDATE users SET role = 'member', added_by = NULL WHERE email = $1 RETURNING id",
+        [email],
+      );
+      if (!changed.rows[0]) return fail(res, 404, "Admin tidak ditemukan");
+      return json(res, 200, { data: { ok: true, email } });
+    }
+
+    /* ------------------------------------------------------------------------ rilis ---- */
+    if (path === "/update/check" && method === "POST") {
+      const b = await readBody(req);
+      const who = await identify(req, b.sub, b.email, null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya pemilik aplikasi yang boleh menyegarkan info rilis");
+      }
+      const value = await fetchLatestRelease();
+      if (!value) return fail(res, 502, "Rilis terbaru belum memuat berkas APK");
+      await pool.query(
+        `INSERT INTO app_settings (key, value, updated_at) VALUES ('update', $1, now())
+           ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`,
+        [value],
+      );
+      return json(res, 200, { data: value });
     }
 
     /* -------------------------------------------------------------------- katalog ---- */

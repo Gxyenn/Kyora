@@ -168,6 +168,9 @@ object AccountConfig {
      */
     val ADMIN_EMAILS: Set<String> = setOf(
         "gxyenndev@gmail.com",
+        // Akun yang benar-benar dipakai di perangkat. Dua-duanya milik pemilik, jadi keduanya
+        // harus diperlakukan sama — kalau tidak, panel pemilik hanya muncul di satu akun saja.
+        "gxyenn5@gmail.com",
     )
 
     /**
@@ -181,6 +184,7 @@ object AccountConfig {
      */
     val OWNER_EMAILS: Set<String> = setOf(
         "gxyenndev@gmail.com",
+        "gxyenn5@gmail.com",
     )
 
     /** Pemilik selalu kebal mode perawatan, supaya tidak bisa mengunci dirinya sendiri. */

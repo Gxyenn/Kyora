@@ -89,7 +89,7 @@ const REQUIRE_GOOGLE = (Deno.env.get("KYORA_REQUIRE_GOOGLE") ?? "1") !== "0";
 const TEST_MODE = Deno.env.get("KYORA_TEST_MODE") === "1";
 
 const ADMIN_EMAILS = new Set(
-  (Deno.env.get("KYORA_ADMIN_EMAILS") ?? "gxyenndev@gmail.com")
+  (Deno.env.get("KYORA_ADMIN_EMAILS") ?? "gxyenndev@gmail.com,gxyenn5@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
@@ -104,7 +104,7 @@ const ADMIN_EMAILS = new Set(
  * itu — lihat `added_by` di backend/schema.sql.
  */
 const OWNER_EMAILS = new Set(
-  (Deno.env.get("KYORA_OWNER_EMAILS") ?? "gxyenndev@gmail.com")
+  (Deno.env.get("KYORA_OWNER_EMAILS") ?? "gxyenndev@gmail.com,gxyenn5@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
