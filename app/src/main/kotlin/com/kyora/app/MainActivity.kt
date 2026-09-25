@@ -133,10 +133,6 @@ private fun KyoraApp() {
                     libraryTab = libraryTab,
                     libraryReload = libraryReload,
                     onLibraryTab = { libraryTab = it },
-                    onOpenLibrary = { tab ->
-                        libraryTab = tab
-                        scope.launch { pagerState.animateScrollToPage(LIBRARY_PAGE) }
-                    },
                     onOpenAnime = { nav.navigate(Routes.detail(it.slug)) },
                     onOpenAnimeSlug = { nav.navigate(Routes.detail(it)) },
                     onOpenEpisode = { nav.navigate(Routes.watch(it)) },
@@ -286,7 +282,6 @@ private fun MainPagerScreen(
     libraryTab: Int,
     libraryReload: Int,
     onLibraryTab: (Int) -> Unit,
-    onOpenLibrary: (Int) -> Unit,
     onOpenAnime: (Anime) -> Unit,
     onOpenAnimeSlug: (String) -> Unit,
     onOpenEpisode: (String) -> Unit,
@@ -298,9 +293,9 @@ private fun MainPagerScreen(
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
-        // Semua halaman tetap terpasang supaya perpindahan tidak membangun ulang layar
-        // (tidak ada kedipan loading saat menggeser antar tab).
-        beyondViewportPageCount = KyoraTab.entries.size - 1,
+        // Hanya halaman bersebelahan yang ikut terpasang: cukup agar geseran terasa mulus,
+        // tanpa membebani frame dengan menahan keempat layar sekaligus (penyebab frame drop).
+        beyondViewportPageCount = 1,
         flingBehavior = PagerDefaults.flingBehavior(
             state = pagerState,
             pagerSnapDistance = PagerSnapDistance.atMost(1),
@@ -313,8 +308,6 @@ private fun MainPagerScreen(
                 onSeeAll = onSeeAll,
                 onOpenGenre = onOpenGenre,
                 onSearch = onSearch,
-                onFavourites = { onOpenLibrary(0) },
-                onHistory = { onOpenLibrary(1) },
                 onSettings = onSettings,
             )
 

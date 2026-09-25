@@ -1,11 +1,19 @@
 package com.kyora.app.player
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
+import android.util.Rational
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -39,16 +47,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.app.addOnPictureInPictureModeChangedListener
+import androidx.core.app.removeOnPictureInPictureModeChangedListener
+import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -157,6 +173,7 @@ fun KyoraVideoPlayer(
     hasPrev: Boolean,
     isFullscreen: Boolean,
     onFullscreenChange: (Boolean) -> Unit,
+    onPipChange: (Boolean) -> Unit = {},
     onSelectQuality: (Stream) -> Unit,
     onSelectEpisode: (Episode) -> Unit,
     onNext: () -> Unit,
@@ -169,6 +186,77 @@ fun KyoraVideoPlayer(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val view = LocalView.current
+
+    /* --------------------------------------------- mini popup (Picture-in-Picture) ---- */
+
+    var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
+    var showPipCoach by remember { mutableStateOf(false) }
+
+    val enterPipNow: () -> Unit = {
+        val act = activity
+        if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Keluar dulu dari layar penuh supaya popup tidak mewarisi orientasi landscape.
+            onFullscreenChange(false)
+            val actions = buildList<RemoteAction> {
+                if (hasPrev) add(
+                    pipAction(context, PIP_ACTION_PREV, android.R.drawable.ic_media_previous, "Sebelumnya")
+                )
+                if (hasNext) add(
+                    pipAction(context, PIP_ACTION_NEXT, android.R.drawable.ic_media_next, "Berikutnya")
+                )
+            }
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .setActions(actions)
+                .apply {
+                    // Android 12+: jendela bisa diubah ukuran dengan mulus.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setSeamlessResizeEnabled(true)
+                    }
+                }
+                .build()
+            runCatching { act.enterPictureInPictureMode(params) }
+        }
+    }
+
+    // Sekali pertama, jelaskan dulu apa yang akan terjadi sebelum masuk mode popup.
+    val onPipClick: () -> Unit = {
+        val repo = com.kyora.app.KyoraApplication.repo
+        if (repo.pipCoachSeen) enterPipNow() else showPipCoach = true
+    }
+
+    // Aksi "Sebelumnya/Berikutnya" dari jendela popup dikirim lewat broadcast.
+    // rememberUpdatedState supaya receiver selalu memanggil callback versi terbaru.
+    val currentOnNext by rememberUpdatedState(onNext)
+    val currentOnPrev by rememberUpdatedState(onPrev)
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                when (i?.action) {
+                    PIP_ACTION_NEXT -> currentOnNext()
+                    PIP_ACTION_PREV -> currentOnPrev()
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(PIP_ACTION_NEXT)
+            addAction(PIP_ACTION_PREV)
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    DisposableEffect(activity) {
+        val comp = activity as? androidx.activity.ComponentActivity
+        val listener = Consumer<PictureInPictureModeChangedInfo> { info ->
+            inPip = info.isInPictureInPictureMode
+            onPipChange(inPip)
+        }
+        comp?.addOnPictureInPictureModeChangedListener(listener)
+        onDispose { comp?.removeOnPictureInPictureModeChangedListener(listener) }
+    }
 
     /* ------------------------------------------------------------------ player ---- */
 
@@ -298,18 +386,33 @@ fun KyoraVideoPlayer(
     // Kalau hanya bersandar pada callback, status yang berubah sebelum listener terpasang (mis.
     // masuk BUFFERING tepat setelah prepare()) tidak pernah tercatat — indikator memuat tidak
     // muncul dan tombol putar menampilkan ikon yang salah.
+    // Ticker sengaja hanya menulis state kalau nilainya benar-benar berubah, dan posisi/waktu
+    // buffer hanya diperbarui saat kontrol tampil. Tanpa ini, seluruh pemutar ikut dikomposisi
+    // ulang tiap 250 ms walau kontrol tertutup — sumber frame drop saat menggulir halaman.
     LaunchedEffect(player) {
         while (true) {
-            playbackState = player.playbackState
-            isPlaying = player.isPlaying
-            isBuffering = player.playbackState == Player.STATE_BUFFERING
-            position = player.currentPosition.coerceAtLeast(0L)
-            duration = player.duration.coerceAtLeast(0L)
-            buffered = player.bufferedPosition.coerceAtLeast(0L)
+            val state = player.playbackState
+            if (playbackState != state) playbackState = state
+            val playing = player.isPlaying
+            if (isPlaying != playing) isPlaying = playing
+            val buffering = state == Player.STATE_BUFFERING
+            if (isBuffering != buffering) isBuffering = buffering
+            val dur = player.duration.coerceAtLeast(0L)
+            if (duration != dur) duration = dur
 
-            if (isPlaying && duration > 0 && position - lastSavedAt > 5000) {
-                lastSavedAt = position
-                onProgress(position, duration)
+            if (controlsVisible) {
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                if (position != pos) position = pos
+                val buf = player.bufferedPosition.coerceAtLeast(0L)
+                if (buffered != buf) buffered = buf
+            }
+
+            if (playing && dur > 0) {
+                val now = player.currentPosition
+                if (now - lastSavedAt > 5000) {
+                    lastSavedAt = now
+                    onProgress(now, dur)
+                }
             }
             delay(TICK_MS)
         }
@@ -428,7 +531,7 @@ fun KyoraVideoPlayer(
     // berpengaruh sama sekali.
     val resizeMode = aspect.resizeMode
 
-    val frameModifier = if (isFullscreen) {
+    val frameModifier = if (isFullscreen || inPip) {
         Modifier.fillMaxSize()
     } else {
         Modifier
@@ -470,7 +573,7 @@ fun KyoraVideoPlayer(
             Modifier
                 .fillMaxSize()
                 .pointerInput(locked) {
-                    if (locked) return@pointerInput
+                    if (locked || inPip) return@pointerInput
                     detectTapGestures(
                         onTap = {
                             if (System.currentTimeMillis() - gestureFlags.lastDragEndAt > 250) {
@@ -490,7 +593,7 @@ fun KyoraVideoPlayer(
                     )
                 }
                 .pointerInput(locked) {
-                    if (locked) return@pointerInput
+                    if (locked || inPip) return@pointerInput
                     detectDragGestures(
                         onDragStart = { offset ->
                             dragSession = DragSession(
@@ -688,7 +791,7 @@ fun KyoraVideoPlayer(
         /* -------------------------------------------------------------- kontrol ---- */
 
         AnimatedVisibility(
-            visible = controlsVisible && !locked,
+            visible = controlsVisible && !locked && !inPip,
             enter = fadeIn(tween(220)),
             exit = fadeOut(tween(180)),
             modifier = Modifier.fillMaxSize(),
@@ -737,6 +840,7 @@ fun KyoraVideoPlayer(
                         onSettings = { showSettings = true },
                         onCycleAspect = cycleAspect,
                         onFullscreen = { onFullscreenChange(!isFullscreen) },
+                        onPip = onPipClick,
                     )
 
                     Box(
@@ -850,6 +954,37 @@ fun KyoraVideoPlayer(
         )
     }
 
+    // Penjelasan sekali saja sebelum masuk mode popup.
+    if (showPipCoach) {
+        AlertDialog(
+            onDismissRequest = { showPipCoach = false },
+            containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
+            titleContentColor = Color.White,
+            textContentColor = Color.White.copy(alpha = 0.78f),
+            title = { Text("Putar sebagai popup") },
+            text = {
+                Text(
+                    "Video akan keluar dari aplikasi dan tetap berjalan sebagai jendela kecil di " +
+                        "atas layar. Jendela itu bisa dipindah dan diubah ukurannya, dan ada tombol " +
+                        "episode sebelumnya/berikutnya saat diputar.\n\nKetuk tombol ini kapan saja " +
+                        "untuk mengaktifkannya."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showPipCoach = false
+                        com.kyora.app.KyoraApplication.repo.pipCoachSeen = true
+                        enterPipNow()
+                    }
+                ) { Text("Coba sekarang") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPipCoach = false }) { Text("Nanti") }
+            },
+        )
+    }
+
     LaunchedEffect(speed) { com.kyora.app.KyoraApplication.repo.playbackSpeed = speed }
 }
 
@@ -868,6 +1003,7 @@ private fun TopControls(
     onSettings: () -> Unit,
     onCycleAspect: () -> Unit,
     onFullscreen: () -> Unit,
+    onPip: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -939,6 +1075,12 @@ private fun TopControls(
                     onClick = onCycleAspect,
                 )
             }
+            // Popup (Picture-in-Picture) tampil di portrait maupun layar penuh.
+            CircleIconButton(
+                icon = KyoraIcons.PictureInPictureAlt,
+                label = "Putar sebagai popup",
+                onClick = onPip,
+            )
             CircleIconButton(
                 icon = KyoraIcons.Settings,
                 label = "Pengaturan pemutaran",
@@ -1733,6 +1875,23 @@ private fun describePlayerError(error: PlaybackException): String = when (error.
     -> "Berkas video rusak atau formatnya tidak dikenal."
 
     else -> "Terjadi kesalahan saat memutar video (${error.errorCodeName})."
+}
+
+private const val PIP_ACTION_NEXT = "com.kyora.app.pip.NEXT"
+private const val PIP_ACTION_PREV = "com.kyora.app.pip.PREV"
+
+/** Aksi kustom yang muncul di jendela popup (Picture-in-Picture). */
+private fun pipAction(
+    context: Context,
+    action: String,
+    iconRes: Int,
+    title: String,
+): RemoteAction {
+    val intent = Intent(action).setPackage(context.packageName)
+    val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    val pending = PendingIntent.getBroadcast(context, action.hashCode(), intent, flags)
+    val icon = Icon.createWithResource(context, iconRes)
+    return RemoteAction(icon, title, title, pending)
 }
 
 /** Ambil angka dari label kualitas ("720p" -> 720) untuk membandingkan resolusi. */

@@ -86,8 +86,6 @@ fun HomeScreen(
     onSeeAll: (String) -> Unit,
     onOpenGenre: (Genre) -> Unit,
     onSearch: () -> Unit,
-    onFavourites: () -> Unit,
-    onHistory: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
@@ -129,13 +127,7 @@ fun HomeScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 108.dp),
         ) {
-            item {
-                HomeHeader(
-                    onFavourites = onFavourites,
-                    onHistory = onHistory,
-                    onSettings = onSettings,
-                )
-            }
+            item { HomeHeader(onSettings = onSettings) }
 
             // Kolom pencarian tampil sebagai elemen nyata di beranda — bukan sekadar ikon —
             // dan diletakkan tepat di atas blok populer.
@@ -277,8 +269,6 @@ fun KyoraSearchBar(onClick: () -> Unit) {
 /** Header beranda: logo Kyora dan aksi cepat. Pencarian punya bar-nya sendiri di bawah. */
 @Composable
 private fun HomeHeader(
-    onFavourites: () -> Unit,
-    onHistory: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Row(
@@ -320,9 +310,9 @@ private fun HomeHeader(
                 )
             }
         }
+        // Pintasan Favorit & Riwayat dihapus dari header: keduanya sudah jadi satu tab
+        // "Koleksi" di navbar bawah.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            HeaderIcon(KyoraIcons.Favorite, "Favorit", onFavourites)
-            HeaderIcon(KyoraIcons.History, "Riwayat", onHistory)
             HeaderIcon(KyoraIcons.Settings, "Setelan", onSettings)
         }
     }

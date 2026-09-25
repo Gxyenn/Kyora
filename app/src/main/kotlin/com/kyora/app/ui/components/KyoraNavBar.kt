@@ -49,7 +49,7 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
     HOME("home", "Home", KyoraIcons.Home),
     BROWSE("browse", "Browse", KyoraIcons.Apps),
     SCHEDULE("schedule", "Jadwal", KyoraIcons.CalendarMonth),
-    LIBRARY("library", "Koleksi", KyoraIcons.Favorite),
+    LIBRARY("library", "Koleksi", KyoraIcons.Bookmark),
 }
 
 /**

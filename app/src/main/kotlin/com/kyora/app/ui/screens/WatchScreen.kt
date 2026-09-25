@@ -99,6 +99,9 @@ fun WatchScreen(
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
+    // Mode popup (Picture-in-Picture): pemutar memenuhi jendela kecil dan halaman bawah
+    // disembunyikan, sama seperti layar penuh.
+    var inPip by remember { mutableStateOf(false) }
 
     suspend fun load(showSpinner: Boolean) {
         if (showSpinner) loading = true
@@ -188,6 +191,7 @@ fun WatchScreen(
                             hasPrev = prevEpisodeSlug(anime, currentSlug) != null,
                             isFullscreen = fullscreen,
                             onFullscreenChange = { fullscreen = it },
+                            onPipChange = { inPip = it },
                             onSelectQuality = { chosen ->
                                 if (chosen.url != stream.url) {
                                     startPosition = currentPosition
@@ -227,14 +231,14 @@ fun WatchScreen(
                                 val next = nextEpisodeSlug(anime, currentSlug)
                                 if (next != null && repo.autoplayNext) switchEpisode(next)
                             },
-                            modifier = if (fullscreen) Modifier.weight(1f) else Modifier,
+                            modifier = if (fullscreen || inPip) Modifier.weight(1f) else Modifier,
                         )
                     } else {
                         NoStreamPanel(onRetry = { scope.launch { load(showSpinner = true) } })
                     }
 
-                    // Halaman di bawah pemutar disembunyikan selama layar penuh.
-                    if (!fullscreen) {
+                    // Halaman di bawah pemutar disembunyikan selama layar penuh atau popup.
+                    if (!fullscreen && !inPip) {
                         LazyColumn(
                             Modifier
                                 .fillMaxWidth()

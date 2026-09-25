@@ -53,6 +53,11 @@ class KyoraRepo(context: Context) {
         get() = prefs.getFloat(KEY_SPEED, 1f)
         set(v) = prefs.edit().putFloat(KEY_SPEED, v).apply()
 
+    /** Penanda apakah penjelasan Mini Popup (Picture-in-Picture) sudah pernah ditampilkan. */
+    var pipCoachSeen: Boolean
+        get() = prefs.getBoolean(KEY_PIP_COACH, false)
+        set(v) = prefs.edit().putBoolean(KEY_PIP_COACH, v).apply()
+
     /* ------------------------------------------------------------------- favourites ---- */
 
     fun favourites(): List<Anime> = readAnimeArray(KEY_FAVOURITES)
@@ -150,6 +155,7 @@ class KyoraRepo(context: Context) {
         const val KEY_AUTOPLAY = "autoplay_next"
         const val KEY_GESTURES = "gestures"
         const val KEY_SPEED = "playback_speed"
+        const val KEY_PIP_COACH = "pip_coach_seen"
         const val KEY_FAVOURITES = "favourites"
         const val KEY_HISTORY = "history"
     }

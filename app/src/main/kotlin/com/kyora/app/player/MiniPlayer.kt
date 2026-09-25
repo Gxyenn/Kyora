@@ -61,8 +61,9 @@ fun MiniPlayer(
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     LaunchedEffect(player) {
         while (true) {
-            isPlaying = player.isPlaying
-            delay(300)
+            val playing = player.isPlaying
+            if (isPlaying != playing) isPlaying = playing
+            delay(400)
         }
     }
 

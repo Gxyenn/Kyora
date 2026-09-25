@@ -432,6 +432,16 @@ object KyoraIcons {
         )
     }
 
+    /** `bookmark` — Material Symbols rounded, filled. Dipakai untuk tab Koleksi. */
+    val Bookmark: ImageVector by lazy {
+        materialIcon(
+            name = "Bookmark",
+            pathData = listOf(
+            "M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Z",
+            ),
+        )
+    }
+
     /** `whatshot` — Material Symbols rounded, filled. */
     val Whatshot: ImageVector by lazy {
         materialIcon(
