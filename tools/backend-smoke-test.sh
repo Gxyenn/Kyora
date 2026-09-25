@@ -30,6 +30,10 @@ AUTH_TOKEN=()
 ADMIN="x-kyora-test-actor: t-admin|t-admin@kyora.test|Gxyenn"
 MEMBER="x-kyora-test-actor: t-member|t-member@kyora.test|Member"
 OTHER="x-kyora-test-actor: t-other|t-other@kyora.test|Other"
+# Pelaku tambahan: jeda 12 detik dihitung per pengguna, jadi menguji beberapa alur berurutan
+# memerlukan beberapa identitas agar tidak saling memblokir.
+FOURTH="x-kyora-test-actor: t-fourth|t-fourth@kyora.test|Fourth"
+FIFTH="x-kyora-test-actor: t-fifth|t-fifth@kyora.test|Fifth"
 BOGUS="x-google-id-token: not.a.real.jwt"
 
 pass=0; fail=0
@@ -146,6 +150,28 @@ TIDAK=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/threads" -H "$MEMBER" | json "'dito
 check "pengguna biasa tidak boleh melihat daftar percakapan" ditolak "$TIDAK"
 BOGUS=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$BOGUS" | json "'ditolak' if 'error' in d else 'lolos'")
 check "kotak masuk tanpa identitas sah ditolak" ditolak "$BOGUS"
+
+echo "== daftar pengguna (khusus pemilik) =="
+PENGGUNA=$(curl -s "${AUTH_TOKEN[@]}" "$B/users" -H "$ADMIN" | json "sum(1 for u in d['data'] if u['id']=='t-member')")
+check "pemilik melihat daftar pengguna" 1 "$PENGGUNA"
+TOLAK=$(curl -s "${AUTH_TOKEN[@]}" "$B/users" -H "$MEMBER" | json "'ditolak' if 'error' in d else 'lolos'")
+check "pengguna biasa tidak boleh melihat daftar pengguna" ditolak "$TOLAK"
+
+echo "== tandai satu notifikasi terbaca =="
+# Jeda 12 detik dihitung per pengguna, jadi tiap langkah memakai identitas yang berbeda agar
+# tidak saling memblokir: FOURTH menulis induk, FIFTH membalas, dan kotak masuk FOURTH diperiksa.
+curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$FOURTH" \
+  -d '{"episode_slug":"t-ep4","anime_slug":"t-4","body":"induk untuk uji tandai"}' >/dev/null
+ID4=$(curl -s "${AUTH_TOKEN[@]}" "$B/comments?episode=t-ep4" | json "d['data'][0]['id'] if d['data'] else 'none'")
+curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$FIFTH" \
+  -d "{\"episode_slug\":\"t-ep4\",\"anime_slug\":\"t-4\",\"parent_id\":\"$ID4\",\"body\":\"balasan untuk uji tandai\"}" >/dev/null
+ITEM=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$FOURTH" | json "[i['id'] for i in d['data']['items'] if i['ref_slug']=='t-ep4'][0]")
+awal=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$FOURTH" | json "d['data']['unread']")
+curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/read" -H "$J" -H "$FOURTH" -d "{\"ids\":[\"$ITEM\"]}" >/dev/null
+akhir=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox" -H "$FOURTH" | json "d['data']['unread']")
+check "satu notifikasi ditandai → belum dibaca berkurang" yes "$(python3 -c "print('yes' if $akhir < $awal else 'no')")"
+JML=$(curl -s "${AUTH_TOKEN[@]}" "$B/comments?episode=t-ep4" | json "len(d['data'][0]['replies']) if d['data'] else 0")
+check "pohon t-ep4 memuat 1 balasan" 1 "$JML"
 
 fi
 

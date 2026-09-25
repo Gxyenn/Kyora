@@ -51,7 +51,7 @@ const CATALOG_KEY = process.env.KYORA_CATALOG_KEY || "";
 
 /** Email yang otomatis mendapat peran admin. Samakan dengan AccountConfig.ADMIN_EMAILS di app. */
 const ADMIN_EMAILS = new Set(
-  (process.env.KYORA_ADMIN_EMAILS || "gxyenndev@gmail.com,gxyenn5@gmail.com")
+  (process.env.KYORA_ADMIN_EMAILS || "gxyenndev@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
@@ -230,7 +230,7 @@ const resolveRole = (email, serverRole) => {
 
 /** Daftar email yang berhak jadi admin karena diatur di server (bukan klaim klien). */
 const OWNER_EMAILS = new Set(
-  (process.env.KYORA_OWNER_EMAILS || "gxyenndev@gmail.com,gxyenn5@gmail.com")
+  (process.env.KYORA_OWNER_EMAILS || "gxyenndev@gmail.com")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
@@ -758,6 +758,30 @@ const server = http.createServer(async (req, res) => {
 
       await pool.query("DELETE FROM episode_comments WHERE id = $1", [b.id]);
       return json(res, 200, { data: { ok: true } });
+    }
+
+    /* --------------------------------------------------------------------------- pengguna ---- */
+    if (path === "/users" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"), null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya pemilik aplikasi yang boleh melihat daftar pengguna");
+      }
+      const cari = String(q.get("q") || "").trim().toLowerCase();
+      const { rows } = await pool.query(
+        "SELECT id, email, name, avatar_url, role FROM users ORDER BY created_at DESC LIMIT 200",
+      );
+      const daftar = rows
+        .map((r) => ({
+          id: r.id,
+          email: r.email || "",
+          name: r.name || String(r.email || "").split("@")[0],
+          avatar_url: r.avatar_url || "",
+          role: resolveRole(r.email, r.role),
+          is_owner: OWNER_EMAILS.has(String(r.email || "").trim().toLowerCase()),
+        }))
+        .filter((u) => !cari || u.name.toLowerCase().includes(cari) || u.email.toLowerCase().includes(cari));
+      return json(res, 200, { data: daftar });
     }
 
     /* ------------------------------------------------------------------------ kotak masuk ---- */
