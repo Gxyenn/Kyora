@@ -345,6 +345,49 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
                 }
             }
         }
+        // Tautan sosial dari pemilik (diatur di Panel Pemilik). Hanya muncul kalau diisi, jadi
+        // tidak ada bagian kosong di antarmuka.
+        val social = com.kyora.app.KyoraApplication.repo.remoteConfig.social
+        if (!social.isEmpty) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Ikuti Kyora",
+                color = KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(8.dp))
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            social.entries.forEach { (label, url) ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KyoraCard)
+                        .clickable { runCatching { uriHandler.openUri(url) } }
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.OpenInNew,
+                        contentDescription = null,
+                        tint = KyoraPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        label,
+                        color = KyoraForeground,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("Buka", color = KyoraPrimary, fontSize = 10.5.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+
         Spacer(Modifier.height(14.dp))
         Text(
             "Seluruh video dialirkan langsung ke pemutar. Aplikasi ini tidak menyimpan atau " +
