@@ -1,17 +1,17 @@
 /**
  * ============================================================================================
- *  Kyora · Backend REST di depan CockroachDB
+ *  Kyora · Backend REST di depan Supabase
  * ============================================================================================
  *
  *  Kenapa perlu backend terpisah?
- *  CockroachDB berbicara protokol Postgres (bukan HTTP), dan connection string-nya adalah
+ *  Supabase berbicara protokol Postgres (bukan HTTP), dan connection string-nya adalah
  *  kredensial penuh. Kalau aplikasi Android menyambung langsung, kredensial itu ikut terkirim
  *  di dalam APK — siapa pun bisa membongkarnya dan menghapus seluruh database. Jadi aplikasi
  *  hanya bicara ke server kecil ini, dan server inilah yang memegang connection string.
  *
  *  Jalankan:
  *      npm install
- *      DATABASE_URL="postgresql://...cockroachlabs.cloud:26257/kyora?sslmode=verify-full" \
+ *      DATABASE_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres" \
  *      KYORA_API_TOKEN="token-rahasia-kamu" \
  *      node server.mjs
  *
@@ -43,7 +43,7 @@ if (!DATABASE_URL) {
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  // CockroachDB Cloud memakai sertifikat yang ditandatangani CA-nya sendiri; mode umum
+  // Supabase Cloud memakai sertifikat yang ditandatangani CA-nya sendiri; mode umum
   // `sslmode=verify-full` dengan CA bawaan Node tetap aman. Kalau CA tidak tersedia,
   // longgarkan menjadi `{ rejectUnauthorized: false }` (tetap terenkripsi).
   ssl: DATABASE_URL.includes("sslmode=disable") ? false : { rejectUnauthorized: false },
@@ -306,7 +306,9 @@ const server = http.createServer(async (req, res) => {
       const episode = q.get("episode") || "";
       if (!episode) return fail(res, 400, "Parameter episode wajib");
       const { rows } = await pool.query(
-        `SELECT c.id, c.episode_slug, c.anime_slug, c.parent_id::string AS parent_id, c.body,
+        // `::text`, bukan `::string` — `string` adalah alias khusus Supabase dan tidak ada
+        // di PostgreSQL (Supabase). Cast tetap perlu supaya UUID datang sebagai teks biasa.
+        `SELECT c.id, c.episode_slug, c.anime_slug, c.parent_id::text AS parent_id, c.body,
                 (extract(epoch from c.created_at) * 1000)::int8 AS created_at,
                 (extract(epoch from c.updated_at) * 1000)::int8 AS updated_at,
                 COALESCE(u.id, '')          AS author_id,
@@ -372,7 +374,7 @@ const server = http.createServer(async (req, res) => {
       const { rows } = await pool.query(
         `INSERT INTO episode_comments (episode_slug, anime_slug, user_id, parent_id, body)
               VALUES ($1,$2,$3,$4,$5)
-           RETURNING id, episode_slug, anime_slug, parent_id::string AS parent_id, body,
+           RETURNING id, episode_slug, anime_slug, parent_id::text AS parent_id, body,
                      (extract(epoch from created_at) * 1000)::int8 AS created_at,
                      (extract(epoch from updated_at) * 1000)::int8 AS updated_at`,
         [b.episode_slug, b.anime_slug || "", author.id, parentId, body],
@@ -428,6 +430,25 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+/**
+ * Ringkasan target database untuk log start-up — host + nama database saja.
+ *
+ * Sengaja TIDAK menyertakan user/password: log sering ikut terkirim ke dashboard hosting,
+ * dan password tidak pernah boleh muncul di sana. Ini juga berguna untuk memastikan backend
+ * benar-benar menunjuk ke database yang dimaksud (mis. pooler Supabase, bukan koneksi lama).
+ */
+function describeTarget(url) {
+  try {
+    const u = new URL(url);
+    return `${u.hostname}:${u.port || 5432}${u.pathname}`;
+  } catch {
+    return "(connection string tidak bisa dibaca)";
+  }
+}
+
 server.listen(PORT, () => {
-  console.log(`Kyora backend berjalan di :${PORT} (admin: ${[...ADMIN_EMAILS].join(", ")})`);
+  console.log(`Kyora backend berjalan di :${PORT}`);
+  console.log(`  database : ${describeTarget(DATABASE_URL)}`);
+  console.log(`  admin    : ${[...ADMIN_EMAILS].join(", ")}`);
+  console.log(`  token    : ${API_TOKEN ? "aktif" : "nonaktif (KYORA_API_TOKEN kosong)"}`);
 });

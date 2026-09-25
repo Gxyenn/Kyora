@@ -221,6 +221,33 @@ fun DetailScreen(
                         }
                     }
 
+                    // Anime terkait & rekomendasi diletakkan SEBELUM daftar episode.
+                    //
+                    // Daftar episode bisa sangat panjang (ratusan baris), sehingga kalau rail ini
+                    // ditaruh sesudahnya praktis tidak pernah terlihat — pengguna harus menggulir
+                    // jauh dulu. Di atas, keduanya langsung tampil begitu halaman dibuka.
+                    if (d.related.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = "Anime Terkait")
+                            RelatedRail(
+                                list = d.related,
+                                onOpen = { onOpenAnimeSlug(it.slug) },
+                            )
+                            Spacer(Modifier.height(20.dp))
+                        }
+                    }
+
+                    if (d.recommendations.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = "Rekomendasi")
+                            RelatedRail(
+                                list = d.recommendations,
+                                onOpen = { onOpenAnimeSlug(it.slug) },
+                            )
+                            Spacer(Modifier.height(22.dp))
+                        }
+                    }
+
                     if (d.episodes.isNotEmpty()) {
                         item {
                             EpisodeSection(
@@ -229,31 +256,6 @@ fun DetailScreen(
                                 onSelect = onWatch,
                             )
                             Spacer(Modifier.height(24.dp))
-                        }
-                    }
-
-                    // Anime terkait: sekarang **geser horizontal**, menggantikan daftar menurun
-                    // yang dulu memakan tinggi halaman.
-                    if (d.related.isNotEmpty()) {
-                        item {
-                            SectionHeader(title = "Anime Terkait")
-                            RelatedRail(
-                                list = d.related,
-                                onOpen = { onOpenAnimeSlug(it.slug) },
-                            )
-                            Spacer(Modifier.height(22.dp))
-                        }
-                    }
-
-                    // Rekomendasi juga deretan horizontal supaya halaman tetap ringkas.
-                    if (d.recommendations.isNotEmpty()) {
-                        item {
-                            SectionHeader(title = "Rekomendasi")
-                            RelatedRail(
-                                list = d.recommendations,
-                                onOpen = { onOpenAnimeSlug(it.slug) },
-                            )
-                            Spacer(Modifier.height(20.dp))
                         }
                     }
 
@@ -400,17 +402,20 @@ private fun DetailHeader(d: AnimeDetail, onInfo: () -> Unit) {
 /**
  * Deretan horizontal kartu anime (terkait / rekomendasi).
  *
- * Kartunya berukuran tetap supaya semuanya sama tinggi, dan tepi kanan diberi jarak 16 dp
- * agar kartu terakhir tidak menempel ke tepi layar.
+ * Kartunya sengaja **kecil** (92 dp) dan berukuran seragam, karena rail ini berfungsi sebagai
+ * pintasan "lihat yang lain", bukan konten utama halaman. Dengan lebar 92 dp, sekitar empat
+ * kartu terlihat sekaligus di layar ponsel — jadi terasa seperti rail, bukan kisi.
  */
+private val RelatedCardWidth = 92.dp
+
 @Composable
 private fun RelatedRail(list: List<Anime>, onOpen: (Anime) -> Unit) {
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
         contentPadding = PaddingValues(end = 4.dp),
     ) {
         items(list, key = { it.slug }) { anime ->
-            Box(Modifier.width(118.dp)) {
+            Box(Modifier.width(RelatedCardWidth)) {
                 AnimeCard(anime = anime, onClick = { onOpen(anime) })
             }
         }
@@ -859,7 +864,7 @@ private fun CreditFooter() {
         )
         Spacer(Modifier.height(3.dp))
         Text(
-            "Powered by Gxyenn · VelyDocs",
+            "Dibuat oleh Gxyenn",
             color = KyoraMutedForeground,
             fontSize = 10.sp,
             textAlign = TextAlign.Center,

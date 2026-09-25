@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
  *  - **Penulis komentar punya tombol balas; komentar sendiri (atau admin) punya tombol hapus.**
  *  - **Admin ditandai centang biru + label ADMIN.** Member biasa tidak punya tanda apa pun.
  *
- * Data disimpan di CockroachDB lewat [com.kyora.app.data.KyoraCloud]. Kalau backend belum
+ * Data disimpan di Supabase lewat [com.kyora.app.data.KyoraCloud]. Kalau backend belum
  * dikonfigurasi, bagian ini menampilkan pesan yang jujur — bukan komentar palsu.
  */
 @Composable
@@ -90,7 +90,8 @@ fun CommentsSection(
         loading = true
         error = null
         if (!configured) {
-            error = "Backend belum dikonfigurasi"
+            // Jangan pakai istilah teknis ("backend") di antarmuka pengguna.
+            error = "Komentar belum aktif untuk versi ini"
             loading = false
             return
         }
@@ -161,7 +162,7 @@ fun CommentsSection(
         // ----------------------------------------------------------------- isi ----
         when {
             error != null && comments.isEmpty() -> CommentNote(
-                title = "Komentar tidak tersedia",
+                title = "Komentar belum tersedia",
                 subtitle = error!!,
             )
 

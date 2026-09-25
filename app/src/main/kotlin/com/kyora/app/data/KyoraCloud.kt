@@ -11,10 +11,10 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Klien backend Kyora (REST di depan **CockroachDB**).
+ * Klien backend Kyora (REST di depan **Supabase**).
  *
- * Aplikasi Android tidak pernah bicara langsung ke CockroachDB: kredensial SQL tidak boleh
- * ikut ter-distribusi di APK, dan CockroachDB memakai protokol Postgres (bukan HTTP). Karena itu
+ * Aplikasi Android tidak pernah bicara langsung ke Supabase: kredensial SQL tidak boleh
+ * ikut ter-distribusi di APK, dan Supabase memakai protokol Postgres (bukan HTTP). Karena itu
  * semua baca/tulis lewat satu backend kecil (Cloudflare Worker — lihat `backend/`) yang memegang
  * connection string dan menerjemahkannya jadi REST.
  *

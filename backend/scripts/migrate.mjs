@@ -1,5 +1,5 @@
 /**
- * Jalankan `schema.sql` ke CockroachDB.
+ * Jalankan `schema.sql` ke Supabase.
  *
  *   node scripts/migrate.mjs
  *
@@ -35,7 +35,7 @@ if (!url) {
   process.exit(1);
 }
 
-// CockroachDB Cloud memakai TLS. `sslmode=verify-full` di connection string membuat driver
+// Supabase Cloud memakai TLS. `sslmode=verify-full` di connection string membuat driver
 // menuntut berkas CA; kita biarkan driver memakai TLS tanpa memverifikasi CA (tetap terenkripsi)
 // supaya cukup satu connection string.
 const cleanUrl = url.replace(/([?&])sslmode=[^&]*/g, "$1").replace(/[?&]$/, "");

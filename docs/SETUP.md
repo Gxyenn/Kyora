@@ -1,12 +1,12 @@
-# Kyora · Panduan Pemasangan (Google Sign-In + CockroachDB)
+# Kyora · Panduan Pemasangan (Google Sign-In + Supabase)
 
 Dokumen ini mengisi semua nilai yang **harus kamu buat sendiri** (tidak bisa saya buatkan karena
-butuh akunmu): OAuth Client ID Google, cluster CockroachDB, alamat backend, dan signature
+butuh akunmu): OAuth Client ID Google, cluster Supabase, alamat backend, dan signature
 (keystore/SHA-1). Semuanya langkah demi langkah, lengkap dengan **nama berkas** tempat nilainya
 ditempel.
 
 Setelah ketiga bagian selesai, aplikasi akan: menampilkan splash → syarat & ketentuan → **login
-Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan di CockroachDB.
+Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan di Supabase.
 
 ---
 
@@ -14,19 +14,22 @@ Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan
 
 | Bagian | Keadaan |
 |---|---|
-| Database CockroachDB | ✅ **Sudah dibuat.** Tabel `users`, `bookmarks`, `history`, `episode_comments` sudah ada di database `defaultdb` pada cluster `kyoraapp-34319` (CockroachDB v26.2.6) |
+| Database | ✅ **Supabase** `exroacinloirouierqkj` (PostgreSQL 17.6, region `ap-southeast-1`). Tabel `users`, `bookmarks`, `history`, `episode_comments` sudah ada di schema `public` |
 | Skema SQL | ✅ Sudah dijalankan lewat `backend/scripts/migrate.mjs`. Aman dijalankan ulang |
-| Backend REST | ✅ Sudah diuji lokal terhadap cluster itu — **12/12 uji lolos** (profil, komentar + balasan, izin hapus, bookmark, riwayat) |
+| Keamanan tabel | ✅ RLS aktif di keempat tabel, tanpa policy, dan hak `anon`/`authenticated` dicabut — REST Supabase tidak bisa menyentuhnya |
+| Jalur koneksi | ✅ Memakai connection **pooler** IPv4 `aws-0-ap-southeast-1.pooler.supabase.com` (koneksi langsung `db.<ref>.supabase.co` IPv6-only dan gagal dari hosting) |
+| Backend REST | ✅ Sudah diuji terhadap Supabase — **12/12 uji lolos** (profil, komentar + balasan, izin hapus, bookmark, riwayat) |
 | Google Web Client ID | ✅ Sudah ditempel di `data/Social.kt` |
 | SHA-1 rilis | ✅ Sudah dicatat di `data/Social.kt` (`AccountConfig.RELEASE_SHA1`) |
 | Keystore rilis | ✅ Terpasang dan **terverifikasi** (SHA-1 & SHA-256 cocok, kunci RSA valid) |
 | Build rilis bertanda tangan di CI | ✅ Workflow `release-apk.yml` — APK terbukti bersertifikat `5F:AE:20:...:50:07` |
 | Kredensial CI | ✅ GitHub Secrets sudah diisi: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` |
 | **Deploy backend** | ⬜ **Belum** — langkah yang butuh akunmu (Langkah 3) |
-| **OAuth client Android** | ⬜ **Pastikan sudah dibuat** di Google Cloud Console (Langkah 1.3) — hanya kamu yang bisa memverifikasi ini |
+| OAuth client Android (`com.kyora.app`) | ✅ Kamu sudah menambahkannya di Google Cloud Console |
+| Info sensitif di antarmuka | ✅ Nama database, penyedia katalog, dan nama layanan backend sudah dihapus dari semua teks yang dilihat pengguna |
 
-Jadi: jalan pintasnya, kerjakan **Langkah 1.3** (kalau belum) dan **Langkah 3**, lalu isi
-`CLOUD_BASE_URL`.
+Jadi tinggal **satu langkah**: deploy backend (Langkah 3), lalu isi `CLOUD_BASE_URL` di
+`data/Social.kt`.
 
 ### Sertifikat yang perlu didaftarkan
 
@@ -151,52 +154,78 @@ const val GOOGLE_WEB_CLIENT_ID: String = "1234567890-abc....apps.googleuserconte
 
 ---
 
-## Langkah 2 — Database CockroachDB
+## Langkah 2 — Database Supabase
 
-### 2.1 Buat cluster
+### 2.1 Kondisi sekarang
 
-1. Buka <https://cockroachlabs.cloud/> → **Sign up** (ada paket Free/Serverless).
-2. **Create Cluster** → pilih **Serverless** → region terdekat (mis. Singapore) → **Create**.
-3. Tunggu sampai status **Active**.
-
-### 2.2 Buat database & jalankan SQL
-
-Cluster ini memakai database `defaultdb` (sesuai connection string), dan tabelnya **sudah dibuat**.
-Kalau kamu membuat cluster baru atau ingin menjalankannya lagi:
+Proyek Supabase `exroacinloirouierqkj` **sudah dipakai dan tabelnya sudah dibuat**:
+`public.users`, `public.bookmarks`, `public.history`, `public.episode_comments`.
+Jalankan ulang kapan pun dengan:
 
 ```bash
 cd backend
-cp .env.example .env      # isi DATABASE_URL
-node scripts/migrate.mjs  # menjalankan schema.sql
+node scripts/migrate.mjs   # membaca DATABASE_URL dari backend/.env
 ```
 
-Atau lewat SQL Shell: **Connect → SQL Shell**, tempel seluruh isi
-[`backend/schema.sql`](../backend/schema.sql).
+Atau lewat **SQL Editor** di dashboard Supabase: tempel seluruh isi
+[`backend/schema.sql`](../backend/schema.sql) → Run.
 
-Verifikasi:
+### 2.2 ⚠️ Wajib pakai connection POOLER (IPv4)
+
+Ini bagian yang paling mudah salah dan sulit dilacak:
+
+| Cara | Hasil |
+|---|---|
+| `db.<project-ref>.supabase.co:5432` | ❌ **Hanya IPv6.** Dari kebanyakan hosting (Render/Railway/Fly) gagal dengan `ENETUNREACH` |
+| `aws-0-<region>.pooler.supabase.com:5432` | ✅ Punya IPv4, dipakai backend Kyora |
+
+Bentuk connection string yang benar (perhatikan `postgres.<project-ref>` sebagai user):
+
+```
+postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
+```
+
+Ambil di dashboard: tombol **Connect** → bagian **Connection Pooling** → pilih mode **Session**.
+Region Kyora ini `ap-southeast-1`, jadi host-nya
+`aws-0-ap-southeast-1.pooler.supabase.com`.
+
+> Kalau ragu region-nya, jalankan backend lalu lihat log start-up: backend mencetak host database
+yang benar-benar dipakai (tanpa password), mis.
+> `database : aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres`.
+
+### 2.3 Keamanan: tabel tertutup dari REST API Supabase
+
+Supabase otomatis memaparkan semua tabel di schema `public` lewat REST (PostgREST) yang bisa
+diakses siapa pun yang memegang **anon key** — dan anon key memang dirancang untuk dibagikan ke
+klien. Tanpa pengaman, tabel Kyora bisa ditulis orang lain **menembus backend**.
+
+Karena itu `backend/schema.sql` juga:
+
+1. mengaktifkan **Row Level Security** di keempat tabel,
+2. **tidak** membuat satu pun policy → defaultnya menolak,
+3. mencabut hak `anon` dan `authenticated` dari tabel-tabel itu.
+
+Periksa hasilnya kapan pun (harus `rls = true` semuanya):
 
 ```sql
-SHOW TABLES;
--- harus muncul: bookmarks, episode_comments, history, users
+SELECT n.nspname AS schema, c.relname, c.relrowsecurity AS rls
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relname IN ('users','bookmarks','history','episode_comments')
+ ORDER BY n.nspname, c.relname;
 ```
 
-### 2.3 Ambil connection string
-
-Di halaman **Connect** → **Connection string** → pilih driver **Node.js / Postgres**.
-Bentuknya:
-
-```
-postgresql://namamu:PASSWORD@namamu-xxxx.g8z.cockroachlabs.cloud:26257/defaultdb?sslmode=verify-full
-```
-
-Pastikan di akhir ada `/<nama-database>` — pada cluster Kyora ini `defaultdb`. Simpan — dipakai di
-Langkah 3 (sudah tersimpan di `backend/.env`).
+Backend memakai role `postgres` (pemilik tabel), sehingga **tidak terpengaruh** RLS dan tetap bisa
+baca/tulis normal.
 
 ---
 
-## Langkah 3 — Deploy backend (penghubung Android ↔ CockroachDB)
+## Langkah 3 — Deploy backend (penghubung Android ↔ Supabase)
 
-Aplikasi **tidak** menyambung langsung ke CockroachDB. Alasannya: connection string adalah
+Ini **satu-satunya langkah yang masih menunggu kamu**, karena butuh akun hosting. Aplikasi tidak
+boleh menyambung langsung ke database: connection string adalah kredensial penuh dan tidak mungkin
+dirahasiakan di dalam APK.
+
+Aplikasi **tidak** menyambung langsung ke Supabase. Alasannya: connection string adalah
 kredensial penuh; kalau ditaruh di APK, siapa pun bisa mengekstraknya dan menghapus database.
 Jadi ada satu server kecil di [`backend/`](../backend/) yang memegang kredensial itu.
 
@@ -247,7 +276,7 @@ Render → **New → Web Service** → repo → **Root Directory** `backend` →
 Start `node server.mjs` → tambahkan env `DATABASE_URL` + `KYORA_ADMIN_EMAILS`.
 
 **Railway / Fly.io / VPS**: sama — jalankan `npm install` lalu `node server.mjs`,
-isi tiga environment variable itu. Butuh koneksi TCP ke CockroachDB, jadi **bukan**
+isi tiga environment variable itu. Butuh koneksi TCP ke Supabase, jadi **bukan**
 Cloudflare Workers standar.
 
 ### 3.3 Tempel ke aplikasi
@@ -259,7 +288,7 @@ const val CLOUD_BASE_URL: String = "https://kyora-api.onrender.com"
 const val CLOUD_API_TOKEN: String = "token-acak-yang-sama-dengan-KYORA_API_TOKEN"
 ```
 
-Build ulang. Selesai — bookmark, riwayat, dan komentar sekarang tersimpan di CockroachDB.
+Build ulang. Selesai — bookmark, riwayat, dan komentar sekarang tersimpan di Supabase.
 
 ### 3.4 Cek admin (centang biru)
 
@@ -422,6 +451,9 @@ Checklist cepat:
 | "GOOGLE_WEB_CLIENT_ID belum diisi" | Belum mengisi konstanta di `data/Social.kt` (Langkah 1.5). |
 | "Backend belum dikonfigurasi" di komentar | `CLOUD_BASE_URL` masih kosong (Langkah 3.3). |
 | Komentar "Token tidak valid" | `CLOUD_API_TOKEN` di app ≠ `KYORA_API_TOKEN` di server. |
-| Backend gagal konek database | `DATABASE_URL` harus diakhiri `/kyora` dan memakai `?sslmode=verify-full`. |
+| Backend gagal konek (`ENETUNREACH`) | Kamu memakai koneksi langsung `db.<ref>.supabase.co` yang IPv6-only. Ganti ke host pooler `aws-0-<region>.pooler.supabase.com:5432` dengan user `postgres.<project-ref>`. |
+| Backend gagal konek (`password authentication failed`) | Password salah, atau user belum berbentuk `postgres.<project-ref>` (pooler mewajibkan bentuk itu). |
+| Backend jalan tapi error `type "string" does not exist` | Sisa sintaks CockroachDB. Gunakan `::text`, bukan `::string`. |
+| Tabel tidak ditemukan | `migrate.mjs` dijalankan ke database lain. `DATABASE_URL` harus diakhiri `/postgres`. |
 | Peran tidak jadi admin | Jalankan `UPDATE users SET role='admin' WHERE email='gxyenndev@gmail.com';`. |
 | `signingReport` tidak menemukan keystore | Pastikan `keystore.properties` ada di root project, bukan di dalam `app/`. |

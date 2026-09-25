@@ -12,7 +12,7 @@ Project ini sekarang **full Gradle** (Android Gradle Plugin + Kotlin + Compose).
 ## Yang perlu kamu isi sendiri
 
 Tiga hal butuh akunmu dan tidak bisa dibuat di dalam repo: **OAuth Client ID Google**,
-**cluster CockroachDB**, dan **keystore (signature)**. Panduan langkah demi langkah beserta
+**cluster Supabase**, dan **keystore (signature)**. Panduan langkah demi langkah beserta
 nama berkas tempat menempel nilainya ada di:
 
 ➡️ **[`docs/SETUP.md`](docs/SETUP.md)**
@@ -101,7 +101,7 @@ Gradle secara terpisah.
 | Jelajah | Filter genre, tipe (TV/Movie/OVA/ONA/Special), dan alfabetis A–Z |
 | Detail | Hero poster dengan latar blur, **ikon tanda seru** di kanan atas → bottom sheet **Informasi**. Tabel info panjang di halaman **dihapus**. Sinopsis, chip, genre horizontal, daftar episode, lalu **Anime Terkait & Rekomendasi sebagai rail horizontal** |
 | Tonton | Pemutar ExoPlayer + panel pengaturan. Di bawah pemutar: satu baris **Download** (ikon + judul) yang membuka bottom sheet kualitas/server, daftar episode, dan **kolom Komentar per episode** |
-| Koleksi | Bookmark + riwayat tonton dengan progres & resume, disinkronkan ke CockroachDB |
+| Koleksi | Bookmark + riwayat tonton dengan progres & resume, disinkronkan ke Supabase |
 | Profil | Foto profil, nama (bisa diubah), email, peran (**centang biru admin**), statistik, lalu seluruh pengaturan: kualitas default, autoplay, gestur, notifikasi komentar, bersihkan cache, sinkronkan ulang, Tentang Aplikasi, dan Keluar |
 
 **Navbar**
@@ -115,7 +115,7 @@ sudah dipindahkan ke dalam tab Profil.
 Satu tingkat balasan saja (induk + balasan menjorok dengan garis penghubung), balasan bisa
 disembunyikan ("Lihat 3 balasan"), penulis bisa membalas/hapus, admin bisa menghapus apa pun.
 Admin ditandai **centang biru + label ADMIN**; member biasa tidak punya tanda apa pun.
-Data tersimpan di tabel `episode_comments` CockroachDB.
+Data tersimpan di tabel `episode_comments` Supabase.
 
 **Logo & ikon aplikasi**
 
@@ -186,7 +186,7 @@ app/src/main/kotlin/com/kyora/app/
 │   ├── Models.kt              model + parser JSON defensif
 │   ├── VelyApi.kt             klien VelyDocs (OkHttp, cache memori + disk)
 │   ├── Social.kt              model user/komentar/peran + AccountConfig (nilai yang kamu isi)
-│   ├── KyoraCloud.kt          klien REST backend CockroachDB
+│   ├── KyoraCloud.kt          klien REST backend Supabase
 │   ├── Account.kt             login Google (Credential Manager / Account Picker)
 │   └── KyoraRepo.kt           sesi, favorit, riwayat, resume, setelan, sinkron cloud
 ├── player/
@@ -199,13 +199,13 @@ app/src/main/kotlin/com/kyora/app/
     └── screens/               Splash/Auth, Home, List, Schedule, Search, Browse,
                                Detail, Watch, Comments, Library, Profile
 
-backend/                       REST di depan CockroachDB (Node + pg)
+backend/                       REST di depan Supabase (Node + pg)
 ├── server.mjs                 endpoint profil, bookmark, riwayat, komentar
-├── schema.sql                 skema CockroachDB (jalankan di SQL Shell)
+├── schema.sql                 skema Supabase (jalankan di SQL Shell)
 ├── package.json
 └── .env.example
 
-docs/SETUP.md                  panduan Google + CockroachDB + signature, langkah demi langkah
+docs/SETUP.md                  panduan Google + Supabase + signature, langkah demi langkah
 ```
 
 Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga paletnya
@@ -249,9 +249,9 @@ Gxyenn / VelyDocs.
 
 ---
 
-## Backend Kyora (CockroachDB)
+## Backend Kyora (Supabase)
 
-Aplikasi **tidak** menyambung langsung ke CockroachDB — connection string adalah kredensial
+Aplikasi **tidak** menyambung langsung ke Supabase — connection string adalah kredensial
 penuh dan tidak boleh ikut di APK. Jadi ada satu server kecil di [`backend/`](backend/) yang
 memegang kredensial dan menerjemahkan SQL menjadi REST.
 
@@ -263,12 +263,24 @@ memegang kredensial dan menerjemahkan SQL menjadi REST.
 | `GET/POST/DELETE /comments` | komentar per episode (sudah berbentuk pohon) |
 | `GET /health` | cek koneksi database |
 
-Tabel CockroachDB: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
+Tabel Supabase: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
 [`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header
 `x-kyora-token`.
 
 Admin (`gxyenndev@gmail.com`) dinaikkan otomatis ke `role = 'admin'` oleh backend; hanya peran
 itu yang mendapat centang biru.
+
+**Dua hal yang mudah salah di Supabase:**
+
+1. **Pakai connection pooler, bukan koneksi langsung.** `db.<project-ref>.supabase.co:5432`
+hanya punya record IPv6, sehingga backend di Render/Railway gagal dengan `ENETUNREACH`.
+Yang dipakai: `aws-0-<region>.pooler.supabase.com:5432` dengan user `postgres.<project-ref>`.
+2. **Tutup REST publiknya.** Supabase memaparkan semua tabel `public` lewat PostgREST untuk
+siapa pun yang memegang anon key. Karena itu skema mengaktifkan RLS di keempat tabel,
+tidak membuat policy (default menolak), dan mencabut hak `anon`/`authenticated`.
+
+Aplikasi **tidak pernah** menyimpan satu pun kredensial database — tidak ada connection string,
+password, maupun nama layanan di dalam APK, dan tidak ada di teks yang tampil ke pengguna.
 
 ---
 

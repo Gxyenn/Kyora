@@ -27,10 +27,10 @@ data class HistoryEntry(
 /**
  * Repositori tunggal aplikasi.
  *
- * Membungkus [VelyApi] (katalog anime) + [KyoraCloud] (backend CockroachDB) + penyimpanan lokal.
+ * Membungkus [VelyApi] (katalog anime) + [KyoraCloud] (backend Supabase) + penyimpanan lokal.
  *
  * **Pola penyimpanannya offline-first.** Bookmark dan riwayat selalu ditulis ke `SharedPreferences`
- * lebih dulu supaya UI instan dan tetap jalan tanpa internet, lalu **disalin ke CockroachDB** di
+ * lebih dulu supaya UI instan dan tetap jalan tanpa internet, lalu **disalin ke Supabase** di
  * belakang (bila pengguna sudah login dan backend dikonfigurasi). Saat aplikasi dibuka, salinan
  * cloud ditarik dan menggabungkan yang lokal — jadi data tidak hilang walau aplikasi dipasang ulang.
  */
@@ -43,7 +43,7 @@ class KyoraRepo(context: Context) {
 
     val api = VelyApi(appContext)
 
-    /** Klien backend CockroachDB. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
+    /** Klien backend Supabase. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
     val cloud = KyoraCloud()
 
     /** Scope khusus sinkronisasi latar; tidak menahan UI dan tidak pernah melempar ke pemanggil. */
@@ -76,7 +76,7 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean(KEY_SPLASH_SEEN, false)
         set(v) = prefs.edit().putBoolean(KEY_SPLASH_SEEN, v).apply()
 
-    /** Login Google lewat Account Picker, lalu simpan sesi + dorong profil ke CockroachDB. */
+    /** Login Google lewat Account Picker, lalu simpan sesi + dorong profil ke Supabase. */
     suspend fun signInWithGoogle(context: Context): GoogleSignInResult {
         val result = GoogleAuth.signIn(context)
         if (result is GoogleSignInResult.Success) {
@@ -140,7 +140,7 @@ class KyoraRepo(context: Context) {
 
     /**
      * Tandai/lepas bookmark. Penyimpanan lokal langsung berubah (UI responsif), lalu perubahan
-     * disalin ke CockroachDB di belakang.
+     * disalin ke Supabase di belakang.
      */
     fun toggleFavourite(a: Anime): Boolean {
         val list = favourites().toMutableList()
@@ -218,7 +218,7 @@ class KyoraRepo(context: Context) {
     /* -------------------------------------------------------------------- sinkron ---- */
 
     /**
-     * Tarik bookmark + riwayat dari CockroachDB dan gabungkan dengan yang lokal.
+     * Tarik bookmark + riwayat dari Supabase dan gabungkan dengan yang lokal.
      *
      * Bookmark: item cloud ditambahkan kalau belum ada. Riwayat: entri dengan `updatedAt` terbaru
      * yang menang, sehingga progres paling akhir selalu yang dipakai.

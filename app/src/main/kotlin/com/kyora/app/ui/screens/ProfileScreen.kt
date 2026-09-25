@@ -194,7 +194,7 @@ fun ProfileScreen(
             item {
                 SettingsGroup("Penyimpanan") {
                     ActionRow(
-                        label = if (cacheCleared) "Cache dibersihkan" else "Bersihkan cache API",
+                        label = if (cacheCleared) "Cache dibersihkan" else "Bersihkan cache",
                         icon = KyoraIcons.DeleteSweep,
                         trailing = if (cacheCleared) "Selesai" else null,
                         onClick = {
@@ -204,10 +204,21 @@ fun ProfileScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     ActionRow(
-                        label = "Sinkronkan ulang dari database",
+                        label = "Sinkronkan ulang data akun",
                         icon = KyoraIcons.History,
-                        trailing = if (repo.cloud.configured) "CockroachDB" else "Lokal",
-                        onClick = { scope.launch { repo.pullFromCloud(); bookmarkCount = repo.favourites().size; historyCount = repo.history().size } },
+                        // Tidak menyebut nama layanan tempat data disimpan — cukup keadaannya.
+                        trailing = if (repo.cloud.configured) "Tersinkron" else "Lokal",
+                        onClick = {
+                            // Hanya berguna kalau backend sudah disiapkan; kalau belum,
+                            // tarikan akan gagal diam-diam dan itu membingungkan.
+                            if (repo.cloud.configured) {
+                                scope.launch {
+                                    repo.pullFromCloud()
+                                    bookmarkCount = repo.favourites().size
+                                    historyCount = repo.history().size
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -239,7 +250,7 @@ fun ProfileScreen(
 
             item {
                 Text(
-                    "Kyora · VelyDocs API · CockroachDB",
+                    "Kyora · dibuat oleh Gxyenn",
                     color = KyoraMutedForeground.copy(alpha = 0.7f),
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth(),

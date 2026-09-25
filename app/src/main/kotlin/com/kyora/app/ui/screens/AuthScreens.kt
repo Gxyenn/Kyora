@@ -272,9 +272,9 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         listOf(
-            "Kyora hanya pemutar. Seluruh video dialirkan langsung dari server penyedia API.",
+            "Kyora hanya pemutar. Seluruh video dialirkan langsung ke pemutar; aplikasi tidak meng-host konten.",
             "Kami menyimpan nama, email, dan foto profil Google-mu untuk login dan menandai komentar.",
-            "Bookmark, riwayat, dan komentar disimpan di database kami (CockroachDB).",
+            "Bookmark, riwayat, dan komentar disimpan di server kami dan tersinkron ke akunmu.",
             "Komentar yang melanggar dapat dihapus oleh admin.",
         ).forEach { line ->
             Row(Modifier.padding(bottom = 5.dp)) {

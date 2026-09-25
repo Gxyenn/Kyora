@@ -306,13 +306,19 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
  */
 @Composable
 fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
+    //
+    // Sengaja TIDAK menyebut penyedia katalog, nama database, atau nama layanan backend.
+    // Informasi itu detail internal: menampilkannya di antarmuka hanya memberi petunjuk tentang
+    // sumber data dan infrastruktur ke siapa pun yang membuka aplikasi. Yang perlu diketahui
+    // pengguna cukup versi, pengembang, dan cara login.
+    //
     val rows = listOf(
         "Aplikasi" to "Kyora",
         "Versi" to appVersion,
         "Pengembang" to "Gxyenn",
-        "Katalog" to "VelyDocs API",
         "Pemutar" to "ExoPlayer (Media3)",
-        "Akun & data" to "Google Sign-In · CockroachDB",
+        "Masuk dengan" to "Akun Google",
+        "Penyimpanan" to "Disinkronkan ke akunmu",
     )
     KyoraSheet(onDismiss = onDismiss) {
         SheetHeader(
@@ -342,8 +348,8 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            "Seluruh video dialirkan langsung ke pemutar dari server yang disediakan API. " +
-                "Aplikasi ini tidak menyimpan atau meng-host konten apa pun.",
+            "Seluruh video dialirkan langsung ke pemutar. Aplikasi ini tidak menyimpan atau " +
+                "meng-host konten apa pun.",
             color = KyoraMutedForeground,
             fontSize = 10.5.sp,
             lineHeight = 15.sp,

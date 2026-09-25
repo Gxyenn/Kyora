@@ -12,7 +12,7 @@ import org.json.JSONObject
  *    bukan centang kosong. Hanya nama biasa.
  *
  * Peran ditentukan dari email Google yang login. Daftar email admin ada di
- * [AccountConfig.ADMIN_EMAILS]; sisi server (CockroachDB) juga menyimpannya di kolom `role`
+ * [AccountConfig.ADMIN_EMAILS]; sisi server (Supabase) juga menyimpannya di kolom `role`
  * supaya penandaan tetap benar walau email diperiksa dari klien.
  */
 enum class UserRole(val wire: String) {
@@ -40,7 +40,7 @@ enum class UserRole(val wire: String) {
     }
 }
 
-/** Profil pengguna Kyora — cerminan baris tabel `users` di CockroachDB. */
+/** Profil pengguna Kyora — cerminan baris tabel `users` di Supabase. */
 data class KyoraUser(
     /** Google `sub` — id stabil, dipakai sebagai PRIMARY KEY. */
     val id: String,
@@ -87,7 +87,7 @@ data class Comment(
 }
 
 /* --------------------------------------------------------------------------------------------
- * Serialisasi — JSON ringkas yang sama dipakai untuk REST (CockroachDB lewat backend) dan
+ * Serialisasi — JSON ringkas yang sama dipakai untuk REST (Supabase lewat backend) dan
  * cache lokal, jadi kedua jalur tidak pernah berbeda bentuk.
  * ------------------------------------------------------------------------------------------ */
 
@@ -164,7 +164,7 @@ object AccountConfig {
      * Email yang otomatis mendapat **centang biru admin**.
      *
      * Pemeriksaan ini hanya untuk tampilan; sumber kebenarannya tetap kolom `role` di tabel
-     * `users` CockroachDB yang di-set oleh backend (lihat `backend/schema.sql`).
+     * `users` Supabase yang di-set oleh backend (lihat `backend/schema.sql`).
      */
     val ADMIN_EMAILS: Set<String> = setOf(
         "gxyenndev@gmail.com",
@@ -193,7 +193,7 @@ object AccountConfig {
     const val RELEASE_SHA1: String = "5F:AE:20:C7:0E:72:DD:51:C9:F2:C1:84:36:79:83:59:8C:4C:50:07"
 
     /**
-     * Alamat backend REST di depan CockroachDB (Cloudflare Worker / Vercel / Deno Deploy).
+     * Alamat backend REST di depan Supabase (Cloudflare Worker / Vercel / Deno Deploy).
      *
      * Contoh: `https://kyora-api.namamu.workers.dev`. Kosong = aplikasi memakai penyimpanan
      * lokal saja (bookmark, riwayat, komentar tidak disinkronkan).
