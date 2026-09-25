@@ -10,6 +10,21 @@ Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan
 
 ---
 
+## ⚠️ Backend sekarang WAJIB
+
+Setelah perubahan terakhir, aplikasi **tidak lagi menyimpan alamat penyedia katalog, nama sumber,
+maupun kunci API** di dalam APK — semuanya diteruskan oleh backend. Konsekuensinya:
+
+> **Aplikasi baru bisa menampilkan anime setelah backend di-deploy** (Langkah 3) dan
+> `CLOUD_BASE_URL` diisi. Sebelum itu, layar akan menampilkan "Katalog belum aktif".
+
+Ini pertukaran yang disengaja: kalau kamu lebih suka aplikasi tetap bisa dipakai tanpa backend
+(memanggil penyedia langsung), bilang saja — tinggal dikembalikan.
+
+Selain katalog, backend juga menangani profil, bookmark, riwayat, dan komentar.
+
+---
+
 ## Status saat ini (sudah dikerjakan)
 
 | Bagian | Keadaan |
@@ -18,6 +33,7 @@ Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan
 | Skema SQL | ✅ Sudah dijalankan lewat `backend/scripts/migrate.mjs`. Aman dijalankan ulang |
 | Keamanan tabel | ✅ RLS aktif di keempat tabel, tanpa policy, dan hak `anon`/`authenticated` dicabut — REST Supabase tidak bisa menyentuhnya |
 | Jalur koneksi | ✅ Memakai connection **pooler** IPv4 `aws-0-ap-southeast-1.pooler.supabase.com` (koneksi langsung `db.<ref>.supabase.co` IPv6-only dan gagal dari hosting) |
+| Proksi katalog | ✅ Endpoint `/anime/*` sudah diuji: daftar, detail, dan episode (termasuk `stream_headers`) jalan; klien tidak bisa menimpa nama sumber |
 | Backend REST | ✅ Sudah diuji terhadap Supabase — **12/12 uji lolos** (profil, komentar + balasan, izin hapus, bookmark, riwayat) |
 | Google Web Client ID | ✅ Sudah ditempel di `data/Social.kt` |
 | SHA-1 rilis | ✅ Sudah dicatat di `data/Social.kt` (`AccountConfig.RELEASE_SHA1`) |
@@ -454,6 +470,8 @@ Checklist cepat:
 | Backend gagal konek (`ENETUNREACH`) | Kamu memakai koneksi langsung `db.<ref>.supabase.co` yang IPv6-only. Ganti ke host pooler `aws-0-<region>.pooler.supabase.com:5432` dengan user `postgres.<project-ref>`. |
 | Backend gagal konek (`password authentication failed`) | Password salah, atau user belum berbentuk `postgres.<project-ref>` (pooler mewajibkan bentuk itu). |
 | Backend jalan tapi error `type "string" does not exist` | Sisa sintaks CockroachDB. Gunakan `::text`, bukan `::string`. |
+| Aplikasi menampilkan "Katalog belum aktif" | `CLOUD_BASE_URL` di `data/Social.kt` masih kosong, atau backend belum di-deploy. |
+| Katalog error 502 | Backend tidak bisa menjangkau penyedia katalog. Cek `KYORA_CATALOG_*` di `backend/.env`. |
 | Tabel tidak ditemukan | `migrate.mjs` dijalankan ke database lain. `DATABASE_URL` harus diakhiri `/postgres`. |
 | Peran tidak jadi admin | Jalankan `UPDATE users SET role='admin' WHERE email='gxyenndev@gmail.com';`. |
 | `signingReport` tidak menemukan keystore | Pastikan `keystore.properties` ada di root project, bukan di dalam `app/`. |

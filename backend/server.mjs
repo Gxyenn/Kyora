@@ -28,6 +28,17 @@ const PORT = Number(process.env.PORT || 8787);
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const API_TOKEN = process.env.KYORA_API_TOKEN || "";
 
+/**
+ * Penyedia katalog anime.
+ *
+ * Ini yang membuat aplikasi tidak perlu menyimpan apa pun tentang sumbernya: APK hanya tahu
+ * alamat backend ini, lalu backend yang menambahkan nama sumber + kunci API.
+ */
+const CATALOG_BASE = process.env.KYORA_CATALOG_BASE || "https://velydocs.ai.studio";
+const CATALOG_PATH = process.env.KYORA_CATALOG_PATH || "/gxyenn/api/anime";
+const CATALOG_SOURCE = process.env.KYORA_CATALOG_SOURCE || "kuramanime";
+const CATALOG_KEY = process.env.KYORA_CATALOG_KEY || "";
+
 /** Email yang otomatis mendapat peran admin. Samakan dengan AccountConfig.ADMIN_EMAILS di app. */
 const ADMIN_EMAILS = new Set(
   (process.env.KYORA_ADMIN_EMAILS || "gxyenndev@gmail.com")
@@ -423,6 +434,42 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { data: { ok: true } });
     }
 
+    /* -------------------------------------------------------------------- katalog ---- */
+    // Meneruskan /anime/* ke penyedia katalog. Aplikasi memanggil rute ini untuk semua data
+    // anime (daftar, pencarian, genre, jadwal, detail, episode).
+    //
+    // Klien TIDAK boleh menimpa `source` maupun `key` — keduanya hanya boleh datang dari server.
+    if (path.startsWith("/anime/") && method === "GET") {
+      const sub = path.slice("/anime/".length);
+      const target = new URL(`${CATALOG_BASE}${CATALOG_PATH}/${sub}`);
+      for (const [k, v] of q.entries()) {
+        if (k === "source" || k === "key") continue;
+        target.searchParams.append(k, v);
+      }
+      target.searchParams.set("source", CATALOG_SOURCE);
+      if (CATALOG_KEY) target.searchParams.set("key", CATALOG_KEY);
+
+      try {
+        const upstream = await fetch(target, {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Kyora/1.0 (Android)",
+          },
+          signal: AbortSignal.timeout(30000),
+        });
+        const text = await upstream.text();
+        res.writeHead(upstream.status, {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": Buffer.byteLength(text),
+        });
+        return res.end(text);
+      } catch (err) {
+        // Jangan bocorkan alamat penyedia ke klien; cukup laporkan bahwa katalog tak terjangkau.
+        console.error("[kyora] katalog gagal:", err.message);
+        return fail(res, 502, "Katalog sedang tidak bisa dihubungi");
+      }
+    }
+
     return fail(res, 404, `Rute tidak dikenal: ${method} ${path}`);
   } catch (err) {
     console.error("[kyora]", method, path, err.message);
@@ -449,6 +496,7 @@ function describeTarget(url) {
 server.listen(PORT, () => {
   console.log(`Kyora backend berjalan di :${PORT}`);
   console.log(`  database : ${describeTarget(DATABASE_URL)}`);
+  console.log(`  katalog  : via backend (sumber disembunyikan dari aplikasi)`);
   console.log(`  admin    : ${[...ADMIN_EMAILS].join(", ")}`);
   console.log(`  token    : ${API_TOKEN ? "aktif" : "nonaktif (KYORA_API_TOKEN kosong)"}`);
 });

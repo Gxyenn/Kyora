@@ -25,6 +25,12 @@ data class NowPlaying(
  * Layar Tonton (pemutar penuh) dan Mini Player berbagi pemutar yang sama. Karena instance-nya
  * tidak ikut hancur saat pengguna meninggalkan layar Tonton, video **tetap berjalan** di Mini
  * Player tanpa jeda dan tanpa memuat ulang dari awal.
+ *
+ * **Header stream tidak lagi ditulis di kode.** Server video mensyaratkan `Referer` dan
+ * `User-Agent` tertentu agar berkasnya mau dikirim, dan nilai itu berbeda antar sumber. Alih-alih
+ * menempelkannya sebagai konstanta (yang ikut terbaca siapa pun yang membongkar APK), header
+ * diambil dari API pada setiap episode (`stream_headers`) lalu diterapkan lewat
+ * [applyStreamHeaders] sebelum media dimuat.
  */
 object PlayerHub {
 
@@ -41,29 +47,66 @@ object PlayerHub {
     @Volatile
     var loadedMediaId: String? = null
 
+    /** Header HTTP aktif untuk permintaan berkas video (dari API, bukan dari kode). */
+    @Volatile
+    private var streamHeaders: Map<String, String> = emptyMap()
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Bangun pabrik sumber media dengan header yang diberikan. */
+    private fun buildMediaSourceFactory(headers: Map<String, String>): DefaultMediaSourceFactory {
+        val props = LinkedHashMap<String, String>()
+        props["Accept"] = "*/*"
+        headers.forEach { (key, value) ->
+            if (key.isNotBlank() && value.isNotBlank()) props[key] = value
+        }
+        // Cadangan netral: hanya dipakai kalau API tidak menyertakan User-Agent.
+        if (props.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+            props["User-Agent"] = ApiConfig.STREAM_FALLBACK_USER_AGENT
+        }
+        val dataSource = OkHttpDataSource.Factory(httpClient)
+            .setDefaultRequestProperties(props)
+        return DefaultMediaSourceFactory(dataSource)
+    }
+
     fun player(context: Context): ExoPlayer {
         instance?.let { return it }
         synchronized(this) {
             instance?.let { return it }
-            val client = OkHttpClient.Builder()
-                .connectTimeout(20, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .build()
-            val dataSource = OkHttpDataSource.Factory(client)
-                .setDefaultRequestProperties(
-                    mapOf(
-                        "Referer" to ApiConfig.STREAM_REFERER,
-                        "User-Agent" to ApiConfig.STREAM_USER_AGENT,
-                        "Accept" to "*/*",
-                    )
-                )
             val created = ExoPlayer.Builder(context.applicationContext)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+                .setMediaSourceFactory(buildMediaSourceFactory(streamHeaders))
                 .build()
                 .apply { playWhenReady = true }
             instance = created
             return created
         }
+    }
+
+    /**
+     * Terapkan header untuk episode yang sedang diputar.
+     *
+     * Harus dipanggil **sebelum** media dimuat. Mengembalikan `true` kalau headernya benar-benar
+     * berubah, supaya pemanggil bisa memaksa muat ulang media (mis. pindah ke sumber lain).
+     *
+     * `setMediaSourceFactory` wajib dijalankan di thread yang sama dengan pembuatan pemutar —
+     * di sini selalu thread utama, karena dipanggil dari `LaunchedEffect`.
+     */
+    fun applyStreamHeaders(headers: Map<String, String>): Boolean {
+        val normalized = headers
+            .filterKeys { it.isNotBlank() }
+            .filterValues { it.isNotBlank() }
+        if (normalized == streamHeaders) return false
+        synchronized(this) {
+            if (normalized == streamHeaders) return false
+            streamHeaders = normalized
+            instance?.setMediaSourceFactory(buildMediaSourceFactory(normalized))
+        }
+        return true
     }
 
     /** Tandai untuk memuat ulang media berikutnya (dipakai tombol "Coba Lagi"). */

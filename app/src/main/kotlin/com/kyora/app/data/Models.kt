@@ -86,7 +86,8 @@ data class EpisodeDetail(
     /**
      * Header HTTP yang diminta API untuk episode ini (biasanya `Referer` + `User-Agent`).
      * Nilainya bisa berubah antar sumber, jadi dipakai pemutar kalau ada — kalau kosong,
-     * pemutar jatuh ke [ApiConfig.STREAM_REFERER] / [ApiConfig.STREAM_USER_AGENT].
+     * pemutar jatuh ke User-Agent netral [ApiConfig.STREAM_FALLBACK_USER_AGENT] (tanpa nama
+     * server video mana pun, karena nilai itu tidak boleh tertanam di APK).
      */
     val streamHeaders: Map<String, String> = emptyMap(),
 )

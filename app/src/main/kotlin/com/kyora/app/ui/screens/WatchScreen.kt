@@ -190,6 +190,9 @@ fun WatchScreen(
                             streamUrl = stream.url,
                             streams = ep.streams,
                             downloads = ep.downloads,
+                            // Header datang dari API (Referer/User-Agent server video), bukan
+                            // dari konstanta di aplikasi.
+                            streamHeaders = ep.streamHeaders,
                             title = anime?.title ?: ep.animeTitle ?: "Kyora",
                             episodeLabel = "Ep ${ep.episode ?: "-"}",
                             startPositionMs = startPosition,

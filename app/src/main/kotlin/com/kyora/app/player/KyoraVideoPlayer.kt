@@ -102,7 +102,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.kyora.app.data.ApiConfig
 import com.kyora.app.data.DownloadQuality
 import com.kyora.app.data.Episode
 import com.kyora.app.data.Stream
@@ -162,6 +161,13 @@ fun KyoraVideoPlayer(
     streamUrl: String,
     streams: List<Stream>,
     downloads: List<DownloadQuality>,
+    /**
+     * Header HTTP yang diminta API untuk episode ini (`stream_headers`).
+     *
+     * Diteruskan apa adanya ke [PlayerHub.applyStreamHeaders] — nilai seperti `Referer` dan
+     * `User-Agent` tidak pernah ditulis di kode, jadi tidak ikut tertanam di APK.
+     */
+    streamHeaders: Map<String, String> = emptyMap(),
     title: String,
     episodeLabel: String?,
     startPositionMs: Long,
@@ -365,12 +371,17 @@ fun KyoraVideoPlayer(
     //  - media beda (pindah episode)            → mulai dari `startPositionMs` episode baru,
     //    BUKAN dari posisi episode lama. Tanpa ini, pindah episode akan melompat ke detik yang
     //    sama di episode sebelumnya.
-    LaunchedEffect(streamUrl, retryToken) {
+    LaunchedEffect(streamUrl, retryToken, streamHeaders) {
         playerError = null
         isBuffering = true
+        // Header harus terpasang SEBELUM media dimuat, karena ExoPlayer membacanya saat
+        // membuka koneksi ke berkas video.
+        val headersChanged = PlayerHub.applyStreamHeaders(streamHeaders)
         // Kalau media yang sama sudah termuat (mis. kembali dari Mini Player ke layar Tonton),
-        // jangan muat ulang — cukup lanjutkan pemutaran yang sedang berjalan.
-        val alreadyLoaded = PlayerHub.loadedUrl == streamUrl &&
+        // jangan muat ulang — cukup lanjutkan pemutaran yang sedang berjalan. Kecuali headernya
+        // baru berubah: saat itu media memang harus diambil ulang dengan header yang benar.
+        val alreadyLoaded = !headersChanged &&
+            PlayerHub.loadedUrl == streamUrl &&
             PlayerHub.loadedMediaId == mediaId &&
             player.mediaItemCount > 0
         if (alreadyLoaded) {

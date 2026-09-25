@@ -261,6 +261,7 @@ memegang kredensial dan menerjemahkan SQL menjadi REST.
 | `GET/POST/DELETE /bookmarks` | bookmark |
 | `GET/POST/DELETE /history` | riwayat tonton + posisi resume |
 | `GET/POST/DELETE /comments` | komentar per episode (sudah berbentuk pohon) |
+| `GET /anime/*` | **proksi katalog anime** — aplikasi tidak perlu tahu alamat/nama sumbernya |
 | `GET /health` | cek koneksi database |
 
 Tabel Supabase: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
@@ -281,6 +282,20 @@ tidak membuat policy (default menolak), dan mencabut hak `anon`/`authenticated`.
 
 Aplikasi **tidak pernah** menyimpan satu pun kredensial database — tidak ada connection string,
 password, maupun nama layanan di dalam APK, dan tidak ada di teks yang tampil ke pengguna.
+
+### Katalog juga lewat backend
+
+Aplikasi hanya mengenal alamat backend sendiri. Permintaan `/anime/*` diteruskan backend ke
+penyedia katalog, dan **backend** yang menambahkan nama sumber + kunci API. Klien tidak bisa
+menimpanya (`source`/`key` dari klien diabaikan).
+
+Header video (`Referer`, `User-Agent`) juga tidak lagi ditulis di kode: API mengirimnya per episode
+sebagai `stream_headers`, lalu pemutar memakainya.
+
+Hasilnya, APK tidak lagi memuat alamat penyedia, nama sumber, kunci API, maupun header CDN —
+terverifikasi dengan membongkar dex APK hasil build.
+
+> Konsekuensi: backend **wajib** di-deploy agar katalog bisa tampil.
 
 ---
 

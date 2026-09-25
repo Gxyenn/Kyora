@@ -19,18 +19,6 @@ import java.util.concurrent.TimeUnit
  */
 class VelyApi(private val context: Context) {
 
-    /**
-     * Kunci API VelyDocs.
-     *
-     * Nilainya datang dari [ApiConfig.API_KEY] — diisi manual di kode, bukan dari UI, karena
-     * aplikasi ini dipakai sebagai klien pribadi. Kalau diisi, kunci dikirim sebagai query `key`
-     * sekaligus header `X-API-Key`.
-     */
-    @Volatile var apiKey: String = ApiConfig.API_KEY
-
-    /** Sumber data dikunci — Kyora dibangun khusus untuk satu sumber, tidak bisa diganti pengguna. */
-    val source: String = ApiConfig.DEFAULT_SOURCE
-
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(35, TimeUnit.SECONDS)
@@ -44,12 +32,26 @@ class VelyApi(private val context: Context) {
 
     /* ------------------------------------------------------------------ low level ---- */
 
+    /**
+     * Alamat katalog = backend Kyora sendiri, bukan penyedia katalognya langsung.
+     *
+     * Backend yang meneruskan permintaan ke penyedia, sekaligus menambahkan nama sumber dan
+     * kunci API. Dengan begitu **tidak ada** satu pun alamat penyedia, nama sumber, atau kunci
+     * yang ikut tertanam di APK — semuanya hidup di server (lihat `backend/server.mjs`).
+     */
+    private fun catalogBase(): String {
+        val base = AccountConfig.CLOUD_BASE_URL.trimEnd('/')
+        if (base.isBlank()) {
+            throw ApiException("Katalog belum aktif. Coba lagi nanti.")
+        }
+        return "$base/anime"
+    }
+
     private fun buildUrl(path: String, params: Map<String, String?>): String {
-        val sb = StringBuilder(ApiConfig.BASE).append(ApiConfig.PATH).append(path)
+        val sb = StringBuilder(catalogBase()).append(path)
         val q = mutableListOf<String>()
         params.forEach { (k, v) -> if (!v.isNullOrBlank()) q += "$k=${urlEncode(v)}" }
-        q += "source=${urlEncode(source)}"
-        if (apiKey.isNotBlank()) q += "key=${urlEncode(apiKey)}"
+        if (q.isEmpty()) return sb.toString()
         return sb.append('?').append(q.joinToString("&")).toString()
     }
 
@@ -66,7 +68,6 @@ class VelyApi(private val context: Context) {
                 .url(url)
                 .header("Accept", "application/json")
                 .header("User-Agent", ApiConfig.API_USER_AGENT)
-                .apply { if (apiKey.isNotBlank()) header("X-API-Key", apiKey) }
                 .build()
 
             client.newCall(req).execute().use { res ->
@@ -178,44 +179,34 @@ class VelyApi(private val context: Context) {
 
 class ApiException(message: String) : Exception(message)
 
+/**
+ * Konfigurasi klien katalog.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ *  KENAPA OBJEK INI SEKARANG HAMPIR KOSONG
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ *  Sebelumnya di sini ada alamat API penyedia katalog, nama sumber, kunci API, dan header
+ *  Referer/User-Agent server video. Semuanya adalah detail internal, dan semuanya ikut
+ *  tertanam di dalam APK — siapa pun yang membongkar APK bisa membacanya.
+ *
+ *  Sekarang semuanya pindah ke sisi server:
+ *    • alamat & nama sumber katalog, plus kunci API → `backend/server.mjs` (variabel
+ *      KYORA_CATALOG_*). Aplikasi hanya mengenal alamat backend sendiri.
+ *    • header Referer/User-Agent untuk berkas video → dikirim **oleh API** pada setiap episode
+ *      (`stream_headers`), lalu diteruskan ke pemutar. Jadi nilainya tidak lagi ditulis di kode.
+ *
+ *  Yang tersisa di sini hanya identitas aplikasi.
+ */
 object ApiConfig {
-    const val BASE = "https://velydocs.ai.studio"
-    const val PATH = "/gxyenn/api/anime"
+    /**
+     * User-Agent aplikasi sendiri saat memanggil backend. Netral dan tidak menyebut layanan
+     * apa pun yang dipakai di belakangnya.
+     */
+    const val API_USER_AGENT = "Kyora/1.0 (Android)"
 
     /**
-     * Sumber data. Dikunci ke satu nilai dan sengaja tidak ditampilkan di UI.
-     *
-     * Ini detail internal: nama sumber tidak pernah muncul di antarmuka, dan pengguna tidak
-     * bisa menggantinya. Semua branding di aplikasi memakai nama Gxyenn / VelyDocs.
+     * User-Agent cadangan untuk permintaan berkas video: dipakai HANYA kalau API tidak
+     * menyertakan `stream_headers`. Tidak memuat nama server video mana pun.
      */
-    const val DEFAULT_SOURCE = "kuramanime"
-
-    /**
-     * ─────────────────────────────────────────────────────────────────────────────────────
-     *  KUNCI API VELYDOCS — DIISI MANUAL OLEH GXYENN
-     * ─────────────────────────────────────────────────────────────────────────────────────
-     *
-     *  Tempel kunci di antara tanda kutip di bawah, lalu rebuild. Contoh bentuknya:
-     *
-     *      const val API_KEY: String = "kunci-kamu-di-sini"
-     *
-     *  Sengaja TIDAK dijadikan isian di layar Setelan: kunci ini milik pemilik aplikasi, bukan
-     *  sesuatu yang diisi pengguna. Kalau dibiarkan kosong, aplikasi tetap jalan memakai kuota
-     *  publik VelyDocs (60 permintaan/menit). Dengan kunci whitelist, kuota jauh lebih besar.
-     *
-     *  Kunci dikirim sebagai query `key` sekaligus header `X-API-Key`.
-     */
-    const val API_KEY: String = ""
-
-    const val API_USER_AGENT =
-        "Kyora/1.0 (Android; +https://velydocs.ai.studio)"
-
-    /**
-     * Header yang wajib dikirim ExoPlayer saat mengambil berkas video dari server sumber.
-     * Tanpa Referer dan User-Agent ini, permintaan segmen video ditolak.
-     */
-    const val STREAM_REFERER = "https://v20.kuramanime.ing/"
-    const val STREAM_USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/120.0.0.0 Mobile Safari/537.36"
+    const val STREAM_FALLBACK_USER_AGENT = "Kyora/1.0 (Android)"
 }
