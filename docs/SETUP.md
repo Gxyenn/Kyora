@@ -10,16 +10,18 @@ Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan
 
 ---
 
-## ⚠️ Backend sekarang WAJIB (tapi tanpa hosting tambahan)
+## Keadaan sekarang: aplikasi tetap jalan tanpa backend
 
-Aplikasi **tidak lagi menyimpan alamat penyedia katalog, nama sumber, maupun kunci API di dalam
-APK** — semuanya diteruskan oleh backend. Konsekuensinya:
+Katalog anime dipanggil **langsung** oleh aplikasi (endpoint penyedianya publik dan tanpa kunci),
+jadi aplikasi selalu bisa dipakai — menonton, cari, jadwal, detail, pemutar — tanpa server apa pun.
 
-> **Aplikasi baru bisa menampilkan anime setelah Edge Function diaktifkan** (Langkah 3) dan
-> `CLOUD_BASE_URL` diisi. Sebelum itu, layar akan menampilkan "Katalog belum aktif".
+Backend (Edge Function di Supabase) hanya diperlukan untuk **komentar** dan **sinkronisasi akun**
+(bookmark & riwayat antar perangkat). Kalau belum di-deploy, bagian itu menampilkan pesan ramah
+dan sisa aplikasi tetap normal.
 
-Tapi backend itu **tidak perlu Render**: ia berjalan sebagai Edge Function di dalam project
-Supabase yang sudah kamu punya. Tidak ada akun baru, dan tidak ada server yang tidur.
+> Sempat dicoba membuat katalog bergantung pada backend supaya alamat penyedia tidak ada di APK.
+> Hasilnya aplikasi mati total sebelum backend ada — pertukaran yang buruk, jadi dikembalikan.
+> Yang benar-benar sensitif (kredensial database) tetap tidak pernah menyentuh APK.
 
 ---
 

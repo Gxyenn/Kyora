@@ -95,7 +95,15 @@ fun CommentsSection(
             loading = false
             return
         }
-        comments = repo.comments(episodeSlug)
+        // Ditangani sebagai Result, bukan `getOrDefault`, supaya kegagalan tidak menyamar
+        // sebagai "belum ada komentar" — dan pesan mentah seperti "HTTP 404" tidak pernah
+        // tampil ke pengguna.
+        repo.cloud.comments(episodeSlug, me?.id)
+            .onSuccess { comments = it }
+            .onFailure {
+                comments = emptyList()
+                error = "Komentar belum bisa dimuat. Coba lagi nanti."
+            }
         loading = false
     }
 

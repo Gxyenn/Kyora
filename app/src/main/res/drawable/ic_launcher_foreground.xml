@@ -2,9 +2,19 @@
 <!--
   Bagian depan ikon adaptif: monogram "K" dari tiga goresan putih berujung bulat.
 
-  Digambar sebagai tiga path bergaris (bukan satu glyph huruf) supaya bentuknya tetap identik
-  dengan ikon PNG dan dengan tanda di dalam aplikasi. Seluruh mark berada di dalam safe zone
-  66 dp (18..90) dari kanvas 108 dp, jadi tidak terpotong oleh mask bulat/squircle peluncur.
+  Digambar sebagai vektor (bukan PNG) supaya skalanya pasti di semua kepadatan layar — inilah
+  yang membuat ikon pernah terlihat "nge-zoom" ketika memakai berkas PNG.
+
+  Geometri (kanvas 108 unit) — sama persis dengan `KyoraLogoMark` di Compose:
+      batang tegak  x = 40, dari y = 31 ke y = 77
+      lengan atas   (40, 54) → (68, 31)
+      lengan bawah  (40, 54) → (68, 77)
+      tebal goresan 12, ujung bulat
+
+  Kotak pembatas monogram: x 34..74, y 25..83 → pusatnya tepat (54, 54), jadi tidak terlihat
+  bergeser. Tinggi 58 dari 108 (± 54 %) — cukup besar untuk terbaca, tapi tetap punya napas
+  sehingga tidak terasa sesak. Seluruhnya berada di dalam safe zone 72 dp (18..90),
+  jadi tidak mungkin terpotong oleh mask bulat/squircle peluncur.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -14,22 +24,22 @@
 
     <!-- Batang tegak -->
     <path
-        android:pathData="M38,26 L38,82"
+        android:pathData="M40,31 L40,77"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="13"
+        android:strokeWidth="12"
         android:strokeLineCap="round" />
 
     <!-- Lengan atas -->
     <path
-        android:pathData="M38,54 L74,26"
+        android:pathData="M40,54 L68,31"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="13"
+        android:strokeWidth="12"
         android:strokeLineCap="round" />
 
     <!-- Lengan bawah -->
     <path
-        android:pathData="M38,54 L74,82"
+        android:pathData="M40,54 L68,77"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="13"
+        android:strokeWidth="12"
         android:strokeLineCap="round" />
 </vector>

@@ -261,6 +261,9 @@ Ada **dua bentuk server dengan endpoint identik**; pilih salah satu:
 | **Edge Function** (default) | [`supabase/functions/kyora/index.ts`](supabase/functions/kyora/index.ts) | Berjalan **di dalam project Supabase** — tanpa akun hosting tambahan, tanpa server yang tidur. Kredensial DB disuntik otomatis oleh Supabase |
 | Node | [`backend/`](backend/) | Kalau memang ingin host sendiri (VPS/Railway/Fly), atau untuk menguji perubahan secara lokal |
 
+Backend hanya dibutuhkan untuk **komentar** dan **sinkronisasi akun** (bookmark & riwayat).
+Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi tanpanya.
+
 Keduanya memakai tabel dan aturan yang sama, jadi aplikasi tidak perlu tahu mana yang dipakai.
 
 | Endpoint | Dipakai untuk |
@@ -295,19 +298,22 @@ tidak membuat policy (default menolak), dan mencabut hak `anon`/`authenticated`.
 Aplikasi **tidak pernah** menyimpan satu pun kredensial database — tidak ada connection string,
 password, maupun nama layanan di dalam APK, dan tidak ada di teks yang tampil ke pengguna.
 
-### Katalog juga lewat backend
+### Kenapa katalog dipanggil langsung
 
-Aplikasi hanya mengenal alamat backend sendiri. Permintaan `/anime/*` diteruskan backend ke
-penyedia katalog, dan **backend** yang menambahkan nama sumber + kunci API. Klien tidak bisa
-menimpanya (`source`/`key` dari klien diabaikan).
+Sempat dicoba: katalog diteruskan lewat backend supaya alamat penyedia tidak ikut ke APK.
+Hasilnya aplikasi **mati total** sebelum backend di-deploy — semua layar hanya menampilkan
+"Gagal memuat data". Itu pertukaran yang buruk, karena katalog adalah fitur inti sedangkan
+endpoint penyedia ini publik dan tanpa kunci (bukan kredensial). Jadi dikembalikan: katalog
+dipanggil langsung, aplikasi selalu bisa dipakai.
 
-Header video (`Referer`, `User-Agent`) juga tidak lagi ditulis di kode: API mengirimnya per episode
+Backend tetap menjadi tempat satu-satunya untuk hal yang **benar-benar sensitif**: kredensial
+database tidak pernah menyentuh APK.
+
+Rute proksi `/anime/*` tetap ada di backend kalau nanti ingin penyedia disembunyikan lagi —
+lihat komentar di `data/VelyApi.kt` (`ApiConfig`).
+
+Header video (`Referer`, `User-Agent`) juga tidak ditulis di kode: API mengirimnya per episode
 sebagai `stream_headers`, lalu pemutar memakainya.
-
-Hasilnya, APK tidak lagi memuat alamat penyedia, nama sumber, kunci API, maupun header CDN —
-terverifikasi dengan membongkar dex APK hasil build.
-
-> Konsekuensi: backend **wajib** di-deploy agar katalog bisa tampil.
 
 ---
 

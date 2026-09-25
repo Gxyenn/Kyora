@@ -94,8 +94,10 @@ fun SplashScreen(onFinished: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.scale(0.7f + 0.3f * progress)) {
-                KyoraLogoMark(size = 86.dp)
+            // 76 dp — cukup besar sebagai pembuka, tapi tidak sampai terasa "nge-zoom"
+            // seperti kotak besar yang memenuhi layar.
+            Box(Modifier.scale(0.72f + 0.28f * progress)) {
+                KyoraLogoMark(size = 76.dp)
             }
             Spacer(Modifier.height(20.dp))
             Text(

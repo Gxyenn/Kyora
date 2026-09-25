@@ -193,12 +193,16 @@ object AccountConfig {
     const val RELEASE_SHA1: String = "5F:AE:20:C7:0E:72:DD:51:C9:F2:C1:84:36:79:83:59:8C:4C:50:07"
 
     /**
-     * Alamat backend REST di depan Supabase (Cloudflare Worker / Vercel / Deno Deploy).
+     * Alamat backend Kyora — Edge Function di project Supabase sendiri.
      *
-     * Contoh: `https://kyora-api.namamu.workers.dev`. Kosong = aplikasi memakai penyimpanan
-     * lokal saja (bookmark, riwayat, komentar tidak disinkronkan).
+     * Sudah diisi, jadi **tidak perlu build ulang** setelah fungsi di-deploy. Ini memang alamat
+     * server, bukan kredensial: tidak ada password/kunci apa pun di sini.
+     *
+     * Kalau fungsi belum di-deploy, katalog tetap jalan (dipanggil langsung, lihat
+     * [ApiConfig]) dan hanya komentar serta sinkronisasi akun yang belum aktif.
      */
-    const val CLOUD_BASE_URL: String = ""
+    const val CLOUD_BASE_URL: String =
+        "https://exroacinloirouierqkj.supabase.co/functions/v1/kyora"
 
     /** Token yang dikirim sebagai header `x-kyora-token`. samakan dengan secret di backend. */
     const val CLOUD_API_TOKEN: String = ""

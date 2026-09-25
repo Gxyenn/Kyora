@@ -24,15 +24,33 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 
 /**
- * Tanda Kyora (logo).
+ * Geometri tanda Kyora pada kanvas 108 unit.
  *
- * Satu bentuk saja: kotak membulat dengan gradien biru → teal khas Kyora, dan monogram **K**
- * putih tebal di tengahnya. Dua goresan diagonal + satu batang tegak, berujung bulat.
+ * **Nilai-nilai ini dipakai bersama tiga tempat** dan tidak boleh diubah sendiri-sendiri:
+ *   1. berkas ini (tanda di dalam aplikasi),
+ *   2. `res/drawable/ic_launcher_foreground.xml` (ikon peluncur, Android 8+),
+ *   3. `mipmap-*/ic_launcher*.png` (ikon peluncur untuk perangkat lama).
  *
- * Geometrinya **persis sama** dengan ikon peluncur (`ic_launcher_foreground.xml` dan PNG
- * `ic_launcher`): kanvas 108 unit, batang `x=38`, lengan ke `x=74`, tebal goresan 13.
- * Karena digambar sebagai vektor, tandanya tetap tajam dari 16 dp di header sampai 108 dp
- * di ikon peluncur — dan tidak pernah "beda bentuk" dengan ikon di launcher.
+ * Kotak pembatasnya x 34..74 dan y 25..83, jadi pusatnya tepat (54, 54) — monogram tidak
+ * terlihat bergeser, dan tidak mungkin terpotong mask peluncur karena seluruhnya ada di dalam
+ * safe zone 72 unit (18..90).
+ */
+private const val GRID = 108f
+private const val STEM_X = 40f
+private const val ARM_X = 68f
+private const val TOP_Y = 31f
+private const val MID_Y = 54f
+private const val BOTTOM_Y = 77f
+private const val STROKE = 12f
+
+/**
+ * Tanda Kyora.
+ *
+ * Kotak membulat dengan **gradien vertikal** biru → teal, dan monogram **K** putih tebal di
+ * tengahnya. Gradiennya vertikal (bukan diagonal) supaya warna di bagian tengah tetap bersih,
+ * tidak keruh karena biru dan teal tercampur.
+ *
+ * Digambar sebagai vektor, jadi tetap tajam dari 16 dp di header sampai 108 dp di ikon peluncur.
  */
 @Composable
 fun KyoraLogoMark(
@@ -41,24 +59,25 @@ fun KyoraLogoMark(
 ) {
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension
-        val unit = s / 108f
+        val unit = s / GRID
 
         drawRoundRect(
-            brush = Brush.linearGradient(
+            brush = Brush.verticalGradient(
                 colors = listOf(KyoraPrimary, KyoraAccent),
-                start = Offset.Zero,
-                end = Offset(s, s),
+                startY = 0f,
+                endY = s,
             ),
             size = Size(s, s),
             cornerRadius = CornerRadius(s * 0.24f, s * 0.24f),
         )
 
-        val stroke = 13f * unit
+        val stroke = STROKE * unit
         fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
+        val white = Color.White
 
-        drawLine(Color.White, p(38f, 26f), p(38f, 82f), stroke, StrokeCap.Round)
-        drawLine(Color.White, p(38f, 54f), p(74f, 26f), stroke, StrokeCap.Round)
-        drawLine(Color.White, p(38f, 54f), p(74f, 82f), stroke, StrokeCap.Round)
+        drawLine(white, p(STEM_X, TOP_Y), p(STEM_X, BOTTOM_Y), stroke, StrokeCap.Round)
+        drawLine(white, p(STEM_X, MID_Y), p(ARM_X, TOP_Y), stroke, StrokeCap.Round)
+        drawLine(white, p(STEM_X, MID_Y), p(ARM_X, BOTTOM_Y), stroke, StrokeCap.Round)
     }
 }
 

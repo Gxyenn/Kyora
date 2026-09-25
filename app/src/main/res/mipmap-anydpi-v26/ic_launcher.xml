@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Ikon adaptif Kyora (API 26+).
+  Ikon adaptif Kyora (Android 8+).
 
-  Latar  : vektor gradien biru → teal (`@drawable/ic_launcher_background`).
-  Depan  : PNG `@mipmap/ic_launcher_foreground` (monogram K putih) — sama dengan
-           `@drawable/ic_launcher_foreground` versi vektor, hanya berbeda format.
-  Mono   : versi vektor, dipakai untuk ikon bertema (themed icons) Android 13+.
+  Latar & depan memakai VEKTOR, bukan PNG. Berkas PNG bisa salah skala antar kepadatan layar —
+  itu penyebab ikon terlihat "nge-zoom" sebelumnya. Vektor selalu tajam dan proporsinya pasti.
+
+  PNG `mipmap-*/ic_launcher*.png` tetap disediakan hanya untuk perangkat lama (pra-Android 8).
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
     <monochrome android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

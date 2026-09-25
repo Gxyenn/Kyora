@@ -32,26 +32,12 @@ class VelyApi(private val context: Context) {
 
     /* ------------------------------------------------------------------ low level ---- */
 
-    /**
-     * Alamat katalog = backend Kyora sendiri, bukan penyedia katalognya langsung.
-     *
-     * Backend yang meneruskan permintaan ke penyedia, sekaligus menambahkan nama sumber dan
-     * kunci API. Dengan begitu **tidak ada** satu pun alamat penyedia, nama sumber, atau kunci
-     * yang ikut tertanam di APK — semuanya hidup di server (lihat `backend/server.mjs`).
-     */
-    private fun catalogBase(): String {
-        val base = AccountConfig.CLOUD_BASE_URL.trimEnd('/')
-        if (base.isBlank()) {
-            throw ApiException("Katalog belum aktif. Coba lagi nanti.")
-        }
-        return "$base/anime"
-    }
-
     private fun buildUrl(path: String, params: Map<String, String?>): String {
-        val sb = StringBuilder(catalogBase()).append(path)
+        val sb = StringBuilder(ApiConfig.CATALOG_BASE).append(ApiConfig.CATALOG_PATH).append(path)
         val q = mutableListOf<String>()
         params.forEach { (k, v) -> if (!v.isNullOrBlank()) q += "$k=${urlEncode(v)}" }
-        if (q.isEmpty()) return sb.toString()
+        q += "source=${urlEncode(ApiConfig.CATALOG_SOURCE)}"
+        if (ApiConfig.CATALOG_KEY.isNotBlank()) q += "key=${urlEncode(ApiConfig.CATALOG_KEY)}"
         return sb.append('?').append(q.joinToString("&")).toString()
     }
 
@@ -68,6 +54,9 @@ class VelyApi(private val context: Context) {
                 .url(url)
                 .header("Accept", "application/json")
                 .header("User-Agent", ApiConfig.API_USER_AGENT)
+                .apply {
+                    if (ApiConfig.CATALOG_KEY.isNotBlank()) header("X-API-Key", ApiConfig.CATALOG_KEY)
+                }
                 .build()
 
             client.newCall(req).execute().use { res ->
@@ -183,25 +172,33 @@ class ApiException(message: String) : Exception(message)
  * Konfigurasi klien katalog.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- *  KENAPA OBJEK INI SEKARANG HAMPIR KOSONG
+ *  KENAPA KATALOG DIPANGGIL LANGSUNG, BUKAN LEWAT BACKEND
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- *  Sebelumnya di sini ada alamat API penyedia katalog, nama sumber, kunci API, dan header
- *  Referer/User-Agent server video. Semuanya adalah detail internal, dan semuanya ikut
- *  tertanam di dalam APK — siapa pun yang membongkar APK bisa membacanya.
+ *  Sempat dicoba: katalog diteruskan lewat backend supaya alamat penyedia tidak ikut ke APK.
+ *  Hasilnya aplikasi **mati total** kalau backend belum di-deploy — layar hanya menampilkan
+ *  "Gagal memuat data" di semua halaman. Itu pertukaran yang buruk: katalog adalah fitur inti,
+ *  sedangkan endpoint penyedia ini bersifat **publik dan tanpa kunci** — bukan kredensial.
  *
- *  Sekarang semuanya pindah ke sisi server:
- *    • alamat & nama sumber katalog, plus kunci API → `backend/server.mjs` (variabel
- *      KYORA_CATALOG_*). Aplikasi hanya mengenal alamat backend sendiri.
- *    • header Referer/User-Agent untuk berkas video → dikirim **oleh API** pada setiap episode
- *      (`stream_headers`), lalu diteruskan ke pemutar. Jadi nilainya tidak lagi ditulis di kode.
+ *  Jadi: katalog dipanggil langsung (aplikasi selalu bisa dipakai), sedangkan yang benar-benar
+ *  sensitif — kredensial database — tetap tidak pernah menyentuh APK dan hanya hidup di server.
  *
- *  Yang tersisa di sini hanya identitas aplikasi.
+ *  Kalau nanti kamu ingin penyedia disembunyikan lagi, backend sudah punya rutenya
+ *  (`GET /anime/*` di `supabase/functions/kyora/index.ts`); cukup mengarahkan
+ *  [CATALOG_BASE] ke alamat backend.
+ *
+ *  Yang TIDAK ada di sini: header `Referer`/`User-Agent` server video. Nilai itu dikirim API
+ *  pada setiap episode (`stream_headers`) sehingga tidak pernah ditulis di kode.
  */
 object ApiConfig {
-    /**
-     * User-Agent aplikasi sendiri saat memanggil backend. Netral dan tidak menyebut layanan
-     * apa pun yang dipakai di belakangnya.
-     */
+    /** Alamat penyedia katalog. Endpoint publik, tanpa kredensial. */
+    const val CATALOG_BASE = "https://velydocs.ai.studio"
+    const val CATALOG_PATH = "/gxyenn/api/anime"
+    const val CATALOG_SOURCE = "kuramanime"
+
+    /** Kunci API penyedia, kalau pemilik aplikasi punya. Kosong = kuota publik. */
+    const val CATALOG_KEY: String = ""
+
+    /** User-Agent aplikasi saat memanggil katalog. */
     const val API_USER_AGENT = "Kyora/1.0 (Android)"
 
     /**
