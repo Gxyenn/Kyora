@@ -40,7 +40,9 @@ check() { # check "<label>" "<harapan>" "<aktual>"
 
 json() { python3 -c "import json,sys;d=json.load(sys.stdin);print($1)"; }
 
-echo "== target: $B ${TOK:+(token aktif)}${TOK:- (tanpa token app)} =="
+# JANGAN mencetak nilai token. Cukup nyatakan apakah gerbang token dipakai.
+if [ -n "$TOK" ]; then TOKEN_STATE="token app aktif"; else TOKEN_STATE="tanpa token app"; fi
+echo "== target: $B ($TOKEN_STATE) =="
 
 if [ "$PROD" != "1" ]; then
 
