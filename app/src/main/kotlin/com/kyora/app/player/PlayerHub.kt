@@ -58,8 +58,23 @@ object PlayerHub {
             .build()
     }
 
-    /** Bangun pabrik sumber media dengan header yang diberikan. */
-    private fun buildMediaSourceFactory(headers: Map<String, String>): DefaultMediaSourceFactory {
+    /**
+     * Satu pabrik sumber data untuk seluruh masa hidup aplikasi.
+     *
+     * Sengaja dibuat sekali dan dipakai ulang: `OkHttpDataSource.Factory` menyimpan properti
+     * permintaan yang bisa **diubah kapan saja**, dan setiap sumber data baru akan membaca nilai
+     * terbaru. Jadi header bisa diganti per episode tanpa perlu mengganti pabrik sumber media
+     * milik pemutar — `ExoPlayer` tidak menyediakan `setMediaSourceFactory` untuk itu.
+     */
+    private val dataSourceFactory: OkHttpDataSource.Factory by lazy {
+        OkHttpDataSource.Factory(httpClient)
+            // Mulai dengan properti netral, supaya permintaan tetap sah walau API belum
+            // mengirim `stream_headers`.
+            .setDefaultRequestProperties(requestProperties(emptyMap()))
+    }
+
+    /** Susun properti permintaan dari header yang diberikan API. */
+    private fun requestProperties(headers: Map<String, String>): Map<String, String> {
         val props = LinkedHashMap<String, String>()
         props["Accept"] = "*/*"
         headers.forEach { (key, value) ->
@@ -69,9 +84,7 @@ object PlayerHub {
         if (props.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
             props["User-Agent"] = ApiConfig.STREAM_FALLBACK_USER_AGENT
         }
-        val dataSource = OkHttpDataSource.Factory(httpClient)
-            .setDefaultRequestProperties(props)
-        return DefaultMediaSourceFactory(dataSource)
+        return props
     }
 
     fun player(context: Context): ExoPlayer {
@@ -79,7 +92,7 @@ object PlayerHub {
         synchronized(this) {
             instance?.let { return it }
             val created = ExoPlayer.Builder(context.applicationContext)
-                .setMediaSourceFactory(buildMediaSourceFactory(streamHeaders))
+                .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .build()
                 .apply { playWhenReady = true }
             instance = created
@@ -93,19 +106,17 @@ object PlayerHub {
      * Harus dipanggil **sebelum** media dimuat. Mengembalikan `true` kalau headernya benar-benar
      * berubah, supaya pemanggil bisa memaksa muat ulang media (mis. pindah ke sumber lain).
      *
-     * `setMediaSourceFactory` wajib dijalankan di thread yang sama dengan pembuatan pemutar —
-     * di sini selalu thread utama, karena dipanggil dari `LaunchedEffect`.
+     * Aman dipanggil dari thread utama (`LaunchedEffect`); hanya mengubah properti pada pabrik
+     * sumber data, bukan komponen pemutar yang sedang berjalan.
      */
     fun applyStreamHeaders(headers: Map<String, String>): Boolean {
         val normalized = headers
             .filterKeys { it.isNotBlank() }
             .filterValues { it.isNotBlank() }
         if (normalized == streamHeaders) return false
-        synchronized(this) {
-            if (normalized == streamHeaders) return false
-            streamHeaders = normalized
-            instance?.setMediaSourceFactory(buildMediaSourceFactory(normalized))
-        }
+        streamHeaders = normalized
+        // Sumber data yang akan dibuat untuk pemuatan berikutnya membaca properti ini.
+        dataSourceFactory.setDefaultRequestProperties(requestProperties(normalized))
         return true
     }
 
