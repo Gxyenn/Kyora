@@ -315,7 +315,7 @@ private fun CommentItem(
                     UserNameWithRole(
                         name = comment.author.name,
                         role = comment.author.role,
-                        fontSize = if (compact) 11.5 else 12,
+                        fontSize = if (compact) 11.5f else 12f,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (comment.author.role == UserRole.ADMIN) {
@@ -438,7 +438,7 @@ private fun Composer(
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                UserNameWithRole(name, role, fontSize = 11)
+                UserNameWithRole(name, role, fontSize = 11f)
                 Spacer(Modifier.width(6.dp))
                 if (role == UserRole.ADMIN) AdminTag()
             }

@@ -34,8 +34,17 @@ class KyoraCloud {
     /** true bila backend sudah dikonfigurasi. */
     val configured: Boolean get() = AccountConfig.CLOUD_BASE_URL.isNotBlank()
 
+    /** Bentuk URL absolut dari path relatif, mis. `/comments` → `https://api.kyora/comments`. */
     private fun url(path: String): String =
         AccountConfig.CLOUD_BASE_URL.trimEnd('/') + path
+
+    /**
+     * Encode nilai untuk dipakai di query string.
+     *
+     * Namanya sengaja `enc`, bukan `url` — kalau ikut bernama `url`, JVM melihat dua metode
+     * `url(String): String` sekaligus dan pemanggilan seperti `url(sub)` menjadi ambigu.
+     */
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     private suspend fun call(
         method: String,
@@ -72,7 +81,7 @@ class KyoraCloud {
     /* -------------------------------------------------------------------- profil ---- */
 
     suspend fun profile(sub: String): Result<KyoraUser?> = runCatching {
-        val obj = call("GET", "/profile?sub=${url(sub)}")
+        val obj = call("GET", "/profile?sub=${enc(sub)}")
         obj.optJSONObject("data")?.let { parseUser(it) }
     }
 
@@ -84,7 +93,7 @@ class KyoraCloud {
     /* ------------------------------------------------------------------ bookmark ---- */
 
     suspend fun bookmarks(sub: String): Result<List<Anime>> = runCatching {
-        val obj = call("GET", "/bookmarks?sub=${url(sub)}")
+        val obj = call("GET", "/bookmarks?sub=${enc(sub)}")
         parseAnimeList(obj.optJSONArray("data"))
     }
 
@@ -109,7 +118,7 @@ class KyoraCloud {
     /* ------------------------------------------------------------------- riwayat ---- */
 
     suspend fun history(sub: String, limit: Int = 200): Result<List<HistoryEntry>> = runCatching {
-        val obj = call("GET", "/history?sub=${url(sub)}&limit=$limit")
+        val obj = call("GET", "/history?sub=${enc(sub)}&limit=$limit")
         parseHistoryList(obj.optJSONArray("data"))
     }
 
@@ -134,8 +143,8 @@ class KyoraCloud {
         episodeSlug: String,
         viewerSub: String? = null,
     ): Result<List<Comment>> = runCatching {
-        val subQuery = viewerSub?.let { "&sub=${url(it)}" }.orEmpty()
-        val obj = call("GET", "/comments?episode=${url(episodeSlug)}$subQuery")
+        val subQuery = viewerSub?.let { "&sub=${enc(it)}" }.orEmpty()
+        val obj = call("GET", "/comments?episode=${enc(episodeSlug)}$subQuery")
         parseCommentList(obj.optJSONArray("data"))
     }
 
@@ -162,7 +171,6 @@ class KyoraCloud {
         Unit
     }
 
-    private fun url(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 }
 
 /* --------------------------------------------------------------------------------------------

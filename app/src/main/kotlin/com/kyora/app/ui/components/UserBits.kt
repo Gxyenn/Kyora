@@ -99,7 +99,7 @@ fun AdminBadge(size: Dp = 14.dp, modifier: Modifier = Modifier) {
 fun UserNameWithRole(
     name: String,
     role: UserRole,
-    fontSize: Int = 12,
+    fontSize: Float = 12f,
     modifier: Modifier = Modifier,
     maxLines: Int = 1,
 ) {

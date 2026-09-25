@@ -69,8 +69,10 @@ object GoogleAuth {
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
                 val google = GoogleIdTokenCredential.createFrom(credential.data)
+                // Email TIDAK tersedia sebagai properti di GoogleIdTokenCredential —
+                // satu-satunya sumbernya adalah payload ID token di bawah ini.
                 val claims = decodeIdToken(google.idToken)
-                val email = google.email ?: claims.optString("email")
+                val email = claims.optString("email")
                 val sub = google.id ?: claims.optString("sub")
                 val name = google.displayName
                     ?: claims.optString("name").ifBlank { email.substringBefore('@') }

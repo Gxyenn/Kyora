@@ -287,3 +287,46 @@ private fun HistoryRow(
         }
     }
 }
+
+/**
+ * Pil aksi kecil (ikon + label) yang dipakai di dalam tab Koleksi untuk aksi massal seperti
+ * "Hapus semua bookmark" dan "Bersihkan riwayat".
+ *
+ * `danger = true` membuatnya tampil netral-abu, bukan biru aksen — supaya aksi yang menghapus
+ * tidak terlihat seperti aksi biasa.
+ */
+@Composable
+private fun ActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (danger) KyoraCard else KyoraPrimary.copy(alpha = 0.14f))
+            .border(
+                1.dp,
+                if (danger) KyoraBorder else KyoraPrimary.copy(alpha = 0.35f),
+                RoundedCornerShape(12.dp),
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (danger) KyoraMutedForeground else KyoraPrimary,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            color = if (danger) KyoraForeground else KyoraPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
