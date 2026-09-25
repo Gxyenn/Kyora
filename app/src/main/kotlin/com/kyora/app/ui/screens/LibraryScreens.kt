@@ -73,7 +73,7 @@ fun LibraryScreen(
 ) {
     val repo = KyoraApplication.repo
     var favourites by remember { mutableStateOf(repo.favourites()) }
-    var history by remember { mutableStateOf(repo.history()) }
+    var history by remember { mutableStateOf(repo.historyByAnime()) }
     var reload by remember { mutableStateOf(0) }
 
     // Segarkan ketika halaman ini tampil lagi (mis. setelah menandai favorit di detail).
@@ -83,7 +83,7 @@ fun LibraryScreen(
     LaunchedEffect(tab, reload, reloadKey) {
         repo.pullFromCloud()
         favourites = repo.favourites()
-        history = repo.history()
+        history = repo.historyByAnime()
     }
 
     Column(

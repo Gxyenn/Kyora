@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,10 +31,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.Genre
@@ -63,9 +68,10 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.KyoraAccent
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 
 private class SectionState {
     var items by mutableStateOf<List<Anime>>(emptyList())
@@ -86,8 +92,14 @@ fun HomeScreen(
     onSeeAll: (String) -> Unit,
     onOpenGenre: (Genre) -> Unit,
     onSearch: () -> Unit,
+    /** Membuka episode dari sebuah notifikasi balasan komentar. */
+    onOpenEpisode: (String) -> Unit = {},
+    /** Membuka percakapan dengan pemilik (atau dengan pengguna, bila pemilik yang membuka). */
+    onOpenChat: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> },
 ) {
     val repo = KyoraApplication.repo
+    // Scope untuk aksi notifikasi (tandai dibaca / hapus) — keduanya fungsi suspend.
+    val scope = rememberCoroutineScope()
 
     val popular = remember { SectionState() }
     val recent = remember { SectionState() }
@@ -95,6 +107,16 @@ fun HomeScreen(
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
     var showGenres by remember { mutableStateOf(false) }
     var showAppInfo by remember { mutableStateOf(false) }
+    var showNotif by remember { mutableStateOf(false) }
+
+    // Notifikasi diperbarui berkala selama beranda terbuka, jadi loncengnya terasa "hidup"
+    // tanpa perlu ada yang menarik-ulang layar.
+    LaunchedEffect(repo.currentUser?.id) {
+        while (true) {
+            repo.refreshInbox()
+            delay(20_000)
+        }
+    }
 
     suspend fun loadSection(state: SectionState, action: String) {
         state.loading = true
@@ -127,7 +149,13 @@ fun HomeScreen(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 108.dp),
         ) {
-            item { HomeHeader(onInfo = { showAppInfo = true }) }
+            item {
+                HomeHeader(
+                    onInfo = { showAppInfo = true },
+                    unread = repo.inbox.unread,
+                    onNotif = { showNotif = true },
+                )
+            }
 
             // Kolom pencarian tampil sebagai elemen nyata di beranda — bukan sekadar ikon —
             // dan diletakkan tepat di atas blok populer.
@@ -196,8 +224,32 @@ fun HomeScreen(
     // Popup informasi aplikasi — muncul hanya setelah ikon info diketuk.
     if (showAppInfo) {
         com.kyora.app.ui.components.AppInfoSheet(
-            appVersion = "1.0",
+            appVersion = com.kyora.app.BuildConfig.VERSION_NAME,
             onDismiss = { showAppInfo = false },
+        )
+    }
+
+    if (showNotif) {
+        com.kyora.app.ui.components.NotificationSheet(
+            state = repo.inbox,
+            onDismiss = { showNotif = false },
+            onOpenReply = { item ->
+                showNotif = false
+                // Notifikasi balasan selalu menunjuk ke sebuah episode. Episode itu berasal dari
+                // judul beranda, jadi rutenya sama dengan membuka episode dari kartu.
+                if (item.refSlug.isNotBlank()) onOpenEpisode(item.refSlug)
+            },
+            onOpenChat = { item ->
+                showNotif = false
+                onOpenChat(
+                    item.fromId,
+                    item.fromName,
+                    item.fromAvatar,
+                    com.kyora.app.data.AccountConfig.isOwner(repo.currentUser?.email),
+                )
+            },
+            onReadAll = { scope.launch { repo.markInboxRead() } },
+            onDelete = { item -> scope.launch { repo.deleteInbox(item.id) } },
         )
     }
 }
@@ -283,6 +335,8 @@ fun KyoraSearchBar(onClick: () -> Unit) {
 @Composable
 private fun HomeHeader(
     onInfo: () -> Unit,
+    unread: Int,
+    onNotif: () -> Unit,
 ) {
     Row(
         Modifier
@@ -310,9 +364,69 @@ private fun HomeHeader(
                 )
             }
         }
-        // Setelan pindah ke tab Profil. Di sini hanya tersisa ikon info aplikasi.
+        // Setelan pindah ke tab Profil. Di sini: lonceng notifikasi + ikon info aplikasi.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            HeaderNotif(unread = unread, onClick = onNotif)
             HeaderIcon(KyoraIcons.Info, "Tentang aplikasi", onInfo)
+        }
+    }
+}
+
+/**
+ * Lonceng notifikasi di beranda.
+ *
+ * Pita kecil di atasnya menampilkan jumlah yang belum dibaca, dan berdenyut sangat halus supaya
+ * terlihat ada yang baru tanpa menarik perhatian berlebihan. Tidak ada angka bila tidak ada
+ * notifikasi — jadi kehadirannya selalu berarti sesuatu.
+ */
+@Composable
+private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
+    val denyut by androidx.compose.animation.core.rememberInfiniteTransition(label = "notifPulse")
+        .animateFloat(
+            initialValue = 0.86f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    1100,
+                    easing = androidx.compose.animation.core.EaseInOut,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "notifScale",
+        )
+
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(KyoraCard)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            KyoraIcons.Notif,
+            contentDescription = "Notifikasi",
+            tint = if (unread > 0) KyoraPrimary else KyoraForeground,
+            modifier = Modifier.size(16.dp),
+        )
+        if (unread > 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 4.dp)
+                    .size(15.dp)
+                    .scale(denyut)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraRose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (unread > 9) "9+" else "$unread",
+                    color = Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Black,
+                )
+            }
         }
     }
 }

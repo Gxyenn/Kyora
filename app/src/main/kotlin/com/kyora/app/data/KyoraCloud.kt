@@ -187,6 +187,45 @@ class KyoraCloud {
         Unit
     }
 
+    /* -------------------------------------------------------------------- kotak masuk ---- */
+
+    /** Notifikasi milik pengguna yang sedang masuk + jumlah yang belum dibaca. */
+    suspend fun inbox(): Result<InboxState> = runCatching {
+        parseInbox(call("GET", "/inbox"))
+    }
+
+    /** Satu percakapan utuh dengan seseorang (kedua arah). */
+    suspend fun chatThread(withSub: String): Result<List<InboxItem>> = runCatching {
+        val obj = call("GET", "/inbox/thread?with=${enc(withSub)}")
+        parseInboxList(obj.optJSONArray("data"))
+    }
+
+    /** Daftar percakapan (khusus pemilik). */
+    suspend fun chatPartners(): Result<List<ChatPartner>> = runCatching {
+        val obj = call("GET", "/inbox/threads")
+        parseChatPartners(obj.optJSONArray("data"))
+    }
+
+    /** Kirim pesan chat. Pengguna biasa otomatis ditujukan ke pemilik; pemilik memakai [to]. */
+    suspend fun sendChat(body: String, to: String? = null): Result<Unit> = runCatching {
+        val payload = JSONObject().put("body", body)
+        if (!to.isNullOrBlank()) payload.put("to", to)
+        call("POST", "/inbox/chat", payload)
+        Unit
+    }
+
+    suspend fun markInboxRead(all: Boolean = true, ids: List<String> = emptyList()): Result<Unit> = runCatching {
+        val payload = JSONObject().put("all", all)
+        if (ids.isNotEmpty()) payload.put("ids", JSONArray(ids))
+        call("POST", "/inbox/read", payload)
+        Unit
+    }
+
+    suspend fun deleteInbox(id: String): Result<Unit> = runCatching {
+        call("DELETE", "/inbox", JSONObject().put("id", id))
+        Unit
+    }
+
     /* --------------------------------------------------------------- pengaturan jauh ---- */
 
     /**

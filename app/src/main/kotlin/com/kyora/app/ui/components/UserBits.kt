@@ -1,5 +1,17 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -86,12 +98,86 @@ fun UserAvatar(author: CommentAuthor, size: Dp = 40.dp, modifier: Modifier = Mod
  */
 @Composable
 fun AdminBadge(size: Dp = 14.dp, modifier: Modifier = Modifier) {
-    Icon(
-        imageVector = KyoraIcons.Verified,
-        contentDescription = "Admin",
-        tint = KyoraAdminBadge,
-        modifier = modifier.size(size),
+    // ── Centang admin yang "hidup" ────────────────────────────────────────────────────────────
+    //
+    // Tiga lapis yang bergerak pelan dan selaras, jadi terlihat megah tanpa berisik:
+    //   1. cahaya lembut di belakang centang yang bernapas (opasitas 0,22 → 0,45),
+    //   2. skala yang ikut bernapas sangat tipis (1,00 → 1,05),
+    //   3. kilau yang menyapu dari kiri ke kanan dengan jeda — seperti kilau logam.
+    //
+    // Semuanya hanya memakai satu `rememberInfiniteTransition`, sehingga biayanya tetap ringan
+    // walau banyak komentar ditampilkan sekaligus. Ukuran dan warnanya tetap sama di semua tempat
+    // (komentar, profil, panel pemilik) supaya tanda admin selalu terbaca konsisten.
+    val transisi = rememberInfiniteTransition(label = "adminBadge")
+
+    val napas by transisi.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "napas",
     )
+    val kilau by transisi.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3400, easing = LinearEasing, delayMillis = 700),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "kilau",
+    )
+
+    Box(
+        modifier
+            .size(size * 1.5f)
+            .graphicsLayer {
+                val skala = 1f + 0.05f * napas
+                scaleX = skala
+                scaleY = skala
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Cahaya di belakang: memberi kesan centang ini "menyala".
+        Box(
+            Modifier
+                .size(size * 1.35f)
+                .graphicsLayer { alpha = 0.22f + 0.23f * napas }
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            KyoraAdminBadge.copy(alpha = 0.55f),
+                            Color.Transparent,
+                        ),
+                    ),
+                    shape = CircleShape,
+                ),
+        )
+
+        Icon(
+            imageVector = KyoraIcons.Verified,
+            contentDescription = "Admin",
+            tint = KyoraAdminBadge,
+            modifier = Modifier.size(size),
+        )
+
+        // Kilau: gradien tipis yang bergerak di atas centang, dipotong oleh bentuk centangnya.
+        Box(
+            Modifier
+                .size(size)
+                .graphicsLayer {
+                    alpha = 0.55f * (1f - kotlin.math.abs(kilau - 0.5f)).coerceIn(0f, 1f)
+                }
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White, Color.Transparent),
+                        start = Offset(x = kilau * size.value * 1.6f, y = 0f),
+                        end = Offset(x = kilau * size.value * 1.6f + size.value * 0.6f, y = size.value),
+                    ),
+                ),
+        )
+    }
 }
 
 /** Nama pengguna + centang biru bila (dan hanya bila) admin. */
@@ -125,19 +211,53 @@ fun UserNameWithRole(
  */
 @Composable
 fun AdminTag(modifier: Modifier = Modifier) {
+    // Label ADMIN bergaya kaca beraksen: gradien lembut di dasar, garis tepi bercahaya, dan
+    // cahaya yang bernapas pelan — pasangan yang konsisten dengan [AdminBadge] di sebelahnya.
+    val transisi = rememberInfiniteTransition(label = "adminTag")
+    val napas by transisi.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "napasTag",
+    )
+
     Box(
         modifier
             .clip(CircleShape)
-            .background(KyoraAdminBadge.copy(alpha = 0.15f))
-            .border(1.dp, KyoraAdminBadge.copy(alpha = 0.4f), CircleShape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        KyoraAdminBadge.copy(alpha = 0.16f + 0.10f * napas),
+                        Color(0xFF14B8A6).copy(alpha = 0.14f + 0.10f * napas),
+                    ),
+                ),
+            )
+            .border(
+                1.dp,
+                KyoraAdminBadge.copy(alpha = 0.38f + 0.24f * napas),
+                CircleShape,
+            )
+            .padding(horizontal = 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            "ADMIN",
-            color = KyoraAdminBadge,
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(KyoraAdminBadge.copy(alpha = 0.55f + 0.45f * napas)),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "ADMIN",
+                color = KyoraAdminBadge,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp,
+            )
+        }
     }
 }

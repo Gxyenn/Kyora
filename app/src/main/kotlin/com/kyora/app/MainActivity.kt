@@ -51,6 +51,7 @@ import com.kyora.app.ui.components.KyoraNavBar
 import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
 import com.kyora.app.ui.screens.BrowseScreen
+import com.kyora.app.ui.screens.ChatScreen
 import com.kyora.app.ui.screens.DetailScreen
 import com.kyora.app.ui.screens.GenreBrowseScreen
 import com.kyora.app.ui.screens.HomeScreen
@@ -98,12 +99,19 @@ private object Routes {
     const val LOGIN = "login"
     /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
     const val OWNER = "owner"
+    /** Percakapan pengguna ↔ pemilik (atau pemilik ↔ pengguna). */
+    const val CHAT = "chat/{peer}?name={name}&avatar={avatar}&owner={owner}"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
     fun watch(slug: String) = "watch/$slug"
     fun genre(slug: String?) =
         if (slug.isNullOrBlank()) "browse/genre" else "browse/genre?slug=$slug"
+
+    fun chat(peer: String, name: String, avatar: String?, owner: Boolean): String {
+        val enc = { s: String -> android.net.Uri.encode(s) }
+        return "chat/${enc(peer)}?name=${enc(name)}&avatar=${enc(avatar ?: "")}&owner=${if (owner) 1 else 0}"
+    }
 }
 
 private const val LIBRARY_PAGE = 3
@@ -136,6 +144,15 @@ private fun KyoraApp() {
     // Konfigurasi pemilik diperiksa saat aplikasi dibuka. Kegagalan diabaikan — tanpa konfigurasi
     // pun aplikasi tetap berjalan normal (perawatan mati, tanpa popup).
     LaunchedEffect(Unit) { repo.refreshRemoteConfig() }
+
+    // Konfigurasi pemilik (perawatan, popup, info rilis) diperiksa berkala selama aplikasi terbuka:
+    // aktifkan perawatan dari panel, dan aplikasi lain ikut terkunci tanpa perlu dibuka ulang.
+    LaunchedEffect(gate) {
+        while (gate == EntryGate.App) {
+            delay(60_000)
+            repo.refreshRemoteConfig()
+        }
+    }
 
     // Mode perawatan: berlaku untuk semua orang KECUALI pemilik, supaya pemilik selalu bisa masuk
     // untuk mematikannya.
@@ -311,6 +328,9 @@ private fun KyoraShell(
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onSignedOut = onSignedOut,
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
+                    onOpenChat = { peer, name, avatar, owner ->
+                        nav.navigate(Routes.chat(peer, name, avatar, owner))
+                    },
                 )
             }
 
@@ -318,6 +338,34 @@ private fun KyoraShell(
                 OwnerPanelScreen(
                     onBack = { nav.popBackStack() },
                     onOpenUpdate = onForceUpdate,
+                    onOpenChat = { peer, name, avatar ->
+                        nav.navigate(Routes.chat(peer, name, avatar, true))
+                    },
+                )
+            }
+
+            composable(
+                route = Routes.CHAT,
+                arguments = listOf(
+                    navArgument("peer") { type = NavType.StringType },
+                    navArgument("name") {
+                        type = NavType.StringType; defaultValue = "Pemilik"
+                    },
+                    navArgument("avatar") {
+                        type = NavType.StringType; defaultValue = ""
+                    },
+                    navArgument("owner") {
+                        type = NavType.StringType; defaultValue = "0"
+                    },
+                ),
+            ) { entry ->
+                val args = entry.arguments
+                ChatScreen(
+                    peerId = args?.getString("peer").orEmpty(),
+                    peerName = args?.getString("name").orEmpty().ifBlank { "Pemilik" },
+                    peerAvatar = args?.getString("avatar")?.takeIf { it.isNotBlank() },
+                    ownerView = args?.getString("owner") == "1",
+                    onBack = { nav.popBackStack() },
                 )
             }
 
@@ -470,6 +518,7 @@ private fun MainPagerScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
+    onOpenChat: (String, String, String?, Boolean) -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -489,6 +538,8 @@ private fun MainPagerScreen(
                 onSeeAll = onSeeAll,
                 onOpenGenre = onOpenGenre,
                 onSearch = onSearch,
+                onOpenEpisode = onOpenEpisode,
+                onOpenChat = onOpenChat,
             )
 
             KyoraTab.BROWSE.ordinal -> BrowseScreen(onOpen = onOpenAnime)
