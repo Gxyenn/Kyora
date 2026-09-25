@@ -55,8 +55,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.core.app.PictureInPictureModeChangedInfo
-import androidx.core.app.addOnPictureInPictureModeChangedListener
-import androidx.core.app.removeOnPictureInPictureModeChangedListener
 import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
 import androidx.compose.runtime.Composable
