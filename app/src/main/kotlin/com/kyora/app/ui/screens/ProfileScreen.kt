@@ -388,10 +388,18 @@ fun ProfileScreen(
         UsernameDialog(
             initial = user?.displayName.orEmpty(),
             onDismiss = { editingName = false },
-            onConfirm = {
-                repo.updateUsername(it)
-                user = repo.currentUser
-                editingName = false
+            onConfirm = { nama ->
+                scope.launch {
+                    repo.updateUsername(nama)
+                        .onSuccess {
+                            user = repo.currentUser
+                            editingName = false
+                        }
+                        .onFailure { err ->
+                            editingName = false
+                            renameError = err.message ?: "Tidak bisa menyimpan nama sekarang."
+                        }
+                }
             },
         )
     }

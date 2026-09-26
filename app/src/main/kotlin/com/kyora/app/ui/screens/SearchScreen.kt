@@ -241,9 +241,6 @@ private fun SearchField(
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     imeAction = androidx.compose.ui.text.input.ImeAction.Search,
                 ),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onSearch = { onSubmit() },
-                ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

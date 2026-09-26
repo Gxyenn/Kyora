@@ -416,7 +416,7 @@ fun KyoraVideoPlayer(
                 // Posisi lanjutan di luar rentang berkas → coba sekali lagi dari awal.
                 val posisiDiLuarRentang =
                     error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
-                if (posisiDiLuarRentang && pendingResumeAt > 0L && !pemulihanLanjutan) {
+                if (posisiDiLuarRentang && (pendingResumeAt ?: 0L) > 0L && !pemulihanLanjutan) {
                     pemulihanLanjutan = true
                     catatanPemulihan = "Lanjutan tadi tidak cocok dengan berkas ini — mulai dari awal"
                     pendingResumeAt = 0L

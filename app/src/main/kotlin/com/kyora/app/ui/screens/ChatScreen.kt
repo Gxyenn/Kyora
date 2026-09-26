@@ -92,6 +92,12 @@ fun ChatScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var mengunggah by remember { mutableStateOf(false) }
 
+    suspend fun muat() {
+        repo.cloud.chatThread(peerId)
+            .onSuccess { pesan = it }
+            .onFailure { error = it.message }
+    }
+
     // Pemilih gambar bawaan Android. Berkasnya langsung diunggah ke layanan gambar; yang dikirim
     // ke backend hanya URL-nya, jadi database chat tetap ringan.
     val pilihGambar = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -111,12 +117,6 @@ fun ChatScreen(
                 mengunggah = false
             }
         }
-    }
-
-    suspend fun muat() {
-        repo.cloud.chatThread(peerId)
-            .onSuccess { pesan = it }
-            .onFailure { error = it.message }
     }
 
     LaunchedEffect(peerId) {
