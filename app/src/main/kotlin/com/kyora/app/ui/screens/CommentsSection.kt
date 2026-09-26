@@ -149,7 +149,7 @@ fun CommentsSection(
     // Pembaruan berkala: komentar orang lain muncul sendiri. Dijeda saat pengguna sedang menulis.
     LaunchedEffect(episodeSlug, me?.id) {
         while (true) {
-            delay(15_000)
+            delay(10_000)
             if (draft.isBlank() && !sending) refresh()
         }
     }
@@ -590,7 +590,9 @@ private fun CommentItem(
             )
             .padding(vertical = 4.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
+        // fillMaxWidth penting: tanpa itu lebar baris ditentukan isi, dan nama komentar bisa
+        // tidak punya ruang untuk digambar.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             UserAvatar(comment.author.avatarUrl, comment.author.name, avatarSize)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -599,7 +601,6 @@ private fun CommentItem(
                     name = comment.author.name,
                     role = comment.author.role,
                     fontSize = if (compact) 11.5f else 12f,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
 
                 if (replyToName != null) {

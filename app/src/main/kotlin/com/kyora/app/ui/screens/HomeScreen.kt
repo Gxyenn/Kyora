@@ -114,7 +114,7 @@ fun HomeScreen(
     LaunchedEffect(repo.currentUser?.id) {
         while (true) {
             repo.refreshInbox()
-            delay(20_000)
+            delay(15_000)
         }
     }
 

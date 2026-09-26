@@ -79,7 +79,7 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
-    var suggestions by remember { mutableStateOf<List<Anime>>(emptyList()) }
+
 
     val pager = remember {
         Pager<Anime> { page -> repo.api.search(submitted, page) }
@@ -90,17 +90,17 @@ fun SearchScreen(
         pager.refresh()
     }
 
-    // Saran pintar: debounce 280 ms supaya tidak memanggil API tiap ketukan huruf.
+    // Pencarian berjalan sendiri sambil mengetik (debounce 420 ms): pengguna tidak perlu menekan
+    // apa pun. `submitted` tetap dipakai pager sebagai kata kunci yang sudah pasti.
     LaunchedEffect(query) {
         val q = query.trim()
-        if (q.isBlank() || q.equals(submitted, ignoreCase = true)) {
-            suggestions = emptyList()
+        if (q.isBlank()) {
+            if (submitted.isNotBlank()) submitted = ""
             return@LaunchedEffect
         }
-        delay(280)
-        runCatching { repo.api.search(q, 1) }
-            .onSuccess { suggestions = it.items.take(8) }
-            .onFailure { suggestions = emptyList() }
+        if (q.equals(submitted, ignoreCase = true)) return@LaunchedEffect
+        delay(420)
+        submitted = q
     }
 
     Column(
@@ -117,26 +117,16 @@ fun SearchScreen(
         SearchField(
             value = query,
             onValueChange = { query = it },
-            onSubmit = { submitted = query.trim() },
-            onClear = {
-                query = ""
-                submitted = ""
-                suggestions = emptyList()
-            },
+            onClear = { query = "" },
         )
 
         Spacer(Modifier.height(16.dp))
 
         Box(Modifier.fillMaxSize()) {
             when {
-                submitted.isBlank() && query.isNotBlank() -> SuggestionList(
-                    suggestions = suggestions,
-                    onOpen = onOpen,
-                )
-
-                submitted.isBlank() -> StateMessage(
+                query.isBlank() -> StateMessage(
                     title = "Cari anime favoritmu",
-                    subtitle = "Mulai ketik judulnya — saran akan muncul otomatis.",
+                    subtitle = "Hasil muncul sendiri sambil kamu mengetik — tidak perlu menekan apa pun.",
                     icon = KyoraIcons.Search,
                 )
 
@@ -200,91 +190,10 @@ fun SearchScreen(
     }
 }
 
-/** Daftar saran pintar saat mengetik. */
-@Composable
-private fun SuggestionList(
-    suggestions: List<Anime>,
-    onOpen: (Anime) -> Unit,
-) {
-    if (suggestions.isEmpty()) {
-        StateMessage(
-            title = "Mencari…",
-            subtitle = "Hasil yang cocok akan muncul di sini.",
-            icon = KyoraIcons.Search,
-        )
-        return
-    }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        item {
-            Text(
-                "Rekomendasi cerdas",
-                color = KyoraMutedForeground,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
-            )
-        }
-        items(suggestions, key = { it.slug }) { anime ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(KyoraCard)
-                    .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                    .clickable { onOpen(anime) }
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(width = 42.dp, height = 58.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(KyoraBorder)
-                ) {
-                    anime.poster?.let {
-                        AsyncImage(
-                            model = it,
-                            contentDescription = anime.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(11.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        anime.title,
-                        color = KyoraForeground,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    anime.type?.let {
-                        Spacer(Modifier.height(2.dp))
-                        Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
-                    }
-                }
-                Icon(
-                    KyoraIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = KyoraMutedForeground,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
-    onSubmit: () -> Unit,
     onClear: () -> Unit,
 ) {
     Row(
@@ -331,9 +240,6 @@ private fun SearchField(
                 cursorBrush = SolidColor(KyoraPrimary),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                ),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onSearch = { onSubmit() },
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )

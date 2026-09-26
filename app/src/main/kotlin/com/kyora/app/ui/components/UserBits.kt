@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -189,7 +190,11 @@ fun UserNameWithRole(
     modifier: Modifier = Modifier,
     maxLines: Int = 1,
 ) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // Lebar nama dibatasi `weight` DI SINI (bukan oleh pemanggil). Sebelumnya pemanggil yang
+        // memasang `weight`, dan pada komentar nama itu tidak pernah tergambar — karena barisnya
+        // sendiri tidak punya lebar yang pasti. Sekarang barisnya selalu selebar induknya, dan
+        // hanya teks yang mengambil sisa ruang, sehingga nama maupun centang selalu terlihat.
         Text(
             text = name,
             color = KyoraForeground,
@@ -197,6 +202,7 @@ fun UserNameWithRole(
             fontWeight = FontWeight.Bold,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
         if (role == UserRole.ADMIN) {
             Spacer(Modifier.width(4.dp))

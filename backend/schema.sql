@@ -153,6 +153,12 @@ ON CONFLICT (key) DO NOTHING;
 -- wewenang tidak bisa menyebar.
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS added_by TEXT;
 
+-- Waktu terakhir nama tampilan (username) diubah.
+--
+-- Dipakai untuk **jeda 1 jam antar pergantian nama**. Ditegakkan di server, bukan hanya di
+-- aplikasi: kalau hanya di aplikasi, jeda itu bisa dilewati dengan mengirim permintaan langsung.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS name_changed_at TIMESTAMPTZ;
+
 -- Pemilik selalu admin, tidak bisa dicabut lewat aplikasi.
 UPDATE public.users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
 

@@ -191,12 +191,27 @@ class KyoraRepo(context: Context) {
         return result
     }
 
-    /** Ubah username tampilan; disinkronkan ke cloud bila memungkinkan. */
-    fun updateUsername(name: String) {
-        val user = currentUser ?: return
-        val updated = user.copy(username = name.trim().ifBlank { null })
-        currentUser = updated
-        syncScope.launch { cloud.upsertProfile(updated) }
+    /**
+     * Ubah nama tampilan.
+     *
+     * Server hanya menerima **sekali per jam**; hasilnya dikembalikan apa adanya supaya antarmuka
+     * bisa menampilkan alasannya (mis. "coba lagi dalam 43 menit") alih-alih diam-diam gagal.
+     */
+    suspend fun updateUsername(name: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        val bersih = name.trim()
+        if (bersih.isBlank()) return Result.failure(ApiException("Nama tidak boleh kosong"))
+        val updated = user.copy(username = bersih)
+        return cloud.upsertProfile(updated)
+            .map { tersimpan ->
+                // Pakai balasan server: di situ ada waktu kapan nama boleh diubah lagi.
+                currentUser = tersimpan.copy(
+                    nameChangeAvailableAt = tersimpan.nameChangeAvailableAt,
+                )
+            }
+            .recoverCatching { err ->
+                throw err
+            }
     }
 
     fun updateRole(role: UserRole) {
@@ -316,8 +331,20 @@ class KyoraRepo(context: Context) {
         }
     }
 
-    fun resumePosition(episodeSlug: String): Long =
-        history(200).firstOrNull { it.episodeSlug == episodeSlug }?.positionMs ?: 0L
+    /**
+     * Posisi lanjut-tonton sebuah episode.
+     *
+     * Dibatasi supaya tidak melewati durasi berkas: kalau posisi tersimpan sudah mendekati/melewati
+     * durasi yang tercatat (mis. tontonan sebelumnya memakai berkas yang durasinya berbeda),
+     * pemutaran dimulai dari awal. Inilah penyebab galat `IO_READ_POSITION_OUT_OF_RANGE`: pemutar
+     * diminta membaca di posisi yang tidak ada di berkas.
+     */
+    fun resumePosition(episodeSlug: String): Long {
+        val entri = history(200).firstOrNull { it.episodeSlug == episodeSlug } ?: return 0L
+        if (entri.positionMs <= 0L) return 0L
+        if (entri.durationMs > 0L && entri.positionMs >= entri.durationMs - 5_000L) return 0L
+        return entri.positionMs
+    }
 
     fun clearHistory() {
         prefs.edit().remove(scoped(KEY_HISTORY)).apply()

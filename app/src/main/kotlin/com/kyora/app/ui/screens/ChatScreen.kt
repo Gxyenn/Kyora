@@ -38,6 +38,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.heightIn
+import com.kyora.app.data.ImageUpload
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.InboxItem
 import com.kyora.app.ui.components.UserAvatar
@@ -77,6 +82,7 @@ fun ChatScreen(
     onBack: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
@@ -84,6 +90,7 @@ fun ChatScreen(
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var mengunggah by remember { mutableStateOf(false) }
 
     suspend fun muat() {
         repo.cloud.chatThread(peerId)
@@ -91,12 +98,33 @@ fun ChatScreen(
             .onFailure { error = it.message }
     }
 
+    // Pemilih gambar bawaan Android. Berkasnya langsung diunggah ke layanan gambar; yang dikirim
+    // ke backend hanya URL-nya, jadi database chat tetap ringan.
+    val pilihGambar = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            mengunggah = true
+            error = null
+            scope.launch {
+                ImageUpload.upload(context, uri)
+                    .onSuccess { url ->
+                        repo.sendChat(url, to = if (ownerView) peerId else null)
+                            .onSuccess { muat() }
+                            .onFailure { error = it.message }
+                    }
+                    .onFailure { error = it.message ?: "Gagal mengunggah gambar" }
+                mengunggah = false
+            }
+        }
+    }
+
     LaunchedEffect(peerId) {
         muat()
         // Tandai pesan masuk sudah dibaca begitu percakapan dibuka.
         runCatching { repo.markInboxRead() }
         while (true) {
-            delay(10_000)
+            delay(8_000)
             muat()
         }
     }
@@ -173,7 +201,7 @@ fun ChatScreen(
             }
             items(pesan, key = { it.id }) { item ->
                 val dariAku = item.fromId == aku?.id
-                Bubble(item = item, dariAku = dariAku)
+                Bubble(item = item, dariAku = dariAku, ownerView = ownerView)
             }
         }
 
@@ -194,6 +222,28 @@ fun ChatScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Lampiran gambar. Saat mengunggah, tombolnya berubah jadi penanda cincin.
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(KyoraCard)
+                    .border(1.dp, KyoraBorder, RoundedCornerShape(15.dp))
+                    .clickable(enabled = !mengunggah) { pilihGambar.launch("image/*") },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (mengunggah) {
+                    com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 32.dp)
+                } else {
+                    Icon(
+                        KyoraIcons.MovieCreation,
+                        contentDescription = "Kirim gambar",
+                        tint = KyoraMutedForeground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
                     .weight(1f)
@@ -246,53 +296,117 @@ fun ChatScreen(
     }
 }
 
-/** Satu gelembung pesan. Pesan sendiri di kanan (aksen), pesan lawan di kiri (kartu). */
+/**
+ * Satu gelembung pesan.
+ *
+ * Dua arah dibedakan dengan tiga hal sekaligus supaya tidak pernah ambigu: posisi (kanan/kiri),
+ * warna (aksen lembut untuk pesan sendiri, permukaan netral untuk pesan lawan), dan bentuk sudut
+ * (sisi yang "menempel" ke pengirim lebih tajam). Isinya bisa teks, atau gambar bila pesannya
+ * berupa URL gambar hasil unggahan.
+ */
 @Composable
-private fun Bubble(item: InboxItem, dariAku: Boolean) {
+private fun Bubble(item: InboxItem, dariAku: Boolean, ownerView: Boolean) {
+    val bentuk = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        bottomStart = if (dariAku) 18.dp else 6.dp,
+        bottomEnd = if (dariAku) 6.dp else 18.dp,
+    )
+    val gambar = ImageUpload.isImageUrl(item.body)
+    val pembukaTautan = androidx.compose.ui.platform.LocalUriHandler.current
+
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (dariAku) Arrangement.End else Arrangement.Start,
     ) {
         if (!dariAku) {
-            UserAvatar(item.fromAvatar, item.fromName, size = 26.dp)
+            UserAvatar(item.fromAvatar, item.fromName, size = 28.dp)
             Spacer(Modifier.width(8.dp))
         }
+
         Column(
-            Modifier
-                .fillMaxWidth(0.78f),
+            Modifier.fillMaxWidth(0.8f),
             horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
         ) {
+            // Nama pengirim hanya di sisi lawan — pesan sendiri tidak perlu menyebut diri sendiri.
+            if (!dariAku) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.fromName,
+                        color = KyoraMutedForeground,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (ownerView) {
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(KyoraAccent.copy(alpha = 0.16f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        ) {
+                            Text("PEMILIK", color = KyoraAccent, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
             Box(
                 Modifier
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 16.dp,
-                            topEnd = 16.dp,
-                            bottomStart = if (dariAku) 16.dp else 5.dp,
-                            bottomEnd = if (dariAku) 5.dp else 16.dp,
-                        ),
+                    .clip(bentuk)
+                    .background(
+                        if (dariAku) {
+                            Brush.linearGradient(
+                                listOf(
+                                    KyoraPrimary.copy(alpha = 0.30f),
+                                    KyoraPrimary.copy(alpha = 0.16f),
+                                ),
+                            )
+                        } else {
+                            Brush.linearGradient(listOf(KyoraCard, KyoraCard))
+                        },
                     )
-                    .background(if (dariAku) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard)
                     .border(
                         1.dp,
-                        if (dariAku) KyoraPrimary.copy(alpha = 0.5f) else KyoraBorder,
-                        RoundedCornerShape(
-                            topStart = 16.dp,
-                            topEnd = 16.dp,
-                            bottomStart = if (dariAku) 16.dp else 5.dp,
-                            bottomEnd = if (dariAku) 5.dp else 16.dp,
-                        ),
+                        if (dariAku) KyoraPrimary.copy(alpha = 0.40f) else KyoraBorder,
+                        bentuk,
                     )
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(if (gambar) 5.dp else 12.dp),
             ) {
-                Text(item.body, color = KyoraForeground, fontSize = 12.5.sp, lineHeight = 18.sp)
+                if (gambar) {
+                    AsyncImage(
+                        model = item.body,
+                        contentDescription = "Gambar dari ${item.fromName}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { runCatching { pembukaTautan.openUri(item.body) } },
+                    )
+                } else {
+                    Text(
+                        item.body,
+                        color = KyoraForeground,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
             }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                (if (dariAku) "Kamu · " else "${item.fromName} · ") + waktuRingkas(item.createdAt),
-                color = KyoraMutedForeground.copy(alpha = 0.85f),
-                fontSize = 9.sp,
-            )
+
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (gambar) {
+                    // Beri tahu bahwa yang dikirim adalah gambar, bukan tautan mentah.
+                    Text("Gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.sp)
+                }
+                Text(
+                    (if (dariAku) "Kamu · " else "") + waktuRingkas(item.createdAt),
+                    color = KyoraMutedForeground.copy(alpha = 0.85f),
+                    fontSize = 9.sp,
+                )
+            }
         }
     }
 }
