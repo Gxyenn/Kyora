@@ -137,7 +137,7 @@ object GoogleAuth {
                 }
             } else {
                 GoogleSignInResult.Failed(
-                    "Google mengembalikan jenis kredensial lain. Ketuk "Pilih akun Google" " +
+                    "Google mengembalikan jenis kredensial lain. Ketuk tombol Pilih akun Google " +
                         "untuk memilih akunnya lagi."
                 )
             }
@@ -147,7 +147,7 @@ object GoogleAuth {
             GoogleSignInResult.Unavailable(
                 "Google tidak menemukan akun yang bisa dipakai untuk aplikasi ini.\n\n" +
                     "Yang perlu diperiksa: (1) akun itu sudah ditambahkan di Setelan Android, " +
-                    "(2) emailnya terdaftar sebagai **Test user** di Google Cloud Console → " +
+                    "(2) emailnya terdaftar sebagai Test user di Google Cloud Console, bagian " +
                     "OAuth consent screen (kalau aplikasinya masih mode Testing), dan " +
                     "(3) SHA-1 aplikasi sudah didaftarkan pada OAuth client Android."
             )
