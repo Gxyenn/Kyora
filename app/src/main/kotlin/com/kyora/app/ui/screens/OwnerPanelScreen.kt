@@ -51,6 +51,7 @@ import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.AdminEntry
 import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.AppUser
+import com.kyora.app.data.BanEntry
 import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.MaintenanceState
