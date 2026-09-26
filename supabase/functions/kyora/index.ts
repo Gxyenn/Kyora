@@ -258,38 +258,119 @@ const isPrivilegedEmail = (email: string | null | undefined): boolean => {
  */
 const KATA_KASAR: readonly string[] = [
   // Indonesia
-  "anjing", "anjg", "anjir", "anjay", "ajg", "bangsat", "bgst", "bajingan", "kontol", "kntl",
-  "memek", "mmk", "ngentot", "ngentd", "entot", "pepek", "titit", "pukimak", "kimak", "jancok",
-  "jancuk", "kampret", "keparat", "goblok", "gblk", "tolol", "idiot", "bego", "dungu", "sialan",
-  "keparat", "monyet", "babi", "taik", "brengsek", "setan",
+  // Catatan saat menambah kata: pencocokan dilakukan PER KATA (sesudah awalan/akhiran wajar
+  // dilepas), jadi "babi" tidak ikut menangkap "babinsa". Jangan pula menambahkan kata yang bisa
+  // muncul di dalam kata wajar \u2014 mis. "peler" ikut tertangkap di "peleraian", dan "meki" di
+  // "mekanisme". Karena itu keduanya sengaja tidak ada di daftar.
+  "anjing", "anjg", "anjir", "anjay", "ajg", "anjrot", "bangsat", "bangsad", "bgst", "bajingan",
+  "kontol", "kntl", "memek", "mmk", "ngentot", "ngentod", "ngentd", "entot", "pepek",
+  "titit", "pukimak", "kimak", "jancok", "jancuk", "jembut", "kampret", "keparat", "goblok",
+  "gblk", "tolol", "idiot", "bego", "dungu", "sialan", "keparat", "monyet", "babi", "taik",
+  "brengsek", "setan", "lonte", "sundal", "jablay",
   // Inggris
   "fuck", "fck", "fuk", "shit", "bitch", "bastard", "asshole", "dickhead", "motherfucker",
   "pussy", "cunt", "whore", "slut", "nigger",
 ];
 
-/** Kata pendek: hanya dicocokkan sebagai kata utuh supaya tidak salah tangkap. */
-const KATA_KASAR_PENDEK: readonly string[] = ["asu", "tai", "cok", "anj", "telk", "sex"];
+/** Kata pendek: hanya cocok bila berdiri sendiri sebagai kata utuh ("asupan" aman). */
+const KATA_KASAR_PENDEK: readonly string[] = ["asu", "tai", "cok", "anj", "telk", "sex", "tolo"];
 
-/** Buang pemisah, kecilkan huruf, padatkan huruf berulang: "An-jiiing!" → "anjing". */
-const padatkan = (s: string): string =>
-  s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(.)\1{2,}/g, "$1");
+/** Karakter tak terlihat yang dipakai untuk memecah kata supaya lolos saringan. */
+// deno-lint-ignore no-control-regex
+const TAK_TERLIHAT = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 
 /**
- * Kembalikan kata kasar yang ditemukan, atau `null` bila komentar bersih.
+ * Samakan angka & simbol yang lazim dipakai untuk mengelabui saringan.
  *
- * Dipakai server sebelum menyimpan komentar — jadi meskipun klien dilewati (mis. dengan
- * mengubah APK), komentar berkata kasar tetap tidak masuk.
+ * Inilah celah yang paling sering dipakai: "4njing", "k0nt0l", "b4ngs4t", "anj1ng". Dulu hurufnya
+ * tidak pernah disamakan, jadi semua variasi berangka lolos begitu saja.
+ */
+const samakanGaya = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(TAK_TERLIHAT, "")
+    .replace(/0/g, "o")
+    .replace(/[1|!]/g, "i")
+    .replace(/3/g, "e")
+    .replace(/[4@]/g, "a")
+    .replace(/[5$]/g, "s")
+    .replace(/6/g, "g")
+    .replace(/7/g, "t")
+    .replace(/8/g, "b")
+    .replace(/9/g, "g");
+
+/** Bentuk pembanding satu kata: pemisah dibuang, huruf ganda dipadatkan ("anjingg" \u2192 "anjing"). */
+const padatKata = (s: string): string =>
+  s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(.)\1+/g, "$1");
+
+/** Daftar dalam bentuk pembanding \u2014 dihitung sekali saja, bukan tiap pesan. */
+const KATA_NORMAL: readonly string[] = [...new Set(KATA_KASAR.map(padatKata))];
+const KATA_NORMAL_PENDEK: readonly string[] = [...new Set(KATA_KASAR_PENDEK.map(padatKata))];
+
+/** Imbuhan yang dilepas sebelum membandingkan: "menganjing" / "anjingnya" \u2192 "anjing". */
+const AWALAN: readonly string[] = [
+  "meng", "meny", "menge", "men", "mem", "me", "peng", "pem", "pen", "per", "di", "ter", "ber",
+  "ke", "se",
+];
+const AKHIRAN: readonly string[] = ["nya", "kah", "lah", "ku", "mu", "kan", "an", "in", "i"];
+
+/** Kembalikan kata terlarang yang cocok dengan satu kata, atau `null` bila kata itu wajar. */
+function kataTerlarang(kata: string): string | null {
+  const kandidat = new Set<string>([kata]);
+  for (const a of AWALAN) {
+    if (kata.startsWith(a) && kata.length > a.length + 2) kandidat.add(kata.slice(a.length));
+  }
+  for (const t of [...kandidat]) {
+    for (const b of AKHIRAN) {
+      if (t.endsWith(b) && t.length > b.length + 2) kandidat.add(t.slice(0, -b.length));
+    }
+  }
+  for (const k of KATA_NORMAL) if (kandidat.has(k)) return k;
+  for (const k of KATA_NORMAL_PENDEK) if (kandidat.has(k)) return k;
+  return null;
+}
+
+/**
+ * Kembalikan kata kasar yang ditemukan, atau `null` bila teks bersih.
+ *
+ * Dua tahap, dan urutannya penting:
+ *  1. **Per kata** \u2014 inilah yang membuat "babinsa" atau "begonia" tidak ikut tertangkap.
+ *  2. **Gabungan pecahan pendek** \u2014 hanya untuk tulisan yang sengaja dipecah ("a n j i n g",
+ *     "an-jing", "k.o.n.t.o.l"). Di sini pencocokan persis dipakai, bukan "mengandung", supaya
+ *     kalimat wajar tidak ikut kena.
+ *
+ * Dipakai server sebelum menyimpan \u2014 jadi meskipun klien dilewati (mis. dengan mengubah APK),
+ * teks berkata kasar tetap tidak masuk.
  */
 function cariKataKasar(text: string): string | null {
-  const padat = padatkan(text);
-  for (const kata of KATA_KASAR) {
-    if (padat.includes(kata)) return kata;
+  const kata = samakanGaya(text).split(/[^a-z0-9]+/).filter(Boolean).map(padatKata);
+  for (const t of kata) {
+    const k = kataTerlarang(t);
+    if (k) return k;
   }
-  const kataAsli = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  for (const kata of KATA_KASAR_PENDEK) {
-    if (kataAsli.includes(kata)) return kata;
+  const semua = [...KATA_NORMAL, ...KATA_NORMAL_PENDEK];
+  for (let i = 0; i < kata.length; i++) {
+    if (kata[i].length > 4) continue;
+    let akhir = i;
+    while (akhir < kata.length && kata[akhir].length <= 4) akhir++;
+    for (let x = i; x < akhir; x++) {
+      let gabung = "";
+      for (let y = x; y < Math.min(akhir, x + 6); y++) {
+        gabung += kata[y];
+        if (semua.includes(gabung)) return gabung;
+      }
+    }
+    i = akhir;
   }
   return null;
+}
+
+function rapikanCuplikan(raw: string | null | undefined): string {
+  const t = String(raw ?? "").trim();
+  if (!t) return "";
+  if (t.startsWith("#imgs") || t.startsWith("#img ")) return "📷 Foto";
+  if (/^https?:\/\/\S+$/i.test(t)) return "📷 Foto";
+  return t.slice(0, 160);
 }
 
 /** Jeda antar komentar dari satu pengguna (detik). Mencegah spam dan perang komentar. */
@@ -1321,7 +1402,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       from_name: r.from_name ?? "",
       from_avatar: r.from_avatar ?? "",
       reply_id: r.reply_id ?? "",
-      reply_preview: r.reply_preview ?? "",
+      reply_preview: rapikanCuplikan(r.reply_preview),
       from_role: r.from_role ?? "",
       from_email: r.from_email ?? "",
       from_tag: r.from_tag ?? "",
@@ -1743,7 +1824,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           from_avatar: me.row?.avatar_url ?? "",
           // Balasan pesan: dipakai untuk menampilkan kutipan di atas isi pesan.
           reply_id: String(payload.reply_id ?? ""),
-          reply_preview: String(payload.reply_preview ?? "").slice(0, 160),
+          reply_preview: rapikanCuplikan(payload.reply_preview),
           from_role: resolveRole(me.id.email, me.row?.role),
           is_read: false,
         }),

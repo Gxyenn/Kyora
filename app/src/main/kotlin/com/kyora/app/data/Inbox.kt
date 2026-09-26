@@ -185,27 +185,107 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
  */
 object KataKasar {
 
+    /**
+     * Daftar kata terlarang.
+     *
+     * Pencocokan dilakukan **per kata** (sesudah awalan/akhiran wajar dilepas), jadi "babi" tidak
+     * ikut menangkap "babinsa". Jangan menambahkan kata yang bisa muncul di dalam kata wajar —
+     * mis. "peler" ikut tertangkap di "peleraian", dan "meki" di "mekanisme".
+     */
     private val daftar = listOf(
-        "anjing", "anjg", "anjir", "anjay", "ajg", "bangsat", "bgst", "bajingan", "kontol", "kntl",
-        "memek", "mmk", "ngentot", "ngentd", "entot", "pepek", "titit", "pukimak", "kimak", "jancok",
-        "jancuk", "kampret", "keparat", "goblok", "gblk", "tolol", "idiot", "bego", "dungu", "sialan",
-        "monyet", "babi", "taik", "brengsek", "setan",
+        "anjing", "anjg", "anjir", "anjay", "ajg", "anjrot", "bangsat", "bangsad", "bgst", "bajingan",
+        "kontol", "kntl", "memek", "mmk", "ngentot", "ngentod", "ngentd", "entot", "pepek",
+        "titit", "pukimak", "kimak", "jancok", "jancuk", "jembut", "kampret", "keparat", "goblok",
+        "gblk", "tolol", "idiot", "bego", "dungu", "sialan", "monyet", "babi", "taik", "brengsek",
+        "setan", "lonte", "sundal", "jablay",
         "fuck", "fck", "fuk", "shit", "bitch", "bastard", "asshole", "dickhead", "motherfucker",
         "pussy", "cunt", "whore", "slut", "nigger",
     )
 
-    private val daftarPendek = listOf("asu", "tai", "cok", "anj", "telk", "sex")
+    /** Kata pendek: hanya cocok bila berdiri sendiri sebagai kata utuh ("asupan" aman). */
+    private val daftarPendek = listOf("asu", "tai", "cok", "anj", "telk", "sex", "tolo")
 
-    /** Sama seperti di server: pemisah dibuang, huruf kecil, huruf berulang dipadatkan. */
-    private fun padatkan(s: String): String =
-        s.lowercase().replace(Regex("[^a-z0-9]"), "").replace(Regex("(.)\\1{2,}"), "$1")
+    /** Karakter tak terlihat yang dipakai untuk memecah kata supaya lolos saringan. */
+    private val takTerlihat = Regex("[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]")
+
+    /**
+     * Samakan angka & simbol yang lazim dipakai untuk mengelabui saringan: "4njing" → "anjing".
+     *
+     * Tanpa langkah ini semua variasi berangka lolos begitu saja — celah yang paling sering dipakai.
+     */
+    private fun samakanGaya(s: String): String =
+        s.lowercase()
+            .replace(takTerlihat, "")
+            .replace("0", "o")
+            .replace(Regex("[1|!]"), "i")
+            .replace("3", "e")
+            .replace(Regex("[4@]"), "a")
+            .replace(Regex("[5$]"), "s")
+            .replace("6", "g")
+            .replace("7", "t")
+            .replace("8", "b")
+            .replace("9", "g")
+
+    /** Bentuk pembanding satu kata: huruf ganda dipadatkan ("anjingg" → "anjing"). */
+    private fun padatKata(s: String): String =
+        s.lowercase().replace(Regex("[^a-z0-9]"), "").replace(Regex("(.)\\1+"), "$1")
+
+    private val daftarNormal = daftar.map(::padatKata).toSet()
+    private val daftarPendekNormal = daftarPendek.map(::padatKata).toSet()
+
+    /** Imbuhan yang dilepas sebelum membandingkan: "menganjing" / "anjingnya" → "anjing". */
+    private val awalan = listOf(
+        "meng", "meny", "menge", "men", "mem", "me", "peng", "pem", "pen", "per", "di", "ter", "ber",
+        "ke", "se",
+    )
+    private val akhiran = listOf("nya", "kah", "lah", "ku", "mu", "kan", "an", "in", "i")
+
+    /** Kembalikan kata terlarang yang cocok dengan satu kata, atau `null` bila kata itu wajar. */
+    private fun kataTerlarang(kata: String): String? {
+        val kandidat = mutableSetOf(kata)
+        for (a in awalan) {
+            if (kata.startsWith(a) && kata.length > a.length + 2) kandidat += kata.drop(a.length)
+        }
+        for (t in kandidat.toList()) {
+            for (b in akhiran) {
+                if (t.endsWith(b) && t.length > b.length + 2) kandidat += t.dropLast(b.length)
+            }
+        }
+        return kandidat.firstOrNull { it in daftarNormal }
+            ?: kandidat.firstOrNull { it in daftarPendekNormal }
+    }
 
     /** Benar bila teks memuat kata yang tidak diizinkan. */
     fun terdeteksi(text: String): Boolean {
-        val padat = padatkan(text)
-        if (daftar.any { padat.contains(it) }) return true
-        val kata = text.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
-        return daftarPendek.any { kata.contains(it) }
+        val kata = samakanGaya(text)
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.isNotBlank() }
+            .map(::padatKata)
+
+        // 1) Per kata — inilah yang menjaga "babinsa" dan "begonia" tetap lolos.
+        if (kata.any { kataTerlarang(it) != null }) return true
+
+        // 2) Gabungan pecahan pendek: hanya untuk tulisan yang sengaja dipecah. Pencocokan persis,
+        //    bukan "mengandung", supaya kalimat wajar tidak ikut kena.
+        val semua = daftarNormal + daftarPendekNormal
+        var i = 0
+        while (i < kata.size) {
+            if (kata[i].length > 4) {
+                i++
+                continue
+            }
+            var akhir = i
+            while (akhir < kata.size && kata[akhir].length <= 4) akhir++
+            for (x in i until akhir) {
+                var gabung = ""
+                for (y in x until minOf(akhir, x + 6)) {
+                    gabung += kata[y]
+                    if (gabung in semua) return true
+                }
+            }
+            i = akhir
+        }
+        return false
     }
 }
 

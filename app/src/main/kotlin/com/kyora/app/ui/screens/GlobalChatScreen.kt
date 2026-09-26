@@ -750,13 +750,21 @@ private fun PengumumanItem(
                     fontWeight = FontWeight.Medium,
                 )
             } else {
-                Text(
-                    pesan.caption.ifBlank { pesan.body },
-                    color = KyoraForeground,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    textAlign = TextAlign.Center,
-                )
+                // Isi pengumuman TIDAK boleh memakai `body` mentah: untuk pesan bergambar, `body`
+                // berisi penanda + URL unggahan. Kalau tidak ada keterangan, teksnya dikosongkan
+                // saja — gambarnya sudah berbicara sendiri.
+                val isi = pesan.caption.ifBlank {
+                    if (pesan.images.isNotEmpty()) "" else censorImageBody(pesan.body)
+                }
+                if (isi.isNotBlank()) {
+                    Text(
+                        isi,
+                        color = KyoraForeground,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 if (pesan.images.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     AsyncImage(
