@@ -92,8 +92,8 @@ private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel
  *
  *  • **Ringkasan** — identitas, keadaan aplikasi sekilas, dan tindakan yang sering dipakai.
  *  • **Pengguna** — mengangkat admin (dengan label & akses panel) dan memblokir akun.
- *  • **Chat** — mengelola **Chat Global** (room bebas + channel pengumuman) dan memulai percakapan
- *    pribadi dengan akun mana pun.
+ *  • **Chat** — mengelola **Chat Global**: room jenis "Global Chat" (bebas) dan "Pengumuman"
+ *    (hanya Developer & admin yang menulis).
  *  • **Konten** — tautan sosial dan popup pengumuman.
  *  • **Sistem** — mode perawatan dan rilis aplikasi.
  *
@@ -158,6 +158,11 @@ fun OwnerPanelScreen(
         repo.bans().onSuccess { list -> daftarBan.clear(); daftarBan.addAll(list) }
     }
 
+
+    /* -------------------------------------------------------------------- pengguna ---- */
+    // Daftar akun dipakai untuk statistik "Akun terdaftar" di tab Ringkasan. Bagian chat pribadi
+    // sudah dihapus karena percakapan sekarang ditangani Chat Manager.
+    val pengguna = remember { mutableStateListOf<AppUser>() }
 
     /* ------------------------------------------------------------------ chat global ---- */
     val roomsGlobal = remember { mutableStateListOf<GlobalRoom>() }
@@ -227,19 +232,17 @@ fun OwnerPanelScreen(
         loadAdmins()
         loadBans()
         muatRooms()
+        repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
     }
 
-    // Pembaruan berkala: daftar admin, blokir, percakapan, dan pengguna ikut berubah tanpa perlu
-    // keluar-masuk panel. Dijeda saat pencarian sedang diketik supaya tidak berkedip.
+    // Pembaruan berkala: daftar admin, blokir, dan akun ikut berubah tanpa perlu keluar-masuk
+    // panel — termasuk saat pengguna baru mendaftar atau Developer mengubah peran dari perangkat lain.
     LaunchedEffect(Unit) {
         while (true) {
             delay(15_000)
-            if (cariPengguna.isBlank()) {
-                loadAdmins()
-                loadBans()
-                repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
-                repo.cloud.chatPartners().onSuccess { list -> percakapan.clear(); percakapan.addAll(list) }
-            }
+            loadAdmins()
+            loadBans()
+            repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
         }
     }
 
