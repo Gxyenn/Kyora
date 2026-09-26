@@ -6,11 +6,18 @@
 # ============================================================================================
 name: Cek Kompilasi
 
-# Sengaja TIDAK jalan otomatis tiap push: workflow "APK Rilis" sudah membangun release
-# (yang sekaligus memverifikasi kompilasi). Ini hanya untuk memeriksa cepat saat ragu.
+# TIDAK membangun APK rilis dan TIDAK menerbitkan apa pun.
+#
+# Jalan otomatis saat push ke branch **kerja** (`feat/**` / `fix/**`) supaya setiap perubahan
+# langsung ketahuan kalau ada error kompilasi — tanpa perlu memasang toolchain di komputer.
+# Push ke `main` dan tag rilis tidak memicunya di sini; itu urusan workflow "APK Rilis".
 on:
   workflow_dispatch:
   pull_request:
+  push:
+    branches:
+      - 'feat/**'
+      - 'fix/**'
 
 jobs:
   build:
