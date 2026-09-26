@@ -39,6 +39,11 @@ on:
           - release
           - debug
         default: release
+      notes:
+        description: 'Catatan rilis (teks bebas). Kosongkan = disusun otomatis dari commit.'
+        required: false
+        default: ""
+
   # Sengaja TIDAK lagi menerbitkan rilis otomatis saat push ke `main`.
   #
   # Sebelumnya setiap push ke main langsung membangun dan menerbitkan APK ke repo publik
@@ -152,6 +157,19 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
           "$APKSIGNER" verify "$APK" || { echo "::error::APK tidak bertanda tangan valid"; exit 1; }
 
+      - name: Susun catatan rilis
+        id: notes
+        run: |
+          MASUKAN="${{ github.event.inputs.notes }}"
+          if [ -n "$MASUKAN" ]; then
+            printf '%s' "$MASUKAN" > /tmp/notes.txt
+          else
+            # Disusun dari pesan commit terakhir supaya popup pembaruan di aplikasi
+            # menampilkan hal yang benar-benar berubah, bukan template kosong.
+            git log -n 12 --pretty='format:- %s' > /tmp/notes.txt
+          fi
+          echo "--- catatan ---"; cat /tmp/notes.txt
+
       - name: Unggah sebagai artifact
         uses: actions/upload-artifact@v4
         with:
@@ -175,12 +193,18 @@ jobs:
 
           TAG="v${{ steps.cfg.outputs.version }}"
           REPO="Gxyenn/Kyora-app"
-          NOTES="Kyora ${{ steps.cfg.outputs.version }} — APK rilis siap dipasang.
+          # Badan rilis ini yang dibaca aplikasi sebagai "info pembaruan" di popup,
+          # jadi isinya disusun agar berguna: perubahan apa, lalu cara memasangnya.
+          PERUBAHAN="$(cat /tmp/notes.txt)"
+          NOTES="Kyora ${{ steps.cfg.outputs.version }} — siap dipasang.
 
-          - Ukuran kecil: R8 aktif (kode & sumber daya disusutkan).
-          - Ditandatangani keystore rilis dan diverifikasi saat build.
-          - Pasang: unduh APK di bawah. Kalau ada versi lama, uninstall dulu.
+          Yang berubah di versi ini:
+          $PERUBAHAN
 
+          Cara memasang: buka Kyora dan tekan pembaruan yang muncul — aplikasi mengunduh lalu
+          membuka pemasangnya sendiri. Kalau memasang manual, unduh APK di bawah.
+
+          Ukuran disusutkan dengan R8 dan APK ditandatangani keystore rilis (diverifikasi saat build).
           Commit: ${{ github.sha }}"
 
           # Buat atau perbarui rilis, lalu pastikan berkas APK-nya ikut terunggah.
