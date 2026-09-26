@@ -1,16 +1,21 @@
 package com.kyora.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,6 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,30 +40,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.heightIn
-import com.kyora.app.data.ImageUpload
 import com.kyora.app.KyoraApplication
+import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
+import com.kyora.app.data.UserRole
+import com.kyora.app.ui.components.AdminBadge
+import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraBackdropBrush
-import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.waktuRingkas
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -67,10 +82,20 @@ import kotlinx.coroutines.launch
  *
  *  • Pengguna biasa hanya bisa mengirim **ke pemilik** — tidak ada jalur pengguna ke pengguna.
  *  • Pemilik bisa membalas siapa pun.
- *  • Kedua arah memakai satu "kunci percakapan", jadi balasan selalu masuk ke percakapan yang sama.
+ *  • Jeda 2 detik antar pesan, ditambah hitung mundur di antarmuka, supaya tidak jadi sarana spam.
  *
- * Pembaruan berkala: percakapan diambil ulang setiap 10 detik selama layar ini terbuka, jadi
- * balasan muncul sendiri tanpa perlu keluar-masuk layar.
+ * Susunan layarnya:
+ *
+ *  • **Pesan terlama di atas, terbaru di paling bawah** — seperti percakapan pada umumnya, dan
+ *    tampilan otomatis bergulir ke pesan terbaru.
+ *  • **Dua arah dibedakan jelas**: pesan sendiri di kanan (aksen lembut), pesan lawan di kiri
+ *    dengan avatar, nama, dan centang biru bila ia admin.
+ *  • **Lampiran gambar tampil di atas kolom tulis** dan **belum terkirim** sampai kamu menekan
+ *    kirim — jadi masih bisa ditambah pesan, atau dibuang.
+ *  • **URL gambar tidak pernah ditampilkan.** Pesan bergambar dikenali dari penanda, dan yang
+ *    terlihat hanya gambarnya; menekannya membuka tampilan penuh.
+ *  • **Balas pesan**: tekan ikon balas pada sebuah pesan, lalu kutipannya muncul di atas kolom
+ *    tulis dan bisa dibatalkan.
  */
 @Composable
 fun ChatScreen(
@@ -82,7 +107,7 @@ fun ChatScreen(
     onBack: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
@@ -90,38 +115,51 @@ fun ChatScreen(
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var mengunggah by remember { mutableStateOf(false) }
+    var balas by remember { mutableStateOf<InboxItem?>(null) }
+    var lihatPenuh by remember { mutableStateOf<String?>(null) }
+
+    // Lampiran yang belum dikirim. Ditampilkan di atas kolom tulis; berkasnya baru diunggah
+    // ketika kamu menekan kirim.
+    val lampiran = remember { mutableStateListOf<Lampiran>() }
 
     suspend fun muat() {
         repo.cloud.chatThread(peerId)
-            .onSuccess { pesan = it }
+            .onSuccess { daftar ->
+                // Selalu urutkan dari terlama ke terbaru, apa pun urutan dari server — supaya
+                // pesan terbaru pasti berada di paling bawah.
+                pesan = daftar.sortedBy { it.createdAt }
+            }
             .onFailure { error = it.message }
     }
 
-    // Pemilih gambar bawaan Android. Berkasnya langsung diunggah ke layanan gambar; yang dikirim
-    // ke backend hanya URL-nya, jadi database chat tetap ringan.
-    val pilihGambar = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri != null) {
-            mengunggah = true
-            error = null
-            scope.launch {
-                ImageUpload.upload(context, uri)
-                    .onSuccess { url ->
-                        repo.sendChat(url, to = if (ownerView) peerId else null)
-                            .onSuccess { muat() }
-                            .onFailure { error = it.message }
+    // Pemilih gambar. Bisa pilih beberapa sekaligus, tetapi jumlah dan ukurannya dibatasi.
+    val pilihGambar = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val sisaSlot = (ImageUpload.MAKS_GAMBAR - lampiran.size).coerceAtLeast(0)
+            if (sisaSlot == 0) {
+                error = "Maksimal ${ImageUpload.MAKS_GAMBAR} gambar dalam satu pesan."
+                return@rememberLauncherForActivityResult
+            }
+            uris.take(sisaSlot).forEach { uri ->
+                val ukuran = ImageUpload.sizeOf(context, uri)
+                when {
+                    ukuran > ImageUpload.MAKS_BYTE -> {
+                        val mb = ImageUpload.MAKS_BYTE / (1024 * 1024)
+                        error = "Ada gambar yang lebih besar dari $mb MB, jadi tidak dilampirkan."
                     }
-                    .onFailure { error = it.message ?: "Gagal mengunggah gambar" }
-                mengunggah = false
+                    else -> lampiran.add(Lampiran(uri = uri, ukuran = ukuran))
+                }
+            }
+            if (uris.size > sisaSlot) {
+                error = "Hanya ${ImageUpload.MAKS_GAMBAR} gambar pertama yang dilampirkan."
             }
         }
     }
 
     LaunchedEffect(peerId) {
         muat()
-        // Tandai pesan masuk sudah dibaca begitu percakapan dibuka.
         runCatching { repo.markInboxRead() }
         while (true) {
             delay(8_000)
@@ -130,11 +168,83 @@ fun ChatScreen(
     }
 
     // Selalu turun ke pesan terbaru saat daftar bertambah.
-    LaunchedEffect(pesan.size) {
+    LaunchedEffect(pesan.size, lampiran.size) {
         if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
     }
 
+    // Hitung mundur jeda kirim.
+    var cooldown by remember { mutableStateOf(repo.chatCooldownRemaining()) }
+    LaunchedEffect(cooldown, pesan.size) {
+        while (true) {
+            cooldown = repo.chatCooldownRemaining()
+            if (cooldown <= 0) break
+            delay(900)
+        }
+    }
+
     val aku = repo.currentUser
+    val adaLampiran = lampiran.isNotEmpty()
+    val bisaKirim = !sending && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
+
+    fun kirim() {
+        if (!bisaKirim) return
+        val teks = draft.trim()
+        val kutipan: InboxItem? = balas
+        val akanDikirim = lampiran.toList()
+        draft = ""
+        balas = null
+        sending = true
+        error = null
+        scope.launch {
+            var gagal = false
+            // 1) Unggah semua lampiran lebih dulu. Yang berhasil dikumpulkan URL-nya.
+            val urlTerkumpul = mutableListOf<String>()
+            akanDikirim.forEach { item ->
+                val idx = lampiran.indexOfFirst { it.uri == item.uri }
+                ImageUpload.upload(context, item.uri) { progres ->
+                    if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = progres)
+                }
+                    .onSuccess { url ->
+                        urlTerkumpul.add(url)
+                        if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = 1f, selesai = true)
+                    }
+                    .onFailure { err ->
+                        gagal = true
+                        if (idx >= 0) lampiran[idx] = lampiran[idx].copy(error = err.message)
+                    }
+            }
+
+            // Hapus yang sudah berhasil dari daftar lampiran.
+            lampiran.removeAll { it.selesai }
+            // Sisakan yang gagal supaya bisa dicoba lagi.
+            if (gagal) {
+                error = "Sebagian gambar gagal diunggah. Coba kirim lagi."
+                sending = false
+                return@launch
+            }
+
+            // 2) Susun daftar pesan yang akan dikirim: gambar dulu, lalu keterangan teksnya.
+            val urutanPesan = buildList {
+                urlTerkumpul.forEach { add(InboxItem.ImageMark + it) }
+                if (teks.isNotBlank()) add(teks)
+            }
+
+            // Server menerapkan jeda 2 detik antar pesan, jadi pengiriman beruntun diberi jeda
+            // sendiri supaya tidak ditolak. Pesan pertama tidak perlu menunggu.
+            urutanPesan.forEachIndexed { index, isi ->
+                if (index > 0) delay(2_200)
+                repo.sendChat(
+                    body = isi,
+                    to = if (ownerView) peerId else null,
+                    replyId = kutipan?.id,
+                    replyPreview = kutipan?.let { cuplikan(it) },
+                ).onFailure { error = it.message }
+            }
+
+            sending = false
+            muat()
+        }
+    }
 
     Column(
         Modifier
@@ -148,10 +258,9 @@ fun ChatScreen(
             onBack = onBack,
         )
 
+        // Baris identitas lawan bicara.
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             UserAvatar(peerAvatar, peerName, size = 26.dp)
@@ -176,13 +285,9 @@ fun ChatScreen(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (pesan.isEmpty()) {
                 item {
@@ -201,119 +306,353 @@ fun ChatScreen(
             }
             items(pesan, key = { it.id }) { item ->
                 val dariAku = item.fromId == aku?.id
-                Bubble(item = item, dariAku = dariAku, ownerView = ownerView)
+                Bubble(
+                    item = item,
+                    dariAku = dariAku,
+                    ownerView = ownerView,
+                    onReply = { balas = item },
+                    onOpenImage = { url -> lihatPenuh = url },
+                )
             }
         }
 
         error?.let {
             Text(
                 it,
-                color = androidx.compose.ui.graphics.Color(0xFFF43F5E),
+                color = KyoraRose,
                 fontSize = 10.5.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
 
-        // Kolom tulis. Sama pola dengan kotak komentar: teks lalu tombol kirim.
-        Row(
+        /* ------------------------------------------------------------ lampiran & kolom tulis ---- */
+
+        Column(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Lampiran gambar. Saat mengunggah, tombolnya berubah jadi penanda cincin.
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(KyoraCard)
-                    .border(1.dp, KyoraBorder, RoundedCornerShape(15.dp))
-                    .clickable(enabled = !mengunggah) { pilihGambar.launch("image/*") },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (mengunggah) {
-                    com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 32.dp)
-                } else {
+            // Lampiran menunggu dikirim — berada DI ATAS kolom tulis, dan belum terkirim.
+            if (adaLampiran) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    lampiran.forEach { item ->
+                        LampiranPreview(
+                            item = item,
+                            onRemove = { lampiran.remove(item) },
+                        )
+                    }
+                }
+            }
+
+            // Kutipan pesan yang dibalas, dengan tombol batal.
+            balas?.let { target ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.10f))
+                        .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .width(3.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(KyoraPrimary),
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Membalas ${target.fromName}",
+                            color = KyoraPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            cuplikan(target),
+                            color = KyoraMutedForeground,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { balas = null },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(KyoraIcons.Close, contentDescription = "Batal membalas", tint = KyoraRose, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Tombol lampiran: tanda plus, bukan ikon film.
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(KyoraCard)
+                        .border(1.dp, KyoraBorder, RoundedCornerShape(15.dp))
+                        .clickable(enabled = !sending && lampiran.size < ImageUpload.MAKS_GAMBAR) {
+                            pilihGambar.launch("image/*")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        KyoraIcons.MovieCreation,
-                        contentDescription = "Kirim gambar",
-                        tint = KyoraMutedForeground,
-                        modifier = Modifier.size(18.dp),
+                        KyoraIcons.Plus,
+                        contentDescription = "Lampirkan gambar",
+                        tint = if (lampiran.size < ImageUpload.MAKS_GAMBAR) KyoraForeground else KyoraMutedForeground,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(KyoraInput)
-                    .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 13.dp, vertical = 11.dp),
-            ) {
-                if (draft.isBlank()) {
-                    Text("Tulis pesan…", color = KyoraMutedForeground, fontSize = 12.sp)
+                Spacer(Modifier.width(8.dp))
+
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(KyoraInput)
+                        .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                ) {
+                    if (draft.isBlank()) {
+                        Text(
+                            when {
+                                cooldown > 0 -> "Tunggu $cooldown detik…"
+                                balas != null -> "Tulis balasan…"
+                                adaLampiran -> "Tambahkan keterangan (opsional)…"
+                                else -> "Tulis pesan…"
+                            },
+                            color = KyoraMutedForeground, fontSize = 12.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                        cursorBrush = SolidColor(KyoraPrimary),
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
-                    cursorBrush = SolidColor(KyoraPrimary),
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Spacer(Modifier.width(9.dp))
+
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (bisaKirim) KyoraPrimary else KyoraCard)
+                        .border(1.dp, if (bisaKirim) KyoraPrimary else KyoraBorder, RoundedCornerShape(15.dp))
+                        .clickable(enabled = bisaKirim) { kirim() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (sending) {
+                        com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 32.dp)
+                    } else if (cooldown > 0) {
+                        Text("$cooldown", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                    } else {
+                        Icon(
+                            KyoraIcons.Send,
+                            contentDescription = "Kirim",
+                            tint = if (bisaKirim) KyoraForeground else KyoraMutedForeground,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.width(9.dp))
-            val bisaKirim = draft.isNotBlank() && !sending
+
+            // Keterangan batas: memberi tahu aturannya sebelum pengguna memilih gambar.
+            Text(
+                "Lampiran: maksimal ${ImageUpload.MAKS_GAMBAR} gambar, maksimal " +
+                    "${ImageUpload.MAKS_BYTE / (1024 * 1024)} MB per gambar" +
+                    if (adaLampiran) " · ${lampiran.size}/${ImageUpload.MAKS_GAMBAR} dipilih" else "",
+                color = KyoraMutedForeground.copy(alpha = 0.85f),
+                fontSize = 9.5.sp,
+                modifier = Modifier.padding(top = 7.dp),
+            )
+        }
+    }
+
+    // Tampilan penuh gambar: menekan gambar membuka di sini, bukan ke peramban.
+    lihatPenuh?.let { url ->
+        Dialog(
+            onDismissRequest = { lihatPenuh = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
             Box(
                 Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(if (bisaKirim) KyoraPrimary else KyoraCard)
-                    .border(1.dp, if (bisaKirim) KyoraPrimary else KyoraBorder, RoundedCornerShape(15.dp))
-                    .clickable(enabled = bisaKirim) {
-                        val isi = draft.trim()
-                        draft = ""
-                        sending = true
-                        scope.launch {
-                            repo.sendChat(isi, to = if (ownerView) peerId else null)
-                                .onSuccess { error = null; muat() }
-                                .onFailure { error = it.message; draft = isi }
-                            sending = false
-                        }
-                    },
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.96f))
+                    .clickable { lihatPenuh = null },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    KyoraIcons.Send,
-                    contentDescription = "Kirim",
-                    tint = if (bisaKirim) KyoraForeground else KyoraMutedForeground,
-                    modifier = Modifier.size(18.dp),
+                AsyncImage(
+                    model = url,
+                    contentDescription = "Gambar penuh",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
                 )
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(18.dp)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable { lihatPenuh = null },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(KyoraIcons.Close, contentDescription = "Tutup", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
 }
 
+/* ------------------------------------------------------------------------------ lampiran ---- */
+
+/** Satu lampiran yang menunggu dikirim. */
+private data class Lampiran(
+    val uri: Uri,
+    val ukuran: Long,
+    val progres: Float = 0f,
+    val selesai: Boolean = false,
+    val error: String? = null,
+)
+
+/**
+ * Pratinjau lampiran di atas kolom tulis: gambar kecil, ukuran berkas, progres unggah, dan tombol
+ * buang. Karena berada di daftar ini (bukan langsung terkirim), kamu masih bisa menambah pesan.
+ */
+@Composable
+private fun LampiranPreview(item: Lampiran, onRemove: () -> Unit) {
+    Box(
+        Modifier
+            .size(72.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(
+                1.dp,
+                when {
+                    item.error != null -> KyoraRose.copy(alpha = 0.7f)
+                    item.progres > 0f -> KyoraPrimary.copy(alpha = 0.6f)
+                    else -> KyoraBorder
+                },
+                RoundedCornerShape(14.dp),
+            ),
+    ) {
+        AsyncImage(
+            model = item.uri,
+            contentDescription = "Lampiran",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        if (item.progres > 0f && !item.selesai) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 34.dp)
+            }
+        }
+
+        if (item.error != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Gagal",
+                    color = KyoraRose,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // Tombol buang, selalu terlihat supaya tidak ada yang "terjebak" terkirim.
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(3.dp)
+                .size(20.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.62f))
+                .clickable(enabled = !item.selesai) { onRemove() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(KyoraIcons.Close, contentDescription = "Buang lampiran", tint = Color.White, modifier = Modifier.size(12.dp))
+        }
+
+        // Ukuran berkas, supaya jelas berapa yang akan diunggah.
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.62f))
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+        ) {
+            Text(
+                if (item.ukuran > 0) "${item.ukuran / (1024 * 1024)} MB" else "? MB",
+                color = Color.White,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/* -------------------------------------------------------------------------------- gelembung ---- */
+
+/** Cuplikan singkat sebuah pesan untuk kutipan balasan. */
+private fun cuplikan(item: InboxItem): String =
+    when {
+        item.imageUrl != null -> "Gambar"
+        item.body.isBlank() -> "Pesan"
+        item.body.length <= 90 -> item.body
+        else -> item.body.take(90) + "…"
+    }
+
 /**
  * Satu gelembung pesan.
  *
- * Dua arah dibedakan dengan tiga hal sekaligus supaya tidak pernah ambigu: posisi (kanan/kiri),
- * warna (aksen lembut untuk pesan sendiri, permukaan netral untuk pesan lawan), dan bentuk sudut
- * (sisi yang "menempel" ke pengirim lebih tajam). Isinya bisa teks, atau gambar bila pesannya
- * berupa URL gambar hasil unggahan.
+ * Arah dibedakan oleh tiga hal sekaligus supaya tidak ambigu: posisi (kanan/kiri), warna (aksen
+ * lembut untuk pesan sendiri, permukaan netral untuk lawan), dan bentuk sudut. Isinya bisa teks,
+ * gambar, dan/atau kutipan pesan yang dibalas.
  */
 @Composable
-private fun Bubble(item: InboxItem, dariAku: Boolean, ownerView: Boolean) {
+private fun Bubble(
+    item: InboxItem,
+    dariAku: Boolean,
+    ownerView: Boolean,
+    onReply: () -> Unit,
+    onOpenImage: (String) -> Unit,
+) {
     val bentuk = RoundedCornerShape(
         topStart = 18.dp,
         topEnd = 18.dp,
         bottomStart = if (dariAku) 18.dp else 6.dp,
         bottomEnd = if (dariAku) 6.dp else 18.dp,
     )
-    val gambar = ImageUpload.isImageUrl(item.body)
-    val pembukaTautan = androidx.compose.ui.platform.LocalUriHandler.current
+    val gambar = item.imageUrl
+    val teks = item.displayText
 
     Row(
         Modifier.fillMaxWidth(),
@@ -325,10 +664,10 @@ private fun Bubble(item: InboxItem, dariAku: Boolean, ownerView: Boolean) {
         }
 
         Column(
-            Modifier.fillMaxWidth(0.8f),
+            Modifier.fillMaxWidth(0.82f),
             horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
         ) {
-            // Nama pengirim hanya di sisi lawan — pesan sendiri tidak perlu menyebut diri sendiri.
+            // Nama pengirim + centang biru (bila dia admin) hanya di sisi lawan.
             if (!dariAku) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -337,7 +676,13 @@ private fun Bubble(item: InboxItem, dariAku: Boolean, ownerView: Boolean) {
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    if (ownerView) {
+                    // Centang biru mengikuti PERAN ASLI pengirim (disimpan saat pesan dibuat),
+                    // jadi admin mana pun tampil dengan centang — bukan hanya pemilik.
+                    if (item.fromRole == UserRole.ADMIN.wire) {
+                        Spacer(Modifier.width(4.dp))
+                        AdminBadge(size = 13.dp)
+                    }
+                    if (!ownerView && item.fromRole == UserRole.ADMIN.wire) {
                         Spacer(Modifier.width(5.dp))
                         Box(
                             Modifier
@@ -372,33 +717,66 @@ private fun Bubble(item: InboxItem, dariAku: Boolean, ownerView: Boolean) {
                         if (dariAku) KyoraPrimary.copy(alpha = 0.40f) else KyoraBorder,
                         bentuk,
                     )
-                    .padding(if (gambar) 5.dp else 12.dp),
+                    .padding(if (gambar != null) 5.dp else 12.dp),
             ) {
-                if (gambar) {
-                    AsyncImage(
-                        model = item.body,
-                        contentDescription = "Gambar dari ${item.fromName}",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { runCatching { pembukaTautan.openUri(item.body) } },
-                    )
-                } else {
-                    Text(
-                        item.body,
-                        color = KyoraForeground,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                    )
+                Column {
+                    // Kutipan pesan yang dibalas.
+                    if (item.isReplying) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (gambar != null) 6.dp else 8.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color.Black.copy(alpha = 0.22f))
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(3.dp)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (dariAku) KyoraPrimary else KyoraAccent),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                item.replyPreview.ifBlank { "Pesan" },
+                                color = KyoraMutedForeground,
+                                fontSize = 10.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (gambar != null) {
+                        AsyncImage(
+                            model = gambar,
+                            contentDescription = "Gambar dari ${item.fromName}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 280.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onOpenImage(gambar) },
+                        )
+                    }
+
+                    if (teks.isNotBlank()) {
+                        Text(
+                            teks,
+                            color = KyoraForeground,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            modifier = if (gambar != null) Modifier.padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 4.dp) else Modifier,
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (gambar) {
-                    // Beri tahu bahwa yang dikirim adalah gambar, bukan tautan mentah.
+                if (gambar != null) {
                     Text("Gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.sp)
                 }
                 Text(
@@ -406,6 +784,24 @@ private fun Bubble(item: InboxItem, dariAku: Boolean, ownerView: Boolean) {
                     color = KyoraMutedForeground.copy(alpha = 0.85f),
                     fontSize = 9.sp,
                 )
+                Spacer(Modifier.width(6.dp))
+                // Aksi balas: kecil dan tenang, tapi selalu ada di setiap pesan.
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .clickable { onReply() }
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.Reply,
+                        contentDescription = "Balas pesan ini",
+                        tint = KyoraPrimary.copy(alpha = 0.8f),
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Balas", color = KyoraPrimary.copy(alpha = 0.8f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

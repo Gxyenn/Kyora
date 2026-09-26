@@ -807,10 +807,29 @@ fun KyoraVideoPlayer(
                         lineHeight = 16.sp,
                         textAlign = TextAlign.Center,
                     )
+                    // Saran cadangan: sumber kadang hanya bermasalah pada satu resolusi.
+                    // Mengganti kualitas sering menyelesaikannya tanpa perlu menunggu.
+                    if (streams.size > 1) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Kalau tetap gagal, coba ganti resolusi — biasanya sumber pada " +
+                                "resolusi lain masih sehat.",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 10.5.sp,
+                            lineHeight = 15.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
-                    PillButton(label = "Coba Lagi") {
-                        PlayerHub.invalidateLoadedMedia()
-                        retryToken++
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton(label = "Coba Lagi") {
+                            PlayerHub.invalidateLoadedMedia()
+                            retryToken++
+                        }
+                        // Hanya muncul kalau memang ada pilihan lain.
+                        if (streams.size > 1) {
+                            PillButton(label = "Ganti Resolusi") { showSettings = true }
+                        }
                     }
                 }
             }

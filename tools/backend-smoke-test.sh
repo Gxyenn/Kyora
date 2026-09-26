@@ -184,6 +184,26 @@ SAMA=$(curl -s "${AUTH_TOKEN[@]}" -X PUT "$B/profile" -H "$J" -H "$MEMBER" \
   -d '{"name":"Member","username":"NamaBaruPertama"}' | json "'ok' if 'error' not in d else 'error'")
 check "menyimpan tanpa mengubah nama tetap boleh" ok "$SAMA"
 
+echo "== balas pesan & jeda chat =="
+# t-fourth belum pernah mengirim chat, jadi tidak terkena jeda.
+KIRIM1=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/chat" -H "$J" -H "$FOURTH" \
+  -d '{"body":"pesan pertama dengan kutipan","reply_id":"abc-123","reply_preview":"pesan lama"}' \
+  | json "'ok' if 'error' not in d else 'error'")
+check "kirim pesan dengan kutipan diterima" ok "$KIRIM1"
+KIRIM2=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/chat" -H "$J" -H "$FOURTH" \
+  -d '{"body":"pesan kedua terlalu cepat"}' | json "'ditolak' if 'error' in d else 'lolos'")
+check "jeda antar pesan chat aktif" ditolak "$KIRIM2"
+BALAS=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/chat" -H "$J" -H "$ADMIN" \
+  -d '{"to":"t-fourth","body":"balasan dari pemilik"}' | json "'ok' if 'error' not in d else 'error'")
+check "pemilik membalas pesan pengguna" ok "$BALAS"
+
+KUTIPAN=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/thread?with=t-admin" -H "$FOURTH" \
+  | json "sum(1 for i in d['data'] if i['reply_id']=='abc-123' and i['reply_preview']=='pesan lama')")
+check "kutipan balasan tersimpan" 1 "$KUTIPAN"
+PERAN=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/thread?with=t-fourth" -H "$ADMIN" \
+  | json "sum(1 for i in d['data'] if i['from_role']=='admin')")
+check "peran pengirim disimpan (centang biru chat)" 1 "$PERAN"
+
 fi
 
 echo "== keamanan: identitas harus terbukti =="

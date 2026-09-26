@@ -415,8 +415,28 @@ class KyoraRepo(context: Context) {
         return inbox
     }
 
-    suspend fun sendChat(body: String, to: String? = null): Result<Unit> =
-        cloud.sendChat(body, to).onSuccess { refreshInbox() }
+    /** Waktu pesan chat terakhir dikirim — dipakai menghitung jeda anti-spam di antarmuka. */
+    var lastChatAt: Long
+        get() = prefs.getLong(KEY_LAST_CHAT, 0L)
+        private set(v) = prefs.edit().putLong(KEY_LAST_CHAT, v).apply()
+
+    /** Sisa jeda (detik) sebelum boleh mengirim pesan lagi. `0` berarti sudah boleh. */
+    fun chatCooldownRemaining(): Int {
+        val lewat = (System.currentTimeMillis() - lastChatAt) / 1000
+        return (CHAT_COOLDOWN_DETIK - lewat).coerceAtLeast(0L).toInt()
+    }
+
+    suspend fun sendChat(
+        body: String,
+        to: String? = null,
+        replyId: String? = null,
+        replyPreview: String? = null,
+    ): Result<Unit> =
+        cloud.sendChat(body, to, replyId, replyPreview)
+            .onSuccess {
+                lastChatAt = System.currentTimeMillis()
+                refreshInbox()
+            }
 
     suspend fun markInboxRead(): Result<Unit> =
         cloud.markInboxRead(all = true).onSuccess { refreshInbox() }
@@ -533,8 +553,12 @@ class KyoraRepo(context: Context) {
         const val KEY_SPLASH_SEEN = "splash_seen"
         const val KEY_BROADCAST_SEEN = "broadcast_seen"
         const val KEY_LAST_COMMENT = "last_comment_at"
+        const val KEY_LAST_CHAT = "last_chat_at"
 
         /** Harus sama dengan JEDA_KOMENTAR_DETIK di backend. */
         const val COMMENT_COOLDOWN_DETIK = 12L
+
+        /** Harus sama dengan JEDA_CHAT_DETIK di backend. */
+        const val CHAT_COOLDOWN_DETIK = 2L
     }
 }
