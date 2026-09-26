@@ -53,8 +53,27 @@ class KyoraRepo(context: Context) {
         // Setiap permintaan ke backend membawa ID token Google yang masih berlaku.
         // Backend memakainya untuk membuktikan identitas, jadi `sub` yang dikirim badan
         // permintaan tidak lagi bisa dipalsukan.
-        cloud.idTokenProvider = { freshIdToken() }
+        cloud.idTokenProvider = { paksa -> freshIdToken(paksa) }
+        // Token sesi dipakai lebih dulu oleh klien; kalau server menolak karena sesi tidak sah
+        // lagi, aplikasi menandainya supaya pengguna diminta masuk ulang (bukan gagal diam-diam).
+        cloud.sessionToken = sessionToken
+        cloud.onSessionInvalid = { perluMasukUlang = true }
     }
+
+    /**
+     * Token sesi Kyora (berlaku 30 hari) — inilah yang dipakai untuk semua permintaan setelah
+     * login, sehingga tidak lagi bergantung pada ID token Google yang hanya ±1 jam.
+     */
+    var sessionToken: String?
+        get() = prefs.getString(KEY_SESSION, null)
+        private set(v) {
+            prefs.edit().putString(KEY_SESSION, v).apply()
+            cloud.sessionToken = v
+        }
+
+    /** True bila sesi sudah tidak bisa dipakai dan pengguna perlu masuk ulang. */
+    var perluMasukUlang by mutableStateOf(false)
+        private set
 
     /** ID token Google terakhir yang kita pegang (belum tentu masih berlaku). */
     private var idToken: String?
@@ -72,10 +91,10 @@ class KyoraRepo(context: Context) {
      * Mengembalikan `null` kalau akun sudah tidak bisa dipakai lagi — pemanggil backend akan
      * menerima 401 dan aplikasi meminta pengguna masuk ulang.
      */
-    suspend fun freshIdToken(): String? {
+    suspend fun freshIdToken(paksa: Boolean = false): String? {
         val now = System.currentTimeMillis()
         val current = idToken
-        if (!current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS) {
+        if (!paksa && !current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS) {
             return current
         }
         val refreshed = GoogleAuth.silentIdToken(appContext) ?: current
@@ -144,18 +163,66 @@ class KyoraRepo(context: Context) {
             idToken = result.idToken
             idTokenAt = System.currentTimeMillis()
             currentUser = result.user
+            cloud.createSession(result.idToken).onSuccess { sessionToken = it; perluMasukUlang = false }
             cloud.upsertProfile(result.user)
             syncScope.launch { pullFromCloud() }
         }
         return result
     }
 
+    /**
+     * Pastikan sesi masih bisa dipakai saat aplikasi dibuka.
+     *
+     * Kalau token sesi belum ada (mis. setelah pembaruan aplikasi) atau sudah ditolak server,
+     * aplikasi mencoba login senyap lewat Google lalu menukarnya sekali lagi. Bila tetap gagal,
+     * [perluMasukUlang] ditandai supaya antarmuka meminta pengguna masuk ulang dengan jelas —
+     * bukan menampilkan galat "Login Google diperlukan" di tengah panel.
+     */
+    suspend fun pastikanSesi(): Boolean {
+        if (!isSignedIn) return false
+        if (sessionToken.isNullOrBlank()) {
+            val token = freshIdToken(paksa = true)
+            if (!token.isNullOrBlank()) {
+                cloud.createSession(token).onSuccess {
+                    sessionToken = it
+                    perluMasukUlang = false
+                }
+            }
+        }
+        // Uji dengan permintaan ringan beridentitas.
+        val uji = cloud.banStatus()
+        if (uji.isSuccess) {
+            perluMasukUlang = false
+            return true
+        }
+        val pesan = uji.exceptionOrNull()?.message.orEmpty()
+        if (pesan.contains("Login Google", ignoreCase = true)) {
+            val token = freshIdToken(paksa = true)
+            if (!token.isNullOrBlank()) {
+                cloud.createSession(token).onSuccess { sessionToken = it }
+            }
+            val ulang = cloud.banStatus()
+            if (ulang.isSuccess) {
+                perluMasukUlang = false
+                return true
+            }
+            perluMasukUlang = true
+            return false
+        }
+        // Gagal karena jaringan: jangan menghukum pengguna dengan permintaan masuk ulang.
+        return true
+    }
+
     suspend fun signOut(context: Context) {
         GoogleAuth.signOut(context)
+        // Hapus sesi di server lebih dulu supaya token lama tidak bisa dipakai lagi.
+        runCatching { cloud.endSession() }
         currentUser = null
         idToken = null
         idTokenAt = 0L
+        sessionToken = null
         ban = null
+        perluMasukUlang = false
     }
 
     /* ------------------------------------------------------- konfigurasi pemilik ---- */
@@ -194,7 +261,11 @@ class KyoraRepo(context: Context) {
 
     suspend fun admins(): Result<List<AdminEntry>> = cloud.admins()
 
-    suspend fun addAdmin(email: String): Result<Unit> = cloud.addAdmin(email)
+    suspend fun addAdmin(
+        email: String,
+        tag: String = "",
+        isDeveloper: Boolean? = null,
+    ): Result<Unit> = cloud.addAdmin(email, tag, isDeveloper)
 
     suspend fun removeAdmin(email: String): Result<Unit> = cloud.removeAdmin(email)
 
@@ -591,6 +662,7 @@ class KyoraRepo(context: Context) {
         const val KEY_HISTORY = "history"
         const val KEY_USER = "account_user"
         const val KEY_ID_TOKEN = "account_id_token"
+        const val KEY_SESSION = "account_session"
         const val KEY_ID_TOKEN_AT = "account_id_token_at"
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"

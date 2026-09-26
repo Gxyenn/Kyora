@@ -34,7 +34,19 @@ class KyoraCloud {
      * Backend memakai token ini untuk **membuktikan identitas** pemanggil, sehingga `sub`/`email`
      * yang ditulis di badan permintaan tidak lagi bisa dipalsukan.
      */
-    var idTokenProvider: (suspend () -> String?)? = null
+    var idTokenProvider: (suspend (Boolean) -> String?)? = null
+
+    /**
+     * Token sesi Kyora (berlaku 30 hari) — dikirim sebagai header `x-kyora-session`.
+     *
+     * Inilah yang membuat aplikasi tidak bergantung pada ID token Google yang hanya bertahan ±1 jam.
+     * Sebelumnya, begitu token Google tua, semua permintaan beridentitas ditolak "Login Google
+     * diperlukan" padahal pengguna jelas sedang masuk.
+     */
+    var sessionToken: String? = null
+
+    /** Dipanggil bila sesi benar-benar tidak bisa dipakai lagi — pemanggil bisa meminta masuk ulang. */
+    var onSessionInvalid: (() -> Unit)? = null
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -62,9 +74,10 @@ class KyoraCloud {
         method: String,
         path: String,
         body: JSONObject? = null,
+        sudahDicobaUlang: Boolean = false,
     ): JSONObject = withContext(Dispatchers.IO) {
         check(configured) { "Backend belum dikonfigurasi" }
-        val idToken = runCatching { idTokenProvider?.invoke() }.getOrNull()
+        val idToken = runCatching { idTokenProvider?.invoke(false) }.getOrNull()
         val builder = Request.Builder()
             .url(url(path))
             .header("Accept", "application/json")
@@ -74,6 +87,9 @@ class KyoraCloud {
                 }
                 if (!idToken.isNullOrBlank()) {
                     header(AccountConfig.CLOUD_ID_TOKEN_HEADER, idToken)
+                }
+                if (!sessionToken.isNullOrBlank()) {
+                    header("x-kyora-session", sessionToken!!)
                 }
             }
         val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -88,6 +104,17 @@ class KyoraCloud {
             val obj = runCatching { JSONObject(text) }.getOrNull()
             if (!res.isSuccessful) {
                 val msg = obj?.optString("error").orEmpty()
+
+                // 401 pada permintaan beridentitas: token bisa jadi sudah tua. Sekali saja,
+                // token disegarkan paksa lalu permintaan diulang — jadi pengguna tidak melihat
+                // galat hanya karena token Google-nya baru kedaluwarsa di tengah pemakaian.
+                if (res.code == 401 && !sudahDicobaUlang && idTokenProvider != null) {
+                    val baru = runCatching { idTokenProvider?.invoke(true) }.getOrNull()
+                    if (!baru.isNullOrBlank()) {
+                        return@withContext call(method, path, body, sudahDicobaUlang = true)
+                    }
+                    onSessionInvalid?.invoke()
+                }
                 throw ApiException(msg.ifBlank { "HTTP ${res.code} — backend menolak permintaan" })
             }
             obj ?: throw ApiException("Balasan backend tidak dikenali")
@@ -273,6 +300,39 @@ class KyoraCloud {
         Unit
     }
 
+    /* --------------------------------------------------------------------------- sesi ---- */
+
+    /** Tukar ID token Google dengan token sesi Kyora. Mengembalikan waktu kedaluwarsanya (epoch ms). */
+    suspend fun createSession(idToken: String): Result<Long> = runCatching {
+        check(configured) { "Backend belum dikonfigurasi" }
+        val request = Request.Builder()
+            .url(url("/session"))
+            .header("Accept", "application/json")
+            .header(AccountConfig.CLOUD_ID_TOKEN_HEADER, idToken)
+            .apply { if (AccountConfig.CLOUD_API_TOKEN.isNotBlank()) header("x-kyora-token", AccountConfig.CLOUD_API_TOKEN) }
+            .post(JSONObject().toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { res ->
+            val text = res.body?.string().orEmpty()
+            val obj = runCatching { JSONObject(text) }.getOrNull()
+            if (!res.isSuccessful) {
+                throw ApiException(obj?.optString("error").orEmpty().ifBlank { "Sesi gagal dibuat (HTTP ${res.code})" })
+            }
+            val data = obj?.optJSONObject("data")
+            val token = data?.optString("token").orEmpty()
+            if (token.isBlank()) throw ApiException("Balasan sesi tidak dikenali")
+            sessionToken = token
+            data.optLong("expires_at", 0L)
+        }
+    }
+
+    /** Hapus token sesi di server saat keluar, supaya tidak bisa dipakai lagi. */
+    suspend fun endSession(): Result<Unit> = runCatching {
+        if (!configured) return@runCatching
+        runCatching { call("DELETE", "/session") }
+        sessionToken = null
+    }
+
     /* --------------------------------------------------------------- pengaturan jauh ---- */
 
     /**
@@ -306,8 +366,14 @@ class KyoraCloud {
         parseAdminList(obj.optJSONArray("data"))
     }
 
-    suspend fun addAdmin(email: String): Result<Unit> = runCatching {
-        call("POST", "/admins", JSONObject().put("email", email))
+    suspend fun addAdmin(
+        email: String,
+        tag: String = "",
+        isDeveloper: Boolean? = null,
+    ): Result<Unit> = runCatching {
+        val payload = JSONObject().put("email", email).put("tag", tag)
+        if (isDeveloper != null) payload.put("is_developer", isDeveloper)
+        call("POST", "/admins", payload)
         Unit
     }
 
@@ -326,6 +392,10 @@ data class AppUser(
     val avatarUrl: String?,
     val role: UserRole,
     val isOwner: Boolean,
+    /** Label tampilan, mis. "Moderator". Kosong = tanpa label. */
+    val tag: String = "",
+    /** Boleh membuka panel Developer (diatur pemilik asli). */
+    val isDeveloper: Boolean = false,
 )
 
 internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
@@ -339,6 +409,8 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
             role = UserRole.fromWire(o.optString("role")),
             isOwner = o.optBoolean("is_owner", false),
+            tag = o.optString("tag"),
+            isDeveloper = o.optBoolean("is_developer", false),
         )
     }
 }
@@ -351,6 +423,10 @@ data class AdminEntry(
     val avatarUrl: String?,
     val addedBy: String?,
     val isOwner: Boolean,
+    /** Label tampilan, mis. "Moderator". */
+    val tag: String = "",
+    /** Boleh membuka panel Developer. */
+    val isDeveloper: Boolean = false,
 )
 
 internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
@@ -364,6 +440,8 @@ internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
             avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
             addedBy = o.optString("addedBy").takeIf { it.isNotBlank() },
             isOwner = o.optBoolean("isOwner", false),
+            tag = o.optString("tag"),
+            isDeveloper = o.optBoolean("is_developer", false),
         )
     }
 }

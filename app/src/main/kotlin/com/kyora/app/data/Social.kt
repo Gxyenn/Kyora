@@ -52,6 +52,10 @@ data class KyoraUser(
     val createdAt: Long = 0L,
     /** Epoch ms kapan nama boleh diubah lagi (dihitung server: sekali per jam). */
     val nameChangeAvailableAt: Long = 0L,
+    /** Label tampilan dari Developer, mis. "Moderator". */
+    val tag: String = "",
+    /** Boleh membuka panel Developer. */
+    val isDeveloper: Boolean = false,
 ) {
     /** Sisa jeda ganti nama dalam milidetik; `0` berarti sudah boleh diubah. */
     fun renameCooldownLeft(now: Long = System.currentTimeMillis()): Long =
@@ -120,6 +124,8 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         role = UserRole.resolve(email, o.optString("role")),
         createdAt = o.optLong("created_at"),
         nameChangeAvailableAt = o.optLong("name_change_available_at", 0L),
+        tag = o.optString("tag"),
+        isDeveloper = o.optBoolean("is_developer", false),
     )
 }
 

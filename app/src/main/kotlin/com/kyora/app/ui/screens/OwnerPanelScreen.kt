@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,10 +57,11 @@ import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.MaintenanceState
 import com.kyora.app.data.UserRole
-import com.kyora.app.ui.components.AdminBadge
+import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.components.KyoraFaceAvatar
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.UserPickerSheet
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
@@ -74,19 +76,21 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** Pilihan label cepat saat mengangkat admin. */
+private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel")
+
 /**
- * **Panel pemilik** — hanya terbuka untuk email di `AccountConfig.OWNER_EMAILS`.
+ * **Panel Developer** — hanya terbuka untuk pemilik asli dan admin yang diberi akses panel.
  *
- * Susunannya sengaja dibagi menjadi empat tab, karena sebelumnya semua pengaturan ditumpuk dalam
- * satu gulungan panjang sehingga sulit dicari:
+ * Susunannya dibagi empat tab supaya tidak menjadi satu gulungan panjang yang sulit dicari:
  *
- *  • **Ringkasan** — identitas pemilik + keadaan aplikasi sekilas, dan aksi yang sering dipakai.
- *  • **Pengguna** — kelola admin, dan mulai percakapan pribadi dengan pengguna mana pun.
+ *  • **Ringkasan** — identitas, keadaan aplikasi sekilas, dan tindakan yang sering dipakai.
+ *  • **Pengguna** — mengangkat admin (dengan label & akses panel), memblokir akun, dan chat pribadi.
  *  • **Konten** — tautan sosial dan popup pengumuman.
  *  • **Sistem** — mode perawatan dan rilis aplikasi.
  *
- * Setiap daftar memakai baris yang sama bentuknya (avatar, dua baris teks, satu aksi di kanan),
- * jadi tidak ada lagi tombol kecil yang berdesakan.
+ * Pemilihan akun dilakukan lewat **sheet pencarian** ([UserPickerSheet]) yang bisa dimuat bertahap,
+ * karena daftar akun bisa panjang dan mencarinya di dalam panel sangat melelahkan.
  */
 private enum class PanelTab(val label: String, val icon: ImageVector) {
     Ringkasan("Ringkasan", KyoraIcons.Info),
@@ -99,22 +103,26 @@ private enum class PanelTab(val label: String, val icon: ImageVector) {
 fun OwnerPanelScreen(
     onBack: () -> Unit,
     onOpenUpdate: (AppUpdate) -> Unit,
-    /** Membuka percakapan dengan salah satu pengguna. */
     onOpenChat: (String, String, String?) -> Unit = { _, _, _ -> },
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
     val config = repo.remoteConfig
     val aku = repo.currentUser
+    val ownerAsli = AccountConfig.isOwner(aku?.email)
 
     var tab by remember { mutableStateOf(PanelTab.Ringkasan) }
     var note by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
-    /* ------------------------------------------------------------------------ admin ---- */
+    /* ------------------------------------------------------------------------- admin ---- */
     val admins = remember { mutableStateListOf<AdminEntry>() }
     var adminsLoading by remember { mutableStateOf(true) }
-    var newAdmin by remember { mutableStateOf("") }
+    var pilihAdmin by remember { mutableStateOf(false) }
+    var kandidatAdmin by remember { mutableStateOf<AppUser?>(null) }
+    var tagAdmin by remember { mutableStateOf(TAG_ADMIN.first()) }
+    var tagCustom by remember { mutableStateOf("") }
+    var aksesDeveloper by remember { mutableStateOf(false) }
 
     suspend fun loadAdmins() {
         adminsLoading = true
@@ -124,10 +132,11 @@ fun OwnerPanelScreen(
         adminsLoading = false
     }
 
-    /* ------------------------------------------------------------------ pemblokiran ---- */
+    /* ------------------------------------------------------------------- pemblokiran ---- */
     val daftarBan = remember { mutableStateListOf<BanEntry>() }
-    var alasanBan by remember { mutableStateOf("") }
+    var pilihBan by remember { mutableStateOf(false) }
     var banUntuk by remember { mutableStateOf<AppUser?>(null) }
+    var alasanBan by remember { mutableStateOf("") }
     var durasiBan by remember { mutableStateOf(BAN_DURATIONS[2].label) }
 
     suspend fun loadBans() {
@@ -161,16 +170,16 @@ fun OwnerPanelScreen(
         sosialTersimpan = if (soc.isEmpty) null else soc.entries.joinToString(" · ") { it.first }
     }
 
-    /* ------------------------------------------------------------------------ popup ---- */
+    /* ------------------------------------------------------------------------- popup ---- */
     var popup by remember { mutableStateOf(config.broadcast) }
     LaunchedEffect(config.broadcast) { popup = config.broadcast }
 
-    /* -------------------------------------------------------------------- perawatan ---- */
+    /* --------------------------------------------------------------------- perawatan ---- */
     var maintenance by remember { mutableStateOf(config.maintenance) }
     LaunchedEffect(config.maintenance) { maintenance = config.maintenance }
     var durationMinutes by remember { mutableStateOf(0) }
 
-    /* ------------------------------------------------------------------------ rilis ---- */
+    /* ------------------------------------------------------------------------- rilis ---- */
     var checkingUpdate by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -195,6 +204,24 @@ fun OwnerPanelScreen(
         }
     }
 
+    // Sheet pemilih akun — satu komponen untuk mengangkat admin maupun memblokir.
+    if (pilihAdmin) {
+        UserPickerSheet(
+            title = "Pilih akun",
+            subtitle = "Cari dengan nama atau Gmail, lalu ketuk untuk memilih.",
+            onDismiss = { pilihAdmin = false },
+            onPick = { u -> kandidatAdmin = u; pilihAdmin = false },
+        )
+    }
+    if (pilihBan) {
+        UserPickerSheet(
+            title = "Pilih akun untuk diblokir",
+            subtitle = "Cari dengan nama atau Gmail, lalu ketuk untuk memilih.",
+            onDismiss = { pilihBan = false },
+            onPick = { u -> banUntuk = u; alasanBan = ""; pilihBan = false },
+        )
+    }
+
     Column(Modifier.fillMaxSize().background(KyoraBackground)) {
         KyoraTopBar(
             title = "Panel Developer",
@@ -207,18 +234,23 @@ fun OwnerPanelScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { OwnerIdentityCard(aku?.avatarUrl, aku?.displayName ?: "Developer", aku?.email ?: "", config.maintenance.blocksNow()) }
-
             item {
-                PanelTabBar(selected = tab, onSelect = { tab = it })
+                IdentityCard(
+                    avatarUrl = aku?.avatarUrl,
+                    nama = aku?.displayName ?: "Developer",
+                    email = aku?.email ?: "",
+                    tag = aku?.tag.orEmpty(),
+                    perawatanAktif = config.maintenance.blocksNow(),
+                    aksesPanel = aku?.isDeveloper == true || ownerAsli,
+                )
             }
 
-            if (note != null) {
-                item { PanelNote(note!!) }
-            }
+            item { TabBar(selected = tab, onSelect = { tab = it }) }
+
+            note?.let { pesan -> item { PanelNote(pesan) } }
 
             when (tab) {
-                /* ------------------------------------------------------------ RINGKASAN ---- */
+                /* ------------------------------------------------------------- RINGKASAN ---- */
                 PanelTab.Ringkasan -> {
                     item {
                         PanelSection(
@@ -227,7 +259,8 @@ fun OwnerPanelScreen(
                             subtitle = "Gambaran singkat; tindakan cepat ada di bawahnya.",
                         ) {
                             StatRow("Admin", "${admins.size}")
-                            StatRow("Pengguna", "${pengguna.size}")
+                            StatRow("Akun terdaftar", "${pengguna.size}")
+                            StatRow("Diblokir", "${daftarBan.count { it.active }}")
                             StatRow("Perawatan", if (config.maintenance.blocksNow()) "Aktif" else "Mati")
                             StatRow("Popup", if (config.broadcast.hasContent) "Ada" else "Belum ada")
                             StatRow("Versi terpasang", BuildConfig.VERSION_NAME)
@@ -243,7 +276,7 @@ fun OwnerPanelScreen(
                             QuickAction(
                                 icon = KyoraIcons.Notif,
                                 label = if (config.maintenance.blocksNow()) "Matikan mode perawatan" else "Nyalakan mode perawatan",
-                                desc = "Mengunci aplikasi untuk semua orang kecuali kamu",
+                                desc = "Mengunci aplikasi untuk semua orang kecuali Developer",
                                 onClick = {
                                     val baru = !maintenance.enabled
                                     maintenance = maintenance.copy(enabled = baru)
@@ -277,170 +310,159 @@ fun OwnerPanelScreen(
                                 },
                             )
                             QuickAction(
-                                icon = KyoraIcons.Send,
-                                label = "Buka pesan pengguna",
-                                desc = "${percakapan.size} percakapan",
-                                onClick = { tab = PanelTab.Pengguna },
+                                icon = KyoraIcons.Lock,
+                                label = "Blokir pengguna",
+                                desc = "Tentukan alasan dan lama pemblokiran",
+                                onClick = { tab = PanelTab.Pengguna; pilihBan = true },
                             )
                         }
                     }
                 }
 
-                /* ------------------------------------------------------------- PENGGUNA ---- */
+                /* -------------------------------------------------------------- PENGGUNA ---- */
                 PanelTab.Pengguna -> {
                     item {
                         PanelSection(
                             icon = KyoraIcons.AdminPanelSettings,
                             title = "Admin",
-                            subtitle = "Hanya Developer yang bisa mengangkat atau mencabut admin. Admin yang " +
-                                "kamu angkat tidak bisa mengangkat admin lain.",
+                            subtitle = "Pemilik asli bisa memberi label dan akses panel Developer. Admin yang " +
+                                "diangkat tidak bisa mengangkat admin lain.",
                         ) {
                             if (adminsLoading) {
-                                CircularProgressIndicator(
-                                    color = KyoraPrimary, strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                             } else {
-                                admins.forEachIndexed { i, entry ->
+                                admins.forEach { entry ->
                                     ListRow(
                                         avatarUrl = entry.avatarUrl,
                                         title = entry.name,
                                         subtitle = entry.email,
-                                        trailingOwner = entry.isOwner,
+                                        badge = when {
+                                            entry.isOwner -> "DEVELOPER"
+                                            entry.tag.isNotBlank() -> entry.tag.uppercase()
+                                            entry.isDeveloper -> "PANEL"
+                                            else -> "ADMIN"
+                                        },
                                         trailingLabel = if (entry.isOwner) null else "Cabut",
                                         trailingDanger = true,
                                         enabled = !busy,
                                         onClick = {
-                                            if (entry.isOwner) return@ListRow
-                                            scope.launch {
-                                                busy = true
-                                                repo.removeAdmin(entry.email)
-                                                    .onSuccess {
-                                                        note = "${entry.email} bukan admin lagi."
-                                                        loadAdmins()
-                                                    }
-                                                    .onFailure { note = it.message }
-                                                busy = false
+                                            if (!entry.isOwner) {
+                                                scope.launch {
+                                                    busy = true
+                                                    repo.removeAdmin(entry.email)
+                                                        .onSuccess { note = "${entry.email} bukan admin lagi."; loadAdmins() }
+                                                        .onFailure { note = it.message }
+                                                    busy = false
+                                                }
                                             }
                                         },
                                     )
-                                    if (i < admins.lastIndex) Separator()
+                                    Separator()
                                 }
                                 if (admins.none { !it.isOwner }) {
-                                    Spacer(Modifier.height(8.dp))
-                                    InfoLine("Belum ada admin tambahan. Tombol \"Cabut\" akan muncul di barisnya begitu kamu menambahkan satu.")
+                                    InfoLine("Belum ada admin tambahan.")
                                 }
                             }
 
                             Spacer(Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                PanelField(
-                                    label = "Tambahkan admin",
-                                    value = newAdmin,
-                                    hint = "nama@gmail.com",
-                                    keyboardType = KeyboardType.Email,
-                                    modifier = Modifier.weight(1f),
-                                    onValueChange = { newAdmin = it },
-                                )
-                                Spacer(Modifier.width(8.dp))
+
+                            if (kandidatAdmin == null) {
                                 Button(
-                                    onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            repo.addAdmin(newAdmin.trim())
-                                                .onSuccess { newAdmin = ""; note = "Admin ditambahkan."; loadAdmins() }
-                                                .onFailure { note = it.message ?: "Gagal menambah admin" }
-                                            busy = false
-                                        }
-                                    },
-                                    enabled = !busy && newAdmin.isNotBlank(),
+                                    onClick = { pilihAdmin = true },
                                     colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
                                     shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Tambah", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Icon(KyoraIcons.Plus, contentDescription = null, tint = KyoraBackground, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Pilih akun untuk dijadikan admin", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
-                            }
-                        }
-                    }
-
-                    item {
-                        PanelSection(
-                            icon = KyoraIcons.Send,
-                            title = "Chat Pribadi",
-                            subtitle = "Pilih pengguna untuk memulai percakapan. Fitur ini hanya ada di panel " +
-                                "Developer; pengguna tidak bisa saling mengirim pesan.",
-                        ) {
-                            if (percakapan.isNotEmpty()) {
-                                InfoLine("Sedang berjalan")
                                 Spacer(Modifier.height(6.dp))
-                                percakapan.forEach { partner ->
-                                    ListRow(
-                                        avatarUrl = partner.avatarUrl,
-                                        title = partner.name,
-                                        // Cuplikan pesan: yang berupa gambar ditandai "Foto", bukan URL-nya.
-                                        subtitle = com.kyora.app.data.censorImageBody(partner.last),
-                                        badge = if (partner.unread > 0) "${partner.unread}" else null,
-                                        trailingLabel = "Buka",
-                                        onClick = { onOpenChat(partner.id, partner.name, partner.avatarUrl) },
-                                    )
-                                }
-                                Spacer(Modifier.height(12.dp))
-                            }
-                            PanelField(
-                                label = "Cari pengguna",
-                                value = cariPengguna,
-                                hint = "nama atau email",
-                                onValueChange = { cariPengguna = it },
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            if (pengguna.isEmpty()) {
-                                InfoLine("Tidak ada pengguna yang cocok.")
+                                InfoLine("Akun dicari lewat nama atau Gmail, dari daftar akun yang pernah masuk ke Kyora.")
                             } else {
-                                pengguna.take(25).forEach { u ->
-                                    ListRow(
-                                        avatarUrl = u.avatarUrl,
-                                        title = u.name,
-                                        subtitle = u.email,
-                                        badge = when {
-                                            u.isOwner -> "DEVELOPER"
-                                            daftarBan.any { it.userId == u.id && it.active } -> "DIBLOKIR"
-                                            u.role == UserRole.ADMIN -> "ADMIN"
-                                            else -> null
-                                        },
-                                        trailingLabel = "Chat",
-                                        // Menekan baris membuka chat; tombol blokir ada di sebelahnya.
-                                        onClick = { onOpenChat(u.id, u.name, u.avatarUrl) },
-                                    )
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(start = 44.dp, bottom = 6.dp),
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(KyoraPrimary.copy(alpha = 0.10f))
+                                        .border(1.dp, KyoraPrimary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                        .padding(11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    UserAvatar(kandidatAdmin?.avatarUrl, kandidatAdmin?.name ?: "", size = 32.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(kandidatAdmin?.name ?: "", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(kandidatAdmin?.email ?: "", color = KyoraMutedForeground, fontSize = 10.sp)
+                                    }
+                                    Box(
+                                        Modifier
+                                            .size(26.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { kandidatAdmin = null },
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        val sudah = daftarBan.any { it.userId == u.id && it.active }
-                                        listOf(
-                                            "Chat" to { onOpenChat(u.id, u.name, u.avatarUrl) },
-                                            (if (sudah) "Cabut blokir" else "Blokir") to {
-                                                if (sudah) {
-                                                    scope.launch {
-                                                        repo.unbanUser(u.id).onSuccess { note = "${u.email} tidak lagi diblokir."; loadBans() }
+                                        Icon(KyoraIcons.Close, contentDescription = "Batal", tint = KyoraRose, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+
+                                Spacer(Modifier.height(8.dp))
+                                PanelChips(
+                                    label = "Label (tag) di sebelah namanya",
+                                    options = TAG_ADMIN.map { it to it },
+                                    selected = tagAdmin,
+                                    onSelect = { tagAdmin = it },
+                                )
+                                PanelField(
+                                    label = "Atau tulis label sendiri",
+                                    value = tagCustom,
+                                    hint = "mis. Moderator, Kurator, Editor",
+                                    onValueChange = { tagCustom = it },
+                                )
+                                if (ownerAsli) {
+                                    PanelSwitch(
+                                        label = "Beri akses panel Developer",
+                                        checked = aksesDeveloper,
+                                        onCheckedChange = { aksesDeveloper = it },
+                                    )
+                                    InfoLine(
+                                        "Akses panel membuatnya bisa membuka Panel Developer, tetapi ia tetap " +
+                                            "tidak bisa mengubah label atau akses orang lain.",
+                                    )
+                                } else {
+                                    InfoLine("Hanya pemilik asli yang boleh memberi akses panel Developer.")
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = {
+                                        val target = kandidatAdmin
+                                        if (target != null) {
+                                            val label = tagCustom.trim().ifBlank { tagAdmin }.take(24)
+                                            scope.launch {
+                                                repo.addAdmin(
+                                                    email = target.email,
+                                                    tag = label,
+                                                    isDeveloper = if (ownerAsli) aksesDeveloper else null,
+                                                )
+                                                    .onSuccess {
+                                                        note = "${target.email} sekarang admin" +
+                                                            (if (label.isNotBlank()) " dengan label $label" else "") + "."
+                                                        kandidatAdmin = null
+                                                        tagCustom = ""
+                                                        aksesDeveloper = false
+                                                        loadAdmins()
                                                     }
-                                                } else {
-                                                    banUntuk = u
-                                                    alasanBan = ""
-                                                }
-                                            },
-                                        ).forEach { (label, aksi) ->
-                                            Box(
-                                                Modifier
-                                                    .padding(end = 8.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(KyoraInput)
-                                                    .border(1.dp, KyoraBorder, RoundedCornerShape(8.dp))
-                                                    .clickable { aksi() }
-                                                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                                            ) {
-                                                Text(label, color = KyoraMutedForeground, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                                                    .onFailure { note = it.message ?: "Gagal menambah admin" }
                                             }
                                         }
-                                    }
+                                    },
+                                    enabled = kandidatAdmin != null,
+                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Simpan sebagai admin", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -450,11 +472,9 @@ fun OwnerPanelScreen(
                         PanelSection(
                             icon = KyoraIcons.Lock,
                             title = "Pemblokiran",
-                            subtitle = "Blokir akun dengan alasan dan lama waktu. Yang diblokir tidak bisa " +
-                                "berkomentar, menyinkronkan koleksi, atau mengirim pesan — dan saat masuk, " +
-                                "aplikasinya menampilkan popup yang tidak bisa ditutup berisi alasan ini.",
+                            subtitle = "Yang diblokir tidak bisa berkomentar, menyinkronkan koleksi, atau mengirim " +
+                                "pesan. Saat masuk, aplikasinya menampilkan layar yang tidak bisa ditutup berisi alasan ini.",
                         ) {
-                            // Daftar yang sedang diblokir.
                             if (daftarBan.isEmpty()) {
                                 InfoLine("Tidak ada akun yang diblokir.")
                             } else {
@@ -479,14 +499,23 @@ fun OwnerPanelScreen(
                                             }
                                         },
                                     )
+                                    Separator()
                                 }
                             }
 
                             Spacer(Modifier.height(12.dp))
 
-                            // Form pemblokiran: pilih pengguna, tulis alasan, pilih lama waktu.
                             if (banUntuk == null) {
-                                InfoLine("Pilih pengguna di daftar bawah untuk memblokirnya.")
+                                Button(
+                                    onClick = { pilihBan = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(KyoraIcons.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Cari akun untuk diblokir", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
                             } else {
                                 Row(
                                     Modifier
@@ -500,12 +529,7 @@ fun OwnerPanelScreen(
                                     UserAvatar(banUntuk?.avatarUrl, banUntuk?.name ?: "", size = 30.dp)
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(
-                                            "Memblokir ${banUntuk?.name}",
-                                            color = KyoraRose,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                                        Text("Memblokir ${banUntuk?.name}", color = KyoraRose, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         Text(banUntuk?.email ?: "", color = KyoraMutedForeground, fontSize = 10.sp)
                                     }
                                     Box(
@@ -555,15 +579,69 @@ fun OwnerPanelScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Blokir pengguna", color = androidx.compose.ui.graphics.Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Blokir pengguna", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
 
+                    item {
+                        PanelSection(
+                            icon = KyoraIcons.Send,
+                            title = "Chat Pribadi",
+                            subtitle = "Hanya pemilik dan admin berakses panel yang bisa memulai percakapan. " +
+                                "Pengguna tidak bisa saling mengirim pesan.",
+                        ) {
+                            if (percakapan.isNotEmpty()) {
+                                InfoLine("Sedang berjalan")
+                                Spacer(Modifier.height(6.dp))
+                                percakapan.forEach { partner ->
+                                    ListRow(
+                                        avatarUrl = partner.avatarUrl,
+                                        title = partner.name,
+                                        subtitle = censorImageBody(partner.last),
+                                        badge = if (partner.unread > 0) "${partner.unread}" else null,
+                                        trailingLabel = "Buka",
+                                        onClick = { onOpenChat(partner.id, partner.name, partner.avatarUrl) },
+                                    )
+                                }
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            PanelField(
+                                label = "Cari akun",
+                                value = cariPengguna,
+                                hint = "nama atau Gmail",
+                                onValueChange = { cariPengguna = it },
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            if (pengguna.isEmpty()) {
+                                InfoLine("Tidak ada akun yang cocok.")
+                            } else {
+                                pengguna.take(20).forEach { u ->
+                                    ListRow(
+                                        avatarUrl = u.avatarUrl,
+                                        title = u.name,
+                                        subtitle = u.email,
+                                        badge = when {
+                                            u.isOwner -> "DEVELOPER"
+                                            daftarBan.any { it.userId == u.id && it.active } -> "DIBLOKIR"
+                                            u.tag.isNotBlank() -> u.tag.uppercase()
+                                            u.role == UserRole.ADMIN -> "ADMIN"
+                                            else -> null
+                                        },
+                                        trailingLabel = "Chat",
+                                        onClick = { onOpenChat(u.id, u.name, u.avatarUrl) },
+                                    )
+                                }
+                                if (pengguna.size > 20) {
+                                    InfoLine("Menampilkan 20 dari ${pengguna.size} akun. Pakai pencarian untuk mempersempit.")
+                                }
+                            }
+                        }
+                    }
                 }
 
-                /* --------------------------------------------------------------- KONTEN ---- */
+                /* ---------------------------------------------------------------- KONTEN ---- */
                 PanelTab.Konten -> {
                     item {
                         PanelSection(
@@ -658,13 +736,13 @@ fun OwnerPanelScreen(
                     }
                 }
 
-                /* --------------------------------------------------------------- SISTEM ---- */
+                /* ---------------------------------------------------------------- SISTEM ---- */
                 PanelTab.Sistem -> {
                     item {
                         PanelSection(
                             icon = KyoraIcons.Settings,
                             title = "Mode Perawatan",
-                            subtitle = "Selama aktif, aplikasi terkunci untuk semua orang kecuali kamu.",
+                            subtitle = "Selama aktif, aplikasi terkunci untuk semua orang kecuali Developer.",
                         ) {
                             PanelSwitch("Aktifkan mode perawatan", maintenance.enabled) { maintenance = maintenance.copy(enabled = it) }
                             PanelField("Judul", maintenance.title, hint = MaintenanceState().title) { maintenance = maintenance.copy(title = it) }
@@ -736,12 +814,7 @@ fun OwnerPanelScreen(
                                 ) {
                                     Icon(KyoraIcons.Download, contentDescription = null, tint = KyoraBackground, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(9.dp))
-                                    Text(
-                                        "Unduh & pasang ${latest.version}",
-                                        color = KyoraBackground,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
-                                    )
+                                    Text("Unduh & pasang ${latest.version}", color = KyoraBackground, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                                 }
                             }
                         }
@@ -757,6 +830,8 @@ fun OwnerPanelScreen(
                             StatRow("versionCode", "${BuildConfig.VERSION_CODE}")
                             StatRow("Penyimpanan akun", if (repo.cloud.configured) "Aktif" else "Tidak aktif")
                             StatRow("Email Developer", AccountConfig.OWNER_EMAILS.joinToString(", "))
+                            StatRow("Label akunmu", aku?.tag?.ifBlank { "—" } ?: "—")
+                            StatRow("Akses panel", if (ownerAsli) "Pemilik asli" else if (aku?.isDeveloper == true) "Diberikan" else "Tidak")
                         }
                     }
                 }
@@ -780,11 +855,13 @@ fun OwnerPanelScreen(
 /* ---------------------------------------------------------------------------------- bagian ---- */
 
 @Composable
-private fun OwnerIdentityCard(
+private fun IdentityCard(
     avatarUrl: String?,
     nama: String,
     email: String,
+    tag: String,
     perawatanAktif: Boolean,
+    aksesPanel: Boolean,
 ) {
     Row(
         Modifier
@@ -799,7 +876,7 @@ private fun OwnerIdentityCard(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(nama, color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                Text(nama, color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(6.dp))
                 Box(
                     Modifier
@@ -808,7 +885,12 @@ private fun OwnerIdentityCard(
                         .border(1.dp, KyoraAccent.copy(alpha = 0.45f), RoundedCornerShape(50))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
-                    Text("PEMILIK", color = KyoraAccent, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        if (aksesPanel && tag.isBlank()) "DEVELOPER" else tag.uppercase().ifBlank { "DEVELOPER" },
+                        color = KyoraAccent,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black,
+                    )
                 }
             }
             Spacer(Modifier.height(3.dp))
@@ -823,7 +905,7 @@ private fun OwnerIdentityCard(
 
 /** Bilah tab: satu pilihan aktif, jelas, dan tidak menghabiskan ruang. */
 @Composable
-private fun PanelTabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit) {
+private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -839,10 +921,10 @@ private fun PanelTabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit) {
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(if (aktif) KyoraPrimary.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .background(if (aktif) KyoraPrimary.copy(alpha = 0.22f) else Color.Transparent)
                     .border(
                         1.dp,
-                        if (aktif) KyoraPrimary.copy(alpha = 0.55f) else androidx.compose.ui.graphics.Color.Transparent,
+                        if (aktif) KyoraPrimary.copy(alpha = 0.55f) else Color.Transparent,
                         RoundedCornerShape(11.dp),
                     )
                     .clickable { onSelect(t) }
@@ -850,12 +932,7 @@ private fun PanelTabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit) {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    t.icon,
-                    contentDescription = null,
-                    tint = if (aktif) KyoraPrimary else KyoraMutedForeground,
-                    modifier = Modifier.size(14.dp),
-                )
+                Icon(t.icon, contentDescription = null, tint = if (aktif) KyoraPrimary else KyoraMutedForeground, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     t.label,
@@ -896,19 +973,13 @@ private fun PanelSection(
     }
 }
 
-/**
- * Baris daftar yang seragam.
- *
- * Bentuknya sama untuk admin, percakapan, dan daftar pengguna: avatar, judul, keterangan, lalu
- * satu aksi di kanan. Sebelumnya tiap daftar punya bentuk sendiri sehingga panelnya terasa acak.
- */
+/** Baris daftar yang seragam untuk semua daftar di panel. */
 @Composable
 private fun ListRow(
     avatarUrl: String?,
     title: String,
     subtitle: String,
     trailingLabel: String? = null,
-    trailingOwner: Boolean = false,
     trailingDanger: Boolean = false,
     badge: String? = null,
     enabled: Boolean = true,
@@ -939,32 +1010,27 @@ private fun ListRow(
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(KyoraAccent.copy(alpha = 0.16f))
+                            .background(if (it == "DIBLOKIR") KyoraRose.copy(alpha = 0.16f) else KyoraAccent.copy(alpha = 0.16f))
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     ) {
-                        Text(it, color = KyoraAccent, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            it,
+                            color = if (it == "DIBLOKIR") KyoraRose else KyoraAccent,
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Black,
+                        )
                     }
                 }
             }
             Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(subtitle, color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (trailingOwner) {
-            Text("PEMILIK", color = KyoraAccent, fontSize = 9.sp, fontWeight = FontWeight.Black)
-        } else if (trailingLabel != null) {
+        if (trailingLabel != null) {
             Spacer(Modifier.width(8.dp))
             Row(
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
-                    .background(
-                        if (trailingDanger) KyoraRose.copy(alpha = 0.14f) else KyoraPrimary.copy(alpha = 0.16f),
-                    )
+                    .background(if (trailingDanger) KyoraRose.copy(alpha = 0.14f) else KyoraPrimary.copy(alpha = 0.16f))
                     .border(
                         1.dp,
                         if (trailingDanger) KyoraRose.copy(alpha = 0.5f) else KyoraPrimary.copy(alpha = 0.45f),
@@ -1153,16 +1219,46 @@ private fun SaveButton(busy: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Catatan hasil aksi di panel.
+ *
+ * Warnanya mengikuti jenis pesannya: kegagalan (mis. sesi login tidak dikenali server) tampil
+ * MERAH, bukan hijau. Sebelumnya semuanya hijau — sehingga "Login Google diperlukan" terbaca
+ * seperti berhasil, padahal itu justru kegagalan.
+ */
 @Composable
 private fun PanelNote(text: String) {
+    val hurufKecil = text.lowercase()
+    val galat = listOf("login google", "diperlukan", "gagal", "tidak", "sabar", "error").any { hurufKecil.contains(it) }
+    val warna = if (galat) KyoraRose else KyoraSuccess
     Box(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(KyoraCard)
-            .border(1.dp, KyoraSuccess.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+            .border(1.dp, warna.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text(text, color = KyoraSuccess, fontSize = 11.sp)
+        Column {
+            Text(
+                if (galat) "ADA YANG GAGAL" else "BERHASIL",
+                color = warna,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(text, color = warna, fontSize = 11.sp, lineHeight = 16.sp)
+            if (galat && hurufKecil.contains("login google")) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Sesi login tidak dikenali server. Tutup panel, lalu buka Profil → Keluar, " +
+                        "dan masuk lagi dengan Google.",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        }
     }
 }

@@ -62,6 +62,7 @@ import com.kyora.app.ui.screens.LoginScreen
 import com.kyora.app.ui.screens.MaintenanceScreen
 import com.kyora.app.ui.screens.OnboardingScreen
 import com.kyora.app.ui.screens.OwnerPanelScreen
+import com.kyora.app.ui.screens.PerluMasukUlangScreen
 import com.kyora.app.ui.screens.ProfileScreen
 import com.kyora.app.ui.screens.ScheduleScreen
 import com.kyora.app.ui.screens.SearchScreen
@@ -150,9 +151,14 @@ private fun KyoraApp() {
     // pun aplikasi tetap berjalan normal (perawatan mati, tanpa popup).
     LaunchedEffect(Unit) {
         repo.refreshRemoteConfig()
-        // Keadaan pemblokiran diperiksa saat aplikasi dibuka, supaya akun yang diblokir langsung
-        // melihat alasannya alih-alih aplikasi yang gagal memuat.
         repo.refreshBanStatus()
+    }
+
+    // Saat masuk ke aplikasi: pastikan sesi masih sah. Kalau token sesi belum ada (mis. setelah
+    // pembaruan aplikasi) atau sudah ditolak server, diperbaiki otomatis di sini — sehingga
+    // pengguna tidak lagi melihat "Login Google diperlukan" di tengah pemakaian.
+    LaunchedEffect(gate) {
+        if (gate == EntryGate.App) repo.pastikanSesi()
     }
 
     // Konfigurasi pemilik (perawatan, popup, info rilis) diperiksa berkala selama aplikasi terbuka:
@@ -162,6 +168,7 @@ private fun KyoraApp() {
             delay(60_000)
             repo.refreshRemoteConfig()
             repo.refreshBanStatus()
+            repo.pastikanSesi()
         }
     }
 
@@ -233,6 +240,17 @@ private fun KyoraApp() {
                                 PlayerHub.close()
                                 repo.signOut(context)
                                 gate = EntryGate.Splash
+                            }
+                        },
+                    )
+
+                    // 0b. Sesi tidak sah: minta masuk ulang dengan jelas, bukan gagal diam-diam.
+                    repo.perluMasukUlang -> PerluMasukUlangScreen(
+                        onSignInAgain = {
+                            gateScope.launch {
+                                PlayerHub.close()
+                                repo.signOut(context)
+                                gate = EntryGate.Login
                             }
                         },
                     )

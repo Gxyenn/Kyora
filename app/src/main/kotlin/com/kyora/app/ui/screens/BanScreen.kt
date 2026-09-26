@@ -258,3 +258,53 @@ internal val BAN_DURATIONS = listOf(
     BanDuration("30 hari", 24L * 30),
     BanDuration("Permanen", 0L),
 )
+
+/**
+ * Layar **sesi tidak sah** — muncul ketika server menolak identitas kita (mis. token sesi hilang
+ * setelah pembaruan aplikasi, atau sudah terlalu tua).
+ *
+ * Dipisahkan dari layar pemblokiran karena sebabnya berbeda: ini bukan hukuman, hanya butuh masuk
+ * ulang sekali. Sebelumnya keadaan ini tidak punya tampilan sendiri, sehingga pengguna hanya
+ * melihat "Login Google diperlukan" di dalam panel — padahal ia jelas sudah login.
+ */
+@Composable
+fun PerluMasukUlangScreen(onSignInAgain: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(KyoraBackground)
+            .systemBarsPadding(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            KyoraFaceAvatar(size = 84.dp)
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "Sesi login perlu diperbarui",
+                color = KyoraForeground,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Server tidak mengenali sesi di perangkat ini, jadi data akun tidak bisa " +
+                    "disinkronkan. Masuk ulang sekali dengan Google untuk memperbaikinya — " +
+                    "koleksi dan riwayatmu tidak hilang.",
+                color = KyoraMutedForeground,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
+            TextButton(onClick = onSignInAgain) {
+                Icon(KyoraIcons.Logout, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Masuk ulang dengan Google", color = KyoraPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}

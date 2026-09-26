@@ -228,6 +228,31 @@ ALTER TABLE public.inbox ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS kyora_public_all ON public.inbox;
 REVOKE ALL ON public.inbox FROM anon, authenticated;
 
+-- --------------------------------------------------------------------------------- sessions ----
+-- Token sesi jangka panjang (30 hari) untuk aplikasi.
+--
+-- Kenapa perlu: ID token Google hanya berlaku ±1 jam, sedangkan sesi aplikasi bertahan berhari-hari.
+-- Sebelumnya aplikasi mengirim ID token yang sudah kedaluwarsa, dan backend menolaknya dengan
+-- "Login Google diperlukan" — padahal pengguna jelas sudah login. Sekarang, sekali setelah login,
+-- aplikasi menukar ID token itu dengan **token sesi** milik Kyora sendiri yang berlaku 30 hari,
+-- sehingga tidak ada lagi permintaan yang gagal hanya karena token Google sudah tua.
+CREATE TABLE IF NOT EXISTS public.sessions (
+  token      text        PRIMARY KEY,
+  user_id    text        NOT NULL,
+  email      text        NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS sessions_user_idx ON public.sessions (user_id);
+
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sessions FROM anon, authenticated;
+
+-- Menandai akun admin yang boleh membuka panel Developer, plus label/tag tampilannya.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS tag          TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS is_developer BOOLEAN NOT NULL DEFAULT false;
+
 -- ------------------------------------------------------------------------------------- bans ----
 -- Daftar pemblokiran (ban) yang diatur Developer.
 --

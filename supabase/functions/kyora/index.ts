@@ -220,6 +220,21 @@ const actorIsAdmin = (a: any) => !!a && resolveRole(a.email, a.role) === "admin"
 const actorIsOwner = (a: any) =>
   !!a && OWNER_EMAILS.has(String(a.email ?? "").trim().toLowerCase());
 
+/**
+ * Siapa yang boleh membuka panel Developer: pemilik asli, ATAU admin yang diberi akses oleh
+ * pemilik (`is_developer`). Pemberian akses itu hanya bisa dilakukan pemilik.
+ */
+async function bolehPanel(who: Identity): Promise<boolean> {
+  if (OWNER_EMAILS.has(who.email.trim().toLowerCase())) return true;
+  const found = await rows(`users?select=email,is_developer&id=eq.${enc(who.sub)}&limit=1`);
+  return isDeveloperRow(found[0]);
+}
+
+/** Pemilik (Developer asli) selalu dianggap punya akses panel. */
+// deno-lint-ignore no-explicit-any
+const isDeveloperRow = (r: any): boolean =>
+  OWNER_EMAILS.has(String(r?.email ?? "").trim().toLowerCase()) || r?.is_developer === true;
+
 /** Email yang berhak menjadi admin karena diatur di sisi server (bukan karena klaim klien). */
 const isPrivilegedEmail = (email: string | null | undefined): boolean => {
   const e = String(email ?? "").trim().toLowerCase();
@@ -286,7 +301,50 @@ const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 /** Jeda antar pesan chat (detik). Pendek saja — hanya untuk menahan spam beruntun. */
 const JEDA_CHAT_DETIK = 2;
 
+/**
+ * Umur token sesi aplikasi: 30 hari.
+ *
+ * ID token Google hanya ±1 jam, sedangkan sesi aplikasi bertahan lama. Karena itu setelah login,
+ * ID token ditukar dengan token sesi milik Kyora (lihat `POST /session`). Inilah yang membuat
+ * permintaan tidak lagi gagal hanya karena token Google sudah kedaluwarsa.
+ */
+const SESI_MS = 30 * 24 * 60 * 60 * 1000;
+
 /* -------------------------------------------------------------------------- identitas ---- */
+
+/**
+ * Cache token sesi (1 menit) supaya pemeriksaan sesi tidak menambah satu permintaan database pada
+ * setiap panggilan aplikasi.
+ */
+const sesiCache = new Map<string, { id: Identity; expMs: number }>();
+
+/** Identitas dari token sesi Kyora, atau `null` bila tidak ada / sudah kedaluwarsa. */
+async function identityFromSession(token: string): Promise<Identity | null> {
+  const cached = sesiCache.get(token);
+  if (cached && cached.expMs > Date.now()) return cached.id;
+  try {
+    const found = await rows(
+      `sessions?select=token,user_id,email,expires_at&token=eq.${enc(token)}&limit=1`,
+    );
+    const baris = found[0];
+    if (!baris) return null;
+    const sampai = Date.parse(String(baris.expires_at ?? ""));
+    if (!Number.isFinite(sampai) || sampai <= Date.now()) return null;
+    // Nama & avatar diambil dari tabel pengguna supaya tetap segar.
+    const profil = await rows(`users?select=name,avatar_url&id=eq.${enc(String(baris.user_id))}&limit=1`);
+    const id: Identity = {
+      sub: String(baris.user_id),
+      email: String(baris.email ?? ""),
+      name: String(profil[0]?.name ?? ""),
+      avatar: String(profil[0]?.avatar_url ?? ""),
+    };
+    if (sesiCache.size > 500) sesiCache.clear();
+    sesiCache.set(token, { id, expMs: sampai });
+    return id;
+  } catch {
+    return null;
+  }
+}
 
 /** Identitas pengguna yang **sudah terbukti** — diambil dari ID token, bukan dari isi permintaan. */
 interface Identity {
@@ -362,6 +420,14 @@ async function identify(
   legacyEmail?: string | null,
   legacyName?: string | null,
 ): Promise<Identity | null> {
+  // 1. Token sesi Kyora — jalur utama, berlaku 30 hari dan tidak butuh Google sama sekali.
+  const sesi = req.headers.get("x-kyora-session") ?? "";
+  if (sesi) {
+    const dariSesi = await identityFromSession(sesi);
+    if (dariSesi) return dariSesi;
+  }
+
+  // 2. ID token Google — tetap didukung (dipakai saat login dan oleh versi aplikasi lama).
   const idToken = req.headers.get("x-google-id-token") ?? "";
   if (idToken) return await verifyGoogleIdToken(idToken);
 
@@ -606,6 +672,9 @@ const mapUser = (r: any) => ({
   created_at: ms(r.created_at),
   // Kapan nama boleh diubah lagi (epoch ms). Aplikasi memakai ini untuk menampilkan sisa jeda.
   name_change_available_at: (r.name_changed_at ? ms(r.name_changed_at) : 0) + JEDA_GANTI_NAMA_MS,
+  // Label tampilan (mis. "Moderator") dan apakah ia boleh membuka panel Developer.
+  tag: r.tag ?? "",
+  is_developer: isDeveloperRow(r),
 });
 
 /**
@@ -1040,6 +1109,55 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true });
     }
 
+    /* ---------------------------------------------------------------------------- sesi ---- */
+
+    /**
+     * Tukar ID token Google dengan token sesi Kyora (berlaku 30 hari).
+     *
+     * Dipanggil aplikasi tepat setelah login. Dengan token ini, permintaan berikutnya tidak lagi
+     * bergantung pada ID token Google yang hanya berlaku ±1 jam.
+     */
+    if (path === "/session" && method === "POST") {
+      const idToken = req.headers.get("x-google-id-token") ?? "";
+      // Di produksi hanya ID token Google yang diterima. Saat KYORA_TEST_MODE menyala (pengujian
+      // lokal), identitas uji juga diterima supaya alur sesi bisa diuji tanpa perangkat.
+      const dariToken = idToken
+        ? await verifyGoogleIdToken(idToken)
+        : (TEST_MODE ? await identify(req) : null);
+      if (!dariToken) return fail(401, "ID token Google tidak sah atau sudah kedaluwarsa");
+
+      const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
+      const expiresAt = new Date(Date.now() + SESI_MS).toISOString();
+      await rows("sessions?on_conflict=token", {
+        method: "POST",
+        headers: MERGE,
+        body: JSON.stringify({
+          token,
+          user_id: dariToken.sub,
+          email: dariToken.email.toLowerCase(),
+          expires_at: expiresAt,
+        }),
+      });
+      // Buang sesi lama milik pengguna ini supaya daftar tidak menumpuk (sisakan yang terbaru).
+      const lama = await rows(
+        `sessions?select=token&user_id=eq.${enc(dariToken.sub)}&order=created_at.desc`,
+      );
+      for (const baris of lama.slice(1)) {
+        await rows(`sessions?token=eq.${enc(String(baris.token))}`, { method: "DELETE" });
+      }
+      return ok({ token, expires_at: Date.parse(expiresAt) });
+    }
+
+    /** Keluar: hapus token sesi yang dikirim, sehingga tidak bisa dipakai lagi. */
+    if (path === "/session" && method === "DELETE") {
+      const sesi = req.headers.get("x-kyora-session") ?? "";
+      if (sesi) {
+        await rows(`sessions?token=eq.${enc(sesi)}`, { method: "DELETE" });
+        sesiCache.delete(sesi);
+      }
+      return ok({ ok: true });
+    }
+
     /* ------------------------------------------------------------------------------- ban ---- */
 
     /** Keadaan pemblokiran untuk pengguna yang sedang masuk. Dijawab walau ia sedang diblokir. */
@@ -1058,7 +1176,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/bans" && method === "GET") {
       const who = await identify(req, q.get("sub"), q.get("email"));
       if (!who) return fail(401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(403, "Hanya Developer yang boleh melihat daftar pemblokiran");
       }
       const found = await rows("bans?select=*&order=created_at.desc&limit=500");
@@ -1080,7 +1198,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(403, "Hanya Developer yang boleh memblokir pengguna");
       }
       const userId = String(payload.user_id ?? "").trim();
@@ -1113,7 +1231,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(403, "Hanya Developer yang boleh mencabut pemblokiran");
       }
       const userId = String(payload.user_id ?? "").trim();
@@ -1134,11 +1252,13 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/users" && method === "GET") {
       const who = await identify(req, q.get("sub"), q.get("email"));
       if (!who) return fail(401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(403, "Hanya Developer yang boleh melihat daftar pengguna");
       }
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
-      const found = await rows("users?select=id,email,name,avatar_url,role,created_at&order=created_at.desc&limit=200");
+      const found = await rows(
+        "users?select=id,email,name,avatar_url,role,created_at,tag,is_developer&order=created_at.desc&limit=500",
+      );
       const daftar = (found as any[])
         .map((r) => ({
           id: r.id,
@@ -1147,6 +1267,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           avatar_url: r.avatar_url ?? "",
           role: resolveRole(r.email, r.role),
           is_owner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
+          tag: r.tag ?? "",
+          is_developer: isDeveloperRow(r),
         }))
         .filter((u) =>
           !cari || String(u.name).toLowerCase().includes(cari) || String(u.email).toLowerCase().includes(cari)
@@ -1403,7 +1525,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,added_by&role=eq.admin&order=created_at.asc",
+        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer&role=eq.admin&order=created_at.asc",
       );
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map((r) => ({
@@ -1413,6 +1535,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         avatar_url: r.avatar_url ?? "",
         addedBy: r.added_by ?? null,
         isOwner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
+        tag: r.tag ?? "",
+        isDeveloper: isDeveloperRow(r),
       })));
     }
 
@@ -1423,17 +1547,34 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
         return fail(403, "Hanya Developer yang boleh menambah admin");
       }
+      // Target bisa ditentukan lewat email ATAU user_id (aplikasi memilih dari daftar pengguna).
       const targetEmail = String(payload.email ?? "").trim().toLowerCase();
-      if (!targetEmail) return fail(400, "email wajib");
-      if (OWNER_EMAILS.has(targetEmail)) return ok({ ok: true, email: targetEmail });
-      const target = await rows(`users?select=id&email=eq.${enc(targetEmail)}`);
-      if (!target.length) return fail(404, "Email itu belum pernah masuk ke Kyora");
-      await rows(`users?email=eq.${enc(targetEmail)}`, {
+      const targetId = String(payload.user_id ?? "").trim();
+      const target = targetId
+        ? await rows(`users?select=id,email&id=eq.${enc(targetId)}&limit=1`)
+        : await rows(`users?select=id,email&email=eq.${enc(targetEmail)}&limit=1`);
+      if (!target.length) return fail(404, "Pengguna itu belum pernah masuk ke Kyora");
+      const email = String(target[0].email ?? "").toLowerCase();
+      if (OWNER_EMAILS.has(email)) return ok({ ok: true, email });
+
+      // Tag (label tampilan) dan akses panel Developer hanya bisa diatur pemilik.
+      // deno-lint-ignore no-explicit-any
+      const patch: any = { role: "admin", added_by: who.email };
+      const tag = String(payload.tag ?? "").trim().slice(0, 24);
+      patch.tag = tag;
+      if (typeof payload.is_developer === "boolean") {
+        const pemilikAsli = OWNER_EMAILS.has(who.email.trim().toLowerCase());
+        if (!pemilikAsli) {
+          return fail(403, "Hanya pemilik asli yang boleh mengatur akses panel Developer");
+        }
+        patch.is_developer = payload.is_developer;
+      }
+      await rows(`users?id=eq.${enc(String(target[0].id))}`, {
         method: "PATCH",
         headers: REPR,
-        body: JSON.stringify({ role: "admin", added_by: who.email }),
+        body: JSON.stringify(patch),
       });
-      return ok({ ok: true, email: targetEmail });
+      return ok({ ok: true, email, tag: patch.tag, is_developer: patch.is_developer ?? false });
     }
 
     if (path === "/admins" && method === "DELETE") {
@@ -1448,7 +1589,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const changed = await rows(`users?email=eq.${enc(email)}`, {
         method: "PATCH",
         headers: REPR,
-        body: JSON.stringify({ role: "member", added_by: null }),
+        // Label dan akses panel ikut dicabut: keduanya bagian dari status admin, jadi tidak
+        // boleh tertinggal setelah adminnya dicabut.
+        body: JSON.stringify({ role: "member", added_by: null, tag: "", is_developer: false }),
       });
       if (!changed.length) return fail(404, "Admin tidak ditemukan");
       return ok({ ok: true, email });

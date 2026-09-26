@@ -281,6 +281,12 @@ const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 /** Jeda antar pesan chat (detik). */
 const JEDA_CHAT_DETIK = 2;
 
+/** Umur token sesi aplikasi: 30 hari (ID token Google hanya ±1 jam). */
+const SESI_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Cache token sesi (1 menit) supaya tidak menambah query tiap permintaan. */
+const sesiCache = new Map();
+
 /* ----------------------------------------------------------------------------- identitas ---- */
 
 /** Cache hasil verifikasi per ID token — satu token berlaku ±1 jam, jadi Google hanya sekali dihubungi. */
@@ -332,6 +338,13 @@ async function verifyGoogleIdToken(idToken) {
  * jalur yang lebih lemah.
  */
 async function identify(req, legacySub, legacyEmail, legacyName) {
+  // 1. Token sesi Kyora (30 hari) — jalur utama.
+  const sesi = req.headers["x-kyora-session"] || "";
+  if (sesi) {
+    const dariSesi = await identityFromSession(sesi);
+    if (dariSesi) return dariSesi;
+  }
+  // 2. ID token Google — dipakai saat login dan oleh versi aplikasi lama.
   const idToken = req.headers["x-google-id-token"] || "";
   if (idToken) return await verifyGoogleIdToken(idToken);
 
@@ -451,6 +464,48 @@ async function upsertUser(u) {
     );
     return rows[0];
   });
+}
+
+/** Identitas dari token sesi Kyora, atau null bila tidak ada / kedaluwarsa. */
+async function identityFromSession(token) {
+  const cached = sesiCache.get(token);
+  if (cached && cached.expMs > Date.now()) return cached.id;
+  try {
+    const { rows } = await pool.query(
+      "SELECT user_id, email, expires_at FROM sessions WHERE token = $1",
+      [token],
+    );
+    const baris = rows[0];
+    if (!baris) return null;
+    const sampai = new Date(baris.expires_at).getTime();
+    if (!Number.isFinite(sampai) || sampai <= Date.now()) return null;
+    const { rows: profil } = await pool.query(
+      "SELECT name, avatar_url FROM users WHERE id = $1",
+      [baris.user_id],
+    );
+    const id = {
+      sub: baris.user_id,
+      email: baris.email || "",
+      name: profil[0]?.name || "",
+      avatar: profil[0]?.avatar_url || "",
+    };
+    if (sesiCache.size > 500) sesiCache.clear();
+    sesiCache.set(token, { id, expMs: sampai });
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/** Pemilik asli selalu punya akses panel; admin lain bila diberi `is_developer`. */
+const isDeveloperRow = (r) =>
+  OWNER_EMAILS.has(String(r?.email || "").trim().toLowerCase()) || r?.is_developer === true;
+
+/** Siapa yang boleh membuka panel Developer. */
+async function bolehPanel(who) {
+  if (OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) return true;
+  const { rows } = await pool.query("SELECT email, is_developer FROM users WHERE id = $1", [who.sub]);
+  return isDeveloperRow(rows[0]);
 }
 
 /* ---------------------------------------------------------------------------------- ban ---- */
@@ -847,6 +902,38 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { data: { ok: true } });
     }
 
+    /* ---------------------------------------------------------------------------- sesi ---- */
+
+    if (path === "/session" && method === "POST") {
+      const idToken = req.headers["x-google-id-token"] || "";
+      const dariToken = idToken
+        ? await verifyGoogleIdToken(idToken)
+        : (TEST_MODE ? await identify(req, null, null, null) : null);
+      if (!dariToken) return fail(res, 401, "ID token Google tidak sah atau sudah kedaluwarsa");
+
+      const token = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
+      const expires = new Date(Date.now() + SESI_MS);
+      await pool.query(
+        "INSERT INTO sessions (token, user_id, email, expires_at) VALUES ($1,$2,$3,$4)",
+        [token, dariToken.sub, String(dariToken.email).toLowerCase(), expires],
+      );
+      await pool.query(
+        `DELETE FROM sessions WHERE user_id = $1 AND token <> $2
+           AND token NOT IN (SELECT token FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1)`,
+        [dariToken.sub, token],
+      );
+      return json(res, 200, { data: { token, expires_at: expires.getTime() } });
+    }
+
+    if (path === "/session" && method === "DELETE") {
+      const sesi = req.headers["x-kyora-session"] || "";
+      if (sesi) {
+        await pool.query("DELETE FROM sessions WHERE token = $1", [sesi]);
+        sesiCache.delete(sesi);
+      }
+      return json(res, 200, { data: { ok: true } });
+    }
+
     /* ------------------------------------------------------------------------------- ban ---- */
 
     if (path === "/ban-status" && method === "GET") {
@@ -863,7 +950,7 @@ const server = http.createServer(async (req, res) => {
     if (path === "/bans" && method === "GET") {
       const who = await identify(req, q.get("sub"), q.get("email"), null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(res, 403, "Hanya Developer yang boleh melihat daftar pemblokiran");
       }
       const { rows } = await pool.query("SELECT * FROM bans ORDER BY created_at DESC LIMIT 500");
@@ -885,7 +972,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const who = await identify(req, b.sub, b.email, null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(res, 403, "Hanya Developer yang boleh memblokir pengguna");
       }
       const userId = String(b.user_id || "").trim();
@@ -916,7 +1003,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const who = await identify(req, b.sub, b.email, null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(res, 403, "Hanya Developer yang boleh mencabut pemblokiran");
       }
       const userId = String(b.user_id || "").trim();
@@ -930,12 +1017,12 @@ const server = http.createServer(async (req, res) => {
     if (path === "/users" && method === "GET") {
       const who = await identify(req, q.get("sub"), q.get("email"), null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+      if (!(await bolehPanel(who))) {
         return fail(res, 403, "Hanya Developer yang boleh melihat daftar pengguna");
       }
       const cari = String(q.get("q") || "").trim().toLowerCase();
       const { rows } = await pool.query(
-        "SELECT id, email, name, avatar_url, role FROM users ORDER BY created_at DESC LIMIT 200",
+        "SELECT id, email, name, avatar_url, role, tag, is_developer FROM users ORDER BY created_at DESC LIMIT 500",
       );
       const daftar = rows
         .map((r) => ({
@@ -945,6 +1032,8 @@ const server = http.createServer(async (req, res) => {
           avatar_url: r.avatar_url || "",
           role: resolveRole(r.email, r.role),
           is_owner: OWNER_EMAILS.has(String(r.email || "").trim().toLowerCase()),
+          tag: r.tag || "",
+          is_developer: isDeveloperRow(r),
         }))
         .filter((u) => !cari || u.name.toLowerCase().includes(cari) || u.email.toLowerCase().includes(cari));
       return json(res, 200, { data: daftar });
@@ -1171,7 +1260,7 @@ const server = http.createServer(async (req, res) => {
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
       const { rows } = await pool.query(
-        `SELECT id, email, name, avatar_url, role, added_by
+        `SELECT id, email, name, avatar_url, role, added_by, tag, is_developer
            FROM users WHERE role = 'admin' ORDER BY created_at ASC`,
       );
       return json(res, 200, {
@@ -1182,6 +1271,8 @@ const server = http.createServer(async (req, res) => {
           avatar_url: r.avatar_url || "",
           addedBy: r.added_by || null,
           isOwner: OWNER_EMAILS.has(String(r.email || "").trim().toLowerCase()),
+          tag: r.tag || "",
+          isDeveloper: isDeveloperRow(r),
         })),
       });
     }
@@ -1193,16 +1284,32 @@ const server = http.createServer(async (req, res) => {
       if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
         return fail(res, 403, "Hanya Developer yang boleh menambah admin");
       }
-      const email = String(b.email || "").trim().toLowerCase();
-      if (!email) return fail(res, 400, "email wajib");
+      const emailInput = String(b.email || "").trim().toLowerCase();
+      const userId = String(b.user_id || "").trim();
+      const target = userId
+        ? await pool.query("SELECT id, email FROM users WHERE id = $1", [userId])
+        : await pool.query("SELECT id, email FROM users WHERE lower(email) = lower($1)", [emailInput]);
+      if (!target.rows[0]) return fail(res, 404, "Pengguna itu belum pernah masuk ke Kyora");
+      const email = String(target.rows[0].email || "").toLowerCase();
       if (OWNER_EMAILS.has(email)) return json(res, 200, { data: { ok: true, email } });
 
-      const changed = await pool.query(
-        "UPDATE users SET role = 'admin', added_by = $2 WHERE email = $1 RETURNING id",
-        [email, who.email],
+      const tag = String(b.tag || "").trim().slice(0, 24);
+      let isDev = null;
+      if (typeof b.is_developer === "boolean") {
+        if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+          return fail(res, 403, "Hanya pemilik asli yang boleh mengatur akses panel Developer");
+        }
+        isDev = b.is_developer;
+      }
+      await pool.query(
+        `UPDATE users SET role = 'admin', added_by = $2, tag = $3
+           ${isDev === null ? "" : ", is_developer = $4"}
+         WHERE id = $1`,
+        isDev === null
+          ? [target.rows[0].id, who.email, tag]
+          : [target.rows[0].id, who.email, tag, isDev],
       );
-      if (!changed.rows[0]) return fail(res, 404, "Email itu belum pernah masuk ke Kyora");
-      return json(res, 200, { data: { ok: true, email } });
+      return json(res, 200, { data: { ok: true, email, tag, is_developer: isDev === true } });
     }
 
     if (path === "/admins" && method === "DELETE") {
@@ -1216,7 +1323,8 @@ const server = http.createServer(async (req, res) => {
       if (OWNER_EMAILS.has(email)) return fail(res, 400, "Pemilik aplikasi tidak bisa dicabut");
 
       const changed = await pool.query(
-        "UPDATE users SET role = 'member', added_by = NULL WHERE email = $1 RETURNING id",
+        `UPDATE users SET role = 'member', added_by = NULL, tag = '', is_developer = false
+          WHERE lower(email) = lower($1) RETURNING id`,
         [email],
       );
       if (!changed.rows[0]) return fail(res, 404, "Admin tidak ditemukan");

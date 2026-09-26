@@ -238,6 +238,33 @@ JALAN=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$OTHER" \
   -d '{"episode_slug":"t-ban","body":"sudah bisa lagi"}' | json "'ok' if 'error' not in d else 'error'")
 check "yang sudah dicabut bisa berkomentar lagi" ok "$JALAN"
 
+echo "== token sesi (pengganti ID token yang hanya 1 jam) =="
+SESI=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/session" -H "$J" -H "$MEMBER" | json "d['data']['token'] if 'data' in d else 'gagal'")
+check "token sesi dibuat dari identitas" yes "$(python3 -c "print('yes' if len('$SESI')>40 else 'no')")"
+PAKAI=$(curl -s "${AUTH_TOKEN[@]}" "$B/ban-status" -H "x-kyora-session: $SESI" | json "'ok' if 'data' in d else 'gagal'")
+check "permintaan memakai token sesi diterima (tanpa ID token)" ok "$PAKAI"
+SESI_PALSU=$(curl -s "${AUTH_TOKEN[@]}" "$B/ban-status" -H "x-kyora-session: token-karangan" | json "'ditolak' if 'error' in d else 'lolos'")
+check "token sesi karangan ditolak" ditolak "$SESI_PALSU"
+SESI_LAMA=$(curl -s "${AUTH_TOKEN[@]}" -X DELETE "$B/session" -H "$J" -H "$MEMBER" -H "x-kyora-session: $SESI" | json "'ok' if 'error' not in d else 'error'")
+check "keluar menghapus token sesi" ok "$SESI_LAMA"
+CABUT=$(curl -s "${AUTH_TOKEN[@]}" "$B/ban-status" -H "x-kyora-session: $SESI" | json "'ditolak' if 'error' in d else 'lolos'")
+check "token sesi yang sudah dihapus tidak berlaku" ditolak "$CABUT"
+
+echo "== label admin & akses panel Developer =="
+BERI=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/admins" -H "$J" -H "$ADMIN" \
+  -d '{"email":"t-member@kyora.test","tag":"Moderator","is_developer":true}' | json "'ok' if 'error' not in d else 'error'")
+check "pemilik memberi label & akses panel" ok "$BERI"
+LABEL=$(curl -s "${AUTH_TOKEN[@]}" "$B/admins" -H "$ADMIN" | json "[a['tag'] for a in d['data'] if a['email']=='t-member@kyora.test'][0]")
+check "label tersimpan" Moderator "$LABEL"
+AKSES=$(curl -s "${AUTH_TOKEN[@]}" "$B/users" -H "$MEMBER" | json "'boleh' if 'data' in d else 'ditolak'")
+check "admin berakses panel boleh membuka daftar pengguna" boleh "$AKSES"
+TOLAK_BERI=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/admins" -H "$J" -H "$MEMBER" \
+  -d '{"email":"t-other@kyora.test","is_developer":true}' | json "'ditolak' if 'error' in d else 'lolos'")
+check "admin biasa tidak boleh memberi akses panel" ditolak "$TOLAK_BERI"
+CABUT_ADMIN=$(curl -s "${AUTH_TOKEN[@]}" -X DELETE "$B/admins" -H "$J" -H "$ADMIN" -d '{"email":"t-member@kyora.test"}' | json "'ok' if 'error' not in d else 'error'")
+check "cabut admin" ok "$CABUT_ADMIN"
+KEMBALI=$(curl -s "${AUTH_TOKEN[@]}" "$B/users" -H "$MEMBER" | json "'boleh' if 'data' in d else 'ditolak'")
+check "akses panel hilang setelah dicabut" ditolak "$KEMBALI"
 fi
 
 echo "== keamanan: identitas harus terbukti ="
