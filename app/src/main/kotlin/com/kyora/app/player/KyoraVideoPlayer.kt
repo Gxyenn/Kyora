@@ -316,6 +316,13 @@ fun KyoraVideoPlayer(
     var isBuffering by remember { mutableStateOf(true) }
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var playerError by remember { mutableStateOf<String?>(null) }
+    // Sekali per media: kalau pemutaran gagal saat melanjutkan dari posisi tersimpan, berkas
+    // dimuat ulang dari awal. Ini pemulihan untuk galat "posisi baca di luar rentang", yang
+    // terjadi ketika posisi tersimpan berasal dari berkas/berkas-kualitas lain yang durasinya
+    // berbeda. Tanpa pemulihan, pengguna hanya melihat layar galat padahal berkasnya sehat.
+    var pemulihanLanjutan by remember { mutableStateOf(false) }
+    // Pemberitahuan singkat bahwa lanjutan dibuang dan video mulai dari awal.
+    var catatanPemulihan by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableIntStateOf(0) }
     var pendingResumeAt by remember { mutableStateOf<Long?>(null) }
     var lastSavedAt by remember { mutableLongStateOf(0L) }
@@ -391,6 +398,7 @@ fun KyoraVideoPlayer(
         }
         val sameMedia = lastMediaId == mediaId
         pendingResumeAt = if (sameMedia && position > 0) position else startPositionMs
+        pemulihanLanjutan = false
         lastMediaId = mediaId
         PlayerHub.loadedUrl = streamUrl
         PlayerHub.loadedMediaId = mediaId
@@ -404,6 +412,21 @@ fun KyoraVideoPlayer(
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 isBuffering = false
+
+                // Posisi lanjutan di luar rentang berkas → coba sekali lagi dari awal.
+                val posisiDiLuarRentang =
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+                if (posisiDiLuarRentang && pendingResumeAt > 0L && !pemulihanLanjutan) {
+                    pemulihanLanjutan = true
+                    catatanPemulihan = "Lanjutan tadi tidak cocok dengan berkas ini — mulai dari awal"
+                    pendingResumeAt = 0L
+                    position = 0L
+                    playerError = null
+                    PlayerHub.invalidateLoadedMedia()
+                    retryToken++
+                    return
+                }
+
                 playerError = describePlayerError(error)
             }
 
@@ -695,6 +718,43 @@ fun KyoraVideoPlayer(
         // Indikator memuat besar hanya dipakai saat kontrol sedang tidak tampil. Kalau kontrol
         // tampil, indikatornya menyatu di tombol putar (lihat PlayButton) supaya tidak menimpa
         // tombolnya.
+        // Pemberitahuan pemulihan: kapsul kecil di bawah pemutar, hilang sendiri setelah beberapa
+        // detik. Diberitahukan supaya pengguna tahu mengapa video mulai dari awal.
+        catatanPemulihan?.let { pesan ->
+            LaunchedEffect(pesan) {
+                delay(4500)
+                catatanPemulihan = null
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 96.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.Info,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        pesan,
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 10.5.sp,
+                    )
+                }
+            }
+        }
+
         if (showLoading && (!controlsVisible || locked)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -57,6 +57,7 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraRose
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -94,6 +95,12 @@ fun ProfileScreen(
     var cacheCleared by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
     var showAppInfo by remember { mutableStateOf(false) }
+    // Konfirmasi keluar akun: keluar itu tindakan yang tidak bisa dibatalkan (harus login ulang),
+    // jadi wajar ditanya sekali.
+    var showSignOut by remember { mutableStateOf(false) }
+    // Sisa jeda ganti nama (ms) yang perlu diberitahukan; > 0 berarti pemberitahuan tampil.
+    var renameNotice by remember { mutableStateOf(0L) }
+    var renameError by remember { mutableStateOf<String?>(null) }
 
     var bookmarkCount by remember { mutableStateOf(repo.favourites().size) }
     var historyCount by remember { mutableStateOf(repo.history().size) }
@@ -143,7 +150,16 @@ fun ProfileScreen(
                         role = user!!.role,
                         bookmarkCount = bookmarkCount,
                         historyCount = historyCount,
-                        onEditName = { editingName = true },
+                        onEditName = {
+                            // Jeda 1 jam ditampilkan di sini supaya pengguna tidak mengetik nama
+                            // lalu ditolak server tanpa penjelasan.
+                            val sisa = user?.renameCooldownLeft() ?: 0L
+                            if (sisa > 0L) {
+                                renameNotice = sisa
+                            } else {
+                                editingName = true
+                            }
+                        },
                     )
                 }
             }
@@ -260,13 +276,7 @@ fun ProfileScreen(
                             label = "Keluar dari akun",
                             icon = KyoraIcons.Logout,
                             danger = true,
-                            onClick = {
-                                scope.launch {
-                                    repo.signOut(context)
-                                    user = null
-                                    onSignedOut()
-                                }
-                            },
+                            onClick = { showSignOut = true },
                         )
                     }
                 }
@@ -284,10 +294,93 @@ fun ProfileScreen(
         }
     }
 
+    if (showSignOut) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showSignOut = false },
+            containerColor = KyoraCard,
+            title = {
+                Text(
+                    "Keluar dari akun?",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        "Koleksi dan riwayatmu tetap tersimpan di akun, jadi tidak ada yang hilang. " +
+                            "Untuk kembali, kamu perlu masuk lagi dengan Google.",
+                        color = KyoraMutedForeground,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOut = false
+                        scope.launch {
+                            repo.signOut(context)
+                            user = null
+                            onSignedOut()
+                        }
+                    },
+                ) {
+                    Text("Keluar", color = KyoraRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOut = false }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
+
     if (showAppInfo) {
         AppInfoSheet(
             appVersion = com.kyora.app.BuildConfig.VERSION_NAME,
             onDismiss = { showAppInfo = false },
+        )
+    }
+
+    if (renameNotice > 0L) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renameNotice = 0L },
+            containerColor = KyoraCard,
+            title = {
+                Text("Nama belum bisa diubah", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "Nama tampilan hanya bisa diubah sekali per jam. Coba lagi dalam " +
+                        sisaWaktu(renameNotice) + ".",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { renameNotice = 0L }) {
+                    Text("Mengerti", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
+
+    renameError?.let { pesan ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renameError = null },
+            containerColor = KyoraCard,
+            title = { Text("Gagal menyimpan nama", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = { Text(pesan, color = KyoraMutedForeground, fontSize = 12.sp, lineHeight = 18.sp) },
+            confirmButton = {
+                TextButton(onClick = { renameError = null }) {
+                    Text("Tutup", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
         )
     }
 
@@ -552,3 +645,14 @@ private fun UsernameDialog(
     )
 }
 
+
+/** Sisa waktu dalam bahasa manusia: "43 menit", "1 jam 5 menit". */
+private fun sisaWaktu(ms: Long): String {
+    val menit = (ms / 60_000L).coerceAtLeast(1L)
+    return if (menit < 60) "$menit menit"
+    else {
+        val jam = menit / 60
+        val sisa = menit % 60
+        if (sisa == 0L) "$jam jam" else "$jam jam $sisa menit"
+    }
+}

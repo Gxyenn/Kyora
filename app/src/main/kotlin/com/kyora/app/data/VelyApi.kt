@@ -197,8 +197,19 @@ object ApiConfig {
     const val CATALOG_PATH = "/gxyenn/api/anime"
     const val CATALOG_SOURCE = "kuramanime"
 
-    /** Kunci API penyedia, kalau pemilik aplikasi punya. Kosong = kuota publik. */
-    const val CATALOG_KEY: String = ""
+    /**
+     * Kunci API penyedia (VelyDocs).
+     *
+     * Dengan kunci ini kuota permintaan jauh lebih besar daripada kuota publik (60/menit).
+     *
+     * Catatan jujur: nilai ini **ikut tertanam di APK**, jadi siapa pun yang membongkar APK bisa
+     * membacanya. Itu pertukaran yang disengaja oleh pemilik aplikasi: katalog dipanggil langsung
+     * dari perangkat supaya aplikasi tetap jalan tanpa backend, sedangkan kunci ini hanya
+     * menaikkan kuota — bukan kredensial akun. Kunci yang sama juga disimpan di samping server
+     * (`KYORA_CATALOG_KEY`) untuk jalur proksi, jadi bila suatu saat ingin disembunyikan lagi,
+     * cukup dikosongkan di sini dan dilayani lewat proksi.
+     */
+    const val CATALOG_KEY: String = "vd-L4G8-EMUB-FTNT-NLA2-N8ULW4TVDSQZ"
 
     /** User-Agent aplikasi saat memanggil katalog. */
     const val API_USER_AGENT = "Kyora/1.0 (Android)"

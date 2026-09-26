@@ -50,7 +50,13 @@ data class KyoraUser(
     val username: String? = null,
     val role: UserRole = UserRole.MEMBER,
     val createdAt: Long = 0L,
+    /** Epoch ms kapan nama boleh diubah lagi (dihitung server: sekali per jam). */
+    val nameChangeAvailableAt: Long = 0L,
 ) {
+    /** Sisa jeda ganti nama dalam milidetik; `0` berarti sudah boleh diubah. */
+    fun renameCooldownLeft(now: Long = System.currentTimeMillis()): Long =
+        (nameChangeAvailableAt - now).coerceAtLeast(0L)
+
     /** Nama yang ditampilkan; username kustom menang atas nama Google. */
     val displayName: String
         get() = username?.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -113,6 +119,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         username = o.optString("username").takeIf { it.isNotBlank() },
         role = UserRole.resolve(email, o.optString("role")),
         createdAt = o.optLong("created_at"),
+        nameChangeAvailableAt = o.optLong("name_change_available_at", 0L),
     )
 }
 
