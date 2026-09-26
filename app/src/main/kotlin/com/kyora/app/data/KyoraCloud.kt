@@ -302,8 +302,8 @@ class KyoraCloud {
 
     /* --------------------------------------------------------------------------- sesi ---- */
 
-    /** Tukar ID token Google dengan token sesi Kyora. Mengembalikan waktu kedaluwarsanya (epoch ms). */
-    suspend fun createSession(idToken: String): Result<Long> = runCatching {
+    /** Tukar ID token Google dengan token sesi Kyora. Mengembalikan tokennya. */
+    suspend fun createSession(idToken: String): Result<String> = runCatching {
         check(configured) { "Backend belum dikonfigurasi" }
         val request = Request.Builder()
             .url(url("/session"))
@@ -322,7 +322,7 @@ class KyoraCloud {
             val token = data?.optString("token").orEmpty()
             if (token.isBlank()) throw ApiException("Balasan sesi tidak dikenali")
             sessionToken = token
-            data.optLong("expires_at", 0L)
+            token
         }
     }
 

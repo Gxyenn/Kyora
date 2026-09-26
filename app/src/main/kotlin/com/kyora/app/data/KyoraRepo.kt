@@ -163,7 +163,8 @@ class KyoraRepo(context: Context) {
             idToken = result.idToken
             idTokenAt = System.currentTimeMillis()
             currentUser = result.user
-            cloud.createSession(result.idToken).onSuccess { sessionToken = it; perluMasukUlang = false }
+            cloud.createSession(result.idToken)
+                .onSuccess { token -> sessionToken = token; perluMasukUlang = false }
             cloud.upsertProfile(result.user)
             syncScope.launch { pullFromCloud() }
         }
@@ -183,8 +184,8 @@ class KyoraRepo(context: Context) {
         if (sessionToken.isNullOrBlank()) {
             val token = freshIdToken(paksa = true)
             if (!token.isNullOrBlank()) {
-                cloud.createSession(token).onSuccess {
-                    sessionToken = it
+                cloud.createSession(token).onSuccess { baru ->
+                    sessionToken = baru
                     perluMasukUlang = false
                 }
             }
@@ -199,7 +200,7 @@ class KyoraRepo(context: Context) {
         if (pesan.contains("Login Google", ignoreCase = true)) {
             val token = freshIdToken(paksa = true)
             if (!token.isNullOrBlank()) {
-                cloud.createSession(token).onSuccess { sessionToken = it }
+                cloud.createSession(token).onSuccess { baru -> sessionToken = baru }
             }
             val ulang = cloud.banStatus()
             if (ulang.isSuccess) {
