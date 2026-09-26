@@ -70,7 +70,7 @@ fun UserProfileSheet(
 
             profile == null -> {
                 Box(Modifier.fillMaxWidth().padding(vertical = 30.dp), contentAlignment = Alignment.Center) {
-                    LoadingDots(color = KyoraPrimary)
+                    LoadingDots()
                 }
             }
 

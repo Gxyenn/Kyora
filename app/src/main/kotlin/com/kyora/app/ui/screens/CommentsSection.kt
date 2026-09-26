@@ -524,6 +524,7 @@ private fun ReplyTree(
                             exit = shrinkVertically(tween(150)) + fadeOut(tween(120)),
                         ) {
                             ReplyTree(
+                                onOpenProfile = onOpenProfile,
                                 parent = reply,
                                 depth = depth + 1,
                                 viewerId = viewerId,

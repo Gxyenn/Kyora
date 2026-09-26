@@ -237,15 +237,11 @@ fun HomeScreen(
                 // dibuka, disorot, dan tampilan bergulir ke sana.
                 if (item.refSlug.isNotBlank()) onOpenEpisode(item.refSlug, item.refId)
             },
-            onOpenChat = { item ->
+            // Percakapan tidak lagi ditampilkan di panel notifikasi; satu baris ini yang
+            // mengantarkan ke Chat Manager.
+            onOpenChatManager = {
                 showNotif = false
-                scope.launch { repo.markInboxRead(item.id) }
-                onOpenChat(
-                    item.fromId,
-                    item.fromName,
-                    item.fromAvatar,
-                    com.kyora.app.data.AccountConfig.isOwner(repo.currentUser?.email),
-                )
+                onOpenChatManager()
             },
             onReadAll = { scope.launch { repo.markInboxRead() } },
             onDelete = { item -> scope.launch { repo.deleteInbox(item.id) } },
