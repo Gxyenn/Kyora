@@ -409,6 +409,8 @@ fun GlobalChatScreen(
                         onDelete = { hapus = m },
                     )
                 } else {
+                    val indeksPesan = pesan.indexOf(m)
+                    val sebelum = pesan.getOrNull(indeksPesan - 1)
                     val kutipan = m.replyId.takeIf { it.isNotBlank() }
                         ?.let { rid -> pesan.firstOrNull { it.id == rid } }
                     ChatBubble(
@@ -424,6 +426,7 @@ fun GlobalChatScreen(
                         deleted = m.deleted,
                         createdAt = m.createdAt,
                         dariAku = dariAku,
+                        tampilkanIdentitas = sebelum?.userId != m.userId,
                         replyId = if (m.deleted) "" else m.replyId,
                         replyPreview = kutipan?.let { cuplikanGlobal(it) } ?: "Pesan",
                         replyIsFoto = kutipan?.images?.isNotEmpty() == true,

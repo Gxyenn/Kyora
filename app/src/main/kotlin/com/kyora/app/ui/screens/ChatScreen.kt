@@ -400,8 +400,11 @@ fun ChatScreen(
                 // menandai bahwa yang dibalas itu sebuah foto (agar kutipan menampilkan ikon).
                 val kutipan = item.replyId.takeIf { it.isNotBlank() }
                     ?.let { rid -> pesan.firstOrNull { it.id == rid } }
+                // Identitas hanya muncul pada pesan pertama dari rentetan yang sama.
+                val sebelumAku = pesan.getOrNull(pesan.indexOf(item) - 1)
                 ChatBubble(
                     pesanId = item.id,
+                    tampilkanIdentitas = sebelumAku?.fromId != item.fromId,
                     authorId = item.fromId,
                     authorName = item.fromName,
                     authorAvatar = item.fromAvatar,

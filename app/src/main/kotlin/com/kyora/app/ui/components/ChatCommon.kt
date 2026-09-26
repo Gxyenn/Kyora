@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.kyora.app.data.UserRole
+import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
@@ -219,6 +220,13 @@ fun ChatBubble(
     replyIsFoto: Boolean = false,
     /** Pesan ini sedang disorot (setelah kutipan diketuk). */
     tersorot: Boolean = false,
+    /**
+     * Tampilkan avatar + nama pengirim.
+     *
+     * Pesan beruntun dari orang yang sama hanya menampilkan identitasnya sekali — begitu kebiasaan
+     * di aplikasi percakapan, dan daftar jadi jauh lebih tenang dibaca.
+     */
+    tampilkanIdentitas: Boolean = true,
     onReply: () -> Unit = {},
     onOpenImage: (String) -> Unit = {},
     onOpenAuthor: () -> Unit = {},
@@ -232,6 +240,10 @@ fun ChatBubble(
         bottomEnd = if (dariAku) 6.dp else 18.dp,
     )
     val adaGambar = images.isNotEmpty()
+    // Pengaman terakhir: apa pun yang sampai ke sini, alamat gambar tidak boleh tampil sebagai
+    // teks. Jadi walau pengirimnya aplikasi versi lama atau penandanya berbeda, tetap aman.
+    val captionAman = censorImageBody(caption)
+    val kutipanAman = censorImageBody(replyPreview)
 
     // Geser untuk membalas.
     var geser by remember(pesanId) { mutableFloatStateOf(0f) }
@@ -257,14 +269,19 @@ fun ChatBubble(
         verticalAlignment = Alignment.Bottom,
     ) {
         if (!dariAku) {
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .clickable { onOpenAuthor() },
-            ) {
-                UserAvatar(authorAvatar, authorName, size = 30.dp)
+            if (tampilkanIdentitas) {
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable { onOpenAuthor() },
+                ) {
+                    UserAvatar(authorAvatar, authorName, size = 30.dp)
+                }
+            } else {
+                // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.
+                Spacer(Modifier.width(38.dp))
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
         }
 
         Column(
@@ -272,7 +289,7 @@ fun ChatBubble(
             horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
         ) {
             // Nama + centang biru + label hanya di sisi lawan.
-            if (!dariAku) {
+            if (!dariAku && tampilkanIdentitas) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -428,7 +445,7 @@ fun ChatBubble(
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Text(
-                                    if (replyIsFoto && replyPreview.isBlank()) "Foto" else replyPreview.ifBlank { "Pesan" },
+                                    if (replyIsFoto && kutipanAman.isBlank()) "Foto" else kutipanAman.ifBlank { "Pesan" },
                                     color = KyoraMutedForeground,
                                     fontSize = 10.5.sp,
                                     maxLines = 2,
@@ -488,7 +505,7 @@ fun ChatBubble(
 
                             if (caption.isNotBlank()) {
                                 Text(
-                                    caption,
+                                    captionAman,
                                     color = KyoraForeground,
                                     fontSize = 13.5.sp,
                                     lineHeight = 19.sp,

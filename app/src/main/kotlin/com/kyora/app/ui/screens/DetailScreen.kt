@@ -1,3 +1,8 @@
+// `FlowRow` (dipakai untuk grid episode) masih ditandai eksperimental di Compose Foundation.
+// Opt-in ini disengaja: tidak ada padanan non-eksperimental untuk kebutuhan "kartu yang membungkus
+// sendiri ke baris berikutnya tanpa tinggi tetap".
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.kyora.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
@@ -830,7 +835,6 @@ private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
  *   • baru sebagian       → garis progres tipis + label "Lanjut dari 12:04"
  *   • belum ditonton      → tampilan biasa tanpa penanda apa pun
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EpisodeTile(
     episode: Episode,
