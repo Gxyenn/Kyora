@@ -65,6 +65,7 @@ import com.kyora.app.data.GlobalRoom
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
 import com.kyora.app.data.UserRole
+import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.ChatBubble
 import com.kyora.app.ui.components.KyoraTopBar
