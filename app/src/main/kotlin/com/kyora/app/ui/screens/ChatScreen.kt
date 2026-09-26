@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import androidx.compose.material3.AlertDialog
+import com.kyora.app.data.ChatPeer
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
@@ -117,6 +119,11 @@ fun ChatScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var balas by remember { mutableStateOf<InboxItem?>(null) }
     var lihatPenuh by remember { mutableStateOf<String?>(null) }
+    // Profil lawan bicara diambil dari server: nama, foto, email. Tanpa ini header bisa
+    // menampilkan id mentah atau "Pengguna" saat percakapan dibuka dari notifikasi.
+    var lawan by remember { mutableStateOf<ChatPeer?>(null) }
+    var hapusPesan by remember { mutableStateOf<InboxItem?>(null) }
+    var hapusPercakapan by remember { mutableStateOf(false) }
 
     // Lampiran yang belum dikirim. Ditampilkan di atas kolom tulis; berkasnya baru diunggah
     // ketika kamu menekan kirim.
@@ -156,6 +163,11 @@ fun ChatScreen(
                 error = "Hanya ${ImageUpload.MAKS_GAMBAR} gambar pertama yang dilampirkan."
             }
         }
+    }
+
+    // Ambil profil lawan bicara (sekali per percakapan, lalu disegarkan bersama pesan).
+    LaunchedEffect(peerId) {
+        repo.chatPeer(peerId).onSuccess { lawan = it }
     }
 
     LaunchedEffect(peerId) {
@@ -252,9 +264,17 @@ fun ChatScreen(
             .background(kyoraBackdropBrush())
             .imePadding(),
     ) {
+        val namaLawan = lawan?.name ?: peerName
+        val emailLawan = lawan?.email.orEmpty()
+
         KyoraTopBar(
-            title = if (ownerView) peerName else "Chat dengan Developer",
-            subtitle = if (ownerView) peerId.take(18) + "…" else "Hanya Developer yang bisa mengirim pesan",
+            title = if (ownerView) namaLawan else "Chat dengan Developer",
+            // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada.
+            subtitle = if (ownerView) {
+                emailLawan.ifBlank { "Percakapan pribadi" }
+            } else {
+                "Hanya Developer yang bisa mengirim pesan"
+            },
             onBack = onBack,
         )
 
@@ -305,13 +325,20 @@ fun ChatScreen(
                 }
             }
             items(pesan, key = { it.id }) { item ->
-                val dariAku = item.fromId == aku?.id
+                // Arah ditentukan dari lawan bicara: percakapan ini hanya berisi dua orang, jadi
+                // pesan yang BUKAN dari lawan bicara berarti pesan kita. Cara ini tahan terhadap
+                // perbedaan id (mis. baris pengguna yang pernah berpindah id karena email sama),
+                // sehingga pesan kita tidak pernah salah tampil di sisi kiri.
+                val dariAku = if (item.fromId.isNotBlank()) item.fromId != peerId
+                else item.fromId == aku?.id
                 Bubble(
                     item = item,
                     dariAku = dariAku,
                     ownerView = ownerView,
                     onReply = { balas = item },
                     onOpenImage = { url -> lihatPenuh = url },
+                    // Developer bisa menghapus pesan apa pun; pesannya hilang di kedua sisi.
+                    onDelete = if (ownerView) ({ hapusPesan = item }) else null,
                 )
             }
         }
@@ -483,6 +510,75 @@ fun ChatScreen(
         }
     }
 
+    // Konfirmasi hapus pesan.
+    hapusPesan?.let { target ->
+        AlertDialog(
+            onDismissRequest = { hapusPesan = null },
+            containerColor = KyoraCard,
+            title = { Text("Hapus pesan ini?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Pesan ini akan hilang untuk KAMU dan untuk lawan bicaramu, termasuk dari " +
+                        "daftar notifikasinya.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = target.id
+                    hapusPesan = null
+                    scope.launch {
+                        repo.deleteInbox(id).onSuccess { muat() }
+                    }
+                }) {
+                    Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { hapusPesan = null }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
+
+    // Konfirmasi hapus seluruh percakapan.
+    if (hapusPercakapan) {
+        AlertDialog(
+            onDismissRequest = { hapusPercakapan = false },
+            containerColor = KyoraCard,
+            title = { Text("Hapus seluruh percakapan?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Semua pesan dengan ${lawan?.name ?: peerName} akan dihapus untuk kedua pihak, " +
+                        "termasuk dari daftar notifikasi. Ini tidak bisa dibatalkan.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    hapusPercakapan = false
+                    scope.launch {
+                        repo.deleteChatThread(peerId)
+                            .onSuccess { muat() }
+                            .onFailure { error = it.message }
+                    }
+                }) {
+                    Text("Hapus semua", color = KyoraRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { hapusPercakapan = false }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
+
     // Tampilan penuh gambar: menekan gambar membuka di sini, bukan ke peramban.
     lihatPenuh?.let { url ->
         Dialog(
@@ -644,6 +740,7 @@ private fun Bubble(
     ownerView: Boolean,
     onReply: () -> Unit,
     onOpenImage: (String) -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     val bentuk = RoundedCornerShape(
         topStart = 18.dp,
@@ -801,6 +898,25 @@ private fun Bubble(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text("Balas", color = KyoraPrimary.copy(alpha = 0.8f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                }
+                onDelete?.let { aksi ->
+                    Spacer(Modifier.width(4.dp))
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable { aksi() }
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            KyoraIcons.DeleteSweep,
+                            contentDescription = "Hapus pesan",
+                            tint = KyoraRose.copy(alpha = 0.85f),
+                            modifier = Modifier.size(11.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Hapus", color = KyoraRose.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

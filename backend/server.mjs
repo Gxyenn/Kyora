@@ -1054,6 +1054,8 @@ const server = http.createServer(async (req, res) => {
       reply_id: r.reply_id || "",
       reply_preview: r.reply_preview || "",
       from_role: r.from_role || "",
+      from_email: r.from_email || "",
+      from_tag: r.from_tag || "",
       is_read: !!r.is_read,
       created_at: ms(r.created_at),
     });
@@ -1078,10 +1080,25 @@ const server = http.createServer(async (req, res) => {
       const me = await identify(req, q.get("sub"), q.get("email"), null);
       if (!me) return fail(res, 401, "Login Google diperlukan");
       const limit = Math.min(Number(q.get("limit") || 100) || 100, 200);
+      // Nama & foto pengirim diambil dari tabel pengguna (salinan di baris pesan bisa basi).
       const { rows } = await pool.query(
-        "SELECT * FROM inbox WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+        `SELECT i.*,
+                COALESCE(NULLIF(u.name, ''), u.email, i.from_name) AS nama_asli,
+                COALESCE(NULLIF(u.avatar_url, ''), i.from_avatar)   AS avatar_asli,
+                COALESCE(u.role, i.from_role)                        AS peran_asli,
+                COALESCE(u.email, '')                                AS email_asli,
+                COALESCE(u.tag, '')                                  AS tag_asli
+           FROM inbox i LEFT JOIN users u ON u.id = i.from_id
+          WHERE i.user_id = $1 ORDER BY i.created_at DESC LIMIT $2`,
         [me.sub, limit],
       );
+      for (const r of rows) {
+        r.from_name = r.nama_asli || r.from_name;
+        r.from_avatar = r.avatar_asli || "";
+        r.from_role = r.peran_asli || r.from_role;
+        r.from_email = r.email_asli;
+        r.from_tag = r.tag_asli;
+      }
       const { rows: belum } = await pool.query(
         "SELECT count(*)::int AS n FROM inbox WHERE user_id = $1 AND is_read = false",
         [me.sub],
@@ -1095,9 +1112,23 @@ const server = http.createServer(async (req, res) => {
       const lawan = String(q.get("with") || "");
       if (!lawan) return fail(res, 400, "Parameter with wajib");
       const { rows } = await pool.query(
-        "SELECT * FROM inbox WHERE thread_key = $1 ORDER BY created_at ASC LIMIT 200",
+        `SELECT i.*,
+                COALESCE(NULLIF(u.name, ''), u.email, i.from_name) AS nama_asli,
+                COALESCE(NULLIF(u.avatar_url, ''), i.from_avatar)   AS avatar_asli,
+                COALESCE(u.role, i.from_role)                        AS peran_asli,
+                COALESCE(u.email, '')                                AS email_asli,
+                COALESCE(u.tag, '')                                  AS tag_asli
+           FROM inbox i LEFT JOIN users u ON u.id = i.from_id
+          WHERE i.thread_key = $1 ORDER BY i.created_at ASC LIMIT 200`,
         [threadKey(me.sub, lawan)],
       );
+      for (const r of rows) {
+        r.from_name = r.nama_asli || r.from_name;
+        r.from_avatar = r.avatar_asli || "";
+        r.from_role = r.peran_asli || r.from_role;
+        r.from_email = r.email_asli;
+        r.from_tag = r.tag_asli;
+      }
       return json(res, 200, { data: rows.map(mapInbox) });
     }
 
@@ -1110,21 +1141,31 @@ const server = http.createServer(async (req, res) => {
       // Hanya percakapan yang melibatkan pemilik — jangan sampai obrolan antar pengguna lain
       // ikut terlihat di panel pemilik.
       const { rows } = await pool.query(
-        `SELECT user_id, from_id, from_name, from_avatar, body, created_at, is_read
-           FROM inbox WHERE kind = 'chat' AND (user_id = $1 OR from_id = $1)
-          ORDER BY created_at DESC LIMIT 500`,
+        `SELECT i.user_id, i.from_id, i.body, i.created_at, i.is_read,
+                COALESCE(NULLIF(u.name, ''), u.email) AS nama_lawan,
+                COALESCE(u.avatar_url, '')            AS avatar_lawan,
+                COALESCE(u.email, '')                 AS email_lawan,
+                COALESCE(u.role, 'member')            AS peran_lawan,
+                COALESCE(u.tag, '')                   AS tag_lawan
+           FROM inbox i
+           LEFT JOIN users u ON u.id = CASE WHEN i.from_id <> $1 THEN i.from_id ELSE i.user_id END
+          WHERE i.kind = 'chat' AND (i.user_id = $1 OR i.from_id = $1)
+          ORDER BY i.created_at DESC LIMIT 500`,
         [me.sub],
       );
       const peta = new Map();
       for (const r of rows) {
-        const lawan = r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id;
+        const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
         if (!lawan || lawan === me.sub) continue;
         const ada = peta.get(lawan);
         if (!ada) {
           peta.set(lawan, {
             id: lawan,
-            name: r.from_id === lawan ? r.from_name : "Pengguna",
-            avatar_url: r.from_id === lawan ? r.from_avatar : "",
+            name: r.nama_lawan || "Pengguna",
+            avatar_url: r.avatar_lawan || "",
+            email: r.email_lawan || "",
+            role: resolveRole(r.email_lawan, r.peran_lawan),
+            tag: r.tag_lawan || "",
             last: r.body || "",
             last_at: ms(r.created_at),
             unread: r.user_id === me.sub && !r.is_read ? 1 : 0,
@@ -1167,6 +1208,39 @@ const server = http.createServer(async (req, res) => {
         milikPemilik ? [b.id] : [b.id, me.sub],
       );
       return json(res, 200, { data: { ok: true } });
+    }
+
+    if (path === "/inbox/peer" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"), null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const id = String(q.get("id") || "");
+      if (!id) return fail(res, 400, "Parameter id wajib");
+      const { rows } = await pool.query(
+        "SELECT id, email, name, avatar_url, role, tag FROM users WHERE id = $1",
+        [id],
+      );
+      if (!rows[0]) return fail(res, 404, "Pengguna tidak ditemukan");
+      return json(res, 200, {
+        data: {
+          id: rows[0].id,
+          email: rows[0].email || "",
+          name: rows[0].name || rows[0].email || "Pengguna",
+          avatar_url: rows[0].avatar_url || "",
+          role: resolveRole(rows[0].email, rows[0].role),
+          tag: rows[0].tag || "",
+        },
+      });
+    }
+
+    /** Hapus seluruh percakapan dengan seseorang (hilang di kedua sisi). */
+    if (path === "/inbox/thread" && method === "DELETE") {
+      const b = await readBody(req);
+      const me = await identify(req, b.sub, b.email, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const lawan = String(b.with || "");
+      if (!lawan) return fail(res, 400, "Parameter with wajib");
+      await pool.query("DELETE FROM inbox WHERE thread_key = $1", [threadKey(me.sub, lawan)]);
+      return json(res, 200, { data: { ok: true, with: lawan } });
     }
 
     if (path === "/inbox/chat" && method === "POST") {

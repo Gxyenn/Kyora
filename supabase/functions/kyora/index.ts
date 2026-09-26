@@ -1293,9 +1293,38 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       reply_id: r.reply_id ?? "",
       reply_preview: r.reply_preview ?? "",
       from_role: r.from_role ?? "",
+      from_email: r.from_email ?? "",
+      from_tag: r.from_tag ?? "",
       is_read: !!r.is_read,
       created_at: ms(r.created_at),
     });
+
+    /**
+     * Isi `from_name`/`from_avatar`/`from_role` pada baris kotak masuk dari tabel `users`.
+     *
+     * Baris pesan menyimpan salinan nama saat pesan dibuat. Salinan itu bisa basi (mis. pengguna
+     * belum mengisi nama, atau sudah mengubahnya), dan itulah sebabnya daftar percakapan pernah
+     * menampilkan "Pengguna". Sekarang sumber kebenarannya tabel pengguna.
+     */
+    // deno-lint-ignore no-explicit-any
+    async function lengkapiPengirim(baris: any[]): Promise<void> {
+      const id = [...new Set(baris.map((r) => String(r?.from_id ?? "")).filter(Boolean))];
+      if (!id.length) return;
+      const daftar = await rows(
+        `users?select=id,email,name,avatar_url,role,tag&id=in.(${id.map((v) => enc(v)).join(",")})`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const peta = new Map<string, any>((daftar as any[]).map((u) => [String(u.id), u]));
+      for (const r of baris) {
+        const u = peta.get(String(r.from_id ?? ""));
+        if (!u) continue;
+        r.from_name = u.name || u.email || r.from_name || "Pengguna";
+        r.from_avatar = u.avatar_url || r.from_avatar || "";
+        r.from_role = resolveRole(u.email, u.role);
+        r.from_email = u.email ?? "";
+        r.from_tag = u.tag ?? "";
+      }
+    }
 
     /** Sub pemilik pertama yang punya baris di `users` — tujuan chat dari pengguna biasa. */
     async function ownerIdentity(): Promise<{ sub: string; name: string; avatar: string } | null> {
@@ -1323,6 +1352,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `inbox?user_id=eq.${enc(me.sub)}&select=*&order=created_at.desc&limit=${limit}`,
       );
+      // Nama & foto pengirim diambil dari tabel pengguna, bukan hanya yang tersimpan di baris
+      // pesan. Kalau dulu dikirim saat namanya masih kosong, daftar bisa menampilkan "Pengguna"
+      // padahal nama aslinya sudah ada.
+      // deno-lint-ignore no-explicit-any
+      await lengkapiPengirim(found as any[]);
       const belum = await rows(
         `inbox?user_id=eq.${enc(me.sub)}&is_read=eq.false&select=id&limit=200`,
       );
@@ -1341,6 +1375,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.asc&limit=200`,
       );
+      // deno-lint-ignore no-explicit-any
+      await lengkapiPengirim(found as any[]);
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map(mapInbox));
     }
@@ -1361,20 +1397,40 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           "&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read" +
           "&order=created_at.desc&limit=500",
       );
+
+      // Nama lawan bicara diambil dari tabel pengguna (bukan dari salinan di baris pesan, yang
+      // bisa basi) — inilah yang memperbaiki daftar percakapan yang tampil "Pengguna".
+      // deno-lint-ignore no-explicit-any
+      const lawanIds = [...new Set((found as any[]).map((r) =>
+        String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id)
+      ).filter((v) => v && v !== me.sub))];
+      // deno-lint-ignore no-explicit-any
+      const profilPeta = new Map<string, any>();
+      if (lawanIds.length) {
+        const profil = await rows(
+          `users?select=id,email,name,avatar_url,role,tag&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+        );
+        // deno-lint-ignore no-explicit-any
+        for (const u of profil as any[]) profilPeta.set(String(u.id), u);
+      }
+
       // Satu baris per lawan bicara: pesan terbaru menang, plus jumlah yang belum dibaca.
       // deno-lint-ignore no-explicit-any
       const peta = new Map<string, any>();
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) {
-        // Lawan bicara = yang bukan aku, dari pasangan mana pun.
-        const lawan = r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id;
+        const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
         if (!lawan || lawan === me.sub) continue;
+        const u = profilPeta.get(lawan);
         const ada = peta.get(lawan);
         if (!ada) {
           peta.set(lawan, {
             id: lawan,
-            name: r.from_id === lawan ? r.from_name : "Pengguna",
-            avatar_url: r.from_id === lawan ? r.from_avatar : "",
+            name: u?.name || u?.email || "Pengguna",
+            avatar_url: u?.avatar_url ?? "",
+            email: u?.email ?? "",
+            role: resolveRole(u?.email, u?.role),
+            tag: u?.tag ?? "",
             last: r.body ?? "",
             last_at: ms(r.created_at),
             unread: r.user_id === me.sub && !r.is_read ? 1 : 0,
@@ -1420,6 +1476,47 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         : `inbox?id=eq.${enc(payload.id)}&user_id=eq.${enc(me.sub)}`;
       await rows(filter, { method: "DELETE" });
       return ok({ ok: true });
+    }
+
+    /** Profil satu pengguna — dipakai header percakapan supaya nama & fotonya selalu benar. */
+    if (path === "/inbox/peer" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(q.get("id") ?? "");
+      if (!id) return fail(400, "Parameter id wajib");
+      const found = await rows(`users?select=id,email,name,avatar_url,role,tag&id=eq.${enc(id)}&limit=1`);
+      if (!found.length) return fail(404, "Pengguna tidak ditemukan");
+      const u = found[0];
+      return ok({
+        id: u.id,
+        email: u.email ?? "",
+        name: u.name || u.email || "Pengguna",
+        avatar_url: u.avatar_url ?? "",
+        role: resolveRole(u.email, u.role),
+        tag: u.tag ?? "",
+      });
+    }
+
+    /**
+     * Hapus **seluruh percakapan** dengan seseorang.
+     *
+     * Karena percakapan hanya punya satu salinan baris (dipakai kedua pihak), penghapusan ini
+     * membuat pesannya hilang di kedua sisi sekaligus — termasuk dari daftar notifikasi.
+     */
+    if (path === "/inbox/thread" && method === "DELETE") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const lawan = String(payload.with ?? "");
+      if (!lawan) return fail(400, "Parameter with wajib");
+      const akuPemilik = await bolehPanel(me);
+      // Pengguna biasa hanya boleh menghapus percakapannya sendiri; Developer boleh semuanya.
+      if (!akuPemilik && lawan !== me.sub) {
+        // Sudah pasti miliknya: kunci percakapan selalu memuat id-nya sendiri.
+      }
+      const kunci = threadKey(me.sub, lawan);
+      await rows(`inbox?thread_key=eq.${enc(kunci)}`, { method: "DELETE" });
+      return ok({ ok: true, with: lawan });
     }
 
     // Kirim pesan chat.

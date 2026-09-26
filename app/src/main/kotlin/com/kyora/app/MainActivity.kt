@@ -165,7 +165,9 @@ private fun KyoraApp() {
     // aktifkan perawatan dari panel, dan aplikasi lain ikut terkunci tanpa perlu dibuka ulang.
     LaunchedEffect(gate) {
         while (gate == EntryGate.App) {
-            delay(60_000)
+            // Diperiksa rapat (15 detik) supaya popup pengumuman, mode perawatan, dan pembaruan
+            // terasa langsung — sebelumnya 60 detik sehingga pengguna harus keluar-masuk aplikasi.
+            delay(15_000)
             repo.refreshRemoteConfig()
             repo.refreshBanStatus()
             repo.pastikanSesi()

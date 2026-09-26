@@ -46,6 +46,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.AlertDialog
+import kotlinx.coroutines.delay
 import com.kyora.app.BuildConfig
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
@@ -138,6 +140,10 @@ fun OwnerPanelScreen(
     var banUntuk by remember { mutableStateOf<AppUser?>(null) }
     var alasanBan by remember { mutableStateOf("") }
     var durasiBan by remember { mutableStateOf(BAN_DURATIONS[2].label) }
+    // Tap pada baris daftar blokir membuka DETAIL, bukan langsung mencabut. Sebelumnya tap di
+    // baris langsung mencabut blokir — tindakan yang tidak bisa dibatalkan dan mudah tersentuh.
+    var detailBan by remember { mutableStateOf<BanEntry?>(null) }
+    var cabutBan by remember { mutableStateOf<BanEntry?>(null) }
 
     suspend fun loadBans() {
         repo.bans().onSuccess { list -> daftarBan.clear(); daftarBan.addAll(list) }
@@ -193,6 +199,20 @@ fun OwnerPanelScreen(
         repo.users(cariPengguna.trim()).onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
     }
 
+    // Pembaruan berkala: daftar admin, blokir, percakapan, dan pengguna ikut berubah tanpa perlu
+    // keluar-masuk panel. Dijeda saat pencarian sedang diketik supaya tidak berkedip.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            if (cariPengguna.isBlank()) {
+                loadAdmins()
+                loadBans()
+                repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
+                repo.cloud.chatPartners().onSuccess { list -> percakapan.clear(); percakapan.addAll(list) }
+            }
+        }
+    }
+
     fun save(key: String, value: JSONObject, okMessage: String) {
         scope.launch {
             busy = true
@@ -219,6 +239,92 @@ fun OwnerPanelScreen(
             subtitle = "Cari dengan nama atau Gmail, lalu ketuk untuk memilih.",
             onDismiss = { pilihBan = false },
             onPick = { u -> banUntuk = u; alasanBan = ""; pilihBan = false },
+        )
+    }
+
+    // Detail pemblokiran: alasan lengkap + waktu, dan pencabutan dilakukan dari sini.
+    detailBan?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { detailBan = null },
+            containerColor = KyoraCard,
+            title = {
+                Text(
+                    entry.name,
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column {
+                    Text(entry.email, color = KyoraMutedForeground, fontSize = 11.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("ALASAN", color = KyoraRose, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        entry.reason.ifBlank { "Tidak ada alasan yang dituliskan." },
+                        color = KyoraForeground,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (entry.permanent) "Lama: permanen (sampai dicabut)"
+                        else if (entry.active) "Lama: berakhir dalam " + sisaWaktuBan(entry.untilMs - System.currentTimeMillis())
+                        else "Lama: sudah berakhir",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                    )
+                    if (entry.bannedBy.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Diblokir oleh ${entry.bannedBy}", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { cabutBan = entry; detailBan = null }) {
+                    Text("Cabut blokir", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { detailBan = null }) {
+                    Text("Tutup", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
+
+    // Konfirmasi sebelum mencabut: tindakan ini membuka akses akun, jadi pantas ditanya dulu.
+    cabutBan?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { cabutBan = null },
+            containerColor = KyoraCard,
+            title = { Text("Cabut blokir ${entry.name}?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Akun ini bisa masuk, berkomentar, dan mengirim pesan lagi.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    cabutBan = null
+                    scope.launch {
+                        repo.unbanUser(entry.userId)
+                            .onSuccess { note = "${entry.email} tidak lagi diblokir."; loadBans() }
+                            .onFailure { note = it.message }
+                    }
+                }) {
+                    Text("Cabut", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cabutBan = null }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
+            },
         )
     }
 
@@ -489,15 +595,10 @@ fun OwnerPanelScreen(
                                             if (!entry.active) append(" · sudah lewat")
                                         },
                                         badge = if (entry.active) "DIBLOKIR" else null,
-                                        trailingLabel = "Cabut",
-                                        trailingDanger = true,
-                                        onClick = {
-                                            scope.launch {
-                                                repo.unbanUser(entry.userId)
-                                                    .onSuccess { note = "${entry.email} tidak lagi diblokir."; loadBans() }
-                                                    .onFailure { note = it.message }
-                                            }
-                                        },
+                                        trailingLabel = "Detail",
+                                        trailingDanger = false,
+                                        // Tap membuka detail; pencabutan dilakukan dari sana.
+                                        onClick = { detailBan = entry },
                                     )
                                     Separator()
                                 }
@@ -599,7 +700,7 @@ fun OwnerPanelScreen(
                                     ListRow(
                                         avatarUrl = partner.avatarUrl,
                                         title = partner.name,
-                                        subtitle = censorImageBody(partner.last),
+                                        subtitle = partner.email.ifBlank { censorImageBody(partner.last) },
                                         badge = if (partner.unread > 0) "${partner.unread}" else null,
                                         trailingLabel = "Buka",
                                         onClick = { onOpenChat(partner.id, partner.name, partner.avatarUrl) },

@@ -30,6 +30,9 @@ data class InboxItem(
     val replyPreview: String = "",
     /** Peran pengirim saat pesan dibuat — dipakai untuk centang biru di percakapan. */
     val fromRole: String = "",
+    /** Email & label pengirim, supaya header percakapan bisa menampilkan info yang benar. */
+    val fromEmail: String = "",
+    val fromTag: String = "",
 ) {
     val isReply: Boolean get() = kind == "reply"
     val isReplying: Boolean get() = replyId.isNotBlank()
@@ -79,6 +82,10 @@ data class ChatPartner(
     val last: String,
     val lastAt: Long,
     val unread: Int,
+    /** Email, peran, dan label lawan bicara — supaya daftar tidak menampilkan "Pengguna". */
+    val email: String = "",
+    val role: UserRole = UserRole.MEMBER,
+    val tag: String = "",
 )
 
 internal fun parseInboxItem(o: JSONObject): InboxItem = InboxItem(
@@ -96,6 +103,8 @@ internal fun parseInboxItem(o: JSONObject): InboxItem = InboxItem(
     replyId = o.optString("reply_id"),
     replyPreview = o.optString("reply_preview"),
     fromRole = o.optString("from_role"),
+    fromEmail = o.optString("from_email"),
+    fromTag = o.optString("from_tag"),
 )
 
 internal fun parseInbox(o: JSONObject?): InboxState {
@@ -122,6 +131,9 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     last = o.optString("last"),
                     lastAt = o.optLong("last_at", 0L),
                     unread = o.optInt("unread", 0),
+                    email = o.optString("email"),
+                    role = UserRole.fromWire(o.optString("role")),
+                    tag = o.optString("tag"),
                 )
             }
         }
@@ -238,3 +250,32 @@ internal fun parseBanList(a: JSONArray?): List<BanEntry> =
  */
 fun censorImageBody(raw: String): String =
     if (raw.startsWith(InboxItem.ImageMark)) "📷 Foto" else raw
+
+/**
+ * Profil ringkas lawan bicara.
+ *
+ * Diambil dari server saat percakapan dibuka, supaya header selalu menampilkan nama, foto, dan
+ * email yang benar — termasuk ketika percakapan dibuka dari notifikasi (yang hanya membawa id).
+ */
+data class ChatPeer(
+    val id: String,
+    val name: String,
+    val avatarUrl: String?,
+    val email: String = "",
+    val role: UserRole = UserRole.MEMBER,
+    val tag: String = "",
+)
+
+internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
+    if (o == null) return null
+    val id = o.optString("id")
+    if (id.isBlank()) return null
+    return ChatPeer(
+        id = id,
+        name = o.optString("name").ifBlank { "Pengguna" },
+        avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+        email = o.optString("email"),
+        role = UserRole.fromWire(o.optString("role")),
+        tag = o.optString("tag"),
+    )
+}

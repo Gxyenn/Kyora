@@ -248,6 +248,17 @@ class KyoraCloud {
         Unit
     }
 
+    /** Profil lawan bicara (nama, foto, email) — untuk header percakapan. */
+    suspend fun chatPeer(id: String): Result<ChatPeer?> = runCatching {
+        parseChatPeer(call("GET", "/inbox/peer?id=${enc(id)}").optJSONObject("data"))
+    }
+
+    /** Hapus seluruh percakapan dengan seseorang; pesannya hilang di kedua sisi. */
+    suspend fun deleteChatThread(withSub: String): Result<Unit> = runCatching {
+        call("DELETE", "/inbox/thread", JSONObject().put("with", withSub))
+        Unit
+    }
+
     suspend fun markInboxRead(all: Boolean = true, ids: List<String> = emptyList()): Result<Unit> = runCatching {
         val payload = JSONObject().put("all", all)
         if (ids.isNotEmpty()) payload.put("ids", JSONArray(ids))

@@ -265,6 +265,22 @@ CABUT_ADMIN=$(curl -s "${AUTH_TOKEN[@]}" -X DELETE "$B/admins" -H "$J" -H "$ADMI
 check "cabut admin" ok "$CABUT_ADMIN"
 KEMBALI=$(curl -s "${AUTH_TOKEN[@]}" "$B/users" -H "$MEMBER" | json "'boleh' if 'data' in d else 'ditolak'")
 check "akses panel hilang setelah dicabut" ditolak "$KEMBALI"
+echo "== info lawan bicara & hapus percakapan =="
+# Diambil berdasarkan id lawan bicara, bukan urutan — urutan bergantung pesan terbaru.
+NAMA=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/threads" -H "$ADMIN" | json "[p['name'] for p in d['data'] if p['id']=='t-member'][0]")
+check "daftar percakapan memuat nama asli lawan bicara" "Member" "$NAMA"
+EMAIL=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/threads" -H "$ADMIN" | json "[p['email'] for p in d['data'] if p['id']=='t-member'][0]")
+check "daftar percakapan memuat email lawan bicara" "t-member@kyora.test" "$EMAIL"
+PEER=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/peer?id=t-member" -H "$ADMIN" | json "d['data']['name'] if 'data' in d else 'gagal'")
+check "profil lawan bicara bisa diambil" Member "$PEER"
+PESAN=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/thread?with=t-admin" -H "$MEMBER" | json "len(d['data'])")
+check "percakapan berisi pesan sebelum dihapus" yes "$(python3 -c "print('yes' if $PESAN > 0 else 'no')")"
+HAPUS=$(curl -s "${AUTH_TOKEN[@]}" -X DELETE "$B/inbox/thread" -H "$J" -H "$ADMIN" -d '{"with":"t-member"}' | json "'ok' if 'error' not in d else 'error'")
+check "Developer menghapus seluruh percakapan" ok "$HAPUS"
+SISA_MEMBER=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/thread?with=t-admin" -H "$MEMBER" | json "len(d['data'])")
+check "pesan ikut hilang di sisi pengguna" 0 "$SISA_MEMBER"
+SISA_ADMIN=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/thread?with=t-member" -H "$ADMIN" | json "len(d['data'])")
+check "pesan ikut hilang di sisi Developer" 0 "$SISA_ADMIN"
 fi
 
 echo "== keamanan: identitas harus terbukti ="

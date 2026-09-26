@@ -568,6 +568,12 @@ class KyoraRepo(context: Context) {
     /** Daftar pengguna untuk memulai chat (khusus pemilik; server menolak yang lain). */
     suspend fun users(query: String = ""): Result<List<AppUser>> = cloud.users(query)
 
+    suspend fun chatPeer(id: String): Result<ChatPeer?> = cloud.chatPeer(id)
+
+    /** Hapus seluruh percakapan (kedua sisi) lalu segarkan daftar notifikasi. */
+    suspend fun deleteChatThread(withSub: String): Result<Unit> =
+        cloud.deleteChatThread(withSub).onSuccess { refreshInbox() }
+
     suspend fun deleteInbox(id: String): Result<Unit> =
         cloud.deleteInbox(id).onSuccess { refreshInbox() }
 
