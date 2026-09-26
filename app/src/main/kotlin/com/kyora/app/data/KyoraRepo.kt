@@ -155,6 +155,7 @@ class KyoraRepo(context: Context) {
         currentUser = null
         idToken = null
         idTokenAt = 0L
+        ban = null
     }
 
     /* ------------------------------------------------------- konfigurasi pemilik ---- */
@@ -413,6 +414,35 @@ class KyoraRepo(context: Context) {
         return cloud.postComment(episodeSlug, animeSlug, body.trim(), user, parentId)
             .onSuccess { lastCommentAt = System.currentTimeMillis() }
     }
+
+    /* ------------------------------------------------------------------ pemblokiran ---- */
+
+    /** Keadaan pemblokiran akun yang sedang masuk. `null` berarti tidak diblokir. */
+    var ban: BanInfo? by mutableStateOf(null)
+        private set
+
+    /**
+     * Periksa apakah akun ini sedang diblokir.
+     *
+     * Dipanggil saat aplikasi dibuka dan berkala; hasilnya menentukan apakah layar pemblokiran
+     * ditampilkan. Dijawab server walau sedang diblokir, jadi alasannya selalu bisa ditampilkan.
+     */
+    suspend fun refreshBanStatus(): BanInfo? {
+        if (!cloud.configured || !isSignedIn) {
+            ban = null
+            return null
+        }
+        cloud.banStatus()
+            .onSuccess { info -> ban = if (info.banned) info else null }
+        return ban
+    }
+
+    suspend fun bans(): Result<List<BanEntry>> = cloud.bans()
+
+    suspend fun banUser(userId: String, reason: String, untilMs: Long): Result<Unit> =
+        cloud.banUser(userId, reason, untilMs)
+
+    suspend fun unbanUser(userId: String): Result<Unit> = cloud.unbanUser(userId)
 
     /* -------------------------------------------------------------------- kotak masuk ---- */
 

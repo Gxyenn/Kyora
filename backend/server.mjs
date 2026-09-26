@@ -453,6 +453,50 @@ async function upsertUser(u) {
   });
 }
 
+/* ---------------------------------------------------------------------------------- ban ---- */
+
+/** Cache singkat hasil pemeriksaan ban (20 detik) agar tidak menambah query tiap permintaan. */
+const banCache = new Map();
+const BAN_CACHE_MS = 20_000;
+
+/** Ban yang sedang berlaku untuk identitas ini, atau null. */
+async function activeBan(who) {
+  const kunci = who.sub || who.email;
+  const tersimpan = banCache.get(kunci);
+  if (tersimpan && Date.now() - tersimpan.at < BAN_CACHE_MS) return tersimpan.ban;
+
+  let hasil = null;
+  try {
+    const { rows } = await pool.query(
+      `SELECT user_id, email, name, reason, until_ms, banned_by FROM bans
+        WHERE user_id = $1 OR lower(email) = lower($2) LIMIT 1`,
+      [who.sub, who.email || ""],
+    );
+    const baris = rows[0];
+    if (baris) {
+      const sampai = Number(baris.until_ms || 0);
+      if (sampai === 0 || sampai > Date.now()) {
+        hasil = {
+          user_id: baris.user_id,
+          email: baris.email || "",
+          name: baris.name || "",
+          reason: baris.reason || "",
+          until_ms: sampai,
+          banned_by: baris.banned_by || "",
+        };
+      }
+    }
+  } catch {
+    // Tabel belum ada / query gagal → jangan blokir siapa pun.
+    hasil = null;
+  }
+  banCache.set(kunci, { ban: hasil, at: Date.now() });
+  return hasil;
+}
+
+/** Bersihkan cache setelah daftar pemblokiran diubah, supaya efeknya langsung terasa. */
+const lupakanCacheBan = () => banCache.clear();
+
 /* --------------------------------------------------------------------------------- rute ---- */
 
 const server = http.createServer(async (req, res) => {
@@ -464,6 +508,24 @@ const server = http.createServer(async (req, res) => {
   // Cek token sederhana. Selalu aktif kalau KYORA_API_TOKEN diisi.
   if (API_TOKEN && req.headers["x-kyora-token"] !== API_TOKEN) {
     return fail(res, 401, "Token tidak valid");
+  }
+
+  // Penegakan pemblokiran, terpusat supaya semua rute ikut terlindungi. Rute /ban-status
+  // dikecualikan karena itulah yang dipakai aplikasi untuk menampilkan alasannya.
+  if (path !== "/ban-status") {
+    const siapa = await identify(req, null, null, null);
+    if (siapa) {
+      const ban = await activeBan(siapa);
+      if (ban) {
+        return json(res, 403, {
+          error: "Akun ini diblokir",
+          banned: true,
+          reason: ban.reason,
+          until_ms: ban.until_ms,
+          banned_by: ban.banned_by,
+        });
+      }
+    }
   }
 
   try {
@@ -785,12 +847,91 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { data: { ok: true } });
     }
 
+    /* ------------------------------------------------------------------------------- ban ---- */
+
+    if (path === "/ban-status" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"), null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      const ban = await activeBan(who);
+      return json(res, 200, {
+        data: ban
+          ? { banned: true, reason: ban.reason, until_ms: ban.until_ms, banned_by: ban.banned_by }
+          : { banned: false, reason: "", until_ms: 0, banned_by: "" },
+      });
+    }
+
+    if (path === "/bans" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"), null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya Developer yang boleh melihat daftar pemblokiran");
+      }
+      const { rows } = await pool.query("SELECT * FROM bans ORDER BY created_at DESC LIMIT 500");
+      return json(res, 200, {
+        data: rows.map((r) => ({
+          user_id: r.user_id,
+          email: r.email || "",
+          name: r.name || "",
+          reason: r.reason || "",
+          until_ms: Number(r.until_ms || 0),
+          banned_by: r.banned_by || "",
+          created_at: ms(new Date(r.created_at).getTime()),
+          active: Number(r.until_ms || 0) === 0 || Number(r.until_ms || 0) > Date.now(),
+        })),
+      });
+    }
+
+    if (path === "/bans" && method === "POST") {
+      const b = await readBody(req);
+      const who = await identify(req, b.sub, b.email, null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya Developer yang boleh memblokir pengguna");
+      }
+      const userId = String(b.user_id || "").trim();
+      const reason = String(b.reason || "").trim();
+      if (!userId) return fail(res, 400, "user_id wajib");
+      if (!reason) return fail(res, 400, "Alasan pemblokiran wajib diisi");
+
+      const { rows: target } = await pool.query(
+        "SELECT id, email, name FROM users WHERE id = $1",
+        [userId],
+      );
+      if (!target[0]) return fail(res, 404, "Pengguna tidak ditemukan");
+
+      const until = Number(b.until_ms || 0) || 0;
+      await pool.query(
+        `INSERT INTO bans (user_id, email, name, reason, until_ms, banned_by)
+              VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (user_id) DO UPDATE
+                 SET email = excluded.email, name = excluded.name, reason = excluded.reason,
+                     until_ms = excluded.until_ms, banned_by = excluded.banned_by`,
+        [userId, String(target[0].email || "").toLowerCase(), target[0].name || "", reason, until, who.email],
+      );
+      lupakanCacheBan();
+      return json(res, 200, { data: { ok: true, user_id: userId, until_ms: until, reason } });
+    }
+
+    if (path === "/bans" && method === "DELETE") {
+      const b = await readBody(req);
+      const who = await identify(req, b.sub, b.email, null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
+        return fail(res, 403, "Hanya Developer yang boleh mencabut pemblokiran");
+      }
+      const userId = String(b.user_id || "").trim();
+      if (!userId) return fail(res, 400, "user_id wajib");
+      await pool.query("DELETE FROM bans WHERE user_id = $1", [userId]);
+      lupakanCacheBan();
+      return json(res, 200, { data: { ok: true, user_id: userId } });
+    }
+
     /* --------------------------------------------------------------------------- pengguna ---- */
     if (path === "/users" && method === "GET") {
       const who = await identify(req, q.get("sub"), q.get("email"), null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
-        return fail(res, 403, "Hanya pemilik aplikasi yang boleh melihat daftar pengguna");
+        return fail(res, 403, "Hanya Developer yang boleh melihat daftar pengguna");
       }
       const cari = String(q.get("q") || "").trim().toLowerCase();
       const { rows } = await pool.query(
@@ -875,7 +1016,7 @@ const server = http.createServer(async (req, res) => {
       const me = await identify(req, q.get("sub"), q.get("email"), null);
       if (!me) return fail(res, 401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(String(me.email).trim().toLowerCase())) {
-        return fail(res, 403, "Hanya pemilik aplikasi yang boleh melihat daftar percakapan");
+        return fail(res, 403, "Hanya Developer yang boleh melihat daftar percakapan");
       }
       // Hanya percakapan yang melibatkan pemilik — jangan sampai obrolan antar pengguna lain
       // ikut terlihat di panel pemilik.
@@ -1013,7 +1154,7 @@ const server = http.createServer(async (req, res) => {
       const who = await identify(req, b.sub, b.email, null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
-        return fail(res, 403, "Hanya pemilik aplikasi yang boleh mengubah pengaturan");
+        return fail(res, 403, "Hanya Developer yang boleh mengubah pengaturan");
       }
       const key = String(b.key || "");
       if (!SETTING_KEYS.has(key)) return fail(res, 400, "Kunci pengaturan tidak dikenal");
@@ -1050,7 +1191,7 @@ const server = http.createServer(async (req, res) => {
       const who = await identify(req, b.sub, b.email, null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
-        return fail(res, 403, "Hanya pemilik aplikasi yang boleh menambah admin");
+        return fail(res, 403, "Hanya Developer yang boleh menambah admin");
       }
       const email = String(b.email || "").trim().toLowerCase();
       if (!email) return fail(res, 400, "email wajib");
@@ -1069,7 +1210,7 @@ const server = http.createServer(async (req, res) => {
       const who = await identify(req, b.sub, b.email, null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
-        return fail(res, 403, "Hanya pemilik aplikasi yang boleh mencabut admin");
+        return fail(res, 403, "Hanya Developer yang boleh mencabut admin");
       }
       const email = String(b.email || "").trim().toLowerCase();
       if (OWNER_EMAILS.has(email)) return fail(res, 400, "Pemilik aplikasi tidak bisa dicabut");
@@ -1088,7 +1229,7 @@ const server = http.createServer(async (req, res) => {
       const who = await identify(req, b.sub, b.email, null);
       if (!who) return fail(res, 401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) {
-        return fail(res, 403, "Hanya pemilik aplikasi yang boleh menyegarkan info rilis");
+        return fail(res, 403, "Hanya Developer yang boleh menyegarkan info rilis");
       }
       const value = await fetchLatestRelease();
       if (!value) return fail(res, 502, "Rilis terbaru belum memuat berkas APK");

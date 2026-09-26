@@ -393,6 +393,69 @@ async function identifyAndSave(req: Request, legacy?: { sub?: string | null; ema
   return { id, row: saved };
 }
 
+/* ---------------------------------------------------------------------------------- ban ---- */
+
+/** Satu baris pemblokiran. */
+interface Ban {
+  user_id: string;
+  email: string;
+  name: string;
+  reason: string;
+  until_ms: number;
+  banned_by: string;
+}
+
+/**
+ * Cache singkat hasil pemeriksaan ban.
+ *
+ * Pemeriksaan ini berjalan untuk setiap permintaan beridentitas, jadi hasilnya disimpan sebentar
+ * (20 detik) agar tidak menambah satu permintaan database pada setiap panggilan. Jendela sesingkat
+ * ini tetap membuat pencabutan ban terasa langsung.
+ */
+const banCache = new Map<string, { ban: Ban | null; at: number }>();
+const BAN_CACHE_MS = 20_000;
+
+/** Ban yang sedang berlaku untuk identitas ini, atau `null`. */
+async function activeBan(who: { sub: string; email: string }): Promise<Ban | null> {
+  const kunci = who.sub || who.email;
+  const tersimpan = banCache.get(kunci);
+  if (tersimpan && Date.now() - tersimpan.at < BAN_CACHE_MS) return tersimpan.ban;
+
+  let hasil: Ban | null = null;
+  try {
+    // Dicari lewat id ATAU email: id Google bisa berubah bila pengguna mengganti akun, sedangkan
+    // email adalah penanda yang stabil untuk "akun ini diblokir".
+    const lewatId = await rows(`bans?select=*&user_id=eq.${enc(who.sub)}&limit=1`);
+    const lewatEmail = lewatId[0]?.user_id
+      ? []
+      : await rows(`bans?select=*&email=eq.${enc(who.email.toLowerCase())}&limit=1`);
+    const baris = lewatId[0] ?? lewatEmail[0] ?? null;
+    if (baris) {
+      const sampai = Number(baris.until_ms ?? 0);
+      // `until_ms = 0` berarti permanen; selain itu hanya berlaku sampai waktunya lewat.
+      if (sampai === 0 || sampai > Date.now()) {
+        hasil = {
+          user_id: String(baris.user_id ?? ""),
+          email: String(baris.email ?? ""),
+          name: String(baris.name ?? ""),
+          reason: String(baris.reason ?? ""),
+          until_ms: sampai,
+          banned_by: String(baris.banned_by ?? ""),
+        };
+      }
+    }
+  } catch {
+    // Kalau pemeriksaan gagal (mis. tabel belum ada), permintaan TIDAK diblokir — lebih baik
+    // membiarkan aplikasi jalan daripada mengunci semua orang karena satu kesalahan teknis.
+    hasil = null;
+  }
+  banCache.set(kunci, { ban: hasil, at: Date.now() });
+  return hasil;
+}
+
+/** Bersihkan cache ban setelah daftar diubah, supaya efeknya langsung terasa. */
+const lupakanCacheBan = () => banCache.clear();
+
 /* --------------------------------------------------------------------------------- rilis ---- */
 
 /**
@@ -645,6 +708,32 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
   if (API_TOKEN && req.headers.get("x-kyora-token") !== API_TOKEN) {
     return fail(401, "Token tidak valid");
+  }
+
+  // ── Penegakan pemblokiran ─────────────────────────────────────────────────────────────────
+  // Diperiksa terpusat di sini supaya semua rute ikut terlindungi, termasuk rute yang lebih lama
+  // dan tidak menyentuh pemeriksaan identitas sendiri. Rute `/ban-status` dikecualikan karena
+  // justru itulah yang dipakai aplikasi untuk menampilkan alasan pemblokiran.
+  if (path !== "/ban-status") {
+    // Memakai `identify` supaya identitas dikenali dari jalur mana pun (ID token Google, atau
+    // header pengujian saat KYORA_TEST_MODE menyala) — kalau hanya memeriksa token Google,
+    // penegakan tidak bisa diuji dan luput saat pengujian.
+    const siapa = await identify(req);
+    if (siapa) {
+      const ban = await activeBan(siapa);
+      if (ban) {
+        return json(
+          {
+            error: "Akun ini diblokir",
+            banned: true,
+            reason: ban.reason,
+            until_ms: ban.until_ms,
+            banned_by: ban.banned_by,
+          },
+          403,
+        );
+      }
+    }
   }
 
   // deno-lint-ignore no-explicit-any
@@ -951,6 +1040,89 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true });
     }
 
+    /* ------------------------------------------------------------------------------- ban ---- */
+
+    /** Keadaan pemblokiran untuk pengguna yang sedang masuk. Dijawab walau ia sedang diblokir. */
+    if (path === "/ban-status" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"));
+      if (!who) return fail(401, "Login Google diperlukan");
+      const ban = await activeBan(who);
+      return ok(
+        ban
+          ? { banned: true, reason: ban.reason, until_ms: ban.until_ms, banned_by: ban.banned_by }
+          : { banned: false, reason: "", until_ms: 0, banned_by: "" },
+      );
+    }
+
+    /** Daftar pemblokiran — khusus pembuat aplikasi (Developer). */
+    if (path === "/bans" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"));
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya Developer yang boleh melihat daftar pemblokiran");
+      }
+      const found = await rows("bans?select=*&order=created_at.desc&limit=500");
+      // deno-lint-ignore no-explicit-any
+      return ok((found as any[]).map((r) => ({
+        user_id: r.user_id ?? "",
+        email: r.email ?? "",
+        name: r.name ?? "",
+        reason: r.reason ?? "",
+        until_ms: Number(r.until_ms ?? 0),
+        banned_by: r.banned_by ?? "",
+        created_at: ms(r.created_at),
+        active: Number(r.until_ms ?? 0) === 0 || Number(r.until_ms ?? 0) > Date.now(),
+      })));
+    }
+
+    /** Tambahkan pemblokiran. `until_ms = 0` berarti permanen. */
+    if (path === "/bans" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya Developer yang boleh memblokir pengguna");
+      }
+      const userId = String(payload.user_id ?? "").trim();
+      const reason = String(payload.reason ?? "").trim();
+      if (!userId) return fail(400, "user_id wajib");
+      if (!reason) return fail(400, "Alasan pemblokiran wajib diisi");
+
+      const target = await rows(`users?select=id,email,name&id=eq.${enc(userId)}&limit=1`);
+      if (!target.length) return fail(404, "Pengguna tidak ditemukan");
+
+      const until = Number(payload.until_ms ?? 0) || 0;
+      await rows("bans?on_conflict=user_id", {
+        method: "POST",
+        headers: MERGE,
+        body: JSON.stringify({
+          user_id: userId,
+          email: String(target[0].email ?? "").toLowerCase(),
+          name: target[0].name ?? "",
+          reason,
+          until_ms: until,
+          banned_by: who.email,
+        }),
+      });
+      lupakanCacheBan();
+      return ok({ ok: true, user_id: userId, until_ms: until, reason });
+    }
+
+    /** Cabut pemblokiran, termasuk sebelum waktunya habis. */
+    if (path === "/bans" && method === "DELETE") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya Developer yang boleh mencabut pemblokiran");
+      }
+      const userId = String(payload.user_id ?? "").trim();
+      if (!userId) return fail(400, "user_id wajib");
+      await rows(`bans?user_id=eq.${enc(userId)}`, { method: "DELETE" });
+      lupakanCacheBan();
+      return ok({ ok: true, user_id: userId });
+    }
+
     /* --------------------------------------------------------------------------- pengguna ---- */
 
     /**
@@ -963,7 +1135,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, q.get("sub"), q.get("email"));
       if (!who) return fail(401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
-        return fail(403, "Hanya pemilik aplikasi yang boleh melihat daftar pengguna");
+        return fail(403, "Hanya Developer yang boleh melihat daftar pengguna");
       }
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const found = await rows("users?select=id,email,name,avatar_url,role,created_at&order=created_at.desc&limit=200");
@@ -1056,7 +1228,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const me = await identify(req, q.get("sub"), q.get("email"));
       if (!me) return fail(401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(me.email.trim().toLowerCase())) {
-        return fail(403, "Hanya pemilik aplikasi yang boleh melihat daftar percakapan");
+        return fail(403, "Hanya Developer yang boleh melihat daftar percakapan");
       }
       // HANYA percakapan yang melibatkan pemilik. Tanpa penyaring ini, percakapan antara dua
       // pengguna lain ikut terdaftar — itu bukan hanya berantakan, tetapi juga membocorkan
@@ -1214,7 +1386,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
-        return fail(403, "Hanya pemilik aplikasi yang boleh mengubah pengaturan");
+        return fail(403, "Hanya Developer yang boleh mengubah pengaturan");
       }
       const key = String(payload.key ?? "");
       if (!SETTING_KEYS.has(key)) return fail(400, "Kunci pengaturan tidak dikenal");
@@ -1249,7 +1421,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
-        return fail(403, "Hanya pemilik aplikasi yang boleh menambah admin");
+        return fail(403, "Hanya Developer yang boleh menambah admin");
       }
       const targetEmail = String(payload.email ?? "").trim().toLowerCase();
       if (!targetEmail) return fail(400, "email wajib");
@@ -1269,7 +1441,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
-        return fail(403, "Hanya pemilik aplikasi yang boleh mencabut admin");
+        return fail(403, "Hanya Developer yang boleh mencabut admin");
       }
       const email = String(payload.email ?? "").trim().toLowerCase();
       if (OWNER_EMAILS.has(email)) return fail(400, "Pemilik aplikasi tidak bisa dicabut");
@@ -1289,7 +1461,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
-        return fail(403, "Hanya pemilik aplikasi yang boleh menyegarkan info rilis");
+        return fail(403, "Hanya Developer yang boleh menyegarkan info rilis");
       }
       try {
         const value = await fetchLatestRelease();

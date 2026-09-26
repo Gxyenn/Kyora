@@ -228,6 +228,24 @@ ALTER TABLE public.inbox ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS kyora_public_all ON public.inbox;
 REVOKE ALL ON public.inbox FROM anon, authenticated;
 
+-- ------------------------------------------------------------------------------------- bans ----
+-- Daftar pemblokiran (ban) yang diatur Developer.
+--
+-- `until_ms = 0` berarti permanen. Alasan wajib diisi supaya pengguna yang diblokir tahu sebabnya
+-- ketika popup pemblokiran muncul di aplikasinya.
+CREATE TABLE IF NOT EXISTS public.bans (
+  user_id   text        PRIMARY KEY,
+  email     text        NOT NULL DEFAULT '',
+  name      text        NOT NULL DEFAULT '',
+  reason    text        NOT NULL DEFAULT '',
+  until_ms  bigint      NOT NULL DEFAULT 0,
+  banned_by text        NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.bans ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.bans FROM anon, authenticated;
+
 -- Pemilik selalu admin (dan sekarang ada dua akun pemilik).
 UPDATE public.users SET role = 'admin' WHERE email IN ('gxyenndev@gmail.com', 'gxyenn5@gmail.com');
 

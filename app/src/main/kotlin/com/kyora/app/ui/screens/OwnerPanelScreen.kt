@@ -123,6 +123,16 @@ fun OwnerPanelScreen(
         adminsLoading = false
     }
 
+    /* ------------------------------------------------------------------ pemblokiran ---- */
+    val daftarBan = remember { mutableStateListOf<BanEntry>() }
+    var alasanBan by remember { mutableStateOf("") }
+    var banUntuk by remember { mutableStateOf<AppUser?>(null) }
+    var durasiBan by remember { mutableStateOf(BAN_DURATIONS[2].label) }
+
+    suspend fun loadBans() {
+        repo.bans().onSuccess { list -> daftarBan.clear(); daftarBan.addAll(list) }
+    }
+
     /* -------------------------------------------------------------------- percakapan ---- */
     val percakapan = remember { mutableStateListOf<ChatPartner>() }
     val pengguna = remember { mutableStateListOf<AppUser>() }
@@ -164,6 +174,7 @@ fun OwnerPanelScreen(
 
     LaunchedEffect(Unit) {
         loadAdmins()
+        loadBans()
         repo.cloud.chatPartners().onSuccess { list -> percakapan.clear(); percakapan.addAll(list) }
         repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
     }
@@ -185,8 +196,8 @@ fun OwnerPanelScreen(
 
     Column(Modifier.fillMaxSize().background(KyoraBackground)) {
         KyoraTopBar(
-            title = "Panel Pemilik",
-            subtitle = "Hanya ${AccountConfig.OWNER_EMAILS.firstOrNull() ?: "pemilik"}",
+            title = "Panel Developer",
+            subtitle = "Hanya ${AccountConfig.OWNER_EMAILS.firstOrNull() ?: "Developer"}",
             onBack = onBack,
         )
 
@@ -195,7 +206,7 @@ fun OwnerPanelScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { OwnerIdentityCard(aku?.avatarUrl, aku?.displayName ?: "Pemilik", aku?.email ?: "", config.maintenance.blocksNow()) }
+            item { OwnerIdentityCard(aku?.avatarUrl, aku?.displayName ?: "Developer", aku?.email ?: "", config.maintenance.blocksNow()) }
 
             item {
                 PanelTabBar(selected = tab, onSelect = { tab = it })
@@ -280,7 +291,7 @@ fun OwnerPanelScreen(
                         PanelSection(
                             icon = KyoraIcons.AdminPanelSettings,
                             title = "Admin",
-                            subtitle = "Hanya pemilik yang bisa mengangkat atau mencabut admin. Admin yang " +
+                            subtitle = "Hanya Developer yang bisa mengangkat atau mencabut admin. Admin yang " +
                                 "kamu angkat tidak bisa mengangkat admin lain.",
                         ) {
                             if (adminsLoading) {
@@ -356,7 +367,7 @@ fun OwnerPanelScreen(
                             icon = KyoraIcons.Send,
                             title = "Chat Pribadi",
                             subtitle = "Pilih pengguna untuk memulai percakapan. Fitur ini hanya ada di panel " +
-                                "pemilik; pengguna tidak bisa saling mengirim pesan.",
+                                "Developer; pengguna tidak bisa saling mengirim pesan.",
                         ) {
                             if (percakapan.isNotEmpty()) {
                                 InfoLine("Sedang berjalan")
@@ -365,7 +376,8 @@ fun OwnerPanelScreen(
                                     ListRow(
                                         avatarUrl = partner.avatarUrl,
                                         title = partner.name,
-                                        subtitle = partner.last,
+                                        // Cuplikan pesan: yang berupa gambar ditandai "Foto", bukan URL-nya.
+                                        subtitle = com.kyora.app.data.censorImageBody(partner.last),
                                         badge = if (partner.unread > 0) "${partner.unread}" else null,
                                         trailingLabel = "Buka",
                                         onClick = { onOpenChat(partner.id, partner.name, partner.avatarUrl) },
@@ -388,14 +400,166 @@ fun OwnerPanelScreen(
                                         avatarUrl = u.avatarUrl,
                                         title = u.name,
                                         subtitle = u.email,
-                                        badge = if (u.isOwner) "PEMILIK" else if (u.role == UserRole.ADMIN) "ADMIN" else null,
+                                        badge = when {
+                                            u.isOwner -> "DEVELOPER"
+                                            daftarBan.any { it.userId == u.id && it.active } -> "DIBLOKIR"
+                                            u.role == UserRole.ADMIN -> "ADMIN"
+                                            else -> null
+                                        },
                                         trailingLabel = "Chat",
+                                        // Menekan baris membuka chat; tombol blokir ada di sebelahnya.
                                         onClick = { onOpenChat(u.id, u.name, u.avatarUrl) },
                                     )
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 44.dp, bottom = 6.dp),
+                                    ) {
+                                        val sudah = daftarBan.any { it.userId == u.id && it.active }
+                                        listOf(
+                                            "Chat" to { onOpenChat(u.id, u.name, u.avatarUrl) },
+                                            (if (sudah) "Cabut blokir" else "Blokir") to {
+                                                if (sudah) {
+                                                    scope.launch {
+                                                        repo.unbanUser(u.id).onSuccess { note = "${u.email} tidak lagi diblokir."; loadBans() }
+                                                    }
+                                                } else {
+                                                    banUntuk = u
+                                                    alasanBan = ""
+                                                }
+                                            },
+                                        ).forEach { (label, aksi) ->
+                                            Box(
+                                                Modifier
+                                                    .padding(end = 8.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(KyoraInput)
+                                                    .border(1.dp, KyoraBorder, RoundedCornerShape(8.dp))
+                                                    .clickable { aksi() }
+                                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                            ) {
+                                                Text(label, color = KyoraMutedForeground, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+
+                    item {
+                        PanelSection(
+                            icon = KyoraIcons.Lock,
+                            title = "Pemblokiran",
+                            subtitle = "Blokir akun dengan alasan dan lama waktu. Yang diblokir tidak bisa " +
+                                "berkomentar, menyinkronkan koleksi, atau mengirim pesan — dan saat masuk, " +
+                                "aplikasinya menampilkan popup yang tidak bisa ditutup berisi alasan ini.",
+                        ) {
+                            // Daftar yang sedang diblokir.
+                            if (daftarBan.isEmpty()) {
+                                InfoLine("Tidak ada akun yang diblokir.")
+                            } else {
+                                daftarBan.forEach { entry ->
+                                    ListRow(
+                                        avatarUrl = null,
+                                        title = entry.name,
+                                        subtitle = buildString {
+                                            append(entry.reason.ifBlank { "tanpa alasan" })
+                                            append(" · ")
+                                            append(if (entry.permanent) "permanen" else sisaWaktuBan(entry.untilMs - System.currentTimeMillis()))
+                                            if (!entry.active) append(" · sudah lewat")
+                                        },
+                                        badge = if (entry.active) "DIBLOKIR" else null,
+                                        trailingLabel = "Cabut",
+                                        trailingDanger = true,
+                                        onClick = {
+                                            scope.launch {
+                                                repo.unbanUser(entry.userId)
+                                                    .onSuccess { note = "${entry.email} tidak lagi diblokir."; loadBans() }
+                                                    .onFailure { note = it.message }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+
+                            // Form pemblokiran: pilih pengguna, tulis alasan, pilih lama waktu.
+                            if (banUntuk == null) {
+                                InfoLine("Pilih pengguna di daftar bawah untuk memblokirnya.")
+                            } else {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(KyoraRose.copy(alpha = 0.10f))
+                                        .border(1.dp, KyoraRose.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                        .padding(11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    UserAvatar(banUntuk?.avatarUrl, banUntuk?.name ?: "", size = 30.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Memblokir ${banUntuk?.name}",
+                                            color = KyoraRose,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(banUntuk?.email ?: "", color = KyoraMutedForeground, fontSize = 10.sp)
+                                    }
+                                    Box(
+                                        Modifier
+                                            .size(26.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { banUntuk = null; alasanBan = "" },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(KyoraIcons.Close, contentDescription = "Batal", tint = KyoraRose, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                PanelField(
+                                    label = "Alasan pemblokiran (wajib)",
+                                    value = alasanBan,
+                                    hint = "mis. menyebar tautan spam di komentar",
+                                    onValueChange = { alasanBan = it },
+                                )
+                                PanelChips(
+                                    label = "Lama pemblokiran",
+                                    options = BAN_DURATIONS.map { it.label to it.label },
+                                    selected = durasiBan,
+                                    onSelect = { durasiBan = it },
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = {
+                                        val target = banUntuk
+                                        if (target != null) {
+                                            val jam = BAN_DURATIONS.firstOrNull { it.label == durasiBan }?.hours ?: 24L
+                                            val until = if (jam == 0L) 0L else System.currentTimeMillis() + jam * 3_600_000L
+                                            scope.launch {
+                                                repo.banUser(target.id, alasanBan.trim(), until)
+                                                    .onSuccess {
+                                                        note = "${target.email} diblokir."
+                                                        banUntuk = null
+                                                        alasanBan = ""
+                                                        loadBans()
+                                                    }
+                                                    .onFailure { note = it.message }
+                                            }
+                                        }
+                                    },
+                                    enabled = alasanBan.isNotBlank() && banUntuk != null,
+                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Blokir pengguna", color = androidx.compose.ui.graphics.Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
                 }
 
                 /* --------------------------------------------------------------- KONTEN ---- */
@@ -591,7 +755,7 @@ fun OwnerPanelScreen(
                             StatRow("Versi terpasang", BuildConfig.VERSION_NAME)
                             StatRow("versionCode", "${BuildConfig.VERSION_CODE}")
                             StatRow("Penyimpanan akun", if (repo.cloud.configured) "Aktif" else "Tidak aktif")
-                            StatRow("Email pemilik", AccountConfig.OWNER_EMAILS.joinToString(", "))
+                            StatRow("Email Developer", AccountConfig.OWNER_EMAILS.joinToString(", "))
                         }
                     }
                 }
@@ -605,7 +769,7 @@ fun OwnerPanelScreen(
                 ) {
                     KyoraFaceAvatar(size = 24.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Panel ini hanya untuk pemilik Kyora", color = KyoraMutedForeground, fontSize = 10.sp)
+                    Text("Panel ini hanya untuk Developer Kyora", color = KyoraMutedForeground, fontSize = 10.sp)
                 }
             }
         }

@@ -245,6 +245,34 @@ class KyoraCloud {
         Unit
     }
 
+    /* ------------------------------------------------------------------ pemblokiran ---- */
+
+    /** Keadaan pemblokiran akun ini. Selalu bisa dibaca, termasuk saat sedang diblokir. */
+    suspend fun banStatus(): Result<BanInfo> = runCatching {
+        parseBanInfo(call("GET", "/ban-status").optJSONObject("data"))
+    }
+
+    /** Daftar pemblokiran — khusus Developer. */
+    suspend fun bans(): Result<List<BanEntry>> = runCatching {
+        parseBanList(call("GET", "/bans").optJSONArray("data"))
+    }
+
+    /** Blokir pengguna. `untilMs = 0` berarti permanen. Alasan wajib diisi. */
+    suspend fun banUser(userId: String, reason: String, untilMs: Long): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/bans",
+            JSONObject().put("user_id", userId).put("reason", reason).put("until_ms", untilMs),
+        )
+        Unit
+    }
+
+    /** Cabut pemblokiran, termasuk sebelum waktunya habis. */
+    suspend fun unbanUser(userId: String): Result<Unit> = runCatching {
+        call("DELETE", "/bans", JSONObject().put("user_id", userId))
+        Unit
+    }
+
     /* --------------------------------------------------------------- pengaturan jauh ---- */
 
     /**

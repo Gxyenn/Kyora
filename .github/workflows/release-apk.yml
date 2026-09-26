@@ -39,8 +39,14 @@ on:
           - release
           - debug
         default: release
+  # Sengaja TIDAK lagi menerbitkan rilis otomatis saat push ke `main`.
+  #
+  # Sebelumnya setiap push ke main langsung membangun dan menerbitkan APK ke repo publik
+  # `Kyora-app`. Akibatnya perubahan setengah matang bisa terbit tanpa sengaja. Sekarang
+  # penerbitan hanya terjadi bila memang diminta:
+  #   • jalankan workflow ini secara manual (Run workflow), atau
+  #   • push tag versi (mis. `git tag v1.7 && git push origin v1.7`).
   push:
-    branches: [main, master]
     tags: ['v*']
 
 permissions:

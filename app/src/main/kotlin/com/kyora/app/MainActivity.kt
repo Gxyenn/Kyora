@@ -51,6 +51,7 @@ import com.kyora.app.ui.components.KyoraNavBar
 import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
 import com.kyora.app.ui.screens.BrowseScreen
+import com.kyora.app.ui.screens.BanScreen
 import com.kyora.app.ui.screens.ChatScreen
 import com.kyora.app.ui.screens.DetailScreen
 import com.kyora.app.ui.screens.GenreBrowseScreen
@@ -139,12 +140,20 @@ private fun KyoraApp() {
     var manualUpdate by remember { mutableStateOf<AppUpdate?>(null) }
 
     val config = repo.remoteConfig
+    val context = LocalContext.current
     val owner = AccountConfig.isOwner(repo.currentUser?.email)
     val gateScope = rememberCoroutineScope()
+    // Pemblokiran akun: bila aktif, seluruh aplikasi digantikan layar pemblokiran.
+    val banned = repo.ban
 
     // Konfigurasi pemilik diperiksa saat aplikasi dibuka. Kegagalan diabaikan — tanpa konfigurasi
     // pun aplikasi tetap berjalan normal (perawatan mati, tanpa popup).
-    LaunchedEffect(Unit) { repo.refreshRemoteConfig() }
+    LaunchedEffect(Unit) {
+        repo.refreshRemoteConfig()
+        // Keadaan pemblokiran diperiksa saat aplikasi dibuka, supaya akun yang diblokir langsung
+        // melihat alasannya alih-alih aplikasi yang gagal memuat.
+        repo.refreshBanStatus()
+    }
 
     // Konfigurasi pemilik (perawatan, popup, info rilis) diperiksa berkala selama aplikasi terbuka:
     // aktifkan perawatan dari panel, dan aplikasi lain ikut terkunci tanpa perlu dibuka ulang.
@@ -152,6 +161,7 @@ private fun KyoraApp() {
         while (gate == EntryGate.App) {
             delay(60_000)
             repo.refreshRemoteConfig()
+            repo.refreshBanStatus()
         }
     }
 
@@ -205,6 +215,28 @@ private fun KyoraApp() {
                 )
 
                 EntryGate.App -> when {
+                    // 0. Pemblokiran akun menang atas segalanya: aplikasi tidak bisa dipakai.
+                    banned != null -> BanScreen(
+                        info = banned,
+                        checking = checkingConfig,
+                        onCheckAgain = {
+                            checkingConfig = true
+                            gateScope.launch {
+                                repo.refreshBanStatus()
+                                repo.refreshRemoteConfig()
+                                checkingConfig = false
+                            }
+                        },
+                        // Tombol keluar: jalan keluar supaya pengguna tidak terjebak tanpa pilihan.
+                        onSignOut = {
+                            gateScope.launch {
+                                PlayerHub.close()
+                                repo.signOut(context)
+                                gate = EntryGate.Splash
+                            }
+                        },
+                    )
+
                     // 1. Perawatan mengunci semuanya lebih dulu.
                     maintenanceActive -> MaintenanceScreen(
                         state = config.maintenance,

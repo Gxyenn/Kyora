@@ -168,3 +168,73 @@ object KataKasar {
  */
 internal fun episodeNumberFrom(slug: String): Int =
     Regex("(\\d+)(?!.*\\d)").find(slug)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+
+/**
+ * Informasi pemblokiran (ban) untuk satu akun.
+ *
+ * `untilMs = 0` berarti permanen. [reason] wajib diisi Developer — itulah yang ditampilkan pada
+ * popup pemblokiran sehingga pengguna tahu sebabnya, bukan sekadar "kamu diblokir".
+ */
+data class BanInfo(
+    val banned: Boolean = false,
+    val reason: String = "",
+    val untilMs: Long = 0L,
+    val bannedBy: String = "",
+) {
+    /** Sisa waktu dalam ms, atau `null` bila permanen / sudah lewat. */
+    fun remainingMs(now: Long = System.currentTimeMillis()): Long? =
+        if (untilMs > 0 && untilMs > now) untilMs - now else null
+
+    val permanent: Boolean get() = untilMs == 0L
+}
+
+internal fun parseBanInfo(o: JSONObject?): BanInfo {
+    if (o == null) return BanInfo()
+    return BanInfo(
+        banned = o.optBoolean("banned", false),
+        reason = o.optString("reason"),
+        untilMs = o.optLong("until_ms", 0L),
+        bannedBy = o.optString("banned_by"),
+    )
+}
+
+/** Satu baris daftar pemblokiran untuk Developer. */
+data class BanEntry(
+    val userId: String,
+    val email: String,
+    val name: String,
+    val reason: String,
+    val untilMs: Long,
+    val bannedBy: String,
+    val createdAt: Long,
+    val active: Boolean,
+) {
+    val permanent: Boolean get() = untilMs == 0L
+}
+
+internal fun parseBanList(a: JSONArray?): List<BanEntry> =
+    a?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { o ->
+                BanEntry(
+                    userId = o.optString("user_id"),
+                    email = o.optString("email"),
+                    name = o.optString("name").ifBlank { o.optString("email").substringBefore('@') },
+                    reason = o.optString("reason"),
+                    untilMs = o.optLong("until_ms", 0L),
+                    bannedBy = o.optString("banned_by"),
+                    createdAt = o.optLong("created_at", 0L),
+                    active = o.optBoolean("active", true),
+                )
+            }
+        }
+    }.orEmpty()
+
+/**
+ * Teks pesan yang aman ditampilkan di daftar/ringkasan.
+ *
+ * Pesan bergambar tidak pernah menampilkan URL-nya — cukup ditandai "Foto". Jadi alamat layanan
+ * unggah tidak bocor ke antarmuka mana pun, termasuk di daftar percakapan dan notifikasi.
+ */
+fun censorImageBody(raw: String): String =
+    if (raw.startsWith(InboxItem.ImageMark)) "📷 Foto" else raw

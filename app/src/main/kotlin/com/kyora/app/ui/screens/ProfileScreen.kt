@@ -244,16 +244,16 @@ fun ProfileScreen(
             // backend tetap menolak setiap perubahan pengaturan.
             if (com.kyora.app.data.AccountConfig.isOwner(user?.email)) {
                 item {
-                    SettingsGroup("Pemilik") {
+                    SettingsGroup("Developer") {
                         ActionRow(
-                            label = "Panel Pemilik",
+                            label = "Panel Developer",
                             icon = KyoraIcons.AdminPanelSettings,
                             trailing = "Kelola",
                             onClick = onOpenOwnerPanel,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Kelola admin, popup pengumuman, tautan sosial, mode perawatan, dan rilis.",
+                            "Kelola admin, pemblokiran, popup pengumuman, tautan sosial, mode perawatan, dan rilis.",
                             color = KyoraMutedForeground,
                             fontSize = 10.5.sp,
                             lineHeight = 15.sp,

@@ -253,8 +253,8 @@ fun ChatScreen(
             .imePadding(),
     ) {
         KyoraTopBar(
-            title = if (ownerView) peerName else "Chat dengan Pemilik",
-            subtitle = if (ownerView) peerId.take(18) + "…" else "Hanya pemilik yang bisa mengirim pesan",
+            title = if (ownerView) peerName else "Chat dengan Developer",
+            subtitle = if (ownerView) peerId.take(18) + "…" else "Hanya Developer yang bisa mengirim pesan",
             onBack = onBack,
         )
 
@@ -266,7 +266,7 @@ fun ChatScreen(
             UserAvatar(peerAvatar, peerName, size = 26.dp)
             Spacer(Modifier.width(8.dp))
             Text(
-                if (ownerView) "Percakapan dengan $peerName" else "Pemilik Kyora",
+                if (ownerView) "Percakapan dengan $peerName" else "Developer Kyora",
                 color = KyoraMutedForeground,
                 fontSize = 10.5.sp,
             )
@@ -278,7 +278,7 @@ fun ChatScreen(
                         .background(KyoraAccent.copy(alpha = 0.18f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
-                    Text("PEMILIK", color = KyoraAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                    Text("DEVELOPER", color = KyoraAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -297,7 +297,7 @@ fun ChatScreen(
                     ) {
                         Text(
                             if (ownerView) "Belum ada pesan dari $peerName."
-                            else "Belum ada pesan. Tulis pertanyaanmu ke pemilik di bawah.",
+                            else "Belum ada pesan. Tulis pertanyaanmu ke Developer di bawah.",
                             color = KyoraMutedForeground,
                             fontSize = 11.5.sp,
                         )
@@ -690,7 +690,7 @@ private fun Bubble(
                                 .background(KyoraAccent.copy(alpha = 0.16f))
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                         ) {
-                            Text("PEMILIK", color = KyoraAccent, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
+                            Text("DEVELOPER", color = KyoraAccent, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }

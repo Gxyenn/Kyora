@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.InboxItem
 import com.kyora.app.data.InboxState
+import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBorder
@@ -93,7 +94,7 @@ fun NotificationSheet(
                     Text("Belum ada notifikasi", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Balasan komentar dan pesan dari pemilik akan muncul di sini.",
+                        "Balasan komentar dan pesan dari Developer akan muncul di sini.",
                         color = KyoraMutedForeground,
                         fontSize = 10.5.sp,
                     )
@@ -112,7 +113,7 @@ fun NotificationSheet(
 
         val chats = state.chatPartners
         if (chats.isNotEmpty()) {
-            SectionLabel("Pesan dari pemilik")
+            SectionLabel("Pesan dari Developer")
             chats.forEach { item ->
                 ChatRow(item = item, unread = !item.isRead, onClick = { onOpenChat(item) })
             }
@@ -195,13 +196,13 @@ private fun ChatRow(item: InboxItem, unread: Boolean, onClick: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("Pemilik", color = KyoraAccent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                Text("DEVELOPER", color = KyoraAccent, fontSize = 9.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.weight(1f))
                 Text(waktuRingkas(item.createdAt), color = KyoraMutedForeground, fontSize = 9.5.sp)
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                item.body,
+                censorImageBody(item.body),
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
                 maxLines = 2,
@@ -240,7 +241,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                item.body,
+                censorImageBody(item.body),
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
                 maxLines = 2,

@@ -184,7 +184,7 @@ fun MaintenanceScreen(
             if (isOwner) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Kamu pemilik aplikasi — perawatan ini tidak berlaku untukmu.",
+                    "Kamu Developer aplikasi — perawatan ini tidak berlaku untukmu.",
                     color = KyoraAccent,
                     fontSize = 10.5.sp,
                     textAlign = TextAlign.Center,
@@ -192,7 +192,7 @@ fun MaintenanceScreen(
                 Spacer(Modifier.height(10.dp))
                 TextButton(onClick = onOwnerEnter) {
                     Text(
-                        "Masuk sebagai pemilik",
+                        "Masuk sebagai Developer",
                         color = KyoraAccent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.5.sp,

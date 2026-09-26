@@ -204,9 +204,43 @@ PERAN=$(curl -s "${AUTH_TOKEN[@]}" "$B/inbox/thread?with=t-fourth" -H "$ADMIN" \
   | json "sum(1 for i in d['data'] if i['from_role']=='admin')")
 check "peran pengirim disimpan (centang biru chat)" 1 "$PERAN"
 
+echo "== pemblokiran (ban) =="
+TANPA_ALASAN=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/bans" -H "$J" -H "$ADMIN" -d '{"user_id":"t-other"}' | json "'ditolak' if 'error' in d else 'lolos'")
+check "ban tanpa alasan ditolak" ditolak "$TANPA_ALASAN"
+
+UNTIL=$(python3 -c "import time; print(int(time.time()*1000)+3600000)")
+BAN=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/bans" -H "$J" -H "$ADMIN" \
+  -d "{\"user_id\":\"t-other\",\"reason\":\"menyebar tautan spam\",\"until_ms\":$UNTIL}" | json "'ok' if 'error' not in d else 'error'")
+check "ban dengan alasan & waktu diterima" ok "$BAN"
+
+BLOKIR_KOMENTAR=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$OTHER" \
+  -d '{"episode_slug":"t-ban","body":"coba komentar"}' | json "'diblokir' if d.get('banned') else 'lolos'")
+check "yang diblokir tidak bisa berkomentar" diblokir "$BLOKIR_KOMENTAR"
+BLOKIR_CHAT=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/inbox/chat" -H "$J" -H "$OTHER" \
+  -d '{"body":"coba chat"}' | json "'diblokir' if d.get('banned') else 'lolos'")
+check "yang diblokir tidak bisa mengirim pesan" diblokir "$BLOKIR_CHAT"
+BLOKIR_RIWAYAT=$(curl -s "${AUTH_TOKEN[@]}" "$B/history" -H "$OTHER" | json "'diblokir' if d.get('banned') else 'lolos'")
+check "yang diblokir tidak bisa menyinkronkan riwayat" diblokir "$BLOKIR_RIWAYAT"
+
+ALASAN=$(curl -s "${AUTH_TOKEN[@]}" "$B/ban-status" -H "$OTHER" | json "d['data']['reason']")
+check "alasan pemblokiran terbaca oleh yang diblokir" "menyebar tautan spam" "$ALASAN"
+
+DAFTAR=$(curl -s "${AUTH_TOKEN[@]}" "$B/bans" -H "$ADMIN" | json "sum(1 for b in d['data'] if b['user_id']=='t-other' and b['active'])")
+check "Developer melihat daftar pemblokiran" 1 "$DAFTAR"
+TOLAK=$(curl -s "${AUTH_TOKEN[@]}" "$B/bans" -H "$MEMBER" | json "'ditolak' if 'error' in d else 'lolos'")
+check "pengguna biasa tidak boleh melihat daftar pemblokiran" ditolak "$TOLAK"
+
+CABUT=$(curl -s "${AUTH_TOKEN[@]}" -X DELETE "$B/bans" -H "$J" -H "$ADMIN" -d '{"user_id":"t-other"}' | json "'ok' if 'error' not in d else 'error'")
+check "cabut pemblokiran sebelum waktunya habis" ok "$CABUT"
+BEBAS=$(curl -s "${AUTH_TOKEN[@]}" "$B/ban-status" -H "$OTHER" | json "'bebas' if not d['data']['banned'] else 'masih'")
+check "setelah dicabut, akun kembali bebas" bebas "$BEBAS"
+JALAN=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -H "$OTHER" \
+  -d '{"episode_slug":"t-ban","body":"sudah bisa lagi"}' | json "'ok' if 'error' not in d else 'error'")
+check "yang sudah dicabut bisa berkomentar lagi" ok "$JALAN"
+
 fi
 
-echo "== keamanan: identitas harus terbukti =="
+echo "== keamanan: identitas harus terbukti ="
 NOAUTH=$(curl -s "${AUTH_TOKEN[@]}" "$B/history?sub=t-member" | json "'error' if 'error' in d else 'ok'")
 check "riwayat tanpa identitas -> ditolak" error "$NOAUTH"
 NOAUTH=$(curl -s "${AUTH_TOKEN[@]}" -X POST "$B/comments" -H "$J" -d '{"episode_slug":"t-ep1","body":"coba","author":{"id":"t-admin"}}' | json "'error' if 'error' in d else 'ok'")
