@@ -76,6 +76,7 @@ class KyoraRepo(context: Context) {
 
     /** True bila sesi sudah tidak bisa dipakai dan pengguna perlu masuk ulang. */
     var perluMasukUlang by mutableStateOf(false)
+        private set
 
     /**
      * Id pengguna menurut **server**, disimpan di perangkat.
@@ -123,7 +124,6 @@ class KyoraRepo(context: Context) {
         }
         return hasil.isSuccess
     }
-        private set
 
     /** ID token Google terakhir yang kita pegang (belum tentu masih berlaku). */
     private var idToken: String?
