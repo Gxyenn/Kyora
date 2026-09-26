@@ -701,10 +701,9 @@ fun ChatScreen(
     }
 }
 
-/* ------------------------------------------------------------------------------ lampiran ---- */
+/* ---------------------------------------------------------------------------------- cuplikan ---- */
 
-/** Satu lampiran yang menunggu dikirim. */
-/** Cuplikan singkat sebuah pesan untuk kutipan balasan. */
+/** Cuplikan singkat sebuah pesan, dipakai sebagai kutipan balasan. */
 private fun cuplikan(item: InboxItem): String =
     when {
         item.images.isNotEmpty() -> if (item.images.size > 1) "${item.images.size} foto" else "Foto"
@@ -712,12 +711,3 @@ private fun cuplikan(item: InboxItem): String =
         item.body.length <= 90 -> item.body
         else -> item.body.take(90) + "…"
     }
-
-/**
- * Satu gelembung pesan.
- *
- * Arah dibedakan oleh tiga hal sekaligus supaya tidak ambigu: posisi (kanan/kiri), warna (aksen
- * lembut untuk pesan sendiri, permukaan netral untuk lawan), dan bentuk sudut. Isinya bisa teks,
- * gambar, dan/atau kutipan pesan yang dibalas.
- */
-@Composable
