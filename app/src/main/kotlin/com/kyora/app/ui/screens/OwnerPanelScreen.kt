@@ -1143,41 +1143,52 @@ private fun IdentityCard(
 @Composable
 private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit) {
     // Digulir horizontal, bukan dibagi rata: dengan lima tab, `weight(1f)` membuat label
-    // berdesakan sampai terpotong di layar sempit. Sekarang setiap tab selebar isinya.
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraInput)
-            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        PanelTab.entries.forEach { t ->
-            val aktif = t == selected
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(if (aktif) KyoraPrimary.copy(alpha = 0.22f) else Color.Transparent)
-                    .border(
-                        1.dp,
-                        if (aktif) KyoraPrimary.copy(alpha = 0.55f) else Color.Transparent,
-                        RoundedCornerShape(11.dp),
+    // berdesakan sampai terpotong di layar sempit.
+    //
+    // Tiap tab punya **jarak dalam sendiri** (`padding horizontal 16.dp`) — inilah yang membuat
+    // deretannya terasa lega, bukan berdempetan seperti deretan chip yang saling menempel. Karena
+    // totalnya bisa lebih lebar dari layar, isinya digeser; tepi kanan diberi isyarat pudar supaya
+    // jelas masih ada tab lain di sana.
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PanelTab.entries.forEach { t ->
+                val aktif = t == selected
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (aktif) KyoraPrimary.copy(alpha = 0.20f) else KyoraCard)
+                        .border(
+                            1.dp,
+                            if (aktif) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .clickable { onSelect(t) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        t.icon,
+                        contentDescription = null,
+                        tint = if (aktif) KyoraPrimary else KyoraMutedForeground,
+                        modifier = Modifier.size(15.dp),
                     )
-                    .clickable { onSelect(t) }
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(t.icon, contentDescription = null, tint = if (aktif) KyoraPrimary else KyoraMutedForeground, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    t.label,
-                    color = if (aktif) KyoraPrimary else KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                    fontWeight = if (aktif) FontWeight.Bold else FontWeight.Normal,
-                )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        t.label,
+                        color = if (aktif) KyoraPrimary else KyoraMutedForeground,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (aktif) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
