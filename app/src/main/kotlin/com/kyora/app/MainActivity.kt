@@ -43,12 +43,14 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.Genre
+import com.kyora.app.data.Koneksi
 import com.kyora.app.data.PublicProfile
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
 import com.kyora.app.ui.components.BroadcastDialog
 import com.kyora.app.ui.components.KyoraNavBar
+import com.kyora.app.ui.components.OfflinePopup
 import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
 import com.kyora.app.ui.screens.BrowseScreen
@@ -158,8 +160,6 @@ private fun KyoraApp() {
     val repo = com.kyora.app.KyoraApplication.repo
     var gate by remember { mutableStateOf(EntryGate.Splash) }
     var checkingConfig by remember { mutableStateOf(false) }
-    // Versi pembaruan yang sudah dilewati pengguna. Kosong = belum ada yang dilewati.
-    var skippedUpdate by remember { mutableStateOf<String?>(null) }
     // Pengumuman yang sedang tampil.
     var broadcast by remember { mutableStateOf<BroadcastPopup?>(null) }
     // Pembaruan yang dibuka **sengaja** dari panel pemilik (bukan karena wajib).
@@ -171,6 +171,16 @@ private fun KyoraApp() {
     val gateScope = rememberCoroutineScope()
     // Pemblokiran akun: bila aktif, seluruh aplikasi digantikan layar pemblokiran.
     val banned = repo.ban
+
+    // Koneksi: kalau perangkat benar-benar tanpa internet, aplikasi ditahan di popup ini — lebih
+    // baik menjelaskan keadaannya di awal daripada membiarkan masuk lalu semua daftar kosong.
+    var offline by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            offline = !Koneksi.online(context)
+            delay(3_000)
+        }
+    }
 
     // Konfigurasi pemilik diperiksa saat aplikasi dibuka. Kegagalan diabaikan — tanpa konfigurasi
     // pun aplikasi tetap berjalan normal (perawatan mati, tanpa popup).
@@ -205,7 +215,10 @@ private fun KyoraApp() {
 
     // Pembaruan yang tersedia dari GitHub Release (info rilis diisi backend, bukan dikarang app).
     val offered: AppUpdate? = config.update?.takeIf { it.isNewerThan(BuildConfig.VERSION_CODE) }
-    val showUpdate = offered != null && skippedUpdate != offered.version
+    // Selalu dipaksakan: begitu ada versi lebih baru, aplikasi meminta pembaruan dan **tidak**
+    // menyediakan tombol tunda. Sebelumnya pemilik bisa menekan "Nanti saja" — dan itu terbukti
+    // membuat versi lama terus dipakai.
+    val showUpdate = offered != null
 
     // Popup pengumuman muncul setelah jeda yang diatur pemilik. Tidak muncul saat perawatan atau
     // saat pembaruan sedang dipaksakan — supaya tidak ada dua hal yang berebut perhatian.
@@ -301,10 +314,9 @@ private fun KyoraApp() {
                     showUpdate && offered != null -> UpdateScreen(
                         update = offered,
                         installedVersion = BuildConfig.VERSION_NAME,
-                        // Pemilik selalu boleh menunda: kalau tidak, satu rilis bermasalah bisa
-                        // mengunci pemiliknya sendiri dari aplikasi. Pengguna lain tetap wajib.
-                        mandatory = offered.mandatory && !owner,
-                        onDismiss = { skippedUpdate = offered.version },
+                        // Wajib untuk semua orang, termasuk pemilik — tidak ada tombol tunda.
+                        mandatory = true,
+                        onDismiss = { },
                     )
 
                     // 3. Baru aplikasi.
@@ -331,6 +343,11 @@ private fun KyoraApp() {
                 mandatory = false,
                 onDismiss = { manualUpdate = null },
             )
+        }
+
+        // Popup offline di lapisan teratas: menutup seluruh aplikasi sampai internet kembali.
+        if (offline) {
+            OfflinePopup(onRetry = { offline = !Koneksi.online(context) })
         }
 
         // Popup pengumuman di lapisan teratas, di atas layar mana pun.

@@ -297,20 +297,13 @@ fun UpdateScreen(
                 }
             }
 
-            if (!mandatory) {
-                Spacer(Modifier.height(12.dp))
-                TextButton(onClick = onDismiss) {
-                    Text("Nanti saja", color = KyoraMutedForeground, fontSize = 12.sp)
-                }
-            } else {
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    "Pembaruan ini wajib. Aplikasi bisa dipakai lagi setelah selesai dipasang.",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Pembaruan ini wajib. Aplikasi bisa dipakai lagi setelah selesai dipasang.",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+                textAlign = TextAlign.Center,
+            )
 
             Spacer(Modifier.height(24.dp))
         }

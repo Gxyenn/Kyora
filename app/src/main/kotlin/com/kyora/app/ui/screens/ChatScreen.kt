@@ -58,6 +58,7 @@ import com.kyora.app.data.ChatPeer
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
+import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.ChatBubble
@@ -705,9 +706,9 @@ fun ChatScreen(
 
 /** Cuplikan singkat sebuah pesan, dipakai sebagai kutipan balasan. */
 private fun cuplikan(item: InboxItem): String =
-    when {
-        item.images.isNotEmpty() -> if (item.images.size > 1) "${item.images.size} foto" else "Foto"
-        item.body.isBlank() -> "Pesan"
-        item.body.length <= 90 -> item.body
-        else -> item.body.take(90) + "…"
+    if (item.images.isNotEmpty()) {
+        if (item.images.size > 1) "${item.images.size} foto" else "Foto"
+    } else {
+        // Lewat penyaring yang sama supaya alamat gambar tak pernah muncul sebagai teks.
+        ringkasPesan(item.body)
     }

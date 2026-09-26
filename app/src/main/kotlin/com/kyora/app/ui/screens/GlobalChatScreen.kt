@@ -64,6 +64,7 @@ import com.kyora.app.data.GlobalMessage
 import com.kyora.app.data.GlobalRoom
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
+import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
 import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.components.AdminBadge
@@ -112,6 +113,9 @@ fun GlobalChatScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val aku = repo.currentUser
+    // Id menurut server: inilah patokan "pesan ini milikku". Kalau hanya memakai salinan lokal,
+    // pesan sendiri bisa tampil di sisi kiri ketika salinan itu sudah tidak cocok lagi.
+    val akuId = repo.myId
 
     // Siapa yang boleh menulis di channel Pengumuman: Developer, dan admin yang sudah diangkat.
     val istimewa = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
@@ -146,9 +150,18 @@ fun GlobalChatScreen(
     LaunchedEffect(Unit) {
         repo.cloud.globalRooms().onSuccess { daftar ->
             rooms = daftar
-            if (roomId.isBlank()) roomId = daftar.firstOrNull()?.id.orEmpty()
+            // Bawaannya **room percakapan**, bukan channel Pengumuman: pengumuman itu satu arah dan
+            // digambar di tengah, jadi kalau jadi bawaan orang akan mengira chat-nya rusak.
+            if (roomId.isBlank()) {
+                roomId = daftar.firstOrNull { !it.isAnnouncement }?.id
+                    ?: daftar.firstOrNull()?.id.orEmpty()
+            }
         }.onFailure { galat = it.message }
     }
+
+    // Pastikan id kita sudah sama dengan server sebelum pesan digambar — kalau tidak, arah
+    // kiri/kanan bisa salah untuk sesi yang salinannya sudah usang.
+    LaunchedEffect(Unit) { repo.sinkronkanIdentitas() }
 
     // Pesan disegarkan berkala selama layar terbuka, jadi percakapan terasa hidup.
     LaunchedEffect(roomId) {
@@ -383,7 +396,7 @@ fun GlobalChatScreen(
             }
 
             items(pesan, key = { it.stableKey }) { m ->
-                val dariAku = m.userId == aku?.id
+                val dariAku = m.userId.isNotBlank() && m.userId == akuId
                 val bolehHapus = !m.deleted && (dariAku || istimewa)
 
                 if (room?.isAnnouncement == true) {
@@ -688,9 +701,7 @@ private fun cuplikanGlobal(m: GlobalMessage): String = when {
     m.deleted -> "Pesan dihapus"
     m.images.size > 1 -> "${m.images.size} foto" + if (m.caption.isNotBlank()) " · ${m.caption.take(60)}" else ""
     m.images.size == 1 -> "Foto" + if (m.caption.isNotBlank()) " · ${m.caption.take(60)}" else ""
-    m.body.isBlank() -> "Pesan"
-    m.body.length <= 90 -> m.body
-    else -> m.body.take(90) + "…"
+    else -> ringkasPesan(m.body)
 }
 
 /**

@@ -1,0 +1,131 @@
+package com.kyora.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBackground
+import com.kyora.app.ui.theme.KyoraBorder
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
+
+/**
+ * Popup "tidak ada internet".
+ *
+ * Tidak bisa ditutup dengan tombol kembali atau menekan di luar kotak — aplikasi memang belum bisa
+ * dipakai sampai jaringan kembali. Satu-satunya jalan keluar adalah menekan **Coba lagi**.
+ */
+@Composable
+fun OfflinePopup(onRetry: () -> Unit) {
+    Dialog(
+        onDismissRequest = { },
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = true,
+        ),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(KyoraCard)
+                .border(1.dp, KyoraBorder, RoundedCornerShape(22.dp))
+                .padding(horizontal = 22.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(KyoraAccent.copy(alpha = 0.14f))
+                    .border(1.dp, KyoraAccent.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.CloudOff,
+                    contentDescription = null,
+                    tint = KyoraAccent,
+                    modifier = Modifier.size(27.dp),
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Tidak ada internet",
+                color = KyoraForeground,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+            )
+            Spacer(Modifier.height(7.dp))
+            Text(
+                "Kyora perlu koneksi untuk memuat katalog dan akunmu. " +
+                    "Sambungkan ke internet, lalu tekan Coba lagi.",
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                lineHeight = 17.sp,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(18.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(KyoraPrimary)
+                    .clickable { onRetry() }
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.Refresh,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    "Coba lagi",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Kyora akan lanjut sendiri begitu internet tersambung.",
+                color = KyoraMutedForeground.copy(alpha = 0.75f),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}

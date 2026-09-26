@@ -381,8 +381,24 @@ fun censorImageBody(raw: String): String {
             }
         }
         t.startsWith(InboxItem.ImageMark) -> "📷 Foto"
+        // URL gambar yang dikirim tanpa penanda pun tidak boleh tampil sebagai alamat panjang.
+        ImageUpload.isImageUrl(t) -> "📷 Foto"
         else -> raw
     }
+}
+
+/**
+ * Ringkasan satu pesan untuk daftar dan kutipan.
+ *
+ * Selalu lewat [censorImageBody] lebih dulu, jadi alamat gambar tidak pernah muncul sebagai teks —
+ * berapa pun bentuk penanda yang tersimpan (penanda baru, penanda lama, atau URL telanjang).
+ */
+fun ringkasPesan(raw: String, maks: Int = 90): String {
+    val t = raw.trim()
+    if (t.isBlank()) return "Pesan"
+    val disensor = censorImageBody(t)
+    if (disensor != t) return disensor
+    return if (t.length <= maks) t else t.take(maks).trimEnd() + "…"
 }
 
 /**

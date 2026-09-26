@@ -80,8 +80,8 @@ import com.kyora.app.ui.theme.KyoraRose
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
 
 /** Ukuran tampil maksimum satu gambar di dalam gelembung. */
-private val FOTO_LEBAR_MAKS = 200.dp
-private val FOTO_TINGGI_MAKS = 240.dp
+private val FOTO_LEBAR_MAKS = 168.dp
+private val FOTO_TINGGI_MAKS = 210.dp
 
 /** Lampiran yang belum dikirim (masih di atas kolom tulis). */
 data class Lampiran(

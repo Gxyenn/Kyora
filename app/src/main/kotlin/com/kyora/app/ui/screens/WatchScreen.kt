@@ -494,8 +494,8 @@ private fun EpisodeRow(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(50))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(bg)
                         .border(
                             1.dp,
@@ -504,45 +504,52 @@ private fun EpisodeRow(
                                 sudah -> KyoraPrimary.copy(alpha = 0.55f)
                                 else -> KyoraBorder
                             },
-                            RoundedCornerShape(50),
+                            RoundedCornerShape(14.dp),
                         )
                         .clickable { onSelect(ep) },
                     contentAlignment = Alignment.Center,
                 ) {
+                    // Nomor episode SELALU terlihat. Penanda "sudah ditonton" cukup berupa lencana
+                    // kecil di sudut — dulu nomornya diganti centang sehingga daftar sulit dibaca.
+                    Text(
+                        text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
+                        color = fg,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                     if (sudah && !isCurrent) {
-                        // Centang kecil: cukup jelas bahwa episode ini sudah ditonton.
-                        Icon(
-                            KyoraIcons.CheckCircle,
-                            contentDescription = "Sudah ditonton",
-                            tint = KyoraPrimary,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    } else {
-                        Text(
-                            text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
-                            color = fg,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-                // Garis progres mini di bawah nomor: hanya untuk episode yang baru separuh.
-                if (sebagian && !isCurrent && entri != null) {
-                    Spacer(Modifier.height(3.dp))
-                    Box(
-                        Modifier
-                            .width(30.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(KyoraBorder),
-                    ) {
                         Box(
                             Modifier
-                                .fillMaxWidth(entri.progress.coerceIn(0.05f, 0.98f))
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(KyoraAccent),
-                        )
+                                .align(Alignment.TopEnd)
+                                .padding(3.dp)
+                                .size(13.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(KyoraPrimary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                KyoraIcons.CheckCircle,
+                                contentDescription = "Sudah ditonton",
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
+                    // Garis progres menempel di dasar tombol untuk episode yang baru separuh.
+                    if (sebagian && !isCurrent && entri != null) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(3.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(entri.progress.coerceIn(0.04f, 0.98f))
+                                    .height(3.dp)
+                                    .background(KyoraAccent),
+                            )
+                        }
                     }
                 }
             }

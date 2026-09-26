@@ -936,6 +936,30 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
 
     /* ------------------------------------------------------------------------ profil ---- */
+    /**
+     * Identitas yang sedang masuk, menurut **server**.
+     *
+     * Aplikasi memakainya untuk menyamakan id-nya sendiri dengan `user_id` yang tersimpan pada
+     * pesan. Tanpa ini, aplikasi hanya mengandalkan salinan di perangkat — dan kalau salinan itu
+     * sudah tidak cocok lagi (mis. setelah akun Google ditautkan ulang sehingga `sub`-nya berubah),
+     * pesan sendiri akan tampil di sisi lawan bicara. Itu bug "pesanku ada di kiri".
+     */
+    if (path === "/me" && method === "GET") {
+      const me = await identifyAndSave(req, {});
+      if (!me) return fail(401, "Login Google diperlukan");
+      const r = me.row ?? {};
+      return ok({
+        id: me.id.sub,
+        email: me.id.email,
+        name: r.name || me.id.name || "Pengguna",
+        username: r.username ?? "",
+        avatar_url: r.avatar_url ?? me.id.avatar ?? "",
+        role: resolveRole(me.id.email, r.role),
+        tag: r.tag ?? "",
+        is_developer: isDeveloperRow(r),
+      });
+    }
+
     if (path === "/profile" && method === "GET") {
       const sub = q.get("sub") ?? "";
       if (!sub) return fail(400, "Parameter sub wajib");

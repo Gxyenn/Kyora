@@ -61,8 +61,11 @@ class KyoraRepo(context: Context) {
     }
 
     /**
-     * Token sesi Kyora (berlaku 30 hari) — inilah yang dipakai untuk semua permintaan setelah
-     * login, sehingga tidak lagi bergantung pada ID token Google yang hanya ±1 jam.
+     * Token sesi Kyora — inilah yang dipakai untuk semua permintaan setelah login, sehingga tidak
+     * lagi bergantung pada ID token Google yang hanya ±1 jam.
+     *
+     * **Tidak punya masa kedaluwarsa.** Sesi hanya berakhir kalau pengguna menekan Keluar, datanya
+     * dihapus, atau server mencabutnya (mis. akun diblokir). Jadi tidak ada lagi "keluar sendiri".
      */
     var sessionToken: String?
         get() = prefs.getString(KEY_SESSION, null)
@@ -73,6 +76,53 @@ class KyoraRepo(context: Context) {
 
     /** True bila sesi sudah tidak bisa dipakai dan pengguna perlu masuk ulang. */
     var perluMasukUlang by mutableStateOf(false)
+
+    /**
+     * Id pengguna menurut **server**, disimpan di perangkat.
+     *
+     * Berupa `State` supaya seluruh layar ikut menyesuaikan begitu nilainya berubah — nilai inilah
+     * yang dipakai untuk menentukan "pesan ini milikku" (kiri/kanan) di percakapan.
+     */
+    var serverUserId: String by mutableStateOf(prefs.getString(KEY_SERVER_UID, "").orEmpty())
+        private set
+
+    /**
+     * Id yang dipakai untuk menentukan arah pesan.
+     *
+     * Server lebih dipercaya daripada salinan lokal; salinan lokal hanya dipakai sebagai cadangan
+     * sebelum sinkronisasi pertama selesai.
+     */
+    val myId: String get() = serverUserId.ifBlank { currentUser?.id.orEmpty() }
+
+    /**
+     * Samakan identitas dengan server, sekaligus **perbaiki salinan lokal** yang sudah tidak cocok.
+     *
+     * Tanpa langkah ini, kalau id di perangkat berbeda dari id yang tercatat pada pesan (mis. akun
+     * Google ditautkan ulang), semua pesan sendiri akan dianggap milik orang lain dan tampil di
+     * sisi kiri. Aplikasi memanggil ini saat masuk dan berkala.
+     */
+    suspend fun sinkronkanIdentitas(): Boolean {
+        if (!isSignedIn) return false
+        val hasil = cloud.me()
+        hasil.onSuccess { u ->
+            if (u == null) return@onSuccess
+            serverUserId = u.id
+            val lama = currentUser ?: return@onSuccess
+            if (lama.id != u.id || lama.role != u.role || lama.tag != u.tag || lama.isDeveloper != u.isDeveloper) {
+                currentUser = lama.copy(
+                    id = u.id,
+                    email = u.email.ifBlank { lama.email },
+                    name = u.name.ifBlank { lama.name },
+                    avatarUrl = u.avatarUrl ?: lama.avatarUrl,
+                    username = u.username ?: lama.username,
+                    role = u.role,
+                    tag = u.tag,
+                    isDeveloper = u.isDeveloper,
+                )
+            }
+        }
+        return hasil.isSuccess
+    }
         private set
 
     /** ID token Google terakhir yang kita pegang (belum tentu masih berlaku). */
@@ -190,6 +240,8 @@ class KyoraRepo(context: Context) {
                 }
             }
         }
+        // Samakan id kita dengan server; ini juga memperbaiki arah pesan di percakapan.
+        sinkronkanIdentitas()
         // Uji dengan permintaan ringan beridentitas.
         val uji = cloud.banStatus()
         if (uji.isSuccess) {
@@ -699,6 +751,9 @@ class KyoraRepo(context: Context) {
         const val KEY_FAVOURITES = "favourites"
         const val KEY_HISTORY = "history"
         const val KEY_USER = "account_user"
+
+        /** Id pengguna menurut server — dipakai untuk menentukan arah pesan. */
+        const val KEY_SERVER_UID = "account_server_uid"
         const val KEY_ID_TOKEN = "account_id_token"
         const val KEY_SESSION = "account_session"
         const val KEY_ID_TOKEN_AT = "account_id_token_at"

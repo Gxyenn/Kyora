@@ -45,7 +45,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.AppUser
 import com.kyora.app.data.ChatPartner
-import com.kyora.app.data.censorImageBody
+import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.GlobalRoom
 import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.KyoraTopBar
@@ -270,7 +270,7 @@ fun ChatManagerScreen(
                         // Pesan bergambar **tidak pernah** menampilkan URL-nya di daftar —
                         // cukup penanda "Foto" (atau jumlahnya). URL mentah di daftar percakapan
                         // bukan hanya jelek, tetapi juga membocorkan alamat penyimpanan.
-                        pesan = if (t.last.isBlank()) "📷 Foto" else censorImageBody(t.last),
+                        pesan = ringkasPesan(t.last),
                         waktu = waktuRingkas(t.lastAt),
                         unread = t.unread,
                         onClick = { onOpenChat(t.id, t.displayName, t.avatarUrl) },

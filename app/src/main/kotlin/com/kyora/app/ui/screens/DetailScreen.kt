@@ -12,6 +12,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,6 +72,7 @@ import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.components.softBlur
+import com.kyora.app.data.ringkasPesan
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
@@ -707,15 +711,26 @@ private fun EpisodeSection(
                 modifier = Modifier.padding(vertical = 10.dp),
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shown.forEach { ep ->
-                    EpisodeRowItem(
-                        episode = ep,
-                        entry = ditonton[ep.slug],
-                        onClick = { onSelect(ep) },
-                    )
+            // Tiga kolom: setiap episode jadi kartu kecil dengan nomor besar, judul, dan garis
+                // progres. Daftar satu-baris sebelumnya terasa datar dan kurang enak dilihat.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val jarak = 8.dp
+                    val lebarKartu = (maxWidth - jarak * 2) / 3
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(jarak),
+                        verticalArrangement = Arrangement.spacedBy(jarak),
+                    ) {
+                        shown.forEach { ep ->
+                            EpisodeTile(
+                                episode = ep,
+                                entry = ditonton[ep.slug],
+                                onClick = { onSelect(ep) },
+                                modifier = Modifier.width(lebarKartu),
+                            )
+                        }
+                    }
                 }
-            }
         }
 
         if (!searching && filtered.size > EPISODES_COLLAPSED) {
@@ -815,101 +830,94 @@ private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
  *   • baru sebagian       → garis progres tipis + label "Lanjut dari 12:04"
  *   • belum ditonton      → tampilan biasa tanpa penanda apa pun
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EpisodeRowItem(episode: Episode, entry: HistoryEntry?, onClick: () -> Unit) {
+private fun EpisodeTile(
+    episode: Episode,
+    entry: HistoryEntry?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val sudah = entry != null && entry.durationMs > 0 && entry.progress >= 0.95f
     val sebagian = entry != null && !sudah && entry.positionMs > 0
-    val tersentuh = sudah || sebagian
+
+    val latar = if (sudah) {
+        Brush.linearGradient(listOf(KyoraPrimary, KyoraAccent))
+    } else {
+        Brush.linearGradient(listOf(KyoraCard, KyoraCard))
+    }
+    val garis = when {
+        sudah -> KyoraAccent.copy(alpha = 0.75f)
+        sebagian -> KyoraAccent.copy(alpha = 0.55f)
+        else -> KyoraBorder
+    }
 
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (tersentuh) KyoraPrimary.copy(alpha = 0.13f) else KyoraCard)
-            .border(
-                1.dp,
-                if (tersentuh) KyoraPrimary.copy(alpha = 0.45f) else KyoraBorder,
-                RoundedCornerShape(12.dp),
-            )
-            .clickable { onClick() },
+        modifier
+            .height(106.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(latar)
+            .border(1.dp, garis, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(11.dp),
     ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (sudah) KyoraPrimary else KyoraBorder.copy(alpha = 0.5f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (sudah) {
-                    Icon(
-                        KyoraIcons.CheckCircle,
-                        contentDescription = "Sudah ditonton",
-                        tint = Color.White,
-                        modifier = Modifier.size(17.dp),
-                    )
-                } else {
-                    Text(
-                        text = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" },
-                        color = KyoraForeground,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    episode.title,
-                    color = KyoraForeground,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (sudah) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "Sudah ditonton",
-                        color = KyoraPrimary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                } else if (sebagian) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "Lanjut dari ${menitDetik(entry!!.positionMs)}",
-                        color = KyoraAccent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-            Icon(
-                imageVector = if (sudah) KyoraIcons.CheckCircle else KyoraIcons.PlayArrow,
-                contentDescription = null,
-                tint = if (tersentuh) KyoraPrimary else KyoraMutedForeground,
-                modifier = Modifier.size(18.dp),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "EPISODE",
+                color = if (sudah) Color.White.copy(alpha = 0.85f) else KyoraMutedForeground,
+                fontSize = 7.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.7.sp,
             )
+            Spacer(Modifier.weight(1f))
+            if (sudah) {
+                Icon(
+                    KyoraIcons.CheckCircle,
+                    contentDescription = "Sudah ditonton",
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
         }
-
-        // Garis progres tipis di dasar baris: hanya untuk episode yang baru sebagian.
-        if (sebagian && entry != null) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .padding(horizontal = 12.dp),
-            ) {
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" },
+            color = if (sudah) Color.White else KyoraForeground,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = (-0.4).sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = episode.title,
+            color = if (sudah) Color.White.copy(alpha = 0.9f) else KyoraMutedForeground,
+            fontSize = 9.5.sp,
+            lineHeight = 12.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // Garis progres selalu ada supaya semua kartu sejajar; terisi hanya kalau pernah ditonton.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (sudah) Color.White.copy(alpha = 0.35f) else KyoraBorder),
+        ) {
+            val maju = when {
+                sudah -> 1f
+                sebagian -> entry!!.progress.coerceIn(0.04f, 0.98f)
+                else -> 0f
+            }
+            if (maju > 0f) {
                 Box(
                     Modifier
-                        .fillMaxWidth(entry.progress.coerceIn(0.02f, 0.98f))
+                        .fillMaxWidth(maju)
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(KyoraAccent),
+                        .background(if (sudah) Color.White else KyoraAccent),
                 )
             }
         }

@@ -128,6 +128,18 @@ class KyoraCloud {
         obj.optJSONObject("data")?.let { parseUser(it) }
     }
 
+    /**
+     * Identitas yang sedang masuk **menurut server**.
+     *
+     * Dipakai [KyoraRepo] untuk menyamakan id pengguna dengan `user_id` yang dipakai server pada
+     * setiap pesan. Salinan di perangkat bisa saja sudah tidak cocok (mis. setelah akun Google
+     * ditautkan ulang sehingga `sub`-nya berubah) — dan akibatnya pesan sendiri tampil di sisi
+     * lawan bicara. Itulah bug "pesanku ada di kiri".
+     */
+    suspend fun me(): Result<KyoraUser?> = runCatching {
+        call("GET", "/me").optJSONObject("data")?.let { parseUser(it) }
+    }
+
     suspend fun upsertProfile(user: KyoraUser): Result<KyoraUser> = runCatching {
         val obj = call("PUT", "/profile", user.toJson())
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user

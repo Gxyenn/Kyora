@@ -48,10 +48,10 @@ object ImageUpload {
      * ponsel, dan membuat berkasnya jauh lebih kecil — jadi hemat kuota bagi yang mengirim
      * maupun yang menerima.
      */
-    const val MAKS_DIMENSI = 1280
+    const val MAKS_DIMENSI = 1024
 
     /** Mutu JPEG hasil kompresi. 82 masih terlihat tajam, tetapi ukurannya jauh turun. */
-    private const val KUALITAS_JPEG = 82
+    private const val KUALITAS_JPEG = 80
 
     private const val ENDPOINT = "https://catbox.moe/user/api.php"
 
