@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -175,6 +176,10 @@ fun OwnerPanelScreen(
     var roomJenis by remember { mutableStateOf("room") }
     var roomJeda by remember { mutableStateOf("3") }
     var roomNonaktif by remember { mutableStateOf(false) }
+
+    /* --------------------------------------------------------------- hapus semua data ---- */
+    var hapusDialog by remember { mutableStateOf(false) }
+    var konfirmasiHapus by remember { mutableStateOf("") }
 
     suspend fun muatRooms() {
         roomsSibuk = true
@@ -376,7 +381,7 @@ fun OwnerPanelScreen(
                 )
             },
             text = {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().imePadding()) {
                     PanelField(
                         label = "Nama room",
                         value = roomNama,
@@ -479,7 +484,90 @@ fun OwnerPanelScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(KyoraBackground)) {
+    // Konfirmasi hapus semua data. Dua pengaman: peringatan yang harus dibaca, dan frasa yang
+    // harus **diketik** — jadi tidak mungkin terhapus karena salah tekan.
+    if (hapusDialog) {
+        val frasaBenar = konfirmasiHapus.trim().uppercase() == "HAPUS DATA"
+        AlertDialog(
+            onDismissRequest = { hapusDialog = false },
+            containerColor = KyoraCard,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    "Hapus semua data?",
+                    color = KyoraForeground,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(Modifier.fillMaxWidth().imePadding()) {
+                    Text(
+                        "Yang dihapus: bookmark, riwayat tontonan, seluruh komentar, kotak masuk, " +
+                            "pesan & room Chat Global, penanda baca, dan daftar pemblokiran — milik semua " +
+                            "pengguna.\n\nYang disimpan: akun yang pernah login, dan pengaturan aplikasi.\n\n" +
+                            "Tindakan ini permanen.",
+                        color = KyoraMutedForeground,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    PanelField(
+                        label = "Ketik HAPUS DATA untuk melanjutkan",
+                        value = konfirmasiHapus,
+                        hint = "HAPUS DATA",
+                        onValueChange = { konfirmasiHapus = it },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = frasaBenar && !busy,
+                    onClick = {
+                        val frasa = konfirmasiHapus
+                        hapusDialog = false
+                        konfirmasiHapus = ""
+                        scope.launch {
+                            busy = true
+                            repo.cloud.purgeAllData(frasa)
+                                .onSuccess {
+                                    // Salinan di perangkat ikut dibersihkan, supaya koleksi tidak
+                                    // terlihat masih terisi padahal server sudah kosong.
+                                    repo.wipeLocalCollections()
+                                    note = "Semua data dihapus. Akun pengguna tetap utuh."
+                                    loadAdmins()
+                                    loadBans()
+                                    muatRooms()
+                                    repo.refreshRemoteConfig()
+                                }
+                                .onFailure { note = it.message }
+                            busy = false
+                        }
+                    },
+                ) {
+                    Text(
+                        if (busy) "Menghapus…" else "Ya, hapus semua",
+                        color = if (frasaBenar) KyoraRose else KyoraMutedForeground,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { hapusDialog = false; konfirmasiHapus = "" }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(KyoraBackground)
+            // Saat keyboard muncul, isi panel naik — kolom yang sedang diisi (di bagian bawah
+            // tab) tetap terlihat, bukan tertutup keyboard.
+            .imePadding(),
+    ) {
         KyoraTopBar(
             title = "Panel Developer",
             subtitle = "Hanya ${AccountConfig.OWNER_EMAILS.firstOrNull() ?: "Developer"}",
@@ -1068,6 +1156,42 @@ fun OwnerPanelScreen(
                             StatRow("Email Developer", AccountConfig.OWNER_EMAILS.joinToString(", "))
                             StatRow("Label akunmu", aku?.tag?.ifBlank { "—" } ?: "—")
                             StatRow("Akses panel", if (ownerAsli) "Pemilik asli" else if (aku?.isDeveloper == true) "Diberikan" else "Tidak")
+                        }
+                    }
+
+                    item {
+                        PanelSection(
+                            icon = KyoraIcons.DeleteSweep,
+                            title = "Hapus Semua Data",
+                            subtitle = "Mengosongkan bookmark, riwayat tontonan, komentar, pesan, penanda baca, dan " +
+                                "daftar pemblokiran milik SEMUA pengguna. Akun (dan pengaturan aplikasi) tetap " +
+                                "disimpan, jadi tidak ada yang perlu login ulang.",
+                        ) {
+                            InfoLine("Tindakan ini permanen dan tidak bisa dibatalkan.")
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    konfirmasiHapus = ""
+                                    hapusDialog = true
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    KyoraIcons.DeleteSweep,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(9.dp))
+                                Text(
+                                    "Hapus semua data",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                )
+                            }
                         }
                     }
                 }

@@ -404,6 +404,38 @@ data class GlobalMessage(
     val createdAt: Long = 0L,
     val author: CommentAuthor = CommentAuthor(id = "", name = "Pengguna"),
 ) {
+    /**
+     * Gambar dalam pesan ini.
+     *
+     * Sama seperti chat pribadi: satu pesan bisa memuat lebih dari satu gambar (dipisah `|`),
+     * sehingga dua foto tetap satu pesan dan bisa digeser.
+     */
+    val images: List<String>
+        get() {
+            val t = body.trim()
+            return when {
+                t.startsWith(InboxItem.ImagesMark) -> t.lineSequence().first()
+                    .removePrefix(InboxItem.ImagesMark)
+                    .split("|")
+                    .map { it.trim() }
+                    .filter { it.startsWith("http") }
+                t.startsWith(InboxItem.ImageMark) ->
+                    listOfNotNull(t.removePrefix(InboxItem.ImageMark).trim().takeIf { it.isNotBlank() })
+                ImageUpload.isImageUrl(t) -> listOf(t)
+                else -> emptyList()
+            }
+        }
+
+    /** Keterangan teks yang menempel pada gambar. Kosong bila tidak ada. */
+    val caption: String
+        get() {
+            val t = body.trim()
+            if (t.startsWith(InboxItem.ImagesMark)) {
+                return t.lineSequence().drop(1).joinToString("\n").trim()
+            }
+            return if (images.isEmpty()) t else ""
+        }
+
     /** Agar daftar ikut diperbarui saat status hapusnya berubah. */
     val stableKey: String get() = "$id-$deleted"
 }

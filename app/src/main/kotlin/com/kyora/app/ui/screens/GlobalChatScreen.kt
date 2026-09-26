@@ -1,5 +1,7 @@
 package com.kyora.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,15 +14,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,18 +48,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.GlobalMessage
 import com.kyora.app.data.GlobalRoom
+import com.kyora.app.data.ImageUpload
+import com.kyora.app.data.InboxItem
+import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.AdminBadge
+import com.kyora.app.ui.components.ChatBubble
 import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.Lampiran
+import com.kyora.app.ui.components.LampiranPreview
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.components.waktuRingkas
@@ -63,31 +77,28 @@ import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraChatAccent
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
-import com.kyora.app.ui.theme.KyoraChatAccent
-import com.kyora.app.ui.theme.KyoraChatFrom
-import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Chat Global.
+ * **Chat Global** — room bersama semua pengguna.
  *
- * Satu layar untuk semua room: deretan chip di atas untuk berpindah room, daftar pesan di
- * tengah, dan kolom tulis di bawah. Aturan mainnya ditegakkan server:
+ * Perilakunya sama dengan chat pribadi, karena keduanya memakai komponen yang sama
+ * ([ChatBubble]): pesan sendiri di kanan, lawan di kiri, **geser** untuk membalas, **tekan lama**
+ * untuk daftar aksi, kutipan yang bisa diketuk untuk melompat ke pesan aslinya, dan foto yang
+ * bisa digeser (dua foto tetap satu pesan).
  *
- *  • **Channel pengumuman** (`kind = announcement`) read-only bagi pengguna — kolom tulisnya
- *    diganti keterangan, bukan hanya tombol yang disembunyikan.
- *  • **Jeda per pesan** (slow mode) berlaku per room, dengan hitung mundur di antarmuka supaya
- *    pengguna tahu kenapa tombol kirimnya belum bisa ditekan.
- *  • **Moderasi**: penulis bisa menghapus pesannya sendiri; Developer bisa menghapus pesan siapa pun.
- *
- * Pesan diperbarui berkala (setiap 6 detik) selama layar terbuka — cukup untuk terasa hidup
- * tanpa membebani server.
+ * Dua jenis room, dan bedanya dijaga server — bukan hanya disembunyikan di antarmuka:
+ *  • **Global Chat** — semua boleh menulis. Jeda antar pesan **10 detik**; khusus foto, setelah
+ *    mengirim 2 foto harus menunggu **1 menit**.
+ *  • **Pengumuman** — hanya Developer dan admin yang bisa menulis; pengguna lain hanya membaca.
+ *    Pesannya digambar sebagai kartu di tengah, karena pengumuman itu satu arah.
  */
 @Composable
 fun GlobalChatScreen(
@@ -96,11 +107,12 @@ fun GlobalChatScreen(
     onOpenProfile: (String) -> Unit,
 ) {
     val repo = KyoraApplication.repo
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val aku = repo.currentUser
+
     // Siapa yang boleh menulis di channel Pengumuman: Developer, dan admin yang sudah diangkat.
-    // Server menegakkan aturan yang sama, jadi ini hanya menyembunyikan kolom yang memang akan
-    // ditolak.
     val istimewa = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
         aku?.role == com.kyora.app.data.UserRole.ADMIN
 
@@ -110,36 +122,37 @@ fun GlobalChatScreen(
     var draft by remember { mutableStateOf("") }
     var mengirim by remember { mutableStateOf(false) }
     var galat by remember { mutableStateOf<String?>(null) }
+    var balas by remember { mutableStateOf<GlobalMessage?>(null) }
     var hapus by remember { mutableStateOf<GlobalMessage?>(null) }
-    var cooldown by remember { mutableStateOf(0) }
-    val listState = rememberLazyListState()
+    var lihatPenuh by remember { mutableStateOf<String?>(null) }
+    var sorotId by remember { mutableStateOf<String?>(null) }
+    // Hitung mundur jeda: pesan (sesuai room) dan foto (setelah kirim 2 foto).
+    var cooldown by remember { mutableIntStateOf(0) }
+    var fotoCooldown by remember { mutableIntStateOf(0) }
 
+    val lampiran = remember { mutableStateListOf<Lampiran>() }
     val room = rooms.firstOrNull { it.id == roomId }
+    val adaLampiran = lampiran.isNotEmpty()
+    val bisaKirim = !mengirim && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
 
-    suspend fun muatRooms() {
-        repo.cloud.globalRooms().onSuccess { daftar ->
-            rooms = daftar
-            if (roomId.isBlank()) roomId = daftar.firstOrNull()?.id.orEmpty()
-        }
-    }
-
-    suspend fun muatPesan(id: String, keBawah: Boolean = false) {
+    suspend fun muatPesan(id: String) {
         if (id.isBlank()) return
         repo.cloud.globalMessages(id)
             .onSuccess { pesan = it }
             .onFailure { galat = it.message }
-        if (keBawah && pesan.isNotEmpty()) {
-            listState.animateScrollToItem(pesan.lastIndex)
-        }
     }
 
-    LaunchedEffect(Unit) { muatRooms() }
+    LaunchedEffect(Unit) {
+        repo.cloud.globalRooms().onSuccess { daftar ->
+            rooms = daftar
+            if (roomId.isBlank()) roomId = daftar.firstOrNull()?.id.orEmpty()
+        }.onFailure { galat = it.message }
+    }
 
-    // Perpindahan room: muat pesan, tandai dibaca, lalu segarkan badge.
+    // Pesan disegarkan berkala selama layar terbuka, jadi percakapan terasa hidup.
     LaunchedEffect(roomId) {
         if (roomId.isBlank()) return@LaunchedEffect
-        galat = null
-        muatPesan(roomId, keBawah = true)
+        muatPesan(roomId)
         repo.cloud.markGlobalRead(roomId)
         repo.refreshUnread()
         while (true) {
@@ -149,33 +162,121 @@ fun GlobalChatScreen(
         }
     }
 
-    // Saat pesan baru datang, gulir ke bawah kalau pengguna memang sedang di ujung bawah.
-    LaunchedEffect(pesan.size) {
+    // Selalu turun ke pesan terbaru saat daftar bertambah.
+    LaunchedEffect(pesan.size, lampiran.size, roomId) {
         if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
     }
 
-    // Hitung mundur jeda per pesan.
     LaunchedEffect(cooldown) {
-        if (cooldown > 0) {
-            delay(1000)
+        while (cooldown > 0) {
+            delay(1_000)
             cooldown -= 1
         }
     }
+    LaunchedEffect(fotoCooldown) {
+        while (fotoCooldown > 0) {
+            delay(1_000)
+            fotoCooldown -= 1
+        }
+    }
+
+    /** Lompat ke pesan yang dibalas, lalu sorot sebentar supaya jelas. */
+    fun bukaKutipan(id: String) {
+        val posisi = pesan.indexOfFirst { it.id == id }
+        if (posisi < 0) {
+            galat = "Pesan yang dibalas tidak ada di room ini."
+            return
+        }
+        scope.launch {
+            listState.animateScrollToItem(posisi)
+            sorotId = id
+            delay(1_800)
+            if (sorotId == id) sorotId = null
+        }
+    }
+
+    suspend fun unggahLampiran(): List<String> {
+        val url = mutableListOf<String>()
+        lampiran.toList().forEach { item ->
+            val idx = lampiran.indexOfFirst { it.uri == item.uri }
+            ImageUpload.upload(context, item.uri) { progres ->
+                if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = progres)
+            }.onSuccess { u ->
+                url.add(u)
+                if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = 1f, selesai = true)
+            }.onFailure { err ->
+                if (idx >= 0) lampiran[idx] = lampiran[idx].copy(error = err.message)
+            }
+        }
+        return url
+    }
 
     fun kirim() {
+        if (!bisaKirim) return
         val teks = draft.trim()
-        if (teks.isBlank() || mengirim || roomId.isBlank()) return
+        val kutipan = balas
+        val akanKirim = lampiran.toList()
+        draft = ""
+        balas = null
+        mengirim = true
+        galat = null
         scope.launch {
-            mengirim = true
-            galat = null
-            repo.cloud.sendGlobalMessage(roomId, teks)
+            val url = unggahLampiran()
+            val gagalUnggah = lampiran.any { it.error != null }
+            lampiran.removeAll { it.selesai }
+            if (gagalUnggah) {
+                galat = "Sebagian gambar gagal diunggah. Coba kirim lagi."
+                mengirim = false
+                return@launch
+            }
+
+            // Satu pesan: gambar di baris pertama, keterangan menempel di bawahnya.
+            val isi = when {
+                url.isNotEmpty() -> {
+                    val kepala = InboxItem.ImagesMark + url.joinToString("|")
+                    if (teks.isNotBlank()) "$kepala\n$teks" else kepala
+                }
+                else -> teks
+            }
+            if (isi.isBlank()) {
+                mengirim = false
+                return@launch
+            }
+
+            repo.cloud.sendGlobalMessage(roomId, isi, kutipan?.id)
                 .onSuccess {
-                    draft = ""
-                    cooldown = room?.slowSeconds ?: 3
-                    muatPesan(roomId, keBawah = true)
+                    // Jeda dihitung dari room ini; khusus foto, 2 foto memicu jeda 1 menit.
+                    cooldown = room?.slowSeconds ?: 10
+                    if (url.size >= 2) fotoCooldown = 60
+                    if (url.isNotEmpty()) lampiran.clear()
+                    muatPesan(roomId)
                 }
                 .onFailure { galat = it.message }
             mengirim = false
+        }
+    }
+
+    // Pemilih gambar: maksimal 2, dan ukurannya dibatasi sebelum diunggah.
+    val pilihGambar = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents(),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val sisaSlot = (ImageUpload.MAKS_GAMBAR - lampiran.size).coerceAtLeast(0)
+        if (sisaSlot == 0) {
+            galat = "Maksimal ${ImageUpload.MAKS_GAMBAR} gambar dalam satu pesan."
+            return@rememberLauncherForActivityResult
+        }
+        uris.take(sisaSlot).forEach { uri ->
+            val ukuran = ImageUpload.sizeOf(context, uri)
+            if (ukuran > ImageUpload.MAKS_BYTE) {
+                val mb = ImageUpload.MAKS_BYTE / (1024 * 1024)
+                galat = "Ada gambar yang lebih besar dari $mb MB, jadi tidak dilampirkan."
+            } else {
+                lampiran.add(Lampiran(uri = uri, ukuran = ukuran))
+            }
+        }
+        if (uris.size > sisaSlot) {
+            galat = "Hanya ${ImageUpload.MAKS_GAMBAR} gambar pertama yang dilampirkan."
         }
     }
 
@@ -189,12 +290,12 @@ fun GlobalChatScreen(
             subtitle = when {
                 room == null -> "Memuat room…"
                 room.isAnnouncement -> "Channel Pengumuman — dilihat semua pengguna"
-                else -> room.description.ifBlank { "Ruang ngobrol bersama" }
+                else -> "Jeda ${room.slowSeconds}s per pesan · foto ${60}s setelah 2 foto"
             },
             onBack = onBack,
         )
 
-        // ------------------------------------------------------------------ pemilih room ----
+        // Pemilih room (kalau ada lebih dari satu).
         if (rooms.size > 1) {
             Row(
                 Modifier
@@ -207,42 +308,65 @@ fun GlobalChatScreen(
                     val aktif = r.id == roomId
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(if (aktif) KyoraChatAccent.copy(alpha = 0.20f) else KyoraCard)
                             .border(
                                 1.dp,
                                 if (aktif) KyoraChatAccent.copy(alpha = 0.55f) else KyoraBorder,
-                                RoundedCornerShape(50),
+                                RoundedCornerShape(11.dp),
                             )
-                            .clickable { if (!aktif) roomId = r.id }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .clickable {
+                                if (r.id != roomId) {
+                                    roomId = r.id
+                                    balas = null
+                                    lampiran.clear()
+                                    cooldown = 0
+                                }
+                            }
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             if (r.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble,
                             contentDescription = null,
                             tint = if (aktif) KyoraChatAccent else KyoraMutedForeground,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             r.name,
-                            color = if (aktif) KyoraForeground else KyoraMutedForeground,
+                            color = if (aktif) KyoraChatAccent else KyoraMutedForeground,
                             fontSize = 11.sp,
-                            fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (aktif) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
                         )
+                        if (r.unread > 0) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(KyoraRose)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    if (r.unread > 9) "9+" else "${r.unread}",
+                                    color = Color.White,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Black,
+                                )
+                            }
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
         }
 
-        // -------------------------------------------------------------------- daftar pesan ----
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (pesan.isEmpty()) {
                 item {
@@ -260,9 +384,10 @@ fun GlobalChatScreen(
             items(pesan, key = { it.stableKey }) { m ->
                 val dariAku = m.userId == aku?.id
                 val bolehHapus = !m.deleted && (dariAku || istimewa)
-                // Channel Pengumuman memakai tampilan sendiri: pengumuman bukan percakapan dua
-                // arah, jadi tidak pantas digambar sebagai gelembung kiri/kanan.
+
                 if (room?.isAnnouncement == true) {
+                    // Pengumuman = satu arah, jadi digambar sebagai kartu di tengah — bukan
+                    // gelembung kiri/kanan seperti percakapan biasa.
                     PengumumanItem(
                         pesan = m,
                         bolehHapus = bolehHapus,
@@ -270,12 +395,30 @@ fun GlobalChatScreen(
                         onDelete = { hapus = m },
                     )
                 } else {
-                    PesanGlobal(
-                        pesan = m,
+                    val kutipan = m.replyId.takeIf { it.isNotBlank() }
+                        ?.let { rid -> pesan.firstOrNull { it.id == rid } }
+                    ChatBubble(
+                        pesanId = m.id,
+                        authorId = m.userId,
+                        authorName = m.author.displayName,
+                        authorAvatar = m.author.avatarUrl,
+                        authorRole = m.author.role,
+                        authorTag = m.author.tag,
+                        authorIsDeveloper = m.author.isDeveloper,
+                        images = if (m.deleted) emptyList() else m.images,
+                        caption = if (m.deleted) "" else m.caption,
+                        deleted = m.deleted,
+                        createdAt = m.createdAt,
                         dariAku = dariAku,
-                        bolehHapus = bolehHapus,
-                        onOpenProfile = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
-                        onDelete = { hapus = m },
+                        replyId = if (m.deleted) "" else m.replyId,
+                        replyPreview = kutipan?.let { cuplikanGlobal(it) } ?: "Pesan",
+                        replyIsFoto = kutipan?.images?.isNotEmpty() == true,
+                        tersorot = sorotId == m.id,
+                        onReply = { balas = m },
+                        onOpenImage = { url -> lihatPenuh = url },
+                        onOpenAuthor = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
+                        onOpenQuoted = { id -> bukaKutipan(id) },
+                        onDelete = if (bolehHapus) ({ hapus = m }) else null,
                     )
                 }
             }
@@ -290,7 +433,8 @@ fun GlobalChatScreen(
             )
         }
 
-        // ---------------------------------------------------------------------- kolom tulis ----
+        /* -------------------------------------------------------------------- kolom tulis ---- */
+
         Column(
             Modifier
                 .fillMaxWidth()
@@ -315,34 +459,130 @@ fun GlobalChatScreen(
                         fontSize = 11.sp,
                     )
                 }
-            } else {
+                return@Column
+            }
+
+            // Lampiran menunggu dikirim.
+            if (adaLampiran) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    lampiran.forEach { item ->
+                        LampiranPreview(item = item, onRemove = { lampiran.remove(item) })
+                    }
+                }
+            }
+
+            // Kutipan pesan yang dibalas.
+            balas?.let { target ->
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KyoraChatAccent.copy(alpha = 0.10f))
+                        .border(1.dp, KyoraChatAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .width(3.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(KyoraChatAccent),
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Membalas ${target.author.displayName}",
+                            color = KyoraChatAccent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Kalau yang dibalas foto, tampilkan ikonnya — bukan gambarnya.
+                            if (target.images.isNotEmpty()) {
+                                Icon(
+                                    KyoraIcons.BrokenImage,
+                                    contentDescription = null,
+                                    tint = KyoraChatAccent,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                            }
+                            Text(
+                                cuplikanGlobal(target),
+                                color = KyoraMutedForeground,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { balas = null },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            KyoraIcons.Close,
+                            contentDescription = "Batalkan balasan",
+                            tint = KyoraMutedForeground,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.Bottom) {
+                // Lampirkan gambar. Dinonaktifkan selama jeda foto berjalan.
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (fotoCooldown > 0) KyoraCard else KyoraInput)
+                        .border(1.dp, KyoraBorder, RoundedCornerShape(15.dp))
+                        .clickable(enabled = fotoCooldown <= 0) { pilihGambar.launch("image/*") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Plus,
+                        contentDescription = "Lampirkan gambar",
+                        tint = if (fotoCooldown > 0) KyoraMutedForeground else KyoraForeground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+
+                Row(
+                    Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(KyoraInput)
                         .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
                         .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
                         if (draft.isBlank()) {
                             Text(
-                                if (cooldown > 0) {
-                                    "Tunggu ${cooldown}s…"
-                                } else if (room?.isAnnouncement == true) {
-                                    "Tulis pengumuman…"
-                                } else {
-                                    "Tulis pesan…"
+                                when {
+                                    cooldown > 0 -> "Tunggu ${cooldown}s…"
+                                    room?.isAnnouncement == true -> "Tulis pengumuman…"
+                                    else -> "Tulis pesan…"
                                 },
                                 color = KyoraMutedForeground,
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                             )
                         }
                         BasicTextField(
                             value = draft,
                             onValueChange = { if (it.length <= 1000) draft = it },
-                            textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                            textStyle = TextStyle(color = KyoraForeground, fontSize = 13.sp),
                             cursorBrush = SolidColor(KyoraChatAccent),
                             maxLines = 5,
                             modifier = Modifier.fillMaxWidth(),
@@ -352,69 +592,112 @@ fun GlobalChatScreen(
                         Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (draft.isBlank() || mengirim) KyoraBorder
-                                else KyoraChatAccent
-                            )
-                            .clickable(enabled = draft.isNotBlank() && !mengirim) { kirim() },
+                            .background(if (bisaKirim) KyoraChatAccent else KyoraCard)
+                            .border(1.dp, if (bisaKirim) KyoraChatAccent else KyoraBorder, RoundedCornerShape(12.dp))
+                            .clickable(enabled = bisaKirim) { kirim() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             KyoraIcons.Send,
                             contentDescription = "Kirim",
-                            tint = if (draft.isBlank() || mengirim) KyoraMutedForeground else Color.White,
+                            tint = if (bisaKirim) Color.White else KyoraMutedForeground,
                             modifier = Modifier.size(17.dp),
                         )
                     }
                 }
-                if (cooldown > 0) {
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        "Jeda room ini ${room?.slowSeconds ?: 3}s — tunggu $cooldown detik lagi.",
-                        color = KyoraMutedForeground,
-                        fontSize = 9.5.sp,
-                    )
-                }
+            }
+
+            // Keterangan batas & jeda, singkat saja supaya tidak menutupi percakapan.
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when {
+                    fotoCooldown > 0 -> "Setelah kirim 2 foto, tunggu ${fotoCooldown}s sebelum kirim foto lagi."
+                    cooldown > 0 -> "Jeda room ini ${room?.slowSeconds ?: 10}s — tunggu $cooldown detik lagi."
+                    else -> "Maks ${ImageUpload.MAKS_GAMBAR} gambar — diperkecil otomatis saat dikirim"
+                },
+                color = KyoraMutedForeground.copy(alpha = 0.85f),
+                fontSize = 9.5.sp,
+            )
+        }
+    }
+
+    // Tampilan penuh gambar.
+    lihatPenuh?.let { url ->
+        Dialog(
+            onDismissRequest = { lihatPenuh = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.94f))
+                    .clickable { lihatPenuh = null },
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = url,
+                    contentDescription = "Gambar",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                )
             }
         }
     }
 
+    // Konfirmasi hapus pesan.
     hapus?.let { target ->
         AlertDialog(
             onDismissRequest = { hapus = null },
             containerColor = KyoraCard,
-            title = { Text("Hapus pesan?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Hapus pesan ini?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    if (target.userId == aku?.id) "Pesanmu akan dihapus dari room ini."
-                    else "Pesan pengguna lain akan dihapus sebagai tindakan moderasi.",
+                    "Pesannya hilang untuk semua orang di room ini. Balasan yang menunjuk ke pesan ini " +
+                        "tetap ada, tetapi isinya tidak ditampilkan lagi.",
                     color = KyoraMutedForeground,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val m = target
+                    val id = target.id
                     hapus = null
                     scope.launch {
-                        repo.cloud.deleteGlobalMessage(m.id).onSuccess { muatPesan(roomId) }
+                        repo.cloud.deleteGlobalMessage(id)
+                            .onSuccess { muatPesan(roomId) }
+                            .onFailure { galat = it.message }
                     }
                 }) { Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { hapus = null }) { Text("Batal", color = KyoraMutedForeground) }
+                TextButton(onClick = { hapus = null }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
             },
         )
     }
 }
 
-/** Satu gelembung pesan Chat Global. */
+/** Cuplikan ringkas sebuah pesan global, untuk kutipan balasan dan daftar. */
+private fun cuplikanGlobal(m: GlobalMessage): String = when {
+    m.deleted -> "Pesan dihapus"
+    m.images.size > 1 -> "${m.images.size} foto" + if (m.caption.isNotBlank()) " · ${m.caption.take(60)}" else ""
+    m.images.size == 1 -> "Foto" + if (m.caption.isNotBlank()) " · ${m.caption.take(60)}" else ""
+    m.body.isBlank() -> "Pesan"
+    m.body.length <= 90 -> m.body
+    else -> m.body.take(90) + "…"
+}
+
 /**
  * Satu pengumuman di channel Pengumuman.
  *
- * Sengaja **bukan** gelembung kiri/kanan seperti chat biasa: pengumuman itu satu arah, jadi
- * digambar sebagai kartu di tengah layar — seperti pemberitahuan resmi. Nama penulis tetap
- * ditampilkan supaya jelas siapa yang mengumumkan.
+ * Sengaja **bukan** gelembung kiri/kanan: pengumuman itu satu arah, jadi digambar sebagai kartu
+ * di tengah layar — seperti pemberitahuan resmi. Nama pengumum tetap ditampilkan supaya jelas
+ * siapa yang mengumumkan.
  */
 @Composable
 private fun PengumumanItem(
@@ -468,12 +751,22 @@ private fun PengumumanItem(
                 )
             } else {
                 Text(
-                    pesan.body,
+                    pesan.caption.ifBlank { pesan.body },
                     color = KyoraForeground,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                     textAlign = TextAlign.Center,
                 )
+                if (pesan.images.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    AsyncImage(
+                        model = pesan.images.first(),
+                        contentDescription = "Lampiran pengumuman",
+                        modifier = Modifier
+                            .heightIn(max = 220.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -489,7 +782,7 @@ private fun PengumumanItem(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { onOpenProfile() },
                 )
-                if (pesan.author.role.wire == "admin" || pesan.author.isDeveloper) {
+                if (pesan.author.role == UserRole.ADMIN || pesan.author.isDeveloper) {
                     Spacer(Modifier.width(3.dp))
                     AdminBadge(size = 11.dp)
                 }
@@ -511,118 +804,10 @@ private fun PengumumanItem(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            com.kyora.app.ui.icons.KyoraIcons.DeleteSweep,
+                            KyoraIcons.DeleteSweep,
                             contentDescription = "Hapus pengumuman",
                             tint = KyoraRose,
                             modifier = Modifier.size(13.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PesanGlobal(
-    pesan: GlobalMessage,
-    dariAku: Boolean,
-    bolehHapus: Boolean,
-    onOpenProfile: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (dariAku) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        if (!dariAku) {
-            Box(Modifier.clickable { onOpenProfile() }) {
-                UserAvatar(pesan.author.avatarUrl, pesan.author.displayName, size = 30.dp)
-            }
-            Spacer(Modifier.width(8.dp))
-        }
-
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 14.dp,
-                        topEnd = 14.dp,
-                        bottomStart = if (dariAku) 14.dp else 4.dp,
-                        bottomEnd = if (dariAku) 4.dp else 14.dp,
-                    )
-                )
-                .background(if (dariAku) KyoraChatAccent.copy(alpha = 0.20f) else KyoraCard)
-                .border(
-                    1.dp,
-                    if (dariAku) KyoraChatAccent.copy(alpha = 0.42f) else KyoraBorder,
-                    RoundedCornerShape(
-                        topStart = 14.dp,
-                        topEnd = 14.dp,
-                        bottomStart = if (dariAku) 14.dp else 4.dp,
-                        bottomEnd = if (dariAku) 4.dp else 14.dp,
-                    ),
-                )
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-        ) {
-            if (!dariAku) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        pesan.author.displayName,
-                        color = KyoraForeground,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { onOpenProfile() },
-                    )
-                    if (pesan.author.role.wire == "admin" || pesan.author.isDeveloper) {
-                        Spacer(Modifier.width(2.dp))
-                        AdminBadge(size = 12.dp)
-                    }
-                    if (pesan.author.tag.isNotBlank()) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            pesan.author.tag.uppercase(),
-                            color = KyoraAccent,
-                            fontSize = 7.5.sp,
-                            fontWeight = FontWeight.Black,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
-            }
-
-            if (pesan.deleted) {
-                Text(
-                    "Pesan dihapus",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            } else {
-                Text(pesan.body, color = KyoraForeground, fontSize = 12.5.sp)
-            }
-
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(waktuRingkas(pesan.createdAt), color = KyoraMutedForeground, fontSize = 8.5.sp)
-                if (bolehHapus) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier
-                            .size(18.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onDelete() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            KyoraIcons.DeleteSweep,
-                            contentDescription = "Hapus pesan",
-                            tint = KyoraMutedForeground,
-                            modifier = Modifier.size(12.dp),
                         )
                     }
                 }

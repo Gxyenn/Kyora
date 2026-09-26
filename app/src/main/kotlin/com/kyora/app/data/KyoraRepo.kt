@@ -350,6 +350,19 @@ class KyoraRepo(context: Context) {
         return unread
     }
 
+    /**
+     * Bersihkan salinan **lokal** koleksi setelah data server dihapus.
+     *
+     * Tanpa ini, bookmark dan riwayat yang tersimpan di perangkat tetap terlihat — padahal di
+     * server sudah kosong — sehingga pengguna mengira penghapusan gagal.
+     */
+    fun wipeLocalCollections() {
+        prefs.edit()
+            .remove(scoped(KEY_FAVOURITES))
+            .remove(scoped(KEY_HISTORY))
+            .apply()
+    }
+
     /* ------------------------------------------------------------------- favourites ---- */
 
     fun favourites(): List<Anime> = readAnimeArray(scoped(KEY_FAVOURITES))

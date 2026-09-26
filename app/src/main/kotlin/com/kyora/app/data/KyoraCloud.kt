@@ -258,6 +258,17 @@ class KyoraCloud {
         parseUnreadCounts(call("GET", "/chat/unread").optJSONObject("data"))
     }
 
+    /**
+     * Hapus seluruh data aplikasi (bookmark, riwayat, komentar, pesan, blokir) — khusus Developer.
+     *
+     * Akun pengguna tidak ikut dihapus, jadi tidak ada yang perlu login ulang. Frasa konfirmasi
+     * wajib persis; server menolak apa pun yang lain.
+     */
+    suspend fun purgeAllData(confirm: String): Result<Unit> = runCatching {
+        call("POST", "/admin/purge", JSONObject().put("confirm", confirm))
+        Unit
+    }
+
     /* ------------------------------------------------------------------- chat global ---- */
 
     /** Daftar room Chat Global yang aktif, lengkap dengan jumlah belum dibaca. */

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,6 +75,9 @@ fun KyoraSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                // Tanpa ini, kolom yang diketuk di dalam sheet (mis. pencarian akun) tertutup
+                // keyboard: yang terlihat hanya keyboard, teks yang sedang diketik tidak.
+                .imePadding()
                 .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 30.dp),
         ) {
             content()

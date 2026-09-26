@@ -1,20 +1,21 @@
-// `combinedClickable` (tekan lama) dan `HorizontalPager` (geser gambar) masih ditandai
-// eksperimental di Compose Foundation. Opt-in ini disengaja: keduanya stabil dipakai dan tidak
-// ada penggantinya untuk kebutuhan "tekan lama" dan "geser antar gambar".
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-
 package com.kyora.app.ui.screens
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
@@ -38,64 +38,42 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
-import androidx.compose.material3.AlertDialog
 import com.kyora.app.data.ChatPeer
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.AdminBadge
+import com.kyora.app.ui.components.ChatBubble
+import com.kyora.app.ui.components.Lampiran
+import com.kyora.app.ui.components.LampiranPreview
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraBackdropBrush
-import com.kyora.app.ui.components.waktuRingkas
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraChatAccent
-import com.kyora.app.ui.theme.KyoraChatFrom
-import com.kyora.app.ui.theme.KyoraChatTo
-import com.kyora.app.ui.theme.KyoraBackground
+import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
-import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
-import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -149,6 +127,28 @@ fun ChatScreen(
     var lawan by remember { mutableStateOf<ChatPeer?>(null) }
     var hapusPesan by remember { mutableStateOf<InboxItem?>(null) }
     var hapusPercakapan by remember { mutableStateOf(false) }
+    // Pesan yang sedang disorot setelah kutipannya diketuk.
+    var sorotId by remember { mutableStateOf<String?>(null) }
+
+    /**
+     * Lompat ke pesan yang dibalas.
+     *
+     * Daftar digulir ke pesannya lalu pesan itu berdenyut sebentar — jadi jelas pesan mana yang
+     * dimaksud, bukan hanya melompat tanpa penanda.
+     */
+    fun bukaKutipan(id: String) {
+        val posisi = pesan.indexOfFirst { it.id == id }
+        if (posisi < 0) {
+            error = "Pesan yang dibalas tidak ada di percakapan ini."
+            return
+        }
+        scope.launch {
+            listState.animateScrollToItem(posisi)
+            sorotId = id
+            delay(1_800)
+            if (sorotId == id) sorotId = null
+        }
+    }
 
     // Lampiran yang belum dikirim. Ditampilkan di atas kolom tulis; berkasnya baru diunggah
     // ketika kamu menekan kirim.
@@ -395,15 +395,31 @@ fun ChatScreen(
                 // sehingga pesan kita tidak pernah salah tampil di sisi kiri.
                 val dariAku = if (item.fromId.isNotBlank()) item.fromId != peerId
                 else item.fromId == aku?.id
-                Bubble(
-                    item = item,
+                // Pesan yang dibalas dicari di daftar supaya kutipannya akurat — termasuk
+                // menandai bahwa yang dibalas itu sebuah foto (agar kutipan menampilkan ikon).
+                val kutipan = item.replyId.takeIf { it.isNotBlank() }
+                    ?.let { rid -> pesan.firstOrNull { it.id == rid } }
+                ChatBubble(
+                    pesanId = item.id,
+                    authorId = item.fromId,
+                    authorName = item.fromName,
+                    authorAvatar = item.fromAvatar,
+                    authorRole = UserRole.fromWire(item.fromRole),
+                    authorTag = item.fromTag,
+                    images = item.images,
+                    caption = item.caption,
+                    createdAt = item.createdAt,
                     dariAku = dariAku,
+                    replyId = item.replyId,
+                    replyPreview = kutipan?.let { cuplikan(it) } ?: item.replyPreview,
+                    replyIsFoto = kutipan?.images?.isNotEmpty() == true,
+                    tersorot = sorotId == item.id,
                     onReply = { balas = item },
                     onOpenImage = { url -> lihatPenuh = url },
                     onOpenAuthor = { onOpenProfile(item.fromId) },
+                    onOpenQuoted = { id -> bukaKutipan(id) },
                     // Setiap orang boleh menghapus pesannya sendiri; Developer boleh menghapus
-                    // pesan siapa pun. Server menegakkan aturan yang sama, jadi tampilan ini
-                    // hanya menyembunyikan tombol yang memang tidak akan berhasil.
+                    // pesan siapa pun. Server menegakkan aturan yang sama.
                     onDelete = if (isAdmin || dariAku) ({ hapusPesan = item }) else null,
                 )
             }
@@ -571,8 +587,7 @@ fun ChatScreen(
 
             // Keterangan batas: memberi tahu aturannya sebelum pengguna memilih gambar.
             Text(
-                "Lampiran: maksimal ${ImageUpload.MAKS_GAMBAR} gambar — otomatis diperkecil " +
-                    "ke ${ImageUpload.MAKS_DIMENSI}px saat dikirim" +
+                "Maks ${ImageUpload.MAKS_GAMBAR} gambar · diperkecil otomatis saat dikirim" +
                     if (adaLampiran) " · ${lampiran.size}/${ImageUpload.MAKS_GAMBAR} dipilih" else "",
                 color = KyoraMutedForeground.copy(alpha = 0.85f),
                 fontSize = 9.5.sp,
@@ -689,109 +704,10 @@ fun ChatScreen(
 /* ------------------------------------------------------------------------------ lampiran ---- */
 
 /** Satu lampiran yang menunggu dikirim. */
-private data class Lampiran(
-    val uri: Uri,
-    val ukuran: Long,
-    val progres: Float = 0f,
-    val selesai: Boolean = false,
-    val error: String? = null,
-)
-
-/**
- * Pratinjau lampiran di atas kolom tulis: gambar kecil, ukuran berkas, progres unggah, dan tombol
- * buang. Karena berada di daftar ini (bukan langsung terkirim), kamu masih bisa menambah pesan.
- */
-@Composable
-private fun LampiranPreview(item: Lampiran, onRemove: () -> Unit) {
-    Box(
-        Modifier
-            .size(72.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(
-                1.dp,
-                when {
-                    item.error != null -> KyoraRose.copy(alpha = 0.7f)
-                    item.progres > 0f -> KyoraPrimary.copy(alpha = 0.6f)
-                    else -> KyoraBorder
-                },
-                RoundedCornerShape(14.dp),
-            ),
-    ) {
-        AsyncImage(
-            model = item.uri,
-            contentDescription = "Lampiran",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        if (item.progres > 0f && !item.selesai) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 34.dp)
-            }
-        }
-
-        if (item.error != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "Gagal",
-                    color = KyoraRose,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-
-        // Tombol buang, selalu terlihat supaya tidak ada yang "terjebak" terkirim.
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(3.dp)
-                .size(20.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.62f))
-                .clickable(enabled = !item.selesai) { onRemove() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(KyoraIcons.Close, contentDescription = "Buang lampiran", tint = Color.White, modifier = Modifier.size(12.dp))
-        }
-
-        // Ukuran berkas, supaya jelas berapa yang akan diunggah.
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(3.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.62f))
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-        ) {
-            Text(
-                if (item.ukuran > 0) "${item.ukuran / (1024 * 1024)} MB" else "? MB",
-                color = Color.White,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-/* -------------------------------------------------------------------------------- gelembung ---- */
-
 /** Cuplikan singkat sebuah pesan untuk kutipan balasan. */
 private fun cuplikan(item: InboxItem): String =
     when {
-        item.imageUrl != null -> "Gambar"
+        item.images.isNotEmpty() -> if (item.images.size > 1) "${item.images.size} foto" else "Foto"
         item.body.isBlank() -> "Pesan"
         item.body.length <= 90 -> item.body
         else -> item.body.take(90) + "…"
@@ -805,318 +721,3 @@ private fun cuplikan(item: InboxItem): String =
  * gambar, dan/atau kutipan pesan yang dibalas.
  */
 @Composable
-private fun Bubble(
-    item: InboxItem,
-    dariAku: Boolean,
-    onReply: () -> Unit,
-    onOpenImage: (String) -> Unit,
-    /** Membuka kartu profil pengirim (ketuk nama atau fotonya). */
-    onOpenAuthor: () -> Unit = {},
-    onDelete: (() -> Unit)? = null,
-) {
-    val bentuk = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = if (dariAku) 18.dp else 6.dp,
-        bottomEnd = if (dariAku) 6.dp else 18.dp,
-    )
-    val gambarList = item.images
-    val teks = item.displayText
-    val adaGambar = gambarList.isNotEmpty()
-
-    // Geser kiri/kanan untuk membalas, tekan lama untuk menu aksi.
-    var geser by remember { mutableFloatStateOf(0f) }
-    var menu by remember { mutableStateOf(false) }
-    val batasGeser = with(LocalDensity.current) { 92.dp.toPx() }
-    val papanKlip = LocalClipboardManager.current
-
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (dariAku) Arrangement.End else Arrangement.Start,
-    ) {
-        if (!dariAku) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { onOpenAuthor() },
-            ) {
-                UserAvatar(item.fromAvatar, item.fromName, size = 28.dp)
-            }
-            Spacer(Modifier.width(8.dp))
-        }
-
-        Column(
-            Modifier.fillMaxWidth(0.82f),
-            horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
-        ) {
-            // Nama pengirim + centang biru (bila dia admin) hanya di sisi lawan.
-            if (!dariAku) {
-                Row(
-                    // Nama pengirim bisa diketuk: membuka kartu profilnya — sama seperti di
-                    // komentar, jadi tidak ada dua cara berbeda untuk hal yang sama.
-                    Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onOpenAuthor() },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        item.fromName,
-                        color = KyoraMutedForeground,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    // Centang biru mengikuti PERAN ASLI pengirim (disimpan saat pesan dibuat),
-                    // jadi admin mana pun tampil dengan centang — bukan hanya pemilik.
-                    if (item.fromRole == UserRole.ADMIN.wire) {
-                        Spacer(Modifier.width(4.dp))
-                        AdminBadge(size = 13.dp)
-                    }
-                    if (item.fromTag.isNotBlank()) {
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(KyoraAccent.copy(alpha = 0.16f))
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        ) {
-                            Text(
-                                item.fromTag.uppercase(),
-                                color = KyoraAccent,
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.Black,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
-            // Pembungkus gestur: geser ke kiri/kanan untuk membalas pesan ini (berlaku juga
-            // untuk pesan sendiri), dan ikon balas muncul mengikuti besar geseran.
-            Box(
-                Modifier
-                    .graphicsLayer { translationX = geser * 0.32f }
-                    .pointerInput(item.id) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (kotlin.math.abs(geser) > batasGeser * 0.45f) onReply()
-                                geser = 0f
-                            },
-                            onDragCancel = { geser = 0f },
-                        ) { _, delta ->
-                            geser = (geser + delta).coerceIn(-batasGeser, batasGeser)
-                        }
-                    },
-            ) {
-                val alfaBalas = (kotlin.math.abs(geser) / batasGeser).coerceIn(0f, 1f)
-                if (alfaBalas > 0.04f) {
-                    Icon(
-                        KyoraIcons.Reply,
-                        contentDescription = null,
-                        tint = KyoraChatAccent.copy(alpha = alfaBalas),
-                        modifier = Modifier
-                            .align(if (geser > 0) Alignment.CenterStart else Alignment.CenterEnd)
-                            .size(18.dp),
-                    )
-                }
-
-                Box(
-                    Modifier
-                        .clip(bentuk)
-                        // Tekan lama pada pesan memunculkan daftar aksi (balas, salin, hapus) —
-                        // bukan tombol kecil yang selalu menempel di tiap pesan.
-                        .combinedClickable(
-                            onClick = { },
-                            onLongClick = { menu = true },
-                        )
-                        .background(
-                            if (dariAku) {
-                                // Warna percakapan: biru → ungu, senada VelyStream.
-                                Brush.linearGradient(
-                                    listOf(
-                                        KyoraChatFrom.copy(alpha = 0.34f),
-                                        KyoraChatTo.copy(alpha = 0.22f),
-                                    ),
-                                )
-                            } else {
-                                Brush.linearGradient(listOf(KyoraCard, KyoraCard))
-                            },
-                        )
-                        .border(
-                            1.dp,
-                            if (dariAku) KyoraChatAccent.copy(alpha = 0.45f) else KyoraBorder,
-                            bentuk,
-                        )
-                        .padding(if (adaGambar) 5.dp else 12.dp),
-                ) {
-                    Column {
-                    // Kutipan pesan yang dibalas.
-                    if (item.isReplying) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = if (adaGambar) 6.dp else 8.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(Color.Black.copy(alpha = 0.22f))
-                                .padding(horizontal = 9.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                Modifier
-                                    .width(3.dp)
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(KyoraChatAccent),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                item.replyPreview.ifBlank { "Pesan" },
-                                color = KyoraMutedForeground,
-                                fontSize = 10.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    if (gambarList.size == 1) {
-                        val satu = gambarList.first()
-                        AsyncImage(
-                            model = satu,
-                            contentDescription = "Gambar dari ${item.fromName}",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .combinedClickable(
-                                    onClick = { onOpenImage(satu) },
-                                    onLongClick = { menu = true },
-                                ),
-                        )
-                    } else if (gambarList.size > 1) {
-                        // Lebih dari satu gambar = satu carousel yang digeser, bukan beberapa
-                        // pesan terpisah. Ada penanda "1/2" supaya jelas masih ada gambar lain.
-                        val pager = rememberPagerState(pageCount = { gambarList.size })
-                        Box(Modifier.fillMaxWidth()) {
-                            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { halaman ->
-                                AsyncImage(
-                                    model = gambarList[halaman],
-                                    contentDescription = "Gambar ${halaman + 1} dari ${gambarList.size}",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 260.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .combinedClickable(
-                                            onClick = { onOpenImage(gambarList[halaman]) },
-                                            onLongClick = { menu = true },
-                                        ),
-                                )
-                            }
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(8.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    "${pager.currentPage + 1}/${gambarList.size}",
-                                    color = Color.White,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-
-                    if (teks.isNotBlank()) {
-                        Text(
-                            teks,
-                            color = KyoraForeground,
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp,
-                            // Keterangan menyatu dengan gambarnya: masih di dalam gelembung yang
-                            // sama, hanya diberi sedikit jarak.
-                            modifier = if (adaGambar) Modifier.padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 4.dp) else Modifier,
-                        )
-                    }
-
-                    // Daftar aksi tekan-lama.
-                    DropdownMenu(
-                        expanded = menu,
-                        onDismissRequest = { menu = false },
-                        containerColor = KyoraCard,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Balas", color = KyoraForeground, fontSize = 12.5.sp) },
-                            leadingIcon = {
-                                Icon(KyoraIcons.Reply, contentDescription = null, tint = KyoraChatAccent, modifier = Modifier.size(16.dp))
-                            },
-                            onClick = {
-                                menu = false
-                                onReply()
-                            },
-                        )
-                        if (teks.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Salin teks", color = KyoraForeground, fontSize = 12.5.sp) },
-                                leadingIcon = {
-                                    Icon(KyoraIcons.ContentCopy, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(16.dp))
-                                },
-                                onClick = {
-                                    menu = false
-                                    papanKlip.setText(AnnotatedString(teks))
-                                },
-                            )
-                        }
-                        if (onDelete != null) {
-                            DropdownMenuItem(
-                                text = { Text("Hapus", color = KyoraRose, fontSize = 12.5.sp) },
-                                leadingIcon = {
-                                    Icon(KyoraIcons.DeleteSweep, contentDescription = null, tint = KyoraRose, modifier = Modifier.size(16.dp))
-                                },
-                                onClick = {
-                                    menu = false
-                                    onDelete()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            }
-
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (gambarList.size > 1) {
-                    Text("${gambarList.size} gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.sp)
-                } else if (adaGambar) {
-                    Text("Gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.sp)
-                }
-                Text(
-                    (if (dariAku) "Kamu · " else "") + waktuRingkas(item.createdAt),
-                    color = KyoraMutedForeground.copy(alpha = 0.85f),
-                    fontSize = 9.sp,
-                )
-                // Aksi tidak lagi berupa tombol kecil di tiap pesan: geser pesan untuk membalas,
-                // atau tekan lama untuk daftar aksi (Balas / Salin / Hapus).
-                Spacer(Modifier.width(5.dp))
-                Icon(
-                    KyoraIcons.Reply,
-                    contentDescription = null,
-                    tint = KyoraChatAccent.copy(alpha = 0.55f),
-                    modifier = Modifier.size(10.dp),
-                )
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    "geser untuk balas",
-                    color = KyoraMutedForeground.copy(alpha = 0.7f),
-                    fontSize = 8.5.sp,
-                )
-            }
-        }
-    }
-}

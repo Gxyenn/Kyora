@@ -298,8 +298,28 @@ const JEDA_KOMENTAR_DETIK = 12;
 /** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
 const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 
-/** Jeda antar pesan chat (detik). Berlaku untuk semua orang, termasuk Developer. */
+/** Jeda antar pesan chat pribadi (detik). Berlaku untuk semua orang, termasuk Developer. */
 const JEDA_CHAT_DETIK = 5;
+
+/**
+ * Jeda khusus **foto**: setelah mengirim 2 foto dalam satu pesan, pengguna menunggu 1 menit
+ * sebelum boleh mengirim foto lagi. Teks biasa tidak terpengaruh.
+ */
+const JEDA_FOTO_DETIK = 60;
+
+/** Frasa yang wajib diketik Developer untuk mengonfirmasi penghapusan seluruh data. */
+const KONFIRMASI_HAPUS = "HAPUS DATA";
+
+/** Jumlah gambar di dalam badan pesan (0 = tidak ada gambar). */
+const fotoDalam = (text: string): number => {
+  const t = text.trim();
+  if (t.startsWith("#imgs ")) {
+    return t.split("\n")[0].replace("#imgs ", "")
+      .split("|").filter((u) => u.trim().startsWith("http")).length;
+  }
+  if (t.startsWith("#img ")) return 1;
+  return 0;
+};
 
 /**
  * Batas sesi aplikasi.
@@ -1907,6 +1927,24 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         }
       }
 
+      // Jeda khusus foto: setelah mengirim 2 foto, tunggu 1 menit sebelum mengirim foto lagi.
+      // Teks biasa tetap mengikuti jeda per-room di atas.
+      if (fotoDalam(text) >= 2) {
+        const lima = await rows(
+          `global_messages?room_id=eq.${enc(roomId)}&user_id=eq.${enc(me.id.sub)}` +
+            "&select=body,created_at&order=created_at.desc&limit=5",
+        );
+        // deno-lint-ignore no-explicit-any
+        const fotoTerakhir = (lima as any[]).find((m) => fotoDalam(String(m.body ?? "")) >= 2);
+        if (fotoTerakhir) {
+          const selisih = (Date.now() - ms(fotoTerakhir.created_at)) / 1000;
+          if (selisih < JEDA_FOTO_DETIK) {
+            const sisa = Math.ceil(JEDA_FOTO_DETIK - selisih);
+            return fail(429, `Setelah kirim 2 foto, tunggu ${sisa} detik lagi sebelum mengirim foto.`);
+          }
+        }
+      }
+
       // Kata kasar ditolak, bukan disensor — sama seperti komentar.
       if (cariKataKasar(text)) {
         return fail(400, "Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
@@ -2048,6 +2086,65 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         }),
       });
       return ok({ ok: true });
+    }
+
+    /**
+     * **Hapus seluruh data aplikasi** — hanya Developer.
+     *
+     * Yang dihapus: bookmark, riwayat, komentar, kotak masuk, pesan & room Chat Global, penanda
+     * baca, dan daftar pemblokiran. Yang **disimpan**: akun pengguna (`users` — supaya tidak ada
+     * yang perlu login ulang) dan pengaturan aplikasi. Sesi login juga dibersihkan, kecuali sesi
+     * pemanggil sendiri supaya ia tidak ikut terlempar keluar.
+     *
+     * Wajib menyertakan frasa konfirmasi yang persis — penghapusan tidak bisa dibatalkan, jadi
+     * satu salah ketik tidak boleh menghapus apa pun.
+     */
+    if (path === "/admin/purge" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanel(me))) {
+        return fail(403, "Hanya Developer yang boleh menghapus data aplikasi");
+      }
+      if (String(payload.confirm ?? "").trim().toUpperCase() !== KONFIRMASI_HAPUS) {
+        return fail(400, `Ketik "${KONFIRMASI_HAPUS}" untuk mengonfirmasi`);
+      }
+
+      // Urutan penting: pesan dulu, baru room (kalau tidak, pesannya sudah terhapus duluan
+      // lewat ON DELETE CASCADE — tidak berbahaya, tetapi laporannya jadi tidak akurat).
+      const tabel: Array<[string, string]> = [
+        ["bookmarks", "user_id=not.is.null"],
+        ["history", "user_id=not.is.null"],
+        ["episode_comments", "id=not.is.null"],
+        ["inbox", "id=not.is.null"],
+        ["global_messages", "id=not.is.null"],
+        ["global_reads", "user_id=not.is.null"],
+        ["bans", "user_id=not.is.null"],
+      ];
+      const laporan: Record<string, string> = {};
+      for (const [nama, filter] of tabel) {
+        try {
+          await rows(`${nama}?${filter}`, { method: "DELETE" });
+          laporan[nama] = "dihapus";
+        } catch (err) {
+          laporan[nama] = (err as Error).message;
+        }
+      }
+      // Sesi: semua kecuali sesi yang sedang dipakai pemanggil.
+      try {
+        const sesiSaya = req.headers.get("x-kyora-session") ?? "";
+        if (sesiSaya) {
+          await rows(`sessions?token=neq.${enc(sesiSaya)}`, { method: "DELETE" });
+        } else {
+          await rows("sessions?token=not.is.null", { method: "DELETE" });
+        }
+        sesiCache.clear();
+        laporan["sessions"] = "dibersihkan (sesi Developer sendiri dipertahankan)";
+      } catch (err) {
+        laporan["sessions"] = (err as Error).message;
+      }
+
+      return ok({ ok: true, tabel: laporan, akun_dipertahankan: true });
     }
 
     /* -------------------------------------------------------------------- pengaturan ---- */

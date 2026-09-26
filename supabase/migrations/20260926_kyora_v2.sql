@@ -80,11 +80,11 @@ UPDATE public.sessions SET expires_at = '2099-01-01T00:00:00Z'::timestamptz;
 INSERT INTO public.global_rooms (slug, name, description, kind, icon, sort_order, slow_seconds, created_by)
 VALUES
     ('pengumuman', 'Pengumuman', 'Kabar resmi dari Developer Kyora. Hanya Developer yang bisa menulis di sini.', 'announcement', 'campaign', 0, 60, 'sistem'),
-    ('global',     'Global Chat', 'Ruang ngobrol bersama semua pengguna Kyora.',                                  'room',         'chat',     1, 5,  'sistem')
+    ('global',     'Global Chat', 'Ruang ngobrol bersama semua pengguna Kyora.',                                  'room',         'chat',     1, 10, 'sistem')
 ON CONFLICT (slug) DO NOTHING;
 
 -- Room yang sudah ada disamakan jedanya ke 5 detik (jeda yang diminta untuk semua orang).
-UPDATE public.global_rooms SET slow_seconds = 5 WHERE slug = 'global';
+UPDATE public.global_rooms SET slow_seconds = 10 WHERE slug = 'global';
 
 -- Verifikasi: semua tabel inti harus rls = true.
 --
