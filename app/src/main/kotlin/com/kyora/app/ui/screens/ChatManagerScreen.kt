@@ -1,0 +1,481 @@
+package com.kyora.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyora.app.KyoraApplication
+import com.kyora.app.data.AccountConfig
+import com.kyora.app.data.AppUser
+import com.kyora.app.data.ChatPartner
+import com.kyora.app.data.GlobalRoom
+import com.kyora.app.ui.components.AdminBadge
+import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.kyoraBackdropBrush
+import com.kyora.app.ui.components.waktuRingkas
+import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBorder
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraGold
+import com.kyora.app.ui.theme.KyoraInput
+import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraRose
+import kotlinx.coroutines.delay
+
+/**
+ * Chat Manager — daftar percakapan, pencarian orang, dan pintu masuk Chat Global.
+ *
+ * Bisa dibuka **semua pengguna**, bukan hanya Developer: di sinilah percakapan pribadi
+ * (dengan siapa pun, termasuk dengan Developer) dan room global berkumpul. Ikonnya menggantikan
+ * ikon "Tentang aplikasi" di beranda, karena chat jauh lebih sering dibuka daripada info aplikasi.
+ *
+ * Susunannya dari atas ke bawah:
+ *  1. **Kolom pencarian** — cari orang dengan nama, username, atau id. Hasil muncul di tempat
+ *     daftar percakapan, jadi layar tidak pernah menumpuk dua daftar sekaligus.
+ *  2. **Chat Global** — room yang dikelola Developer; angka kecil menandakan pesan yang belum
+ *     dibaca.
+ *  3. **Percakapan** — riwayat pesan pribadi, terbaru di atas.
+ */
+@Composable
+fun ChatManagerScreen(
+    onBack: () -> Unit,
+    onOpenChat: (peerId: String, peerName: String, peerAvatar: String?) -> Unit,
+    onOpenGlobal: (roomId: String?) -> Unit,
+) {
+    val repo = KyoraApplication.repo
+    val aku = repo.currentUser
+
+    var threads by remember { mutableStateOf<List<ChatPartner>>(emptyList()) }
+    var rooms by remember { mutableStateOf<List<GlobalRoom>>(emptyList()) }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<AppUser>>(emptyList()) }
+    var sibuk by remember { mutableStateOf(true) }
+    var galat by remember { mutableStateOf<String?>(null) }
+    // Kontak Developer selalu ada di paling atas, meski percakapannya belum pernah dimulai.
+    var developer by remember { mutableStateOf<AppUser?>(null) }
+
+    suspend fun muat() {
+        sibuk = threads.isEmpty() && rooms.isEmpty()
+        galat = null
+        repo.cloud.chatThreads()
+            .onSuccess { threads = it }
+            .onFailure { galat = it.message }
+        repo.cloud.globalRooms()
+            .onSuccess { rooms = it }
+        // Developer dicari lewat email pemilik yang sudah tertanam di konfigurasi akun — tidak
+        // perlu endpoint khusus, dan hasilnya tetap disaring server.
+        val emailDev = AccountConfig.OWNER_EMAILS.firstOrNull()
+        if (emailDev != null && developer == null) {
+            repo.cloud.searchPeople(emailDev).onSuccess { developer = it.firstOrNull() }
+        }
+        sibuk = false
+    }
+
+    LaunchedEffect(aku?.id) { muat() }
+
+    // Pencarian ditunda sebentar (300 ms) supaya tidak ada satu permintaan per ketukan tombol.
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.isBlank()) {
+            results = emptyList()
+            return@LaunchedEffect
+        }
+        delay(300)
+        repo.cloud.searchPeople(q).onSuccess { results = it }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(kyoraBackdropBrush())
+            .imePadding(),
+    ) {
+        KyoraTopBar(
+            title = "Chat",
+            subtitle = "Percakapan pribadi & Chat Global",
+            onBack = onBack,
+        )
+
+        // ---------------------------------------------------------------- kolom pencarian ----
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(KyoraInput)
+                .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                KyoraIcons.Search,
+                contentDescription = null,
+                tint = KyoraMutedForeground,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) {
+                    Text(
+                        "Cari nama, username, atau id pengguna…",
+                        color = KyoraMutedForeground,
+                        fontSize = 12.sp,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                    cursorBrush = SolidColor(KyoraPrimary),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) {
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable { query = "" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(KyoraIcons.Close, contentDescription = "Hapus pencarian", tint = KyoraMutedForeground, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        if (query.isNotBlank()) {
+            // ------------------------------------------------------------- hasil pencarian ----
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            ) {
+                item { SectionLabel(if (results.isEmpty()) "Tidak ada yang cocok" else "Hasil pencarian") }
+                items(results, key = { it.id }) { u ->
+                    BarisOrang(
+                        id = u.id,
+                        nama = u.displayName,
+                        avatar = u.avatarUrl,
+                        unggulan = u.isDeveloper,
+                        label = u.tag.ifBlank { if (u.role.wire == "admin") "ADMIN" else "" },
+                        admin = u.role.wire == "admin",
+                        onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
+                    )
+                }
+            }
+        } else {
+            // ------------------------------------------------------- global + percakapan ----
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            ) {
+                item { SectionLabel("Chat Global") }
+                if (rooms.isEmpty()) {
+                    item {
+                        Text(
+                            "Belum ada room. Developer dapat membuatnya dari panel.",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
+                }
+                items(rooms, key = { it.id }) { room ->
+                    BarisRoom(room = room, onClick = { onOpenGlobal(room.id) })
+                }
+
+                item { Spacer(Modifier.height(14.dp)) }
+
+                item { SectionLabel("Percakapan") }
+
+                val sudahAdaDev = threads.any { it.id == developer?.id }
+                if (developer != null && !sudahAdaDev) {
+                    item {
+                        BarisOrang(
+                            id = developer!!.id,
+                            nama = developer!!.displayName,
+                            avatar = developer!!.avatarUrl,
+                            unggulan = true,
+                            label = "DEVELOPER",
+                            admin = true,
+                            onClick = {
+                                onOpenChat(developer!!.id, developer!!.displayName, developer!!.avatarUrl)
+                            },
+                        )
+                    }
+                }
+
+                if (threads.isEmpty() && developer == null) {
+                    item {
+                        Text(
+                            if (sibuk) "Memuat percakapan…" else "Belum ada percakapan. Cari seseorang di atas untuk memulai.",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
+                    }
+                }
+
+                items(threads, key = { it.id }) { t ->
+                    BarisOrang(
+                        id = t.id,
+                        nama = t.displayName,
+                        avatar = t.avatarUrl,
+                        unggulan = t.isAdmin,
+                        label = t.tag.ifBlank { if (t.isAdmin) "ADMIN" else "" },
+                        admin = t.isAdmin,
+                        pesan = if (t.last.isBlank()) "📷 Foto" else t.last,
+                        waktu = waktuRingkas(t.lastAt),
+                        unread = t.unread,
+                        onClick = { onOpenChat(t.id, t.displayName, t.avatarUrl) },
+                    )
+                }
+
+                galat?.let {
+                    item {
+                        Text(
+                            it,
+                            color = KyoraRose,
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text.uppercase(),
+        color = KyoraMutedForeground,
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.Black,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
+    )
+}
+
+/** Satu baris orang: avatar, nama (dengan centang admin), label, dan cuplikan pesan terakhir. */
+@Composable
+private fun BarisOrang(
+    id: String,
+    nama: String,
+    avatar: String?,
+    unggulan: Boolean,
+    label: String,
+    admin: Boolean,
+    pesan: String? = null,
+    waktu: String = "",
+    unread: Int = 0,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(
+                1.dp,
+                if (unggulan) KyoraAccent.copy(alpha = 0.30f) else KyoraBorder,
+                RoundedCornerShape(14.dp),
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UserAvatar(avatar, nama, size = 40.dp)
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    nama,
+                    color = KyoraForeground,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (admin) {
+                    Spacer(Modifier.width(2.dp))
+                    AdminBadge(size = 13.dp)
+                }
+                if (label.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        label.uppercase(),
+                        color = KyoraGold,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraGold.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            if (pesan != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    pesan,
+                    color = KyoraMutedForeground,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (waktu.isNotBlank()) {
+            Text(waktu, color = KyoraMutedForeground, fontSize = 9.5.sp)
+        }
+        if (unread > 0) {
+            Spacer(Modifier.width(7.dp))
+            Box(
+                Modifier
+                    .size(19.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraRose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (unread > 9) "9+" else "$unread",
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/** Satu baris room Chat Global. */
+@Composable
+private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
+    val ikon = if (room.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.Forum
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (room.isAnnouncement) KyoraAccent.copy(alpha = 0.16f)
+                    else KyoraPrimary.copy(alpha = 0.16f)
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                ikon,
+                contentDescription = null,
+                tint = if (room.isAnnouncement) KyoraAccent else KyoraPrimary,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    room.name,
+                    color = KyoraForeground,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (room.isAnnouncement) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "READ-ONLY",
+                        color = KyoraAccent,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraAccent.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            if (room.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    room.description,
+                    color = KyoraMutedForeground,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (room.unread > 0) {
+            Box(
+                Modifier
+                    .size(19.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraRose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (room.unread > 9) "9+" else "${room.unread}",
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}

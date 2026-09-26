@@ -302,13 +302,14 @@ const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 const JEDA_CHAT_DETIK = 2;
 
 /**
- * Umur token sesi aplikasi: 30 hari.
+ * Batas sesi aplikasi.
  *
- * ID token Google hanya ±1 jam, sedangkan sesi aplikasi bertahan lama. Karena itu setelah login,
- * ID token ditukar dengan token sesi milik Kyora (lihat `POST /session`). Inilah yang membuat
- * permintaan tidak lagi gagal hanya karena token Google sudah kedaluwarsa.
+ * Sejak Kyora v2 sesi **tidak pernah kedaluwarsa sendiri**: satu-satunya cara sesi berakhir adalah
+ * pengguna menekan Keluar (atau akunnya diblokir). Nilai di bawah bukan masa berlaku, melainkan
+ * batas praktis yang jauh ke depan — sehingga tidak ada lagi pengguna yang tiba-tiba diminta
+ * masuk ulang hanya karena waktunya habis.
  */
-const SESI_MS = 30 * 24 * 60 * 60 * 1000;
+const SESI_TAK_KEDALUWARSA = "2099-01-01T00:00:00.000Z";
 
 /* -------------------------------------------------------------------------- identitas ---- */
 
@@ -328,8 +329,11 @@ async function identityFromSession(token: string): Promise<Identity | null> {
     );
     const baris = found[0];
     if (!baris) return null;
-    const sampai = Date.parse(String(baris.expires_at ?? ""));
-    if (!Number.isFinite(sampai) || sampai <= Date.now()) return null;
+    // `expires_at` kosong = sesi permanen (baris lama sebelum v2). Selain itu baru ditolak kalau
+    // waktunya benar-benar sudah lewat.
+    const adaBatas = baris.expires_at !== null && baris.expires_at !== undefined && baris.expires_at !== "";
+    const sampai = adaBatas ? Date.parse(String(baris.expires_at)) : Number.POSITIVE_INFINITY;
+    if (adaBatas && (!Number.isFinite(sampai) || sampai <= Date.now())) return null;
     // Nama & avatar diambil dari tabel pengguna supaya tetap segar.
     const profil = await rows(`users?select=name,avatar_url&id=eq.${enc(String(baris.user_id))}&limit=1`);
     const id: Identity = {
@@ -707,6 +711,9 @@ async function upsertUser(u: any) {
     name: u.name ?? "",
     avatar_url: u.avatar_url ?? "",
     role,
+    // Jejak aktivitas terakhir — dipakai kartu profil publik dan pengurutan hasil pencarian orang
+    // untuk di-chat. Diperbarui di setiap operasi tulis ber-identitas.
+    last_seen_at: new Date().toISOString(),
   };
   if (u.username) patch.username = u.username;
 
@@ -988,6 +995,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       );
 
       // Susun pohon satu tingkat: komentar induk + balasannya.
+      //
+      // Urutan yang diminta produk:
+      //   • **komentar induk terbaru di paling atas** (percakapan terbaru terlihat lebih dulu),
+      //   • **balasan tetap di bawah induknya secara kronologis** (dari lama ke baru), supaya alur
+      //     balasan tetap bisa dibaca dari atas ke bawah.
+      //
+      // Karena itu pohon dibangun memakai urutan `created_at` naik dari server, lalu daftar akar
+      // dibalik setelah selesai disusun. Balasan tidak ikut dibalik.
       // deno-lint-ignore no-explicit-any
       const byId = new Map<string, any>();
       // deno-lint-ignore no-explicit-any
@@ -1001,6 +1016,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (parent) parent.replies.push(node);
         else roots.push(node);
       }
+      roots.reverse();
       return ok(roots);
     }
 
@@ -1127,7 +1143,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!dariToken) return fail(401, "ID token Google tidak sah atau sudah kedaluwarsa");
 
       const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
-      const expiresAt = new Date(Date.now() + SESI_MS).toISOString();
       await rows("sessions?on_conflict=token", {
         method: "POST",
         headers: MERGE,
@@ -1135,17 +1150,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           token,
           user_id: dariToken.sub,
           email: dariToken.email.toLowerCase(),
-          expires_at: expiresAt,
+          expires_at: SESI_TAK_KEDALUWARSA,
         }),
       });
-      // Buang sesi lama milik pengguna ini supaya daftar tidak menumpuk (sisakan yang terbaru).
-      const lama = await rows(
-        `sessions?select=token&user_id=eq.${enc(dariToken.sub)}&order=created_at.desc`,
-      );
-      for (const baris of lama.slice(1)) {
-        await rows(`sessions?token=eq.${enc(String(baris.token))}`, { method: "DELETE" });
-      }
-      return ok({ token, expires_at: Date.parse(expiresAt) });
+      // Sesi lama TIDAK dibuang: sesi permanen harus tetap berlaku di perangkat lain yang sudah
+      // masuk. Sesi hanya hilang kalau pengguna menekan Keluar di perangkat itu.
+      return ok({ token, expires_at: Date.parse(SESI_TAK_KEDALUWARSA), permanent: true });
     }
 
     /** Keluar: hapus token sesi yang dikirim, sehingga tidak bisa dipakai lagi. */
@@ -1307,7 +1317,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * menampilkan "Pengguna". Sekarang sumber kebenarannya tabel pengguna.
      */
     // deno-lint-ignore no-explicit-any
-    async function lengkapiPengirim(baris: any[]): Promise<void> {
+    async function lengkapiPengirim(baris: any[], sertakanEmail = false): Promise<void> {
       const id = [...new Set(baris.map((r) => String(r?.from_id ?? "")).filter(Boolean))];
       if (!id.length) return;
       const daftar = await rows(
@@ -1321,7 +1331,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         r.from_name = u.name || u.email || r.from_name || "Pengguna";
         r.from_avatar = u.avatar_url || r.from_avatar || "";
         r.from_role = resolveRole(u.email, u.role);
-        r.from_email = u.email ?? "";
+        // Email lawan bicara hanya dibuka untuk Developer. Pengguna biasa cukup tahu nama &
+        // fotonya — alamat email orang lain bukan informasi yang perlu disebar.
+        r.from_email = sertakanEmail ? (u.email ?? "") : "";
         r.from_tag = u.tag ?? "";
       }
     }
@@ -1344,21 +1356,25 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /** Kunci percakapan: pasangan id yang diurutkan, jadi kedua arah memakai kunci yang sama. */
     const threadKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-    // Daftar notifikasi & chat milikku. Juga mengirim jumlah yang belum dibaca.
+    // Daftar **notifikasi komentar** milikku, plus jumlah yang belum dibaca.
+    //
+    // Hanya `kind=reply` yang lolos ke lonceng. Pesan chat (`kind=chat`) sengaja dikeluarkan:
+    // percakapan pribadi punya tempatnya sendiri di Chat Manager, jadi lonceng tetap berarti
+    // "komentar yang menunggumu" — bukan campuran dua hal berbeda.
     if (path === "/inbox" && method === "GET") {
       const me = await identify(req, q.get("sub"), q.get("email"));
       if (!me) return fail(401, "Login Google diperlukan");
       const limit = Math.min(Number(q.get("limit") ?? 100) || 100, 200);
       const found = await rows(
-        `inbox?user_id=eq.${enc(me.sub)}&select=*&order=created_at.desc&limit=${limit}`,
+        `inbox?user_id=eq.${enc(me.sub)}&kind=eq.reply&select=*&order=created_at.desc&limit=${limit}`,
       );
       // Nama & foto pengirim diambil dari tabel pengguna, bukan hanya yang tersimpan di baris
       // pesan. Kalau dulu dikirim saat namanya masih kosong, daftar bisa menampilkan "Pengguna"
       // padahal nama aslinya sudah ada.
       // deno-lint-ignore no-explicit-any
-      await lengkapiPengirim(found as any[]);
+      await lengkapiPengirim(found as any[], await bolehPanel(me));
       const belum = await rows(
-        `inbox?user_id=eq.${enc(me.sub)}&is_read=eq.false&select=id&limit=200`,
+        `inbox?user_id=eq.${enc(me.sub)}&kind=eq.reply&is_read=eq.false&select=id&limit=200`,
       );
       // deno-lint-ignore no-explicit-any
       const items = (found as any[]).map(mapInbox);
@@ -1376,24 +1392,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.asc&limit=200`,
       );
       // deno-lint-ignore no-explicit-any
-      await lengkapiPengirim(found as any[]);
+      await lengkapiPengirim(found as any[], await bolehPanel(me));
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map(mapInbox));
     }
 
-    // Daftar percakapan (khusus pemilik): siapa saja yang pernah mengirim pesan.
-    if (path === "/inbox/threads" && method === "GET") {
-      const me = await identify(req, q.get("sub"), q.get("email"));
-      if (!me) return fail(401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(me.email.trim().toLowerCase())) {
-        return fail(403, "Hanya Developer yang boleh melihat daftar percakapan");
-      }
-      // HANYA percakapan yang melibatkan pemilik. Tanpa penyaring ini, percakapan antara dua
-      // pengguna lain ikut terdaftar — itu bukan hanya berantakan, tetapi juga membocorkan
-      // obrolan pribadi orang lain ke panel pemilik.
-      const aku = enc(me.sub);
+    /**
+     * Ringkasan percakapan untuk **satu pengguna**: satu baris per lawan bicara.
+     *
+     * Dipakai bersama oleh `/chat/threads` dan `/inbox/threads` supaya Chat Manager (untuk semua
+     * pengguna) dan panel Developer menampilkan angka yang sama persis.
+     */
+    async function ringkasPercakapan(me: Identity) {
       const found = await rows(
-        `inbox?kind=eq.chat&or=(user_id.eq.${aku},from_id.eq.${aku})` +
+        `inbox?kind=eq.chat&or=(user_id.eq.${enc(me.sub)},from_id.eq.${enc(me.sub)})` +
           "&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read" +
           "&order=created_at.desc&limit=500",
       );
@@ -1408,7 +1420,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const profilPeta = new Map<string, any>();
       if (lawanIds.length) {
         const profil = await rows(
-          `users?select=id,email,name,avatar_url,role,tag&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+          `users?select=id,email,name,username,avatar_url,role,tag&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
         );
         // deno-lint-ignore no-explicit-any
         for (const u of profil as any[]) profilPeta.set(String(u.id), u);
@@ -1427,6 +1439,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           peta.set(lawan, {
             id: lawan,
             name: u?.name || u?.email || "Pengguna",
+            username: u?.username ?? "",
             avatar_url: u?.avatar_url ?? "",
             email: u?.email ?? "",
             role: resolveRole(u?.email, u?.role),
@@ -1439,7 +1452,134 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           ada.unread += 1;
         }
       }
-      return ok([...peta.values()].sort((a, b) => b.last_at - a.last_at));
+      return [...peta.values()].sort((a, b) => b.last_at - a.last_at);
+    }
+
+    // Chat Manager (semua pengguna): daftar percakapan pribadiku. `/inbox/threads` dipertahankan
+    // sebagai nama lama supaya panel Developer yang sudah ada tetap bekerja.
+    if ((path === "/chat/threads" || path === "/inbox/threads") && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      return ok(await ringkasPercakapan(me));
+    }
+
+    /**
+     * Jumlah yang belum dibaca, dipisah per jenis.
+     *
+     * Dipakai aplikasi untuk dua penanda berbeda: **lonceng** (komentar) dan **ikon Chat**
+     * (percakapan pribadi + chat global). Dengan satu panggilan, aplikasi tidak perlu tiga
+     * permintaan hanya untuk menggambar dua badge.
+     */
+    if (path === "/chat/unread" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const komentar = await rows(
+        `inbox?user_id=eq.${enc(me.sub)}&kind=eq.reply&is_read=eq.false&select=id&limit=500`,
+      );
+      const dm = await rows(
+        `inbox?user_id=eq.${enc(me.sub)}&kind=eq.chat&is_read=eq.false&select=id&limit=500`,
+      );
+      // Chat global: pesan yang lebih baru daripada penanda "sudah dibaca" milik pengguna.
+      let global = 0;
+      try {
+        const rooms = await rows("global_rooms?select=id&is_active=eq.true&limit=50");
+        const peta = await petaBacaGlobal(me.sub);
+        // deno-lint-ignore no-explicit-any
+        for (const room of rooms as any[]) {
+          const sejak = peta.get(String(room.id)) ?? "1970-01-01T00:00:00Z";
+          const belum = await rows(
+            `global_messages?room_id=eq.${enc(String(room.id))}&deleted_at=is.null&created_at=gt.${enc(sejak)}` +
+              `&user_id=neq.${enc(me.sub)}&select=id&limit=200`,
+          );
+          global += belum.length;
+        }
+      } catch {
+        global = 0;
+      }
+      return ok({ comments: komentar.length, dm: dm.length, global });
+    }
+
+    /**
+     * Cari orang untuk diajak chat — berdasarkan nama, username, email, atau id.
+     *
+     * Terbuka untuk semua pengguna yang sudah masuk (bukan hanya Developer), karena chat
+     * antar-pengguna memang fiturnya. Yang tidak dibuka: seluruh direktori dalam satu tarikan —
+     * hasilnya selalu dibatasi (20 akun terbaru tanpa kata kunci, 40 saat mencari), jadi tidak ada
+     * yang bisa mengunduh daftar pengguna hanya dengan membuka layar.
+     */
+    if (path === "/chat/search" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const cari = String(q.get("q") ?? "").trim().toLowerCase();
+      const bolehEmail = await bolehPanel(me);
+      const found = await rows(
+        "users?select=id,email,name,username,avatar_url,role,tag,is_developer,last_seen_at,created_at" +
+          "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
+      );
+      const daftar = (found as any[])
+        .filter((u) => String(u.id) !== me.sub)
+        .map((u) => ({
+          id: u.id,
+          email: bolehEmail ? (u.email ?? "") : "",
+          name: u.name || u.username || String(u.email ?? "").split("@")[0],
+          username: u.username ?? "",
+          avatar_url: u.avatar_url ?? "",
+          role: resolveRole(u.email, u.role),
+          tag: u.tag ?? "",
+          is_developer: isDeveloperRow(u),
+        }))
+        .filter((u) => {
+          if (!cari) return true;
+          return (
+            String(u.name).toLowerCase().includes(cari) ||
+            String(u.username ?? "").toLowerCase().includes(cari) ||
+            String(u.id).toLowerCase().includes(cari) ||
+            String(u.email ?? "").toLowerCase().includes(cari)
+          );
+        })
+        .slice(0, cari ? 40 : 20);
+      return ok(daftar);
+    }
+
+    /**
+     * Kartu profil publik satu pengguna.
+     *
+     * Dipakai ketika nama/foto di komentar ditekan: aplikasi menampilkan peran, label, statistik
+     * singkat, plus tombol Chat. Email hanya ikut untuk Developer atau pemilik akun itu sendiri —
+     * bukan informasi yang perlu dibuka ke semua orang.
+     */
+    if (path === "/people" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(q.get("id") ?? "");
+      if (!id) return fail(400, "Parameter id wajib");
+      const found = await rows(
+        `users?select=id,email,name,username,avatar_url,role,tag,is_developer,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
+      );
+      if (!found.length) return fail(404, "Pengguna tidak ditemukan");
+      // deno-lint-ignore no-explicit-any
+      const u = found[0] as any;
+      const bolehEmail = (await bolehPanel(me)) || String(u.id) === me.sub;
+      // Statistik ringan: jumlah komentar. Datanya sudah ada di database, jadi tidak perlu tabel
+      // tambahan hanya untuk satu nomor ini.
+      let komentar = 0;
+      try {
+        const c = await rows(`episode_comments?select=id&user_id=eq.${enc(id)}&limit=1000`);
+        komentar = c.length;
+      } catch { /* statistik bersifat tambahan */ }
+      return ok({
+        id: u.id,
+        email: bolehEmail ? (u.email ?? "") : "",
+        name: u.name || u.username || String(u.email ?? "").split("@")[0],
+        username: u.username ?? "",
+        avatar_url: u.avatar_url ?? "",
+        role: resolveRole(u.email, u.role),
+        tag: u.tag ?? "",
+        is_developer: isDeveloperRow(u),
+        created_at: ms(u.created_at),
+        last_seen_at: ms(u.last_seen_at),
+        comments: komentar,
+      });
     }
 
     if (path === "/inbox/read" && method === "POST") {
@@ -1521,8 +1661,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     // Kirim pesan chat.
     //
-    // • Pengguna biasa hanya bisa mengirim **ke pemilik** — tidak ada jalur pengguna ke pengguna.
-    // • Pemilik bisa mengirim ke siapa pun (dipakai untuk menjawab).
+    // • Semua pengguna bisa mengirim ke siapa pun — chat antar-pengguna dibuka sejak Kyora v2.
+    // • Bila tujuan tidak disebut, pesan diarahkan ke Developer (cara tombol "Chat Developer"
+    //   dan aplikasi versi lama bekerja).
     if (path === "/inbox/chat" && method === "POST") {
       const payload = await readBody();
       const me = await identifyAndSave(req, {
@@ -1551,17 +1692,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         }
       }
 
-      const akuPemilik = OWNER_EMAILS.has(me.id.email.trim().toLowerCase());
       let kepada = String(payload.to ?? "");
-
-      if (akuPemilik) {
-        if (!kepada) return fail(400, "Parameter to wajib untuk pemilik");
-      } else {
+      if (!kepada) {
         const pemilik = await ownerIdentity();
         if (!pemilik) return fail(503, "Pemilik aplikasi belum dikenal server");
         kepada = pemilik.sub;
       }
       if (kepada === me.id.sub) return fail(400, "Tidak bisa mengirim pesan ke diri sendiri");
+      // Tujuan harus benar-benar ada. Tanpa pemeriksaan ini, pesan bisa ditujukan ke id karangan
+      // dan tidak akan pernah terlihat siapa pun.
+      const tujuan = await rows(`users?select=id&id=eq.${enc(kepada)}&limit=1`);
+      if (!tujuan.length) return fail(404, "Pengguna tujuan tidak ditemukan");
 
       await rows("inbox", {
         method: "POST",
@@ -1580,6 +1721,322 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           reply_preview: String(payload.reply_preview ?? "").slice(0, 160),
           from_role: resolveRole(me.id.email, me.row?.role),
           is_read: false,
+        }),
+      });
+      return ok({ ok: true });
+    }
+
+    /* --------------------------------------------------------------------- chat global ---- */
+
+    /**
+     * Chat Global: room yang dikelola Developer dan otomatis tampil di semua pengguna.
+     *
+     * Dua jenis room, dan bedanya ditegakkan di server — bukan sekadar disembunyikan di antarmuka:
+     *   • `room`         — semua pengguna boleh menulis, dengan jeda per-pesan (slow mode),
+     *   • `announcement` — hanya Developer yang boleh menulis. Bagi pengguna lain isinya read-only.
+     */
+    // deno-lint-ignore no-explicit-any
+    const mapGlobalMessage = (r: any) => ({
+      id: r.id,
+      room_id: r.room_id,
+      user_id: r.user_id ?? "",
+      // Isi pesan yang sudah dihapus tidak pernah dikirim ke aplikasi — yang tersisa hanya
+      // penandanya, sehingga riwayat moderasi tetap ada tanpa teksnya beredar lagi.
+      body: r.deleted_at ? "" : (r.body ?? ""),
+      deleted: !!r.deleted_at,
+      reply_id: r.reply_id ?? "",
+      created_at: ms(r.created_at),
+      author: {
+        id: r.author?.id ?? r.user_id ?? "",
+        name: r.author?.name || "Pengguna",
+        username: r.author?.username ?? "",
+        avatar_url: r.author?.avatar_url ?? "",
+        role: resolveRole(r.author?.email, r.author?.role),
+        tag: r.author?.tag ?? "",
+        is_developer: isDeveloperRow(r.author),
+      },
+    });
+
+    // deno-lint-ignore no-explicit-any
+    const mapGlobalRoom = (r: any, unread: number) => ({
+      id: r.id,
+      slug: r.slug ?? "",
+      name: r.name ?? "",
+      description: r.description ?? "",
+      kind: r.kind === "announcement" ? "announcement" : "room",
+      icon: r.icon ?? "chat",
+      sort_order: Number(r.sort_order ?? 0),
+      slow_seconds: Number(r.slow_seconds ?? 3),
+      is_active: r.is_active !== false,
+      unread,
+      created_at: ms(r.created_at),
+    });
+
+    /** Peta "sudah dibaca sampai kapan" milik satu pengguna, per room. */
+    async function petaBacaGlobal(userId: string): Promise<Map<string, string>> {
+      try {
+        const dibaca = await rows(
+          `global_reads?user_id=eq.${enc(userId)}&select=room_id,last_read_at`,
+        );
+        // deno-lint-ignore no-explicit-any
+        return new Map((dibaca as any[]).map((r) => [
+          String(r.room_id),
+          String(r.last_read_at ?? ""),
+        ]));
+      } catch {
+        return new Map();
+      }
+    }
+
+    /** Daftar room aktif, lengkap dengan jumlah pesan yang belum dibaca milik pemanggil. */
+    if (path === "/global/rooms" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const found = await rows(
+        "global_rooms?select=*&is_active=eq.true&order=sort_order.asc,created_at.asc&limit=50",
+      );
+      const peta = await petaBacaGlobal(me.sub);
+
+      // Semua pesan terbaru ditarik sekali lalu dikelompokkan di memori — jauh lebih hemat
+      // daripada satu permintaan database per room.
+      const terbaru = await rows(
+        "global_messages?select=room_id,body,created_at,deleted_at,user_id&order=created_at.desc&limit=400",
+      );
+      // deno-lint-ignore no-explicit-any
+      const akhir = new Map<string, any>();
+      // deno-lint-ignore no-explicit-any
+      for (const m of terbaru as any[]) {
+        const k = String(m.room_id);
+        if (!akhir.has(k)) akhir.set(k, m);
+      }
+
+      const hasil: unknown[] = [];
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) {
+        const sejak = peta.get(String(r.id)) ?? "1970-01-01T00:00:00Z";
+        let belum = 0;
+        try {
+          const x = await rows(
+            `global_messages?room_id=eq.${enc(String(r.id))}&deleted_at=is.null&created_at=gt.${enc(sejak)}` +
+              `&user_id=neq.${enc(me.sub)}&select=id&limit=200`,
+          );
+          belum = x.length;
+        } catch {
+          belum = 0;
+        }
+        const m = akhir.get(String(r.id));
+        hasil.push({
+          ...mapGlobalRoom(r, belum),
+          last_body: m ? (m.deleted_at ? "" : (m.body ?? "")) : "",
+          last_at: m ? ms(m.created_at) : 0,
+        });
+      }
+      return ok(hasil);
+    }
+
+    /** Pesan satu room, dikembalikan dalam urutan naik (terlama → terbaru). */
+    if (path === "/global/messages" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const roomId = String(q.get("room") ?? "");
+      if (!roomId) return fail(400, "Parameter room wajib");
+      const limit = Math.min(Number(q.get("limit") ?? 60) || 60, 150);
+      const found = await rows(
+        `global_messages?room_id=eq.${enc(roomId)}` +
+          `&select=*,author:users(id,name,username,avatar_url,role,email,tag,is_developer)` +
+          `&order=created_at.desc&limit=${limit}`,
+      );
+      // `created_at.desc` dipakai untuk mengambil yang TERBARU; setelah itu urutannya dibalik
+      // supaya aplikasi menerima urutan naik dan bisa langsung memasangnya di daftar.
+      // deno-lint-ignore no-explicit-any
+      const pesan = (found as any[]).reverse().map(mapGlobalMessage);
+      return ok(pesan);
+    }
+
+    /** Kirim pesan ke sebuah room global. */
+    if (path === "/global/messages" && method === "POST") {
+      const payload = await readBody();
+      const me = await identifyAndSave(req, {
+        sub: payload.sub,
+        email: payload.email,
+        name: payload.name,
+        avatar: payload.avatar_url,
+      });
+      if (!me) return fail(401, "Login Google diperlukan");
+
+      const roomId = String(payload.room ?? "");
+      const text = String(payload.body ?? "").trim();
+      if (!roomId) return fail(400, "Parameter room wajib");
+      if (!text) return fail(400, "Pesan tidak boleh kosong");
+      if (text.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
+
+      const roomRows = await rows(`global_rooms?select=*&id=eq.${enc(roomId)}&limit=1`);
+      if (!roomRows.length) return fail(404, "Room tidak ditemukan");
+      // deno-lint-ignore no-explicit-any
+      const room = roomRows[0] as any;
+      if (room.is_active === false) return fail(403, "Room ini sedang ditutup Developer");
+
+      const istimewa = await bolehPanel(me.id);
+      if (room.kind === "announcement" && !istimewa) {
+        return fail(403, "Channel pengumuman hanya bisa ditulis Developer");
+      }
+
+      // Jeda per-pesan (slow mode). Developer dikecualikan supaya pengelolaan tidak tersendat.
+      if (!istimewa) {
+        const jeda = Math.max(0, Number(room.slow_seconds ?? 3));
+        if (jeda > 0) {
+          const terakhir = await rows(
+            `global_messages?room_id=eq.${enc(roomId)}&user_id=eq.${enc(me.id.sub)}` +
+              "&select=created_at&order=created_at.desc&limit=1",
+          );
+          const t = terakhir[0]?.created_at ? ms(terakhir[0].created_at) : 0;
+          if (t) {
+            const sisa = jeda - (Date.now() - t) / 1000;
+            if (sisa > 0) {
+              return fail(429, `Sabar ya — tunggu ${Math.ceil(sisa)} detik sebelum mengirim lagi di room ini.`);
+            }
+          }
+        }
+      }
+
+      // Kata kasar ditolak, bukan disensor — sama seperti komentar.
+      if (cariKataKasar(text)) {
+        return fail(400, "Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
+      }
+
+      const inserted = await rows("global_messages", {
+        method: "POST",
+        headers: REPR,
+        body: JSON.stringify({
+          room_id: roomId,
+          user_id: me.id.sub,
+          body: text,
+          reply_id: payload.reply_id || null,
+        }),
+      });
+      // deno-lint-ignore no-explicit-any
+      return ok({ ok: true, id: (inserted[0] as any)?.id ?? "" });
+    }
+
+    /** Hapus pesan global: penulisnya sendiri, atau Developer (moderasi). */
+    if (path === "/global/messages" && method === "DELETE") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "");
+      if (!id) return fail(400, "id wajib");
+
+      const target = await rows(`global_messages?select=user_id&id=eq.${enc(id)}&limit=1`);
+      if (!target.length) return fail(404, "Pesan tidak ditemukan");
+      const milikSendiri = String(target[0].user_id ?? "") === me.sub;
+      if (!milikSendiri && !(await bolehPanel(me))) {
+        return fail(403, "Tidak boleh menghapus pesan ini");
+      }
+
+      // Moderasi lunak: barisnya tetap ada, isinya disembunyikan. Dengan begitu balasan yang
+      // menunjuk ke pesan ini tidak menggantung, dan jejak moderasi tidak hilang.
+      await rows(`global_messages?id=eq.${enc(id)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ deleted_at: new Date().toISOString(), deleted_by: me.sub }),
+      });
+      return ok({ ok: true });
+    }
+
+    /** Buat atau ubah room global — khusus Developer. */
+    if (path === "/global/rooms" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanel(me))) {
+        return fail(403, "Hanya Developer yang boleh mengelola room global");
+      }
+
+      const kind = payload.kind === "announcement" ? "announcement" : "room";
+      const patch = {
+        name: String(payload.name ?? "").trim().slice(0, 60),
+        description: String(payload.description ?? "").trim().slice(0, 200),
+        kind,
+        icon: String(payload.icon ?? "chat").trim().slice(0, 24) || "chat",
+        sort_order: Number.isFinite(Number(payload.sort_order)) ? Number(payload.sort_order) : 0,
+        slow_seconds: Math.max(0, Math.min(600, Number(payload.slow_seconds ?? 3) || 0)),
+        is_active: payload.is_active !== false,
+      };
+      if (!patch.name) return fail(400, "Nama room wajib");
+
+      const id = String(payload.id ?? "").trim();
+      if (id) {
+        await rows(`global_rooms?id=eq.${enc(id)}`, {
+          method: "PATCH",
+          headers: REPR,
+          body: JSON.stringify(patch),
+        });
+        const saved = await rows(`global_rooms?select=*&id=eq.${enc(id)}&limit=1`);
+        // deno-lint-ignore no-explicit-any
+        return ok(mapGlobalRoom(saved[0] as any, 0));
+      }
+
+      // Slug dibuat dari nama supaya room selalu punya penanda yang mudah dibaca; kalau sudah
+      // dipakai, ditambah angka.
+      const dasar =
+        (String(payload.slug ?? "").trim() || patch.name)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 32) || "room";
+      let slug = dasar;
+      for (let i = 2; i < 50; i++) {
+        const ada = await rows(`global_rooms?select=id&slug=eq.${enc(slug)}&limit=1`);
+        if (!ada.length) break;
+        slug = `${dasar}-${i}`;
+      }
+
+      const created = await rows("global_rooms", {
+        method: "POST",
+        headers: REPR,
+        body: JSON.stringify({ ...patch, slug, created_by: me.email }),
+      });
+      // deno-lint-ignore no-explicit-any
+      return ok(mapGlobalRoom(created[0] as any, 0));
+    }
+
+    /** Hapus room global — khusus Developer. `hard: true` menghapus pesannya juga. */
+    if (path === "/global/rooms" && method === "DELETE") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanel(me))) {
+        return fail(403, "Hanya Developer yang boleh menghapus room global");
+      }
+      const id = String(payload.id ?? "");
+      if (!id) return fail(400, "id wajib");
+      if (payload.hard === true) {
+        await rows(`global_rooms?id=eq.${enc(id)}`, { method: "DELETE" });
+      } else {
+        // Bawaan: nonaktifkan saja. Pesannya tetap tersimpan kalau nanti room dihidupkan lagi.
+        await rows(`global_rooms?id=eq.${enc(id)}`, {
+          method: "PATCH",
+          headers: REPR,
+          body: JSON.stringify({ is_active: false }),
+        });
+      }
+      return ok({ ok: true });
+    }
+
+    /** Tandai sebuah room sudah dibaca — dipakai badge pada ikon Chat. */
+    if (path === "/global/read" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const roomId = String(payload.room ?? "");
+      if (!roomId) return fail(400, "Parameter room wajib");
+      await rows("global_reads?on_conflict=user_id,room_id", {
+        method: "POST",
+        headers: MERGE,
+        body: JSON.stringify({
+          user_id: me.sub,
+          room_id: roomId,
+          last_read_at: new Date().toISOString(),
         }),
       });
       return ok({ ok: true });
