@@ -92,39 +92,17 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Saat aplikasi mulai ditinggalkan — sebelum `onStop`, dan **masih di depan** sehingga Android
-     * mengizinkan layanan latar depan dimulai.
-     *
-     * Kalau setelan *Popup player* menyala dan ada yang sedang diputar, layanan pemutaran latar
-     * depan dijalankan supaya video tidak dihentikan sistem. Kalau setelannya mati, tidak ada yang
-     * dilakukan di sini — `onStop` yang menghentikan pemutaran.
-     *
-     * Di mode PiP jangan sentuh apa pun: pemutar memang harus tetap jalan.
-     */
-    override fun onPause() {
-        super.onPause()
-        if (isInPictureInPictureMode) return
-        if (KyoraApplication.repo.backgroundPlay && PlayerHub.isPlaying()) {
-            PlayerHub.startBackgroundService(this)
-        }
-    }
-
-    /** Kembali ke depan: notifikasi pemutaran tidak diperlukan lagi. */
-    override fun onResume() {
-        super.onResume()
-        if (!isInPictureInPictureMode) PlayerHub.stopBackgroundService(this)
-    }
-
-    /**
      * Aplikasi benar-benar tidak terlihat lagi.
      *
-     * Bawaannya pemutaran **dihentikan** — keluar dari Kyora tidak boleh meninggalkan video yang
-     * jalan sendiri. Setelan *Popup player* yang menyalakannya kembali (lihat [onPause]).
+     * Pemutaran **dijeda otomatis** — keluar dari Kyora tidak boleh meninggalkan video yang jalan
+     * sendiri. Satu-satunya pengecualian adalah **mode popup** (Picture-in-Picture): di mode itu
+     * jendela videonya masih terlihat, jadi pemutaran memang harus lanjut, dan `onStop` tidak
+     * dipanggil selama jendela popup terbuka.
      */
     override fun onStop() {
         super.onStop()
         if (isInPictureInPictureMode) return
-        if (!KyoraApplication.repo.backgroundPlay) PlayerHub.pause()
+        PlayerHub.pause()
     }
 }
 

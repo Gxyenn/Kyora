@@ -154,9 +154,6 @@ dependencies {
 
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
-    // Sesi media: dipakai layanan pemutaran latar depan (mode popup) supaya Android tidak
-    // menghentikan video begitu aplikasi ditinggalkan, plus notifikasi putar/jeda.
-    implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

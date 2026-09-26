@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,7 +95,11 @@ fun GlobalChatScreen(
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
     val aku = repo.currentUser
-    val istimewa = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true
+    // Siapa yang boleh menulis di channel Pengumuman: Developer, dan admin yang sudah diangkat.
+    // Server menegakkan aturan yang sama, jadi ini hanya menyembunyikan kolom yang memang akan
+    // ditolak.
+    val istimewa = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
+        aku?.role == com.kyora.app.data.UserRole.ADMIN
 
     var rooms by remember { mutableStateOf<List<GlobalRoom>>(emptyList()) }
     var roomId by remember { mutableStateOf(initialRoomId.orEmpty()) }
@@ -180,7 +185,7 @@ fun GlobalChatScreen(
             title = room?.name ?: "Chat Global",
             subtitle = when {
                 room == null -> "Memuat room…"
-                room.isAnnouncement -> "Channel pengumuman — hanya Developer yang bisa menulis"
+                room.isAnnouncement -> "Channel Pengumuman — dilihat semua pengguna"
                 else -> room.description.ifBlank { "Ruang ngobrol bersama" }
             },
             onBack = onBack,
@@ -211,7 +216,7 @@ fun GlobalChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (r.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.Forum,
+                            if (r.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble,
                             contentDescription = null,
                             tint = if (aktif) KyoraPrimary else KyoraMutedForeground,
                             modifier = Modifier.size(13.dp),
@@ -251,13 +256,25 @@ fun GlobalChatScreen(
 
             items(pesan, key = { it.stableKey }) { m ->
                 val dariAku = m.userId == aku?.id
-                PesanGlobal(
-                    pesan = m,
-                    dariAku = dariAku,
-                    bolehHapus = !m.deleted && (dariAku || istimewa),
-                    onOpenProfile = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
-                    onDelete = { hapus = m },
-                )
+                val bolehHapus = !m.deleted && (dariAku || istimewa)
+                // Channel Pengumuman memakai tampilan sendiri: pengumuman bukan percakapan dua
+                // arah, jadi tidak pantas digambar sebagai gelembung kiri/kanan.
+                if (room?.isAnnouncement == true) {
+                    PengumumanItem(
+                        pesan = m,
+                        bolehHapus = bolehHapus,
+                        onOpenProfile = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
+                        onDelete = { hapus = m },
+                    )
+                } else {
+                    PesanGlobal(
+                        pesan = m,
+                        dariAku = dariAku,
+                        bolehHapus = bolehHapus,
+                        onOpenProfile = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
+                        onDelete = { hapus = m },
+                    )
+                }
             }
         }
 
@@ -290,7 +307,7 @@ fun GlobalChatScreen(
                     Icon(KyoraIcons.Notif, contentDescription = null, tint = KyoraAccent, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(9.dp))
                     Text(
-                        "Channel pengumuman hanya bisa ditulis Developer.",
+                        "Channel Pengumuman — hanya Developer dan admin yang bisa menulis.",
                         color = KyoraMutedForeground,
                         fontSize = 11.sp,
                     )
@@ -308,7 +325,13 @@ fun GlobalChatScreen(
                     Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
                         if (draft.isBlank()) {
                             Text(
-                                if (cooldown > 0) "Tunggu ${cooldown}s…" else "Tulis pesan…",
+                                if (cooldown > 0) {
+                                    "Tunggu ${cooldown}s…"
+                                } else if (room?.isAnnouncement == true) {
+                                    "Tulis pengumuman…"
+                                } else {
+                                    "Tulis pesan…"
+                                },
                                 color = KyoraMutedForeground,
                                 fontSize = 12.5.sp,
                             )
@@ -383,6 +406,120 @@ fun GlobalChatScreen(
 }
 
 /** Satu gelembung pesan Chat Global. */
+/**
+ * Satu pengumuman di channel Pengumuman.
+ *
+ * Sengaja **bukan** gelembung kiri/kanan seperti chat biasa: pengumuman itu satu arah, jadi
+ * digambar sebagai kartu di tengah layar — seperti pemberitahuan resmi. Nama penulis tetap
+ * ditampilkan supaya jelas siapa yang mengumumkan.
+ */
+@Composable
+private fun PengumumanItem(
+    pesan: GlobalMessage,
+    bolehHapus: Boolean,
+    onOpenProfile: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(KyoraCard)
+                .border(1.dp, KyoraAccent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 15.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(KyoraAccent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Campaign,
+                        contentDescription = null,
+                        tint = KyoraAccent,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "PENGUMUMAN",
+                    color = KyoraAccent,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            if (pesan.deleted) {
+                Text(
+                    "Pengumuman dihapus",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            } else {
+                Text(
+                    pesan.body,
+                    color = KyoraForeground,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.clip(RoundedCornerShape(50)).clickable { onOpenProfile() }) {
+                    UserAvatar(pesan.author.avatarUrl, pesan.author.displayName, size = 20.dp)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    pesan.author.displayName,
+                    color = KyoraMutedForeground,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onOpenProfile() },
+                )
+                if (pesan.author.role.wire == "admin" || pesan.author.isDeveloper) {
+                    Spacer(Modifier.width(3.dp))
+                    AdminBadge(size = 11.dp)
+                }
+                if (pesan.createdAt > 0) {
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        waktuRingkas(pesan.createdAt),
+                        color = KyoraMutedForeground.copy(alpha = 0.75f),
+                        fontSize = 9.5.sp,
+                    )
+                }
+                if (bolehHapus) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable { onDelete() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            com.kyora.app.ui.icons.KyoraIcons.DeleteSweep,
+                            contentDescription = "Hapus pengumuman",
+                            tint = KyoraRose,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PesanGlobal(
     pesan: GlobalMessage,

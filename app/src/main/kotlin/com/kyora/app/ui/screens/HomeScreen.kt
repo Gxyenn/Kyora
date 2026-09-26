@@ -365,7 +365,7 @@ private fun HomeHeader(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HeaderNotif(unread = unread, onClick = onNotif)
             HeaderIcon(
-                icon = KyoraIcons.Forum,
+                icon = KyoraIcons.ChatBubble,
                 label = "Chat",
                 badge = chatUnread,
                 tint = if (chatUnread > 0) KyoraPrimary else KyoraForeground,

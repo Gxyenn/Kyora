@@ -23,6 +23,16 @@ val KyoraSecondary = Color(0xFF1B1B1F)
 val KyoraSecondaryForeground = Color(0xFFD4D4D8)
 val KyoraMuted = Color(0xFF1B1B1F)
 val KyoraMutedForeground = Color(0xFF8B8B93)
+/**
+ * Warna khusus percakapan: biru → ungu (senada VelyStream), bukan biru polos.
+ *
+ * Dipakai hanya di layar chat — gelembung pesan sendiri memakai gradien ini, sementara sisa
+ * aplikasi tetap memakai aksen biru supaya identitas Kyora tidak berubah.
+ */
+val KyoraChatFrom = Color(0xFF4F7CFF)
+val KyoraChatTo = Color(0xFF8B5CF6)
+val KyoraChatAccent = Color(0xFF7C5CF6)
+
 val KyoraAccent = Color(0xFF14B8A6)
 val KyoraAccentForeground = Color(0xFF031A18)
 val KyoraDestructive = Color(0xFFEF4444)

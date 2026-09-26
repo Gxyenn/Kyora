@@ -298,8 +298,8 @@ const JEDA_KOMENTAR_DETIK = 12;
 /** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
 const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 
-/** Jeda antar pesan chat (detik). Pendek saja — hanya untuk menahan spam beruntun. */
-const JEDA_CHAT_DETIK = 2;
+/** Jeda antar pesan chat (detik). Berlaku untuk semua orang, termasuk Developer. */
+const JEDA_CHAT_DETIK = 5;
 
 /**
  * Batas sesi aplikasi.
@@ -1404,6 +1404,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * pengguna) dan panel Developer menampilkan angka yang sama persis.
      */
     async function ringkasPercakapan(me: Identity) {
+      // Email orang lain hanya dibuka untuk Developer — pengguna biasa cukup tahu nama,
+      // username, dan fotonya.
+      const bolehEmail = await bolehPanel(me);
       const found = await rows(
         `inbox?kind=eq.chat&or=(user_id.eq.${enc(me.sub)},from_id.eq.${enc(me.sub)})` +
           "&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read" +
@@ -1441,7 +1444,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             name: u?.name || u?.email || "Pengguna",
             username: u?.username ?? "",
             avatar_url: u?.avatar_url ?? "",
-            email: u?.email ?? "",
+            email: bolehEmail ? (u?.email ?? "") : "",
             role: resolveRole(u?.email, u?.role),
             tag: u?.tag ?? "",
             last: r.body ?? "",
@@ -1627,9 +1630,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(`users?select=id,email,name,avatar_url,role,tag&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
+      // Email hanya untuk Developer, atau untuk dirinya sendiri.
+      const bolehEmail = (await bolehPanel(me)) || String(u.id) === me.sub;
       return ok({
         id: u.id,
-        email: u.email ?? "",
+        email: bolehEmail ? (u.email ?? "") : "",
         name: u.name || u.email || "Pengguna",
         avatar_url: u.avatar_url ?? "",
         role: resolveRole(u.email, u.role),
@@ -1766,7 +1771,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       kind: r.kind === "announcement" ? "announcement" : "room",
       icon: r.icon ?? "chat",
       sort_order: Number(r.sort_order ?? 0),
-      slow_seconds: Number(r.slow_seconds ?? 3),
+      slow_seconds: Number(r.slow_seconds ?? 5),
       is_active: r.is_active !== false,
       unread,
       created_at: ms(r.created_at),
@@ -1877,13 +1882,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (room.is_active === false) return fail(403, "Room ini sedang ditutup Developer");
 
       const istimewa = await bolehPanel(me.id);
-      if (room.kind === "announcement" && !istimewa) {
-        return fail(403, "Channel pengumuman hanya bisa ditulis Developer");
+      // Yang boleh menulis di channel Pengumuman: Developer, dan admin yang sudah diangkat.
+      // Perannya dibaca dari database, bukan dari kiriman klien.
+      const bolehUmumkan = istimewa || String(me.row?.role ?? "") === "admin";
+      if (room.kind === "announcement" && !bolehUmumkan) {
+        return fail(403, "Channel Pengumuman hanya bisa ditulis Developer dan admin");
       }
 
       // Jeda per-pesan (slow mode). Developer dikecualikan supaya pengelolaan tidak tersendat.
       if (!istimewa) {
-        const jeda = Math.max(0, Number(room.slow_seconds ?? 3));
+        const jeda = Math.max(0, Number(room.slow_seconds ?? 5));
         if (jeda > 0) {
           const terakhir = await rows(
             `global_messages?room_id=eq.${enc(roomId)}&user_id=eq.${enc(me.id.sub)}` +
@@ -1959,7 +1967,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         kind,
         icon: String(payload.icon ?? "chat").trim().slice(0, 24) || "chat",
         sort_order: Number.isFinite(Number(payload.sort_order)) ? Number(payload.sort_order) : 0,
-        slow_seconds: Math.max(0, Math.min(600, Number(payload.slow_seconds ?? 3) || 0)),
+        slow_seconds: Math.max(0, Math.min(600, Number(payload.slow_seconds ?? 5) || 5)),
         is_active: payload.is_active !== false,
       };
       if (!patch.name) return fail(400, "Nama room wajib");

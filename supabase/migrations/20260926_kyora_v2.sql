@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.global_rooms (
     kind         text        NOT NULL DEFAULT 'room' CHECK (kind IN ('room', 'announcement')),
     icon         text        NOT NULL DEFAULT 'chat',
     sort_order   integer     NOT NULL DEFAULT 0,
-    slow_seconds integer     NOT NULL DEFAULT 3,
+    slow_seconds int NOT NULL DEFAULT 5,
     is_active    boolean     NOT NULL DEFAULT true,
     created_by   text        NOT NULL DEFAULT '',
     created_at   timestamptz NOT NULL DEFAULT now()
@@ -80,8 +80,11 @@ UPDATE public.sessions SET expires_at = '2099-01-01T00:00:00Z'::timestamptz;
 INSERT INTO public.global_rooms (slug, name, description, kind, icon, sort_order, slow_seconds, created_by)
 VALUES
     ('pengumuman', 'Pengumuman', 'Kabar resmi dari Developer Kyora. Hanya Developer yang bisa menulis di sini.', 'announcement', 'campaign', 0, 60, 'sistem'),
-    ('global',     'Global',     'Ruang ngobrol bersama semua pengguna Kyora.',                                    'room',         'chat',     1, 3,  'sistem')
+    ('global',     'Global Chat', 'Ruang ngobrol bersama semua pengguna Kyora.',                                  'room',         'chat',     1, 5,  'sistem')
 ON CONFLICT (slug) DO NOTHING;
+
+-- Room yang sudah ada disamakan jedanya ke 5 detik (jeda yang diminta untuk semua orang).
+UPDATE public.global_rooms SET slow_seconds = 5 WHERE slug = 'global';
 
 -- Verifikasi: semua tabel inti harus rls = true.
 --

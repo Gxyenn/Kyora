@@ -398,7 +398,7 @@ private fun BarisOrang(
 /** Satu baris room Chat Global. */
 @Composable
 private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
-    val ikon = if (room.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.Forum
+    val ikon = if (room.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble
     Row(
         Modifier
             .fillMaxWidth()
@@ -441,7 +441,7 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
                 if (room.isAnnouncement) {
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "READ-ONLY",
+                        if (room.isAnnouncement) "PENGUMUMAN" else "GLOBAL CHAT",
                         color = KyoraAccent,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Black,

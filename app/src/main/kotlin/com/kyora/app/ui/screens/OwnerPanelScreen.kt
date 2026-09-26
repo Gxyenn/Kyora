@@ -59,7 +59,6 @@ import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.AppUser
 import com.kyora.app.data.BanEntry
 import com.kyora.app.data.BroadcastPopup
-import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.GlobalRoom
 import com.kyora.app.data.MaintenanceState
 import com.kyora.app.data.UserRole
@@ -104,7 +103,7 @@ private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel
 private enum class PanelTab(val label: String, val icon: ImageVector) {
     Ringkasan("Ringkasan", KyoraIcons.Info),
     Pengguna("Pengguna", KyoraIcons.Person),
-    Chat("Chat", KyoraIcons.Forum),
+    Chat("Chat", KyoraIcons.ChatBubble),
     Konten("Konten", KyoraIcons.NewReleases),
     Sistem("Sistem", KyoraIcons.Settings),
 }
@@ -159,10 +158,6 @@ fun OwnerPanelScreen(
         repo.bans().onSuccess { list -> daftarBan.clear(); daftarBan.addAll(list) }
     }
 
-    /* -------------------------------------------------------------------- percakapan ---- */
-    val percakapan = remember { mutableStateListOf<ChatPartner>() }
-    val pengguna = remember { mutableStateListOf<AppUser>() }
-    var cariPengguna by remember { mutableStateOf("") }
 
     /* ------------------------------------------------------------------ chat global ---- */
     val roomsGlobal = remember { mutableStateListOf<GlobalRoom>() }
@@ -232,12 +227,6 @@ fun OwnerPanelScreen(
         loadAdmins()
         loadBans()
         muatRooms()
-        repo.cloud.chatPartners().onSuccess { list -> percakapan.clear(); percakapan.addAll(list) }
-        repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
-    }
-
-    LaunchedEffect(cariPengguna) {
-        repo.users(cariPengguna.trim()).onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
     }
 
     // Pembaruan berkala: daftar admin, blokir, percakapan, dan pengguna ikut berubah tanpa perlu
@@ -394,7 +383,7 @@ fun OwnerPanelScreen(
                     Spacer(Modifier.height(10.dp))
                     PanelChips(
                         label = "Jenis",
-                        options = listOf("room" to "Bebas", "announcement" to "Pengumuman"),
+                        options = listOf("room" to "Global Chat", "announcement" to "Pengumuman"),
                         selected = roomJenis,
                         onSelect = { roomJenis = it },
                     )
@@ -852,9 +841,10 @@ fun OwnerPanelScreen(
                         PanelSection(
                             icon = KyoraIcons.Campaign,
                             title = "Chat Global",
-                            subtitle = "Room yang dibuat di sini otomatis muncul untuk semua pengguna. " +
-                                "Jenis \"Pengumuman\" bersifat read-only — hanya Developer yang bisa " +
-                                "menulis. Jeda per pesan menahan spam di room yang ramai.",
+                            subtitle = "Room di sini otomatis muncul untuk semua pengguna. " +
+                                "Jenis \"Global Chat\" bebas dipakai siapa saja; jenis \"Pengumuman\" " +
+                                "hanya bisa ditulis Developer dan admin, sisanya read-only. " +
+                                "Jeda per pesan menahan spam di room yang ramai.",
                         ) {
                             Button(
                                 onClick = { mulaiEditRoom(null) },
@@ -882,55 +872,6 @@ fun OwnerPanelScreen(
                         }
                     }
 
-                    item {
-                        PanelSection(
-                            icon = KyoraIcons.Send,
-                            title = "Chat Pribadi",
-                            subtitle = "Percakapan antar-pengguna kini terbuka untuk semua orang. Dari sini " +
-                                "Developer bisa memulai percakapan dengan akun mana pun.",
-                        ) {
-                            if (percakapan.isNotEmpty()) {
-                                InfoLine("Sedang berjalan")
-                                Spacer(Modifier.height(6.dp))
-                                percakapan.forEach { partner ->
-                                    ListRow(
-                                        avatarUrl = partner.avatarUrl,
-                                        title = partner.displayName,
-                                        subtitle = partner.email.ifBlank { censorImageBody(partner.last) },
-                                        badge = if (partner.unread > 0) "${partner.unread}" else null,
-                                        trailingLabel = "Buka",
-                                        onClick = { onOpenChat(partner.id, partner.displayName, partner.avatarUrl) },
-                                    )
-                                }
-                                Spacer(Modifier.height(12.dp))
-                            }
-                            PanelField(
-                                label = "Cari akun",
-                                value = cariPengguna,
-                                hint = "nama, username, atau Gmail",
-                                onValueChange = { cariPengguna = it },
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            if (pengguna.isEmpty()) {
-                                InfoLine("Tidak ada akun yang cocok.")
-                            } else {
-                                pengguna.take(20).forEach { u ->
-                                    ListRow(
-                                        avatarUrl = u.avatarUrl,
-                                        title = u.displayName,
-                                        subtitle = u.email.ifBlank { u.tag.ifBlank { "Pengguna" } },
-                                        badge = when {
-                                            u.isDeveloper -> "PANEL"
-                                            u.role == UserRole.ADMIN -> "ADMIN"
-                                            else -> null
-                                        },
-                                        trailingLabel = "Chat",
-                                        onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
 
                 /* ---------------------------------------------------------------- KONTEN ---- */
@@ -1299,7 +1240,7 @@ private fun RoomAdminRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (room.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.Forum,
+                    if (room.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble,
                     contentDescription = null,
                     tint = KyoraAccent,
                     modifier = Modifier.size(16.dp),
@@ -1327,7 +1268,7 @@ private fun RoomAdminRow(
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     ) {
                         Text(
-                            if (room.isAnnouncement) "PENGUMUMAN" else "BEBAS",
+                            if (room.isAnnouncement) "PENGUMUMAN" else "GLOBAL CHAT",
                             color = if (room.isAnnouncement) KyoraGold else KyoraAccent,
                             fontSize = 7.5.sp,
                             fontWeight = FontWeight.Black,

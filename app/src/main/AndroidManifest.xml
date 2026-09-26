@@ -5,14 +5,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!--
-      Pemutaran latar belakang (setelan "Popup player").
-      Layanan latar depan tipe mediaPlayback menjaga video tetap berjalan saat Kyora ditinggalkan;
-      POST_NOTIFICATIONS (Android 13+) membuat notifikasi pemutaran terlihat.
-    -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
       Pembaruan mandiri: Kyora mengunduh APK rilis dari GitHub lalu menyerahkannya ke pemasang
@@ -46,20 +38,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!--
-          Layanan pemutaran latar depan. Media3 membuat notifikasi pemutaran (putar/jeda/tutup)
-          sendiri, dan sesi ini juga yang membuat Android tidak menghentikan proses Kyora saat
-          aplikasi berpindah ke latar belakang — hanya berlaku kalau setelan Popup player menyala.
-        -->
-        <service
-            android:name=".player.PlaybackService"
-            android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-            </intent-filter>
-        </service>
 
         <!-- Membagikan APK pembaruan di filesDir/update kepada pemasang paket Android. -->
         <provider

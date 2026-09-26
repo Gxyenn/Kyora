@@ -619,6 +619,22 @@ object KyoraIcons {
         )
     }
 
+    /**
+     * `chat_bubble` — Material Symbols rounded, filled.
+     *
+     * Dipakai sebagai ikon percakapan. Sengaja bukan `forum`: bentuknya satu gelembung dengan
+     * sudut membulat penuh dan tanpa ujung lancip, jadi terasa lembut saat berdiri sendiri di
+     * header (ikon `forum` terlihat kaku karena dua gelembung bertumpuk dengan sudut tajam).
+     */
+    val ChatBubble: ImageVector by lazy {
+        materialIcon(
+            name = "ChatBubble",
+            pathData = listOf(
+                "m240-240-92 92q-19 19-43.5 8.5T80-177v-623q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240Z",
+            ),
+        )
+    }
+
     /** `groups` — Material Symbols rounded, filled. Dipakai untuk daftar orang / Chat Manager. */
     val Groups: ImageVector by lazy {
         materialIcon(
