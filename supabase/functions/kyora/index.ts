@@ -799,8 +799,8 @@ async function upsertUser(u: any) {
   // `{"role":"admin"}` lalu menjadi admin. Sekarang hanya dua sumber yang sah:
   //   1. daftar email di KYORA_OWNER_EMAILS / KYORA_ADMIN_EMAILS (diatur di server), dan
   //   2. peran yang **sudah tersimpan di database** (mis. hasil pengangkatan lewat /admins).
-  const byId = await rows(`users?select=id,role&id=eq.${enc(id)}`);
-  const byEmail = byId.length ? [] : await rows(`users?select=id,role&email=eq.${enc(email)}`);
+  const byId = await rows(`users?select=id,role,email&id=eq.${enc(id)}`);
+  const byEmail = byId.length ? [] : await rows(`users?select=id,role,email&email=eq.${enc(email)}`);
   // deno-lint-ignore no-explicit-any
   const previousRole = String((byId[0] ?? byEmail[0])?.role ?? "");
   const role = isPrivilegedEmail(email) ? "admin" : previousRole === "admin" ? "admin" : "member";
@@ -819,6 +819,14 @@ async function upsertUser(u: any) {
   if (u.username) patch.username = u.username;
 
   if (byId.length) {
+    // ── EMAIL ADALAH IDENTITAS AKUN ───────────────────────────────────────────────────────
+    // Kalau baris ini sudah punya email, JANGAN ditimpa dengan email lain. Email adalah dasar
+    // penentuan admin, dan pernah terjadi baris akun berubah menjadi "x" hanya karena sesi yang
+    // dipakai saat menguji membawa email yang salah. Kerusakan seperti itu tidak boleh mungkin.
+    const tersimpan = String((byId[0] as { email?: string }).email ?? "").trim();
+    if (tersimpan && tersimpan.toLowerCase() !== email.toLowerCase()) {
+      patch.email = tersimpan;
+    }
     await rows(`users?id=eq.${enc(u.id)}`, {
       method: "PATCH",
       headers: REPR,
