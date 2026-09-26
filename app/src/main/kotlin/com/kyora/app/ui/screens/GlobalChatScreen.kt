@@ -66,6 +66,9 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraChatAccent
+import com.kyora.app.ui.theme.KyoraChatFrom
+import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.delay
@@ -205,10 +208,10 @@ fun GlobalChatScreen(
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (aktif) KyoraPrimary.copy(alpha = 0.20f) else KyoraCard)
+                            .background(if (aktif) KyoraChatAccent.copy(alpha = 0.20f) else KyoraCard)
                             .border(
                                 1.dp,
-                                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder,
+                                if (aktif) KyoraChatAccent.copy(alpha = 0.55f) else KyoraBorder,
                                 RoundedCornerShape(50),
                             )
                             .clickable { if (!aktif) roomId = r.id }
@@ -218,7 +221,7 @@ fun GlobalChatScreen(
                         Icon(
                             if (r.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble,
                             contentDescription = null,
-                            tint = if (aktif) KyoraPrimary else KyoraMutedForeground,
+                            tint = if (aktif) KyoraChatAccent else KyoraMutedForeground,
                             modifier = Modifier.size(13.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -340,7 +343,7 @@ fun GlobalChatScreen(
                             value = draft,
                             onValueChange = { if (it.length <= 1000) draft = it },
                             textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
-                            cursorBrush = SolidColor(KyoraPrimary),
+                            cursorBrush = SolidColor(KyoraChatAccent),
                             maxLines = 5,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -351,7 +354,7 @@ fun GlobalChatScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (draft.isBlank() || mengirim) KyoraBorder
-                                else KyoraPrimary
+                                else KyoraChatAccent
                             )
                             .clickable(enabled = draft.isNotBlank() && !mengirim) { kirim() },
                         contentAlignment = Alignment.Center,
@@ -551,10 +554,10 @@ private fun PesanGlobal(
                         bottomEnd = if (dariAku) 4.dp else 14.dp,
                     )
                 )
-                .background(if (dariAku) KyoraPrimary.copy(alpha = 0.18f) else KyoraCard)
+                .background(if (dariAku) KyoraChatAccent.copy(alpha = 0.20f) else KyoraCard)
                 .border(
                     1.dp,
-                    if (dariAku) KyoraPrimary.copy(alpha = 0.34f) else KyoraBorder,
+                    if (dariAku) KyoraChatAccent.copy(alpha = 0.42f) else KyoraBorder,
                     RoundedCornerShape(
                         topStart = 14.dp,
                         topEnd = 14.dp,

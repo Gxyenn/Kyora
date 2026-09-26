@@ -72,17 +72,32 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build debug APK (hanya cek kompilasi)
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
+      # Dua-duanya dibangun sekaligus:
+      #   • debug   — cepat, untuk memastikan kode bisa dikompilasi.
+      #   • release — yang benar-benar dipasang di HP (R8 + ditandatangani keystore rilis).
+      # Membangun release di sini TIDAK menerbitkan apa pun: hasilnya hanya artefak workflow
+      # yang bisa diunduh. Penerbitan APK tetap lewat workflow "APK Rilis" saat tag didorong.
+      - name: Build debug + release APK
+        run: ./gradlew assembleDebug assembleRelease --stacktrace --no-daemon
 
-      - name: Verifikasi tanda tangan APK debug
+      - name: Verifikasi tanda tangan APK
         run: |
-          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
           APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f | sort | tail -1)
-          "$APKSIGNER" verify --print-certs "$APK" | grep -E "Signer|SHA-1 digest" | head -5 || true
+          for JENIS in debug release; do
+            APK=$(find "app/build/outputs/apk/$JENIS" -name '*.apk' | head -1)
+            echo "── $JENIS: $APK"
+            ls -lh "$APK" | awk '{print "   ukuran:", $5}'
+            "$APKSIGNER" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-1)" | head -2 || true
+          done
 
-      - name: Upload APK
+      - name: Upload APK debug
         uses: actions/upload-artifact@v4
         with:
           name: kyora-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload APK release
+        uses: actions/upload-artifact@v4
+        with:
+          name: kyora-release
+          path: app/build/outputs/apk/release/*.apk

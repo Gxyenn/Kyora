@@ -1,11 +1,20 @@
 package com.kyora.app.ui.screens
 
+// `combinedClickable` (tekan lama) dan `HorizontalPager` (geser gambar) masih ditandai
+// eksperimental di Compose Foundation. Opt-in ini disengaja: keduanya stabil dipakai dan tidak
+// ada penggantinya untuk kebutuhan "tekan lama" dan "geser antar gambar".
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +38,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,14 +55,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -70,6 +86,9 @@ import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.components.waktuRingkas
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraChatAccent
+import com.kyora.app.ui.theme.KyoraChatFrom
+import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
@@ -241,16 +260,21 @@ fun ChatScreen(
                 return@launch
             }
 
-            // 2) Susun daftar pesan yang akan dikirim: gambar dulu, lalu keterangan teksnya.
-            val urutanPesan = buildList {
-                urlTerkumpul.forEach { add(InboxItem.ImageMark + it) }
-                if (teks.isNotBlank()) add(teks)
+            // 2) Kirim sebagai SATU pesan.
+            //
+            // Semua gambar masuk ke baris pertama (`#imgs url|url`), dan keterangan teksnya
+            // menempel di baris berikutnya. Jadi mengirim dua foto + tulisan menghasilkan satu
+            // gelembung berisi gambar yang bisa digeser dan satu keterangan di bawahnya — bukan
+            // tiga pesan terpisah yang berjatuhan.
+            val isi = when {
+                urlTerkumpul.isNotEmpty() -> {
+                    val kepala = InboxItem.ImagesMark + urlTerkumpul.joinToString("|")
+                    if (teks.isNotBlank()) "$kepala\n$teks" else kepala
+                }
+                else -> teks
             }
 
-            // Server menerapkan jeda 2 detik antar pesan, jadi pengiriman beruntun diberi jeda
-            // sendiri supaya tidak ditolak. Pesan pertama tidak perlu menunggu.
-            urutanPesan.forEachIndexed { index, isi ->
-                if (index > 0) delay(2_200)
+            if (isi.isNotBlank()) {
                 repo.sendChat(
                     body = isi,
                     // Tujuan selalu lawan bicara: chat antar-pengguna dibuka sejak Kyora v2,
@@ -429,8 +453,8 @@ fun ChatScreen(
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.10f))
-                        .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .background(KyoraChatAccent.copy(alpha = 0.10f))
+                        .border(1.dp, KyoraChatAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                         .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -439,13 +463,13 @@ fun ChatScreen(
                             .width(3.dp)
                             .height(28.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(KyoraPrimary),
+                            .background(KyoraChatAccent),
                     )
                     Spacer(Modifier.width(9.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             "Membalas ${target.fromName}",
-                            color = KyoraPrimary,
+                            color = KyoraChatAccent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -514,7 +538,7 @@ fun ChatScreen(
                         value = draft,
                         onValueChange = { draft = it },
                         textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
-                        cursorBrush = SolidColor(KyoraPrimary),
+                        cursorBrush = SolidColor(KyoraChatAccent),
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -525,8 +549,8 @@ fun ChatScreen(
                     Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .background(if (bisaKirim) KyoraPrimary else KyoraCard)
-                        .border(1.dp, if (bisaKirim) KyoraPrimary else KyoraBorder, RoundedCornerShape(15.dp))
+                        .background(if (bisaKirim) KyoraChatAccent else KyoraCard)
+                        .border(1.dp, if (bisaKirim) KyoraChatAccent else KyoraBorder, RoundedCornerShape(15.dp))
                         .clickable(enabled = bisaKirim) { kirim() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -547,8 +571,8 @@ fun ChatScreen(
 
             // Keterangan batas: memberi tahu aturannya sebelum pengguna memilih gambar.
             Text(
-                "Lampiran: maksimal ${ImageUpload.MAKS_GAMBAR} gambar, maksimal " +
-                    "${ImageUpload.MAKS_BYTE / (1024 * 1024)} MB per gambar" +
+                "Lampiran: maksimal ${ImageUpload.MAKS_GAMBAR} gambar — otomatis diperkecil " +
+                    "ke ${ImageUpload.MAKS_DIMENSI}px saat dikirim" +
                     if (adaLampiran) " · ${lampiran.size}/${ImageUpload.MAKS_GAMBAR} dipilih" else "",
                 color = KyoraMutedForeground.copy(alpha = 0.85f),
                 fontSize = 9.5.sp,
@@ -796,8 +820,15 @@ private fun Bubble(
         bottomStart = if (dariAku) 18.dp else 6.dp,
         bottomEnd = if (dariAku) 6.dp else 18.dp,
     )
-    val gambar = item.imageUrl
+    val gambarList = item.images
     val teks = item.displayText
+    val adaGambar = gambarList.isNotEmpty()
+
+    // Geser kiri/kanan untuk membalas, tekan lama untuk menu aksi.
+    var geser by remember { mutableFloatStateOf(0f) }
+    var menu by remember { mutableStateOf(false) }
+    val batasGeser = with(LocalDensity.current) { 92.dp.toPx() }
+    val papanKlip = LocalClipboardManager.current
 
     Row(
         Modifier.fillMaxWidth(),
@@ -860,35 +891,71 @@ private fun Bubble(
                 Spacer(Modifier.height(4.dp))
             }
 
+            // Pembungkus gestur: geser ke kiri/kanan untuk membalas pesan ini (berlaku juga
+            // untuk pesan sendiri), dan ikon balas muncul mengikuti besar geseran.
             Box(
                 Modifier
-                    .clip(bentuk)
-                    .background(
-                        if (dariAku) {
-                            Brush.linearGradient(
-                                listOf(
-                                    KyoraPrimary.copy(alpha = 0.30f),
-                                    KyoraPrimary.copy(alpha = 0.16f),
-                                ),
-                            )
-                        } else {
-                            Brush.linearGradient(listOf(KyoraCard, KyoraCard))
-                        },
-                    )
-                    .border(
-                        1.dp,
-                        if (dariAku) KyoraPrimary.copy(alpha = 0.40f) else KyoraBorder,
-                        bentuk,
-                    )
-                    .padding(if (gambar != null) 5.dp else 12.dp),
+                    .graphicsLayer { translationX = geser * 0.32f }
+                    .pointerInput(item.id) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (kotlin.math.abs(geser) > batasGeser * 0.45f) onReply()
+                                geser = 0f
+                            },
+                            onDragCancel = { geser = 0f },
+                        ) { _, delta ->
+                            geser = (geser + delta).coerceIn(-batasGeser, batasGeser)
+                        }
+                    },
             ) {
-                Column {
+                val alfaBalas = (kotlin.math.abs(geser) / batasGeser).coerceIn(0f, 1f)
+                if (alfaBalas > 0.04f) {
+                    Icon(
+                        KyoraIcons.Reply,
+                        contentDescription = null,
+                        tint = KyoraChatAccent.copy(alpha = alfaBalas),
+                        modifier = Modifier
+                            .align(if (geser > 0) Alignment.CenterStart else Alignment.CenterEnd)
+                            .size(18.dp),
+                    )
+                }
+
+                Box(
+                    Modifier
+                        .clip(bentuk)
+                        // Tekan lama pada pesan memunculkan daftar aksi (balas, salin, hapus) —
+                        // bukan tombol kecil yang selalu menempel di tiap pesan.
+                        .combinedClickable(
+                            onClick = { },
+                            onLongClick = { menu = true },
+                        )
+                        .background(
+                            if (dariAku) {
+                                // Warna percakapan: biru → ungu, senada VelyStream.
+                                Brush.linearGradient(
+                                    listOf(
+                                        KyoraChatFrom.copy(alpha = 0.34f),
+                                        KyoraChatTo.copy(alpha = 0.22f),
+                                    ),
+                                )
+                            } else {
+                                Brush.linearGradient(listOf(KyoraCard, KyoraCard))
+                            },
+                        )
+                        .border(
+                            1.dp,
+                            if (dariAku) KyoraChatAccent.copy(alpha = 0.45f) else KyoraBorder,
+                            bentuk,
+                        )
+                        .padding(if (adaGambar) 5.dp else 12.dp),
+                ) {
+                    Column {
                     // Kutipan pesan yang dibalas.
                     if (item.isReplying) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = if (gambar != null) 6.dp else 8.dp)
+                                .padding(bottom = if (adaGambar) 6.dp else 8.dp)
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(Color.Black.copy(alpha = 0.22f))
                                 .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -899,7 +966,7 @@ private fun Bubble(
                                     .width(3.dp)
                                     .height(22.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(if (dariAku) KyoraPrimary else KyoraAccent),
+                                    .background(KyoraChatAccent),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
@@ -912,17 +979,57 @@ private fun Bubble(
                         }
                     }
 
-                    if (gambar != null) {
+                    if (gambarList.size == 1) {
+                        val satu = gambarList.first()
                         AsyncImage(
-                            model = gambar,
+                            model = satu,
                             contentDescription = "Gambar dari ${item.fromName}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 280.dp)
+                                .heightIn(max = 260.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { onOpenImage(gambar) },
+                                .combinedClickable(
+                                    onClick = { onOpenImage(satu) },
+                                    onLongClick = { menu = true },
+                                ),
                         )
+                    } else if (gambarList.size > 1) {
+                        // Lebih dari satu gambar = satu carousel yang digeser, bukan beberapa
+                        // pesan terpisah. Ada penanda "1/2" supaya jelas masih ada gambar lain.
+                        val pager = rememberPagerState(pageCount = { gambarList.size })
+                        Box(Modifier.fillMaxWidth()) {
+                            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { halaman ->
+                                AsyncImage(
+                                    model = gambarList[halaman],
+                                    contentDescription = "Gambar ${halaman + 1} dari ${gambarList.size}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 260.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .combinedClickable(
+                                            onClick = { onOpenImage(gambarList[halaman]) },
+                                            onLongClick = { menu = true },
+                                        ),
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    "${pager.currentPage + 1}/${gambarList.size}",
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                     }
 
                     if (teks.isNotBlank()) {
@@ -931,15 +1038,62 @@ private fun Bubble(
                             color = KyoraForeground,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
-                            modifier = if (gambar != null) Modifier.padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 4.dp) else Modifier,
+                            // Keterangan menyatu dengan gambarnya: masih di dalam gelembung yang
+                            // sama, hanya diberi sedikit jarak.
+                            modifier = if (adaGambar) Modifier.padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 4.dp) else Modifier,
                         )
                     }
+
+                    // Daftar aksi tekan-lama.
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false },
+                        containerColor = KyoraCard,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Balas", color = KyoraForeground, fontSize = 12.5.sp) },
+                            leadingIcon = {
+                                Icon(KyoraIcons.Reply, contentDescription = null, tint = KyoraChatAccent, modifier = Modifier.size(16.dp))
+                            },
+                            onClick = {
+                                menu = false
+                                onReply()
+                            },
+                        )
+                        if (teks.isNotBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Salin teks", color = KyoraForeground, fontSize = 12.5.sp) },
+                                leadingIcon = {
+                                    Icon(KyoraIcons.ContentCopy, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(16.dp))
+                                },
+                                onClick = {
+                                    menu = false
+                                    papanKlip.setText(AnnotatedString(teks))
+                                },
+                            )
+                        }
+                        if (onDelete != null) {
+                            DropdownMenuItem(
+                                text = { Text("Hapus", color = KyoraRose, fontSize = 12.5.sp) },
+                                leadingIcon = {
+                                    Icon(KyoraIcons.DeleteSweep, contentDescription = null, tint = KyoraRose, modifier = Modifier.size(16.dp))
+                                },
+                                onClick = {
+                                    menu = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
                 }
+            }
             }
 
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (gambar != null) {
+                if (gambarList.size > 1) {
+                    Text("${gambarList.size} gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.sp)
+                } else if (adaGambar) {
                     Text("Gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.sp)
                 }
                 Text(
@@ -947,43 +1101,21 @@ private fun Bubble(
                     color = KyoraMutedForeground.copy(alpha = 0.85f),
                     fontSize = 9.sp,
                 )
-                Spacer(Modifier.width(6.dp))
-                // Aksi balas: kecil dan tenang, tapi selalu ada di setiap pesan.
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .clickable { onReply() }
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        KyoraIcons.Reply,
-                        contentDescription = "Balas pesan ini",
-                        tint = KyoraPrimary.copy(alpha = 0.8f),
-                        modifier = Modifier.size(11.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Balas", color = KyoraPrimary.copy(alpha = 0.8f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                }
-                onDelete?.let { aksi ->
-                    Spacer(Modifier.width(4.dp))
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .clickable { aksi() }
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            KyoraIcons.DeleteSweep,
-                            contentDescription = "Hapus pesan",
-                            tint = KyoraRose.copy(alpha = 0.85f),
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Hapus", color = KyoraRose.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+                // Aksi tidak lagi berupa tombol kecil di tiap pesan: geser pesan untuk membalas,
+                // atau tekan lama untuk daftar aksi (Balas / Salin / Hapus).
+                Spacer(Modifier.width(5.dp))
+                Icon(
+                    KyoraIcons.Reply,
+                    contentDescription = null,
+                    tint = KyoraChatAccent.copy(alpha = 0.55f),
+                    modifier = Modifier.size(10.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    "geser untuk balas",
+                    color = KyoraMutedForeground.copy(alpha = 0.7f),
+                    fontSize = 8.5.sp,
+                )
             }
         }
     }

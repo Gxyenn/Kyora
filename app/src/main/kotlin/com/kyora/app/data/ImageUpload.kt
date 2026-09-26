@@ -1,7 +1,11 @@
 package com.kyora.app.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
@@ -38,6 +42,16 @@ object ImageUpload {
 
     /** Jumlah gambar yang boleh dilampirkan sekaligus dalam satu pesan. */
     const val MAKS_GAMBAR = 2
+
+    /**
+     * Sisi terpanjang setelah diperkecil. 1280 px sudah lebih dari cukup untuk dilihat di layar
+     * ponsel, dan membuat berkasnya jauh lebih kecil — jadi hemat kuota bagi yang mengirim
+     * maupun yang menerima.
+     */
+    const val MAKS_DIMENSI = 1280
+
+    /** Mutu JPEG hasil kompresi. 82 masih terlihat tajam, tetapi ukurannya jauh turun. */
+    private const val KUALITAS_JPEG = 82
 
     private const val ENDPOINT = "https://catbox.moe/user/api.php"
 
@@ -104,9 +118,62 @@ object ImageUpload {
     }
 
     /**
-     * Unggah gambar dan kembalikan URL-nya.
+     * Perkecil dan kompres gambar sebelum dikirim.
      *
-     * Berkas dialirkan, bukan dibaca penuh ke memori, jadi berkas besar tetap aman.
+     * Ini yang membuat "kecilkan ukuran foto" bekerja: gambar 12 MP dari kamera turun ke sekitar
+     * 1280 px / ~150–300 KB. Dekode dilakukan bertahap (`inSampleSize`) supaya memori tidak
+     * melonjak untuk berkas besar.
+     */
+    suspend fun compress(context: Context, uri: Uri): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+
+            // 1) Baca ukuran asli tanpa memuat pikselnya.
+            val ukuran = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, ukuran) }
+            val lebar = ukuran.outWidth
+            val tinggi = ukuran.outHeight
+            if (lebar <= 0 || tinggi <= 0) error("Gambar tidak bisa dibaca")
+
+            // 2) Dekode dengan penskalaan daya dua, lalu perhalus ke ukuran akhir.
+            var sampel = 1
+            while (max(lebar, tinggi) / (sampel * 2) >= MAKS_DIMENSI) sampel *= 2
+            val opsi = BitmapFactory.Options().apply {
+                inSampleSize = sampel
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val asli = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opsi) }
+                ?: error("Gambar tidak bisa dibaca")
+
+            val skala = if (max(asli.width, asli.height) > MAKS_DIMENSI) {
+                MAKS_DIMENSI.toFloat() / max(asli.width, asli.height)
+            } else {
+                1f
+            }
+            val akhir = if (skala < 1f) {
+                Bitmap.createScaledBitmap(
+                    asli,
+                    (asli.width * skala).roundToInt().coerceAtLeast(1),
+                    (asli.height * skala).roundToInt().coerceAtLeast(1),
+                    true,
+                )
+            } else {
+                asli
+            }
+
+            val keluaran = java.io.ByteArrayOutputStream()
+            akhir.compress(Bitmap.CompressFormat.JPEG, KUALITAS_JPEG, keluaran)
+            if (akhir !== asli) asli.recycle()
+            akhir.recycle()
+            keluaran.toByteArray()
+        }
+    }
+
+    /**
+     * Unggah gambar (setelah diperkecil) dan kembalikan URL-nya.
+     *
+     * Yang dikirim adalah hasil kompresi dari [compress], bukan berkas aslinya — jadi unggahan
+     * cepat dan tautannya kecil.
      */
     suspend fun upload(
         context: Context,
@@ -114,34 +181,18 @@ object ImageUpload {
         onProgress: (Float) -> Unit = {},
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val resolver = context.contentResolver
-            val mime = resolver.getType(uri) ?: "image/jpeg"
-            val nama = displayName(context, uri)
-            val panjang = sizeOf(context, uri)
+            onProgress(0.02f)
+            val bytes = compress(context, uri).getOrThrow()
+            onProgress(0.45f)
 
-            if (panjang > MAKS_BYTE) {
-                error("Gambar terlalu besar (${panjang / (1024 * 1024)} MB). Maksimal ${MAKS_BYTE / (1024 * 1024)} MB.")
-            }
-
+            val nama = displayName(context, uri).substringBeforeLast('.') + ".jpg"
             val fileBody = object : RequestBody() {
-                override fun contentType(): MediaType = mime.toMediaType()
-                override fun contentLength(): Long = if (panjang > 0) panjang else -1L
-
+                override fun contentType(): MediaType = "image/jpeg".toMediaType()
+                override fun contentLength(): Long = bytes.size.toLong()
                 override fun writeTo(sink: BufferedSink) {
-                    val input = resolver.openInputStream(uri) ?: error("Gambar tidak bisa dibaca")
-                    input.use { stream ->
-                        val source = stream.source()
-                        val buffer = okio.Buffer()
-                        var terkirim = 0L
-                        while (true) {
-                            val dibaca = source.read(buffer, 64 * 1024)
-                            if (dibaca == -1L) break
-                            sink.write(buffer, dibaca)
-                            terkirim += dibaca
-                            if (panjang > 0) onProgress((terkirim.toFloat() / panjang).coerceIn(0f, 1f))
-                        }
-                        sink.flush()
-                    }
+                    sink.write(bytes)
+                    sink.flush()
+                    onProgress(0.8f)
                 }
             }
 

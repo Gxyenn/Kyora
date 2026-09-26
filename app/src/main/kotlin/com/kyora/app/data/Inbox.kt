@@ -37,20 +37,51 @@ data class InboxItem(
     val isReply: Boolean get() = kind == "reply"
     val isReplying: Boolean get() = replyId.isNotBlank()
 
-    /** Benar bila isi pesan ini sebuah gambar (ditandai saat dikirim, atau URL gambar langsung). */
-    val imageUrl: String?
-        get() = when {
-            body.startsWith(ImageMark) -> body.removePrefix(ImageMark).trim()
-            ImageUpload.isImageUrl(body) -> body.trim()
-            else -> null
+    /**
+     * Semua gambar dalam pesan ini.
+     *
+     * Satu pesan bisa memuat **lebih dari satu** gambar (dipisah `|` pada baris pertama), jadi
+     * mengirim dua foto tidak lagi menghasilkan dua pesan terpisah. Pesan lama yang memakai
+     * penanda satu-gambar ([ImageMark]) tetap terbaca.
+     */
+    val images: List<String>
+        get() {
+            val t = body.trim()
+            return when {
+                t.startsWith(ImagesMark) -> t.lineSequence().first()
+                    .removePrefix(ImagesMark)
+                    .split("|")
+                    .map { it.trim() }
+                    .filter { it.startsWith("http") }
+                t.startsWith(ImageMark) ->
+                    listOfNotNull(t.removePrefix(ImageMark).trim().takeIf { it.isNotBlank() })
+                ImageUpload.isImageUrl(t) -> listOf(t)
+                else -> emptyList()
+            }
         }
 
+    /** Keterangan teks yang menempel pada gambar — satu pesan, bukan pesan terpisah. */
+    val caption: String
+        get() {
+            val t = body.trim()
+            if (t.startsWith(ImagesMark)) {
+                return t.lineSequence().drop(1).joinToString("\n").trim()
+            }
+            return if (images.isEmpty()) t else ""
+        }
+
+    /** Gambar pertama, untuk pemakaian ringkas (mis. pratinjau di daftar). */
+    val imageUrl: String? get() = images.firstOrNull()
+
     /** Isi yang ditampilkan sebagai teks — URL gambar **tidak pernah** ditampilkan. */
-    val displayText: String get() = if (imageUrl != null) "" else body
+    val displayText: String get() = caption
 
     companion object {
-        /** Penanda pesan gambar. URL-nya disimpan setelah penanda ini, jadi tidak tampil ke pengguna. */
+        /** Penanda pesan gambar (satu gambar). URL-nya tidak pernah tampil ke pengguna. */
         const val ImageMark = "#img "
+
+        /** Penanda pesan banyak gambar + keterangan opsional di baris berikutnya. */
+        const val ImagesMark = "#imgs "
     }
     val isChat: Boolean get() = kind == "chat"
 
@@ -255,8 +286,24 @@ internal fun parseBanList(a: JSONArray?): List<BanEntry> =
  * Pesan bergambar tidak pernah menampilkan URL-nya — cukup ditandai "Foto". Jadi alamat layanan
  * unggah tidak bocor ke antarmuka mana pun, termasuk di daftar percakapan dan notifikasi.
  */
-fun censorImageBody(raw: String): String =
-    if (raw.startsWith(InboxItem.ImageMark)) "📷 Foto" else raw
+fun censorImageBody(raw: String): String {
+    val t = raw.trim()
+    return when {
+        t.startsWith(InboxItem.ImagesMark) -> {
+            val jumlah = t.lineSequence().first().removePrefix(InboxItem.ImagesMark)
+                .split("|").count { it.trim().startsWith("http") }
+            val ket = t.lineSequence().drop(1).joinToString(" ").trim()
+            when {
+                jumlah > 1 && ket.isNotBlank() -> "📷 $jumlah Foto · $ket"
+                jumlah > 1 -> "📷 $jumlah Foto"
+                ket.isNotBlank() -> "📷 Foto · $ket"
+                else -> "📷 Foto"
+            }
+        }
+        t.startsWith(InboxItem.ImageMark) -> "📷 Foto"
+        else -> raw
+    }
+}
 
 /**
  * Profil ringkas lawan bicara.
