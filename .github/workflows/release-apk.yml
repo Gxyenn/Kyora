@@ -81,13 +81,20 @@ jobs:
 
       - name: Tentukan versi & jenis build
         id: cfg
+        # Nilai dari formulir dilewatkan lewat variabel lingkungan, BUKAN disisipkan ke dalam
+        # skrip. Kalau disisipkan, tanda kutip atau baris baru di isian pengguna bisa memecah
+        # skrip bash (dan itu memang pernah terjadi pada kolom catatan rilis).
+        env:
+          MASUKAN_TYPE: ${{ github.event.inputs.buildType }}
+          MASUKAN_VERSION: ${{ github.event.inputs.version }}
+          MASUKAN_CODE: ${{ github.event.inputs.versionCode }}
         run: |
           # Push otomatis → release; atau sesuai pilihan di Run workflow.
-          TYPE="${{ github.event.inputs.buildType }}"
+          TYPE="$MASUKAN_TYPE"
           [ -z "$TYPE" ] && TYPE="release"
 
-          VER="${{ github.event.inputs.version }}"
-          CODE="${{ github.event.inputs.versionCode }}"
+          VER="$MASUKAN_VERSION"
+          CODE="$MASUKAN_CODE"
           # Ambil nilai cadangan dari build.gradle.kts (pola `... ?: 1.0` / `... ?: 10000`).
           if [ -z "$VER" ]; then
             VER="$(grep -oP 'versionName\s*=.*\?\:\s*"\K[^"]+' app/build.gradle.kts | head -1)"
@@ -159,8 +166,11 @@ jobs:
 
       - name: Susun catatan rilis
         id: notes
+        # Lewat variabel lingkungan supaya teks bebas (baris baru, tanda kutip, tanda bintang)
+        # aman — dulu catatan rilis yang memuat tanda kutip memecah skrip dan membuat rilis gagal.
+        env:
+          MASUKAN: ${{ github.event.inputs.notes }}
         run: |
-          MASUKAN="${{ github.event.inputs.notes }}"
           if [ -n "$MASUKAN" ]; then
             printf '%s' "$MASUKAN" > /tmp/notes.txt
           else
@@ -191,24 +201,30 @@ jobs:
             exit 0
           fi
 
-          TAG="v${{ steps.cfg.outputs.version }}"
+          VERSI="${{ steps.cfg.outputs.version }}"
+          TAG="v$VERSI"
           REPO="Gxyenn/Kyora-app"
-          # Badan rilis ini yang dibaca aplikasi sebagai "info pembaruan" di popup,
-          # jadi isinya disusun agar berguna: perubahan apa, lalu cara memasangnya.
-          PERUBAHAN="$(cat /tmp/notes.txt)"
-          NOTES="Kyora ${{ steps.cfg.outputs.version }} — siap dipasang.
 
-          Yang berubah di versi ini:
-          $PERUBAHAN
+          # Badan rilis inilah yang dibaca aplikasi sebagai "info pembaruan" di popup, jadi isinya
+          # disusun agar berguna: perubahan apa, lalu cara memasangnya.
+          #
+          # Disusun dengan printf, BUKAN teks menjorok di dalam skrip: di Markdown, baris yang
+          # menjorok ke dalam berubah menjadi blok kode dan merusak seluruh tampilan catatan.
+          {
+            printf 'Kyora %s — siap dipasang.\n\n' "$VERSI"
+            printf 'Yang berubah di versi ini:\n'
+            cat /tmp/notes.txt
+            printf '\nCara memasang: buka Kyora lalu tekan pembaruan yang muncul — aplikasi mengunduh dan membuka pemasangnya sendiri. Kalau memasang manual, unduh APK di bawah.\n\n'
+            printf 'Ukuran disusutkan dengan R8 dan APK ditandatangani keystore rilis (diverifikasi saat build).\n'
+            printf 'Commit: %s\n' "${{ github.sha }}"
+          } > /tmp/release-body.md
+          NOTES="$(cat /tmp/release-body.md)"
 
-          Cara memasang: buka Kyora dan tekan pembaruan yang muncul — aplikasi mengunduh lalu
-          membuka pemasangnya sendiri. Kalau memasang manual, unduh APK di bawah.
-
-          Ukuran disusutkan dengan R8 dan APK ditandatangani keystore rilis (diverifikasi saat build).
-          Commit: ${{ github.sha }}"
-
-          # Buat atau perbarui rilis, lalu pastikan berkas APK-nya ikut terunggah.
+          # Buat rilisnya kalau belum ada, lalu pastikan berkas APK-nya ikut terunggah.
           gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
-            || gh release create "$TAG" --repo "$REPO" --title "Kyora ${{ steps.cfg.outputs.version }}" --notes "$NOTES"
+            || gh release create "$TAG" --repo "$REPO" --title "Kyora $VERSI" --notes "$NOTES"
+          # Catatan SELALU disegarkan, termasuk saat rilisnya sudah ada. Tanpa ini, rilis yang
+          # dibangun ulang tetap menampilkan catatan versi lama di popup pembaruan aplikasi.
+          gh release edit "$TAG" --repo "$REPO" --title "Kyora $VERSI" --notes "$NOTES" >/dev/null
           gh release upload "$TAG" dist/*.apk --repo "$REPO" --clobber
           echo "Rilis terbit di https://github.com/$REPO/releases/tag/$TAG"
