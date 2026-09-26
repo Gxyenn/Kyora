@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -574,6 +575,35 @@ fun LoginScreen(
                     }
                 },
             )
+
+            // Jalan keluar bila login otomatis tidak menemukan akun: pilih akunnya sendiri.
+            // Berguna saat di perangkat ada lebih dari satu akun Google.
+            if (message != null) {
+                Spacer(Modifier.height(10.dp))
+                TextButton(
+                    onClick = {
+                        message = null
+                        busy = true
+                        scope.launch {
+                            val hasil = repo.pickGoogleAccount(context)
+                            busy = false
+                            when (hasil) {
+                                is GoogleSignInResult.Success -> onSignedIn()
+                                is GoogleSignInResult.Cancelled -> Unit
+                                is GoogleSignInResult.Unavailable -> message = hasil.message
+                                is GoogleSignInResult.Failed -> message = hasil.message
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        "Pilih akun Google",
+                        color = KyoraPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
 
             message?.let {
                 Spacer(Modifier.height(14.dp))

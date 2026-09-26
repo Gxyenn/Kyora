@@ -43,7 +43,16 @@ sealed interface GoogleSignInResult {
  */
 object GoogleAuth {
 
-    /** Buka picker. [context] harus Activity context (Credential Manager butuh itu). */
+    /**
+     * Buka picker. [context] harus Activity context (Credential Manager butuh itu).
+     *
+     * Dua percobaan, karena Credential Manager kadang mengembalikan **jenis kredensial lain**
+     * (mis. kredensial sandi ketika pengguna memilih "gunakan akun lain" lalu mengetik sandi).
+     * Percobaan pertama membiarkan semua akun terlihat; kalau yang kembali bukan ID token Google,
+     * percobaan kedua memaksa **hanya akun Google yang sudah memberi izin** — jalur itu selalu
+     * menghasilkan ID token. Tanpa percobaan kedua, pengguna hanya melihat "jenis kredensial tidak
+     * didukung" padahal akunnya baik-baik saja.
+     */
     suspend fun signIn(context: Context): GoogleSignInResult {
         val clientId = AccountConfig.GOOGLE_WEB_CLIENT_ID
         if (clientId.isBlank()) {
@@ -52,14 +61,39 @@ object GoogleAuth {
             )
         }
 
+        val pertama = minta(context, clientId, hanyaAkunTerdaftar = false, pilihOtomatis = true)
+        // Berhasil, dibatalkan pengguna, atau tidak ada akun sama sekali → tidak perlu diulang.
+        if (pertama !is GoogleSignInResult.Failed) return pertama
+        return minta(context, clientId, hanyaAkunTerdaftar = true, pilihOtomatis = false)
+    }
+
+    /**
+     * Menampilkan picker yang **hanya memuat akun Google yang sudah pernah masuk** ke Kyora.
+     * Dipakai tombol "Pilih akun lain" saat login otomatis tidak menemukan akun.
+     */
+    suspend fun pickAccount(context: Context): GoogleSignInResult {
+        val clientId = AccountConfig.GOOGLE_WEB_CLIENT_ID
+        if (clientId.isBlank()) {
+            return GoogleSignInResult.Unavailable(
+                "GOOGLE_WEB_CLIENT_ID belum diisi di data/Social.kt. Lihat docs/SETUP.md."
+            )
+        }
+        return minta(context, clientId, hanyaAkunTerdaftar = true, pilihOtomatis = false)
+    }
+
+    /** Satu permintaan kredensial dengan pengaturan tertentu. */
+    private suspend fun minta(
+        context: Context,
+        clientId: String,
+        hanyaAkunTerdaftar: Boolean,
+        pilihOtomatis: Boolean,
+    ): GoogleSignInResult {
         return try {
             val credentialManager = CredentialManager.create(context)
             val googleIdOption = GetGoogleIdOption.Builder()
-                // false: tampilkan semua akun di perangkat, bukan hanya yang pernah login.
-                .setFilterByAuthorizedAccounts(false)
+                .setFilterByAuthorizedAccounts(hanyaAkunTerdaftar)
                 .setServerClientId(clientId)
-                // true: kalau hanya ada satu akun, langsung dipakai tanpa diketuk.
-                .setAutoSelectEnabled(true)
+                .setAutoSelectEnabled(pilihOtomatis)
                 .build()
 
             val request = GetCredentialRequest.Builder()
@@ -102,14 +136,20 @@ object GoogleAuth {
                     )
                 }
             } else {
-                GoogleSignInResult.Failed("Jenis kredensial tidak didukung")
+                GoogleSignInResult.Failed(
+                    "Google mengembalikan jenis kredensial lain. Ketuk "Pilih akun Google" " +
+                        "untuk memilih akunnya lagi."
+                )
             }
         } catch (_: GetCredentialCancellationException) {
             GoogleSignInResult.Cancelled
         } catch (_: NoCredentialException) {
             GoogleSignInResult.Unavailable(
-                "Tidak ada akun Google di perangkat ini. Tambahkan akun di Setelan Android, " +
-                    "atau pastikan SHA-1 aplikasi sudah didaftarkan di Google Cloud Console."
+                "Google tidak menemukan akun yang bisa dipakai untuk aplikasi ini.\n\n" +
+                    "Yang perlu diperiksa: (1) akun itu sudah ditambahkan di Setelan Android, " +
+                    "(2) emailnya terdaftar sebagai **Test user** di Google Cloud Console → " +
+                    "OAuth consent screen (kalau aplikasinya masih mode Testing), dan " +
+                    "(3) SHA-1 aplikasi sudah didaftarkan pada OAuth client Android."
             )
         } catch (e: GetCredentialException) {
             GoogleSignInResult.Failed(e.message ?: "Login Google gagal")

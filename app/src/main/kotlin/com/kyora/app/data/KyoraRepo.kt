@@ -137,6 +137,19 @@ class KyoraRepo(context: Context) {
      * sebab kalau pemutar masih jalan setelah akun berganti, posisi tonton akun lama akan
      * tercatat sebagai milik akun yang baru — inilah penyebab riwayat “nyasar” antar akun.
      */
+    /** Login dengan memilih akun secara eksplisit (dipakai saat login otomatis gagal). */
+    suspend fun pickGoogleAccount(context: Context): GoogleSignInResult {
+        val result = GoogleAuth.pickAccount(context)
+        if (result is GoogleSignInResult.Success) {
+            idToken = result.idToken
+            idTokenAt = System.currentTimeMillis()
+            currentUser = result.user
+            cloud.upsertProfile(result.user)
+            syncScope.launch { pullFromCloud() }
+        }
+        return result
+    }
+
     suspend fun signOut(context: Context) {
         GoogleAuth.signOut(context)
         currentUser = null
