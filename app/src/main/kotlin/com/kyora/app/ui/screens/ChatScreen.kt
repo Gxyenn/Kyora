@@ -1,9 +1,9 @@
-package com.kyora.app.ui.screens
-
 // `combinedClickable` (tekan lama) dan `HorizontalPager` (geser gambar) masih ditandai
 // eksperimental di Compose Foundation. Opt-in ini disengaja: keduanya stabil dipakai dan tidak
 // ada penggantinya untuk kebutuhan "tekan lama" dan "geser antar gambar".
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package com.kyora.app.ui.screens
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
