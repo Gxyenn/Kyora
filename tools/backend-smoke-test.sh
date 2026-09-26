@@ -173,6 +173,17 @@ check "satu notifikasi ditandai → belum dibaca berkurang" yes "$(python3 -c "p
 JML=$(curl -s "${AUTH_TOKEN[@]}" "$B/comments?episode=t-ep4" | json "len(d['data'][0]['replies']) if d['data'] else 0")
 check "pohon t-ep4 memuat 1 balasan" 1 "$JML"
 
+echo "== jeda ganti nama (1 jam) =="
+GANTI1=$(curl -s "${AUTH_TOKEN[@]}" -X PUT "$B/profile" -H "$J" -H "$MEMBER" \
+  -d '{"name":"Member","username":"NamaBaruPertama"}' | json "'ok' if 'error' not in d else 'error'")
+check "ganti nama pertama diterima" ok "$GANTI1"
+GANTI2=$(curl -s "${AUTH_TOKEN[@]}" -X PUT "$B/profile" -H "$J" -H "$MEMBER" \
+  -d '{"name":"Member","username":"NamaKedua"}' | json "'ditolak' if 'error' in d else 'lolos'")
+check "ganti nama kedua dalam 1 jam ditolak" ditolak "$GANTI2"
+SAMA=$(curl -s "${AUTH_TOKEN[@]}" -X PUT "$B/profile" -H "$J" -H "$MEMBER" \
+  -d '{"name":"Member","username":"NamaBaruPertama"}' | json "'ok' if 'error' not in d else 'error'")
+check "menyimpan tanpa mengubah nama tetap boleh" ok "$SAMA"
+
 fi
 
 echo "== keamanan: identitas harus terbukti =="

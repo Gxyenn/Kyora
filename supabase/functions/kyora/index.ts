@@ -280,6 +280,9 @@ function cariKataKasar(text: string): string | null {
 /** Jeda antar komentar dari satu pengguna (detik). Mencegah spam dan perang komentar. */
 const JEDA_KOMENTAR_DETIK = 12;
 
+/** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
+const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
+
 /* -------------------------------------------------------------------------- identitas ---- */
 
 /** Identitas pengguna yang **sudah terbukti** — diambil dari ID token, bukan dari isi permintaan. */
@@ -535,6 +538,8 @@ const mapUser = (r: any) => ({
   username: r.username ?? "",
   role: resolveRole(r.email, r.role),
   created_at: ms(r.created_at),
+  // Kapan nama boleh diubah lagi (epoch ms). Aplikasi memakai ini untuk menampilkan sisa jeda.
+  name_change_available_at: (r.name_changed_at ? ms(r.name_changed_at) : 0) + JEDA_GANTI_NAMA_MS,
 });
 
 /**
@@ -672,6 +677,31 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/profile" && method === "PUT") {
       const payload = await readBody();
       // `id` dan `email` sengaja DIABAIKAN dari isi permintaan: keduanya diambil dari ID token.
+      //
+      // Sebelum menyimpan, periksa **jeda ganti nama**: nama tampilan hanya boleh diubah sekali
+      // per jam. Diperiksa di server supaya tidak bisa dilewati dengan mengirim permintaan
+      // langsung ke API.
+      const namaDiminta = String(payload.username ?? "").trim();
+      const sebelum = await identify(req, payload.id ?? payload.sub, payload.email, payload.name);
+      if (sebelum) {
+        const baris = await rows(`users?select=username,name_changed_at&id=eq.${enc(sebelum.sub)}`);
+        const namaSekarang = String(baris[0]?.username ?? "");
+        const berubah = namaDiminta !== "" && namaDiminta !== namaSekarang;
+        if (berubah) {
+          const at = baris[0]?.name_changed_at ? Date.parse(baris[0].name_changed_at) : 0;
+          const sisa = at + JEDA_GANTI_NAMA_MS - Date.now();
+          if (Number.isFinite(at) && at > 0 && sisa > 0) {
+            const menit = Math.max(1, Math.ceil(sisa / 60_000));
+            return fail(429, `Nama hanya bisa diubah sekali per jam. Coba lagi dalam ${menit} menit.`);
+          }
+          // Tandai sekarang — perubahan ini yang memulai jeda berikutnya.
+          await rows(`users?id=eq.${enc(sebelum.sub)}`, {
+            method: "PATCH",
+            headers: REPR,
+            body: JSON.stringify({ name_changed_at: new Date().toISOString() }),
+          });
+        }
+      }
       const me = await identifyAndSave(req, {
         sub: payload.id ?? payload.sub,
         email: payload.email,
@@ -1021,8 +1051,13 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!OWNER_EMAILS.has(me.email.trim().toLowerCase())) {
         return fail(403, "Hanya pemilik aplikasi yang boleh melihat daftar percakapan");
       }
+      // HANYA percakapan yang melibatkan pemilik. Tanpa penyaring ini, percakapan antara dua
+      // pengguna lain ikut terdaftar — itu bukan hanya berantakan, tetapi juga membocorkan
+      // obrolan pribadi orang lain ke panel pemilik.
+      const aku = enc(me.sub);
       const found = await rows(
-        "inbox?kind=eq.chat&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read" +
+        `inbox?kind=eq.chat&or=(user_id.eq.${aku},from_id.eq.${aku})` +
+          "&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read" +
           "&order=created_at.desc&limit=500",
       );
       // Satu baris per lawan bicara: pesan terbaru menang, plus jumlah yang belum dibaca.

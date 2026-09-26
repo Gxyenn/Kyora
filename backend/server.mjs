@@ -275,6 +275,9 @@ function cariKataKasar(text) {
 /** Jeda antar komentar dari satu pengguna (detik). */
 const JEDA_KOMENTAR_DETIK = 12;
 
+/** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
+const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
+
 /* ----------------------------------------------------------------------------- identitas ---- */
 
 /** Cache hasil verifikasi per ID token — satu token berlaku ±1 jam, jadi Google hanya sekali dihubungi. */
@@ -373,7 +376,8 @@ async function withTx(fn) {
 }
 
 const USER_COLUMNS = `id, email, name, avatar_url, username, role,
-                     (extract(epoch from created_at) * 1000)::int8 AS created_at`;
+                     (extract(epoch from created_at) * 1000)::int8 AS created_at,
+                     (extract(epoch from name_changed_at) * 1000)::int8 AS name_change_available_at`;
 
 const userPayload = (u, role) => [
   u.id, u.email, u.name || "", u.avatar_url || "", u.username || "", role,
@@ -487,6 +491,23 @@ const server = http.createServer(async (req, res) => {
       // `id` dan `email` diambil dari ID token, bukan dari isi permintaan.
       const me = await identify(req, b.id || b.sub, b.email, b.name);
       if (!me) return fail(res, 401, "Login Google diperlukan");
+
+      // Jeda ganti nama: sekali per jam, diperiksa di server.
+      const namaDiminta = String(b.username || "").trim();
+      const { rows: sekarang } = await pool.query(
+        "SELECT username, name_changed_at FROM users WHERE id = $1",
+        [me.sub],
+      );
+      const namaSekarang = String(sekarang[0]?.username || "");
+      if (namaDiminta && namaDiminta !== namaSekarang) {
+        const at = sekarang[0]?.name_changed_at ? new Date(sekarang[0].name_changed_at).getTime() : 0;
+        const sisa = at + JEDA_GANTI_NAMA_MS - Date.now();
+        if (Number.isFinite(at) && at > 0 && sisa > 0) {
+          const menit = Math.max(1, Math.ceil(sisa / 60000));
+          return fail(res, 429, `Nama hanya bisa diubah sekali per jam. Coba lagi dalam ${menit} menit.`);
+        }
+        await pool.query("UPDATE users SET name_changed_at = now() WHERE id = $1", [me.sub]);
+      }
       const row = await upsertUser({
         id: me.sub,
         email: me.email,
@@ -849,9 +870,13 @@ const server = http.createServer(async (req, res) => {
       if (!OWNER_EMAILS.has(String(me.email).trim().toLowerCase())) {
         return fail(res, 403, "Hanya pemilik aplikasi yang boleh melihat daftar percakapan");
       }
+      // Hanya percakapan yang melibatkan pemilik — jangan sampai obrolan antar pengguna lain
+      // ikut terlihat di panel pemilik.
       const { rows } = await pool.query(
         `SELECT user_id, from_id, from_name, from_avatar, body, created_at, is_read
-           FROM inbox WHERE kind = 'chat' ORDER BY created_at DESC LIMIT 500`,
+           FROM inbox WHERE kind = 'chat' AND (user_id = $1 OR from_id = $1)
+          ORDER BY created_at DESC LIMIT 500`,
+        [me.sub],
       );
       const peta = new Map();
       for (const r of rows) {
