@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -105,11 +108,13 @@ fun ChatScreen(
     peerId: String,
     peerName: String,
     peerAvatar: String?,
-    /** `true` bila yang membuka adalah pemilik (menentukan ke mana pesan ditujukan). */
-    ownerView: Boolean,
     onBack: () -> Unit,
+    /** Membuka kartu profil lawan bicara (peran, label, statistik, tombol chat). */
+    onOpenProfile: (String) -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
+    // Admin/Developer boleh menghapus pesan siapa pun; aturan yang sama ditegakkan server.
+    val isAdmin = repo.currentUser?.role == com.kyora.app.data.UserRole.ADMIN
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -248,7 +253,9 @@ fun ChatScreen(
                 if (index > 0) delay(2_200)
                 repo.sendChat(
                     body = isi,
-                    to = if (ownerView) peerId else null,
+                    // Tujuan selalu lawan bicara: chat antar-pengguna dibuka sejak Kyora v2,
+                    // dan "Chat Developer" hanyalah percakapan dengan akun Developer.
+                    to = peerId,
                     replyId = kutipan?.id,
                     replyPreview = kutipan?.let { cuplikan(it) },
                 ).onFailure { error = it.message }
@@ -262,21 +269,39 @@ fun ChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
-            .imePadding(),
+            .background(kyoraBackdropBrush()),
     ) {
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()
 
         KyoraTopBar(
-            title = if (ownerView) namaLawan else "Chat dengan Developer",
-            // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada.
-            subtitle = if (ownerView) {
-                emailLawan.ifBlank { "Percakapan pribadi" }
-            } else {
-                "Hanya Developer yang bisa mengirim pesan"
+            title = namaLawan,
+            // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada. Email hanya
+            // dikirim server untuk Developer atau akun sendiri — untuk pengguna biasa kosong.
+            subtitle = when {
+                emailLawan.isNotBlank() -> emailLawan
+                lawan?.role == com.kyora.app.data.UserRole.ADMIN -> "Admin Kyora"
+                else -> "Percakapan pribadi"
             },
             onBack = onBack,
+            // Jalan pintas ke kartu profil: sama seperti saat nama di komentar ditekan.
+            actions = {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(KyoraCard)
+                        .clickable { onOpenProfile(peerId) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Person,
+                        contentDescription = "Profil $namaLawan",
+                        tint = KyoraForeground,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            },
         )
 
         // Baris identitas lawan bicara.
@@ -284,22 +309,37 @@ fun ChatScreen(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            UserAvatar(peerAvatar, peerName, size = 26.dp)
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onOpenProfile(peerId) },
+            ) {
+                UserAvatar(lawan?.avatarUrl ?: peerAvatar, namaLawan, size = 26.dp)
+            }
             Spacer(Modifier.width(8.dp))
             Text(
-                if (ownerView) "Percakapan dengan $peerName" else "Developer Kyora",
+                "Percakapan dengan $namaLawan",
                 color = KyoraMutedForeground,
                 fontSize = 10.5.sp,
             )
-            if (!ownerView) {
+            if (lawan?.role == com.kyora.app.data.UserRole.ADMIN) {
+                Spacer(Modifier.width(6.dp))
+                AdminBadge(size = 13.dp)
+            }
+            lawan?.tag?.takeIf { it.isNotBlank() }?.let { label ->
                 Spacer(Modifier.width(6.dp))
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(KyoraAccent.copy(alpha = 0.18f))
+                        .background(KyoraAccent.copy(alpha = 0.16f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
-                    Text("DEVELOPER", color = KyoraAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        label.uppercase(),
+                        color = KyoraAccent,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Black,
+                    )
                 }
             }
         }
@@ -317,8 +357,7 @@ fun ChatScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (ownerView) "Belum ada pesan dari $peerName."
-                            else "Belum ada pesan. Tulis pertanyaanmu ke Developer di bawah.",
+                            "Belum ada pesan. Mulai percakapan dengan $namaLawan di bawah.",
                             color = KyoraMutedForeground,
                             fontSize = 11.5.sp,
                         )
@@ -335,11 +374,13 @@ fun ChatScreen(
                 Bubble(
                     item = item,
                     dariAku = dariAku,
-                    ownerView = ownerView,
                     onReply = { balas = item },
                     onOpenImage = { url -> lihatPenuh = url },
-                    // Developer bisa menghapus pesan apa pun; pesannya hilang di kedua sisi.
-                    onDelete = if (ownerView) ({ hapusPesan = item }) else null,
+                    onOpenAuthor = { onOpenProfile(item.fromId) },
+                    // Setiap orang boleh menghapus pesannya sendiri; Developer boleh menghapus
+                    // pesan siapa pun. Server menegakkan aturan yang sama, jadi tampilan ini
+                    // hanya menyembunyikan tombol yang memang tidak akan berhasil.
+                    onDelete = if (isAdmin || dariAku) ({ hapusPesan = item }) else null,
                 )
             }
         }
@@ -358,7 +399,12 @@ fun ChatScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                // SATU sumber inset untuk keyboard dan navbar. Sebelumnya dua padding dipasang
+                // sekaligus — `imePadding()` di kolom induk DAN `navigationBarsPadding()` di sini.
+                // Saat keyboard muncul, tinggi keyboard sudah mencakup navbar, jadi ruangnya
+                // terhitung dua kali dan tata letak chat berantakan. `union` mengambil yang
+                // terbesar: keyboard saat terbuka, navbar saat tertutup.
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             // Lampiran menunggu dikirim — berada DI ATAS kolom tulis, dan belum terkirim.
@@ -738,9 +784,10 @@ private fun cuplikan(item: InboxItem): String =
 private fun Bubble(
     item: InboxItem,
     dariAku: Boolean,
-    ownerView: Boolean,
     onReply: () -> Unit,
     onOpenImage: (String) -> Unit,
+    /** Membuka kartu profil pengirim (ketuk nama atau fotonya). */
+    onOpenAuthor: () -> Unit = {},
     onDelete: (() -> Unit)? = null,
 ) {
     val bentuk = RoundedCornerShape(
@@ -757,7 +804,13 @@ private fun Bubble(
         horizontalArrangement = if (dariAku) Arrangement.End else Arrangement.Start,
     ) {
         if (!dariAku) {
-            UserAvatar(item.fromAvatar, item.fromName, size = 28.dp)
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onOpenAuthor() },
+            ) {
+                UserAvatar(item.fromAvatar, item.fromName, size = 28.dp)
+            }
             Spacer(Modifier.width(8.dp))
         }
 
@@ -767,7 +820,14 @@ private fun Bubble(
         ) {
             // Nama pengirim + centang biru (bila dia admin) hanya di sisi lawan.
             if (!dariAku) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    // Nama pengirim bisa diketuk: membuka kartu profilnya — sama seperti di
+                    // komentar, jadi tidak ada dua cara berbeda untuk hal yang sama.
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onOpenAuthor() },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         item.fromName,
                         color = KyoraMutedForeground,
@@ -780,7 +840,7 @@ private fun Bubble(
                         Spacer(Modifier.width(4.dp))
                         AdminBadge(size = 13.dp)
                     }
-                    if (!ownerView && item.fromRole == UserRole.ADMIN.wire) {
+                    if (item.fromTag.isNotBlank()) {
                         Spacer(Modifier.width(5.dp))
                         Box(
                             Modifier
@@ -788,7 +848,12 @@ private fun Bubble(
                                 .background(KyoraAccent.copy(alpha = 0.16f))
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                         ) {
-                            Text("DEVELOPER", color = KyoraAccent, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                item.fromTag.uppercase(),
+                                color = KyoraAccent,
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.Black,
+                            )
                         }
                     }
                 }

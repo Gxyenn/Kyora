@@ -43,6 +43,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.Genre
+import com.kyora.app.data.PublicProfile
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
@@ -52,8 +53,11 @@ import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
 import com.kyora.app.ui.screens.BrowseScreen
 import com.kyora.app.ui.screens.BanScreen
+import com.kyora.app.ui.components.UserProfileSheet
+import com.kyora.app.ui.screens.ChatManagerScreen
 import com.kyora.app.ui.screens.ChatScreen
 import com.kyora.app.ui.screens.DetailScreen
+import com.kyora.app.ui.screens.GlobalChatScreen
 import com.kyora.app.ui.screens.GenreBrowseScreen
 import com.kyora.app.ui.screens.HomeScreen
 import com.kyora.app.ui.screens.LibraryScreen
@@ -86,6 +90,42 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /**
+     * Saat aplikasi mulai ditinggalkan — sebelum `onStop`, dan **masih di depan** sehingga Android
+     * mengizinkan layanan latar depan dimulai.
+     *
+     * Kalau setelan *Popup player* menyala dan ada yang sedang diputar, layanan pemutaran latar
+     * depan dijalankan supaya video tidak dihentikan sistem. Kalau setelannya mati, tidak ada yang
+     * dilakukan di sini — `onStop` yang menghentikan pemutaran.
+     *
+     * Di mode PiP jangan sentuh apa pun: pemutar memang harus tetap jalan.
+     */
+    override fun onPause() {
+        super.onPause()
+        if (isInPictureInPictureMode) return
+        if (KyoraApplication.repo.backgroundPlay && PlayerHub.isPlaying()) {
+            PlayerHub.startBackgroundService(this)
+        }
+    }
+
+    /** Kembali ke depan: notifikasi pemutaran tidak diperlukan lagi. */
+    override fun onResume() {
+        super.onResume()
+        if (!isInPictureInPictureMode) PlayerHub.stopBackgroundService(this)
+    }
+
+    /**
+     * Aplikasi benar-benar tidak terlihat lagi.
+     *
+     * Bawaannya pemutaran **dihentikan** — keluar dari Kyora tidak boleh meninggalkan video yang
+     * jalan sendiri. Setelan *Popup player* yang menyalakannya kembali (lihat [onPause]).
+     */
+    override fun onStop() {
+        super.onStop()
+        if (isInPictureInPictureMode) return
+        if (!KyoraApplication.repo.backgroundPlay) PlayerHub.pause()
+    }
 }
 
 private object Routes {
@@ -101,8 +141,12 @@ private object Routes {
     const val LOGIN = "login"
     /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
     const val OWNER = "owner"
-    /** Percakapan pengguna ↔ pemilik (atau pemilik ↔ pengguna). */
-    const val CHAT = "chat/{peer}?name={name}&avatar={avatar}&owner={owner}"
+    /** Percakapan pribadi antara dua pengguna. */
+    const val CHAT = "chat/{peer}?name={name}&avatar={avatar}"
+    /** Chat Manager: daftar percakapan, Chat Global, dan pencarian orang. Untuk semua pengguna. */
+    const val CHAT_MANAGER = "chats"
+    /** Chat Global. Tanpa `room`, layar memilih room pertama yang aktif. */
+    const val GLOBAL_CHAT = "global?room={room}"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
@@ -111,10 +155,13 @@ private object Routes {
     fun genre(slug: String?) =
         if (slug.isNullOrBlank()) "browse/genre" else "browse/genre?slug=$slug"
 
-    fun chat(peer: String, name: String, avatar: String?, owner: Boolean): String {
+    fun chat(peer: String, name: String, avatar: String?): String {
         val enc = { s: String -> android.net.Uri.encode(s) }
-        return "chat/${enc(peer)}?name=${enc(name)}&avatar=${enc(avatar ?: "")}&owner=${if (owner) 1 else 0}"
+        return "chat/${enc(peer)}?name=${enc(name)}&avatar=${enc(avatar ?: "")}"
     }
+
+    fun global(roomId: String?) =
+        if (roomId.isNullOrBlank()) "global" else "global?room=${android.net.Uri.encode(roomId)}"
 }
 
 private const val LIBRARY_PAGE = 3
@@ -352,6 +399,21 @@ private fun KyoraShell(
         if (route == Routes.MAIN) libraryReload++
     }
 
+    // Kartu profil: SATU overlay untuk seluruh aplikasi. Siapa pun (komentar, header chat, Chat
+    // Global) cukup memanggil `openProfile(id)` — jadi tidak ada tiga implementasi berbeda untuk
+    // hal yang sama, dan tidak ada layar yang perlu tahu dari mana kartu itu dibuka.
+    var profileId by remember { mutableStateOf<String?>(null) }
+    var profile by remember { mutableStateOf<PublicProfile?>(null) }
+    var profileError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(profileId) {
+        val id = profileId ?: return@LaunchedEffect
+        profile = null
+        profileError = null
+        repo.cloud.publicProfile(id)
+            .onSuccess { profile = it }
+            .onFailure { profileError = it.message ?: "Gagal memuat profil" }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -381,9 +443,7 @@ private fun KyoraShell(
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onSignedOut = onSignedOut,
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
-                    onOpenChat = { peer, name, avatar, owner ->
-                        nav.navigate(Routes.chat(peer, name, avatar, owner))
-                    },
+                    onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) },
                     onOpenEpisodeFromNotif = { episodeSlug, commentId ->
                         nav.navigate(Routes.watch(episodeSlug, commentId))
                     },
@@ -395,8 +455,9 @@ private fun KyoraShell(
                     onBack = { nav.popBackStack() },
                     onOpenUpdate = onForceUpdate,
                     onOpenChat = { peer, name, avatar ->
-                        nav.navigate(Routes.chat(peer, name, avatar, true))
+                        nav.navigate(Routes.chat(peer, name, avatar))
                     },
+                    onOpenGlobal = { roomId -> nav.navigate(Routes.global(roomId)) },
                 )
             }
 
@@ -405,23 +466,48 @@ private fun KyoraShell(
                 arguments = listOf(
                     navArgument("peer") { type = NavType.StringType },
                     navArgument("name") {
-                        type = NavType.StringType; defaultValue = "Pemilik"
+                        type = NavType.StringType; defaultValue = "Pengguna"
                     },
                     navArgument("avatar") {
                         type = NavType.StringType; defaultValue = ""
-                    },
-                    navArgument("owner") {
-                        type = NavType.StringType; defaultValue = "0"
                     },
                 ),
             ) { entry ->
                 val args = entry.arguments
                 ChatScreen(
                     peerId = args?.getString("peer").orEmpty(),
-                    peerName = args?.getString("name").orEmpty().ifBlank { "Pemilik" },
+                    peerName = args?.getString("name").orEmpty().ifBlank { "Pengguna" },
                     peerAvatar = args?.getString("avatar")?.takeIf { it.isNotBlank() },
-                    ownerView = args?.getString("owner") == "1",
                     onBack = { nav.popBackStack() },
+                    onOpenProfile = { id -> profileId = id },
+                )
+            }
+
+            // Chat Manager — terbuka untuk SEMUA pengguna, bukan hanya Developer.
+            composable(Routes.CHAT_MANAGER) {
+                ChatManagerScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenChat = { peer, name, avatar ->
+                        nav.navigate(Routes.chat(peer, name, avatar))
+                    },
+                    onOpenGlobal = { roomId -> nav.navigate(Routes.global(roomId)) },
+                )
+            }
+
+            composable(
+                route = Routes.GLOBAL_CHAT,
+                arguments = listOf(
+                    navArgument("room") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                GlobalChatScreen(
+                    initialRoomId = entry.arguments?.getString("room"),
+                    onBack = { nav.popBackStack() },
+                    onOpenProfile = { id -> profileId = id },
                 )
             }
 
@@ -514,6 +600,7 @@ private fun KyoraShell(
                     episodeSlug = slug,
                     focusCommentId = entry.arguments?.getString("comment"),
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
+                    onOpenProfile = { id -> profileId = id },
                     onBackToDetail = { animeSlug ->
                         if (nav.previousBackStackEntry?.destination?.route == Routes.DETAIL) {
                             nav.popBackStack()
@@ -557,6 +644,24 @@ private fun KyoraShell(
                 )
             }
         }
+
+        // Kartu profil tampil di lapisan paling atas, dari layar mana pun.
+        if (profileId != null) {
+            val id = profileId!!
+            UserProfileSheet(
+                profile = profile,
+                error = profileError,
+                isSelf = id == repo.currentUser?.id,
+                onDismiss = { profileId = null },
+                onChat = {
+                    val p = profile
+                    profileId = null
+                    // Kartu sendiri tidak menawarkan chat (lihat UserProfileSheet); tombolnya
+                    // hanya muncul untuk orang lain.
+                    nav.navigate(Routes.chat(id, p?.displayName ?: "Pengguna", p?.avatarUrl))
+                },
+            )
+        }
     }
 }
 
@@ -582,7 +687,7 @@ private fun MainPagerScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
-    onOpenChat: (String, String, String?, Boolean) -> Unit,
+    onOpenChatManager: () -> Unit,
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
 ) {
     HorizontalPager(
@@ -604,7 +709,7 @@ private fun MainPagerScreen(
                 onOpenGenre = onOpenGenre,
                 onSearch = onSearch,
                 onOpenEpisode = onOpenEpisodeFromNotif,
-                onOpenChat = onOpenChat,
+                onOpenChatManager = onOpenChatManager,
             )
 
             KyoraTab.BROWSE.ordinal -> BrowseScreen(onOpen = onOpenAnime)

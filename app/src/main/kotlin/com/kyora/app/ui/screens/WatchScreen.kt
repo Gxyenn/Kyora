@@ -90,6 +90,8 @@ fun WatchScreen(
     onBackToDetail: (String) -> Unit,
     onBack: () -> Unit,
     onRequireLogin: () -> Unit,
+    /** Membuka kartu profil pengguna dari komentar (dikerjakan di lapisan navigasi). */
+    onOpenProfile: (String) -> Unit = {},
     /** Komentar yang harus dibuka & disorot — datang dari notifikasi balasan. */
     focusCommentId: String? = null,
 ) {
@@ -352,6 +354,7 @@ fun WatchScreen(
                                         episodeSlug = currentSlug,
                                         animeSlug = anime?.slug ?: ep.animeSlug,
                                         onRequireLogin = onRequireLogin,
+                                        onOpenProfile = onOpenProfile,
                                         // Dari notifikasi: komentar tujuan langsung dibuka,
                                         // disorot, dan tampilan bergulir ke sana.
                                         focusCommentId = focusCommentId,

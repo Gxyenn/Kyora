@@ -332,6 +332,35 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean(KEY_PIP_COACH, false)
         set(v) = prefs.edit().putBoolean(KEY_PIP_COACH, v).apply()
 
+    /**
+     * Putar terus saat aplikasi ditinggalkan (mode popup / latar belakang).
+     *
+     * Bawaannya **mati**: keluar dari Kyora menghentikan video, seperti yang diharapkan.
+     * Kalau dinyalakan, pemutaran dilanjutkan oleh layanan latar depan sehingga tidak dihentikan
+     * sistem, dan sebuah notifikasi pemutaran muncul — plus tombol popup (PiP) tetap bisa dipakai.
+     */
+    var backgroundPlay: Boolean
+        get() = prefs.getBoolean(KEY_BG_PLAY, false)
+        set(v) = prefs.edit().putBoolean(KEY_BG_PLAY, v).apply()
+
+    /* --------------------------------------------------------------- jumlah belum dibaca ---- */
+
+    /** Belum dibaca untuk lonceng (komentar) dan ikon Chat (DM + chat global). */
+    var unread: UnreadCounts by mutableStateOf(UnreadCounts())
+        private set
+
+    /**
+     * Segarkan angka belum dibaca.
+     *
+     * Dipanggil berkala dari beranda dan setiap kali kembali dari layar chat, jadi badge selalu
+     * sesuai tanpa perlu membuka notifikasi.
+     */
+    suspend fun refreshUnread(): UnreadCounts {
+        if (!cloud.configured || !isSignedIn) return unread
+        cloud.unreadCounts().onSuccess { unread = it }
+        return unread
+    }
+
     /* ------------------------------------------------------------------- favourites ---- */
 
     fun favourites(): List<Anime> = readAnimeArray(scoped(KEY_FAVOURITES))
@@ -665,6 +694,7 @@ class KyoraRepo(context: Context) {
         const val KEY_SPEED = "playback_speed"
         const val KEY_COMMENT_NOTIF = "comment_notifications"
         const val KEY_PIP_COACH = "pip_coach_seen"
+        const val KEY_BG_PLAY = "background_play"
         const val KEY_FAVOURITES = "favourites"
         const val KEY_HISTORY = "history"
         const val KEY_USER = "account_user"

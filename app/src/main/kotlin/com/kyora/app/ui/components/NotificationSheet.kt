@@ -53,16 +53,19 @@ import com.kyora.app.ui.theme.KyoraRose
  *
  *  1. **Balasan komentar** — siapa membalas komentar kita di episode mana. Mengetuknya membuka
  *     halaman episode itu.
- *  2. **Pesan dari pemilik** — percakapan pribadi. Hanya pemilik yang bisa memulai/mengirim pesan
- *     ke pengguna lain; pengguna membalas di percakapan yang sama.
+ *
+ * Panel ini **hanya** menampilkan notifikasi komentar. Pesan chat pribadi tidak lagi bercampur di
+ * sini — percakapan punya tempatnya sendiri di **Chat Manager** (ikon chat di beranda), sehingga
+ * lonceng selalu berarti satu hal: ada komentar yang menunggumu.
  */
 @Composable
 fun NotificationSheet(
     state: InboxState,
     onDismiss: () -> Unit,
     onOpenReply: (InboxItem) -> Unit,
-    onOpenChat: (InboxItem) -> Unit,
     onReadAll: () -> Unit,
+    /** Membuka Chat Manager dari dalam panel — percakapan tidak lagi ditampilkan di sini. */
+    onOpenChatManager: () -> Unit = {},
     onDelete: (InboxItem) -> Unit,
 ) {
     KyoraSheet(onDismiss = onDismiss) {
@@ -111,17 +114,15 @@ fun NotificationSheet(
             }
         }
 
-        val chats = state.chatPartners
-        if (chats.isNotEmpty()) {
-            SectionLabel("Pesan dari Developer")
-            chats.forEach { item ->
-                ChatRow(item = item, unread = !item.isRead, onClick = { onOpenChat(item) })
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
-        if (state.replies.isNotEmpty()) {
-            SectionLabel("Balasan komentar")
+        SectionLabel("Komentar")
+        if (state.replies.isEmpty()) {
+            Text(
+                "Belum ada balasan komentar. Setiap kali komentarmu dibalas, kabarnya muncul di sini.",
+                color = KyoraMutedForeground,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+        } else {
             state.replies.forEach { item ->
                 ReplyRow(
                     item = item,
@@ -130,6 +131,14 @@ fun NotificationSheet(
                 )
             }
         }
+
+        // Pintu masuk ke percakapan: satu baris, bukan daftar campuran. Dengan begitu lonceng
+        // tetap khusus komentar, sementara chat tetap bisa dijangkau dari sini.
+        Spacer(Modifier.height(10.dp))
+        ChatManagerEntry(
+            unread = com.kyora.app.KyoraApplication.repo.unread.chat,
+            onClick = onOpenChatManager,
+        )
 
         Spacer(Modifier.height(10.dp))
         Text(
@@ -152,7 +161,55 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** Satu percakapan pada daftar. Animasinya halus dan sama untuk semua baris. */
+/** Pintasan ke Chat Manager, lengkap dengan jumlah pesan chat yang belum dibaca. */
+@Composable
+private fun ChatManagerEntry(unread: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            com.kyora.app.ui.icons.KyoraIcons.Forum,
+            contentDescription = null,
+            tint = KyoraPrimary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Buka Chat", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Percakapan pribadi & Chat Global",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
+        }
+        if (unread > 0) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraRose)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text(if (unread > 99) "99+" else "$unread", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+            }
+        } else {
+            Icon(
+                com.kyora.app.ui.icons.KyoraIcons.ChevronRight,
+                contentDescription = null,
+                tint = KyoraMutedForeground,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+/** Satu percakapan pada daftar (dipertahankan untuk keperluan lain). Animasinya halus. */
 @Composable
 private fun ChatRow(item: InboxItem, unread: Boolean, onClick: () -> Unit) {
     var muncul by remember { mutableStateOf(false) }

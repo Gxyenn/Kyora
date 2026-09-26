@@ -72,7 +72,16 @@ data class CommentAuthor(
     val name: String,
     val avatarUrl: String? = null,
     val role: UserRole = UserRole.MEMBER,
-)
+    /** Username kustom, kalau pengirim mengisinya. */
+    val username: String = "",
+    /** Label dari Developer, mis. "Moderator". */
+    val tag: String = "",
+    /** Boleh membuka panel Developer (pengaturan pemilik). */
+    val isDeveloper: Boolean = false,
+) {
+    /** Nama tampilan: username menang atas nama Google. */
+    val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
+}
 
 /**
  * Satu komentar di sebuah episode.
@@ -134,6 +143,9 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
     .put("name", name)
     .put("avatar_url", avatarUrl ?: "")
     .put("role", role.wire)
+    .put("username", username)
+    .put("tag", tag)
+    .put("is_developer", isDeveloper)
 
 internal fun parseAuthor(o: JSONObject?): CommentAuthor {
     if (o == null) return CommentAuthor(id = "", name = "Pengguna")
@@ -142,6 +154,9 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         name = o.optString("name").ifBlank { "Pengguna" },
         avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
         role = UserRole.fromWire(o.optString("role")),
+        username = o.optString("username"),
+        tag = o.optString("tag"),
+        isDeveloper = o.optBoolean("is_developer", false),
     )
 }
 

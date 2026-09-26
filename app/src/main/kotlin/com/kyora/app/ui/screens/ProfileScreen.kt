@@ -1,5 +1,7 @@
 package com.kyora.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,6 +93,7 @@ fun ProfileScreen(
     var quality by remember { mutableStateOf(repo.preferQuality) }
     var autoplay by remember { mutableStateOf(repo.autoplayNext) }
     var gestures by remember { mutableStateOf(repo.gestures) }
+    var bgPlay by remember { mutableStateOf(repo.backgroundPlay) }
     var notif by remember { mutableStateOf(repo.commentNotifications) }
     var cacheCleared by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
@@ -98,6 +101,17 @@ fun ProfileScreen(
     // Konfirmasi keluar akun: keluar itu tindakan yang tidak bisa dibatalkan (harus login ulang),
     // jadi wajar ditanya sekali.
     var showSignOut by remember { mutableStateOf(false) }
+
+    // Android 13+: notifikasi layanan pemutaran latar hanya tampil bila izin ini diberikan.
+    // Diminta saat setelannya dinyalakan — bukan saat aplikasi dibuka.
+    val mintaNotif = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun mintaIzinNotifikasi() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            runCatching { mintaNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
     // Sisa jeda ganti nama (ms) yang perlu diberitahukan; > 0 berarti pemberitahuan tampil.
     var renameNotice by remember { mutableStateOf(0L) }
     var renameError by remember { mutableStateOf<String?>(null) }
@@ -192,6 +206,20 @@ fun ProfileScreen(
                         subtitle = "Geser untuk kecerahan & volume, ketuk dua kali untuk lompat 10 detik",
                         checked = gestures,
                         onChange = { gestures = it; repo.gestures = it },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ToggleRow(
+                        title = "Popup player (putar latar belakang)",
+                        subtitle = "Video tetap berjalan dengan notifikasi saat Kyora ditinggalkan. " +
+                            "Kalau dimatikan, keluar dari aplikasi menghentikan pemutaran.",
+                        checked = bgPlay,
+                        onChange = {
+                            bgPlay = it
+                            repo.backgroundPlay = it
+                            // Notifikasi pemutaran hanya muncul kalau izinnya diberikan, jadi
+                            // izin diminta tepat ketika setelannya dinyalakan.
+                            if (it) mintaIzinNotifikasi()
+                        },
                     )
                 }
             }

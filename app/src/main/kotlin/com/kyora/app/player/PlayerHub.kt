@@ -1,7 +1,9 @@
 package com.kyora.app.player
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.getValue
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -124,6 +126,47 @@ object PlayerHub {
     fun invalidateLoadedMedia() {
         loadedUrl = null
         loadedMediaId = null
+    }
+
+    /** Pemutar yang sudah ada, tanpa membuat baru. `null` bila belum pernah dibuat. */
+    fun playerOrNull(): ExoPlayer? = instance
+
+    /** Benar bila ada media yang sedang diputar. */
+    fun isPlaying(): Boolean = instance?.isPlaying == true
+
+    /**
+     * Hentikan pemutaran.
+     *
+     * Dipakai saat aplikasi benar-benar ditinggalkan dan setelan *Popup player* mati — jadi
+     * keluar dari Kyora tidak meninggalkan video yang jalan sendiri di latar belakang.
+     */
+    fun pause() {
+        runCatching { instance?.pause() }
+    }
+
+    /**
+     * Jalankan layanan pemutaran latar depan.
+     *
+     * Tanpa layanan ini Android bebas menghentikan proses Kyora begitu aplikasi tidak terlihat,
+     * sehingga video berhenti sendiri. Layanan ini juga yang memunculkan notifikasi pemutaran
+     * (putar/jeda/tutup) selama setelan *Popup player* menyala.
+     *
+     * Sengaja dipanggil dari `onPause` — saat itu aplikasi masih di depan, jadi Android mengizinkan
+     * layanan latar depan dimulai.
+     */
+    fun startBackgroundService(context: Context) {
+        if (nowPlaying == null) return
+        runCatching {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, PlaybackService::class.java),
+            )
+        }
+    }
+
+    /** Hentikan layanan latar depan (dipakai saat kembali ke aplikasi, atau keluar akun). */
+    fun stopBackgroundService(context: Context) {
+        runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
     }
 
     /** Tutup Mini Player: hentikan dan buang medianya. Pemutar tetap hidup untuk dipakai lagi. */

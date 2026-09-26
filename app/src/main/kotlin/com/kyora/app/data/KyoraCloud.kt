@@ -233,6 +233,75 @@ class KyoraCloud {
         parseChatPartners(obj.optJSONArray("data"))
     }
 
+    /**
+     * Daftar percakapan milik pengguna ini.
+     *
+     * Terbuka untuk **semua pengguna** sejak Kyora v2 — bukan hanya Developer — karena chat
+     * antar-pengguna memang fiturnya. Isinya hanya percakapan yang melibatkan dirinya sendiri.
+     */
+    suspend fun chatThreads(): Result<List<ChatPartner>> = runCatching {
+        parseChatPartners(call("GET", "/chat/threads").optJSONArray("data"))
+    }
+
+    /** Cari orang untuk diajak chat — nama, username, email, atau id. */
+    suspend fun searchPeople(query: String): Result<List<AppUser>> = runCatching {
+        parseAppUsers(call("GET", "/chat/search?q=${enc(query)}").optJSONArray("data"))
+    }
+
+    /** Kartu profil publik satu pengguna (dipakai saat nama di komentar ditekan). */
+    suspend fun publicProfile(id: String): Result<PublicProfile?> = runCatching {
+        parsePublicProfile(call("GET", "/people?id=${enc(id)}").optJSONObject("data"))
+    }
+
+    /** Jumlah belum dibaca untuk lonceng (komentar) dan ikon Chat (DM + global). */
+    suspend fun unreadCounts(): Result<UnreadCounts> = runCatching {
+        parseUnreadCounts(call("GET", "/chat/unread").optJSONObject("data"))
+    }
+
+    /* ------------------------------------------------------------------- chat global ---- */
+
+    /** Daftar room Chat Global yang aktif, lengkap dengan jumlah belum dibaca. */
+    suspend fun globalRooms(): Result<List<GlobalRoom>> = runCatching {
+        parseGlobalRooms(call("GET", "/global/rooms").optJSONArray("data"))
+    }
+
+    /** Pesan sebuah room, sudah dalam urutan naik (terlama → terbaru). */
+    suspend fun globalMessages(roomId: String, limit: Int = 60): Result<List<GlobalMessage>> = runCatching {
+        parseGlobalMessages(
+            call("GET", "/global/messages?room=${enc(roomId)}&limit=$limit").optJSONArray("data"),
+        )
+    }
+
+    suspend fun sendGlobalMessage(roomId: String, body: String, replyId: String? = null): Result<Unit> =
+        runCatching {
+            val p = JSONObject().put("room", roomId).put("body", body)
+            if (!replyId.isNullOrBlank()) p.put("reply_id", replyId)
+            call("POST", "/global/messages", p)
+            Unit
+        }
+
+    suspend fun deleteGlobalMessage(id: String): Result<Unit> = runCatching {
+        call("DELETE", "/global/messages", JSONObject().put("id", id))
+        Unit
+    }
+
+    /** Buat (tanpa `id`) atau ubah (dengan `id`) room global — khusus Developer. */
+    suspend fun saveGlobalRoom(room: JSONObject): Result<Unit> = runCatching {
+        call("POST", "/global/rooms", room)
+        Unit
+    }
+
+    suspend fun deleteGlobalRoom(id: String, hard: Boolean = false): Result<Unit> = runCatching {
+        call("DELETE", "/global/rooms", JSONObject().put("id", id).put("hard", hard))
+        Unit
+    }
+
+    /** Tandai room sudah dibaca, supaya badge-nya hilang. */
+    suspend fun markGlobalRead(roomId: String): Result<Unit> = runCatching {
+        call("POST", "/global/read", JSONObject().put("room", roomId))
+        Unit
+    }
+
     /** Kirim pesan chat. Pengguna biasa otomatis ditujukan ke pemilik; pemilik memakai [to]. */
     suspend fun sendChat(
         body: String,
@@ -407,7 +476,12 @@ data class AppUser(
     val tag: String = "",
     /** Boleh membuka panel Developer (diatur pemilik asli). */
     val isDeveloper: Boolean = false,
-)
+    /** Username kustom, kalau diisi. */
+    val username: String = "",
+) {
+    /** Nama tampilan: username menang atas nama Google. */
+    val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
+}
 
 internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
     if (a == null) return emptyList()
@@ -422,6 +496,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             isOwner = o.optBoolean("is_owner", false),
             tag = o.optString("tag"),
             isDeveloper = o.optBoolean("is_developer", false),
+            username = o.optString("username"),
         )
     }
 }

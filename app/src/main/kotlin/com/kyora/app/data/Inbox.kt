@@ -86,7 +86,13 @@ data class ChatPartner(
     val email: String = "",
     val role: UserRole = UserRole.MEMBER,
     val tag: String = "",
-)
+    /** Username kustom, kalau pengguna mengisinya. */
+    val username: String = "",
+) {
+    /** Nama tampilan: username menang atas nama Google, seperti di seluruh aplikasi. */
+    val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
+    val isAdmin: Boolean get() = role == UserRole.ADMIN
+}
 
 internal fun parseInboxItem(o: JSONObject): InboxItem = InboxItem(
     id = o.optString("id"),
@@ -134,6 +140,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     email = o.optString("email"),
                     role = UserRole.fromWire(o.optString("role")),
                     tag = o.optString("tag"),
+                    username = o.optString("username"),
                 )
             }
         }
@@ -279,3 +286,154 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
         tag = o.optString("tag"),
     )
 }
+
+/* ════════════════════════════════════════════════════════════════════════════════════════════
+ *  Kyora v2 — model tambahan
+ *
+ *  Chat antar-pengguna, Chat Global, kartu profil publik, dan jumlah pesan belum dibaca.
+ * ════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Kartu profil publik satu pengguna.
+ *
+ * Dipakai saat nama/foto di komentar ditekan: peran, label dari Developer, kapan bergabung,
+ * terakhir terlihat, jumlah komentar, dan tombol Chat. Email hanya berisi nilai bila server
+ * mengizinkannya (Developer, atau akun sendiri) — selain itu kosong dan barisnya tidak digambar.
+ */
+data class PublicProfile(
+    val id: String,
+    val name: String,
+    val username: String = "",
+    val avatarUrl: String? = null,
+    val email: String = "",
+    val role: UserRole = UserRole.MEMBER,
+    val tag: String = "",
+    val isDeveloper: Boolean = false,
+    val createdAt: Long = 0L,
+    val lastSeenAt: Long = 0L,
+    val comments: Int = 0,
+) {
+    val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
+    val isAdmin: Boolean get() = role == UserRole.ADMIN
+
+    /** Label peran yang ditampilkan di kartu. Developer menang atas admin. */
+    val roleLabel: String
+        get() = when {
+            isDeveloper -> "DEVELOPER"
+            isAdmin -> "ADMIN"
+            else -> "MEMBER"
+        }
+}
+
+/** Satu room Chat Global. `kind` menentukan siapa yang boleh menulis. */
+data class GlobalRoom(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val slug: String = "",
+    /** `room` = bebas; `announcement` = read-only bagi selain Developer. */
+    val kind: String = "room",
+    val icon: String = "chat",
+    val sortOrder: Int = 0,
+    /** Jeda minimal antar pesan dari satu orang, dalam detik. */
+    val slowSeconds: Int = 3,
+    val isActive: Boolean = true,
+    val unread: Int = 0,
+    val lastBody: String = "",
+    val lastAt: Long = 0L,
+) {
+    val isAnnouncement: Boolean get() = kind == "announcement"
+}
+
+/** Satu pesan di sebuah room Chat Global. */
+data class GlobalMessage(
+    val id: String,
+    val roomId: String,
+    val userId: String = "",
+    val body: String = "",
+    /** Pesan yang dimoderasi: barisnya tetap ada, tetapi isinya tidak ditampilkan lagi. */
+    val deleted: Boolean = false,
+    val replyId: String = "",
+    val createdAt: Long = 0L,
+    val author: CommentAuthor = CommentAuthor(id = "", name = "Pengguna"),
+) {
+    /** Agar daftar ikut diperbarui saat status hapusnya berubah. */
+    val stableKey: String get() = "$id-$deleted"
+}
+
+/** Jumlah belum dibaca, dipisah per jenis — satu panggilan untuk dua badge. */
+data class UnreadCounts(
+    val comments: Int = 0,
+    val dm: Int = 0,
+    val global: Int = 0,
+) {
+    /** Total untuk ikon Chat (percakapan pribadi + chat global). */
+    val chat: Int get() = dm + global
+    val any: Boolean get() = comments > 0 || chat > 0
+}
+
+internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
+    if (o == null) return null
+    val id = o.optString("id")
+    if (id.isBlank()) return null
+    return PublicProfile(
+        id = id,
+        name = o.optString("name").ifBlank { "Pengguna" },
+        username = o.optString("username"),
+        avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+        email = o.optString("email"),
+        role = UserRole.fromWire(o.optString("role")),
+        tag = o.optString("tag"),
+        isDeveloper = o.optBoolean("is_developer", false),
+        createdAt = o.optLong("created_at", 0L),
+        lastSeenAt = o.optLong("last_seen_at", 0L),
+        comments = o.optInt("comments", 0),
+    )
+}
+
+internal fun parseGlobalRooms(a: JSONArray?): List<GlobalRoom> =
+    a?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { o ->
+                GlobalRoom(
+                    id = o.optString("id"),
+                    name = o.optString("name").ifBlank { "Room" },
+                    description = o.optString("description"),
+                    slug = o.optString("slug"),
+                    kind = o.optString("kind").ifBlank { "room" },
+                    icon = o.optString("icon").ifBlank { "chat" },
+                    sortOrder = o.optInt("sort_order", 0),
+                    slowSeconds = o.optInt("slow_seconds", 3),
+                    isActive = o.optBoolean("is_active", true),
+                    unread = o.optInt("unread", 0),
+                    lastBody = o.optString("last_body"),
+                    lastAt = o.optLong("last_at", 0L),
+                )
+            }
+        }
+    }.orEmpty()
+
+internal fun parseGlobalMessages(a: JSONArray?): List<GlobalMessage> =
+    a?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { o ->
+                GlobalMessage(
+                    id = o.optString("id"),
+                    roomId = o.optString("room_id"),
+                    userId = o.optString("user_id"),
+                    body = o.optString("body"),
+                    deleted = o.optBoolean("deleted", false),
+                    replyId = o.optString("reply_id"),
+                    createdAt = o.optLong("created_at", 0L),
+                    author = parseAuthor(o.optJSONObject("author")),
+                )
+            }
+        }
+    }.orEmpty()
+
+internal fun parseUnreadCounts(o: JSONObject?): UnreadCounts =
+    UnreadCounts(
+        comments = o?.optInt("comments", 0) ?: 0,
+        dm = o?.optInt("dm", 0) ?: 0,
+        global = o?.optInt("global", 0) ?: 0,
+    )

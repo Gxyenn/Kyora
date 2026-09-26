@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,7 @@ import com.kyora.app.data.UserRole
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraBorder
+import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 
@@ -189,6 +191,8 @@ fun UserNameWithRole(
     fontSize: Float = 12f,
     modifier: Modifier = Modifier,
     maxLines: Int = 1,
+    /** Label dari Developer, mis. "Moderator". Kosong = tanpa label. */
+    tag: String = "",
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Lebar nama dibatasi `weight` DI SINI (bukan oleh pemanggil). Sebelumnya pemanggil yang
@@ -209,6 +213,23 @@ fun UserNameWithRole(
             // Sedikit lebih besar dari tinggi teks: centang biru harus langsung terlihat,
             // tanpa perlu label "ADMIN" di sebelahnya.
             AdminBadge(size = (fontSize + 3.5f).dp)
+        }
+        // Label dari Developer ditaruh paling kanan supaya nama tetap punya ruang terbanyak.
+        if (tag.isNotBlank()) {
+            Spacer(Modifier.width(5.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraAccent.copy(alpha = 0.16f))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    tag.uppercase(),
+                    color = KyoraAccent,
+                    fontSize = (fontSize - 4f).coerceAtLeast(6.5f).sp,
+                    fontWeight = FontWeight.Black,
+                )
+            }
         }
     }
 }

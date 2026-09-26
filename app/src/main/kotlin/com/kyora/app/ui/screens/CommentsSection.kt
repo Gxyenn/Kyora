@@ -101,6 +101,8 @@ fun CommentsSection(
     episodeSlug: String,
     animeSlug: String?,
     onRequireLogin: () -> Unit,
+    /** Membuka kartu profil penulis komentar (ketuk nama atau fotonya). */
+    onOpenProfile: (String) -> Unit = {},
     /** Komentar yang harus dibuka & disorot — dipakai saat datang dari notifikasi. */
     focusCommentId: String? = null,
     modifier: Modifier = Modifier,
@@ -272,6 +274,7 @@ fun CommentsSection(
             else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 comments.forEach { comment ->
                     CommentThread(
+                        onOpenProfile = onOpenProfile,
                         comment = comment,
                         viewerId = me?.id,
                         isAdminViewer = me?.role == UserRole.ADMIN,
@@ -351,6 +354,7 @@ fun CommentsSection(
  */
 @Composable
 private fun CommentThread(
+    onOpenProfile: (String) -> Unit,
     comment: Comment,
     viewerId: String?,
     isAdminViewer: Boolean,
@@ -367,6 +371,7 @@ private fun CommentThread(
     Column(Modifier.fillMaxWidth()) {
         CommentItem(
             comment = comment,
+            onOpenProfile = { onOpenProfile(comment.author.id) },
             canDelete = comment.author.id == viewerId || isAdminViewer,
             onReply = { onReply(comment) },
             onDelete = { onDelete(comment) },
@@ -389,6 +394,7 @@ private fun CommentThread(
                 exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
             ) {
                 ReplyTree(
+                    onOpenProfile = onOpenProfile,
                     parent = comment,
                     depth = 0,
                     viewerId = viewerId,
@@ -417,6 +423,7 @@ private fun CommentThread(
  */
 @Composable
 private fun ReplyTree(
+    onOpenProfile: (String) -> Unit,
     parent: Comment,
     depth: Int,
     viewerId: String?,
@@ -490,6 +497,7 @@ private fun ReplyTree(
 
                 Column(Modifier.weight(1f)) {
                     CommentItem(
+                        onOpenProfile = { onOpenProfile(reply.author.id) },
                         comment = reply,
                         canDelete = reply.author.id == viewerId || isAdminViewer,
                         // Menekan "Balas" pada balasan akan menempel ke **balasan ini**.
@@ -546,6 +554,8 @@ private fun ReplyTree(
 @Composable
 private fun CommentItem(
     comment: Comment,
+    /** Membuka kartu profil penulis. */
+    onOpenProfile: () -> Unit = {},
     canDelete: Boolean,
     onReply: () -> Unit,
     onDelete: () -> Unit,
@@ -593,15 +603,30 @@ private fun CommentItem(
         // fillMaxWidth penting: tanpa itu lebar baris ditentukan isi, dan nama komentar bisa
         // tidak punya ruang untuk digambar.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            UserAvatar(comment.author.avatarUrl, comment.author.name, avatarSize)
+            // Nama dan foto bisa diketuk: membuka kartu profil + tombol Chat. Ini yang membuat
+            // "siapa orang ini?" bisa dijawab tanpa keluar dari halaman episode.
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable { onOpenProfile() },
+            ) {
+                UserAvatar(comment.author.avatarUrl, comment.author.displayName, avatarSize)
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                // Centang biru saja untuk admin — tanpa label, seperti permintaan.
-                UserNameWithRole(
-                    name = comment.author.name,
-                    role = comment.author.role,
-                    fontSize = if (compact) 11.5f else 12f,
-                )
+                // Centang biru hanya untuk admin; label dari Developer ditampilkan di kanan nama.
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onOpenProfile() },
+                ) {
+                    UserNameWithRole(
+                        name = comment.author.displayName,
+                        role = comment.author.role,
+                        tag = comment.author.tag,
+                        fontSize = if (compact) 11.5f else 12f,
+                    )
+                }
 
                 if (replyToName != null) {
                     Spacer(Modifier.height(3.dp))

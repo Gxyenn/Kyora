@@ -94,8 +94,8 @@ fun HomeScreen(
     onSearch: () -> Unit,
     /** Membuka episode dari sebuah notifikasi balasan komentar (slug episode, id komentar). */
     onOpenEpisode: (String, String?) -> Unit = { _, _ -> },
-    /** Membuka percakapan dengan pemilik (atau dengan pengguna, bila pemilik yang membuka). */
-    onOpenChat: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> },
+    /** Membuka **Chat Manager**: daftar percakapan, Chat Global, dan pencarian orang. */
+    onOpenChatManager: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     // Scope untuk aksi notifikasi (tandai dibaca / hapus) — keduanya fungsi suspend.
@@ -106,7 +106,6 @@ fun HomeScreen(
     val recommended = remember { SectionState() }
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
     var showGenres by remember { mutableStateOf(false) }
-    var showAppInfo by remember { mutableStateOf(false) }
     var showNotif by remember { mutableStateOf(false) }
 
     // Notifikasi diperbarui berkala selama beranda terbuka, jadi loncengnya terasa "hidup"
@@ -114,6 +113,9 @@ fun HomeScreen(
     LaunchedEffect(repo.currentUser?.id) {
         while (true) {
             repo.refreshInbox()
+            // Angka belum dibaca untuk ikon Chat (DM + Chat Global) ikut disegarkan, jadi badge
+            // di beranda selalu benar tanpa perlu membuka layar chat.
+            repo.refreshUnread()
             delay(10_000)
         }
     }
@@ -151,8 +153,9 @@ fun HomeScreen(
         ) {
             item {
                 HomeHeader(
-                    onInfo = { showAppInfo = true },
+                    onOpenChatManager = onOpenChatManager,
                     unread = repo.inbox.unread,
+                    chatUnread = repo.unread.chat,
                     onNotif = { showNotif = true },
                 )
             }
@@ -218,14 +221,6 @@ fun HomeScreen(
             genres = genres,
             onGenre = { showGenres = false; onOpenGenre(it) },
             onDismiss = { showGenres = false },
-        )
-    }
-
-    // Popup informasi aplikasi — muncul hanya setelah ikon info diketuk.
-    if (showAppInfo) {
-        com.kyora.app.ui.components.AppInfoSheet(
-            appVersion = com.kyora.app.BuildConfig.VERSION_NAME,
-            onDismiss = { showAppInfo = false },
         )
     }
 
@@ -333,13 +328,15 @@ fun KyoraSearchBar(onClick: () -> Unit) {
 /**
  * Header beranda: logo Kyora dan tombol informasi.
  *
- * Ikon gerigi (Setelan) sudah dipindahkan ke tab Profil di navbar, jadi header tidak lagi jadi
- * pintu masuk pengaturan. Yang tersisa hanya ikon **info** yang membuka popup informasi aplikasi.
+ * Ikon gerigi (Setelan) dan popup "Tentang Kyora" sekarang tinggal di tab **Profil**. Di header
+ * yang tersisa hanya dua hal yang memang sering dipakai: **lonceng komentar** dan **ikon Chat**
+ * (Chat Manager: percakapan pribadi, Chat Global, dan pencarian orang).
  */
 @Composable
 private fun HomeHeader(
-    onInfo: () -> Unit,
+    onOpenChatManager: () -> Unit,
     unread: Int,
+    chatUnread: Int,
     onNotif: () -> Unit,
 ) {
     Row(
@@ -371,7 +368,13 @@ private fun HomeHeader(
         // Setelan pindah ke tab Profil. Di sini: lonceng notifikasi + ikon info aplikasi.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HeaderNotif(unread = unread, onClick = onNotif)
-            HeaderIcon(KyoraIcons.Info, "Tentang aplikasi", onInfo)
+            HeaderIcon(
+                icon = KyoraIcons.Forum,
+                label = "Chat",
+                badge = chatUnread,
+                tint = if (chatUnread > 0) KyoraPrimary else KyoraForeground,
+                onClick = onOpenChatManager,
+            )
         }
     }
 }
@@ -436,7 +439,13 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun HeaderIcon(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    badge: Int = 0,
+    tint: Color = KyoraForeground,
+) {
     Box(
         Modifier
             .size(34.dp)
@@ -445,7 +454,26 @@ private fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = KyoraForeground, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
+        // Penanda jumlah: bulat kecil, tanpa angka kalau tidak ada yang baru — jadi
+        // kehadirannya selalu berarti sesuatu.
+        if (badge > 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraRose)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    if (badge > 9) "9+" else "$badge",
+                    color = Color.White,
+                    fontSize = 7.5.sp,
+                    fontWeight = FontWeight.Black,
+                )
+            }
+        }
     }
 }
 
