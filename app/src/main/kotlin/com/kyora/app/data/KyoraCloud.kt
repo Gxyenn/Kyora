@@ -207,9 +207,16 @@ class KyoraCloud {
     }
 
     /** Kirim pesan chat. Pengguna biasa otomatis ditujukan ke pemilik; pemilik memakai [to]. */
-    suspend fun sendChat(body: String, to: String? = null): Result<Unit> = runCatching {
+    suspend fun sendChat(
+        body: String,
+        to: String? = null,
+        replyId: String? = null,
+        replyPreview: String? = null,
+    ): Result<Unit> = runCatching {
         val payload = JSONObject().put("body", body)
         if (!to.isNullOrBlank()) payload.put("to", to)
+        if (!replyId.isNullOrBlank()) payload.put("reply_id", replyId)
+        if (!replyPreview.isNullOrBlank()) payload.put("reply_preview", replyPreview)
         call("POST", "/inbox/chat", payload)
         Unit
     }

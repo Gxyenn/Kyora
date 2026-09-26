@@ -204,8 +204,22 @@ CREATE TABLE IF NOT EXISTS public.inbox (
   from_name   text        NOT NULL DEFAULT '',
   from_avatar text        NOT NULL DEFAULT '',
   is_read     boolean     NOT NULL DEFAULT false,
+  -- Balasan pesan: id pesan yang dibalas + cuplikannya. Cuplikan disimpan supaya aplikasi bisa
+  -- menampilkan kutipannya tanpa perlu meminta pesan lama (yang mungkin sudah dihapus).
+  reply_id    text        NOT NULL DEFAULT '',
+  reply_preview text      NOT NULL DEFAULT '',
+  -- Peran pengirim saat pesan dibuat ('admin'/'member'). Disimpan supaya aplikasi bisa
+  -- menampilkan centang biru tanpa perlu memanggil backend lagi.
+  from_role   text        NOT NULL DEFAULT '',
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- Kolom yang ditambahkan setelah tabel ini pertama kali dibuat. `CREATE TABLE IF NOT EXISTS`
+-- di atas TIDAK menambahkan kolom ke tabel yang sudah ada, jadi perubahan bentuk tabel harus
+-- ditulis sebagai ALTER seperti ini.
+ALTER TABLE public.inbox ADD COLUMN IF NOT EXISTS reply_id      TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.inbox ADD COLUMN IF NOT EXISTS reply_preview TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.inbox ADD COLUMN IF NOT EXISTS from_role     TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS inbox_user_idx   ON public.inbox (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS inbox_thread_idx ON public.inbox (thread_key, created_at);

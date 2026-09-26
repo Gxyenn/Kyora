@@ -278,6 +278,9 @@ const JEDA_KOMENTAR_DETIK = 12;
 /** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
 const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 
+/** Jeda antar pesan chat (detik). */
+const JEDA_CHAT_DETIK = 2;
+
 /* ----------------------------------------------------------------------------- identitas ---- */
 
 /** Cache hasil verifikasi per ID token — satu token berlaku ±1 jam, jadi Google hanya sekali dihubungi. */
@@ -719,8 +722,8 @@ const server = http.createServer(async (req, res) => {
           const kepada = String(induk[0]?.user_id || "");
           if (kepada && kepada !== me.sub) {
             await pool.query(
-              `INSERT INTO inbox (user_id, kind, title, body, ref_id, ref_slug, from_id, from_name, from_avatar)
-                    VALUES ($1,'reply',$2,$3,$4,$5,$6,$7,$8)`,
+              `INSERT INTO inbox (user_id, kind, title, body, ref_id, ref_slug, from_id, from_name, from_avatar, from_role)
+                    VALUES ($1,'reply',$2,$3,$4,$5,$6,$7,$8,$9)`,
               [
                 kepada,
                 saved?.name || "Seseorang",
@@ -730,6 +733,7 @@ const server = http.createServer(async (req, res) => {
                 me.sub,
                 saved?.name || "Pengguna",
                 saved?.avatar_url || "",
+                me.role || "member",
               ],
             );
           }
@@ -817,6 +821,9 @@ const server = http.createServer(async (req, res) => {
       from_id: r.from_id || "",
       from_name: r.from_name || "",
       from_avatar: r.from_avatar || "",
+      reply_id: r.reply_id || "",
+      reply_preview: r.reply_preview || "",
+      from_role: r.from_role || "",
       is_read: !!r.is_read,
       created_at: ms(r.created_at),
     });
@@ -939,7 +946,20 @@ const server = http.createServer(async (req, res) => {
 
       const text = String(b.body || "").trim();
       if (!text) return fail(res, 400, "Pesan tidak boleh kosong");
-      if (text.length > 1000) return fail(res, 400, "Pesan terlalu panjang (maks 1000)");
+      const batas = text.startsWith("http") ? 2000 : 1000;
+      if (text.length > batas) return fail(res, 400, `Pesan terlalu panjang (maks ${batas})`);
+
+      // Jeda anti-spam (ditegakkan server).
+      const { rows: terakhirChat } = await pool.query(
+        "SELECT created_at FROM inbox WHERE from_id = $1 AND kind = 'chat' ORDER BY created_at DESC LIMIT 1",
+        [me.sub],
+      );
+      if (terakhirChat[0]) {
+        const sisa = JEDA_CHAT_DETIK - (Date.now() - ms(terakhirChat[0].created_at)) / 1000;
+        if (sisa > 0) {
+          return fail(res, 429, `Sabar ya — tunggu ${Math.ceil(sisa)} detik sebelum mengirim pesan lagi.`);
+        }
+      }
 
       const akuPemilik = OWNER_EMAILS.has(String(me.email).trim().toLowerCase());
       let kepada = String(b.to || "");
@@ -957,8 +977,9 @@ const server = http.createServer(async (req, res) => {
         [me.sub],
       );
       await pool.query(
-        `INSERT INTO inbox (user_id, kind, thread_key, title, body, from_id, from_name, from_avatar)
-              VALUES ($1,'chat',$2,$3,$4,$5,$6,$7)`,
+        `INSERT INTO inbox (user_id, kind, thread_key, title, body, from_id, from_name, from_avatar,
+                            reply_id, reply_preview, from_role)
+              VALUES ($1,'chat',$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [
           kepada,
           threadKey(me.sub, kepada),
@@ -967,6 +988,9 @@ const server = http.createServer(async (req, res) => {
           me.sub,
           aku[0]?.name || "Pengguna",
           aku[0]?.avatar_url || "",
+          String(b.reply_id || ""),
+          String(b.reply_preview || "").slice(0, 160),
+          aku[0]?.role || "member",
         ],
       );
       return json(res, 200, { data: { ok: true } });

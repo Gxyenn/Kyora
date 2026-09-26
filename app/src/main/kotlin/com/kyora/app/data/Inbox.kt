@@ -24,8 +24,31 @@ data class InboxItem(
     val fromAvatar: String?,
     val isRead: Boolean,
     val createdAt: Long,
+    /** Id pesan yang dibalas (kosong bila bukan balasan). */
+    val replyId: String = "",
+    /** Cuplikan pesan yang dibalas, ditampilkan sebagai kutipan di atas isi pesan. */
+    val replyPreview: String = "",
+    /** Peran pengirim saat pesan dibuat — dipakai untuk centang biru di percakapan. */
+    val fromRole: String = "",
 ) {
     val isReply: Boolean get() = kind == "reply"
+    val isReplying: Boolean get() = replyId.isNotBlank()
+
+    /** Benar bila isi pesan ini sebuah gambar (ditandai saat dikirim, atau URL gambar langsung). */
+    val imageUrl: String?
+        get() = when {
+            body.startsWith(ImageMark) -> body.removePrefix(ImageMark).trim()
+            ImageUpload.isImageUrl(body) -> body.trim()
+            else -> null
+        }
+
+    /** Isi yang ditampilkan sebagai teks — URL gambar **tidak pernah** ditampilkan. */
+    val displayText: String get() = if (imageUrl != null) "" else body
+
+    companion object {
+        /** Penanda pesan gambar. URL-nya disimpan setelah penanda ini, jadi tidak tampil ke pengguna. */
+        const val ImageMark = "#img "
+    }
     val isChat: Boolean get() = kind == "chat"
 
     /** Agar `remember(item)` dan perbandingan daftar bekerja tanpa kejutan. */
@@ -70,6 +93,9 @@ internal fun parseInboxItem(o: JSONObject): InboxItem = InboxItem(
     fromAvatar = o.optString("from_avatar").takeIf { it.isNotBlank() },
     isRead = o.optBoolean("is_read", false),
     createdAt = o.optLong("created_at", 0L),
+    replyId = o.optString("reply_id"),
+    replyPreview = o.optString("reply_preview"),
+    fromRole = o.optString("from_role"),
 )
 
 internal fun parseInbox(o: JSONObject?): InboxState {

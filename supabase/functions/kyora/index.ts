@@ -283,6 +283,9 @@ const JEDA_KOMENTAR_DETIK = 12;
 /** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
 const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 
+/** Jeda antar pesan chat (detik). Pendek saja — hanya untuk menahan spam beruntun. */
+const JEDA_CHAT_DETIK = 2;
+
 /* -------------------------------------------------------------------------- identitas ---- */
 
 /** Identitas pengguna yang **sudah terbukti** — diambil dari ID token, bukan dari isi permintaan. */
@@ -911,6 +914,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
                 from_id: me.id.sub,
                 from_name: me.row?.name || "Pengguna",
                 from_avatar: me.row?.avatar_url ?? "",
+                from_role: resolveRole(me.id.email, me.row?.role),
               }),
             });
           }
@@ -992,6 +996,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       from_id: r.from_id ?? "",
       from_name: r.from_name ?? "",
       from_avatar: r.from_avatar ?? "",
+      reply_id: r.reply_id ?? "",
+      reply_preview: r.reply_preview ?? "",
+      from_role: r.from_role ?? "",
       is_read: !!r.is_read,
       created_at: ms(r.created_at),
     });
@@ -1137,7 +1144,21 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       const text = String(payload.body ?? "").trim();
       if (!text) return fail(400, "Pesan tidak boleh kosong");
-      if (text.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
+      // URL gambar (mis. hasil unggahan) lebih panjang dari teks biasa, jadi batasnya dilonggarkan
+      // khusus untuk pesan yang berbentuk tautan.
+      const batas = text.startsWith("http") ? 2000 : 1000;
+      if (text.length > batas) return fail(400, `Pesan terlalu panjang (maks ${batas})`);
+
+      // Jeda anti-spam, ditegakkan server supaya tidak bisa dilewati dengan mengubah APK.
+      const terakhir = await rows(
+        `inbox?from_id=eq.${enc(me.id.sub)}&kind=eq.chat&select=created_at&order=created_at.desc&limit=1`,
+      );
+      if (terakhir[0]?.created_at) {
+        const sisa = JEDA_CHAT_DETIK - (Date.now() - ms(terakhir[0].created_at)) / 1000;
+        if (sisa > 0) {
+          return fail(429, `Sabar ya — tunggu ${Math.ceil(sisa)} detik sebelum mengirim pesan lagi.`);
+        }
+      }
 
       const akuPemilik = OWNER_EMAILS.has(me.id.email.trim().toLowerCase());
       let kepada = String(payload.to ?? "");
@@ -1163,6 +1184,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           from_id: me.id.sub,
           from_name: me.row?.name || "Pengguna",
           from_avatar: me.row?.avatar_url ?? "",
+          // Balasan pesan: dipakai untuk menampilkan kutipan di atas isi pesan.
+          reply_id: String(payload.reply_id ?? ""),
+          reply_preview: String(payload.reply_preview ?? "").slice(0, 160),
+          from_role: resolveRole(me.id.email, me.row?.role),
           is_read: false,
         }),
       });

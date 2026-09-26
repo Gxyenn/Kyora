@@ -554,6 +554,31 @@ object KyoraIcons {
         )
     }
 
+    /**
+     * `add` — tanda plus.
+     *
+     * Dipakai sebagai tombol lampiran di chat: tanda plus adalah lambang yang sudah lazim untuk
+     * "tambahkan sesuatu", jauh lebih jelas daripada ikon film yang dipakai sebelumnya.
+     */
+    val Plus: ImageVector by lazy {
+        materialIcon(
+            name = "Plus",
+            pathData = listOf(
+            "M440-440H200q-17 0-28.5-11.5T160-480q0-17 11.5-28.5T200-520h240v-240q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v240h240q17 0 28.5 11.5T800-480q0 17-11.5 28.5T760-440H520v240q0 17-11.5 28.5T480-160q-17 0-28.5-11.5T440-200v-240Z",
+            ),
+        )
+    }
+
+    /** `image` — bingkai gambar; dipakai sebagai penanda pesan bergambar. */
+    val Image: ImageVector by lazy {
+        materialIcon(
+            name = "Image",
+            pathData = listOf(
+            "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm40-80h480L570-440 450-280l-90-120-120 160Z",
+            ),
+        )
+    }
+
     /** `notifications` — lonceng, dipakai untuk kotak masuk (balasan komentar & chat pemilik). */
     val Notif: ImageVector by lazy {
         materialIcon(
