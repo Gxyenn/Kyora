@@ -294,7 +294,7 @@ fun ChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()),
+            .background(kyoraChatBackdropBrush()),
     ) {
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()

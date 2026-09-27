@@ -384,20 +384,6 @@ private fun HomeHeader(
  */
 @Composable
 private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
-    val denyut by androidx.compose.animation.core.rememberInfiniteTransition(label = "notifPulse")
-        .animateFloat(
-            initialValue = 0.86f,
-            targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(
-                    1100,
-                    easing = androidx.compose.animation.core.EaseInOut,
-                ),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-            ),
-            label = "notifScale",
-        )
-
     Box(
         Modifier
             .size(34.dp)
@@ -412,25 +398,13 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
             tint = if (unread > 0) KyoraPrimary else KyoraForeground,
             modifier = Modifier.size(16.dp),
         )
-        if (unread > 0) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
-                    .size(15.dp)
-                    .scale(denyut)
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraRose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (unread > 9) "9+" else "$unread",
-                    color = Color.White,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Black,
-                )
-            }
-        }
+        // Titik kecil di sudut — tidak lagi berdenyut dan tidak lebih besar dari ikonnya.
+        NotifDot(
+            count = unread,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 3.dp, end = 3.dp),
+        )
     }
 }
 
@@ -453,23 +427,12 @@ private fun HeaderIcon(
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
         // Penanda jumlah: bulat kecil, tanpa angka kalau tidak ada yang baru — jadi
         // kehadirannya selalu berarti sesuatu.
-        if (badge > 0) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 3.dp, end = 3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraRose)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-            ) {
-                Text(
-                    if (badge > 9) "9+" else "$badge",
-                    color = Color.White,
-                    fontSize = 7.5.sp,
-                    fontWeight = FontWeight.Black,
-                )
-            }
-        }
+        NotifDot(
+            count = badge,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 3.dp, end = 3.dp),
+        )
     }
 }
 

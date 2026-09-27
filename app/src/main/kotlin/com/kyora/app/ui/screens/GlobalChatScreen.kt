@@ -297,7 +297,7 @@ fun GlobalChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()),
+            .background(kyoraChatBackdropBrush()),
     ) {
         KyoraTopBar(
             title = room?.name ?: "Chat Global",

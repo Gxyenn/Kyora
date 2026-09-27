@@ -395,19 +395,25 @@ fun ChatBubble(
                         .background(
                             if (dariAku) {
                                 // Warna percakapan: biru → ungu, senada VelyStream.
+                                // Pesan sendiri: gradien biru→ungu yang lebih tegas supaya jelas
+                                // milik siapa, tanpa perlu dibaca.
                                 Brush.linearGradient(
                                     listOf(
-                                        KyoraChatFrom.copy(alpha = 0.34f),
-                                        KyoraChatTo.copy(alpha = 0.22f),
+                                        KyoraChatFrom.copy(alpha = 0.55f),
+                                        KyoraChatTo.copy(alpha = 0.38f),
                                     ),
                                 )
                             } else {
-                                Brush.linearGradient(listOf(KyoraCard, KyoraCard))
+                                // Pesan lawan: tetap kalem, tetapi tidak rata — ada cahaya ungu tipis
+                                // di sudut atasnya.
+                                Brush.linearGradient(
+                                    listOf(KyoraCard, KyoraPrimary.copy(alpha = 0.10f)),
+                                )
                             },
                         )
                         .border(
                             1.dp,
-                            if (dariAku) KyoraChatAccent.copy(alpha = 0.45f) else KyoraBorder,
+                            if (dariAku) KyoraChatAccent.copy(alpha = 0.6f) else KyoraBorder,
                             bentuk,
                         )
                         .padding(if (adaGambar) 5.dp else 12.dp),

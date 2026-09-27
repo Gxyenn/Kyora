@@ -1,8 +1,3 @@
-// `FlowRow` (dipakai untuk grid episode) masih ditandai eksperimental di Compose Foundation.
-// Opt-in ini disengaja: tidak ada padanan non-eksperimental untuk kebutuhan "kartu yang membungkus
-// sendiri ke baris berikutnya tanpa tinggi tetap".
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-
 package com.kyora.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
@@ -17,9 +12,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,6 +75,8 @@ import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraChatAccent
+import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
@@ -716,24 +710,17 @@ private fun EpisodeSection(
                 modifier = Modifier.padding(vertical = 10.dp),
             )
         } else {
-            // Tiga kolom: setiap episode jadi kartu kecil dengan nomor besar, judul, dan garis
-                // progres. Daftar satu-baris sebelumnya terasa datar dan kurang enak dilihat.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val jarak = 8.dp
-                    val lebarKartu = (maxWidth - jarak * 2) / 3
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(jarak),
-                        verticalArrangement = Arrangement.spacedBy(jarak),
-                    ) {
-                        shown.forEach { ep ->
-                            EpisodeTile(
-                                episode = ep,
-                                entry = ditonton[ep.slug],
-                                onClick = { onSelect(ep) },
-                                modifier = Modifier.width(lebarKartu),
-                            )
-                        }
+            // Digeser ke samping seperti rak: satu episode satu kartu, dan nomornya jadi fokus.
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp),
+                ) {
+                    items(shown, key = { it.slug }) { ep ->
+                        EpisodeTile(
+                            episode = ep,
+                            entry = ditonton[ep.slug],
+                            onClick = { onSelect(ep) },
+                        )
                     }
                 }
         }
@@ -840,38 +827,41 @@ private fun EpisodeTile(
     episode: Episode,
     entry: HistoryEntry?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val sudah = entry != null && entry.durationMs > 0 && entry.progress >= 0.95f
     val sebagian = entry != null && !sudah && entry.positionMs > 0
 
-    val latar = if (sudah) {
-        Brush.linearGradient(listOf(KyoraPrimary, KyoraAccent))
-    } else {
-        Brush.linearGradient(listOf(KyoraCard, KyoraCard))
-    }
-    val garis = when {
-        sudah -> KyoraAccent.copy(alpha = 0.75f)
-        sebagian -> KyoraAccent.copy(alpha = 0.55f)
-        else -> KyoraBorder
-    }
-
     Column(
-        modifier
-            .height(106.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(latar)
-            .border(1.dp, garis, RoundedCornerShape(14.dp))
+        Modifier
+            .width(160.dp)
+            .height(118.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                if (sudah) {
+                    Brush.linearGradient(listOf(KyoraPrimary, KyoraChatTo))
+                } else {
+                    Brush.linearGradient(listOf(KyoraCard, KyoraPrimary.copy(alpha = 0.12f)))
+                },
+            )
+            .border(
+                1.dp,
+                when {
+                    sudah -> KyoraChatAccent.copy(alpha = 0.5f)
+                    sebagian -> KyoraAccent.copy(alpha = 0.45f)
+                    else -> KyoraBorder
+                },
+                RoundedCornerShape(18.dp),
+            )
             .clickable { onClick() }
-            .padding(11.dp),
+            .padding(13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "EPISODE",
-                color = if (sudah) Color.White.copy(alpha = 0.85f) else KyoraMutedForeground,
+                if (sudah) "DITONTON" else "EPISODE",
+                color = if (sudah) Color.White.copy(alpha = 0.88f) else KyoraMutedForeground,
                 fontSize = 7.5.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.7.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp,
             )
             Spacer(Modifier.weight(1f))
             if (sudah) {
@@ -879,30 +869,43 @@ private fun EpisodeTile(
                     KyoraIcons.CheckCircle,
                     contentDescription = "Sudah ditonton",
                     tint = Color.White,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(14.dp),
+                )
+            } else if (sebagian) {
+                Icon(
+                    KyoraIcons.PlayCircle,
+                    contentDescription = "Lanjutkan",
+                    tint = KyoraAccent,
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
-        Spacer(Modifier.height(5.dp))
+
+        Spacer(Modifier.height(2.dp))
+        // Nomornya jadi bintang: gradien tipis supaya tidak terasa datar.
         Text(
             text = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" },
-            color = if (sudah) Color.White else KyoraForeground,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = (-0.4).sp,
+            style = TextStyle(
+                brush = if (sudah) SolidColor(Color.White) else Brush.linearGradient(listOf(KyoraForeground, KyoraAccent)),
+                fontSize = 29.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.8).sp,
+            ),
             maxLines = 1,
         )
-        Spacer(Modifier.height(2.dp))
+
+        Spacer(Modifier.weight(1f))
         Text(
             text = episode.title,
-            color = if (sudah) Color.White.copy(alpha = 0.9f) else KyoraMutedForeground,
+            color = if (sudah) Color.White.copy(alpha = 0.92f) else KyoraMutedForeground,
             fontSize = 9.5.sp,
             lineHeight = 12.sp,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
         )
-        // Garis progres selalu ada supaya semua kartu sejajar; terisi hanya kalau pernah ditonton.
+        Spacer(Modifier.height(7.dp))
+
+        // Garis progres selalu ada supaya semua kartu sejajar.
         Box(
             Modifier
                 .fillMaxWidth()

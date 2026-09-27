@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +53,8 @@ import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraChatFrom
+import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -422,6 +426,50 @@ fun LoadingDots(modifier: Modifier = Modifier) {
 
 /** Latar halaman: hitam pekat murni. */
 fun kyoraBackdropBrush(): Brush = SolidColor(KyoraBackground)
+
+/**
+ * Latar halaman percakapan.
+ *
+ * Bukan bidang rata seperti halaman lain: ada dua cahaya lembut (biru dan ungu) dari atas dan
+ * bawah, senada warna gelembung pesan. Percakapan jadi terasa punya ruangnya sendiri daripada
+ * sekadar daftar di atas latar hitam.
+ */
+fun kyoraChatBackdropBrush(): Brush = Brush.verticalGradient(
+    listOf(
+        KyoraChatFrom.copy(alpha = 0.13f),
+        KyoraBackground,
+        KyoraChatTo.copy(alpha = 0.09f),
+    ),
+)
+
+/**
+ * Titik penanda jumlah yang belum dibaca.
+ *
+ * Dibuat sekecil mungkin tapi tetap terbaca: tinggi 13dp, angka 7.5sp, dengan **cincin** sewarna
+ * kartu di sekelilingnya supaya menempel rapi di sudut ikon dan tidak terlihat seperti tempelan
+ * yang merusak tema. Sebelumnya bulatannya lebih besar dari ikonnya sendiri.
+ */
+@Composable
+fun NotifDot(count: Int, modifier: Modifier = Modifier) {
+    if (count <= 0) return
+    Box(
+        modifier
+            .heightIn(min = 13.dp)
+            .widthIn(min = 13.dp)
+            .clip(RoundedCornerShape(50))
+            .background(KyoraRose)
+            .border(1.dp, KyoraCard, RoundedCornerShape(50))
+            .padding(horizontal = 3.5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (count > 99) "99+" else "$count",
+            color = Color.White,
+            fontSize = 7.5.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
 
 /** Garis rambut pemisah — elemen utama gaya editorial. */
 @Composable

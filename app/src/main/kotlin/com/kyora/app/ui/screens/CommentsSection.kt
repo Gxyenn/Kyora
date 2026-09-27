@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -765,6 +766,9 @@ private fun Composer(
     Row(
         Modifier
             .fillMaxWidth()
+            // Saat keyboard muncul, kotak tulis ikut terangkat — sebelumnya kolom ini tertutup
+            // keyboard sehingga yang sedang diketik tidak terlihat.
+            .imePadding()
             .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard)
             .border(
