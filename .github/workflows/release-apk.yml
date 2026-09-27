@@ -214,8 +214,7 @@ jobs:
             printf 'Kyora %s — siap dipasang.\n\n' "$VERSI"
             printf 'Yang berubah di versi ini:\n'
             cat /tmp/notes.txt
-            printf '\nCara memasang: buka Kyora lalu tekan pembaruan yang muncul — aplikasi mengunduh dan membuka pemasangnya sendiri. Kalau memasang manual, unduh APK di bawah.\n\n'
-            printf 'Commit: %s\n' "${{ github.sha }}"
+            printf '\n\nCara memasang: buka Kyora lalu tekan pembaruan yang muncul — aplikasi mengunduh dan membuka pemasangnya sendiri. Kalau memasang manual, unduh APK di bawah.\n'
           } > /tmp/release-body.md
           NOTES="$(cat /tmp/release-body.md)"
 
