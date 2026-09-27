@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,6 +69,8 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraViolet
+import com.kyora.app.ui.theme.KyoraVioletSoft
 import kotlinx.coroutines.launch
 
 /**
@@ -479,52 +484,63 @@ private fun EpisodeRow(
             val sudah = entri != null && entri.durationMs > 0 && entri.progress >= 0.95f
             val sebagian = entri != null && !sudah && entri.positionMs > 0
 
-            val bg by animateColorAsState(
+            // Ungu Kyora dipakai untuk SEMUA keadaan "pernah ditonton" — bukan hijau. Jadi
+            // sekilas mata langsung menangkap: ungu = sudah kulewati, abu = belum.
+            val latar by animateColorAsState(
                 targetValue = when {
-                    isCurrent -> KyoraPrimary
-                    sudah -> KyoraPrimary.copy(alpha = 0.18f)
+                    isCurrent -> KyoraViolet
+                    sudah -> KyoraViolet.copy(alpha = 0.22f)
                     else -> KyoraCard
                 },
                 label = "epBg",
             )
-            val fg by animateColorAsState(
+            val teks by animateColorAsState(
                 targetValue = if (isCurrent) Color.White else KyoraForeground,
                 label = "epFg",
             )
+            val ukuran by animateDpAsState(
+                targetValue = if (isCurrent) 52.dp else 48.dp,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "epUkuran",
+            )
+
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(bg)
+                        .size(ukuran)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(latar)
                         .border(
-                            1.dp,
+                            1.5.dp,
                             when {
-                                isCurrent -> KyoraPrimary
-                                sudah -> KyoraPrimary.copy(alpha = 0.55f)
+                                isCurrent -> KyoraVioletSoft
+                                sudah -> KyoraViolet.copy(alpha = 0.6f)
+                                sebagian -> KyoraViolet.copy(alpha = 0.4f)
                                 else -> KyoraBorder
                             },
-                            RoundedCornerShape(14.dp),
+                            RoundedCornerShape(15.dp),
                         )
                         .clickable { onSelect(ep) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Nomor episode SELALU terlihat. Penanda "sudah ditonton" cukup berupa lencana
-                    // kecil di sudut — dulu nomornya diganti centang sehingga daftar sulit dibaca.
+                    // Nomor episode SELALU terlihat, dalam keadaan apa pun.
                     Text(
                         text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
-                        color = fg,
-                        fontSize = 12.5.sp,
+                        color = teks,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )
+
+                    // Sudah ditonton: lencana centang bulat penuh di sudut, kontras tinggi.
                     if (sudah && !isCurrent) {
                         Box(
                             Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(3.dp)
-                                .size(13.dp)
+                                .offset(x = 4.dp, y = (-4).dp)
+                                .size(16.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(KyoraPrimary),
+                                .background(KyoraViolet)
+                                .border(1.5.dp, KyoraBackground, RoundedCornerShape(50)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -535,19 +551,21 @@ private fun EpisodeRow(
                             )
                         }
                     }
-                    // Garis progres menempel di dasar tombol untuk episode yang baru separuh.
+
+                    // Baru separuh jalan: cincin ungu + garis progres yang lebih tebal.
                     if (sebagian && !isCurrent && entri != null) {
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(3.dp),
+                                .height(4.dp)
+                                .background(KyoraViolet.copy(alpha = 0.22f)),
                         ) {
                             Box(
                                 Modifier
-                                    .fillMaxWidth(entri.progress.coerceIn(0.04f, 0.98f))
-                                    .height(3.dp)
-                                    .background(KyoraAccent),
+                                    .fillMaxWidth(entri.progress.coerceIn(0.05f, 0.98f))
+                                    .height(4.dp)
+                                    .background(KyoraViolet),
                             )
                         }
                     }

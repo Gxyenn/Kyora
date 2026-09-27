@@ -34,6 +34,16 @@ val KyoraChatTo = Color(0xFF8B5CF6)
 val KyoraChatAccent = Color(0xFF7C5CF6)
 
 val KyoraAccent = Color(0xFF14B8A6)
+
+/**
+ * Ungu khas Kyora.
+ *
+ * Dipakai untuk penanda "sudah ditonton" dan aksen percakapan, supaya penanda di aplikasi memakai
+ * warna milik Kyora sendiri — bukan hijau bawaan yang tidak nyambung dengan tema.
+ */
+val KyoraViolet = Color(0xFF8B5CF6)
+val KyoraVioletDeep = Color(0xFF6D28D9)
+val KyoraVioletSoft = Color(0xFFA78BFA)
 val KyoraAccentForeground = Color(0xFF031A18)
 val KyoraDestructive = Color(0xFFEF4444)
 val KyoraBorder = Color(0xFF27272A)

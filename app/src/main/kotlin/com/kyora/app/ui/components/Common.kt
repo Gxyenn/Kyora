@@ -1,6 +1,7 @@
 package com.kyora.app.ui.components
 
 import android.os.Build
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -442,6 +443,54 @@ fun kyoraChatBackdropBrush(): Brush = Brush.verticalGradient(
         KyoraChatTo.copy(alpha = 0.09f),
     ),
 )
+
+/**
+ * Latar percakapan: hitam pekat dengan **dua cahaya lembut yang bergerak pelan** — biru dari kiri
+ * atas, ungu dari kanan bawah.
+ *
+ * Dipasang sebagai pengubah (bukan kotak terpisah) supaya tidak perlu mengubah susunan layar.
+ * Gerakannya sengaja sangat lambat (12 detik sekali putar) dan halus: terasa hidup, tetapi tidak
+ * menarik perhatian dari isi percakapan.
+ */
+@Composable
+fun Modifier.chatBackdrop(): Modifier {
+    val denyut by rememberInfiniteTransition(label = "latarPercakapan").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(12_000, easing = EaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "gerakCahaya",
+    )
+
+    return this.drawBehind {
+        val w = size.width
+        val h = size.height
+
+        val pusatBiru = Offset(w * (0.16f + 0.30f * denyut), h * (0.04f + 0.07f * denyut))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(KyoraChatFrom.copy(alpha = 0.30f), Color.Transparent),
+                center = pusatBiru,
+                radius = h * 0.55f,
+            ),
+            radius = h * 0.55f,
+            center = pusatBiru,
+        )
+
+        val pusatUngu = Offset(w * (0.96f - 0.30f * denyut), h * (0.88f - 0.07f * denyut))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(KyoraChatTo.copy(alpha = 0.26f), Color.Transparent),
+                center = pusatUngu,
+                radius = h * 0.60f,
+            ),
+            radius = h * 0.60f,
+            center = pusatUngu,
+        )
+    }
+}
 
 /**
  * Titik penanda jumlah yang belum dibaca.

@@ -67,7 +67,7 @@ import com.kyora.app.ui.components.LampiranPreview
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraBackdropBrush
-import com.kyora.app.ui.components.kyoraChatBackdropBrush
+import com.kyora.app.ui.components.chatBackdrop
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraChatAccent
@@ -295,7 +295,7 @@ fun ChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraChatBackdropBrush()),
+            .chatBackdrop(),
     ) {
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()

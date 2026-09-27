@@ -81,6 +81,9 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraViolet
+import com.kyora.app.ui.theme.KyoraVioletDeep
+import com.kyora.app.ui.theme.KyoraVioletSoft
 import kotlinx.coroutines.launch
 
 /** Halaman detail anime. */
@@ -838,7 +841,7 @@ private fun EpisodeTile(
             .clip(RoundedCornerShape(18.dp))
             .background(
                 if (sudah) {
-                    Brush.linearGradient(listOf(KyoraPrimary, KyoraChatTo))
+                    Brush.linearGradient(listOf(KyoraViolet, KyoraVioletDeep))
                 } else {
                     Brush.linearGradient(listOf(KyoraCard, KyoraPrimary.copy(alpha = 0.12f)))
                 },
@@ -846,8 +849,8 @@ private fun EpisodeTile(
             .border(
                 1.dp,
                 when {
-                    sudah -> KyoraChatAccent.copy(alpha = 0.5f)
-                    sebagian -> KyoraAccent.copy(alpha = 0.45f)
+                    sudah -> KyoraViolet.copy(alpha = 0.55f)
+                    sebagian -> KyoraViolet.copy(alpha = 0.4f)
                     else -> KyoraBorder
                 },
                 RoundedCornerShape(18.dp),
@@ -865,18 +868,26 @@ private fun EpisodeTile(
             )
             Spacer(Modifier.weight(1f))
             if (sudah) {
-                Icon(
-                    KyoraIcons.CheckCircle,
-                    contentDescription = "Sudah ditonton",
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp),
-                )
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.CheckCircle,
+                        contentDescription = "Sudah ditonton",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             } else if (sebagian) {
                 Icon(
                     KyoraIcons.PlayCircle,
                     contentDescription = "Lanjutkan",
-                    tint = KyoraAccent,
-                    modifier = Modifier.size(14.dp),
+                    tint = KyoraVioletSoft,
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
@@ -886,7 +897,7 @@ private fun EpisodeTile(
         Text(
             text = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" },
             style = TextStyle(
-                brush = if (sudah) SolidColor(Color.White) else Brush.linearGradient(listOf(KyoraForeground, KyoraAccent)),
+                brush = if (sudah) SolidColor(Color.White) else Brush.linearGradient(listOf(KyoraForeground, KyoraVioletSoft)),
                 fontSize = 29.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.8).sp,
@@ -924,7 +935,7 @@ private fun EpisodeTile(
                         .fillMaxWidth(maju)
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(if (sudah) Color.White else KyoraAccent),
+                        .background(if (sudah) Color.White else KyoraViolet),
                 )
             }
         }

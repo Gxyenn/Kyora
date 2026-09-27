@@ -4,7 +4,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -118,10 +120,20 @@ fun KyoraTheme(
     @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
+    // Huruf disetel lewat LocalTextStyle, BUKAN hanya lewat MaterialTheme.typography.
+    //
+    // Alasannya penting: hampir semua teks di aplikasi ini menuliskan ukuran dan bobotnya sendiri
+    // (mis. `fontSize = 12.sp`). Teks seperti itu mengambil huruf dari LocalTextStyle, bukan dari
+    // tipografi Material — jadi tanpa baris ini huruf kustomnya hanya terpakai di beberapa tempat
+    // dan seluruh aplikasi masih tampil dengan huruf bawaan HP.
+    val gayaTeks = LocalTextStyle.current.copy(fontFamily = KyoraFont)
+
     // Kyora selalu tampil dalam mode gelap — sama seperti versi webnya.
-    MaterialTheme(
-        colorScheme = KyoraColors,
-        typography = KyoraTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalTextStyle provides gayaTeks) {
+        MaterialTheme(
+            colorScheme = KyoraColors,
+            typography = KyoraTypography,
+            content = content,
+        )
+    }
 }

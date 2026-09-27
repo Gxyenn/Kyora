@@ -387,8 +387,8 @@ private fun HomeHeader(
 private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(38.dp)
+            .clip(RoundedCornerShape(13.dp))
             .background(KyoraCard)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
@@ -397,7 +397,7 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
             KyoraIcons.Notif,
             contentDescription = "Notifikasi",
             tint = if (unread > 0) KyoraPrimary else KyoraForeground,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(19.dp),
         )
         // Titik kecil di sudut — tidak lagi berdenyut dan tidak lebih besar dari ikonnya.
         NotifDot(
@@ -419,13 +419,13 @@ private fun HeaderIcon(
 ) {
     Box(
         Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(38.dp)
+            .clip(RoundedCornerShape(13.dp))
             .background(KyoraCard)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
         // Penanda jumlah: bulat kecil, tanpa angka kalau tidak ada yang baru — jadi
         // kehadirannya selalu berarti sesuatu.
         NotifDot(
