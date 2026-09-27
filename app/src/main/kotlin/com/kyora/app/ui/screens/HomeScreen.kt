@@ -57,6 +57,7 @@ import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.SkeletonGrid
+import com.kyora.app.ui.components.NotifDot
 import com.kyora.app.ui.components.formatScore
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons

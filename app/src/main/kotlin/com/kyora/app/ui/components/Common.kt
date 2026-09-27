@@ -59,6 +59,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraPrimaryForeground
+import com.kyora.app.ui.theme.KyoraRose
 
 /** True bila perangkat mendukung blur GPU asli (RenderEffect, API 31+). */
 val supportsBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

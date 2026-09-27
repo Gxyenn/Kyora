@@ -70,6 +70,7 @@ import com.kyora.app.ui.theme.KyoraChatFrom
 import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════
