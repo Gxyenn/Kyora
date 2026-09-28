@@ -101,13 +101,18 @@ fun ProfileScreen(
     var notif by remember { mutableStateOf(repo.commentNotifications) }
     // Notifikasi kabar episode baru (Firebase). Menyala secara bawaan.
     var notifAnime by remember { mutableStateOf(repo.notifAnime) }
+    // Izin notifikasi disimpan sebagai state supaya keterangan di bawah sakelar ikut berubah
+    // begitu izinnya diberikan atau ditolak.
+    var izinNotifDiberikan by remember { mutableStateOf(repo.izinNotifikasiDiberikan()) }
     var ujiNotifSedang by remember { mutableStateOf(false) }
     var ujiNotifHasil by remember { mutableStateOf<String?>(null) }
     // Android 13+ meminta izin notifikasi. Diminta tepat saat sakelar dinyalakan.
     val izinNotifikasi = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { diberikan ->
+        izinNotifDiberikan = diberikan
         if (diberikan) {
+            notifAnime = true
             scope.launch { repo.aturNotifikasiAnime(true) }
         } else {
             // Izin ditolak: sakelar dikembalikan mati supaya tidak tampak aktif padahal tidak.
@@ -228,12 +233,7 @@ fun ProfileScreen(
                         checked = notifAnime,
                         onChange = { aktif ->
                             notifAnime = aktif
-                            val perluIzin = aktif &&
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.POST_NOTIFICATIONS,
-                                ) != PackageManager.PERMISSION_GRANTED
+                            val perluIzin = aktif && !izinNotifDiberikan
                             if (perluIzin) {
                                 izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
@@ -241,7 +241,22 @@ fun ProfileScreen(
                             }
                         },
                     )
-                    if (notifAnime) {
+                    // Kalau izin Android-nya belum diberikan, jelaskan supaya tidak bingung kenapa
+                    // tidak ada notifikasi yang masuk.
+                    if (!izinNotifDiberikan) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Izin notifikasi belum diberikan. Nyalakan sakelar di atas untuk " +
+                                "memintanya — tanpa izin itu, kabar episode baru tidak bisa masuk.",
+                            color = KyoraRose,
+                            fontSize = 10.5.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+
+                    // Uji notifikasi hanya untuk admin dan Developer — alat pemeriksaan internal.
+                    val bolehUjiNotif = user?.role == UserRole.ADMIN || user?.isDeveloper == true
+                    if (bolehUjiNotif && izinNotifDiberikan) {
                         Spacer(Modifier.height(12.dp))
                         ActionRow(
                             label = "Kirim notifikasi uji",

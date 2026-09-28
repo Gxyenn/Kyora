@@ -2673,10 +2673,18 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ dihapus: true });
     }
 
-    /** Kirim notifikasi uji ke perangkat pemanggil. */
+    /**
+     * Kirim notifikasi uji ke perangkat pemanggil.
+     *
+     * **Hanya admin dan Developer.** Fitur ini alat pemeriksaan internal, bukan untuk semua
+     * pengguna — jadi diperiksa di sini juga, bukan hanya disembunyikan di tampilan.
+     */
     if (path === "/push/test" && method === "POST") {
       const id = await identify(req);
       if (!id) return fail(401, "Login Google diperlukan");
+      const baris = await rows(`users?select=email,is_developer&id=eq.${enc(id.sub)}&limit=1`);
+      const boleh = isPrivilegedEmail(baris[0]?.email) || baris[0]?.is_developer === true;
+      if (!boleh) return fail(403, "Uji notifikasi hanya untuk admin dan Developer");
       const daftar = await rows(`device_tokens?select=token&user_id=eq.${enc(id.sub)}`);
       let terkirim = 0;
       for (const r of daftar) {

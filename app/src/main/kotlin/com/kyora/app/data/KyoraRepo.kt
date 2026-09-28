@@ -1,6 +1,10 @@
 package com.kyora.app.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import com.kyora.app.push.PushTokens
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -303,10 +307,29 @@ class KyoraRepo(context: Context) {
 
     /* -------------------------------------------------------------- notifikasi anime ---- */
 
-    /** Notifikasi kabar episode baru & rilis aplikasi. Menyala secara bawaan. */
+    /**
+     * Notifikasi kabar episode baru & rilis aplikasi.
+     *
+     * Pilihannya disimpan di perangkat, **tetapi hanya dianggap menyala kalau izin notifikasi
+     * Android benar-benar diberikan**. Jadi saat izin belum ada, sakelarnya tampil mati — tidak
+     * ada lagi keadaan "kelihatan aktif padahal tidak akan pernah muncul". Begitu izin diberikan,
+     * pilihannya berlaku kembali tanpa perlu diatur ulang.
+     */
     var notifAnime: Boolean
-        get() = prefs.getBoolean(KEY_NOTIF_ANIME, true)
+        get() {
+            if (!prefs.getBoolean(KEY_NOTIF_ANIME, true)) return false
+            return izinNotifikasiDiberikan()
+        }
         set(v) = prefs.edit().putBoolean(KEY_NOTIF_ANIME, v).apply()
+
+    /** Benar bila aplikasi boleh menampilkan notifikasi di perangkat ini. */
+    fun izinNotifikasiDiberikan(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
 
     /** Daftarkan token perangkat ini (dipakai juga saat Firebase merotasi token). */
     suspend fun daftarkanTokenPerangkat(token: String) {
