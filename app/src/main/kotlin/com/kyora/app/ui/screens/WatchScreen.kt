@@ -512,11 +512,9 @@ private fun EpisodeRow(
             val isCurrent = ep.slug == currentSlug
             val entri = ditonton[ep.slug]
             val sudah = entri != null && entri.durationMs > 0 && entri.progress >= 0.95f
-            // Ambang "hampir selesai": sejak 85%, penanda tidak lagi berupa centang kecil —
-            // ubinnya **tertutup bar kemajuan** setinggi progres sebenarnya, jadi sekali lihat
-            // langsung jelas episode ini sudah hampir habis (lihat catatan di [EpisodeRow]).
-            val hampir = entri != null && !sudah && entri.progress >= AMBANG_HAMPIR_SELESAI
-            val sebagian = entri != null && !sudah && entri.positionMs > 0
+            // Episode yang baru sebagian ditonton: ubinnya **terisi setinggi progres sebenarnya**
+            // (50% = separuh ubin), bukan hanya tanda di ambang tertentu.
+            val sebagian = entri != null && !sudah && entri.positionMs > 0 && entri.durationMs > 0
 
             // Ungu Kyora dipakai untuk SEMUA keadaan "pernah ditonton" — bukan hijau. Jadi
             // sekilas mata langsung menangkap: ungu = sudah kulewati, abu = belum.
@@ -557,35 +555,46 @@ private fun EpisodeRow(
                         .clickable { onSelect(ep) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // "Tanda watch" baru: begitu progres menembus 85%, ubin ditutup lapisan
-                    // progres — bagian yang tertutup setinggi persentase tontonan, dengan bar
-                    // tegas di dasarnya. Jadi bukan centang kecil lagi, tetapi terlihat
-                    // "terpakai hampir habis" sesuai permintaan.
-                    if (hampir && !isCurrent && entri != null) {
+                    // "Tanda watch" sesuai progres: ubin terisi dari bawah setinggi persentase
+                    // tontonan (50% = separuh ubin), dengan bar kemajuan di dasarnya. Episode
+                    // yang benar-benar habis (≥95%) baru mendapat centang penuh.
+                    if (sebagian && !isCurrent && entri != null) {
+                        val maju = entri.progress.coerceIn(0f, 1f)
+                        // Latar lembut supaya nomor episode tetap terbaca di atas isian.
                         Box(
                             Modifier
                                 .matchParentSize()
                                 .clip(RoundedCornerShape(15.dp))
-                                .background(KyoraViolet.copy(alpha = 0.10f)),
+                                .background(KyoraViolet.copy(alpha = 0.08f)),
                         )
+                        // Isian setinggi progres sebenarnya.
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(ukuran * entri.progress.coerceIn(0f, 1f))
-                                .background(KyoraViolet.copy(alpha = 0.34f)),
+                                .height(ukuran * maju)
+                                .background(KyoraViolet.copy(alpha = 0.32f)),
                         )
+                        // Garis tepi isian supaya batas "setengah" terlihat tegas.
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(4.dp)
-                                .background(KyoraViolet.copy(alpha = 0.35f)),
+                                .height(ukuran * maju)
+                                .border(1.dp, KyoraViolet.copy(alpha = 0.5f), RoundedCornerShape(15.dp)),
+                        )
+                        // Bar kemajuan tipis di dasar ubin.
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(KyoraViolet.copy(alpha = 0.30f)),
                         ) {
                             Box(
                                 Modifier
-                                    .fillMaxWidth(entri.progress.coerceIn(0f, 1f))
-                                    .height(4.dp)
+                                    .fillMaxWidth(maju)
+                                    .height(3.dp)
                                     .background(KyoraViolet),
                             )
                         }
@@ -620,23 +629,6 @@ private fun EpisodeRow(
                         }
                     }
 
-                    // Baru separuh jalan (di bawah ambang hampir selesai): garis progres tipis.
-                    if (sebagian && !hampir && !isCurrent && entri != null) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .background(KyoraViolet.copy(alpha = 0.22f)),
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(entri.progress.coerceIn(0.05f, 0.98f))
-                                    .height(4.dp)
-                                    .background(KyoraViolet),
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -691,9 +683,6 @@ private fun NoStreamPanel(onRetry: () -> Unit) {
         }
     }
 }
-
-/** Sejak persentase ini, ubin episode ditutup bar kemajuan "hampir selesai". */
-private const val AMBANG_HAMPIR_SELESAI = 0.85f
 
 private fun nextEpisodeSlug(anime: AnimeDetail?, current: String): String? {
     val list = anime?.episodes ?: return null

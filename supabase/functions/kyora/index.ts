@@ -294,32 +294,49 @@ async function fcmAccessToken(): Promise<string | null> {
   }
 }
 
-/** Kirim satu pesan. `stale` = token perangkat sudah tidak berlaku dan perlu dihapus. */
+/**
+ * Kirim satu pesan. `stale` = token perangkat sudah tidak berlaku dan perlu dihapus.
+ *
+ * Dua bentuk pengiriman, dan bedanya penting:
+ *
+ *  • **Pesan ber-notifikasi** (bawaan) — Android yang menggambar notifikasinya sendiri saat
+ *    aplikasi di latar belakang. Dipakai untuk siaran (episode baru & rilis app), termasuk
+ *    gambar/poster ([opsi.image]).
+ *  • **Data saja** (`opsi.dataOnly`) — tidak ada bagian `notification`, jadi aplikasi yang
+ *    menggambar notifikasinya lewat `onMessageReceived`. Dipakai untuk balasan komentar & pesan
+ *    pribadi, supaya ikonnya bisa dibedakan dan notifikasi chat bisa punya tombol **Balas**.
+ */
 async function kirimFcm(
   perangkat: string,
   judul: string,
   isi: string,
   data: Record<string, string> = {},
+  opsi: { dataOnly?: boolean; image?: string } = {},
 ): Promise<"ok" | "stale" | "gagal"> {
   const access = await fcmAccessToken();
   if (!access) return "gagal";
   try {
+    // deno-lint-ignore no-explicit-any
+    const message: any = { token: perangkat };
+    if (opsi.dataOnly) {
+      message.android = { priority: "high" };
+      // Judul/isi ikut di data karena tidak ada bagian `notification` untuk membawanya.
+      message.data = { ...data, title: judul, body: isi };
+    } else {
+      message.notification = { title: judul, body: isi };
+      if (opsi.image) message.notification.image = opsi.image;
+      message.data = data;
+      message.android = {
+        priority: "high",
+        notification: { channel_id: "kyora_updates", color: "#8B5CF6" },
+      };
+    }
     const res = await fetch(
       `https://fcm.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/messages:send`,
       {
         method: "POST",
         headers: { authorization: `Bearer ${access}`, "content-type": "application/json" },
-        body: JSON.stringify({
-          message: {
-            token: perangkat,
-            notification: { title: judul, body: isi },
-            data,
-            android: {
-              priority: "high",
-              notification: { channel_id: "kyora_updates", color: "#8B5CF6" },
-            },
-          },
-        }),
+        body: JSON.stringify({ message }),
       },
     );
     if (res.ok) return "ok";
@@ -333,13 +350,21 @@ async function kirimFcm(
   }
 }
 
-/** Kirim ke semua perangkat yang mengaktifkan notifikasi. Token mati ikut dibersihkan. */
-async function kirimKeSemua(judul: string, isi: string, data: Record<string, string> = {}) {
+/**
+ * Kirim ke semua perangkat yang mengaktifkan notifikasi. Token mati ikut dibersihkan.
+ * [image] dipakai untuk menampilkan poster anime pada kabar episode baru.
+ */
+async function kirimKeSemua(
+  judul: string,
+  isi: string,
+  data: Record<string, string> = {},
+  image = "",
+) {
   const daftar = await rows("device_tokens?select=token&enabled=is.true&limit=2000");
   let terkirim = 0;
   let dibersihkan = 0;
   for (const r of daftar) {
-    const hasil = await kirimFcm(String(r.token), judul, isi, data);
+    const hasil = await kirimFcm(String(r.token), judul, isi, data, { image });
     if (hasil === "ok") terkirim++;
     if (hasil === "stale") {
       await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
@@ -375,7 +400,9 @@ async function pushKeUser(
       `device_tokens?select=token&reply_push=is.true&user_id=eq.${enc(userId)}&limit=50`,
     );
     for (const r of daftar) {
-      const hasil = await kirimFcm(String(r.token), judul, isi, data);
+      // `dataOnly`: aplikasi yang menggambar notifikasi ini, supaya ikonnya sesuai
+      // (balasan/chat) dan notifikasi chat bisa memuat tombol Balas.
+      const hasil = await kirimFcm(String(r.token), judul, isi, data, { dataOnly: true });
       if (hasil === "stale") {
         await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
       }
@@ -424,11 +451,20 @@ async function pushScan() {
       const isi = item?.episode
         ? `${String(item.episode)} sudah bisa ditonton di Kyora`
         : "Episode terbaru sudah bisa ditonton di Kyora";
-      await kirimKeSemua(judul, isi, {
-        jenis: "anime",
-        slug: String(item?.slug ?? ""),
-        episode: String(item?.episode ?? ""),
-      });
+      const poster = String(item?.poster ?? "");
+      await kirimKeSemua(
+        judul,
+        isi,
+        {
+          jenis: "anime",
+          slug: String(item?.slug ?? ""),
+          episode: String(item?.episode ?? ""),
+          // Poster ikut di data supaya notifikasi yang digambar aplikasi (saat app di depan)
+          // juga menampilkan poster yang sama.
+          image: poster,
+        },
+        poster,
+      );
       animeBaru++;
     }
   }

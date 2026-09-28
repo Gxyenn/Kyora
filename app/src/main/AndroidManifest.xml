@@ -60,6 +60,11 @@
             </intent-filter>
         </service>
 
+        <!-- Menerima teks balasan yang diketik dari tombol "Balas" pada notifikasi chat. -->
+        <receiver
+            android:name=".push.ChatReplyReceiver"
+            android:exported="false" />
+
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="kyora_updates" />

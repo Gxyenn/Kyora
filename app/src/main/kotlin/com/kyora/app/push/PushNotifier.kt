@@ -5,23 +5,45 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import com.kyora.app.MainActivity
 import com.kyora.app.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
  * Penampil notifikasi Kyora.
  *
  * Satu saluran (channel) saja — "Kabar Kyora" — supaya pengaturan notifikasi di Android tetap
- * ringkas: satu sakelar untuk episode baru sekaligus kabar rilis aplikasi.
+ * ringkas. Yang membedakan jenis notifikasi adalah **ikon** dan **tindakan**-nya:
+ *
+ *  • **Balasan komentar** → ikon balas, mengetuknya membuka episode + komentar yang disorot.
+ *  • **Pesan chat pribadi** → ikon chat, mengetuknya membuka percakapan, dan notifikasinya punya
+ *    tombol **Balas** langsung dari panel notifikasi (tanpa membuka aplikasi lebih dulu).
+ *  • **Kabar episode/rilis** → ikon Kyora; kalau ada poster anime, poster itu ditampilkan.
  */
 object PushNotifier {
 
     const val CHANNEL_ID = "kyora_updates"
     private const val CHANNEL_NAME = "Kabar Kyora"
+
+    /** Klien ringan khusus mengambil gambar notifikasi. */
+    private val klienGambar: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
+    }
 
     /** Buat saluran notifikasi sekali saat aplikasi dibuka. */
     fun pastikanChannel(context: Context) {
@@ -31,9 +53,9 @@ object PushNotifier {
         val channel = NotificationChannel(
             CHANNEL_ID,
             CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_DEFAULT,
+            NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Kabar episode baru dan pembaruan aplikasi Kyora."
+            description = "Kabar episode baru, pembaruan aplikasi, balasan komentar, dan pesan Kyora."
             enableLights(true)
             enableVibration(true)
             lightColor = ContextCompat.getColor(context, R.color.kyora_primary)
@@ -44,9 +66,9 @@ object PushNotifier {
     /**
      * Tampilkan satu notifikasi.
      *
-     * Menekannya membuka aplikasi pada tujuan yang tepat: [data] (dikirim server) dibawa sebagai
-     * extra Intent, lalu dibaca [PushRouter] oleh lapisan navigasi. Tanpa data, notifikasi hanya
-     * membuka aplikasi seperti biasa.
+     * [data] berisi tujuan (dari server) sekaligus judul/isi/gambar. Kalau ada gambar (mis. poster
+     * anime), gambar itu dimuat di latar belakang lebih dulu supaya bisa ditampilkan sebagai
+     * lampiran besar — kegagalan memuat gambar tidak menghalangi notifikasi muncul.
      */
     fun tampilkan(
         context: Context,
@@ -54,7 +76,37 @@ object PushNotifier {
         isi: String,
         data: Map<String, String> = emptyMap(),
     ) {
+        val gambar = data["image"].orEmpty()
+        if (gambar.startsWith("http")) {
+            CoroutineScope(Dispatchers.IO).launch {
+                val bitmap = unduhBitmap(gambar)
+                posting(context, judul, isi, data, bitmap)
+            }
+        } else {
+            posting(context, judul, isi, data, null)
+        }
+    }
+
+    private fun unduhBitmap(url: String): Bitmap? = runCatching {
+        klienGambar.newCall(Request.Builder().url(url).build()).execute().use { res ->
+            if (!res.isSuccessful) return@use null
+            val bytes = res.body?.bytes() ?: return@use null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+    }.getOrNull()
+
+    private fun posting(
+        context: Context,
+        judul: String,
+        isi: String,
+        data: Map<String, String>,
+        gambar: Bitmap?,
+    ) {
         pastikanChannel(context)
+
+        val jenis = data["jenis"].orEmpty()
+        val peer = data["dari"].orEmpty()
+        val id = notifId(jenis, data)
 
         val bukaApp = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -66,26 +118,89 @@ object PushNotifier {
         }
         val pending = PendingIntent.getActivity(
             context,
-            System.currentTimeMillis().toInt(),
+            id,
             bukaApp,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val notifikasi = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_kyora)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(ikonUntuk(jenis))
             .setContentTitle(judul)
             .setContentText(isi)
             .setStyle(NotificationCompat.BigTextStyle().bigText(isi))
             .setColor(ContextCompat.getColor(context, R.color.kyora_primary))
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pending)
-            .build()
 
-        // Izin notifikasi bisa saja belum diberikan; jangan sampai melempar.
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .notify(System.currentTimeMillis().toInt(), notifikasi)
+        // Poster/gambar besar (mis. episode baru): ditampilkan sebagai gambar notifikasi.
+        if (gambar != null) {
+            builder.setLargeIcon(gambar)
+            builder.setStyle(
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(gambar)
+                    .bigLargeIcon(null as Bitmap?)
+                    .setBigContentTitle(judul)
+                    .setSummaryText(isi),
+            )
         }
+
+        // Pesan pribadi: sediakan tombol balas langsung dari panel notifikasi.
+        if (jenis == PushRouter.JENIS_CHAT && peer.isNotBlank()) {
+            builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            builder.addAction(aksiBalas(context, peer, id))
+        }
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(id, builder.build())
+        }
+    }
+
+    /** Ikon berbeda per jenis supaya asalnya langsung terbaca. */
+    private fun ikonUntuk(jenis: String): Int = when (jenis) {
+        PushRouter.JENIS_CHAT -> R.drawable.ic_stat_chat
+        PushRouter.JENIS_KOMENTAR -> R.drawable.ic_stat_reply
+        else -> R.drawable.ic_stat_kyora
+    }
+
+    /**
+     * Tindakan **Balas** pada notifikasi chat.
+     *
+     * Teks balasan dikirim lewat [ChatReplyReceiver]. PendingIntent-nya harus bisa diubah sistem
+     * (`FLAG_MUTABLE`) supaya teks yang diketik bisa disisipkan ke dalamnya.
+     */
+    private fun aksiBalas(context: Context, peer: String, notifId: Int): NotificationCompat.Action {
+        val intent = Intent(context, ChatReplyReceiver::class.java).apply {
+            putExtra(ChatReplyReceiver.EXTRA_PEER, peer)
+            putExtra(ChatReplyReceiver.EXTRA_NOTIF_ID, notifId)
+        }
+        // FLAG_MUTABLE hanya dikenal sejak Android 12; di bawah itu bit-nya diabaikan, tapi
+        // dijaga eksplisit supaya jelas dan aman di semua versi yang didukung aplikasi.
+        val bisaDiubah = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE
+        } else {
+            0
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            notifId + 101,
+            intent,
+            bisaDiubah or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val remote = RemoteInput.Builder(ChatReplyReceiver.KEY_BALASAN)
+            .setLabel("Balas pesan…")
+            .build()
+        return NotificationCompat.Action.Builder(R.drawable.ic_stat_reply, "Balas", pending)
+            .addRemoteInput(remote)
+            .setAllowGeneratedReplies(true)
+            .build()
+    }
+
+    /** Id notifikasi stabil per percakapan/komentar, supaya tidak menumpuk. */
+    private fun notifId(jenis: String, data: Map<String, String>): Int {
+        val kunci = jenis + "|" + (data["dari"].orEmpty().ifBlank {
+            data["episode"].orEmpty().ifBlank { data["komentar"].orEmpty() }
+        })
+        return if (kunci == "|") System.currentTimeMillis().toInt() else kunci.hashCode()
     }
 }
