@@ -37,18 +37,19 @@ private val KyoraColors = darkColorScheme(
 )
 
 /**
- * Keluarga huruf Kyora: **Plus Jakarta Sans** (SIL Open Font License).
+ * Keluarga huruf Kyora: **Sora** (SIL Open Font License).
  *
- * Sengaja dibundel, bukan memakai huruf bawaan sistem: huruf bawaan berbeda-beda di tiap merek HP,
- * jadi tampilan Kyora ikut berubah dan terasa polos. Semua bobot yang dipakai aplikasi disertakan
- * sebagai berkas statis supaya tebal hurufnya pasti sama di semua perangkat.
+ * Sora dipilih karena bentuknya geometris dan tegas — modern, punya karakter, tetapi tetap bersih
+ * dan mudah dibaca panjang. Sebelumnya aplikasi memakai huruf yang terlalu mirip dengan huruf
+ * bawaan HP sehingga perubahannya hampir tidak terasa. Semua bobot disertakan sebagai berkas
+ * statis supaya tebal hurufnya pasti sama di setiap perangkat.
  */
 val KyoraFont = FontFamily(
-    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
-    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
+    Font(R.font.sora_regular, FontWeight.Normal),
+    Font(R.font.sora_medium, FontWeight.Medium),
+    Font(R.font.sora_semibold, FontWeight.SemiBold),
+    Font(R.font.sora_bold, FontWeight.Bold),
+    Font(R.font.sora_extrabold, FontWeight.ExtraBold),
 )
 
 /** Menyalin satu gaya tipografi apa pun agar memakai huruf Kyora. */
