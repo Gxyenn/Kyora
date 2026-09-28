@@ -92,6 +92,23 @@ private class SectionState {
     var error by mutableStateOf<String?>(null)
 }
 
+/**
+ * Cache beranda yang hidup selama aplikasi berjalan.
+ *
+ * Dulu state tiap seksi dibuat ulang dari nol setiap kali beranda dikomposisi ulang (mis. setelah
+ * kembali dari halaman detail). Akibatnya daftar dikosongkan dulu, lalu dimuat lagi — berkedip,
+ * dan posisi gulir hilang. Sekarang isinya disimpan di sini: saat kembali, daftar lama langsung
+ * tampil sementara data terbaru menyusul di belakang **tanpa menghapus apa pun**.
+ */
+private object HomeFeed {
+    val popular = SectionState()
+    val recent = SectionState()
+    val recommended = SectionState()
+    var genres by mutableStateOf<List<Genre>>(emptyList())
+    /** Bernilai benar setelah pemuatan pertama selesai. */
+    var pernahDimuat: Boolean = false
+}
+
 /** Berapa kartu populer yang ikut bergiliran di hero beranda. */
 private const val HERO_SLIDES = 3
 
@@ -114,10 +131,10 @@ fun HomeScreen(
     // Scope untuk aksi notifikasi (tandai dibaca / hapus) — keduanya fungsi suspend.
     val scope = rememberCoroutineScope()
 
-    val popular = remember { SectionState() }
-    val recent = remember { SectionState() }
-    val recommended = remember { SectionState() }
-    var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
+    val popular = HomeFeed.popular
+    val recent = HomeFeed.recent
+    val recommended = HomeFeed.recommended
+    val genres = HomeFeed.genres
     var showGenres by remember { mutableStateOf(false) }
     var showNotif by remember { mutableStateOf(false) }
 
@@ -133,25 +150,51 @@ fun HomeScreen(
         }
     }
 
-    suspend fun loadSection(state: SectionState, action: String) {
-        state.loading = true
+    /**
+     * Memuat satu seksi.
+     *
+     * [tampilkanKerangka] hanya benar saat pemuatan **pertama**: kalau daftar sudah ada, isi lama
+     * tetap tampil dan data baru menggantikannya begitu tiba — tidak ada kedipan "kerangka lalu
+     * muat ulang". Saat menyegarkan (bukan pemuatan pertama) respons diambil segar dari jaringan,
+     * jadi perubahan di API langsung ikut terbarui.
+     */
+    suspend fun loadSection(state: SectionState, action: String, tampilkanKerangka: Boolean) {
+        if (tampilkanKerangka && state.items.isEmpty()) state.loading = true
         state.error = null
-        runCatching { repo.api.list(action) }
+        runCatching { repo.api.list(action, refresh = !tampilkanKerangka) }
             .onSuccess { state.items = it.items }
-            .onFailure { state.error = it.message }
+            .onFailure {
+                // Kegagalan menyegarkan tidak boleh menghapus daftar yang sudah tampil.
+                if (state.items.isEmpty()) state.error = it.message
+            }
         state.loading = false
     }
 
     var reloadToken by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(reloadToken) {
+        val pertama = !HomeFeed.pernahDimuat
+        HomeFeed.pernahDimuat = true
         coroutineScope {
-            val p = async { loadSection(popular, "popular") }
-            val r = async { loadSection(recent, "recent-updates") }
-            val rc = async { loadSection(recommended, "recommended") }
-            val g = async { runCatching { repo.api.genres() }.getOrDefault(emptyList()) }
+            val p = async { loadSection(popular, "popular", pertama) }
+            val r = async { loadSection(recent, "recent-updates", pertama) }
+            val rc = async { loadSection(recommended, "recommended", pertama) }
+            val g = async { runCatching { repo.api.genres() }.getOrDefault(HomeFeed.genres) }
             p.await(); r.await(); rc.await()
-            genres = g.await()
+            HomeFeed.genres = g.await()
+        }
+    }
+
+    // Penyegaran berkala: selama beranda terbuka, daftar ikut terbarui sendiri kalau API punya
+    // data baru. Isinya hanya diperbarui di tempat — tidak dikosongkan lebih dulu.
+    LaunchedEffect(reloadToken) {
+        while (true) {
+            delay(90_000)
+            coroutineScope {
+                launch { loadSection(popular, "popular", false) }
+                launch { loadSection(recent, "recent-updates", false) }
+                launch { loadSection(recommended, "recommended", false) }
+            }
         }
     }
 

@@ -48,9 +48,13 @@ class Pager<T>(
             // setelah menekan "Coba Lagi".
             throw c
         } catch (t: Throwable) {
-            error = t.message ?: "Terjadi kesalahan tak terduga"
-            items = emptyList()
-            hasMore = false
+            // Kalau daftar sudah terisi, kegagalan menyegarkan cukup diabaikan diam-diam: isi lama
+            // tetap tampil dan posisi gulir tidak hilang. Hanya daftar kosong yang menampilkan
+            // pesan gagal.
+            if (items.isEmpty()) {
+                error = t.message ?: "Terjadi kesalahan tak terduga"
+                hasMore = false
+            }
         } finally {
             loading = false
             inFlight = false
