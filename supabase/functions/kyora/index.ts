@@ -2687,6 +2687,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           { jenis: "test" },
         );
         if (hasil === "ok") terkirim++;
+        // Token yang sudah tidak berlaku langsung dibuang supaya daftar tetap bersih.
+        if (hasil === "stale") {
+          await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
+        }
       }
       return ok({ terkirim, perangkat: daftar.length });
     }

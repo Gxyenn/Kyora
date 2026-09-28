@@ -101,6 +101,8 @@ fun ProfileScreen(
     var notif by remember { mutableStateOf(repo.commentNotifications) }
     // Notifikasi kabar episode baru (Firebase). Menyala secara bawaan.
     var notifAnime by remember { mutableStateOf(repo.notifAnime) }
+    var ujiNotifSedang by remember { mutableStateOf(false) }
+    var ujiNotifHasil by remember { mutableStateOf<String?>(null) }
     // Android 13+ meminta izin notifikasi. Diminta tepat saat sakelar dinyalakan.
     val izinNotifikasi = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -239,6 +241,30 @@ fun ProfileScreen(
                             }
                         },
                     )
+                    if (notifAnime) {
+                        Spacer(Modifier.height(12.dp))
+                        ActionRow(
+                            label = "Kirim notifikasi uji",
+                            icon = KyoraIcons.Notif,
+                            trailing = if (ujiNotifSedang) "Mengirim…" else null,
+                            onClick = {
+                                ujiNotifSedang = true
+                                scope.launch {
+                                    val jumlah = repo.ujiNotifikasi()
+                                    ujiNotifHasil = when {
+                                        jumlah == null -> "Gagal menghubungi server. Coba lagi nanti."
+                                        jumlah > 0 -> "Terkirim — cek panel notifikasi HP-mu."
+                                        else -> "Belum terkirim. Buka ulang aplikasi (biar perangkat terdaftar) lalu coba lagi."
+                                    }
+                                    ujiNotifSedang = false
+                                }
+                            },
+                        )
+                        ujiNotifHasil?.let {
+                            Spacer(Modifier.height(6.dp))
+                            Text(it, color = KyoraMutedForeground, fontSize = 10.5.sp)
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     ToggleRow(
                         title = "Notifikasi balasan",

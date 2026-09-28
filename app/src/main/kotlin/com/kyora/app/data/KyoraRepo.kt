@@ -330,6 +330,10 @@ class KyoraRepo(context: Context) {
         runCatching { cloud.registerDevice(token, true) }
     }
 
+    /** Kirim notifikasi uji ke perangkat ini. `null` = gagal menghubungi server. */
+    suspend fun ujiNotifikasi(): Int? =
+        cloud.kirimNotifikasiUji().getOrNull()
+
     /** Dipanggil dari sakelar di Profil. */
     suspend fun aturNotifikasiAnime(aktif: Boolean) {
         notifAnime = aktif

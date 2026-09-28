@@ -477,6 +477,12 @@ class KyoraCloud {
         Unit
     }
 
+    /** Kirim notifikasi uji ke perangkat sendiri. Mengembalikan jumlah yang terkirim. */
+    suspend fun kirimNotifikasiUji(): Result<Int> = runCatching {
+        val obj = call("POST", "/push/test", JSONObject())
+        obj.optJSONObject("data")?.optInt("terkirim") ?: 0
+    }
+
     suspend fun unregisterDevice(token: String?): Result<Unit> = runCatching {
         call("POST", "/push/unregister", JSONObject().apply {
             if (!token.isNullOrBlank()) put("token", token)
