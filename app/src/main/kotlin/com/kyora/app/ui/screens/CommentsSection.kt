@@ -673,27 +673,21 @@ private fun CommentItem(
                 // Penanda sematan: komentar ini milik Developer dan selalu di paling atas,
                 // tetapi tetap komentar biasa — bisa dibalas seperti komentar lain.
                 if (comment.pinned) {
-                    Spacer(Modifier.height(3.dp))
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(KyoraPrimary.copy(alpha = 0.14f))
-                            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             KyoraIcons.Person,
                             contentDescription = null,
-                            tint = KyoraPrimary,
-                            modifier = Modifier.size(10.dp),
+                            tint = KyoraPrimary.copy(alpha = 0.85f),
+                            modifier = Modifier.size(9.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(3.dp))
                         Text(
-                            "Disematkan Developer",
-                            color = KyoraPrimary,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            "Disematkan",
+                            color = KyoraPrimary.copy(alpha = 0.85f),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.2.sp,
                         )
                     }
                 }

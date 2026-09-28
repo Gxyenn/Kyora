@@ -177,10 +177,11 @@ fun LibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     items(history, key = { it.episodeSlug }) { entry ->
+                        // Menekan kartu riwayat mana pun langsung melanjutkan ke episode itu di
+                        // layar Tonton — bukan ke halaman detail anime.
                         HistoryRow(
                             entry = entry,
                             onResume = { onOpenEpisode(entry.episodeSlug) },
-                            onOpenAnime = { onOpenAnimeSlug(entry.animeSlug) },
                         )
                     }
                     item {
@@ -207,7 +208,6 @@ fun LibraryScreen(
 private fun HistoryRow(
     entry: HistoryEntry,
     onResume: () -> Unit,
-    onOpenAnime: () -> Unit,
 ) {
     Row(
         Modifier
@@ -243,7 +243,6 @@ private fun HistoryRow(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable { onOpenAnime() },
             )
             Spacer(Modifier.height(3.dp))
             Text(

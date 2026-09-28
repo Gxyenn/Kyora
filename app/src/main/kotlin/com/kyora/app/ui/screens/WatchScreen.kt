@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -547,7 +552,6 @@ private fun EpisodeRow(
                             when {
                                 isCurrent -> KyoraVioletSoft
                                 sudah -> KyoraViolet.copy(alpha = 0.6f)
-                                sebagian -> KyoraViolet.copy(alpha = 0.4f)
                                 else -> KyoraBorder
                             },
                             RoundedCornerShape(15.dp),
@@ -555,47 +559,38 @@ private fun EpisodeRow(
                         .clickable { onSelect(ep) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // "Tanda watch" sesuai progres: ubin terisi dari bawah setinggi persentase
-                    // tontonan (50% = separuh ubin), dengan bar kemajuan di dasarnya. Episode
-                    // yang benar-benar habis (≥95%) baru mendapat centang penuh.
+                    // "Tanda watch" yang bersih: **lingkar progres** mengelilingi nomor episode.
+                    // 50% tontonan = lingkar terisi separuh. Nomor tidak pernah tertutup, jadi
+                    // tetap terbaca dan tema tidak dirusak oleh blok warna besar.
                     if (sebagian && !isCurrent && entri != null) {
                         val maju = entri.progress.coerceIn(0f, 1f)
-                        // Latar lembut supaya nomor episode tetap terbaca di atas isian.
-                        Box(
+                        Canvas(
                             Modifier
                                 .matchParentSize()
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(KyoraViolet.copy(alpha = 0.08f)),
-                        )
-                        // Isian setinggi progres sebenarnya.
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(ukuran * maju)
-                                .background(KyoraViolet.copy(alpha = 0.32f)),
-                        )
-                        // Garis tepi isian supaya batas "setengah" terlihat tegas.
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(ukuran * maju)
-                                .border(1.dp, KyoraViolet.copy(alpha = 0.5f), RoundedCornerShape(15.dp)),
-                        )
-                        // Bar kemajuan tipis di dasar ubin.
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .background(KyoraViolet.copy(alpha = 0.30f)),
+                                .padding(2.dp),
                         ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(maju)
-                                    .height(3.dp)
-                                    .background(KyoraViolet),
+                            val tebal = 2.5.dp.toPx()
+                            val geser = tebal / 2f
+                            val busur = Size(size.width - tebal, size.height - tebal)
+                            // Jalur dasar: samar, menandakan "pernah ditonton".
+                            drawArc(
+                                color = KyoraViolet.copy(alpha = 0.16f),
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(geser, geser),
+                                size = busur,
+                                style = Stroke(width = tebal, cap = StrokeCap.Round),
+                            )
+                            // Bagian yang sudah ditonton.
+                            drawArc(
+                                color = KyoraViolet,
+                                startAngle = -90f,
+                                sweepAngle = 360f * maju,
+                                useCenter = false,
+                                topLeft = Offset(geser, geser),
+                                size = busur,
+                                style = Stroke(width = tebal, cap = StrokeCap.Round),
                             )
                         }
                     }
