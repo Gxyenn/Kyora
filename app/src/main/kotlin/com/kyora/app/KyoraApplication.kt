@@ -15,6 +15,8 @@ class KyoraApplication : Application() {
         super.onCreate()
         instance = this
         repo = KyoraRepo(this)
+        // Saluran notifikasi dibuat sedini mungkin supaya notifikasi pertama tidak terlewat.
+        com.kyora.app.push.PushNotifier.pastikanChannel(this)
     }
 
     companion object {

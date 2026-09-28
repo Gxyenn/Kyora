@@ -204,6 +204,232 @@ async function rows<T = any>(path: string, init?: RequestInit): Promise<T[]> {
   return text ? (JSON.parse(text) as T[]) : [];
 }
 
+
+/* ------------------------------------------------------------------------- push (FCM) ---- */
+
+/**
+ * Notifikasi push lewat **Firebase Cloud Messaging HTTP v1**.
+ *
+ * Kredensial service account disimpan sebagai secret Supabase (tidak pernah ikut ke aplikasi):
+ *   FIREBASE_PROJECT_ID · FIREBASE_CLIENT_EMAIL · FIREBASE_PRIVATE_KEY
+ *
+ * Alur: buat JWT (RS256) → tukar jadi access token OAuth → kirim pesan ke FCM.
+ * Access token disimpan di memori selama ±50 menit supaya tidak menukar berulang kali.
+ */
+const FIREBASE_PROJECT_ID = Deno.env.get("FIREBASE_PROJECT_ID") ?? "";
+const FIREBASE_CLIENT_EMAIL = Deno.env.get("FIREBASE_CLIENT_EMAIL") ?? "";
+const FIREBASE_PRIVATE_KEY = (Deno.env.get("FIREBASE_PRIVATE_KEY") ?? "").replace(/\\n/g, "\n");
+const FCM_SIAP = !!(FIREBASE_PROJECT_ID && FIREBASE_CLIENT_EMAIL && FIREBASE_PRIVATE_KEY);
+const CRON_TOKEN = Deno.env.get("KYORA_CRON_TOKEN") ?? "";
+
+let fcmTokenCache: { value: string; expMs: number } | null = null;
+
+const b64url = (data: Uint8Array | string): string => {
+  const teks = typeof data === "string"
+    ? data
+    : Array.from(data).map((b) => String.fromCharCode(b)).join("");
+  return btoa(teks).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+function pemKePkcs8(pem: string): ArrayBuffer {
+  const isi = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const bin = atob(isi);
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return buf.buffer;
+}
+
+/** Access token OAuth untuk Firebase (di-cache di memori). */
+async function fcmAccessToken(): Promise<string | null> {
+  if (!FCM_SIAP) return null;
+  const now = Date.now();
+  if (fcmTokenCache && fcmTokenCache.expMs > now + 60_000) return fcmTokenCache.value;
+
+  try {
+    const detik = Math.floor(now / 1000);
+    const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const claims = b64url(JSON.stringify({
+      iss: FIREBASE_CLIENT_EMAIL,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: detik,
+      exp: detik + 3600,
+    }));
+    const unsigned = `${header}.${claims}`;
+
+    const key = await crypto.subtle.importKey(
+      "pkcs8",
+      pemKePkcs8(FIREBASE_PRIVATE_KEY),
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sig = new Uint8Array(
+      await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)),
+    );
+    const jwt = `${unsigned}.${b64url(sig)}`;
+
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: jwt,
+      }),
+    });
+    if (!res.ok) {
+      console.error("[kyora] fcm token gagal:", res.status);
+      return null;
+    }
+    const data = await res.json();
+    if (!data?.access_token) return null;
+    fcmTokenCache = {
+      value: String(data.access_token),
+      expMs: now + (Number(data.expires_in ?? 3600)) * 1000,
+    };
+    return fcmTokenCache.value;
+  } catch (err) {
+    console.error("[kyora] fcm token error:", (err as Error).message);
+    return null;
+  }
+}
+
+/** Kirim satu pesan. `stale` = token perangkat sudah tidak berlaku dan perlu dihapus. */
+async function kirimFcm(
+  perangkat: string,
+  judul: string,
+  isi: string,
+  data: Record<string, string> = {},
+): Promise<"ok" | "stale" | "gagal"> {
+  const access = await fcmAccessToken();
+  if (!access) return "gagal";
+  try {
+    const res = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/messages:send`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${access}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          message: {
+            token: perangkat,
+            notification: { title: judul, body: isi },
+            data,
+            android: {
+              priority: "high",
+              notification: { channel_id: "kyora_updates", color: "#8B5CF6" },
+            },
+          },
+        }),
+      },
+    );
+    if (res.ok) return "ok";
+    const teks = await res.text();
+    if (res.status === 404 || /UNREGISTERED|NOT_FOUND|INVALID_ARGUMENT/i.test(teks)) return "stale";
+    console.error("[kyora] fcm gagal:", res.status, teks.slice(0, 180));
+    return "gagal";
+  } catch (err) {
+    console.error("[kyora] fcm error:", (err as Error).message);
+    return "gagal";
+  }
+}
+
+/** Kirim ke semua perangkat yang mengaktifkan notifikasi. Token mati ikut dibersihkan. */
+async function kirimKeSemua(judul: string, isi: string, data: Record<string, string> = {}) {
+  const daftar = await rows("device_tokens?select=token&enabled=is.true&limit=2000");
+  let terkirim = 0;
+  let dibersihkan = 0;
+  for (const r of daftar) {
+    const hasil = await kirimFcm(String(r.token), judul, isi, data);
+    if (hasil === "ok") terkirim++;
+    if (hasil === "stale") {
+      await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
+      dibersihkan++;
+    }
+  }
+  return { perangkat: daftar.length, terkirim, dibersihkan };
+}
+
+/**
+ * Pemindaian berkala: cek episode baru dari katalog, lalu rilis aplikasi baru.
+ *
+ * Sumber episode baru adalah endpoint `recent-updates` penyedia katalog. Id update disimpan
+ * sebagai penanda; yang belum pernah terlihat itulah yang dikirim sebagai notifikasi
+ * (maksimal 5 per pemindaian supaya tidak membanjiri).
+ */
+async function pushScan() {
+  if (!FCM_SIAP) return { error: "fcm_belum_dikonfigurasi" };
+
+  const stateRows = await rows("app_settings?select=value&key=eq.push_state");
+  const state: any = stateRows[0]?.value ?? {};
+  const sebelumnya: string[] = Array.isArray(state.last_updates) ? state.last_updates : [];
+
+  // 1) Episode baru dari katalog.
+  let terbaru: any[] = [];
+  try {
+    const url = new URL(`${CATALOG_BASE}${CATALOG_PATH}/recent-updates`);
+    url.searchParams.set("source", CATALOG_SOURCE);
+    url.searchParams.set("page", "1");
+    if (CATALOG_KEY) url.searchParams.set("key", CATALOG_KEY);
+    const res = await fetch(url, {
+      headers: { accept: "application/json", "user-agent": "Kyora/1.0 (Android)" },
+    });
+    const data = await res.json();
+    terbaru = Array.isArray(data?.data) ? data.data : [];
+  } catch (err) {
+    console.error("[kyora] scan katalog gagal:", (err as Error).message);
+  }
+
+  const ids = terbaru.map((x) => String(x?.update_id ?? "")).filter(Boolean);
+  let animeBaru = 0;
+  if (sebelumnya.length && ids.length) {
+    const baru = terbaru.filter((x) => !sebelumnya.includes(String(x?.update_id ?? "")));
+    for (const item of baru.slice(0, 5)) {
+      const judul = `Episode baru · ${String(item?.title ?? "Anime")}`;
+      const isi = item?.episode
+        ? `${String(item.episode)} sudah bisa ditonton di Kyora`
+        : "Episode terbaru sudah bisa ditonton di Kyora";
+      await kirimKeSemua(judul, isi, {
+        jenis: "anime",
+        slug: String(item?.slug ?? ""),
+        episode: String(item?.episode ?? ""),
+      });
+      animeBaru++;
+    }
+  }
+
+  // 2) Rilis aplikasi baru.
+  let versiTerbaru = "";
+  try {
+    await refreshReleaseIfStale();
+    const rel = await rows("app_settings?select=value&key=eq.update");
+    versiTerbaru = String((rel[0]?.value as any)?.version ?? "");
+  } catch { /* abaikan */ }
+
+  let rilisBaru = false;
+  const versiLama = String(state.last_version ?? "");
+  if (versiTerbaru && versiLama && versiTerbaru !== versiLama) {
+    await kirimKeSemua(
+      `Kyora ${versiTerbaru} sudah tersedia`,
+      "Buka Kyora untuk memasang pembaruannya.",
+      { jenis: "app", versi: versiTerbaru },
+    );
+    rilisBaru = true;
+  }
+
+  const baru = {
+    last_updates: ids.slice(0, 60),
+    last_version: versiTerbaru || versiLama,
+    updated_at: new Date().toISOString(),
+  };
+  await rows("app_settings?on_conflict=key", {
+    method: "POST",
+    headers: MERGE,
+    body: JSON.stringify({ key: "push_state", value: baru, updated_at: new Date().toISOString() }),
+  });
+
+  return { id_dilihat: ids.length, anime_baru: animeBaru, rilis_baru: rilisBaru, versi: versiTerbaru };
+}
+
 /* ------------------------------------------------------------------------------ pemeran ---- */
 
 /** Ambil baris pengguna dari `sub` (Google subject) yang dikirim aplikasi. */
@@ -891,7 +1117,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   const method = req.method.toUpperCase();
   const q = url.searchParams;
 
-  if (API_TOKEN && req.headers.get("x-kyora-token") !== API_TOKEN) {
+  // `/push/scan` dikecualikan: itu dipanggil penjadwal server, bukan aplikasi, dan sudah
+  // dilindungi kunci rahasianya sendiri (`x-kyora-cron`).
+  if (API_TOKEN && path !== "/push/scan" && req.headers.get("x-kyora-token") !== API_TOKEN) {
     return fail(401, "Token tidak valid");
   }
 
@@ -2390,6 +2618,84 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       } catch (err) {
         return fail(502, `Gagal menghubungi GitHub: ${(err as Error).message}`);
       }
+    }
+
+    /* ------------------------------------------------------------------------ notifikasi ---- */
+
+    /** Daftarkan token perangkat FCM milik pemanggil. */
+    if (path === "/push/register" && method === "POST") {
+      const id = await identify(req);
+      if (!id) return fail(401, "Login Google diperlukan");
+      const body = await req.json().catch(() => ({}));
+      const perangkat = String(body?.token ?? "").trim();
+      if (!perangkat) return fail(400, "Token perangkat kosong");
+      const aktif = body?.enabled === undefined ? true : !!body.enabled;
+      await rows("device_tokens?on_conflict=token", {
+        method: "POST",
+        headers: MERGE,
+        body: JSON.stringify({
+          token: perangkat,
+          user_id: id.sub,
+          email: (id.email ?? "").toLowerCase(),
+          platform: String(body?.platform ?? "android"),
+          enabled: aktif,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+      return ok({ terdaftar: true, aktif });
+    }
+
+    /** Nyalakan / matikan notifikasi untuk semua perangkat pemanggil. */
+    if (path === "/push/enabled" && method === "POST") {
+      const id = await identify(req);
+      if (!id) return fail(401, "Login Google diperlukan");
+      const body = await req.json().catch(() => ({}));
+      const aktif = !!body?.enabled;
+      await rows(`device_tokens?user_id=eq.${enc(id.sub)}`, {
+        method: "PATCH",
+        headers: { ...MERGE, Prefer: "return=minimal" },
+        body: JSON.stringify({ enabled: aktif, updated_at: new Date().toISOString() }),
+      });
+      return ok({ aktif });
+    }
+
+    /** Hapus token (dipakai saat keluar akun atau mematikan notifikasi). */
+    if (path === "/push/unregister" && method === "POST") {
+      const id = await identify(req);
+      if (!id) return fail(401, "Login Google diperlukan");
+      const body = await req.json().catch(() => ({}));
+      const perangkat = String(body?.token ?? "").trim();
+      if (perangkat) {
+        await rows(`device_tokens?token=eq.${enc(perangkat)}`, { method: "DELETE" });
+      } else {
+        await rows(`device_tokens?user_id=eq.${enc(id.sub)}`, { method: "DELETE" });
+      }
+      return ok({ dihapus: true });
+    }
+
+    /** Kirim notifikasi uji ke perangkat pemanggil. */
+    if (path === "/push/test" && method === "POST") {
+      const id = await identify(req);
+      if (!id) return fail(401, "Login Google diperlukan");
+      const daftar = await rows(`device_tokens?select=token&user_id=eq.${enc(id.sub)}`);
+      let terkirim = 0;
+      for (const r of daftar) {
+        const hasil = await kirimFcm(
+          String(r.token),
+          "Notifikasi Kyora aktif",
+          "Kalau kamu melihat ini, kabar episode baru akan sampai ke HP ini.",
+          { jenis: "test" },
+        );
+        if (hasil === "ok") terkirim++;
+      }
+      return ok({ terkirim, perangkat: daftar.length });
+    }
+
+    /** Pemindaian berkala (dipanggil penjadwal, bukan aplikasi). */
+    if (path === "/push/scan" && (method === "POST" || method === "GET")) {
+      const kunci = req.headers.get("x-kyora-cron") ?? "";
+      if (!CRON_TOKEN || kunci !== CRON_TOKEN) return fail(401, "Tidak diizinkan");
+      return ok(await pushScan());
     }
 
     /* ----------------------------------------------------------------------- katalog ---- */

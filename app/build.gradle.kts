@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
 }
 
 /**
@@ -48,8 +49,8 @@ android {
         // Skema ini harus SAMA dengan yang dipakai Edge Function saat membaca tag rilis
         // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
         //
-        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 21100
-        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.11"
+        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 21200
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.12"
     }
 
     signingConfigs {
@@ -159,6 +160,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // Notifikasi push (Firebase Cloud Messaging) — kabar episode baru & rilis aplikasi.
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
 
     // Login Google lewat Google Account Picker (Credential Manager API).
     // credentials → API inti; credentials-play-services-auth → jembatan ke Google Play Services;

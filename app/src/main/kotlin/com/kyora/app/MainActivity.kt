@@ -203,7 +203,11 @@ private fun KyoraApp() {
     // pembaruan aplikasi) atau sudah ditolak server, diperbaiki otomatis di sini — sehingga
     // pengguna tidak lagi melihat "Login Google diperlukan" di tengah pemakaian.
     LaunchedEffect(gate) {
-        if (gate == EntryGate.App) repo.pastikanSesi()
+        if (gate == EntryGate.App) {
+            repo.pastikanSesi()
+            // Setelah sesi dipastikan, selaraskan pendaftaran notifikasi perangkat.
+            repo.sinkronkanNotifikasi()
+        }
     }
 
     // Konfigurasi pemilik (perawatan, popup, info rilis) diperiksa berkala selama aplikasi terbuka:
@@ -386,6 +390,8 @@ private fun KyoraShell(
     // di perangkat baru walau sudah ada di server.
     LaunchedEffect(Unit) {
         if (repo.isSignedIn) repo.pullFromCloud()
+        // Daftarkan/lepaskan perangkat ini dari notifikasi sesuai pilihan di Profil.
+        if (repo.isSignedIn) repo.sinkronkanNotifikasi()
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

@@ -171,6 +171,14 @@ fun KyoraVideoPlayer(
     streamHeaders: Map<String, String> = emptyMap(),
     title: String,
     episodeLabel: String?,
+    /**
+     * Nama episode yang sedang dituju saat pengguna menekan episode berikutnya/sebelumnya.
+     *
+     * Kalau tidak kosong, lapisan "sedang memuat" langsung ditampilkan menutupi video. Ini yang
+     * membuat perpindahan episode terasa jelas — terutama di layar penuh, karena tidak ada daftar
+     * episode yang bisa dilihat untuk memastikan yang mana sedang dibuka.
+     */
+    switchingLabel: String? = null,
     startPositionMs: Long,
     mediaId: String = "",
     episodes: List<Episode>,
@@ -313,6 +321,14 @@ fun KyoraVideoPlayer(
     var duration by remember { mutableLongStateOf(0L) }
     var buffered by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
+
+    // Saat pindah episode, video lama dihentikan supaya tidak terus berjalan diam-diam di balik
+    // lapisan pemuatan.
+    LaunchedEffect(switchingLabel) {
+        if (switchingLabel != null) {
+            runCatching { if (player.isPlaying) player.pause() }
+        }
+    }
     var isBuffering by remember { mutableStateOf(true) }
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var playerError by remember { mutableStateOf<String?>(null) }
@@ -1014,6 +1030,36 @@ fun KyoraVideoPlayer(
                         label = "Buka kunci",
                         size = 40,
                         onClick = { locked = false; controlsVisible = true },
+                    )
+                }
+            }
+        }
+
+        /* ------------------------------------------------------- pindah episode ---- */
+
+        // Ditampilkan menutupi seluruh area video (termasuk kontrol) selama episode baru dimuat,
+        // jadi jelas bahwa perpindahan sedang berjalan, bukan aplikasi yang berhenti merespons.
+        switchingLabel?.let { label ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.74f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    KyoraFaceLoadingRing(size = 72.dp)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Memuat $label",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Sebentar ya, episode barunya sedang disiapkan…",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
                     )
                 }
             }

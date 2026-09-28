@@ -457,6 +457,33 @@ class KyoraCloud {
     }
 
     /** Hapus token sesi di server saat keluar, supaya tidak bisa dipakai lagi. */
+
+    /* ------------------------------------------------------------- notifikasi perangkat ---- */
+
+    suspend fun registerDevice(token: String, enabled: Boolean): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/push/register",
+            JSONObject()
+                .put("token", token)
+                .put("enabled", enabled)
+                .put("platform", "android"),
+        )
+        Unit
+    }
+
+    suspend fun setPushEnabled(enabled: Boolean): Result<Unit> = runCatching {
+        call("POST", "/push/enabled", JSONObject().put("enabled", enabled))
+        Unit
+    }
+
+    suspend fun unregisterDevice(token: String?): Result<Unit> = runCatching {
+        call("POST", "/push/unregister", JSONObject().apply {
+            if (!token.isNullOrBlank()) put("token", token)
+        })
+        Unit
+    }
+
     suspend fun endSession(): Result<Unit> = runCatching {
         if (!configured) return@runCatching
         runCatching { call("DELETE", "/session") }

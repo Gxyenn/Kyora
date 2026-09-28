@@ -1,5 +1,10 @@
 package com.kyora.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.ActionRow
@@ -93,6 +99,20 @@ fun ProfileScreen(
     var autoplay by remember { mutableStateOf(repo.autoplayNext) }
     var gestures by remember { mutableStateOf(repo.gestures) }
     var notif by remember { mutableStateOf(repo.commentNotifications) }
+    // Notifikasi kabar episode baru (Firebase). Menyala secara bawaan.
+    var notifAnime by remember { mutableStateOf(repo.notifAnime) }
+    // Android 13+ meminta izin notifikasi. Diminta tepat saat sakelar dinyalakan.
+    val izinNotifikasi = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { diberikan ->
+        if (diberikan) {
+            scope.launch { repo.aturNotifikasiAnime(true) }
+        } else {
+            // Izin ditolak: sakelar dikembalikan mati supaya tidak tampak aktif padahal tidak.
+            notifAnime = false
+            scope.launch { repo.aturNotifikasiAnime(false) }
+        }
+    }
     var cacheCleared by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
     var showAppInfo by remember { mutableStateOf(false) }
@@ -199,7 +219,27 @@ fun ProfileScreen(
             }
 
             item {
-                SettingsGroup("Komentar") {
+                SettingsGroup("Notifikasi") {
+                    ToggleRow(
+                        title = "Kabar episode baru",
+                        subtitle = "Beri tahu saat ada episode atau anime baru di Kyora",
+                        checked = notifAnime,
+                        onChange = { aktif ->
+                            notifAnime = aktif
+                            val perluIzin = aktif &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                ) != PackageManager.PERMISSION_GRANTED
+                            if (perluIzin) {
+                                izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                scope.launch { repo.aturNotifikasiAnime(aktif) }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(12.dp))
                     ToggleRow(
                         title = "Notifikasi balasan",
                         subtitle = "Tandai komentar yang dibalas ke kamu",

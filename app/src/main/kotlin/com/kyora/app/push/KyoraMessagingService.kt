@@ -1,0 +1,40 @@
+package com.kyora.app.push
+
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import com.kyora.app.KyoraApplication
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Penerima notifikasi Firebase Cloud Messaging.
+ *
+ * Dua hal yang ditangani:
+ *  - **Pesan masuk** → ditampilkan sebagai notifikasi biasa. Judul/isi diambil dari bagian
+ *    `notification` (dikirim server), dengan cadangan dari `data` supaya tetap tampil walau
+ *    server hanya mengirim data.
+ *  - **Token baru** → langsung didaftarkan ke server supaya notifikasi tidak berhenti sampai.
+ */
+class KyoraMessagingService : FirebaseMessagingService() {
+
+    override fun onMessageReceived(pesan: RemoteMessage) {
+        val judul = pesan.notification?.title
+            ?: pesan.data["title"]
+            ?: "Kyora"
+        val isi = pesan.notification?.body
+            ?: pesan.data["body"]
+            ?: pesan.data["message"]
+            ?: "Ada kabar baru di Kyora."
+        PushNotifier.tampilkan(this, judul, isi)
+    }
+
+    override fun onNewToken(token: String) {
+        // Dipanggil juga saat aplikasi dipasang ulang atau token dirotasi Firebase.
+        runCatching {
+            CoroutineScope(Dispatchers.IO).launch {
+                KyoraApplication.repo.daftarkanTokenPerangkat(token)
+            }
+        }
+    }
+}

@@ -1,6 +1,7 @@
 package com.kyora.app.data
 
 import android.content.Context
+import com.kyora.app.push.PushTokens
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -300,9 +301,52 @@ class KyoraRepo(context: Context) {
         return true
     }
 
+    /* -------------------------------------------------------------- notifikasi anime ---- */
+
+    /** Notifikasi kabar episode baru & rilis aplikasi. Menyala secara bawaan. */
+    var notifAnime: Boolean
+        get() = prefs.getBoolean(KEY_NOTIF_ANIME, true)
+        set(v) = prefs.edit().putBoolean(KEY_NOTIF_ANIME, v).apply()
+
+    /** Daftarkan token perangkat ini (dipakai juga saat Firebase merotasi token). */
+    suspend fun daftarkanTokenPerangkat(token: String) {
+        if (!isSignedIn || token.isBlank()) return
+        runCatching { cloud.registerDevice(token, notifAnime) }
+    }
+
+    /**
+     * Selaraskan keadaan notifikasi dengan server.
+     *
+     * Dipanggil saat aplikasi dibuka dan setelah masuk: kalau menyala, token perangkat
+     * didaftarkan; kalau dimatikan, server diberi tahu supaya berhenti mengirim.
+     */
+    suspend fun sinkronkanNotifikasi() {
+        if (!isSignedIn) return
+        if (!notifAnime) {
+            runCatching { cloud.setPushEnabled(false) }
+            return
+        }
+        val token = PushTokens.ambil() ?: return
+        runCatching { cloud.registerDevice(token, true) }
+    }
+
+    /** Dipanggil dari sakelar di Profil. */
+    suspend fun aturNotifikasiAnime(aktif: Boolean) {
+        notifAnime = aktif
+        if (!isSignedIn) return
+        if (!aktif) {
+            runCatching { cloud.setPushEnabled(false) }
+            return
+        }
+        val token = PushTokens.ambil()
+        if (token != null) runCatching { cloud.registerDevice(token, true) }
+        else runCatching { cloud.setPushEnabled(true) }
+    }
+
     suspend fun signOut(context: Context) {
         GoogleAuth.signOut(context)
-        // Hapus sesi di server lebih dulu supaya token lama tidak bisa dipakai lagi.
+        // Lepaskan perangkat ini dari daftar notifikasi, lalu hapus sesi di server.
+        runCatching { cloud.unregisterDevice(PushTokens.ambil()) }
         runCatching { cloud.endSession() }
         currentUser = null
         idToken = null
@@ -790,6 +834,7 @@ class KyoraRepo(context: Context) {
         const val KEY_SERVER_UID = "account_server_uid"
         const val KEY_ID_TOKEN = "account_id_token"
         const val KEY_SESSION = "account_session"
+        const val KEY_NOTIF_ANIME = "notif_anime"
         const val KEY_ID_TOKEN_AT = "account_id_token_at"
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"

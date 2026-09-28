@@ -125,6 +125,9 @@ fun WatchScreen(
     // Episode yang pernah ditonton untuk judul ini — dipakai menandai daftar episode di bawah
     // pemutar, sama seperti penanda di halaman detail.
     var ditonton by remember { mutableStateOf<Map<String, com.kyora.app.data.HistoryEntry>>(emptyMap()) }
+    // Episode yang sedang dituju saat berpindah episode. Selama tidak kosong, pemutar menampilkan
+    // lapisan "sedang memuat" supaya perpindahan episode terlihat jelas — juga di layar penuh.
+    var switching by remember { mutableStateOf<String?>(null) }
 
     suspend fun load(showSpinner: Boolean) {
         if (showSpinner) loading = true
@@ -154,12 +157,17 @@ fun WatchScreen(
      */
     fun switchEpisode(slug: String) {
         if (slug == currentSlug) return
+        // Nama episode tujuan dipasang lebih dulu: lapisan pemuatan muncul seketika, jadi tidak
+        // ada jeda membingungkan antara menekan tombol dan video berganti.
+        val tujuan = anime?.episodes?.firstOrNull { it.slug == slug }
+        switching = tujuan?.let { "Episode ${it.number ?: "-"}" } ?: "episode baru"
         currentSlug = slug
         currentPosition = 0L
         duration = 0L
         scope.launch {
             load(showSpinner = false)
             (anime?.slug ?: episode?.animeSlug)?.let { ditonton = repo.watchedEpisodes(it) }
+            switching = null
         }
     }
 
@@ -224,6 +232,7 @@ fun WatchScreen(
                             streamHeaders = ep.streamHeaders,
                             title = anime?.title ?: ep.animeTitle ?: "Kyora",
                             episodeLabel = "Ep ${ep.episode ?: "-"}",
+                            switchingLabel = switching,
                             startPositionMs = startPosition,
                             mediaId = currentSlug,
                             episodes = episodes,
