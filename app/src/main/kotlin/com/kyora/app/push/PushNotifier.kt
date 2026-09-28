@@ -41,12 +41,28 @@ object PushNotifier {
         manager.createNotificationChannel(channel)
     }
 
-    /** Tampilkan satu notifikasi. Menekannya membuka aplikasi. */
-    fun tampilkan(context: Context, judul: String, isi: String) {
+    /**
+     * Tampilkan satu notifikasi.
+     *
+     * Menekannya membuka aplikasi pada tujuan yang tepat: [data] (dikirim server) dibawa sebagai
+     * extra Intent, lalu dibaca [PushRouter] oleh lapisan navigasi. Tanpa data, notifikasi hanya
+     * membuka aplikasi seperti biasa.
+     */
+    fun tampilkan(
+        context: Context,
+        judul: String,
+        isi: String,
+        data: Map<String, String> = emptyMap(),
+    ) {
         pastikanChannel(context)
 
         val bukaApp = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data.forEach { (kunci, nilai) ->
+                if (nilai.isNotBlank()) putExtra(PushRouter.extraKey(kunci), nilai)
+            }
         }
         val pending = PendingIntent.getActivity(
             context,

@@ -90,9 +90,14 @@ class VelyApi(private val context: Context) {
     }
 
     /** Endpoint list apa pun yang mengembalikan { data: [...] } + pagination. */
-    private suspend fun paged(path: String, page: Int, extra: Map<String, String?> = emptyMap()): Page<Anime> =
+    private suspend fun paged(
+        path: String,
+        page: Int,
+        extra: Map<String, String?> = emptyMap(),
+        forceRefresh: Boolean = false,
+    ): Page<Anime> =
         withContext(Dispatchers.IO) {
-            val obj = raw(buildUrl(path, extra + mapOf("page" to page.toString())))
+            val obj = raw(buildUrl(path, extra + mapOf("page" to page.toString())), forceRefresh = forceRefresh)
             val items = parseAnimeList(obj.optJSONArray("data"))
             val pag = obj.optJSONObject("pagination")
             val next = pag?.let { if (it.isNull("next_page")) null else it.optInt("next_page") }
@@ -113,8 +118,22 @@ class VelyApi(private val context: Context) {
             paged("/$action", page)
         } else paged("/$action", page)
 
-    suspend fun search(q: String, page: Int = 1): Page<Anime> =
-        paged("/search", page, mapOf("q" to q))
+    /**
+     * Pencarian anime.
+     *
+     * Bila permintaan pertama mengembalikan daftar kosong, sekali lagi dicoba **tanpa cache**.
+     * Penyedia kadang membalas kosong sesaat (kuota/lambat), dan hasil kosong itu ikut tersimpan
+     * di cache sehingga pencarian berikutnya dengan kata kunci sama tetap terlihat kosong — inilah
+     * yang dulu membuat pencarian seperti "Boruto" sesekali berkata "anime tidak ditemukan"
+     * padahal datanya ada di API.
+     */
+    suspend fun search(q: String, page: Int = 1): Page<Anime> {
+        val bersih = q.trim()
+        if (bersih.isBlank()) return Page(items = emptyList(), page = page, totalPages = 0, hasNext = false)
+        val pertama = paged("/search", page, mapOf("q" to bersih))
+        if (pertama.items.isNotEmpty() || page > 1) return pertama
+        return paged("/search", page, mapOf("q" to bersih), forceRefresh = true)
+    }
 
     suspend fun byGenre(slug: String, page: Int = 1): Page<Anime> =
         paged("/genre/$slug", page)

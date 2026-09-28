@@ -29,16 +29,29 @@ class Pager<T>(
         private set
 
     private var page = 0
-    private var inFlight = false
+    private var loadingMoreActive = false
+
+    /**
+     * Nomor "generasi" pemuatan.
+     *
+     * Setiap [refresh] menaikkannya. Pemuatan yang selesai setelah ada refresh yang lebih baru
+     * **tidak boleh** menimpa hasil terbaru. Ini yang memperbaiki bug pencarian: dulu, saat
+     * pengguna mengetik cepat, satu penyegaran yang masih berjalan membuat penyegaran kata kunci
+     * baru ikut dibatalkan diam-diam — daftar tetap kosong dan layar menampilkan
+     * "Anime tidak ditemukan" padahal API mengembalikan hasil.
+     */
+    private var generation = 0
 
     /** Muat ulang dari halaman pertama. */
     suspend fun refresh() {
-        if (inFlight) return
-        inFlight = true
+        // Sengaja TIDAK menunggu pemuatan sebelumnya: penantian itu justru bug lama. Pemuatan
+        // yang lebih baru selalu menang, dan yang lama dibuang saat selesai.
+        val gen = ++generation
         loading = true
         error = null
         try {
             val result = loader(1)
+            if (gen != generation) return
             items = result.items
             page = 1
             hasMore = result.hasNext
@@ -48,6 +61,7 @@ class Pager<T>(
             // setelah menekan "Coba Lagi".
             throw c
         } catch (t: Throwable) {
+            if (gen != generation) return
             // Kalau daftar sudah terisi, kegagalan menyegarkan cukup diabaikan diam-diam: isi lama
             // tetap tampil dan posisi gulir tidak hilang. Hanya daftar kosong yang menampilkan
             // pesan gagal.
@@ -56,18 +70,21 @@ class Pager<T>(
                 hasMore = false
             }
         } finally {
-            loading = false
-            inFlight = false
+            // Hanya generasi terbaru yang boleh mematikan penanda memuat; generasi lama bisa
+            // menyalakannya kembali secara tidak sengaja kalau tidak dijaga.
+            if (gen == generation) loading = false
         }
     }
 
     /** Muat halaman berikutnya (dipanggil saat trigger scroll terakhir terlihat). */
     suspend fun loadMore() {
-        if (inFlight || loading || !hasMore) return
-        inFlight = true
+        if (loadingMoreActive || loading || !hasMore) return
+        val gen = generation
+        loadingMoreActive = true
         loadingMore = true
         try {
             val result = loader(page + 1)
+            if (gen != generation) return
             if (result.items.isEmpty()) {
                 hasMore = false
             } else {
@@ -79,10 +96,10 @@ class Pager<T>(
             throw c
         } catch (_: Throwable) {
             // Kegagalan paging tidak boleh menghapus daftar yang sudah tampil.
-            hasMore = false
+            if (gen == generation) hasMore = false
         } finally {
-            loadingMore = false
-            inFlight = false
+            loadingMoreActive = false
+            if (gen == generation) loadingMore = false
         }
     }
 }

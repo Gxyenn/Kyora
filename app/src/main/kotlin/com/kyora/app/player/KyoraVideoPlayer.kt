@@ -102,7 +102,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.kyora.app.data.DownloadQuality
 import com.kyora.app.data.Episode
 import com.kyora.app.data.Stream
 import com.kyora.app.ui.components.kyoraClickableTight
@@ -161,7 +160,6 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 fun KyoraVideoPlayer(
     streamUrl: String,
     streams: List<Stream>,
-    downloads: List<DownloadQuality>,
     /**
      * Header HTTP yang diminta API untuk episode ini (`stream_headers`).
      *
@@ -366,6 +364,8 @@ fun KyoraVideoPlayer(
     // Sheet unduhan terpisah: daftar kualitas + server. Dibuka dari satu baris "Download"
     // di dalam panel pengaturan, supaya panel itu tidak dipenuhi daftar host.
     var showDownloadSheet by remember { mutableStateOf(false) }
+    // Kualitas yang tinggal menunggu konfirmasi sebelum unduhan benar-benar dimulai.
+    var pendingDownload by remember { mutableStateOf<Stream?>(null) }
     var showEpisodes by remember { mutableStateOf(false) }
     var subtitlesOn by remember { mutableStateOf(false) }
     var textTracks by remember { mutableStateOf<List<TrackChoice>>(emptyList()) }
@@ -1108,12 +1108,6 @@ fun KyoraVideoPlayer(
                         .build()
                 }
             },
-            downloads = downloads,
-            onOpenDownload = { url ->
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }
-            },
             onRequestDownloadSheet = {
                 showSettings = false
                 showDownloadSheet = true
@@ -1124,14 +1118,30 @@ fun KyoraVideoPlayer(
 
     if (showDownloadSheet) {
         com.kyora.app.ui.components.DownloadSheet(
-            downloads = downloads,
+            streams = streams,
             episodeLabel = episodeLabel,
-            onOpen = { url ->
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }
-            },
+            // Tidak langsung mengunduh: popup konfirmasi ditampilkan lebih dulu.
+            onPick = { stream -> pendingDownload = stream; showDownloadSheet = false },
             onDismiss = { showDownloadSheet = false },
+        )
+    }
+
+    // Konfirmasi unduhan: berkas diambil DownloadManager dengan header yang sama seperti pemutar.
+    pendingDownload?.let { stream ->
+        com.kyora.app.ui.components.StreamDownloadConfirm(
+            stream = stream,
+            episodeLabel = episodeLabel ?: "Episode",
+            onConfirm = {
+                val nama = "Kyora${episodeLabel?.let { " - $it" } ?: ""} - ${stream.quality}.mp4"
+                val id = com.kyora.app.data.StreamDownloader.unduh(context, stream.url, nama, streamHeaders)
+                Toast.makeText(
+                    context,
+                    if (id > 0) "Unduhan dimulai · ${stream.quality}" else "Gagal memulai unduhan",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                pendingDownload = null
+            },
+            onDismiss = { pendingDownload = null },
         )
     }
 
@@ -1615,8 +1625,6 @@ private fun SettingsPopup(
     selectedTrackIndex: Int?,
     onSubtitlesOff: () -> Unit,
     onSubtitleTrack: (TrackChoice) -> Unit,
-    downloads: List<DownloadQuality>,
-    onOpenDownload: (String) -> Unit,
     onRequestDownloadSheet: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1720,8 +1728,8 @@ private fun SettingsPopup(
                 }
 
                 PopupSection("Download") {
-                    if (downloads.isEmpty()) {
-                        PopupNote("Episode ini tidak menyediakan tautan unduhan.")
+                    if (streams.isEmpty()) {
+                        PopupNote("Episode ini tidak menyediakan berkas yang bisa diunduh.")
                     } else {
                         // Satu baris pintu masuk saja — daftar kualitas & host muncul di sheet
                         // terpisah (DownloadSheet), sama seperti di halaman Tonton.
@@ -1750,7 +1758,7 @@ private fun SettingsPopup(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "${downloads.size} kualitas",
+                                "${streams.size} kualitas",
                                 color = Color.White.copy(alpha = 0.5f),
                                 fontSize = 10.sp,
                             )
@@ -1766,73 +1774,6 @@ private fun SettingsPopup(
                 }
 
                 Spacer(Modifier.height(6.dp))
-        }
-    }
-}
-
-@Composable
-private fun DownloadGroupBlock(group: DownloadQuality, onOpen: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(13.dp))
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(13.dp))
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                group.quality,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "${group.links.size} server",
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 10.sp,
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = KyoraIcons.ChevronRight,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.55f),
-                modifier = Modifier.size(15.dp),
-            )
-        }
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(horizontal = 7.dp, vertical = 2.dp)) {
-                group.links.forEach { link ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpen(link.url) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            link.host,
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 11.5.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = KyoraIcons.OpenInNew,
-                            contentDescription = "Buka",
-                            tint = Color.White.copy(alpha = 0.5f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
         }
     }
 }

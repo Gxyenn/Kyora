@@ -287,13 +287,9 @@ fun CommentsSection(
 
         Spacer(Modifier.height(16.dp))
 
-        // Komentar developer yang disematkan — diatur pemilik di panel Dev, tampil di semua
-        // episode. Diletakkan paling atas daftar supaya selalu terbaca lebih dulu.
-        val devComment = repo.remoteConfig.devComment
-        if (devComment.tampil) {
-            DevCommentCard(text = devComment.text)
-            Spacer(Modifier.height(12.dp))
-        }
+        // Catatan: komentar Developer yang disematkan **bukan lagi kartu terpisah di sini**.
+        // Server mengirimnya sebagai komentar nyata milik Developer (`pinned = true`, teratas),
+        // jadi ia memakai profil aslinya, bisa dibalas, dan tidak terasa seperti popup.
 
         when {
             error != null && comments.isEmpty() -> CommentNote(
@@ -666,9 +662,40 @@ private fun CommentItem(
                     UserNameWithRole(
                         name = comment.author.displayName,
                         role = comment.author.role,
-                        tag = comment.author.tag,
+                        // Developer selalu membawa label, walau label kustomnya kosong.
+                        tag = comment.author.tag.ifBlank {
+                            if (comment.author.isDeveloper) "Developer" else ""
+                        },
                         fontSize = if (compact) 11.5f else 12f,
                     )
+                }
+
+                // Penanda sematan: komentar ini milik Developer dan selalu di paling atas,
+                // tetapi tetap komentar biasa — bisa dibalas seperti komentar lain.
+                if (comment.pinned) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraPrimary.copy(alpha = 0.14f))
+                            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            KyoraIcons.Person,
+                            contentDescription = null,
+                            tint = KyoraPrimary,
+                            modifier = Modifier.size(10.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "Disematkan Developer",
+                            color = KyoraPrimary,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
 
                 if (replyToName != null) {
@@ -967,69 +994,6 @@ private fun LoginPrompt(onClick: () -> Unit) {
             )
         }
         Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(16.dp))
-    }
-}
-
-/**
- * Komentar Developer yang disematkan.
- *
- * Tampil di paling atas kolom komentar SEMUA episode, memakai nama "Gxyenn" dengan centang admin.
- * Isinya diatur pemilik dari panel Dev; kalau dimatikan atau dikosongkan, kartu ini tidak muncul.
- */
-@Composable
-private fun DevCommentCard(text: String) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraPrimary.copy(alpha = 0.10f))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
-            .padding(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            KyoraFaceAvatar(size = 32.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                UserNameWithRole(name = "Gxyenn", role = UserRole.ADMIN, fontSize = 12.5f)
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    "Developer Kyora",
-                    color = KyoraAccent,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Black,
-                )
-            }
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraPrimary.copy(alpha = 0.16f))
-                    .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    KyoraIcons.Person,
-                    contentDescription = null,
-                    tint = KyoraPrimary,
-                    modifier = Modifier.size(10.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    "Disematkan",
-                    color = KyoraPrimary,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text,
-            color = KyoraForeground,
-            fontSize = 12.5.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(start = 42.dp),
-        )
     }
 }
 

@@ -120,6 +120,20 @@ fun ProfileScreen(
             scope.launch { repo.aturNotifikasiAnime(false) }
         }
     }
+    // Sakelar "Notifikasi balasan" punya permintaan izinnya sendiri, supaya menyalakannya tidak
+    // diam-diam mengubah pilihan "Kabar episode baru" dan sebaliknya.
+    val izinNotifikasiBalasan = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { diberikan ->
+        izinNotifDiberikan = diberikan
+        if (diberikan) {
+            notif = true
+            scope.launch { repo.aturNotifikasiBalasan(true) }
+        } else {
+            notif = false
+            scope.launch { repo.aturNotifikasiBalasan(false) }
+        }
+    }
     var cacheCleared by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
     var showAppInfo by remember { mutableStateOf(false) }
@@ -283,9 +297,30 @@ fun ProfileScreen(
                     Spacer(Modifier.height(12.dp))
                     ToggleRow(
                         title = "Notifikasi balasan",
-                        subtitle = "Tandai komentar yang dibalas ke kamu",
+                        // Deskripsi diperjelas sesuai apa yang sekarang benar-benar dikirim:
+                        // balasan komentar **dan** balasan di percakapan pribadi. Chat Global
+                        // dikecualikan supaya tidak membanjiri notifikasi.
+                        subtitle = "Beri tahu saat komentarmu dibalas atau saat ada balasan di " +
+                            "obrolan pribadimu — Chat Global tidak termasuk",
                         checked = notif,
-                        onChange = { notif = it; repo.commentNotifications = it },
+                        onChange = { aktif ->
+                            notif = aktif
+                            val perluIzin = aktif && !izinNotifDiberikan
+                            if (perluIzin) {
+                                izinNotifikasiBalasan.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                scope.launch { repo.aturNotifikasiBalasan(aktif) }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Notifikasi balasan muncul di panel notifikasi HP, bukan hanya di lonceng " +
+                            "dalam aplikasi. Mengetuknya langsung membuka komentar atau percakapan " +
+                            "yang dimaksud.",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
                     )
                 }
             }

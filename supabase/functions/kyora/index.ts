@@ -350,6 +350,42 @@ async function kirimKeSemua(judul: string, isi: string, data: Record<string, str
 }
 
 /**
+ * Kirim notifikasi ke **semua perangkat satu pengguna**.
+ *
+ * Dipakai untuk kabar yang memang ditujukan ke orang tertentu: komentar yang dibalas dan pesan
+ * pribadi (**bukan** Chat Global). Perangkat yang mematikan "notifikasi balasan" (kolom
+ * `reply_push`) dilewati, dan token yang sudah tidak berlaku ikut dibersihkan.
+ *
+ * `enabled` sengaja **tidak** diperiksa di sini: sakelar "Kabar episode baru" mengatur siaran
+ * episode/rilis, sedangkan notifikasi balasan punya sakelarnya sendiri. Kalau `enabled` ikut
+ * diperiksa, mematikan kabar episode akan diam-diam mematikan notifikasi balasan juga.
+ *
+ * Sengaja tidak pernah melempar: notifikasi bersifat tambahan, tidak boleh menggagalkan aksi
+ * utamanya (mengirim komentar atau pesan).
+ */
+async function pushKeUser(
+  userId: string,
+  judul: string,
+  isi: string,
+  data: Record<string, string> = {},
+): Promise<void> {
+  if (!FCM_SIAP || !userId) return;
+  try {
+    const daftar = await rows(
+      `device_tokens?select=token&reply_push=is.true&user_id=eq.${enc(userId)}&limit=50`,
+    );
+    for (const r of daftar) {
+      const hasil = await kirimFcm(String(r.token), judul, isi, data);
+      if (hasil === "stale") {
+        await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
+      }
+    }
+  } catch (err) {
+    console.error("[kyora] push ke pengguna gagal:", (err as Error).message);
+  }
+}
+
+/**
  * Pemindaian berkala: cek episode baru dari katalog, lalu rilis aplikasi baru.
  *
  * Sumber episode baru adalah endpoint `recent-updates` penyedia katalog. Id update disimpan
@@ -1085,6 +1121,8 @@ const mapComment = (r: any) => ({
   anime_slug: r.anime_slug ?? "",
   parent_id: r.parent_id ?? null,
   body: r.body,
+  // Komentar Developer yang disematkan: komentar **nyata** milik pemilik, bukan kartu terpisah.
+  pinned: !!r.pinned,
   created_at: ms(r.created_at),
   updated_at: r.updated_at ? ms(r.updated_at) : 0,
   author: {
@@ -1092,6 +1130,11 @@ const mapComment = (r: any) => ({
     name: r.author?.name || "Pengguna",
     avatar_url: r.author?.avatar_url ?? "",
     role: resolveRole(r.author?.email, r.author?.role),
+    // Profil asli pengirim: username, label, dan status Developer ikut dikirim supaya komentar
+    // bisa menampilkan centang & label yang benar tanpa panggilan tambahan.
+    username: r.author?.username ?? "",
+    tag: r.author?.tag ?? "",
+    is_developer: isDeveloperRow(r.author),
   },
   replies: [] as unknown[],
 });
@@ -1349,16 +1392,68 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/comments" && method === "GET") {
       const episode = q.get("episode") ?? "";
       if (!episode) return fail(400, "Parameter episode wajib");
+
+      // ── Komentar Developer yang disematkan ─────────────────────────────────────────────
+      // Supaya bisa **dibalas** dan memakai **profil asli Developer**, komentar ini bukan lagi
+      // kartu terpisah di aplikasi: server memastikan ada satu baris komentar nyata milik pemilik
+      // (`pinned = true`) untuk episode ini, dan isinya selalu mengikuti pengaturan di panel.
+      // Dengan begitu balasan, notifikasi, dan kartu profil bekerja seperti komentar biasa.
+      let devAktif = false;
+      try {
+        const setelan = await rows("app_settings?select=value&key=eq.broadcast&limit=1");
+        const nilai: any = setelan[0]?.value ?? {};
+        const teks = String(nilai.dev_comment_text ?? "").trim();
+        devAktif = !!nilai.dev_comment_enabled && teks.length > 0;
+        if (devAktif) {
+          const pemilik = await ownerIdentity();
+          if (pemilik) {
+            const isi = teks.slice(0, 2000);
+            const sudah = await rows(
+              `episode_comments?select=id,body&episode_slug=eq.${enc(episode)}&pinned=is.true&limit=1`,
+            );
+            if (!sudah.length) {
+              await rows("episode_comments", {
+                method: "POST",
+                headers: REPR,
+                body: JSON.stringify({
+                  episode_slug: episode,
+                  anime_slug: "",
+                  user_id: pemilik.sub,
+                  parent_id: null,
+                  body: isi,
+                  pinned: true,
+                }),
+              });
+            } else if (String(sudah[0].body ?? "") !== isi) {
+              await rows(`episode_comments?id=eq.${enc(String(sudah[0].id))}`, {
+                method: "PATCH",
+                headers: { ...MERGE, Prefer: "return=minimal" },
+                body: JSON.stringify({ body: isi, updated_at: new Date().toISOString() }),
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.error("[kyora] komentar dev gagal disiapkan:", (err as Error).message);
+      }
+
       const found = await rows(
         `episode_comments?episode_slug=eq.${enc(episode)}` +
-          `&select=id,episode_slug,anime_slug,parent_id,body,created_at,updated_at,` +
-          `author:users(id,name,avatar_url,role,email)&order=created_at.asc`,
+          `&select=id,episode_slug,anime_slug,parent_id,body,created_at,updated_at,pinned,` +
+          `author:users(id,name,avatar_url,role,email,username,tag,is_developer)` +
+          `&order=created_at.asc`,
       );
+
+      // Saat fitur dimatikan, komentar sematan tidak ditampilkan (barisnya tetap ada di database
+      // supaya balasan yang menempel padanya tidak hilang).
+      // deno-lint-ignore no-explicit-any
+      const sumber = (found as any[]).filter((r) => devAktif || !r.pinned);
 
       // Susun pohon satu tingkat: komentar induk + balasannya.
       //
       // Urutan yang diminta produk:
-      //   • **komentar induk terbaru di paling atas** (percakapan terbaru terlihat lebih dulu),
+      //   • **komentar yang disematkan Developer paling atas**, lalu
+      //   • **komentar induk terbaru** (percakapan terbaru terlihat lebih dulu),
       //   • **balasan tetap di bawah induknya secara kronologis** (dari lama ke baru), supaya alur
       //     balasan tetap bisa dibaca dari atas ke bawah.
       //
@@ -1369,15 +1464,21 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // deno-lint-ignore no-explicit-any
       const roots: any[] = [];
       // deno-lint-ignore no-explicit-any
-      for (const r of found as any[]) byId.set(r.id, mapComment(r));
+      for (const r of sumber) byId.set(r.id, mapComment(r));
       // deno-lint-ignore no-explicit-any
-      for (const r of found as any[]) {
+      for (const r of sumber) {
         const node = byId.get(r.id);
         const parent = r.parent_id ? byId.get(r.parent_id) : null;
         if (parent) parent.replies.push(node);
         else roots.push(node);
       }
       roots.reverse();
+      // Sematan selalu di paling atas.
+      const idxPinned = roots.findIndex((r) => r.pinned);
+      if (idxPinned > 0) {
+        const [sematan] = roots.splice(idxPinned, 1);
+        roots.unshift(sematan);
+      }
       return ok(roots);
     }
 
@@ -1452,6 +1553,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
                 from_role: resolveRole(me.id.email, me.row?.role),
               }),
             });
+            // Kabar ke HP, bukan hanya daftar notifikasi di dalam aplikasi.
+            await pushKeUser(
+              kepada,
+              `${me.row?.name || "Seseorang"} membalas komentarmu`,
+              text.slice(0, 150),
+              {
+                jenis: "komentar",
+                episode: String(payload.episode_slug ?? ""),
+                komentar: String(inserted[0]?.id ?? ""),
+              },
+            );
           }
         } catch { /* pemberitahuan bersifat tambahan, bukan syarat komentar terkirim */ }
       }
@@ -2089,6 +2201,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           is_read: false,
         }),
       });
+
+      // Kabar ke HP penerima — khusus percakapan pribadi, bukan chat global.
+      await pushKeUser(
+        kepada,
+        `Pesan dari ${me.row?.name || "Pengguna"}`,
+        text.startsWith("http") ? "Mengirim sebuah gambar" : text.slice(0, 150),
+        { jenis: "chat", dari: me.id.sub },
+      );
       return ok({ ok: true });
     }
 
@@ -2630,6 +2750,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const perangkat = String(body?.token ?? "").trim();
       if (!perangkat) return fail(400, "Token perangkat kosong");
       const aktif = body?.enabled === undefined ? true : !!body.enabled;
+      // Sakelar "Notifikasi balasan" (komentar dibalas & pesan pribadi) terpisah dari sakelar
+      // kabar episode. Bila tidak disebut, perangkat dianggap menerima keduanya.
+      const balasan = body?.reply === undefined ? true : !!body.reply;
       await rows("device_tokens?on_conflict=token", {
         method: "POST",
         headers: MERGE,
@@ -2639,10 +2762,25 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           email: (id.email ?? "").toLowerCase(),
           platform: String(body?.platform ?? "android"),
           enabled: aktif,
+          reply_push: balasan,
           updated_at: new Date().toISOString(),
         }),
       });
-      return ok({ terdaftar: true, aktif });
+      return ok({ terdaftar: true, aktif, balasan });
+    }
+
+    /** Nyalakan / matikan notifikasi balasan (komentar dibalas & pesan pribadi). */
+    if (path === "/push/reply" && method === "POST") {
+      const id = await identify(req);
+      if (!id) return fail(401, "Login Google diperlukan");
+      const body = await req.json().catch(() => ({}));
+      const aktif = body?.enabled === undefined ? true : !!body.enabled;
+      await rows(`device_tokens?user_id=eq.${enc(id.sub)}`, {
+        method: "PATCH",
+        headers: { ...MERGE, Prefer: "return=minimal" },
+        body: JSON.stringify({ reply_push: aktif, updated_at: new Date().toISOString() }),
+      });
+      return ok({ balasan: aktif });
     }
 
     /** Nyalakan / matikan notifikasi untuk semua perangkat pemanggil. */

@@ -460,13 +460,25 @@ class KyoraCloud {
 
     /* ------------------------------------------------------------- notifikasi perangkat ---- */
 
-    suspend fun registerDevice(token: String, enabled: Boolean): Result<Unit> = runCatching {
+    /**
+     * Daftarkan token perangkat.
+     *
+     * [enabled] = sakelar "Kabar episode baru" (siaran episode/rilis), [replyPush] = sakelar
+     * "Notifikasi balasan" (komentar dibalas & pesan pribadi). Keduanya terpisah supaya
+     * mematikan salah satu tidak ikut mematikan yang lain.
+     */
+    suspend fun registerDevice(
+        token: String,
+        enabled: Boolean,
+        replyPush: Boolean = true,
+    ): Result<Unit> = runCatching {
         call(
             "POST",
             "/push/register",
             JSONObject()
                 .put("token", token)
                 .put("enabled", enabled)
+                .put("reply", replyPush)
                 .put("platform", "android"),
         )
         Unit
@@ -474,6 +486,12 @@ class KyoraCloud {
 
     suspend fun setPushEnabled(enabled: Boolean): Result<Unit> = runCatching {
         call("POST", "/push/enabled", JSONObject().put("enabled", enabled))
+        Unit
+    }
+
+    /** Nyalakan/matikan notifikasi balasan (komentar dibalas & pesan pribadi). */
+    suspend fun setReplyPush(enabled: Boolean): Result<Unit> = runCatching {
+        call("POST", "/push/reply", JSONObject().put("enabled", enabled))
         Unit
     }
 

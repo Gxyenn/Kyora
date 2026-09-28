@@ -1,5 +1,6 @@
 package com.kyora.app
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -48,6 +49,7 @@ import com.kyora.app.data.PublicProfile
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
+import com.kyora.app.push.PushRouter
 import com.kyora.app.ui.components.BroadcastDialog
 import com.kyora.app.ui.components.KyoraNavBar
 import com.kyora.app.ui.components.OfflinePopup
@@ -86,11 +88,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Aplikasi dibuka dari notifikasi push: simpan tujuannya supaya lapisan navigasi bisa
+        // langsung membuka episode/percakapan yang benar.
+        PushRouter.isiDari(intent)
         setContent {
             KyoraTheme {
                 KyoraApp()
             }
         }
+    }
+
+    /**
+     * Aplikasi sudah berjalan lalu sebuah notifikasi diketuk.
+     *
+     * Dengan `launchMode="singleTop"`, aktivitas yang sama dipakai ulang; di sinilah tujuannya
+     * diambil alih-alih membuka layar baru dari awal.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        PushRouter.isiDari(intent)
     }
 
     /**
@@ -398,6 +415,23 @@ private fun KyoraShell(
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val showTabs = route == Routes.MAIN
+
+    // Notifikasi push yang diketuk: buka layar yang tepat (episode + komentar tersorot, atau
+    // percakapan pribadi). Dibaca sebagai state, jadi bila notifikasi datang saat aplikasi masih
+    // di gerbang login, tujuannya baru diproses begitu aplikasi benar-benar terbuka.
+    val pushTarget = PushRouter.pending
+    LaunchedEffect(pushTarget) {
+        val target = pushTarget ?: return@LaunchedEffect
+        when (target.jenis) {
+            PushRouter.JENIS_KOMENTAR -> if (target.episode.isNotBlank()) {
+                nav.navigate(Routes.watch(target.episode, target.komentar.ifBlank { null }))
+            }
+            PushRouter.JENIS_CHAT -> if (target.dari.isNotBlank()) {
+                nav.navigate(Routes.chat(target.dari, "Pengguna", null))
+            }
+        }
+        PushRouter.kosongkan()
+    }
 
     // Keadaan pager di-hoist ke sini supaya perpindahan tab tetap mulus (tanpa recreate halaman)
     // dan halaman yang sedang dibuka tidak hilang saat membuka detail/pemutar.

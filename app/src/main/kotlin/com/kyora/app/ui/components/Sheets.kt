@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,7 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.AnimeDetail
-import com.kyora.app.data.DownloadQuality
+import com.kyora.app.data.Stream
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
@@ -117,123 +119,158 @@ fun SheetHeader(
 /**
  * Sheet unduhan.
  *
- * Dibuka dari **satu baris** "Download" di daftar bawah pemutar — bukan lagi deretan kualitas
- * yang langsung terhampar. Di sini kualitas menjadi kartu; mengetuknya membuka daftar host
- * (Pixeldrain, MEGA, kDrive, …) yang bisa langsung dibuka.
+ * Dibuka dari **satu baris** "Download" di daftar bawah pemutar. Isinya adalah kualitas dari
+ * **URL stream yang sedang diputar**, bukan tautan pihak ketiga dari API — jadi yang diunduh
+ * sama persis dengan yang ditonton, dan header server video yang dipakai pemutar ikut dipakai.
+ *
+ * Menekan sebuah kualitas **tidak langsung mengunduh**: pemanggil menampilkan popup konfirmasi
+ * lebih dulu, baru unduhan berjalan sendiri lewat `DownloadManager` (tanpa membuka peramban).
  */
 @Composable
 fun DownloadSheet(
-    downloads: List<DownloadQuality>,
+    streams: List<Stream>,
     episodeLabel: String?,
-    onOpen: (String) -> Unit,
+    onPick: (Stream) -> Unit,
     onDismiss: () -> Unit,
 ) {
     KyoraSheet(onDismiss = onDismiss) {
         SheetHeader(
             title = "Download",
-            subtitle = episodeLabel?.let { "$it · ${downloads.size} kualitas" }
-                ?: "${downloads.size} kualitas tersedia",
+            subtitle = episodeLabel?.let { "$it · ${streams.size} kualitas" }
+                ?: "${streams.size} kualitas tersedia",
             icon = KyoraIcons.Download,
         )
-        if (downloads.isEmpty()) {
+        if (streams.isEmpty()) {
             Text(
-                "Episode ini tidak menyediakan tautan unduhan.",
+                "Episode ini tidak menyediakan berkas yang bisa diunduh.",
                 color = KyoraMutedForeground,
                 fontSize = 12.sp,
             )
             return@KyoraSheet
         }
+        Text(
+            "Berkas diambil langsung dari server video yang sama dengan yang diputar, " +
+                "dengan header yang sesuai — tanpa membuka tautan siapa pun.",
+            color = KyoraMutedForeground,
+            fontSize = 10.5.sp,
+            lineHeight = 15.sp,
+        )
+        Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            downloads.forEach { group -> DownloadQualityCard(group, onOpen) }
+            streams.forEach { stream -> StreamQualityCard(stream, onPick) }
         }
     }
 }
 
 @Composable
-private fun DownloadQualityCard(group: DownloadQuality, onOpen: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(group.links.size == 1) }
-    Column(
+private fun StreamQualityCard(stream: Stream, onPick: (Stream) -> Unit) {
+    Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
+            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+            .clickable { onPick(stream) }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(
             Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(KyoraPrimary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(KyoraPrimary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    group.quality.removeSuffix("p"),
-                    color = KyoraPrimary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(group.quality, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "${group.links.size} server",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                )
-            }
-            Icon(
-                KyoraIcons.ChevronRight,
-                contentDescription = null,
-                tint = KyoraMutedForeground,
-                modifier = Modifier
-                    .size(16.dp)
-                    .rotate(if (expanded) 90f else 0f),
+            Text(
+                stream.quality.removeSuffix("p"),
+                color = KyoraPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
-                group.links.forEach { link ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpen(link.url) }
-                            .padding(horizontal = 10.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            link.host,
-                            color = KyoraForeground,
-                            fontSize = 12.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "Buka",
-                            color = KyoraPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Icon(
-                            KyoraIcons.OpenInNew,
-                            contentDescription = null,
-                            tint = KyoraPrimary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stream.quality, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(
+                stream.resolution ?: "MP4 langsung",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
+        }
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(9.dp))
+                .background(KyoraPrimary)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                KyoraIcons.Download,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text("Unduh", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+/**
+ * Popup konfirmasi sebelum unduhan dimulai.
+ *
+ * Unduhan **tidak** langsung berjalan hanya karena sebuah kualitas diketuk, dan URL-nya tidak
+ * pernah dibuka di peramban. Setelah pengguna menekan "Unduh", berkasnya diambil oleh
+ * `DownloadManager` di latar belakang.
+ */
+@Composable
+fun StreamDownloadConfirm(
+    stream: Stream,
+    episodeLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = KyoraSheetSurface,
+        titleContentColor = KyoraForeground,
+        textContentColor = KyoraMutedForeground,
+        title = {
+            Text(
+                "Unduh episode ini?",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    "$episodeLabel · ${stream.quality}",
+                    color = KyoraForeground,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Berkas diunduh langsung dari server video (kualitas yang sama dengan yang " +
+                        "diputar) dan disimpan di folder Download. Prosesnya berjalan di latar " +
+                        "belakang — kamu bisa menutup popup ini atau keluar dari aplikasi.",
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Unduh", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = KyoraMutedForeground)
+            }
+        },
+    )
 }
 
 /**

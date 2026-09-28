@@ -26,7 +26,9 @@ class KyoraMessagingService : FirebaseMessagingService() {
             ?: pesan.data["body"]
             ?: pesan.data["message"]
             ?: "Ada kabar baru di Kyora."
-        PushNotifier.tampilkan(this, judul, isi)
+        // `data` membawa tujuan notifikasi (jenis, episode/komentar, atau id pengirim chat).
+        // Diteruskan apa adanya supaya mengetuk notifikasi membuka layar yang benar.
+        PushNotifier.tampilkan(this, judul, isi, pesan.data)
     }
 
     override fun onNewToken(token: String) {

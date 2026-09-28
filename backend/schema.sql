@@ -373,3 +373,36 @@ ON CONFLICT (slug) DO NOTHING;
 --      WHERE relname IN ('users','bookmarks','history','episode_comments','app_settings',
 --                        'inbox','sessions','bans','global_rooms','global_messages','global_reads')
 --      ORDER BY relname;
+
+-- ============================================================================================
+--  Kyora v2.15 — notifikasi balasan & komentar Developer yang disematkan
+--  Aman dijalankan berulang (semua pernyataan idempotent).
+-- ============================================================================================
+
+-- ------------------------------------------------------------------- perangkat (FCM) ----
+-- Token notifikasi per perangkat. `enabled` = sakelar "Kabar episode baru" (siaran episode &
+-- rilis); `reply_push` = sakelar "Notifikasi balasan" (komentar dibalas & pesan pribadi).
+-- Dipisah supaya mematikan salah satu tidak ikut mematikan yang lain.
+CREATE TABLE IF NOT EXISTS public.device_tokens (
+    token      text        PRIMARY KEY,
+    user_id    text        NOT NULL,
+    email      text        NOT NULL DEFAULT '',
+    platform   text        NOT NULL DEFAULT 'android',
+    enabled    boolean     NOT NULL DEFAULT true,
+    reply_push boolean     NOT NULL DEFAULT true,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS device_tokens_user_idx ON public.device_tokens (user_id, enabled);
+
+ALTER TABLE public.device_tokens ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS kyora_public_all ON public.device_tokens;
+REVOKE ALL ON public.device_tokens FROM anon, authenticated;
+
+-- ------------------------------------------------- komentar Developer yang disematkan ----
+-- Komentar sematan **nyata** milik pemilik (bisa dibalas, memakai profil aslinya), bukan kartu
+-- terpisah di aplikasi. Satu sematan per episode dijaga indeks unik parsial.
+ALTER TABLE public.episode_comments ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS comments_pinned_idx ON public.episode_comments (episode_slug, pinned);
+CREATE UNIQUE INDEX IF NOT EXISTS episode_comments_one_pinned
+    ON public.episode_comments (episode_slug) WHERE pinned;

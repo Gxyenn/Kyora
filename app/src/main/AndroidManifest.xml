@@ -8,6 +8,15 @@
     <!-- Notifikasi kabar episode baru & rilis aplikasi (Android 13+ meminta izin ini). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!--
+      Menyimpan video unduhan ke folder Download publik.
+      Hanya diperlukan sampai Android 9 (API 28); sejak Android 10 DownloadManager menulis ke
+      folder publik tanpa izin ini, jadi izinnya sengaja dibatasi agar tidak berlebihan.
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
 
     <!--
       Pembaruan mandiri: Kyora mengunduh APK rilis dari GitHub lalu menyerahkannya ke pemasang

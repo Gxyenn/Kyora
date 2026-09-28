@@ -334,7 +334,7 @@ class KyoraRepo(context: Context) {
     /** Daftarkan token perangkat ini (dipakai juga saat Firebase merotasi token). */
     suspend fun daftarkanTokenPerangkat(token: String) {
         if (!isSignedIn || token.isBlank()) return
-        runCatching { cloud.registerDevice(token, notifAnime) }
+        runCatching { cloud.registerDevice(token, notifAnime, commentNotifications) }
     }
 
     /**
@@ -345,29 +345,37 @@ class KyoraRepo(context: Context) {
      */
     suspend fun sinkronkanNotifikasi() {
         if (!isSignedIn) return
-        if (!notifAnime) {
-            runCatching { cloud.setPushEnabled(false) }
+        val token = PushTokens.ambil()
+        if (token == null) {
+            // Belum ada token: setidaknya samakan pilihan di server supaya perilakunya konsisten.
+            runCatching { cloud.setPushEnabled(notifAnime) }
+            runCatching { cloud.setReplyPush(commentNotifications) }
             return
         }
-        val token = PushTokens.ambil() ?: return
-        runCatching { cloud.registerDevice(token, true) }
+        // Kedua pilihan dikirim sekaligus, jadi mematikan salah satu tidak menghapus yang lain.
+        runCatching { cloud.registerDevice(token, notifAnime, commentNotifications) }
     }
 
     /** Kirim notifikasi uji ke perangkat ini. `null` = gagal menghubungi server. */
     suspend fun ujiNotifikasi(): Int? =
         cloud.kirimNotifikasiUji().getOrNull()
 
-    /** Dipanggil dari sakelar di Profil. */
+    /** Dipanggil dari sakelar "Kabar episode baru" di Profil. */
     suspend fun aturNotifikasiAnime(aktif: Boolean) {
         notifAnime = aktif
         if (!isSignedIn) return
-        if (!aktif) {
-            runCatching { cloud.setPushEnabled(false) }
-            return
-        }
         val token = PushTokens.ambil()
-        if (token != null) runCatching { cloud.registerDevice(token, true) }
-        else runCatching { cloud.setPushEnabled(true) }
+        if (token != null) runCatching { cloud.registerDevice(token, aktif, commentNotifications) }
+        else runCatching { cloud.setPushEnabled(aktif) }
+    }
+
+    /** Dipanggil dari sakelar "Notifikasi balasan" di Profil. */
+    suspend fun aturNotifikasiBalasan(aktif: Boolean) {
+        commentNotifications = aktif
+        if (!isSignedIn) return
+        val token = PushTokens.ambil()
+        if (token != null) runCatching { cloud.registerDevice(token, notifAnime, aktif) }
+        else runCatching { cloud.setReplyPush(aktif) }
     }
 
     suspend fun signOut(context: Context) {
@@ -480,7 +488,13 @@ class KyoraRepo(context: Context) {
         get() = prefs.getFloat(KEY_SPEED, 1f)
         set(v) = prefs.edit().putFloat(KEY_SPEED, v).apply()
 
-    /** Kirim notifikasi balasan komentar (setelan tampilan; ditepati sisi UI). */
+    /**
+     * Notifikasi balasan: komentar yang dibalas **dan** balasan di percakapan pribadi.
+     *
+     * Pilihan ini disinkronkan ke server (kolom `reply_push`) lewat [aturNotifikasiBalasan],
+     * sehingga server berhenti mengirim notifikasi balasan ke perangkat ini — bukan sekadar
+     * disembunyikan di antarmuka.
+     */
     var commentNotifications: Boolean
         get() = prefs.getBoolean(KEY_COMMENT_NOTIF, true)
         set(v) = prefs.edit().putBoolean(KEY_COMMENT_NOTIF, v).apply()

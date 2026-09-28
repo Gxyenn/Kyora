@@ -102,6 +102,13 @@ data class Comment(
     val updatedAt: Long? = null,
     val author: CommentAuthor,
     val replies: List<Comment> = emptyList(),
+    /**
+     * Komentar Developer yang disematkan di atas kolom komentar semua episode.
+     *
+     * Ini **komentar nyata** milik pemilik (bukan kartu terpisah/popup), jadi bisa dibalas,
+     * memakai profil asli Developer, dan ikut aturan yang sama dengan komentar lain.
+     */
+    val pinned: Boolean = false,
 ) {
     val isReply: Boolean get() = parentId != null
     val isEdited: Boolean get() = updatedAt != null && updatedAt != createdAt
@@ -174,6 +181,7 @@ internal fun parseComment(o: JSONObject): Comment {
         updatedAt = o.optLong("updated_at").takeIf { it > 0L },
         author = parseAuthor(o.optJSONObject("author")),
         replies = replies,
+        pinned = o.optBoolean("pinned", false),
     )
 }
 

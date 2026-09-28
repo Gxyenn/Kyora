@@ -1,7 +1,6 @@
 package com.kyora.app.ui.screens
 
-import android.content.Intent
-import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -52,11 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AnimeDetail
-import com.kyora.app.data.DownloadQuality
 import com.kyora.app.data.Episode
 import com.kyora.app.data.EpisodeDetail
 import com.kyora.app.data.HistoryEntry
 import com.kyora.app.data.Stream
+import com.kyora.app.data.StreamDownloader
 import com.kyora.app.player.KyoraVideoPlayer
 import com.kyora.app.player.NowPlaying
 import com.kyora.app.player.PlayerHub
@@ -119,6 +118,8 @@ fun WatchScreen(
     var duration by remember { mutableLongStateOf(0L) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var showDownload by remember { mutableStateOf(false) }
+    // Kualitas yang tinggal menunggu konfirmasi sebelum unduhan benar-benar dimulai.
+    var pendingDownload by remember { mutableStateOf<Stream?>(null) }
     // Mode popup (Picture-in-Picture): pemutar memenuhi jendela kecil dan halaman bawah
     // disembunyikan, sama seperti layar penuh.
     var inPip by remember { mutableStateOf(false) }
@@ -226,7 +227,6 @@ fun WatchScreen(
                         KyoraVideoPlayer(
                             streamUrl = stream.url,
                             streams = ep.streams,
-                            downloads = ep.downloads,
                             // Header datang dari API (Referer/User-Agent server video), bukan
                             // dari konstanta di aplikasi.
                             streamHeaders = ep.streamHeaders,
@@ -319,11 +319,13 @@ fun WatchScreen(
                                     // Download sekarang **satu baris saja** (ikon + judul).
                                     // Daftar kualitas & server muncul di bottom sheet setelah
                                     // baris ini diketuk — lihat DownloadSheet.
-                                    if (ep.downloads.isNotEmpty()) {
+                                    // Unduhan memakai URL **stream** (berkas yang benar-benar
+                                    // diputar), bukan tautan pihak ketiga dari API.
+                                    if (ep.streams.isNotEmpty()) {
                                         Spacer(Modifier.height(22.dp))
                                         DownloadEntryRow(
                                             episodeLabel = "Episode ${ep.episode ?: "-"}",
-                                            qualityCount = ep.downloads.size,
+                                            qualityCount = ep.streams.size,
                                             onClick = { showDownload = true },
                                         )
                                     }
@@ -386,19 +388,37 @@ fun WatchScreen(
     }
 
     if (showDownload) {
-        val downloads = episode?.downloads.orEmpty()
-        if (downloads.isNotEmpty()) {
+        val streams = episode?.streams.orEmpty()
+        if (streams.isNotEmpty()) {
             com.kyora.app.ui.components.DownloadSheet(
-                downloads = downloads,
+                streams = streams,
                 episodeLabel = "Episode ${episode?.episode ?: "-"}",
-                onOpen = { url ->
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    }
-                },
+                // Tidak langsung mengunduh: popup konfirmasi ditampilkan lebih dulu.
+                onPick = { stream -> pendingDownload = stream; showDownload = false },
                 onDismiss = { showDownload = false },
             )
         }
+    }
+
+    // Popup "apakah yakin ingin mendownload" — setelah dikonfirmasi, berkasnya diambil
+    // `DownloadManager` dengan header yang sama seperti pemutar. Tidak ada URL yang dibuka.
+    pendingDownload?.let { stream ->
+        com.kyora.app.ui.components.StreamDownloadConfirm(
+            stream = stream,
+            episodeLabel = "Episode ${episode?.episode ?: "-"}",
+            onConfirm = {
+                val headers = episode?.streamHeaders.orEmpty()
+                val nama = "Kyora - Ep ${episode?.episode ?: "-"} - ${stream.quality}.mp4"
+                val id = StreamDownloader.unduh(context, stream.url, nama, headers)
+                Toast.makeText(
+                    context,
+                    if (id > 0) "Unduhan dimulai · ${stream.quality}" else "Gagal memulai unduhan",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                pendingDownload = null
+            },
+            onDismiss = { pendingDownload = null },
+        )
     }
 }
 
@@ -492,6 +512,10 @@ private fun EpisodeRow(
             val isCurrent = ep.slug == currentSlug
             val entri = ditonton[ep.slug]
             val sudah = entri != null && entri.durationMs > 0 && entri.progress >= 0.95f
+            // Ambang "hampir selesai": sejak 85%, penanda tidak lagi berupa centang kecil —
+            // ubinnya **tertutup bar kemajuan** setinggi progres sebenarnya, jadi sekali lihat
+            // langsung jelas episode ini sudah hampir habis (lihat catatan di [EpisodeRow]).
+            val hampir = entri != null && !sudah && entri.progress >= AMBANG_HAMPIR_SELESAI
             val sebagian = entri != null && !sudah && entri.positionMs > 0
 
             // Ungu Kyora dipakai untuk SEMUA keadaan "pernah ditonton" — bukan hijau. Jadi
@@ -533,6 +557,40 @@ private fun EpisodeRow(
                         .clickable { onSelect(ep) },
                     contentAlignment = Alignment.Center,
                 ) {
+                    // "Tanda watch" baru: begitu progres menembus 85%, ubin ditutup lapisan
+                    // progres — bagian yang tertutup setinggi persentase tontonan, dengan bar
+                    // tegas di dasarnya. Jadi bukan centang kecil lagi, tetapi terlihat
+                    // "terpakai hampir habis" sesuai permintaan.
+                    if (hampir && !isCurrent && entri != null) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(KyoraViolet.copy(alpha = 0.10f)),
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(ukuran * entri.progress.coerceIn(0f, 1f))
+                                .background(KyoraViolet.copy(alpha = 0.34f)),
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(KyoraViolet.copy(alpha = 0.35f)),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(entri.progress.coerceIn(0f, 1f))
+                                    .height(4.dp)
+                                    .background(KyoraViolet),
+                            )
+                        }
+                    }
+
                     // Nomor episode SELALU terlihat, dalam keadaan apa pun.
                     Text(
                         text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
@@ -562,8 +620,8 @@ private fun EpisodeRow(
                         }
                     }
 
-                    // Baru separuh jalan: cincin ungu + garis progres yang lebih tebal.
-                    if (sebagian && !isCurrent && entri != null) {
+                    // Baru separuh jalan (di bawah ambang hampir selesai): garis progres tipis.
+                    if (sebagian && !hampir && !isCurrent && entri != null) {
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
@@ -633,6 +691,9 @@ private fun NoStreamPanel(onRetry: () -> Unit) {
         }
     }
 }
+
+/** Sejak persentase ini, ubin episode ditutup bar kemajuan "hampir selesai". */
+private const val AMBANG_HAMPIR_SELESAI = 0.85f
 
 private fun nextEpisodeSlug(anime: AnimeDetail?, current: String): String? {
     val list = anime?.episodes ?: return null
