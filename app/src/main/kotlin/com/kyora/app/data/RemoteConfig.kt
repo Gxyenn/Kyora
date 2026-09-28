@@ -21,6 +21,7 @@ data class RemoteConfig(
     val maintenance: MaintenanceState = MaintenanceState(),
     val broadcast: BroadcastPopup = BroadcastPopup(),
     val social: SocialLinks = SocialLinks(),
+    val devComment: DevComment = DevComment(),
     val update: AppUpdate? = null,
 ) {
     companion object {
@@ -30,7 +31,39 @@ data class RemoteConfig(
                 maintenance = MaintenanceState.from(o.optJSONObject("maintenance")),
                 broadcast = BroadcastPopup.from(o.optJSONObject("broadcast")),
                 social = SocialLinks.from(o.optJSONObject("social")),
+                // Disimpan bersama objek `broadcast` (lihat [DevComment]) supaya tidak perlu
+                // menambah kunci pengaturan baru di server.
+                devComment = DevComment.from(o.optJSONObject("broadcast")),
                 update = AppUpdate.from(o.optJSONObject("update")),
+            )
+        }
+    }
+}
+
+/**
+ * Komentar Developer yang **disematkan** di semua episode.
+ *
+ * Muncul di paling atas kolom komentar setiap episode dengan nama "Gxyenn", dan hanya pemilik
+ * yang bisa mengubah isinya atau mematikannya.
+ *
+ * Nilainya dititipkan pada objek pengaturan `broadcast` dengan kunci `dev_comment_*`. Alasannya:
+ * server hanya menerima kunci pengaturan yang sudah dikenal (`maintenance`, `broadcast`, `social`,
+ * `update`), jadi cara ini membuat fitur tetap tersinkron ke semua perangkat lewat `GET /settings`
+ * **tanpa** perlu mengubah server.
+ */
+data class DevComment(
+    val enabled: Boolean = false,
+    val text: String = "",
+) {
+    /** Benar bila komentar ini memang perlu ditampilkan. */
+    val tampil: Boolean get() = enabled && text.isNotBlank()
+
+    companion object {
+        fun from(o: JSONObject?): DevComment {
+            if (o == null) return DevComment()
+            return DevComment(
+                enabled = o.optBoolean("dev_comment_enabled", false),
+                text = o.optString("dev_comment_text", ""),
             )
         }
     }

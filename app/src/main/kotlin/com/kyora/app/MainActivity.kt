@@ -428,10 +428,54 @@ private fun KyoraShell(
             navController = nav,
             startDestination = Routes.MAIN,
             modifier = Modifier.fillMaxSize(),
-            enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
-            exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) },
-            popEnterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
-            popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) },
+            // Perpindahan antar halaman (detail, tonton, cari, chat, dsb.) memakai geser + pudar
+            // yang halus. Sebelumnya hanya pudar singkat, sehingga membuka Pencarian atau Detail
+            // terasa "muncul begitu saja" tanpa arah. Geserannya sengaja kecil (seperlima lebar)
+            // supaya terasa mengalir, bukan melompat.
+            enterTransition = {
+                androidx.compose.animation.slideInHorizontally(
+                    initialOffsetX = { it / 5 },
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 360,
+                        easing = androidx.compose.animation.core.EaseOutCubic,
+                    ),
+                ) + androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core.tween(240)
+                )
+            },
+            exitTransition = {
+                androidx.compose.animation.slideOutHorizontally(
+                    targetOffsetX = { -it / 8 },
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 340,
+                        easing = androidx.compose.animation.core.EaseOutCubic,
+                    ),
+                ) + androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(200)
+                )
+            },
+            popEnterTransition = {
+                androidx.compose.animation.slideInHorizontally(
+                    initialOffsetX = { -it / 5 },
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 360,
+                        easing = androidx.compose.animation.core.EaseOutCubic,
+                    ),
+                ) + androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core.tween(240)
+                )
+            },
+            popExitTransition = {
+                androidx.compose.animation.slideOutHorizontally(
+                    targetOffsetX = { it / 8 },
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 340,
+                        easing = androidx.compose.animation.core.EaseOutCubic,
+                    ),
+                ) + androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(200)
+                )
+            },
         ) {
             composable(Routes.MAIN) {
                 MainPagerScreen(

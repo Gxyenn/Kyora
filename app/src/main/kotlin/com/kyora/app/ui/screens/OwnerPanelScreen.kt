@@ -213,6 +213,15 @@ fun OwnerPanelScreen(
         sosialTersimpan = if (soc.isEmpty) null else soc.entries.joinToString(" · ") { it.first }
     }
 
+    /* ------------------------------------------------- komentar developer (khusus Dev) ---- */
+    // Komentar yang disematkan di semua episode. Disimpan bersama objek `broadcast`.
+    var devKomentarAktif by remember { mutableStateOf(config.devComment.enabled) }
+    var devKomentarTeks by remember { mutableStateOf(config.devComment.text) }
+    LaunchedEffect(config.devComment) {
+        devKomentarAktif = config.devComment.enabled
+        devKomentarTeks = config.devComment.text
+    }
+
     /* ------------------------------------------------------------------------- popup ---- */
     var popup by remember { mutableStateOf(config.broadcast) }
     LaunchedEffect(config.broadcast) { popup = config.broadcast }
@@ -252,6 +261,31 @@ fun OwnerPanelScreen(
                 .onFailure { note = it.message ?: "Gagal menyimpan" }
             busy = false
         }
+    }
+
+    /**
+     * Menyimpan objek pengaturan `broadcast` **secara utuh** — popup pengumuman sekaligus komentar
+     * developer. Keduanya berbagi satu objek, jadi satu tombol Simpan tidak boleh menghapus isi
+     * yang lain.
+     */
+    fun saveBroadcastFull(okMessage: String) {
+        save(
+            "broadcast",
+            JSONObject()
+                .put("enabled", popup.enabled)
+                .put("id", popup.id.ifBlank { "bc-" + System.currentTimeMillis() })
+                .put("title", popup.title)
+                .put("message", popup.message)
+                .put("link", popup.link)
+                .put("link_label", popup.linkLabel)
+                .put("icon", popup.icon)
+                .put("image_url", popup.imageUrl)
+                .put("delay_seconds", popup.delaySeconds)
+                .put("show_once", popup.showOnce)
+                .put("dev_comment_enabled", devKomentarAktif)
+                .put("dev_comment_text", devKomentarTeks),
+            okMessage,
+        )
     }
 
     // Sheet pemilih akun — satu komponen untuk mengangkat admin maupun memblokir.
@@ -1104,21 +1138,7 @@ fun OwnerPanelScreen(
                             // Toggle langsung berlaku: tidak perlu menekan Simpan dulu.
                             PanelSwitch("Aktifkan popup", popup.enabled, busy = busy) { aktif ->
                                 popup = popup.copy(enabled = aktif)
-                                save(
-                                    "broadcast",
-                                    JSONObject()
-                                        .put("enabled", aktif)
-                                        .put("id", popup.id.ifBlank { "bc-" + System.currentTimeMillis() })
-                                        .put("title", popup.title)
-                                        .put("message", popup.message)
-                                        .put("link", popup.link)
-                                        .put("link_label", popup.linkLabel)
-                                        .put("icon", popup.icon)
-                                        .put("image_url", popup.imageUrl)
-                                        .put("delay_seconds", popup.delaySeconds)
-                                        .put("show_once", popup.showOnce),
-                                    if (aktif) "Popup diaktifkan." else "Popup dimatikan.",
-                                )
+                                saveBroadcastFull(if (aktif) "Popup diaktifkan." else "Popup dimatikan.")
                             }
                             PanelField("Judul", popup.title, hint = "Ada yang baru di Kyora") { popup = popup.copy(title = it) }
                             PanelField("Pesan", popup.message, hint = "Tulis pengumuman singkat…", singleLine = false) { popup = popup.copy(message = it) }
@@ -1145,23 +1165,37 @@ fun OwnerPanelScreen(
                             )
                             PanelSwitch("Hanya sekali per pengumuman", popup.showOnce) { popup = popup.copy(showOnce = it) }
                             Spacer(Modifier.height(10.dp))
-                            SaveButton(busy) {
-                                save(
-                                    "broadcast",
-                                    JSONObject()
-                                        .put("enabled", popup.enabled)
-                                        .put("id", popup.id.ifBlank { "bc-" + System.currentTimeMillis() })
-                                        .put("title", popup.title)
-                                        .put("message", popup.message)
-                                        .put("link", popup.link)
-                                        .put("link_label", popup.linkLabel)
-                                        .put("icon", popup.icon)
-                                        .put("image_url", popup.imageUrl)
-                                        .put("delay_seconds", popup.delaySeconds)
-                                        .put("show_once", popup.showOnce),
-                                    "Popup disimpan.",
+                            SaveButton(busy) { saveBroadcastFull("Popup disimpan.") }
+                        }
+                    }
+
+                    item {
+                        PanelSection(
+                            icon = KyoraIcons.AdminPanelSettings,
+                            title = "Komentar Developer (khusus Dev)",
+                            subtitle = "Muncul disematkan di paling atas kolom komentar SELURUH episode, " +
+                                "dengan nama Gxyenn. Bisa diubah isinya dan dimatikan kapan saja.",
+                        ) {
+                            PanelSwitch(
+                                "Tampilkan komentar developer",
+                                devKomentarAktif,
+                                busy = busy,
+                            ) { aktif ->
+                                devKomentarAktif = aktif
+                                saveBroadcastFull(
+                                    if (aktif) "Komentar developer diaktifkan."
+                                    else "Komentar developer dimatikan."
                                 )
                             }
+                            PanelField(
+                                label = "Isi komentar",
+                                value = devKomentarTeks,
+                                hint = "mis. Terima kasih sudah menonton di Kyora! Laporkan masalah lewat chat.",
+                                singleLine = false,
+                                onValueChange = { devKomentarTeks = it },
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            SaveButton(busy) { saveBroadcastFull("Komentar developer disimpan.") }
                         }
                     }
                 }

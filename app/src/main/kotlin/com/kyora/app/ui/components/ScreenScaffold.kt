@@ -118,6 +118,8 @@ fun PagedAnimeGrid(
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
     header: (@Composable () -> Unit)? = null,
+    /** Jarak tepi kisi. Layar yang sudah punya padding sendiri bisa mengosongkan sisi kiri/kanan. */
+    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
     onEndReached: suspend () -> Unit,
 ) {
     val shouldLoadMore by remember {
@@ -136,7 +138,7 @@ fun PagedAnimeGrid(
         columns = GridCells.Fixed(3),
         state = gridState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
+        contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

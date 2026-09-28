@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Comment
 import com.kyora.app.data.UserRole
+import com.kyora.app.ui.components.KyoraFaceAvatar
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.UserNameWithRole
 import com.kyora.app.ui.icons.KyoraIcons
@@ -193,16 +194,10 @@ fun CommentsSection(
         sorot = null
     }
 
-    // Seluruh blok komentar dibungkus satu panel kaca tipis supaya punya bidang tersendiri —
-    // tidak lagi deretan kartu di atas latar rata yang terasa polos.
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(KyoraCard.copy(alpha = 0.5f))
-            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
-            .padding(14.dp),
-    ) {
+    // Tanpa kartu pembungkus besar: komentar tampil langsung di atas latar halaman, seperti daftar
+    // pada umumnya. Pembungkus lebar itu dulu membuat seluruh kolom terasa seperti satu kotak
+    // raksasa dan menyembunyikan batas antar komentar.
+    Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -262,6 +257,7 @@ fun CommentsSection(
                     else -> "Tulis komentar untuk episode ini…"
                 },
                 sending = sending,
+                cooldown = cooldown,
                 // Penanda balasan hidup di dalam kotak tulis yang sama — bukan kotak baru.
                 replyToName = replyTo?.author?.name,
                 onCancelReply = { replyTo = null },
@@ -290,6 +286,14 @@ fun CommentsSection(
         }
 
         Spacer(Modifier.height(16.dp))
+
+        // Komentar developer yang disematkan — diatur pemilik di panel Dev, tampil di semua
+        // episode. Diletakkan paling atas daftar supaya selalu terbaca lebih dulu.
+        val devComment = repo.remoteConfig.devComment
+        if (devComment.tampil) {
+            DevCommentCard(text = devComment.text)
+            Spacer(Modifier.height(12.dp))
+        }
 
         when {
             error != null && comments.isEmpty() -> CommentNote(
@@ -796,6 +800,8 @@ private fun Composer(
     onValueChange: (String) -> Unit,
     hint: String,
     sending: Boolean,
+    /** Sisa jeda sebelum boleh mengirim lagi; saat > 0 angkanya tampil di tombol kirim. */
+    cooldown: Int = 0,
     replyToName: String? = null,
     onCancelReply: (() -> Unit)? = null,
     onSend: () -> Unit,
@@ -888,18 +894,30 @@ private fun Composer(
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                // Tombol kirim menampilkan sisa jeda (mis. "12s") saat masih dalam hitungan mundur,
+                // jadi jelas berapa lama lagi harus menunggu — bukan sekadar mati tanpa keterangan.
+                val bisa = value.isNotBlank() && !sending && cooldown <= 0
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (value.isBlank() || sending) KyoraBorder.copy(alpha = 0.5f) else KyoraPrimary)
-                        .clickable(enabled = value.isNotBlank() && !sending) { onSend() }
+                        .background(if (bisa) KyoraPrimary else KyoraBorder.copy(alpha = 0.5f))
+                        .clickable(enabled = bisa) { onSend() }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (sending) {
-                        CircularProgressIndicator(color = KyoraForeground, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
-                    } else {
-                        Icon(
+                    when {
+                        sending -> CircularProgressIndicator(
+                            color = KyoraForeground,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        cooldown > 0 -> Icon(
+                            KyoraIcons.History,
+                            contentDescription = null,
+                            tint = KyoraMutedForeground,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        else -> Icon(
                             KyoraIcons.Send,
                             contentDescription = "Kirim",
                             tint = if (value.isBlank()) KyoraMutedForeground else KyoraForeground,
@@ -908,8 +926,12 @@ private fun Composer(
                     }
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (replyToName != null) "Balas" else "Kirim",
-                        color = if (value.isBlank()) KyoraMutedForeground else KyoraForeground,
+                        when {
+                            cooldown > 0 -> "${cooldown}s"
+                            replyToName != null -> "Balas"
+                            else -> "Kirim"
+                        },
+                        color = if (bisa) KyoraForeground else KyoraMutedForeground,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -945,6 +967,69 @@ private fun LoginPrompt(onClick: () -> Unit) {
             )
         }
         Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(16.dp))
+    }
+}
+
+/**
+ * Komentar Developer yang disematkan.
+ *
+ * Tampil di paling atas kolom komentar SEMUA episode, memakai nama "Gxyenn" dengan centang admin.
+ * Isinya diatur pemilik dari panel Dev; kalau dimatikan atau dikosongkan, kartu ini tidak muncul.
+ */
+@Composable
+private fun DevCommentCard(text: String) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraPrimary.copy(alpha = 0.10f))
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            KyoraFaceAvatar(size = 32.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                UserNameWithRole(name = "Gxyenn", role = UserRole.ADMIN, fontSize = 12.5f)
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    "Developer Kyora",
+                    color = KyoraAccent,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Black,
+                )
+            }
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraPrimary.copy(alpha = 0.16f))
+                    .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.Person,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(10.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "Disematkan",
+                    color = KyoraPrimary,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text,
+            color = KyoraForeground,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(start = 42.dp),
+        )
     }
 }
 

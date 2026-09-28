@@ -616,12 +616,23 @@ fun GlobalChatScreen(
                             .clickable(enabled = bisaKirim) { kirim() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            KyoraIcons.Send,
-                            contentDescription = "Kirim",
-                            tint = if (bisaKirim) Color.White else KyoraMutedForeground,
-                            modifier = Modifier.size(17.dp),
-                        )
+                        // Saat room sedang jeda, sisa waktunya tampil di tombol kirim supaya
+                        // jelas berapa detik lagi harus menunggu.
+                        if (cooldown > 0) {
+                            Text(
+                                "$cooldown",
+                                color = KyoraMutedForeground,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                        } else {
+                            Icon(
+                                KyoraIcons.Send,
+                                contentDescription = "Kirim",
+                                tint = if (bisaKirim) Color.White else KyoraMutedForeground,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
                     }
                 }
             }
