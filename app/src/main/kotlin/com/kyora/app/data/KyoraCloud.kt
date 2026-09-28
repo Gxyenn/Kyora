@@ -58,6 +58,9 @@ class KyoraCloud {
     /** Dipanggil bila sesi benar-benar tidak bisa dipakai lagi — pemanggil bisa meminta masuk ulang. */
     var onSessionInvalid: (() -> Unit)? = null
 
+    /** Dipanggil setiap kali ada permintaan beridentitas yang berhasil — penanda dapat dibersihkan. */
+    var onSessionValid: (() -> Unit)? = null
+
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -137,7 +140,11 @@ class KyoraCloud {
                 }
                 throw ApiException(msg.ifBlank { "HTTP ${res.code} — backend menolak permintaan" })
             }
-            obj ?: throw ApiException("Balasan backend tidak dikenali")
+            val hasil = obj ?: throw ApiException("Balasan backend tidak dikenali")
+            // Satu permintaan berhasil berarti sesi sehat — pemanggil memakai ini untuk
+            // membersihkan penanda "perlu masuk ulang".
+            onSessionValid?.invoke()
+            hasil
         }
     }
 

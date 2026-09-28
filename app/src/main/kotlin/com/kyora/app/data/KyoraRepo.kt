@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,6 +50,9 @@ class KyoraRepo(context: Context) {
     /** Klien backend Supabase. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
     val cloud = KyoraCloud()
 
+    /** Scope khusus pekerjaan latar; tidak menahan UI dan tidak pernah melempar ke pemanggil. */
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     init {
         // Setiap permintaan ke backend membawa ID token Google yang masih berlaku.
         // Backend memakainya untuk membuktikan identitas, jadi `sub` yang dikirim badan
@@ -57,10 +61,27 @@ class KyoraRepo(context: Context) {
         // Token sesi dipakai lebih dulu oleh klien; kalau server menolak karena sesi tidak sah
         // lagi, aplikasi menandainya supaya pengguna diminta masuk ulang (bukan gagal diam-diam).
         cloud.sessionToken = sessionToken
-        cloud.onSessionInvalid = { perluMasukUlang = true }
         // Sesi yang ditolak server langsung dibuat ulang dari akun Google di perangkat — senyap,
         // tanpa membuka layar login. Jadi pengguna tetap masuk selama akunnya masih ada di HP.
         cloud.sessionRefresher = { segarkanSesi() }
+
+        // Dipanggil hanya kalau server benar-benar menolak dan pembaruan otomatis gagal.
+        // Sebelum menandai "perlu masuk ulang", aplikasi masih mencoba memulihkan dua kali lagi
+        // dengan jeda singkat — jadi gangguan sesaat tidak langsung melempar pengguna ke layar
+        // login. Tidak ada `signOut` otomatis di jalur ini.
+        cloud.onSessionInvalid = {
+            syncScope.launch {
+                var pulih = segarkanSesi() != null
+                if (!pulih) {
+                    delay(1500)
+                    pulih = segarkanSesi() != null
+                }
+                perluMasukUlang = !pulih
+            }
+        }
+
+        // Begitu ada satu permintaan yang berhasil, tanda "perlu masuk ulang" langsung dibersihkan.
+        cloud.onSessionValid = { if (perluMasukUlang) perluMasukUlang = false }
     }
 
     /**
@@ -175,9 +196,6 @@ class KyoraRepo(context: Context) {
         }
         return refreshed
     }
-
-    /** Scope khusus sinkronisasi latar; tidak menahan UI dan tidak pernah melempar ke pemanggil. */
-    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /* ----------------------------------------------------------------------- akun ---- */
 
