@@ -67,7 +67,6 @@ import com.kyora.app.ui.components.LampiranPreview
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraBackdropBrush
-import com.kyora.app.ui.components.chatBackdrop
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraChatAccent
@@ -77,6 +76,7 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -295,7 +295,8 @@ fun ChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .chatBackdrop(),
+            // Latar percakapan: hitam pekat, tanpa cahaya bergerak — supaya pesan jadi fokusnya.
+            .background(Color.Black),
     ) {
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()
@@ -558,7 +559,7 @@ fun ChatScreen(
                     BasicTextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                        textStyle = kyoraFieldStyle(KyoraForeground, 12.5.sp),
                         cursorBrush = SolidColor(KyoraChatAccent),
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),

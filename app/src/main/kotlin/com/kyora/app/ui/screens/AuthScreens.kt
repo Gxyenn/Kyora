@@ -175,6 +175,19 @@ fun SplashScreen(onFinished: () -> Unit) {
             )
         }
 
+        // Keterangan di bawah animasi pembuka: memberi tahu bahwa aplikasi sedang menyiapkan
+        // sesuatu, bukan diam tanpa penjelasan.
+        Text(
+            "Menyiapkan…",
+            color = KyoraMutedForeground.copy(alpha = 0.75f),
+            fontSize = 10.5.sp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 82.dp)
+                .graphicsLayer { alpha = subtitle },
+        )
+
         Box(
             Modifier
                 .align(Alignment.BottomCenter)

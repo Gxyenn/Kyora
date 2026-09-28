@@ -78,6 +78,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -879,7 +880,7 @@ private fun Composer(
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    textStyle = TextStyle(color = KyoraForeground, fontSize = 12.sp, lineHeight = 17.sp),
+                    textStyle = kyoraFieldStyle(KyoraForeground, 12.sp, 17.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),

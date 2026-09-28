@@ -175,10 +175,20 @@ private fun KyoraApp() {
     // Koneksi: kalau perangkat benar-benar tanpa internet, aplikasi ditahan di popup ini — lebih
     // baik menjelaskan keadaannya di awal daripada membiarkan masuk lalu semua daftar kosong.
     var offline by remember { mutableStateOf(false) }
+    // Popup baru muncul setelah keadaan "tanpa internet" terkonfirmasi dua kali berturut-turut
+    // (± 4 detik). Ini mencegah popup berkedip sesaat saat aplikasi baru dibuka — beberapa
+    // perangkat butuh sepersekian detik untuk menandai jaringannya benar-benar tersambung.
+    var offlineBertiBerturut by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
-            offline = !Koneksi.online(context)
-            delay(3_000)
+            if (Koneksi.online(context)) {
+                offlineBertiBerturut = 0
+                offline = false
+            } else {
+                offlineBertiBerturut++
+                offline = offlineBertiBerturut >= 2
+            }
+            delay(2_000)
         }
     }
 

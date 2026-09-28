@@ -58,6 +58,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kyoraFieldStyle
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -628,7 +629,7 @@ private fun UsernameDialog(
                         value = value,
                         onValueChange = { value = it.take(28) },
                         singleLine = true,
-                        textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                        textStyle = kyoraFieldStyle(KyoraForeground, 12.5.sp),
                         cursorBrush = SolidColor(KyoraPrimary),
                         modifier = Modifier.fillMaxWidth(),
                     )

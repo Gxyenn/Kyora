@@ -62,6 +62,7 @@ import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
 
 /**
@@ -166,7 +167,7 @@ fun ChatManagerScreen(
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
-                    textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                    textStyle = kyoraFieldStyle(KyoraForeground, 12.5.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),

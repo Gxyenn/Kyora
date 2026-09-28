@@ -96,6 +96,8 @@ fun UpdateScreen(
     var apk by remember { mutableStateOf<File?>(null) }
     var canInstall by remember { mutableStateOf(ApkUpdater.canInstall(context)) }
     var attempt by remember { mutableStateOf(0) }
+    // Menandai bahwa layar izin pemasangan sudah dibuka otomatis, supaya tidak membuka berulang.
+    var izinOtomatis by remember { mutableStateOf(false) }
 
     // Unduh otomatis: pengguna tidak perlu menekan apa pun untuk mulai.
     LaunchedEffect(update.url, attempt) {
@@ -111,6 +113,17 @@ fun UpdateScreen(
                 error = it.message ?: "Unduhan gagal"
                 phase = UpdatePhase.Gagal
             }
+    }
+
+    // Kalau unduhan sudah selesai tetapi izin pemasangan belum aktif, Kyora membuka layar izin
+    // itu SENDIRI — pengguna tidak perlu menekan apa pun. Begitu izin diberikan dan aplikasi
+    // kembali, pemasang langsung terbuka lewat efek di bawah ini.
+    LaunchedEffect(phase, canInstall) {
+        if (phase == UpdatePhase.SiapDipasang && !canInstall && !izinOtomatis) {
+            izinOtomatis = true
+            delay(500)
+            ApkUpdater.openInstallPermission(context)
+        }
     }
 
     // Begitu berkas siap — dan izin pemasangan ada — langsung serahkan ke pemasang Android.
@@ -220,8 +233,8 @@ fun UpdateScreen(
                 UpdatePhase.SiapDipasang -> {
                     if (!canInstall) {
                         Text(
-                            "Android perlu izin pemasangan dulu. Setelah kamu aktifkan, Kyora " +
-                                "langsung membuka pemasangnya.",
+                            "Android perlu izin pemasangan dulu. Kyora sudah membuka layar izinnya " +
+                                "otomatis — aktifkan di sana, lalu pemasangnya langsung terbuka.",
                             color = KyoraMutedForeground,
                             fontSize = 11.sp,
                             lineHeight = 17.sp,

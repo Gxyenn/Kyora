@@ -1,8 +1,19 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -153,47 +165,62 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 108.dp),
         ) {
             item {
-                HomeHeader(
-                    onOpenChatManager = onOpenChatManager,
-                    unread = repo.inbox.unread,
-                    chatUnread = repo.unread.chat,
-                    onNotif = { showNotif = true },
-                )
+                Reveal {
+                    HomeHeader(
+                        onOpenChatManager = onOpenChatManager,
+                        unread = repo.inbox.unread,
+                        chatUnread = repo.unread.chat,
+                        onNotif = { showNotif = true },
+                    )
+                }
             }
 
             // Kolom pencarian tampil sebagai elemen nyata di beranda — bukan sekadar ikon —
             // dan diletakkan tepat di atas blok populer.
             item {
-                KyoraSearchBar(onClick = onSearch)
-                Spacer(Modifier.height(16.dp))
+                Reveal(delayMs = 60) {
+                    Column {
+                        KyoraSearchBar(onClick = onSearch)
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
             }
 
             val heroSlides = popular.items.take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
-                item { PopularHeroCarousel(heroSlides, onOpenAnime) }
+                item { Reveal(delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
 
             item {
-                Spacer(Modifier.height(20.dp))
-                SectionHeader(
-                    title = "Genre",
-                    onSeeAll = if (genres.isNotEmpty()) ({ showGenres = true }) else null,
-                )
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { AllGenresChip { showGenres = true } }
-                    items(genres.take(18), key = { it.slug }) { g ->
-                        GenreChip(label = g.name, onClick = { onOpenGenre(g) })
+                Reveal(delayMs = 180) {
+                    Column {
+                        Spacer(Modifier.height(20.dp))
+                        SectionHeader(
+                            title = "Genre",
+                            onSeeAll = if (genres.isNotEmpty()) ({ showGenres = true }) else null,
+                        )
                     }
                 }
-                Spacer(Modifier.height(26.dp))
+            }
+            item {
+                Reveal(delayMs = 240) {
+                    Column {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item { AllGenresChip { showGenres = true } }
+                            items(genres.take(18), key = { it.slug }) { g ->
+                                GenreChip(label = g.name, onClick = { onOpenGenre(g) })
+                            }
+                        }
+                        Spacer(Modifier.height(26.dp))
+                    }
+                }
             }
 
             sectionBlock(
                 state = recent,
                 title = "Update Terbaru",
                 icon = KyoraIcons.NewReleases,
+                delayMs = 300,
                 onSeeAll = { onSeeAll("recent-updates") },
                 onRetry = { reloadToken++ },
                 onOpenAnime = onOpenAnime,
@@ -202,6 +229,7 @@ fun HomeScreen(
                 state = popular,
                 title = "Populer",
                 icon = KyoraIcons.Whatshot,
+                delayMs = 360,
                 onSeeAll = { onSeeAll("popular") },
                 onRetry = { reloadToken++ },
                 onOpenAnime = onOpenAnime,
@@ -210,6 +238,7 @@ fun HomeScreen(
                 state = recommended,
                 title = "Rekomendasi",
                 icon = KyoraIcons.Star,
+                delayMs = 420,
                 onSeeAll = { onSeeAll("recommended") },
                 onRetry = { reloadToken++ },
                 onOpenAnime = onOpenAnime,
@@ -250,28 +279,65 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Memunculkan isi dengan animasi halus saat pertama kali tampil.
+ *
+ * Dipakai di beranda supaya setiap bagian (header, pencarian, hero, genre, tiap seksi katalog)
+ * tidak "melompat" muncul sekaligus: masing-masing masuk dengan fade + geser naik yang singkat,
+ * dan diberi jeda bertingkat agar urutannya terasa mengalir, bukan berisik.
+ *
+ * Karena dipasang per-item di dalam daftar yang menggulir, bagian yang baru muncul saat digulir
+ * pun ikut beranimasi — jadi beranda terasa hidup terus tanpa biaya besar: animasinya hanya
+ * memakai alpha dan translasi (tanpa blur/bayangan).
+ */
+@Composable
+private fun Reveal(
+    delayMs: Int = 0,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var tampil by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { tampil = true }
+    AnimatedVisibility(
+        visible = tampil,
+        enter = fadeIn(
+            tween(durationMillis = 420, delayMillis = delayMs, easing = EaseOutCubic)
+        ) + slideInVertically(
+            animationSpec = tween(durationMillis = 460, delayMillis = delayMs, easing = EaseOutCubic),
+            initialOffsetY = { it / 5 },
+        ),
+        exit = fadeOut(tween(120)),
+        modifier = modifier,
+    ) { content() }
+}
+
 private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
     state: SectionState,
     title: String,
     icon: ImageVector,
+    delayMs: Int = 0,
     onSeeAll: () -> Unit,
     onRetry: () -> Unit,
     onOpenAnime: (Anime) -> Unit,
 ) {
     item {
-        SectionHeader(title = title, icon = icon, onSeeAll = onSeeAll)
-        when {
-            state.loading -> SkeletonGrid(count = 6)
-            state.error != null -> ErrorState(state.error!!, onRetry)
-            state.items.isEmpty() -> Text(
-                "Belum ada data",
-                color = KyoraMutedForeground,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(vertical = 18.dp),
-            )
-            else -> AnimeGridStatic(state.items, onOpen = onOpenAnime)
+        Reveal(delayMs = delayMs) {
+            Column {
+                SectionHeader(title = title, icon = icon, onSeeAll = onSeeAll)
+                when {
+                    state.loading -> SkeletonGrid(count = 6)
+                    state.error != null -> ErrorState(state.error!!, onRetry)
+                    state.items.isEmpty() -> Text(
+                        "Belum ada data",
+                        color = KyoraMutedForeground,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 18.dp),
+                    )
+                    else -> AnimeGridStatic(state.items, onOpen = onOpenAnime)
+                }
+                Spacer(Modifier.height(22.dp))
+            }
         }
-        Spacer(Modifier.height(22.dp))
     }
 }
 
@@ -476,14 +542,24 @@ private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Uni
             ) {
                 slides.indices.forEach { i ->
                     val active = i == safeIndex
+                    // Lebar dan warna titik indikator ikut beranimasi saat slide berganti,
+                    // bukan berubah mendadak — jadi perpindahan hero terasa mengalir.
+                    val lebar by animateDpAsState(
+                        targetValue = if (active) 20.dp else 7.dp,
+                        animationSpec = tween(360, easing = EaseOutCubic),
+                        label = "heroDotWidth",
+                    )
+                    val warna by animateColorAsState(
+                        targetValue = if (active) KyoraPrimary else KyoraMutedForeground.copy(alpha = 0.35f),
+                        animationSpec = tween(360, easing = EaseOutCubic),
+                        label = "heroDotColor",
+                    )
                     Box(
                         Modifier
                             .padding(horizontal = 3.dp)
-                            .size(width = if (active) 20.dp else 7.dp, height = 7.dp)
+                            .size(width = lebar, height = 7.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(
-                                if (active) KyoraPrimary else KyoraMutedForeground.copy(alpha = 0.35f)
-                            )
+                            .background(warna)
                             .clickable { index = i }
                     )
                 }
@@ -495,6 +571,19 @@ private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Uni
 /** Satu kartu di dalam hero: poster, badge peringkat, judul, dan tombol tonton. */
 @Composable
 private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
+    // "Ken Burns" pelan: poster membesar-mengecil sangat halus (± 9 detik sekali ayun) supaya
+    // hero terasa hidup dan tidak seperti gambar diam. Hanya skala lewat graphicsLayer, jadi
+    // tidak ada perhitungan ulang tata letak dan biayanya ringan.
+    val zoom by rememberInfiniteTransition(label = "heroZoom").animateFloat(
+        initialValue = 1f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(9000, easing = EaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "heroZoomValue",
+    )
+
     Box(
         Modifier
             .fillMaxWidth()
@@ -509,7 +598,12 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 model = poster,
                 contentDescription = anime.title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                    },
             )
         }
         Box(

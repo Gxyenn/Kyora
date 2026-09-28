@@ -74,7 +74,6 @@ import com.kyora.app.ui.components.Lampiran
 import com.kyora.app.ui.components.LampiranPreview
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraBackdropBrush
-import com.kyora.app.ui.components.chatBackdrop
 import com.kyora.app.ui.components.waktuRingkas
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
@@ -86,6 +85,7 @@ import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -298,7 +298,8 @@ fun GlobalChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .chatBackdrop(),
+            // Latar percakapan: hitam pekat, tanpa cahaya bergerak — supaya pesan jadi fokusnya.
+            .background(Color.Black),
     ) {
         KyoraTopBar(
             title = room?.name ?: "Chat Global",
@@ -600,7 +601,7 @@ fun GlobalChatScreen(
                         BasicTextField(
                             value = draft,
                             onValueChange = { if (it.length <= 1000) draft = it },
-                            textStyle = TextStyle(color = KyoraForeground, fontSize = 13.sp),
+                            textStyle = kyoraFieldStyle(KyoraForeground, 13.sp),
                             cursorBrush = SolidColor(KyoraChatAccent),
                             maxLines = 5,
                             modifier = Modifier.fillMaxWidth(),

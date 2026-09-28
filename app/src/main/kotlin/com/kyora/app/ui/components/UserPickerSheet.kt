@@ -52,6 +52,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
 
 /**
@@ -112,7 +113,7 @@ fun UserPickerSheet(
                     value = cari,
                     onValueChange = { cari = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = KyoraForeground, fontSize = 12.5.sp),
+                    textStyle = kyoraFieldStyle(KyoraForeground, 12.5.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     modifier = Modifier.fillMaxWidth(),
                 )

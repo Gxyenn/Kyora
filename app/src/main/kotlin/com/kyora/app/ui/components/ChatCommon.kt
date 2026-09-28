@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -395,15 +396,10 @@ fun ChatBubble(
                         )
                         .background(
                             if (dariAku) {
-                                // Warna percakapan: biru → ungu, senada VelyStream.
-                                // Pesan sendiri: gradien biru→ungu yang lebih tegas supaya jelas
-                                // milik siapa, tanpa perlu dibaca.
-                                Brush.linearGradient(
-                                    listOf(
-                                        KyoraChatFrom.copy(alpha = 0.55f),
-                                        KyoraChatTo.copy(alpha = 0.38f),
-                                    ),
-                                )
+                                // Pesan sendiri: UNGU SOLID — tanpa transparansi. Sebelumnya gelembung
+                                // ini memakai gradien tembus pandang sehingga terlihat pudar; sekarang
+                                // warnanya penuh supaya jelas milik siapa dan teksnya tetap kontras.
+                                SolidColor(KyoraPrimary)
                             } else {
                                 // Pesan lawan: tetap kalem, tetapi tidak rata — ada cahaya ungu tipis
                                 // di sudut atasnya.
@@ -414,7 +410,7 @@ fun ChatBubble(
                         )
                         .border(
                             1.dp,
-                            if (dariAku) KyoraChatAccent.copy(alpha = 0.6f) else KyoraBorder,
+                            if (dariAku) KyoraPrimary else KyoraBorder,
                             bentuk,
                         )
                         .padding(if (adaGambar) 5.dp else 12.dp),
@@ -427,7 +423,10 @@ fun ChatBubble(
                                     .fillMaxWidth()
                                     .padding(bottom = if (adaGambar) 6.dp else 8.dp)
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(Color.Black.copy(alpha = 0.22f))
+                                    .background(
+                                        if (dariAku) Color.White.copy(alpha = 0.18f)
+                                        else Color.Black.copy(alpha = 0.22f)
+                                    )
                                     .clickable { onOpenQuoted(replyId) }
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -437,7 +436,7 @@ fun ChatBubble(
                                         .width(3.dp)
                                         .height(22.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(KyoraChatAccent),
+                                        .background(if (dariAku) Color.White.copy(alpha = 0.85f) else KyoraChatAccent),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 // Kalau yang dibalas sebuah foto, tampilkan IKON — bukan
@@ -453,7 +452,7 @@ fun ChatBubble(
                                 }
                                 Text(
                                     if (replyIsFoto && kutipanAman.isBlank()) "Foto" else kutipanAman.ifBlank { "Pesan" },
-                                    color = KyoraMutedForeground,
+                                    color = if (dariAku) Color.White.copy(alpha = 0.9f) else KyoraMutedForeground,
                                     fontSize = 10.5.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -464,7 +463,7 @@ fun ChatBubble(
                         if (deleted) {
                             Text(
                                 deletedLabel,
-                                color = KyoraMutedForeground,
+                                color = if (dariAku) Color.White.copy(alpha = 0.85f) else KyoraMutedForeground,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -513,7 +512,7 @@ fun ChatBubble(
                             if (caption.isNotBlank()) {
                                 Text(
                                     captionAman,
-                                    color = KyoraForeground,
+                                    color = if (dariAku) Color.White else KyoraForeground,
                                     fontSize = 13.5.sp,
                                     lineHeight = 19.sp,
                                     modifier = if (adaGambar) {

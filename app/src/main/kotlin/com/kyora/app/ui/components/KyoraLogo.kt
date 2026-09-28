@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,15 +104,37 @@ fun KyoraFaceAvatar(
 fun KyoraFaceLoadingRing(
     size: Dp = 72.dp,
     modifier: Modifier = Modifier,
+    /**
+     * Keterangan singkat di bawah animasi, mis. "Memuat detail anime…".
+     *
+     * Sebelumnya penanda memuat hanya berupa gambar berputar tanpa penjelasan, sehingga pengguna
+     * tidak tahu sedang menunggu apa. Sekarang teksnya menyatu dengan penandanya.
+     */
+    label: String? = null,
 ) {
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            color = KyoraPrimary,
-            strokeWidth = 2.5.dp,
-            trackColor = KyoraBorder.copy(alpha = 0.30f),
-            modifier = Modifier.size(size),
-        )
-        KyoraFaceAvatar(size = size - 12.dp, border = false)
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                color = KyoraPrimary,
+                strokeWidth = 2.5.dp,
+                trackColor = KyoraBorder.copy(alpha = 0.30f),
+                modifier = Modifier.size(size),
+            )
+            KyoraFaceAvatar(size = size - 12.dp, border = false)
+        }
+        if (!label.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                label,
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

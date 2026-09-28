@@ -84,6 +84,7 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraViolet
 import com.kyora.app.ui.theme.KyoraVioletDeep
 import com.kyora.app.ui.theme.KyoraVioletSoft
+import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.launch
 
 /** Halaman detail anime. */
@@ -172,9 +173,12 @@ fun DetailScreen(
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 // Potret bulat maskot dengan cincin kemajuan **tepat di sisinya** — halaman detail
-                // paling sering ditunggu, jadi penandanya dibuat lebih besar (96 dp) supaya jelas
-                // terlihat bahwa aplikasi sedang bekerja, bukan berhenti.
-                com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 96.dp)
+                // paling sering ditunggu, jadi penandanya dibuat lebih besar (96 dp) dan diberi
+                // keterangan di bawahnya supaya jelas sedang menunggu apa, bukan sekadar berputar.
+                com.kyora.app.ui.components.KyoraFaceLoadingRing(
+                    size = 96.dp,
+                    label = "Memuat detail anime…",
+                )
             }
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { load() } })
             detail != null -> {
@@ -788,7 +792,7 @@ private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(color = KyoraForeground, fontSize = 12.sp),
+                textStyle = kyoraFieldStyle(KyoraForeground, 12.sp),
                 cursorBrush = SolidColor(KyoraPrimary),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -898,6 +902,7 @@ private fun EpisodeTile(
             text = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" },
             style = TextStyle(
                 brush = if (sudah) SolidColor(Color.White) else Brush.linearGradient(listOf(KyoraForeground, KyoraVioletSoft)),
+                fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily,
                 fontSize = 29.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.8).sp,
