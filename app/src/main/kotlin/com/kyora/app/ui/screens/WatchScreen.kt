@@ -191,7 +191,7 @@ fun WatchScreen(
                     com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 92.dp)
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "Menyiapkan pemutar…",
+                        "Menyiapkan stream…",
                         color = KyoraMutedForeground,
                         fontSize = 11.5.sp,
                     )

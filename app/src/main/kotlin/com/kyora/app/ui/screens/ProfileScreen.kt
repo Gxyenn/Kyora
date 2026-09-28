@@ -181,7 +181,7 @@ fun ProfileScreen(
             }
 
             item {
-                SettingsGroup("Pemutaran") {
+                SettingsGroup("Streaming") {
                     ToggleRow(
                         title = "Putar episode berikutnya otomatis",
                         subtitle = "Lanjut ke episode selanjutnya saat video habis",

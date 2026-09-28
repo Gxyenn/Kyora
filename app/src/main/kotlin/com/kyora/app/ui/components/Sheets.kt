@@ -326,7 +326,7 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
     KyoraSheet(onDismiss = onDismiss) {
         SheetHeader(
             title = "Tentang Kyora",
-            subtitle = "Pemutar anime untuk Android",
+            subtitle = "Stream anime untuk Android",
             icon = KyoraIcons.Info,
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -394,7 +394,7 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
 
         Spacer(Modifier.height(14.dp))
         Text(
-            "Seluruh video dialirkan langsung ke pemutar. Aplikasi ini tidak menyimpan atau " +
+            "Seluruh video dialirkan langsung ke aplikasi. Aplikasi ini tidak menyimpan atau " +
                 "meng-host konten apa pun.",
             color = KyoraMutedForeground,
             fontSize = 10.5.sp,

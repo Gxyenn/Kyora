@@ -45,6 +45,16 @@ class KyoraCloud {
      */
     var sessionToken: String? = null
 
+    /**
+     * Pembuat ulang token sesi.
+     *
+     * Diisi oleh [KyoraRepo]: ia mengambil ID token Google baru **tanpa membuka UI** lalu menukarnya
+     * dengan token sesi baru. Dipanggil otomatis saat server menolak sesi lama, sehingga sesi
+     * praktis bertahan sampai pengguna menekan Keluar atau aplikasinya dihapus — bukan tiba-tiba
+     * diminta login lagi.
+     */
+    var sessionRefresher: (suspend () -> String?)? = null
+
     /** Dipanggil bila sesi benar-benar tidak bisa dipakai lagi — pemanggil bisa meminta masuk ulang. */
     var onSessionInvalid: (() -> Unit)? = null
 
@@ -105,12 +115,22 @@ class KyoraCloud {
             if (!res.isSuccessful) {
                 val msg = obj?.optString("error").orEmpty()
 
-                // 401 pada permintaan beridentitas: token bisa jadi sudah tua. Sekali saja,
-                // token disegarkan paksa lalu permintaan diulang — jadi pengguna tidak melihat
-                // galat hanya karena token Google-nya baru kedaluwarsa di tengah pemakaian.
-                if (res.code == 401 && !sudahDicobaUlang && idTokenProvider != null) {
-                    val baru = runCatching { idTokenProvider?.invoke(true) }.getOrNull()
-                    if (!baru.isNullOrBlank()) {
+                // 401 pada permintaan beridentitas. Diperbaiki berlapis, dari yang paling tidak
+                // mengganggu pengguna:
+                //   1) buat ulang token sesi dari akun Google di perangkat (senyap),
+                //   2) segarkan token Google lalu ulangi,
+                //   3) baru minta masuk ulang.
+                // Panggilan ke `/session` sendiri dilewati supaya tidak berputar-putar.
+                val bolehSegarkan = path != "/session"
+                if (res.code == 401 && !sudahDicobaUlang && bolehSegarkan) {
+                    if (!sessionToken.isNullOrBlank()) {
+                        val baru = runCatching { sessionRefresher?.invoke() }.getOrNull()
+                        if (!baru.isNullOrBlank()) {
+                            return@withContext call(method, path, body, sudahDicobaUlang = true)
+                        }
+                    }
+                    val tokenBaru = runCatching { idTokenProvider?.invoke(true) }.getOrNull()
+                    if (!tokenBaru.isNullOrBlank()) {
                         return@withContext call(method, path, body, sudahDicobaUlang = true)
                     }
                     onSessionInvalid?.invoke()

@@ -471,7 +471,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
         Spacer(Modifier.height(10.dp))
 
         listOf(
-            "Kyora hanya pemutar. Video tidak di-host oleh aplikasi ini.",
+            "Kyora hanya aplikasi stream. Video tidak di-host oleh aplikasi ini.",
             "Nama, email, dan foto profil Google dipakai untuk masuk dan menandai komentar.",
             "Bookmark, riwayat, dan komentar disimpan di server dan tersinkron ke akunmu.",
             "Komentar yang melanggar dapat dihapus oleh admin.",

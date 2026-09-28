@@ -1229,7 +1229,7 @@ private fun TopControls(
             )
             CircleIconButton(
                 icon = KyoraIcons.Settings,
-                label = "Pengaturan pemutaran",
+                label = "Pengaturan streaming",
                 onClick = onSettings,
             )
             CircleIconButton(
@@ -2052,7 +2052,7 @@ private fun describePlayerError(error: PlaybackException): String = when (error.
     PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
     -> "Berkas video rusak atau formatnya tidak dikenal."
 
-    else -> "Terjadi kesalahan saat memutar video (${error.errorCodeName})."
+    else -> "Terjadi kesalahan saat memuat video (${error.errorCodeName})."
 }
 
 private const val PIP_ACTION_NEXT = "com.kyora.app.pip.NEXT"

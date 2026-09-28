@@ -58,6 +58,27 @@ class KyoraRepo(context: Context) {
         // lagi, aplikasi menandainya supaya pengguna diminta masuk ulang (bukan gagal diam-diam).
         cloud.sessionToken = sessionToken
         cloud.onSessionInvalid = { perluMasukUlang = true }
+        // Sesi yang ditolak server langsung dibuat ulang dari akun Google di perangkat — senyap,
+        // tanpa membuka layar login. Jadi pengguna tetap masuk selama akunnya masih ada di HP.
+        cloud.sessionRefresher = { segarkanSesi() }
+    }
+
+    /**
+     * Membuat ulang token sesi dari akun Google yang tersimpan di perangkat.
+     *
+     * Sengaja **tanpa UI**: ID token diambil lewat jalur senyap Credential Manager, lalu ditukar
+     * dengan token sesi baru. Dipanggil otomatis saat server menolak sesi lama, sehingga satu-satunya
+     * cara sesi benar-benar berakhir adalah pengguna menekan Keluar atau aplikasinya dihapus.
+     *
+     * Mengembalikan `null` bila akunnya memang sudah tidak ada lagi di perangkat.
+     */
+    suspend fun segarkanSesi(): String? {
+        val token = freshIdToken(paksa = true)
+        if (token.isNullOrBlank()) return null
+        val baru = cloud.createSession(token).getOrNull() ?: return null
+        sessionToken = baru
+        perluMasukUlang = false
+        return baru
     }
 
     /**
@@ -231,14 +252,10 @@ class KyoraRepo(context: Context) {
      */
     suspend fun pastikanSesi(): Boolean {
         if (!isSignedIn) return false
+        // Token sesi belum ada (mis. setelah pembaruan aplikasi) atau sudah ditolak: buat ulang
+        // tanpa meminta pengguna mengetuk apa pun.
         if (sessionToken.isNullOrBlank()) {
-            val token = freshIdToken(paksa = true)
-            if (!token.isNullOrBlank()) {
-                cloud.createSession(token).onSuccess { baru ->
-                    sessionToken = baru
-                    perluMasukUlang = false
-                }
-            }
+            segarkanSesi()
         }
         // Samakan id kita dengan server; ini juga memperbaiki arah pesan di percakapan.
         sinkronkanIdentitas()
@@ -250,10 +267,9 @@ class KyoraRepo(context: Context) {
         }
         val pesan = uji.exceptionOrNull()?.message.orEmpty()
         if (pesan.contains("Login Google", ignoreCase = true)) {
-            val token = freshIdToken(paksa = true)
-            if (!token.isNullOrBlank()) {
-                cloud.createSession(token).onSuccess { baru -> sessionToken = baru }
-            }
+            // Buat ulang sesi secara senyap; hanya kalau akunnya benar-benar sudah tidak ada
+            // di perangkat, pengguna baru diminta masuk ulang.
+            segarkanSesi()
             val ulang = cloud.banStatus()
             if (ulang.isSuccess) {
                 perluMasukUlang = false
