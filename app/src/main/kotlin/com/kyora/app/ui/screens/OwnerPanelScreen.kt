@@ -62,6 +62,7 @@ import com.kyora.app.data.BanEntry
 import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.GlobalRoom
 import com.kyora.app.data.MaintenanceState
+import com.kyora.app.data.SocialLink
 import com.kyora.app.data.UserRole
 import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.components.KyoraFaceAvatar
@@ -81,6 +82,7 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Pilihan label cepat saat mengangkat admin. */
@@ -200,24 +202,14 @@ fun OwnerPanelScreen(
     }
 
     /* ----------------------------------------------------------------------- sosial ---- */
-    var ig by remember { mutableStateOf("") }
-    var tw by remember { mutableStateOf("") }
-    var dc by remember { mutableStateOf("") }
-    var tg by remember { mutableStateOf("") }
-    var yt by remember { mutableStateOf("") }
-    var tk by remember { mutableStateOf("") }
-    var web by remember { mutableStateOf("") }
+    // Tautan sosial kini daftar bebas: pemilik mengisi judul + alamatnya sendiri, berapa pun
+    // jumlahnya. Baris kosong pertama disediakan supaya bisa langsung mengetik.
+    var sosialLinks by remember { mutableStateOf<List<SocialLink>>(emptyList()) }
     var sosialTersimpan by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(config.social) {
         val soc = config.social
-        ig = soc.instagram
-        tw = soc.x
-        dc = soc.discord
-        tg = soc.telegram
-        yt = soc.youtube
-        tk = soc.tiktok
-        web = soc.website
+        sosialLinks = soc.links.ifEmpty { listOf(SocialLink()) }
         sosialTersimpan = if (soc.isEmpty) null else soc.entries.joinToString(" · ") { it.first }
     }
 
@@ -974,13 +966,106 @@ fun OwnerPanelScreen(
                             subtitle = "Tautan yang diisi muncul di popup \"Tentang Kyora\" (ikon info di beranda). " +
                                 "Yang dikosongkan tidak ditampilkan.",
                         ) {
-                            PanelField(label = "Instagram", value = ig, hint = "https://instagram.com/namamu", onValueChange = { ig = it })
-                            PanelField(label = "X / Twitter", value = tw, hint = "https://x.com/namamu", onValueChange = { tw = it })
-                            PanelField(label = "Discord", value = dc, hint = "https://discord.gg/…", onValueChange = { dc = it })
-                            PanelField(label = "Telegram", value = tg, hint = "https://t.me/namamu", onValueChange = { tg = it })
-                            PanelField(label = "YouTube", value = yt, hint = "https://youtube.com/@namamu", onValueChange = { yt = it })
-                            PanelField(label = "TikTok", value = tk, hint = "https://tiktok.com/@namamu", onValueChange = { tk = it })
-                            PanelField(label = "Website", value = web, hint = "https://…", onValueChange = { web = it })
+                            Text(
+                                "Tautan",
+                                color = KyoraForeground,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "Isi judul dan alamatnya sendiri — bebas mau Instagram, WhatsApp, Discord, " +
+                                    "toko, atau apa pun. Tambah sebanyak yang kamu mau; yang kosong tidak tampil.",
+                                color = KyoraMutedForeground,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp,
+                            )
+
+                            sosialLinks.forEachIndexed { index, link ->
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(KyoraInput.copy(alpha = 0.5f))
+                                        .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "Tautan ${index + 1}",
+                                            color = KyoraMutedForeground,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Box(
+                                            Modifier
+                                                .size(26.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    sosialLinks = sosialLinks
+                                                        .filterIndexed { i, _ -> i != index }
+                                                        .ifEmpty { listOf(SocialLink()) }
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                KyoraIcons.Close,
+                                                contentDescription = "Hapus tautan",
+                                                tint = KyoraRose,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
+                                    PanelField(
+                                        label = "Judul",
+                                        value = link.title,
+                                        hint = "mis. Instagram, WhatsApp, Discord",
+                                        onValueChange = { teks ->
+                                            sosialLinks = sosialLinks.toMutableList().also {
+                                                it[index] = link.copy(title = teks)
+                                            }
+                                        },
+                                    )
+                                    PanelField(
+                                        label = "Link",
+                                        value = link.url,
+                                        hint = "https://…",
+                                        keyboardType = KeyboardType.Uri,
+                                        onValueChange = { teks ->
+                                            sosialLinks = sosialLinks.toMutableList().also {
+                                                it[index] = link.copy(url = teks)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(KyoraPrimary.copy(alpha = 0.12f))
+                                    .border(1.dp, KyoraPrimary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                    .clickable { sosialLinks = sosialLinks + SocialLink() }
+                                    .padding(vertical = 11.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    KyoraIcons.Plus,
+                                    contentDescription = null,
+                                    tint = KyoraPrimary,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "Tambah tautan",
+                                    color = KyoraPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
 
                             Spacer(Modifier.height(4.dp))
                             InfoLine(
@@ -990,16 +1075,19 @@ fun OwnerPanelScreen(
 
                             Spacer(Modifier.height(10.dp))
                             SaveButton(busy) {
+                                val daftar = JSONArray()
+                                sosialLinks.forEach { l ->
+                                    if (l.title.isNotBlank() || l.url.isNotBlank()) {
+                                        daftar.put(
+                                            JSONObject()
+                                                .put("title", l.title.trim())
+                                                .put("url", l.url.trim())
+                                        )
+                                    }
+                                }
                                 save(
                                     "social",
-                                    JSONObject()
-                                        .put("instagram", ig.trim())
-                                        .put("x", tw.trim())
-                                        .put("discord", dc.trim())
-                                        .put("telegram", tg.trim())
-                                        .put("youtube", yt.trim())
-                                        .put("tiktok", tk.trim())
-                                        .put("website", web.trim()),
+                                    JSONObject().put("links", daftar),
                                     "Pengaturan sosial disimpan.",
                                 )
                             }
@@ -1013,7 +1101,25 @@ fun OwnerPanelScreen(
                             subtitle = "Muncul saat aplikasi dibuka, setelah jeda yang kamu tentukan. Bisa memuat " +
                                 "foto dan tautan berikon.",
                         ) {
-                            PanelSwitch("Aktifkan popup", popup.enabled) { popup = popup.copy(enabled = it) }
+                            // Toggle langsung berlaku: tidak perlu menekan Simpan dulu.
+                            PanelSwitch("Aktifkan popup", popup.enabled, busy = busy) { aktif ->
+                                popup = popup.copy(enabled = aktif)
+                                save(
+                                    "broadcast",
+                                    JSONObject()
+                                        .put("enabled", aktif)
+                                        .put("id", popup.id.ifBlank { "bc-" + System.currentTimeMillis() })
+                                        .put("title", popup.title)
+                                        .put("message", popup.message)
+                                        .put("link", popup.link)
+                                        .put("link_label", popup.linkLabel)
+                                        .put("icon", popup.icon)
+                                        .put("image_url", popup.imageUrl)
+                                        .put("delay_seconds", popup.delaySeconds)
+                                        .put("show_once", popup.showOnce),
+                                    if (aktif) "Popup diaktifkan." else "Popup dimatikan.",
+                                )
+                            }
                             PanelField("Judul", popup.title, hint = "Ada yang baru di Kyora") { popup = popup.copy(title = it) }
                             PanelField("Pesan", popup.message, hint = "Tulis pengumuman singkat…", singleLine = false) { popup = popup.copy(message = it) }
                             PanelField("Tautan (opsional)", popup.link, hint = "https://instagram.com/namamu", keyboardType = KeyboardType.Uri) { popup = popup.copy(link = it) }
@@ -1068,7 +1174,25 @@ fun OwnerPanelScreen(
                             title = "Mode Perawatan",
                             subtitle = "Selama aktif, aplikasi terkunci untuk semua orang kecuali Developer.",
                         ) {
-                            PanelSwitch("Aktifkan mode perawatan", maintenance.enabled) { maintenance = maintenance.copy(enabled = it) }
+                            // Toggle langsung berlaku: menyalakan/mematikan perawatan tidak perlu
+                            // menekan Simpan dulu — persis seperti sakelar on/off.
+                            PanelSwitch("Aktifkan mode perawatan", maintenance.enabled, busy = busy) { aktif ->
+                                maintenance = maintenance.copy(enabled = aktif)
+                                val until = when {
+                                    !aktif -> 0L
+                                    durationMinutes > 0 -> System.currentTimeMillis() + durationMinutes * 60_000L
+                                    else -> maintenance.untilMs
+                                }
+                                save(
+                                    "maintenance",
+                                    JSONObject()
+                                        .put("enabled", aktif)
+                                        .put("title", maintenance.title.ifBlank { MaintenanceState().title })
+                                        .put("message", maintenance.message.ifBlank { MaintenanceState().message })
+                                        .put("until_ms", until),
+                                    if (aktif) "Mode perawatan diaktifkan." else "Perawatan dimatikan.",
+                                )
+                            }
                             PanelField("Judul", maintenance.title, hint = MaintenanceState().title) { maintenance = maintenance.copy(title = it) }
                             PanelField("Pesan", maintenance.message, hint = MaintenanceState().message, singleLine = false) { maintenance = maintenance.copy(message = it) }
                             PanelChips(
@@ -1624,7 +1748,10 @@ private fun PanelField(
         },
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
-        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+        textStyle = androidx.compose.ui.text.TextStyle(
+            fontSize = 12.sp,
+            fontFamily = com.kyora.app.ui.theme.KyoraFont,
+        ),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
@@ -1642,9 +1769,24 @@ private fun PanelField(
 }
 
 @Composable
-private fun PanelSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun PanelSwitch(
+    label: String,
+    checked: Boolean,
+    busy: Boolean = false,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = KyoraForeground, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        // Saat sakelar langsung menyimpan (tanpa tombol Simpan), progresnya tampil kecil di
+        // samping supaya terlihat aplikasi memang sedang bekerja.
+        if (busy) {
+            CircularProgressIndicator(
+                color = KyoraPrimary,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -1668,17 +1810,24 @@ private fun PanelChips(
     Column(Modifier.fillMaxWidth()) {
         Text(label, color = KyoraMutedForeground, fontSize = 10.5.sp)
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Digeser ke samping, bukan dipaksa muat satu baris. Sebelumnya tiap pilihan memakai
+        // `weight(1f)` sehingga teks panjang terpotong/terbawa ke bawah; sekarang tiap chip
+        // selebar isinya, tetap sejajar, dan tinggal digeser kalau melebihi layar.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             options.forEach { (key, text) ->
                 val active = key == selected
                 Box(
                     Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(9.dp))
                         .background(if (active) KyoraPrimary.copy(alpha = 0.22f) else KyoraInput)
                         .border(1.dp, if (active) KyoraPrimary else KyoraBorder, RoundedCornerShape(9.dp))
                         .clickable { onSelect(key) }
-                        .padding(vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -1686,6 +1835,8 @@ private fun PanelChips(
                         color = if (active) KyoraPrimary else KyoraMutedForeground,
                         fontSize = 10.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

@@ -1,8 +1,12 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,13 +17,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,6 +45,8 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Popup "tidak ada internet".
@@ -94,25 +107,64 @@ fun OfflinePopup(onRetry: () -> Unit) {
             )
 
             Spacer(Modifier.height(18.dp))
+
+            // Tombol Coba lagi: ada umpan balik tekan (mengecil sedikit) dan putaran singkat saat
+            // ditekan, jadi terasa benar-benar ditekan dan aplikasi sedang bekerja — bukan diam
+            // seperti mati.
+            val scope = rememberCoroutineScope()
+            var sibuk by remember { mutableStateOf(false) }
+            val interaksi = remember { MutableInteractionSource() }
+            val ditekan by interaksi.collectIsPressedAsState()
+            val skala by animateFloatAsState(
+                targetValue = if (ditekan) 0.97f else 1f,
+                animationSpec = tween(120),
+                label = "tombolCobaLagi",
+            )
+
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = skala
+                        scaleY = skala
+                        alpha = if (sibuk) 0.88f else 1f
+                    }
                     .clip(RoundedCornerShape(13.dp))
                     .background(KyoraPrimary)
-                    .clickable { onRetry() }
+                    .clickable(
+                        interactionSource = interaksi,
+                        indication = null,
+                        enabled = !sibuk,
+                    ) {
+                        sibuk = true
+                        scope.launch {
+                            // Beri waktu putaran terlihat dulu, baru periksa koneksi.
+                            delay(700)
+                            onRetry()
+                            sibuk = false
+                        }
+                    }
                     .padding(vertical = 12.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    KyoraIcons.Refresh,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
+                if (sibuk) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp),
+                    )
+                } else {
+                    Icon(
+                        KyoraIcons.Refresh,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
                 Spacer(Modifier.width(9.dp))
                 Text(
-                    "Coba lagi",
+                    if (sibuk) "Memeriksa koneksi…" else "Coba lagi",
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,

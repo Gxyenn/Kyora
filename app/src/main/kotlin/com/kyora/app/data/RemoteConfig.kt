@@ -119,41 +119,65 @@ data class BroadcastPopup(
     }
 }
 
-/** Tautan media sosial milik pemilik aplikasi. */
-data class SocialLinks(
-    val instagram: String = "",
-    val x: String = "",
-    val discord: String = "",
-    val telegram: String = "",
-    val youtube: String = "",
-    val tiktok: String = "",
-    val website: String = "",
+/**
+ * Satu tautan sosial: [title] yang ditampilkan dan [url] tujuannya.
+ *
+ * Bentuknya bebas — bukan daftar platform yang dipaku. Pemilik bisa menambah apa saja
+ * (Instagram, WhatsApp, server Discord, toko, dsb) lengkap dengan judulnya sendiri.
+ */
+data class SocialLink(
+    val title: String = "",
+    val url: String = "",
 ) {
+    /** Hanya tautan yang punya judul **dan** alamat yang ditampilkan. */
+    val valid: Boolean get() = title.isNotBlank() && url.isNotBlank()
+}
+
+/**
+ * Tautan media sosial milik pemilik aplikasi.
+ *
+ * Sebelumnya platformnya dipaku (Instagram, X, Discord, Telegram, YouTube, TikTok, Website),
+ * jadi pemilik tidak bisa menambah tautan lain. Sekarang isinya **daftar bebas**: berapa pun
+ * jumlahnya, masing-masing dengan judul dan alamatnya sendiri.
+ *
+ * Bentuk lama tetap dibaca ([from]) supaya tautan yang sudah tersimpan tidak hilang saat
+ * pembaruan — data lama otomatis dikonversi menjadi daftar.
+ */
+data class SocialLinks(
+    val links: List<SocialLink> = emptyList(),
+) {
+    /** Pasangan judul→alamat yang siap ditampilkan (hanya yang lengkap). */
     val entries: List<Pair<String, String>>
-        get() = listOf(
-            "Instagram" to instagram,
-            "X" to x,
-            "Discord" to discord,
-            "Telegram" to telegram,
-            "YouTube" to youtube,
-            "TikTok" to tiktok,
-            "Website" to website,
-        ).filter { it.second.isNotBlank() }
+        get() = links.filter { it.valid }.map { it.title to it.url }
 
     val isEmpty: Boolean get() = entries.isEmpty()
 
     companion object {
         fun from(o: JSONObject?): SocialLinks {
             if (o == null) return SocialLinks()
-            return SocialLinks(
-                instagram = o.optString("instagram"),
-                x = o.optString("x"),
-                discord = o.optString("discord"),
-                telegram = o.optString("telegram"),
-                youtube = o.optString("youtube"),
-                tiktok = o.optString("tiktok"),
-                website = o.optString("website"),
-            )
+
+            // Bentuk baru: { "links": [ { "title": …, "url": … }, … ] }
+            o.optJSONArray("links")?.let { arr ->
+                val list = (0 until arr.length()).mapNotNull { i ->
+                    val it = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val title = it.optString("title", "").ifBlank { it.optString("name", "") }
+                    val url = it.optString("url", "").ifBlank { it.optString("link", "") }
+                    if (title.isBlank() && url.isBlank()) null else SocialLink(title, url)
+                }
+                return SocialLinks(list)
+            }
+
+            // Bentuk lama: kunci-kunci tetap. Dibaca supaya data lama tidak hilang.
+            val lama = listOf(
+                "Instagram" to o.optString("instagram", ""),
+                "X" to o.optString("x", ""),
+                "Discord" to o.optString("discord", ""),
+                "Telegram" to o.optString("telegram", ""),
+                "YouTube" to o.optString("youtube", ""),
+                "TikTok" to o.optString("tiktok", ""),
+                "Website" to o.optString("website", ""),
+            ).filter { it.second.isNotBlank() }.map { SocialLink(it.first, it.second) }
+            return SocialLinks(lama)
         }
     }
 }

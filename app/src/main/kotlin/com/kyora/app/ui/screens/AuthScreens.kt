@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.GoogleSignInResult
+import com.kyora.app.data.Koneksi
 import com.kyora.app.ui.components.KyoraFaceAvatar
 import com.kyora.app.ui.components.KyoraMascotCard
 import com.kyora.app.ui.icons.KyoraIcons
@@ -92,7 +93,12 @@ private const val SPLASH_HOLD_MS = 1750L
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
+    val context = LocalContext.current
     var started by remember { mutableStateOf(false) }
+    // Keadaan koneksi dipantau dari pembuka: kalau internet putus, penanda memuat tetap berjalan
+    // sambil memberi tahu pengguna apa yang sedang terjadi. Nilainya mulai dari `true` supaya
+    // peringatan tidak berkedip di awal peluncuran, saat jaringan baru selesai divalidasi.
+    var online by remember { mutableStateOf(true) }
 
     val mascot by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
@@ -115,8 +121,23 @@ fun SplashScreen(onFinished: () -> Unit) {
         label = "splashBar",
     )
 
+    // Kalau perangkat tidak punya internet, pembuka **tidak** dipaksa selesai: penanda memuat
+    // tetap berjalan sambil menampilkan keterangan di bawahnya, lalu lanjut sendiri begitu
+    // koneksi kembali. Lebih jelas daripada masuk ke aplikasi yang seluruh isinya kosong.
     LaunchedEffect(Unit) {
         started = true
+        var gagal = 0
+        while (true) {
+            if (Koneksi.online(context)) {
+                online = true
+                break
+            }
+            gagal++
+            // Baru dinyatakan putus setelah dua kali berturut-turut gagal, supaya tidak sekadar
+            // salah baca sesaat.
+            if (gagal >= 2) online = false
+            delay(1200)
+        }
         delay(SPLASH_HOLD_MS)
         onFinished()
     }
@@ -175,18 +196,34 @@ fun SplashScreen(onFinished: () -> Unit) {
             )
         }
 
-        // Keterangan di bawah animasi pembuka: memberi tahu bahwa aplikasi sedang menyiapkan
-        // sesuatu, bukan diam tanpa penjelasan.
+        // Keterangan di bawah animasi pembuka. Saat internet putus, pesannya berganti jadi
+        // peringatan yang jelas — jadi pengguna tahu kenapa aplikasi belum lanjut, bukan sekadar
+        // menunggu tanpa sebab.
         Text(
-            "Menyiapkan…",
-            color = KyoraMutedForeground.copy(alpha = 0.75f),
+            if (online) "Menyiapkan…" else "Koneksi internet terputus",
+            color = if (online) KyoraMutedForeground.copy(alpha = 0.75f) else KyoraRose,
             fontSize = 10.5.sp,
+            fontWeight = if (online) FontWeight.Medium else FontWeight.Bold,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 82.dp)
+                .padding(bottom = if (online) 82.dp else 98.dp)
                 .graphicsLayer { alpha = subtitle },
         )
+        if (!online) {
+            Text(
+                "Sambungkan kembali untuk melanjutkan.",
+                color = KyoraMutedForeground.copy(alpha = 0.85f),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 79.dp)
+                    .graphicsLayer { alpha = subtitle },
+            )
+        }
 
         Box(
             Modifier
