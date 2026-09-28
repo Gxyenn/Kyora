@@ -660,7 +660,7 @@ private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
     ) {
         if (busy) {
             CircularProgressIndicator(
-                color = Color(0xFF3B82F6),
+                color = KyoraPrimary,
                 strokeWidth = 2.5.dp,
                 modifier = Modifier.size(20.dp),
             )

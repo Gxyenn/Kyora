@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Palet gelap Kyora: latar hitam pekat, permukaan grafit netral, satu aksen biru + teal. -->
-    <color name="kyora_bg">#000000</color>
-    <color name="kyora_card">#121214</color>
-    <color name="kyora_primary">#3B82F6</color>
-    <color name="kyora_accent">#14B8A6</color>
+    <!-- Palet gelap Kyora: latar nyaris hitam, permukaan grafit bersemburat ungu, aksen violet. -->
+    <color name="kyora_bg">#07070C</color>
+    <color name="kyora_card">#14121B</color>
+    <color name="kyora_primary">#8B5CF6</color>
+    <color name="kyora_accent">#B49CFF</color>
     <color name="kyora_on_primary">#FFFFFF</color>
-    <color name="ic_launcher_background">#000000</color>
+    <color name="ic_launcher_background">#07070C</color>
 
     <!-- Alias kompatibilitas untuk resource project lama bila masih tertinggal. -->
-    <color name="primary">#3B82F6</color>
+    <color name="primary">#8B5CF6</color>
     <color name="on_primary">#FFFFFF</color>
 </resources>

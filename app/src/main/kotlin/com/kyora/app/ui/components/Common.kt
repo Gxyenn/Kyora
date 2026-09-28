@@ -426,8 +426,18 @@ fun LoadingDots(modifier: Modifier = Modifier) {
     }
 }
 
-/** Latar halaman: hitam pekat murni. */
-fun kyoraBackdropBrush(): Brush = SolidColor(KyoraBackground)
+/**
+ * Latar halaman.
+ *
+ * Bukan lagi hitam rata: gradasi vertikal yang sangat tipis (ungu-gelap di atas → hitam di bawah)
+ * memberi kesan kedalaman tanpa mengganggu konten. Perubahannya halus supaya tetap terasa
+ * "premium", bukan gradien warna yang mencolok.
+ */
+fun kyoraBackdropBrush(): Brush = Brush.verticalGradient(
+    0f to Color(0xFF0D0A16),
+    0.45f to KyoraBackground,
+    1f to Color(0xFF0A0812),
+)
 
 /**
  * Latar halaman percakapan.
@@ -504,18 +514,18 @@ fun NotifDot(count: Int, modifier: Modifier = Modifier) {
     if (count <= 0) return
     Box(
         modifier
-            .heightIn(min = 13.dp)
-            .widthIn(min = 13.dp)
+            .heightIn(min = 11.dp)
+            .widthIn(min = 11.dp)
             .clip(RoundedCornerShape(50))
             .background(KyoraRose)
             .border(1.dp, KyoraCard, RoundedCornerShape(50))
-            .padding(horizontal = 3.5.dp),
+            .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (count > 99) "99+" else "$count",
             color = Color.White,
-            fontSize = 7.5.sp,
+            fontSize = 7.sp,
             fontWeight = FontWeight.Bold,
         )
     }

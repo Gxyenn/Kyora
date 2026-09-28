@@ -176,7 +176,7 @@ private fun ChatManagerEntry(unread: Int, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            com.kyora.app.ui.icons.KyoraIcons.Forum,
+            com.kyora.app.ui.icons.KyoraIcons.ChatBubble,
             contentDescription = null,
             tint = KyoraPrimary,
             modifier = Modifier.size(18.dp),
@@ -307,7 +307,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
             )
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(KyoraIcons.Forum, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(11.dp))
+                Icon(KyoraIcons.ChatBubble, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(11.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(
                     "Buka episode",

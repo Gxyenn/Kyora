@@ -192,20 +192,56 @@ fun CommentsSection(
         sorot = null
     }
 
-    Column(modifier.fillMaxWidth()) {
+    // Seluruh blok komentar dibungkus satu panel kaca tipis supaya punya bidang tersendiri —
+    // tidak lagi deretan kartu di atas latar rata yang terasa polos.
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(KyoraCard.copy(alpha = 0.5f))
+            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+            .padding(14.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(KyoraIcons.Forum, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Komentar", color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(KyoraPrimary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.ChatBubble,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    "Komentar",
+                    color = KyoraForeground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.2).sp,
+                )
+                Text(
+                    "Bahas episode ini bersama yang lain",
+                    color = KyoraMutedForeground,
+                    fontSize = 9.5.sp,
+                )
+            }
             Spacer(Modifier.weight(1f))
             Text(
                 when {
                     loading -> "memuat…"
-                    comments.isNotEmpty() -> "${countAll(comments)} komentar"
-                    else -> "belum ada"
+                    comments.isNotEmpty() -> "${countAll(comments)}"
+                    else -> "—"
                 },
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
+                color = KyoraPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
             )
         }
         Spacer(Modifier.height(12.dp))
