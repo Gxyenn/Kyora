@@ -316,15 +316,26 @@ private fun KyoraApp() {
                     )
 
                     // 0b. Sesi tidak sah: minta masuk ulang dengan jelas, bukan gagal diam-diam.
-                    repo.perluMasukUlang -> PerluMasukUlangScreen(
-                        onSignInAgain = {
-                            gateScope.launch {
-                                PlayerHub.close()
-                                repo.signOut(context)
-                                gate = EntryGate.Login
+                    repo.perluMasukUlang -> {
+                        // Layar ini tidak boleh menjadi jalan buntu. Selama tampil, aplikasi terus
+                        // mencoba memulihkan sesi secara senyap; begitu berhasil, layarnya hilang
+                        // sendiri tanpa pengguna menekan apa pun.
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                delay(3_000)
+                                if (repo.pastikanSesi()) break
                             }
-                        },
-                    )
+                        }
+                        PerluMasukUlangScreen(
+                            onSignInAgain = {
+                                gateScope.launch {
+                                    PlayerHub.close()
+                                    repo.signOut(context)
+                                    gate = EntryGate.Login
+                                }
+                            },
+                        )
+                    }
 
                     // 1. Perawatan mengunci semuanya lebih dulu.
                     maintenanceActive -> MaintenanceScreen(

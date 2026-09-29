@@ -744,8 +744,13 @@ async function identityFromSession(token: string): Promise<Identity | null> {
     if (sesiCache.size > 500) sesiCache.clear();
     sesiCache.set(token, { id, expMs: sampai });
     return id;
-  } catch {
-    return null;
+  } catch (err) {
+    // Gangguan sementara (jaringan/DB) BUKAN berarti "sesi tidak ada". Kalau error di sini
+    // diubah menjadi null, permintaan akan dijawab 401 dan aplikasi menampilkan "sesi perlu
+    // diperbarui" padahal sesinya sehat. Jadi error-nya dibiarkan naik supaya rute menjawab
+    // 5xx (bisa dicoba ulang), bukan 401.
+    console.error("[kyora] cek sesi gagal:", (err as Error).message);
+    throw err;
   }
 }
 
@@ -825,14 +830,29 @@ async function identify(
 ): Promise<Identity | null> {
   // 1. Token sesi Kyora — jalur utama, berlaku 30 hari dan tidak butuh Google sama sekali.
   const sesi = req.headers.get("x-kyora-session") ?? "";
+  // Kegagalan saat *memeriksa* sesi (bukan "sesi tidak ditemukan") disimpan dulu: jalur Google
+  // masih dicoba, dan kalau itu pun tidak ada, kesalahannya dilaporkan sebagai 5xx — bukan 401 —
+  // supaya aplikasi tidak menyimpulkan "login perlu diulang" hanya karena gangguan sesaat.
+  let errorSesi: unknown = null;
   if (sesi) {
-    const dariSesi = await identityFromSession(sesi);
-    if (dariSesi) return dariSesi;
+    try {
+      const dariSesi = await identityFromSession(sesi);
+      if (dariSesi) return dariSesi;
+    } catch (err) {
+      errorSesi = err;
+    }
   }
 
   // 2. ID token Google — tetap didukung (dipakai saat login dan oleh versi aplikasi lama).
   const idToken = req.headers.get("x-google-id-token") ?? "";
-  if (idToken) return await verifyGoogleIdToken(idToken);
+  if (idToken) {
+    const dariGoogle = await verifyGoogleIdToken(idToken);
+    if (dariGoogle) return dariGoogle;
+  }
+
+  // Sesi ada tetapi pemeriksaannya gagal, dan Google pun tidak bisa memastikan: ini bukan
+  // "tidak login", melainkan gangguan di sisi server. Lempar supaya dijawab 5xx.
+  if (errorSesi) throw errorSesi;
 
   if (TEST_MODE) {
     const raw = req.headers.get("x-kyora-test-actor") ?? "";

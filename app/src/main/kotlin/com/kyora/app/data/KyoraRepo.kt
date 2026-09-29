@@ -76,12 +76,22 @@ class KyoraRepo(context: Context) {
         // login. Tidak ada `signOut` otomatis di jalur ini.
         cloud.onSessionInvalid = {
             syncScope.launch {
-                var pulih = segarkanSesi() != null
-                if (!pulih) {
-                    delay(1500)
-                    pulih = segarkanSesi() != null
+                // Pulihkan dengan beberapa percobaan berjeda. Satu penolakan sesaat — jaringan
+                // berkedip, server sibuk, atau kredensial Google yang lambat — tidak boleh
+                // langsung memblokir aplikasi dengan layar "sesi perlu diperbarui".
+                var hasil = pulihkanSesi()
+                var jeda = 1_000L
+                var percobaan = 0
+                while (hasil != PemulihanSesi.BERHASIL && percobaan < 4) {
+                    delay(jeda)
+                    jeda = (jeda * 2).coerceAtMost(8_000L)
+                    hasil = pulihkanSesi()
+                    percobaan++
                 }
-                perluMasukUlang = !pulih
+                // Minta masuk ulang HANYA bila akun Google-nya memang sudah tidak ada lagi di
+                // perangkat. Kegagalan sementara cukup dibiarkan — pemulihan otomatis berkala
+                // akan menyelesaikannya tanpa mengganggu pengguna.
+                perluMasukUlang = hasil == PemulihanSesi.TANPA_AKUN
             }
         }
 
@@ -98,14 +108,30 @@ class KyoraRepo(context: Context) {
      *
      * Mengembalikan `null` bila akunnya memang sudah tidak ada lagi di perangkat.
      */
-    suspend fun segarkanSesi(): String? {
+    /** Hasil satu percobaan memulihkan sesi — membedakan "akun hilang" dari "gagal sementara". */
+    private enum class PemulihanSesi { BERHASIL, TANPA_AKUN, GAGAL_SEMENTARA }
+
+    /**
+     * Satu percobaan pemulihan sesi yang **membedakan sebab kegagalan**.
+     *
+     * Ini penting: sebelumnya semua kegagalan diperlakukan sama, sehingga gangguan jaringan
+     * singkat atau server yang sibuk bisa melempar pengguna ke layar "sesi perlu diperbarui" —
+     * padahal akunnya masih ada. Sekarang hanya [TANPA_AKUN] yang boleh berujung ke layar itu.
+     */
+    private suspend fun pulihkanSesi(): PemulihanSesi {
+        // `freshIdToken(paksa = true)` mengembalikan null HANYA bila login senyap gagal dan token
+        // lama sudah tidak bisa dipakai — penanda akun Google benar-benar tidak ada lagi.
         val token = freshIdToken(paksa = true)
-        if (token.isNullOrBlank()) return null
-        val baru = cloud.createSession(token).getOrNull() ?: return null
+        if (token.isNullOrBlank()) return PemulihanSesi.TANPA_AKUN
+        val baru = cloud.createSession(token).getOrNull()
+            ?: return PemulihanSesi.GAGAL_SEMENTARA
         sessionToken = baru
         perluMasukUlang = false
-        return baru
+        return PemulihanSesi.BERHASIL
     }
+
+    suspend fun segarkanSesi(): String? =
+        if (pulihkanSesi() == PemulihanSesi.BERHASIL) sessionToken else null
 
     /**
      * Token sesi Kyora — inilah yang dipakai untuk semua permintaan setelah login, sehingga tidak
@@ -191,15 +217,22 @@ class KyoraRepo(context: Context) {
     suspend fun freshIdToken(paksa: Boolean = false): String? {
         val now = System.currentTimeMillis()
         val current = idToken
-        if (!paksa && !current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS) {
-            return current
+        val masihSegar = !current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS
+        if (!paksa && masihSegar) return current
+
+        val refreshed = GoogleAuth.silentIdToken(appContext)
+        if (!refreshed.isNullOrBlank()) {
+            if (refreshed != current) {
+                idToken = refreshed
+                idTokenAt = now
+            }
+            return refreshed
         }
-        val refreshed = GoogleAuth.silentIdToken(appContext) ?: current
-        if (refreshed != null && refreshed != current) {
-            idToken = refreshed
-            idTokenAt = now
-        }
-        return refreshed
+
+        // Login senyap gagal. Token lama hanya dipakai bila masih dalam masa berlaku yang aman;
+        // mengirim token yang sudah kedaluwarsa hanya menghasilkan 401 dan memicu pemulihan sesi
+        // yang tidak perlu (akibatnya layar "sesi perlu diperbarui" muncul padahal tidak perlu).
+        return if (masihSegar) current else null
     }
 
     /* ----------------------------------------------------------------------- akun ---- */
@@ -237,6 +270,15 @@ class KyoraRepo(context: Context) {
             idToken = result.idToken
             idTokenAt = System.currentTimeMillis()
             currentUser = result.user
+            // Langsung tukar dengan token sesi permanen. Tanpa ini aplikasi hanya bergantung pada
+            // ID token Google yang berlaku ±1 jam; begitu aplikasi dibuka lagi setelah token itu
+            // tua, permintaan beridentitas ditolak dan layar "sesi perlu diperbarui" muncul
+            // padahal pengguna baru saja masuk.
+            cloud.createSession(result.idToken)
+                .onSuccess { token ->
+                    sessionToken = token
+                    perluMasukUlang = false
+                }
             cloud.upsertProfile(result.user)
             syncScope.launch { pullFromCloud() }
         }
@@ -275,34 +317,37 @@ class KyoraRepo(context: Context) {
      */
     suspend fun pastikanSesi(): Boolean {
         if (!isSignedIn) return false
-        // Token sesi belum ada (mis. setelah pembaruan aplikasi) atau sudah ditolak: buat ulang
-        // tanpa meminta pengguna mengetuk apa pun.
-        if (sessionToken.isNullOrBlank()) {
-            segarkanSesi()
-        }
-        // Samakan id kita dengan server; ini juga memperbaiki arah pesan di percakapan.
-        sinkronkanIdentitas()
-        // Uji dengan permintaan ringan beridentitas.
-        val uji = cloud.banStatus()
-        if (uji.isSuccess) {
-            perluMasukUlang = false
-            return true
-        }
-        val pesan = uji.exceptionOrNull()?.message.orEmpty()
-        if (pesan.contains("Login Google", ignoreCase = true)) {
-            // Buat ulang sesi secara senyap; hanya kalau akunnya benar-benar sudah tidak ada
-            // di perangkat, pengguna baru diminta masuk ulang.
-            segarkanSesi()
-            val ulang = cloud.banStatus()
-            if (ulang.isSuccess) {
+
+        // Sesi permanen belum ada (mis. setelah pembaruan aplikasi): buat sekarang, senyap.
+        if (sessionToken.isNullOrBlank()) pulihkanSesi()
+
+        // Uji ringan beridentitas, dengan beberapa percobaan. Satu kegagalan sesaat tidak boleh
+        // langsung berujung pada layar "sesi perlu diperbarui".
+        var tanpaAkun = 0
+        repeat(3) { usaha ->
+            val uji = cloud.banStatus()
+            if (uji.isSuccess) {
                 perluMasukUlang = false
+                // Samakan id kita dengan server; ini juga memperbaiki arah pesan di percakapan.
+                sinkronkanIdentitas()
                 return true
             }
-            perluMasukUlang = true
-            return false
+            val pesan = uji.exceptionOrNull()?.message.orEmpty()
+            // Bukan masalah identitas (jaringan/server): jangan menghukum pengguna.
+            if (!pesan.contains("Login Google", ignoreCase = true)) return true
+
+            when (pulihkanSesi()) {
+                PemulihanSesi.BERHASIL -> Unit
+                PemulihanSesi.TANPA_AKUN -> tanpaAkun++
+                PemulihanSesi.GAGAL_SEMENTARA -> Unit
+            }
+            if (usaha < 2) delay(1_500L * (usaha + 1))
         }
-        // Gagal karena jaringan: jangan menghukum pengguna dengan permintaan masuk ulang.
-        return true
+
+        // Baru setelah gagal berulang DAN akun Google memang tidak ada lagi di perangkat,
+        // pengguna diminta masuk ulang.
+        perluMasukUlang = tanpaAkun >= 2
+        return !perluMasukUlang
     }
 
     /* -------------------------------------------------------------- notifikasi anime ---- */

@@ -299,6 +299,15 @@ fun PerluMasukUlangScreen(onSignInAgain: () -> Unit) {
                 lineHeight = 18.sp,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(10.dp))
+            // Menegaskan bahwa aplikasi berusaha sendiri dulu, supaya layar ini tidak terasa
+            // seperti jalan buntu yang harus selalu diselesaikan manual.
+            Text(
+                "Aplikasi mencoba memulihkan sesi otomatis…",
+                color = KyoraPrimary.copy(alpha = 0.85f),
+                fontSize = 10.5.sp,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(20.dp))
             TextButton(onClick = onSignInAgain) {
                 Icon(KyoraIcons.Logout, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
