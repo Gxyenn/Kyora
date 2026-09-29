@@ -188,19 +188,32 @@ fun AnimeListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val episodeLabel = EpisodeBadgeText(anime.episode)
+        // Poster 2:3 (84 × 126 dp) — rasio poster anime yang sebenarnya, jadi gambarnya tidak
+        // lagi tampak "gepeng" seperti saat tingginya dipaksa pendek.
         Box(
             Modifier
-                .size(width = 78.dp, height = 112.dp)
+                .width(84.dp)
+                .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(KyoraBorder.copy(alpha = 0.35f))
         ) {
-            anime.poster?.let {
+            val poster = anime.poster
+            if (!poster.isNullOrBlank()) {
                 AsyncImage(
-                    model = it,
+                    model = poster,
                     contentDescription = anime.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        KyoraIcons.BrokenImage,
+                        contentDescription = null,
+                        tint = KyoraMutedForeground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             Box(
                 Modifier
@@ -221,23 +234,22 @@ fun AnimeListRow(
             }
         }
 
-        Spacer(Modifier.width(12.dp))
-        // Tinggi kolom dikunci setinggi poster, dan baris meta didorong ke bawah. Dengan begitu
-        // semua baris seragam — judul 1 baris maupun 2 baris tidak lagi membuat tinggi baris
-        // berubah-ubah seperti sebelumnya.
-        Column(Modifier.weight(1f).height(112.dp)) {
+        Spacer(Modifier.width(13.dp))
+        // Kolom kanan mengalir dari atas: judul, baris meta, lalu baris bawah berisi nomor urut
+        // dan skor. Tingginya mengikuti poster, sehingga semua baris seragam tanpa celah kosong.
+        Column(Modifier.weight(1f)) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
                 lineHeight = 19.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                anime.type?.let {
+                anime.type?.takeIf { it.isNotBlank() }?.let {
                     Text(it, color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
                 anime.status?.takeIf { it.isNotBlank() }?.let { status ->
@@ -255,31 +267,47 @@ fun AnimeListRow(
                         fontSize = 10.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        // Menyerahkan ruang ke skor di kanannya, jadi skor tidak pernah terpotong.
+                        // Menyerahkan ruang, jadi teks panjang tidak menabrak elemen lain.
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-                anime.score?.let { s ->
-                    Spacer(Modifier.width(8.dp))
-                    Text("★", color = KyoraGold, fontSize = 10.5.sp)
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        formatScore(s),
-                        color = KyoraForeground,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
             }
-            // Nomor indeks sebagai label kecil di bawah meta.
-            if (index != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Urutan #${index + 1}",
-                    color = KyoraPrimary.copy(alpha = 0.75f),
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            Spacer(Modifier.height(9.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (index != null) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraPrimary.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            "#${index + 1}",
+                            color = KyoraPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                anime.score?.let { s ->
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraBorder.copy(alpha = 0.28f))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("★", color = KyoraGold, fontSize = 9.5.sp)
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            formatScore(s),
+                            color = KyoraForeground,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
     }
