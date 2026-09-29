@@ -73,6 +73,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,7 +120,9 @@ import com.kyora.app.data.Stream
 import com.kyora.app.ui.components.kyoraClickableTight
 import com.kyora.app.ui.components.KyoraFaceLoadingRing
 import com.kyora.app.ui.icons.KyoraIcons
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -1494,6 +1497,10 @@ private fun TimeBar(
     var bingkai by remember { mutableStateOf<ImageBitmap?>(null) }
     var memuatBingkai by remember { mutableStateOf(false) }
     var waktuPratinjau by remember { mutableLongStateOf(0L) }
+    // Bubble sengaja bertahan sesaat setelah jari diangkat supaya waktu tujuannya sempat
+    // terbaca; percobaan sembunyi yang tertunda dibatalkan bila jari menempel lagi.
+    val scope = rememberCoroutineScope()
+    var tundaSembunyi by remember { mutableStateOf<Job?>(null) }
 
     // Ambil bingkai saat posisi geser berubah. Diberi jeda singkat supaya geseran cepat tidak
     // memicu puluhan permintaan sekaligus — posisi bubble tetap mengikuti jari secara realtime.
@@ -1546,11 +1553,18 @@ private fun TimeBar(
                     enabled = duration > 0,
                     onSeek = onSeek,
                     onPreview = { f ->
+                        tundaSembunyi?.cancel()
+                        tundaSembunyi = null
                         geser = f
                         tampil = true
                         if (duration > 0) waktuPratinjau = (duration * f).toLong()
                     },
-                    onPreviewEnd = { tampil = false },
+                    onPreviewEnd = {
+                        tundaSembunyi = scope.launch {
+                            delay(360)
+                            tampil = false
+                        }
+                    },
                 )
             }
             Spacer(Modifier.width(11.dp))
