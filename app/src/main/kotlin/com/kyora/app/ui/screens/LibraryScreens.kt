@@ -55,6 +55,7 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraRose
 
 /**
  * Tab **Koleksi** — Bookmark dan Riwayat disatukan.
@@ -97,9 +98,9 @@ fun LibraryScreen(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(top = 14.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     "Koleksi",
                     color = KyoraForeground,
@@ -114,11 +115,54 @@ fun LibraryScreen(
                     fontSize = 11.sp,
                 )
             }
+            // Aksi bersih-bersih pindah ke kanan atas dalam bentuk ikon — dulu berupa pil kecil
+            // di dasar daftar sehingga harus digulir dulu untuk ditemukan.
+            val adaIsi = if (tab == 0) favourites.isNotEmpty() else history.isNotEmpty()
+            if (adaIsi) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(KyoraRose.copy(alpha = 0.12f))
+                        .border(1.dp, KyoraRose.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
+                        .clickable {
+                            if (tab == 0) {
+                                favourites.forEach { repo.toggleFavourite(it) }
+                                favourites = emptyList()
+                            } else {
+                                repo.clearHistory()
+                                history = emptyList()
+                            }
+                            reload++
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.DeleteSweep,
+                        contentDescription = if (tab == 0) "Hapus semua bookmark" else "Bersihkan riwayat",
+                        tint = KyoraRose,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            PillTab(label = "Bookmark", selected = tab == 0, onClick = { onTab(0) })
-            PillTab(label = "Riwayat", selected = tab == 1, onClick = { onTab(1) })
+        // Tab dibagi rata selebar layar, masing-masing dengan ikon — bukan pil kecil di kiri.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            PillTab(
+                label = "Bookmark",
+                selected = tab == 0,
+                onClick = { onTab(0) },
+                modifier = Modifier.weight(1f),
+                icon = KyoraIcons.FavoriteBorder,
+            )
+            PillTab(
+                label = "Riwayat",
+                selected = tab == 1,
+                onClick = { onTab(1) },
+                modifier = Modifier.weight(1f),
+                icon = KyoraIcons.History,
+            )
         }
         Spacer(Modifier.height(16.dp))
 
@@ -147,20 +191,7 @@ fun LibraryScreen(
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    item {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ActionPill("Hapus semua bookmark", KyoraIcons.DeleteSweep, danger = true) {
-                                favourites.forEach { repo.toggleFavourite(it) }
-                                favourites = emptyList()
-                                reload++
-                            }
-                        }
-                    }
+
                 }
             }
         } else {
@@ -184,20 +215,7 @@ fun LibraryScreen(
                             onResume = { onOpenEpisode(entry.episodeSlug) },
                         )
                     }
-                    item {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ActionPill("Bersihkan riwayat", KyoraIcons.DeleteSweep, danger = true) {
-                                repo.clearHistory()
-                                history = emptyList()
-                                reload++
-                            }
-                        }
-                    }
+
                 }
             }
         }

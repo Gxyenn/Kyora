@@ -122,6 +122,8 @@ import java.util.concurrent.TimeUnit
  * Penaikan resolusi saat masuk layar penuh ditangani terpisah, bukan oleh mode ini.
  */
 enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) {
+    /** Bawaan: video dipangkas sedikit agar **memenuhi** kotaknya, tanpa bilah hitam. */
+    ZOOM("Zoom", "Isi penuh tanpa bilah hitam", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
     FIT("Fit", "Gambar utuh, ada bilah hitam", AspectRatioFrameLayout.RESIZE_MODE_FIT),
     FILL("Fill", "Penuhi layar penuh", AspectRatioFrameLayout.RESIZE_MODE_FILL),
 }
@@ -349,7 +351,9 @@ fun KyoraVideoPlayer(
             com.kyora.app.KyoraApplication.repo.playbackSpeed.takeIf { it > 0f } ?: 1f
         )
     }
-    var aspect by remember { mutableStateOf(AspectMode.FIT) }
+    // Bawaan sekarang **Zoom**: video mengisi kotaknya sendiri (atas/bawah atau kiri/kanan
+    // dipangkas seperlunya) sehingga tidak ada bilah hitam — baik di mode biasa maupun layar penuh.
+    var aspect by remember { mutableStateOf(AspectMode.ZOOM) }
 
     /** Keterangan singkat saat mode ukuran berganti, mis. "Penuhi layar — sisi video terpotong". */
     var aspectBadge by remember { mutableStateOf<String?>(null) }
@@ -410,6 +414,10 @@ fun KyoraVideoPlayer(
             player.mediaItemCount > 0
         if (alreadyLoaded) {
             lastMediaId = mediaId
+            // Pemutar sudah berjalan; jangan tinggalkan penanda "memuat", karena tidak akan ada
+            // perubahan status baru yang membersihkannya — inilah penyebab spinner muncul lagi
+            // saat kembali dari Mini Player.
+            isBuffering = player.playbackState == Player.STATE_BUFFERING
             return@LaunchedEffect
         }
         val sameMedia = lastMediaId == mediaId
@@ -525,12 +533,11 @@ fun KyoraVideoPlayer(
         }
     }
 
-    // Saat masuk layar penuh: tampilkan kontrol lagi, pasang mode ukuran yang aman ("Fit",
-    // gambar utuh), dan naikkan resolusi ke yang tertinggi supaya gambar tetap tajam. Penaikan
-    // resolusi ini sengaja terpisah dari mode ukuran, jadi Fit/Fill tidak lagi bergantung kualitas.
+    // Saat masuk/keluar layar penuh: tampilkan kontrol lagi, kembalikan mode ukuran ke bawaan
+    // ("Zoom" — memenuhi kotak), dan naikkan resolusi ke yang tertinggi supaya gambar tetap tajam.
     LaunchedEffect(isFullscreen) {
         controlsVisible = true
-        aspect = AspectMode.FIT
+        aspect = AspectMode.ZOOM
         if (!isFullscreen) return@LaunchedEffect
         val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
         val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
@@ -1690,7 +1697,9 @@ private fun SettingsPopup(
                 if (isFullscreen) {
                     PopupSection("Ukuran layar") {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            AspectMode.entries.forEach { mode ->
+                            // Zoom adalah bawaan dan tidak ditawarkan di sini (sesuai permintaan);
+                            // yang bisa dipilih pengguna hanya Fit dan Fill.
+                            listOf(AspectMode.FIT, AspectMode.FILL).forEach { mode ->
                                 PopupRow(
                                     label = mode.label,
                                     trailing = mode.hint,

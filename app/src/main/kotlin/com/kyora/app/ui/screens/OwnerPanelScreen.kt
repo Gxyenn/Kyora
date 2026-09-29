@@ -289,6 +289,16 @@ fun OwnerPanelScreen(
         )
     }
 
+    // Isi komentar Developer disimpan **otomatis** (tidak ada tombol Simpan khusus). Diberi jeda
+    // singkat supaya tidak menyimpan pada setiap ketukan huruf.
+    LaunchedEffect(devKomentarTeks) {
+        if (devKomentarTeks == config.devComment.text) return@LaunchedEffect
+        delay(900)
+        if (devKomentarTeks != config.devComment.text) {
+            saveBroadcastFull("Komentar developer disimpan.")
+        }
+    }
+
     // Sheet pemilih akun — satu komponen untuk mengangkat admin maupun memblokir.
     if (pilihAdmin) {
         UserPickerSheet(
@@ -1195,8 +1205,11 @@ fun OwnerPanelScreen(
                                 singleLine = false,
                                 onValueChange = { devKomentarTeks = it },
                             )
-                            Spacer(Modifier.height(10.dp))
-                            SaveButton(busy) { saveBroadcastFull("Komentar developer disimpan.") }
+                            // Tidak ada tombol Simpan di sini: sakelar di atas sudah berlaku
+                            // langsung, dan isi teks tersimpan otomatis sesaat setelah berhenti
+                            // mengetik.
+                            Spacer(Modifier.height(8.dp))
+                            InfoLine("Perubahan tersimpan otomatis.")
                         }
                     }
 

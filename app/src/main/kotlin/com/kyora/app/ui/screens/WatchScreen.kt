@@ -142,6 +142,8 @@ fun WatchScreen(
         runCatching { repo.api.episode(slug) }
             .onSuccess { ep ->
                 episode = ep
+                // Simpan supaya kembali dari Mini Player bisa memakai data ini lagi (tanpa muat ulang).
+                PlayerHub.lastEpisode = ep
                 startPosition = repo.resumePosition(slug)
                 val preferred = repo.preferQuality
                 selectedStream = ep.streams.firstOrNull { it.quality.equals(preferred, true) }
@@ -149,7 +151,10 @@ fun WatchScreen(
                     ?: ep.streams.firstOrNull()
                 ep.animeSlug?.let { animeSlug ->
                     runCatching { repo.api.detail(animeSlug) }
-                        .onSuccess { anime = it }
+                        .onSuccess {
+                            anime = it
+                            PlayerHub.lastAnime = it
+                        }
                     ditonton = repo.watchedEpisodes(animeSlug)
                 }
             }
@@ -178,12 +183,34 @@ fun WatchScreen(
     }
 
     LaunchedEffect(episodeSlug) {
-        // Rute berubah (dibuka dari detail/riwayat): mulai bersih, keluar dari layar penuh.
+        // Rute berubah (dibuka dari detail/riwayat): keluar dari layar penuh.
+        fullscreen = false
+
+        // Kalau episode ini memang sedang diputar (mis. kembali dari Mini Player), pakai data yang
+        // sudah ada dan **jangan muat ulang** — supaya tidak muncul "Menyiapkan stream…" lagi dan
+        // video tidak berkedip/berhenti.
+        val hub = PlayerHub.nowPlaying
+        val epTerakhir = PlayerHub.lastEpisode
+        if (hub?.episodeSlug == episodeSlug && epTerakhir != null) {
+            episode = epTerakhir
+            anime = PlayerHub.lastAnime
+            selectedStream = epTerakhir.streams.firstOrNull { it.url == PlayerHub.loadedUrl }
+                ?: epTerakhir.streams.firstOrNull()
+            startPosition = 0L
+            currentPosition = 0L
+            duration = 0L
+            switching = null
+            loading = false
+            error = null
+            ditonton = (anime?.slug ?: epTerakhir.animeSlug)
+                ?.let { repo.watchedEpisodes(it) } ?: emptyMap()
+            return@LaunchedEffect
+        }
+
         anime = null
         ditonton = emptyMap()
         currentPosition = 0L
         duration = 0L
-        fullscreen = false
         load(showSpinner = true)
     }
 

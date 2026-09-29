@@ -418,9 +418,11 @@ fun ChatBubble(
                     Column {
                         // Kutipan pesan yang dibalas — bisa diketuk untuk melompat ke aslinya.
                         if (replyId.isNotBlank()) {
+                            // Sengaja TANPA `fillMaxWidth`: dulu baris kutipan memaksa gelembung
+                            // menjadi selebar kolom, sehingga pesan pendek ("oke") tampil sebagai
+                            // kotak lebar. Sekarang gelembung mengikuti isi terpanjangnya.
                             Row(
                                 Modifier
-                                    .fillMaxWidth()
                                     .padding(bottom = if (adaGambar) 6.dp else 8.dp)
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(

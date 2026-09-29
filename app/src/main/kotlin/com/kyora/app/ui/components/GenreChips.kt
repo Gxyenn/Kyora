@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -121,7 +123,14 @@ fun AllGenresChip(onClick: () -> Unit) {
 /**
  * Bottom sheet daftar seluruh genre — padanan `GenreBottomSheet.tsx` pada web.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/**
+ * Bottom sheet **Semua Genre**.
+ *
+ * Genre disusun **membungkus** (deret horizontal yang melanjutkan ke baris berikutnya) dan seluruh
+ * isinya digulir **ke bawah** — jadi mata membaca baris per baris, dan jumlah genre yang banyak
+ * tidak membuat satu kolom panjang yang melelahkan.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GenreBottomSheet(
     genres: List<Genre>,
@@ -144,34 +153,67 @@ fun GenreBottomSheet(
             )
         },
     ) {
-        Column(Modifier.padding(horizontal = 18.dp)) {
-            Text(
-                "Pilih Genre",
-                color = KyoraForeground,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            Spacer(Modifier.height(12.dp))
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(KyoraIcons.Apps, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.width(11.dp))
+                Column {
+                    Text(
+                        "Semua Genre",
+                        color = KyoraForeground,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        "${genres.size} genre · ketuk untuk menjelajah",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                items(genres, key = { it.slug }) { g ->
+                genres.forEach { g ->
                     Row(
                         Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(KyoraBorder.copy(alpha = 0.25f))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(KyoraCard)
+                            .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
                             .clickable { onGenre(g) }
-                            .padding(horizontal = 13.dp, vertical = 11.dp),
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             g.name,
                             color = KyoraForeground,
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            KyoraIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = KyoraMutedForeground,
+                            modifier = Modifier.size(13.dp),
                         )
                     }
                 }

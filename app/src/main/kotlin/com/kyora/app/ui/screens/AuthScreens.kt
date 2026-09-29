@@ -260,22 +260,22 @@ private val INTRO_STEPS = listOf(
         KyoraIcons.PlayCircle,
         "PEMUTAR",
         "Tonton tanpa gangguan",
-        "Semua episode diputar langsung di aplikasi. Tidak ada jendela browser, tidak ada iklan " +
-            "yang menutupi video.",
-    ),
-    IntroStep(
-        KyoraIcons.Forum,
-        "KOMENTAR",
-        "Bahas tiap episode",
-        "Setiap episode punya kolom komentar. Balas komentar orang lain, dan kenali admin dari " +
-            "centang biru di samping namanya.",
+        "Episode diputar langsung di aplikasi dengan layar terisi penuh, tanpa jendela browser " +
+            "dan tanpa iklan. Setiap episode juga bisa diunduh untuk ditonton luring.",
     ),
     IntroStep(
         KyoraIcons.Person,
-        "KOLEKSI",
+        "PROFIL",
+        "Profilmu, gayamu",
+        "Pasang foto profil sendiri atau pilih dari ikon yang tersedia, ubah nama tampilan, dan " +
+            "simpan perubahannya kapan saja dari halaman pengaturan profil.",
+    ),
+    IntroStep(
+        KyoraIcons.Forum,
+        "KOLEKSI & KABAR",
         "Koleksimu aman",
-        "Bookmark dan riwayat tontonan tersimpan di akunmu, jadi tetap ada walau aplikasi " +
-            "dipasang ulang atau kamu ganti perangkat.",
+        "Bookmark dan riwayat tersimpan di akunmu, jadi tetap ada walau dipasang ulang atau ganti " +
+            "perangkat — dan kabar episode baru datang lengkap dengan posternya.",
     ),
 )
 

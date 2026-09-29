@@ -167,18 +167,22 @@ fun UserProfileSheet(
     }
 }
 
-/** Label peran + label Developer, hanya yang benar-benar berlaku. */
+/**
+ * **Satu** label peran saja.
+ *
+ * Sebelumnya bisa tampil dua label sekaligus (mis. "DEVELOPER" dan "MODERATOR"), padahal yang
+ * dimaksudkan hanya satu: label yang diberikan Developer saat mengangkat admin. Sekarang label itu
+ * yang dipakai; kalau kosong, baru peran umum.
+ */
 @Composable
 private fun RoleChips(profile: PublicProfile) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val (warna, teks) = when {
-            profile.isDeveloper -> KyoraAccent to profile.roleLabel
-            profile.isAdmin -> KyoraAdminBadge to profile.roleLabel
-            else -> KyoraMutedForeground to profile.roleLabel
-        }
-        Chip(teks, warna)
-        if (profile.tag.isNotBlank()) Chip(profile.tag, KyoraGold)
+    val (warna, teks) = when {
+        profile.isDeveloper -> KyoraAccent to "DEVELOPER"
+        profile.tag.isNotBlank() -> KyoraGold to profile.tag
+        profile.isAdmin -> KyoraAdminBadge to "ADMIN"
+        else -> KyoraMutedForeground to "MEMBER"
     }
+    Chip(teks, warna)
 }
 
 @Composable

@@ -184,6 +184,8 @@ private fun KyoraApp() {
     var broadcast by remember { mutableStateOf<BroadcastPopup?>(null) }
     // Pembaruan yang dibuka **sengaja** dari panel pemilik (bukan karena wajib).
     var manualUpdate by remember { mutableStateOf<AppUpdate?>(null) }
+    // Setelah keluar dari akun, layar penyambut ditampilkan lagi (bukan langsung pemilih akun).
+    var masukLagi by remember { mutableStateOf(false) }
 
     val config = repo.remoteConfig
     val context = LocalContext.current
@@ -280,10 +282,14 @@ private fun KyoraApp() {
                     onFinished = {
                         repo.splashSeen = true
                         gate = when {
+                            // Keluar dari akun → kembali ke layar penyambut, seperti saat pertama
+                            // kali aplikasi dibuka.
+                            masukLagi -> EntryGate.Onboarding
                             !repo.termsAccepted -> EntryGate.Onboarding
                             !repo.isSignedIn -> EntryGate.Login
                             else -> EntryGate.App
                         }
+                        masukLagi = false
                     }
                 )
 
@@ -372,6 +378,9 @@ private fun KyoraApp() {
                         // tercatat sebagai milik akun berikutnya (riwayat “nyasar”).
                         onSignedOut = {
                             PlayerHub.close()
+                            // Setelah keluar, tampilkan lagi layar penyambut + syarat, bukan
+                            // langsung ke pemilih akun Google.
+                            masukLagi = true
                             gate = EntryGate.Splash
                         },
                         onForceUpdate = { manualUpdate = it },

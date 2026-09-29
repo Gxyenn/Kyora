@@ -7,7 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.kyora.app.data.AnimeDetail
 import com.kyora.app.data.ApiConfig
+import com.kyora.app.data.EpisodeDetail
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -43,6 +45,19 @@ object PlayerHub {
     /** URL & id media yang terakhir dimuat, supaya layar Tonton tidak memuat ulang saat kembali. */
     @Volatile
     var loadedUrl: String? = null
+
+    /**
+     * Detail episode & anime yang terakhir dimuat.
+     *
+     * Dipakai supaya kembali ke layar Tonton dari Mini Player **tidak memuat ulang** episode:
+     * data yang sama dipakai lagi dan pemutar yang masih berjalan cukup ditampilkan kembali —
+     * tidak ada lagi "Menyiapkan stream…" untuk episode yang sudah diputar.
+     */
+    @Volatile
+    var lastEpisode: EpisodeDetail? = null
+
+    @Volatile
+    var lastAnime: AnimeDetail? = null
 
     @Volatile
     var loadedMediaId: String? = null
