@@ -235,7 +235,13 @@ object ApiConfig {
 
     /**
      * User-Agent cadangan untuk permintaan berkas video: dipakai HANYA kalau API tidak
-     * menyertakan `stream_headers`. Tidak memuat nama server video mana pun.
+     * menyertakan `stream_headers`.
+     *
+     * Sengaja bergaya **browser**, bukan nama aplikasi: sebagian CDN (di belakang Cloudflare)
+     * menolak User-Agent bawaan pemutar mobile, sehingga berkas video gagal dimuat. Tidak memuat
+     * nama server video mana pun — hanya penanda browser standar.
      */
-    const val STREAM_FALLBACK_USER_AGENT = "Kyora/1.0 (Android)"
+    const val STREAM_FALLBACK_USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/124.0.0.0 Mobile Safari/537.36"
 }

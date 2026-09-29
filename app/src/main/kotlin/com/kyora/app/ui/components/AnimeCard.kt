@@ -181,15 +181,17 @@ fun AnimeListRow(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(vertical = 14.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(width = 66.dp, height = 92.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(KyoraCard)
+                .size(width = 64.dp, height = 90.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(KyoraBorder.copy(alpha = 0.35f))
         ) {
             anime.poster?.let {
                 AsyncImage(
@@ -211,35 +213,40 @@ fun AnimeListRow(
             )
         }
 
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(12.dp))
+        // Tinggi kolom dikunci setinggi poster, dan baris meta didorong ke bawah. Dengan begitu
+        // semua baris seragam — judul 1 baris maupun 2 baris tidak lagi membuat tinggi baris
+        // berubah-ubah seperti sebelumnya.
+        Column(Modifier.weight(1f).height(90.dp)) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 14.5.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 19.sp,
+                lineHeight = 18.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 anime.type?.let {
                     Text(it, color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
                 anime.status?.takeIf { it.isNotBlank() }?.let { status ->
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(7.dp))
                     Box(
                         Modifier
                             .size(3.dp)
                             .clip(RoundedCornerShape(50))
                             .background(KyoraBorder),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(7.dp))
                     Text(
                         status,
                         color = KyoraMutedForeground.copy(alpha = 0.85f),
                         fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -261,10 +268,10 @@ fun AnimeListRow(
         // terpotong/bertabrakan di layar sempit.
         val episodeLabel = EpisodeBadgeText(anime.episode)
         if (episodeLabel != null || anime.score != null) {
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 episodeLabel?.let { EpisodeBadge(it) }
                 anime.score?.let { s ->

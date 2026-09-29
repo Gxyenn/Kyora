@@ -660,19 +660,17 @@ fun KyoraVideoPlayer(
     // Mode biasa: kotak **mengikuti bentuk video** (dengan batas crop ringan) dan memakai mode
     // "cover" supaya video mengisi area Watch sebesar mungkin tanpa stretch — bukan dipaku 16:9
     // yang membuat video 4:3/ultrawide tampil kecil atau terpotong.
+    // Mode biasa: **tanpa pemangkasan**. Kotak mengikuti bentuk asli video lalu videonya di-“fit”,
+    // jadi tampil sebesar mungkin untuk lebar layar yang tersedia dan tidak ada bagian yang hilang.
     val resizeMode = if (isFullscreen || inPip) {
         aspect.resizeMode
     } else {
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
 
-    // Aturan kotak di mode biasa:
-    //  • Video yang lebih ramping dari 3:2 (mis. 16:9) → kotak 3:2, sehingga video tampil lebih
-    //    besar (lebih tinggi) dengan pemangkasan sisi yang ringan.
-    //  • Video yang lebih sempit dari 3:2 (mis. 4:3) → kotak mengikuti bentuk aslinya, jadi tidak
-    //    ada pemangkasan dan tetap lebih besar daripada kotak 16:9 lama.
-    //  • Video sangat lebar (ultrawide) → pemangkasan dibatasi ±15% supaya tidak berlebihan.
-    val kotakAspect = if (videoAspect <= 1.5f) videoAspect else maxOf(1.5f, videoAspect * 0.85f)
+    // Kotak = bentuk asli video (dengan batas aman untuk nilai aneh), sehingga tidak ada bilah
+    // hitam maupun bagian yang terpotong.
+    val kotakAspect = videoAspect.coerceIn(0.75f, 2.6f)
 
     val frameModifier = if (isFullscreen || inPip) {
         Modifier.fillMaxSize()
