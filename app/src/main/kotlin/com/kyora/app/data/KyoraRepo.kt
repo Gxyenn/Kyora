@@ -59,11 +59,6 @@ class KyoraRepo(context: Context) {
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
-        // Muat identitas tersimpan lebih dulu supaya seluruh layar langsung punya datanya.
-        currentUserState = runCatching {
-            prefs.getString(KEY_USER, null)?.let { parseUser(JSONObject(it)) }
-        }.getOrNull()
-
         // Setiap permintaan ke backend membawa ID token Google yang masih berlaku.
         // Backend memakainya untuk membuktikan identitas, jadi `sub` yang dikirim badan
         // permintaan tidak lagi bisa dipalsukan.
@@ -249,7 +244,13 @@ class KyoraRepo(context: Context) {
      * Developer baru memberi akses panel, baris "Panel Developer" di Profil muncul tanpa perlu
      * keluar-masuk aplikasi.
      */
-    private var currentUserState by mutableStateOf<KyoraUser?>(null)
+    private var currentUserState by mutableStateOf<KyoraUser?>(
+        // Dibaca di sini (bukan di blok `init`) supaya urutan inisialisasi aman: `prefs` sudah
+        // siap pada saat baris ini dieksekusi.
+        runCatching {
+            prefs.getString(KEY_USER, null)?.let { parseUser(JSONObject(it)) }
+        }.getOrNull(),
+    )
 
     /** Pengguna yang sedang login, atau `null` bila belum login. */
     var currentUser: KyoraUser?
