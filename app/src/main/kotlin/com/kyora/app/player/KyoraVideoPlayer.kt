@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.util.Rational
+import android.view.TextureView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -502,7 +503,8 @@ fun KyoraVideoPlayer(
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            // Lepaskan retriever bingkai pratinjau supaya tidak menahan berkas/jaringan.
+            // Lepaskan pemain pratinjau geser beserta bingkainya supaya tidak menahan
+            // koneksi/jaringan setelah layar Tonton ditutup.
             SeekThumbnailer.lepas()
         }
     }
@@ -703,6 +705,20 @@ fun KyoraVideoPlayer(
             update = { it.resizeMode = resizeMode },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
+        )
+
+        // Permukaan tersembunyi untuk pratinjau geser: pemain kecil milik [SeekThumbnailer]
+        // menggambar bingkainya ke sini, lalu bingkainya dibaca sebagai bitmap. Ukuran 1 dp dan
+        // alpha nyaris nol membuatnya tak terlihat — `getBitmap` tetap membaca bingkai video
+        // penuh karena isinya mengikuti resolusi video, bukan ukuran view.
+        AndroidView(
+            factory = { ctx ->
+                TextureView(ctx).also { SeekThumbnailer.pasang(it) }
+            },
+            onRelease = { SeekThumbnailer.lepasView() },
+            modifier = Modifier
+                .size(1.dp)
+                .alpha(0.02f),
         )
 
         /* --------------------------------------------------------- lapisan gestur ---- */
@@ -1466,52 +1482,38 @@ private fun TimeBar(
     previewUrl: String,
     previewHeaders: Map<String, String>,
 ) {
-    // Fraksi terakhir yang disentuh (dipakai untuk menempatkan kotak pratinjau).
-    var fraksi by remember { mutableFloatStateOf(-1f) }
-    // Kotak tetap tampil sesaat setelah jari diangkat. Inilah yang dulu hilang: kotaknya
-    // disembunyikan seketika, sebelum bingkainya selesai diambil, sehingga pratinjau tidak
-    // pernah terlihat.
+    // Fraksi yang sedang digeser (`null` = tidak sedang menggeser).
+    var geser by remember { mutableStateOf<Float?>(null) }
+    // Bubble tetap ada selama animasi keluar, jadi dipisah dari `geser`.
     var tampil by remember { mutableStateOf(false) }
-    // Token yang naik tiap geseran selesai; memicu hitungan mundur penyembunyian.
-    var sesiSelesai by remember { mutableLongStateOf(0L) }
-
-    var bingkai by remember { mutableStateOf<ImageBitmap?>(null) }
-    var waktu by remember { mutableLongStateOf(0L) }
-
     // Geometri bar di dalam TimeBar, supaya pratinjau tepat di atas posisi jari.
     var offsetBar by remember { mutableFloatStateOf(0f) }
     var lebarBar by remember { mutableFloatStateOf(1f) }
-    var lebarTotal by remember { mutableIntStateOf(1) }
+    var lebarTimeBar by remember { mutableIntStateOf(1) }
 
-    // Ambil bingkai tiap kali blok waktu berubah (bukan tiap piksel) supaya geseran cepat tidak
-    // memicu puluhan permintaan sekaligus. Yang sudah ada di cache langsung dipakai; yang belum
-    // diambil setelah jari berhenti sejenak.
-    val blokWaktu = if (fraksi >= 0f && duration > 0) {
-        (duration * fraksi).toLong() / SeekThumbnailer.BUCKET_MS
-    } else -1L
-    LaunchedEffect(blokWaktu) {
-        if (blokWaktu < 0L) return@LaunchedEffect
-        val t = (duration * fraksi).toLong()
-        waktu = t
-        SeekThumbnailer.cached(previewUrl, previewHeaders, t)?.let {
-            bingkai = it
-            return@LaunchedEffect
-        }
-        delay(70)
-        SeekThumbnailer.frame(previewUrl, previewHeaders, t, duration)?.let { bingkai = it }
-    }
+    var bingkai by remember { mutableStateOf<ImageBitmap?>(null) }
+    var memuatBingkai by remember { mutableStateOf(false) }
+    var waktuPratinjau by remember { mutableLongStateOf(0L) }
 
-    // Setelah jari diangkat, biarkan kotak tampil sebentar lalu memudar.
-    LaunchedEffect(sesiSelesai) {
-        if (sesiSelesai == 0L) return@LaunchedEffect
-        delay(750)
-        tampil = false
+    // Ambil bingkai saat posisi geser berubah. Diberi jeda singkat supaya geseran cepat tidak
+    // memicu puluhan permintaan sekaligus — posisi bubble tetap mengikuti jari secara realtime.
+    // Bila bingkai tidak bisa diambil (sumber menolak, URL mati, dsb) bubble tetap tampil
+    // menunjukkan waktu tujuan — fitur tidak pernah terasa "tidak berfungsi".
+    LaunchedEffect(geser) {
+        val f = geser ?: return@LaunchedEffect
+        if (duration <= 0L) return@LaunchedEffect
+        val t = (duration * f).toLong()
+        waktuPratinjau = t
+        delay(120)
+        memuatBingkai = true
+        bingkai = SeekThumbnailer.frame(previewUrl, previewHeaders, t)
+        memuatBingkai = false
     }
 
     Box(
         Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { lebarTotal = it.size.width.coerceAtLeast(1) },
+            .onGloballyPositioned { lebarTimeBar = it.size.width.coerceAtLeast(1) },
     ) {
         Row(
             Modifier
@@ -1544,11 +1546,11 @@ private fun TimeBar(
                     enabled = duration > 0,
                     onSeek = onSeek,
                     onPreview = { f ->
-                        fraksi = f
+                        geser = f
                         tampil = true
-                        if (duration > 0) waktu = (duration * f).toLong()
+                        if (duration > 0) waktuPratinjau = (duration * f).toLong()
                     },
-                    onPreviewEnd = { sesiSelesai++ },
+                    onPreviewEnd = { tampil = false },
                 )
             }
             Spacer(Modifier.width(11.dp))
@@ -1560,26 +1562,27 @@ private fun TimeBar(
             )
         }
 
-        // Pratinjau geser: mengikuti jari dan dijepit supaya tidak keluar layar.
-        if (tampil && fraksi >= 0f) {
+        // Pratinjau geser: mengikuti jari, dan dijepit supaya tidak keluar layar.
+        val f = geser
+        if (f != null) {
             with(LocalDensity.current) {
                 val lebarKotakPx = LEBAR_PRATINJAU.toPx()
-                val xDiinginkan = offsetBar + fraksi * lebarBar - lebarKotakPx / 2f
+                val xDiinginkan = offsetBar + f * lebarBar - lebarKotakPx / 2f
                 val xJepit = xDiinginkan.coerceIn(
                     0f,
-                    (lebarTotal - lebarKotakPx).coerceAtLeast(0f),
+                    (lebarTimeBar - lebarKotakPx).coerceAtLeast(0f),
                 )
                 PratinjauGeser(
-                    visible = true,
+                    visible = tampil,
                     bitmap = bingkai,
-                    waktu = waktu,
+                    memuat = memuatBingkai,
+                    waktu = waktuPratinjau,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .offset {
                             IntOffset(
                                 xJepit.roundToInt(),
-                                -(LEBAR_PRATINJAU.toPx() * 9f / 16f + 10.dp.toPx())
-                                    .roundToInt(),
+                                -(LEBAR_PRATINJAU.toPx() * 9f / 16f + 10.dp.toPx()).roundToInt(),
                             )
                         },
                 )
@@ -1589,18 +1592,19 @@ private fun TimeBar(
 }
 
 /**
- * Kotak pratinjau di atas bar waktu: bingkai video + waktu tujuan.
+ * Kotak pratinjau di atas progress bar: bingkai video + waktu tujuan.
  *
- * Muncul/hilang dengan animasi halus supaya tidak terasa menghentak. Kalau bingkainya belum
- * siap, ditempatkan penanda memuat yang tenang — bukan kotak rusak — supaya pratinjau tetap
- * terasa berfungsi.
+ * Muncul/hilang dengan animasi halus. Selama bingkai diambil, bingkai lama diredupkan dan
+ * cincin kecil tampil di pojok — waktu tujuan selalu terbaca, jadi penggeseran tetap presisi
+ * walau jaringan sedang lambat.
  */
 @Composable
 private fun PratinjauGeser(
     visible: Boolean,
     bitmap: ImageBitmap?,
+    memuat: Boolean,
     waktu: Long,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -1612,23 +1616,30 @@ private fun PratinjauGeser(
             Modifier
                 .width(LEBAR_PRATINJAU)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.Black.copy(alpha = 0.88f))
-                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(10.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(12.dp)),
         ) {
-            if (bitmap != null) {
-                Image(
+            when {
+                bitmap != null -> Image(
                     bitmap = bitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (memuat) 0.55f else 1f),
                 )
-            } else {
-                CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.8f),
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.align(Alignment.Center).size(18.dp),
-                )
+                memuat -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    KyoraFaceLoadingRing(size = 26.dp)
+                }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        KyoraIcons.MovieCreation,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             // Waktu tujuan, menempel di bagian bawah thumbnail.
             Text(
@@ -1656,7 +1667,7 @@ private fun SeekBar(
     onSeek: (Float) -> Unit,
     /** Dipanggil terus-menerus selama menggeser, membawa fraksi posisi saat ini. */
     onPreview: (Float) -> Unit = {},
-    /** Dipanggil saat geseran selesai/dibatalkan, supaya pratinjau bisa memudar. */
+    /** Dipanggil saat geseran selesai/dibatalkan, supaya pratinjau bisa menghilang. */
     onPreviewEnd: () -> Unit = {},
 ) {
     var dragFraction by remember { mutableFloatStateOf(-1f) }
@@ -2202,11 +2213,6 @@ fun formatTime(ms: Long): String {
     val m = (total % 3600) / 60
     val s = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
-}
-
-private fun formatDelta(ms: Long): String {
-    val sign = if (ms < 0) "-" else "+"
-    return sign + formatTime(kotlin.math.abs(ms))
 }
 
 fun formatSpeed(speed: Float): String =

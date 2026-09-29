@@ -242,7 +242,7 @@ fun PagedAnimeList(
         contentPadding = PaddingValues(bottom = 108.dp),
         // Jarak antar kartu; garis pemisah lama dihapus karena tiap baris kini punya kartunya
         // sendiri — daftar jadi terlihat rapi dan setiap judul mudah dibedakan.
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (header != null) {
             item { header() }

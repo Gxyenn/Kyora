@@ -1,49 +1,77 @@
 package com.kyora.app.player
 
 import android.graphics.Bitmap
-import android.media.MediaDataSource
-import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.util.LruCache
+import android.view.TextureView
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.kyora.app.data.ApiConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okio.BufferedSource
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /**
- * Pengambil **bingkai video** untuk pratinjau geser pada bar waktu.
+ * Pengambil **bingkai video** untuk pratinjau geser pada progress bar.
  *
- * Kenapa tidak memakai `MediaMetadataRetriever` langsung dengan URL: retriever bawaan Android
- * membuka berkas dengan stack HTTP-nya sendiri, yang mengirim User-Agent bawaan platform (sering
- * ditolak proteksi Cloudflare di CDN video) dan tidak memakai header yang diminta API. Akibatnya
- * bingkai selalu gagal dan pratinjau tampil kosong.
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ *  KENAPA PEMAIN KEDUA, BUKAN MediaMetadataRetriever
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ *  Dua percobaan sebelumnya memakai `MediaMetadataRetriever` (dengan sumber data OkHttp
+ *  ber-Range request). Hasilnya tidak pernah konsisten: retriever memakai stack demuxer-nya
+ *  sendiri yang sering gagal membaca CDN tertentu, tidak bisa membaca HLS, dan mengunduh
+ *  metadata dari nol setiap kali sumber berganti — pratinjau sering tampil kosong.
  *
- * Di sini retriever diberi [SumberOkHttp] — sumber data sendiri di atas **OkHttp**, memakai
- * permintaan `Range` dan **header yang sama persis dengan pemutar**. Jadi apa pun yang bisa
- * diputar, bingkainya juga bisa diambil.
+ *  Solusinya: gunakan **pemain ExoPlayer kedua yang kecil dan selalu dijeda** sebagai pengambil
+ *  bingkai. Pemain ini lewat jalur data yang sama dengan pemutar utama (OkHttp + header
+ *  `stream_headers` dari API, termasuk User-Agent), jadi **apa pun yang bisa diputar,
+ *  bingkainya pasti bisa diambil** — MP4 maupun HLS. Bingkainya dibaca dari [TextureView]
+ *  tersembunyi berukuran 1 dp yang dipasang di kotak pemutar.
  *
- * Bingkai diambil per blok waktu [BUCKET_MS] lalu di-cache, sehingga menggeser maju-mundur terasa
- * mulus tanpa mengambil ulang bingkai yang sudah ada. Semua pemanggilan diserialkan dengan
- * [kunci] karena `MediaMetadataRetriever` tidak aman dipakai dari beberapa utas sekaligus.
+ *  Pemain pratinjau:
+ *   • volume nol dan tidak pernah play — hanya menyiapkan bingkai di posisi yang diminta;
+ *   • `SeekParameters.CLOSEST_SYNC` — melompat ke keyframe terdekat, cepat dan hemat;
+ *   • bingkai di-cache per blok [BUCKET_MS], jadi menggeser maju-mundur terasa mulus.
  */
 object SeekThumbnailer {
 
-    /** Satu bingkai mewakili rentang waktu ini; makin kecil makin presisi tetapi makin sering ambil. */
-    const val BUCKET_MS = 3_000L
+    /** Satu bingkai mewakili rentang waktu ini; makin kecil makin presisi tetapi makin sering seek. */
+    private const val BUCKET_MS = 4_000L
 
-    /** Lebar bingkai pratinjau. Kecil saja supaya hemat memori dan cepat. */
-    private const val LEBAR = 240
+    /** Lebar bingkai pratinjau. Tingginya mengikuti rasio video aslinya. */
+    private const val LEBAR_BINGKAI = 208
 
-    /** Cadangan lebar kalau `OPTION_CLOSEST_SYNC` mengembalikan bingkai yang lebih kecil. */
-    private const val KAPASITAS_CACHE = 64
+    /** Batas waktu menunggu bingkai siap. Cukup longgar untuk koneksi lambat saat permintaan pertama. */
+    private const val TUNGGU_MS = 4_500L
 
-    private val client: OkHttpClient by lazy {
+    private var view: TextureView? = null
+    private var player: ExoPlayer? = null
+
+    /** URL & header yang sedang dipakai pemain pratinjau — sumber berganti saat episode baru. */
+    private var activeUrl: String? = null
+    private var activeHeadersHash: Int = 0
+
+    /** `true` bila sumber aktif terbukti tidak bisa diambil bingkainya — jangan diulang terus. */
+    @Volatile
+    private var rusak: Boolean = false
+
+    private val cache = object : LruCache<String, Bitmap>(48) {}
+    private val lock = Mutex()
+
+    private val klien: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
@@ -52,248 +80,174 @@ object SeekThumbnailer {
             .build()
     }
 
-    private val kunci = Mutex()
-    private val cache = object : LruCache<String, Bitmap>(KAPASITAS_CACHE) {}
+    /** Pasang permukaan tersembunyi (dipanggil saat kotak pemutar tersusun). */
+    fun pasang(v: TextureView) {
+        view = v
+    }
 
-    private var retriever: MediaMetadataRetriever? = null
-    private var sumberAktif: String? = null
-    private var headerAktif: Map<String, String> = emptyMap()
-    private var strategiAktif: Strategi = Strategi.None
+    /** Lepaskan permukaan saja — pemain masih dipakai bila layar Tonton dibuka lagi. */
+    fun lepasView() {
+        view = null
+    }
 
-    private enum class Strategi { None, MediaDataSource, UrlHeader }
-
-    /** Kunci cache untuk kombinasi berkas + header + blok waktu. */
-    private fun kunciCache(url: String, headers: Map<String, String>, bucket: Long): String =
-        "$url|$bucket|${headers.hashCode()}"
-
-    /** Bingkai yang **sudah** ada di cache, tanpa menyentuh jaringan. `null` bila belum ada. */
-    fun cached(
-        url: String,
-        headers: Map<String, String>,
-        timeMs: Long,
-    ): ImageBitmap? {
-        if (url.isBlank() || timeMs < 0) return null
-        val bucket = bucketOf(timeMs)
-        val h = headerSiap(headers)
-        return cache.get(kunciCache(url, h, bucket))?.asImageBitmap()
+    /** Lepaskan seluruh sumber daya (dipanggil saat pemutar ditutup). Tidak melempar. */
+    fun lepas() {
+        runCatching { player?.release() }
+        player = null
+        view = null
+        activeUrl = null
+        activeHeadersHash = 0
+        rusak = false
+        cache.evictAll()
     }
 
     /**
-     * Bingkai untuk [timeMs], atau `null` bila tidak bisa diambil.
-     *
-     * Fungsi ini tidak pernah melempar: pemanggil cukup menampilkan penanda waktu tanpa gambar
-     * kalau hasilnya `null`.
-     *
-     * @param durationMs durasi berkas, dipakai untuk menjepit waktu agar tidak meminta bingkai di
-     *   luar rentang (yang membuat retriever membalas kosong).
+     * Bingkai untuk [timeMs], atau `null` bila tidak bisa diambil. Pemanggil cukup menampilkan
+     * penanda waktu tanpa gambar; fungsi ini tidak pernah melempar (kecuali dibatalkan).
      */
     suspend fun frame(
         url: String,
         headers: Map<String, String>,
         timeMs: Long,
-        durationMs: Long = 0L,
-    ): ImageBitmap? = withContext(Dispatchers.IO) {
+    ): ImageBitmap? = withContext(Dispatchers.Main) {
         if (url.isBlank() || timeMs < 0) return@withContext null
-        val batas = if (durationMs > 0L) (durationMs - 500L).coerceAtLeast(0L) else Long.MAX_VALUE
-        val waktu = timeMs.coerceAtMost(batas)
-        val h = headerSiap(headers)
-        val bucket = bucketOf(waktu)
-        val kunciBingkai = kunciCache(url, h, bucket)
-        cache.get(kunciBingkai)?.let { return@withContext it.asImageBitmap() }
+        if (rusak && activeUrl == url) return@withContext null
 
-        kunci.withLock {
-            cache.get(kunciBingkai)?.let { return@withContext it.asImageBitmap() }
-            val bingkai = ambilBingkai(url, h, bucket) ?: return@withContext null
-            val kecil = runCatching { perkecil(bingkai) }.getOrDefault(bingkai)
-            cache.put(kunciBingkai, kecil)
-            kecil.asImageBitmap()
-        }
-    }
+        val bucket = (timeMs / BUCKET_MS) * BUCKET_MS
+        val hashHeader = headers.hashCode()
+        val kunciCache = "$url|$bucket|$hashHeader"
+        cache.get(kunciCache)?.let { return@withContext it.asImageBitmap() }
 
-    private fun bucketOf(timeMs: Long): Long = (timeMs / BUCKET_MS) * BUCKET_MS
+        try {
+            lock.withLock {
+                cache.get(kunciCache)?.let { return@withLock it.asImageBitmap() }
 
-    /** Ambil bingkai dengan dua strategi: sumber data OkHttp, lalu cadangan URL + header. */
-    private fun ambilBingkai(
-        url: String,
-        headers: Map<String, String>,
-        bucket: Long,
-    ): Bitmap? {
-        val waktuMikro = (bucket.coerceAtLeast(1L)) * 1000L
-        // Percobaan 1 — sumber data OkHttp (memakai header yang sama dengan pemutar).
-        siapkan(url, headers, Strategi.MediaDataSource)?.let { r ->
-            bacaBingkai(r, waktuMikro)?.let { return it }
-        }
-        // Percobaan 2 — retriever membuka URL sendiri, tetapi tetap dengan header dari API.
-        siapkan(url, headers, Strategi.UrlHeader)?.let { r ->
-            bacaBingkai(r, waktuMikro)?.let { return it }
-        }
-        return null
-    }
+                val p = siapkan(url, headers, hashHeader, bucket) ?: return@withLock null
 
-    private fun bacaBingkai(r: MediaMetadataRetriever, waktuMikro: Long): Bitmap? {
-        // Sinkronisasi ke bingkai kunci terdekat dulu (paling cepat & andal), lalu coba bingkai
-        // paling dekat apa pun bila yang pertama kosong.
-        return runCatching {
-            r.getFrameAtTime(waktuMikro, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        }.getOrNull() ?: runCatching {
-            r.getFrameAtTime(waktuMikro, MediaMetadataRetriever.OPTION_CLOSEST)
-        }.getOrNull()
-    }
+                // Permintaan berulang pada blok waktu yang sama tidak perlu seek ulang.
+                if (abs(p.currentPosition - bucket) > 1_000L) {
+                    p.seekTo(bucket)
+                }
+                if (!tungguBingkai(p, bucket)) return@withLock null
 
-    /** Selalu sertakan User-Agent bergaya browser, walau API tidak mengirimnya. */
-    private fun headerSiap(headers: Map<String, String>): Map<String, String> {
-        val h = LinkedHashMap<String, String>()
-        headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) h[k] = v }
-        if (h.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
-            h["User-Agent"] = com.kyora.app.data.ApiConfig.STREAM_FALLBACK_USER_AGENT
-        }
-        return h
-    }
+                // Beri jeda singkat agar bingkai benar-benar tergambar ke permukaan sebelum dibaca.
+                delay(90)
 
-    /** Siapkan (atau pakai ulang) retriever untuk sumber & strategi ini. */
-    private fun siapkan(
-        url: String,
-        headers: Map<String, String>,
-        strategi: Strategi,
-    ): MediaMetadataRetriever? {
-        if (retriever != null && sumberAktif == url && headerAktif == headers &&
-            strategiAktif == strategi
-        ) {
-            return retriever
-        }
-        lepas()
-        return runCatching {
-            val r = MediaMetadataRetriever()
-            when (strategi) {
-                Strategi.MediaDataSource -> r.setDataSource(SumberOkHttp(url, headers, client))
-                Strategi.UrlHeader -> r.setDataSource(url, headers)
-                Strategi.None -> return null
+                val v = view ?: return@withLock null
+                val bingkai = ambilBingkai(v, p) ?: return@withLock null
+                cache.put(kunciCache, bingkai)
+                bingkai.asImageBitmap()
             }
-            retriever = r
-            sumberAktif = url
-            headerAktif = headers
-            strategiAktif = strategi
-            r
-        }.getOrNull()
-    }
-
-    private fun perkecil(src: Bitmap): Bitmap {
-        if (src.width <= LEBAR) return src
-        val tinggi = (src.height.toFloat() * LEBAR / src.width).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(src, LEBAR, tinggi, true)
-    }
-
-    /** Lepaskan retriever (dipanggil saat pemutar ditutup). */
-    fun lepas() {
-        runCatching { retriever?.release() }
-        retriever = null
-        sumberAktif = null
-        headerAktif = emptyMap()
-        strategiAktif = Strategi.None
-    }
-
-    /** Bersihkan cache bingkai (dipakai saat pindah episode). */
-    fun bersihkan() {
-        cache.evictAll()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /**
-     * Sumber data HTTP untuk [MediaMetadataRetriever], di atas OkHttp.
-     *
-     * Retriever memanggil [readAt] pada posisi byte yang diinginkan; kita membuka permintaan
-     * `Range` dan membaca dari respons itu. Respons yang sama dipakai ulang selama pembacaan
-     * berurutan, dan dibuka baru begitu posisi melompat (seek) — persis cara pemutar streaming
-     * membaca berkas.
-     *
-     * [readAt] tidak pernah melempar: retriever menganggap pengecualian sebagai kerusakan berkas,
-     * jadi kegagalan dikembalikan sebagai `-1`.
+     * Siapkan (atau pakai ulang) pemain pratinjau untuk sumber ini, lalu posisikan di [bucket].
+     * Seluruh pemanggilan dilakukan di thread utama — ExoPlayer mewajibkannya.
      */
-    private class SumberOkHttp(
-        private val url: String,
-        private val headers: Map<String, String>,
-        private val client: OkHttpClient,
-    ) : MediaDataSource() {
+    private fun siapkan(
+        url: String,
+        headers: Map<String, String>,
+        headersHash: Int,
+        bucket: Long,
+    ): ExoPlayer? {
+        if (rusak && activeUrl == url) return null
+        val existing = player
+        if (existing != null && activeUrl == url && activeHeadersHash == headersHash) return existing
 
-        private var respon: Response? = null
-        private var sumber: BufferedSource? = null
-        private var posisiBerikut = -1L
-        private var ukuran = -1L
+        runCatching { existing?.release() }
+        player = null
+        val ctx = view?.context ?: return null
 
-        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-            if (size == 0) return 0
-            if (position < 0) return -1
-            runCatching {
-                if (respon == null || sumber == null || position != posisiBerikut) {
-                    if (!buka(position)) return -1
-                }
-                val src = sumber ?: return -1
-                var terbaca = 0
-                while (terbaca < size) {
-                    val n = try {
-                        src.read(buffer, offset + terbaca, size - terbaca)
-                    } catch (_: Exception) {
-                        -1
-                    }
-                    if (n <= 0) break
-                    terbaca += n
-                }
-                posisiBerikut += terbaca
-                return if (terbaca <= 0) -1 else terbaca
-            }
-            return -1
-        }
-
-        private fun buka(position: Long): Boolean {
-            tutup()
-            val permintaan = Request.Builder()
-                .url(url)
-                .header("Range", "bytes=$position-")
-                .apply { headers.forEach { (k, v) -> header(k, v) } }
+        return runCatching {
+            // Pabrik sumber data sendiri — header diatur di sini sehingga pemain pratinjau tidak
+            // mengganggu properti pabrik milik pemutar utama.
+            val factory = OkHttpDataSource.Factory(klien)
+                .setDefaultRequestProperties(propsHeader(headers))
+            val p = ExoPlayer.Builder(ctx)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
+                .setSeekParameters(SeekParameters.CLOSEST_SYNC)
                 .build()
-            val res = try {
-                client.newCall(permintaan).execute()
-            } catch (_: Exception) {
-                return false
-            }
-            if (!res.isSuccessful) {
-                res.close()
-                return false
-            }
-            val body = res.body
-            if (body == null) {
-                res.close()
-                return false
-            }
-            respon = res
-            sumber = body.source()
-            posisiBerikut = position
-            // Total ukuran ada di "Content-Range: bytes start-end/total".
-            res.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()?.let {
-                ukuran = it
-            }
-            if (ukuran < 0 && position == 0L) {
-                body.contentLength().takeIf { it > 0 }?.let { ukuran = it }
-            }
-            return true
-        }
+            p.volume = 0f
+            p.playWhenReady = false
+            view?.let { p.setVideoTextureView(it) }
+            p.setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+            // Seek sebelum prepare: ExoPlayer menerapkan posisi ini begitu media siap.
+            p.seekTo(bucket)
+            p.prepare()
+            player = p
+            activeUrl = url
+            activeHeadersHash = headersHash
+            rusak = false
+            p
+        }.onFailure {
+            rusak = true
+        }.getOrNull()
+    }
 
-        override fun getSize(): Long {
-            if (ukuran >= 0) return ukuran
-            // HEAD sering ditolak CDN, jadi ukuran dibaca lewat permintaan berjangkauan kecil.
-            runCatching { buka(0) }
-            return ukuran
+    /**
+     * Tunggu sampai pemain siap pada posisi target. `true` bila bingkai siap dibaca,
+     * `false` bila gagal, salah sumber, atau kehabisan waktu.
+     */
+    private suspend fun tungguBingkai(p: ExoPlayer, target: Long): Boolean {
+        var siap = false
+        withTimeoutOrNull(TUNGGU_MS) {
+            while (isActive) {
+                if (p.playerError != null) {
+                    // Sumber ini tidak bisa dipakai (URL mati, CDN menolak, dsb).
+                    // Tandai supaya geseran berikutnya tidak mengulang percobaan yang sia-sia.
+                    rusak = true
+                    break
+                }
+                val targetEfektif = if (p.duration > 0) {
+                    target.coerceAtMost((p.duration - 750L).coerceAtLeast(0L))
+                } else target
+                val padaPosisi =
+                    p.playbackState == Player.STATE_READY &&
+                        abs(p.currentPosition - targetEfektif) <= 1_200L
+                if (padaPosisi) {
+                    siap = true
+                    break
+                }
+                delay(24)
+            }
         }
+        return siap
+    }
 
-        override fun close() {
-            tutup()
-        }
+    /** Baca bingkai terakhir dari permukaan tersembunyi, diskalakan sesuai rasio video. */
+    private fun ambilBingkai(v: TextureView, p: ExoPlayer): Bitmap? {
+        if (!v.isAvailable) return null
+        return runCatching {
+            val ukuran = p.videoSize
+            val rasio = if (ukuran.width > 0 && ukuran.height > 0) {
+                (ukuran.width * ukuran.pixelWidthHeightRatio) / ukuran.height
+            } else {
+                16f / 9f
+            }
+            val tinggi = (LEBAR_BINGKAI / rasio).toInt().coerceIn(72, 400)
+            v.getBitmap(LEBAR_BINGKAI, tinggi)
+        }.getOrNull()
+    }
 
-        private fun tutup() {
-            runCatching { sumber?.close() }
-            runCatching { respon?.close() }
-            sumber = null
-            respon = null
-            posisiBerikut = -1L
+    /**
+     * Susun properti permintaan dari header yang diberikan API — sama aturannya dengan
+     * [PlayerHub]: sertakan `Accept`, teruskan header API apa adanya, dan pakai User-Agent
+     * cadangan bergaya browser bila API tidak mengirimkannya.
+     */
+    private fun propsHeader(headers: Map<String, String>): Map<String, String> {
+        val props = LinkedHashMap<String, String>()
+        props["Accept"] = "*/*"
+        headers.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) props[k] = v
         }
+        if (props.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+            props["User-Agent"] = ApiConfig.STREAM_FALLBACK_USER_AGENT
+        }
+        return props
     }
 }
