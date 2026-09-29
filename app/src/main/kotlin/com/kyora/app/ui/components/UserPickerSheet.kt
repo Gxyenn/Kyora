@@ -159,43 +159,44 @@ fun UserPickerSheet(
                     UserAvatar(u.avatarUrl, u.name, size = 34.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                u.name,
-                                color = KyoraForeground,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val label = when {
-                                u.isOwner -> "DEVELOPER"
-                                u.tag.isNotBlank() -> u.tag.uppercase()
-                                u.role == UserRole.ADMIN -> "ADMIN"
-                                u.isDeveloper -> "PANEL"
-                                else -> null
-                            }
-                            label?.let {
-                                Spacer(Modifier.width(6.dp))
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (u.isOwner || u.isDeveloper) KyoraAccent.copy(alpha = 0.16f)
-                                            else KyoraPrimary.copy(alpha = 0.16f),
-                                        )
-                                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                                ) {
-                                    Text(
-                                        it,
-                                        color = if (u.isOwner || u.isDeveloper) KyoraAccent else KyoraPrimary,
-                                        fontSize = 7.5.sp,
-                                        fontWeight = FontWeight.Black,
+                        Text(
+                            u.name,
+                            color = KyoraForeground,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            // Nama memakai lebar penuh; label ditaruh di baris berikutnya supaya
+                            // nama yang panjang tidak menghimpit label sampai vertikal.
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        val label = when {
+                            u.isOwner -> "DEVELOPER"
+                            u.tag.isNotBlank() -> u.tag.uppercase()
+                            u.role == UserRole.ADMIN -> "ADMIN"
+                            u.isDeveloper -> "PANEL"
+                            else -> null
+                        }
+                        label?.let {
+                            Spacer(Modifier.height(3.dp))
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (u.isOwner || u.isDeveloper) KyoraAccent.copy(alpha = 0.16f)
+                                        else KyoraPrimary.copy(alpha = 0.16f),
                                     )
-                                }
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    it,
+                                    color = if (u.isOwner || u.isDeveloper) KyoraAccent else KyoraPrimary,
+                                    fontSize = 7.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                )
                             }
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(u.email, color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(15.dp))

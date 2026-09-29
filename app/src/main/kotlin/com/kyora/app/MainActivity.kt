@@ -72,6 +72,7 @@ import com.kyora.app.ui.screens.OnboardingScreen
 import com.kyora.app.ui.screens.OwnerPanelScreen
 import com.kyora.app.ui.screens.PerluMasukUlangScreen
 import com.kyora.app.ui.screens.ProfileScreen
+import com.kyora.app.ui.screens.ProfileSettingsScreen
 import com.kyora.app.ui.screens.ScheduleScreen
 import com.kyora.app.ui.screens.SearchScreen
 import com.kyora.app.ui.screens.SplashScreen
@@ -138,6 +139,8 @@ private object Routes {
     const val LOGIN = "login"
     /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
     const val OWNER = "owner"
+    /** Pengaturan profil: ganti foto/ikon dan nama tampilan. */
+    const val PROFILE_SETTINGS = "profile/settings"
     /** Percakapan pribadi antara dua pengguna. */
     const val CHAT = "chat/{peer}?name={name}&avatar={avatar}"
     /** Chat Manager: daftar percakapan, Chat Global, dan pencarian orang. Untuk semua pengguna. */
@@ -543,6 +546,7 @@ private fun KyoraShell(
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onSignedOut = onSignedOut,
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
+                    onOpenProfileSettings = { nav.navigate(Routes.PROFILE_SETTINGS) },
                     onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) },
                     onOpenEpisodeFromNotif = { episodeSlug, commentId ->
                         nav.navigate(Routes.watch(episodeSlug, commentId))
@@ -718,6 +722,10 @@ private fun KyoraShell(
             composable(Routes.LOGIN) {
                 LoginScreen(onSignedIn = { nav.popBackStack() })
             }
+
+            composable(Routes.PROFILE_SETTINGS) {
+                ProfileSettingsScreen(onBack = { nav.popBackStack() })
+            }
         }
 
         // Tumpukan bawah: Mini Player (kalau ada yang diputar) di atas navbar.
@@ -787,6 +795,7 @@ private fun MainPagerScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
+    onOpenProfileSettings: () -> Unit,
     onOpenChatManager: () -> Unit,
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
 ) {
@@ -831,6 +840,7 @@ private fun MainPagerScreen(
                 onRequireLogin = onRequireLogin,
                 onSignedOut = onSignedOut,
                 onOpenOwnerPanel = onOpenOwnerPanel,
+                onOpenProfileSettings = onOpenProfileSettings,
             )
         }
     }

@@ -56,6 +56,7 @@ import com.kyora.app.BuildConfig
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.AdminEntry
+import com.kyora.app.ui.components.IconProfilManager
 import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.AppUser
 import com.kyora.app.data.BanEntry
@@ -1198,6 +1199,17 @@ fun OwnerPanelScreen(
                             SaveButton(busy) { saveBroadcastFull("Komentar developer disimpan.") }
                         }
                     }
+
+                    item {
+                        PanelSection(
+                            icon = KyoraIcons.Image,
+                            title = "Ikon Profil (khusus Dev)",
+                            subtitle = "Ikon yang bisa dipilih pengguna di halaman pengaturan profil. " +
+                                "Diunggah otomatis ke layanan gambar, dan tautannya tidak ditampilkan.",
+                        ) {
+                            IconProfilManager()
+                        }
+                    }
                 }
 
                 /* ---------------------------------------------------------------- SISTEM ---- */
@@ -1645,33 +1657,34 @@ private fun ListRow(
         UserAvatar(avatarUrl, title, size = 34.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title,
-                    color = KyoraForeground,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                badge?.let {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (it == "DIBLOKIR") KyoraRose.copy(alpha = 0.16f) else KyoraAccent.copy(alpha = 0.16f))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            it,
-                            color = if (it == "DIBLOKIR") KyoraRose else KyoraAccent,
-                            fontSize = 7.5.sp,
-                            fontWeight = FontWeight.Black,
-                        )
-                    }
+            Text(
+                title,
+                color = KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // Nama mengambil lebar yang tersedia, tetapi label **tidak lagi bersebelahan**:
+                // nama panjang dulu menghimpit label sampai teksnya tersusun vertikal.
+                modifier = Modifier.fillMaxWidth(),
+            )
+            badge?.let {
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (it == "DIBLOKIR") KyoraRose.copy(alpha = 0.16f) else KyoraAccent.copy(alpha = 0.16f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        it,
+                        color = if (it == "DIBLOKIR") KyoraRose else KyoraAccent,
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Black,
+                    )
                 }
             }
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(subtitle, color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (trailingLabel != null) {

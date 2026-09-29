@@ -510,6 +510,27 @@ class KyoraRepo(context: Context) {
             }
     }
 
+    /** Ikon profil pilihan dari pengaturan (diunggah Developer). */
+    val avatarIcons: List<AvatarIcon> get() = remoteConfig.avatarIcons
+
+    /**
+     * Ganti foto profil.
+     *
+     * [url] sudah berupa hasil unggahan (mis. ke layanan gambar). Server menyimpannya, lalu
+     * aplikasi menerima kembali profil yang sudah diperbarui.
+     */
+    suspend fun gantiAvatar(url: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.updateAvatar(user, url).map { tersimpan -> currentUser = tersimpan }
+    }
+
+    /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */
+    suspend fun simpanIkonProfil(items: JSONArray): Result<Unit> {
+        val hasil = cloud.saveAvatarIcons(items)
+        if (hasil.isSuccess) refreshRemoteConfig()
+        return hasil
+    }
+
     fun updateRole(role: UserRole) {
         val user = currentUser ?: return
         currentUser = user.copy(role = role)

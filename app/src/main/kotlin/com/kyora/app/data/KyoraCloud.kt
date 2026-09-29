@@ -172,6 +172,22 @@ class KyoraCloud {
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user
     }
 
+    /** Ganti foto profil. URL sudah diunggah ke layanan gambar sebelum dipanggil. */
+    suspend fun updateAvatar(user: KyoraUser, url: String): Result<KyoraUser> = runCatching {
+        val obj = call("PUT", "/profile", user.copy(avatarUrl = url).toJson())
+        obj.optJSONObject("data")?.let { parseUser(it) } ?: user
+    }
+
+    /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */
+    suspend fun saveAvatarIcons(items: JSONArray): Result<Unit> = runCatching {
+        call(
+            "PUT",
+            "/settings",
+            JSONObject().put("key", "avatar_icons").put("value", JSONObject().put("items", items)),
+        )
+        Unit
+    }
+
     /* ------------------------------------------------------------------ bookmark ---- */
 
     suspend fun bookmarks(sub: String): Result<List<Anime>> = runCatching {

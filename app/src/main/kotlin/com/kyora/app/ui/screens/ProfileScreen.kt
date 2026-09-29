@@ -68,6 +68,7 @@ import com.kyora.app.ui.theme.kyoraFieldStyle
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -89,6 +90,8 @@ fun ProfileScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit = {},
+    /** Membuka halaman pengaturan profil (ganti foto/ikon & nama). */
+    onOpenProfileSettings: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -154,6 +157,15 @@ fun ProfileScreen(
         historyCount = repo.history().size
     }
 
+    // Identitas disegarkan berkala selama halaman ini terbuka. Ini membuat perubahan yang diatur
+    // Developer (mis. akses panel) langsung terlihat tanpa harus keluar-masuk aplikasi.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            user = repo.currentUser
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -193,16 +205,9 @@ fun ProfileScreen(
                         role = user!!.role,
                         bookmarkCount = bookmarkCount,
                         historyCount = historyCount,
-                        onEditName = {
-                            // Jeda 1 jam ditampilkan di sini supaya pengguna tidak mengetik nama
-                            // lalu ditolak server tanpa penjelasan.
-                            val sisa = user?.renameCooldownLeft() ?: 0L
-                            if (sisa > 0L) {
-                                renameNotice = sisa
-                            } else {
-                                editingName = true
-                            }
-                        },
+                        // Tombol gerigi di kartu identitas membuka **halaman pengaturan profil**
+                        // (foto/ikon + nama), bukan lagi langsung dialog ganti nama.
+                        onEditName = onOpenProfileSettings,
                     )
                 }
             }
@@ -357,10 +362,10 @@ fun ProfileScreen(
                 }
             }
 
-            // Panel pemilik HANYA muncul untuk email di AccountConfig.OWNER_EMAILS. Admin yang
-            // diangkat pemilik tidak melihat baris ini — dan seandainya mereka membukanya paksa,
-            // backend tetap menolak setiap perubahan pengaturan.
-            if (com.kyora.app.data.AccountConfig.isOwner(user?.email)) {
+            // Panel Developer muncul untuk pemilik asli DAN admin yang diberi akses panel.
+            // Sebelumnya hanya pemilik asli yang melihat baris ini, sehingga admin yang sudah
+            // diberi akses tidak pernah bisa membuka panelnya — walau server mengizinkannya.
+            if (com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true) {
                 item {
                     SettingsGroup("Developer") {
                         ActionRow(

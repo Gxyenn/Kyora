@@ -126,7 +126,7 @@ const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
 
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
-const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update"]);
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons"]);
 
 /**
  * Seberapa sering info rilis boleh diambil ulang dari GitHub saat `GET /settings`.
@@ -172,6 +172,85 @@ const resolveRole = (email: string | undefined, serverRole: string | undefined):
     : serverRole === "admin"
     ? "admin"
     : "member";
+
+/* --------------------------------------------------------------------------------- avatar ---- */
+//
+// Foto profil yang diunggah pengguna disimpan di layanan gambar publik (catbox.moe). URL
+// mentahnya **tidak pernah dikirim ke aplikasi**: yang dikirim adalah tautan proksi milik backend
+// sendiri (`/img?u=…`), sehingga alamat penyimpanannya tidak bocor dan bisa diganti di kemudian
+// hari tanpa mengubah data yang sudah tersimpan.
+
+const HOST_AVATAR = ["catbox.moe", "files.catbox.moe"];
+const BASE_FUNGSI = `${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/${FUNCTION_SLUG}`;
+
+function base64urlEncode(teks: string): string {
+  return btoa(unescape(encodeURIComponent(teks)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function base64urlDecode(teks: string): string {
+  const pad = teks.length % 4 === 0 ? "" : "=".repeat(4 - (teks.length % 4));
+  return decodeURIComponent(escape(atob(teks.replace(/-/g, "+").replace(/_/g, "/") + pad)));
+}
+
+/** Benar bila URL menunjuk ke layanan gambar yang kita kelola (catbox). */
+function hostCatbox(url: string): boolean {
+  try {
+    const host = new URL(url).host.toLowerCase();
+    return HOST_AVATAR.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
+/** Ubah URL avatar tersimpan menjadi tautan proksi backend (hanya untuk catbox). */
+function proxyAvatar(url: string | null | undefined): string {
+  const u = String(url ?? "").trim();
+  if (!u || !/^https?:/i.test(u) || !hostCatbox(u)) return u;
+  return `${BASE_FUNGSI}/img?u=${base64urlEncode(u)}`;
+}
+
+/** Kebalikan [proxyAvatar]: ambil URL asli bila yang datang adalah tautan proksi. */
+function unproxyAvatar(url: string | null | undefined): string {
+  const u = String(url ?? "").trim();
+  const marker = "/img?u=";
+  const i = u.indexOf(marker);
+  if (i < 0) return u;
+  const kode = u.slice(i + marker.length).split("&")[0];
+  try {
+    return base64urlDecode(kode) || u;
+  } catch {
+    return u;
+  }
+}
+
+/** Nilai `avatar_icons` disimpan dengan URL asli, tetapi **dikirim** lewat proksi. */
+// deno-lint-ignore no-explicit-any
+function nilaiPengaturan(key: string, value: any): any {
+  if (key !== "avatar_icons" || !value || typeof value !== "object") return value;
+  // deno-lint-ignore no-explicit-any
+  const items = Array.isArray(value.items) ? value.items : [];
+  return {
+    ...value,
+    // deno-lint-ignore no-explicit-any
+    items: items.map((it: any) => ({ ...it, url: proxyAvatar(String(it?.url ?? "")) })),
+  };
+}
+
+/** Kebalikan [nilaiPengaturan]: sebelum disimpan, URL proksi dikembalikan ke URL aslinya. */
+// deno-lint-ignore no-explicit-any
+function tanpaProksiIkon(value: any): any {
+  if (!value || typeof value !== "object") return value;
+  // deno-lint-ignore no-explicit-any
+  const items = Array.isArray(value.items) ? value.items : [];
+  return {
+    ...value,
+    // deno-lint-ignore no-explicit-any
+    items: items.map((it: any) => ({ ...it, url: unproxyAvatar(String(it?.url ?? "")) })),
+  };
+}
 
 /* --------------------------------------------------------------------------------- REST ----- */
 
@@ -919,6 +998,12 @@ async function activeBan(who: { sub: string; email: string }): Promise<Ban | nul
       ? []
       : await rows(`bans?select=*&email=eq.${enc(who.email.toLowerCase())}&limit=1`);
     const baris = lewatId[0] ?? lewatEmail[0] ?? null;
+    // Pemilik aplikasi **tidak pernah** dianggap terblokir, walau ada baris lama di database.
+    // Ini jaring pengaman terakhir supaya satu kesalahan tidak mengunci pemiliknya sendiri.
+    if (baris && OWNER_EMAILS.has(String(baris.email ?? "").trim().toLowerCase())) {
+      banCache.set(kunci, { ban: null, at: Date.now() });
+      return null;
+    }
     if (baris) {
       const sampai = Number(baris.until_ms ?? 0);
       // `until_ms = 0` berarti permanen; selain itu hanya berlaku sampai waktunya lewat.
@@ -1089,7 +1174,7 @@ const mapUser = (r: any) => ({
   id: r.id,
   email: r.email,
   name: r.name ?? "",
-  avatar_url: r.avatar_url ?? "",
+  avatar_url: proxyAvatar(r.avatar_url),
   username: r.username ?? "",
   role: resolveRole(r.email, r.role),
   created_at: ms(r.created_at),
@@ -1128,7 +1213,9 @@ async function upsertUser(u: any) {
   const patch: any = {
     email,
     name: u.name ?? "",
-    avatar_url: u.avatar_url ?? "",
+    // URL proksi dikembalikan ke URL aslinya sebelum disimpan, supaya yang tersimpan selalu
+    // alamat sebenarnya — bukan tautan proksi yang bisa berubah bentuk.
+    avatar_url: unproxyAvatar(u.avatar_url),
     role,
     // Jejak aktivitas terakhir — dipakai kartu profil publik dan pengurutan hasil pencarian orang
     // untuk di-chat. Diperbarui di setiap operasi tulis ber-identitas.
@@ -1184,7 +1271,7 @@ const mapComment = (r: any) => ({
   author: {
     id: r.author?.id ?? "",
     name: r.author?.name || "Pengguna",
-    avatar_url: r.author?.avatar_url ?? "",
+    avatar_url: proxyAvatar(r.author?.avatar_url),
     role: resolveRole(r.author?.email, r.author?.role),
     // Profil asli pengirim: username, label, dan status Developer ikut dikirim supaya komentar
     // bisa menampilkan centang & label yang benar tanpa panggilan tambahan.
@@ -1218,7 +1305,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
   // `/push/scan` dikecualikan: itu dipanggil penjadwal server, bukan aplikasi, dan sudah
   // dilindungi kunci rahasianya sendiri (`x-kyora-cron`).
-  if (API_TOKEN && path !== "/push/scan" && req.headers.get("x-kyora-token") !== API_TOKEN) {
+  // `/img` juga dikecualikan: gambar dipanggil langsung oleh pemuat gambar di aplikasi (Coil),
+  // yang tidak mengirim header token apa pun. Tanpa pengecualian ini, avatar selalu gagal tampil.
+  if (
+    API_TOKEN && path !== "/push/scan" && path !== "/img" &&
+    req.headers.get("x-kyora-token") !== API_TOKEN
+  ) {
     return fail(401, "Token tidak valid");
   }
 
@@ -1288,7 +1380,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         email: me.id.email,
         name: r.name || me.id.name || "Pengguna",
         username: r.username ?? "",
-        avatar_url: r.avatar_url ?? me.id.avatar ?? "",
+        avatar_url: proxyAvatar(r.avatar_url ?? me.id.avatar ?? ""),
         role: resolveRole(me.id.email, r.role),
         tag: r.tag ?? "",
         is_developer: isDeveloperRow(r),
@@ -1628,7 +1720,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       created.author = {
         id: me.id.sub,
         name: me.row?.name || "Pengguna",
-        avatar_url: me.row?.avatar_url ?? "",
+        avatar_url: proxyAvatar(me.row?.avatar_url),
         role: resolveRole(me.id.email, me.row?.role),
       };
       return ok(created);
@@ -1747,6 +1839,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       const target = await rows(`users?select=id,email,name&id=eq.${enc(userId)}&limit=1`);
       if (!target.length) return fail(404, "Pengguna tidak ditemukan");
+      // Pemilik aplikasi kebal dari pemblokiran — kalau tidak, satu kesalahan bisa mengunci
+      // pemiliknya sendiri keluar dari aplikasinya.
+      if (OWNER_EMAILS.has(String(target[0].email ?? "").trim().toLowerCase())) {
+        return fail(400, "Akun pemilik aplikasi tidak bisa diblokir");
+      }
 
       const until = Number(payload.until_ms ?? 0) || 0;
       await rows("bans?on_conflict=user_id", {
@@ -1799,11 +1896,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         "users?select=id,email,name,avatar_url,role,created_at,tag,is_developer&order=created_at.desc&limit=500",
       );
       const daftar = (found as any[])
+        // Akun sendiri tidak ikut ditampilkan: daftar ini dipakai untuk memilih akun yang akan
+        // dijadikan admin atau diblokir, dan menyertakan diri sendiri hanya membuat salah pilih.
+        .filter((r) => String(r.id) !== who.sub)
         .map((r) => ({
           id: r.id,
           email: r.email ?? "",
           name: r.name || String(r.email ?? "").split("@")[0],
-          avatar_url: r.avatar_url ?? "",
+          avatar_url: proxyAvatar(r.avatar_url),
           role: resolveRole(r.email, r.role),
           is_owner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
           tag: r.tag ?? "",
@@ -1858,7 +1958,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const u = peta.get(String(r.from_id ?? ""));
         if (!u) continue;
         r.from_name = u.name || u.email || r.from_name || "Pengguna";
-        r.from_avatar = u.avatar_url || r.from_avatar || "";
+        r.from_avatar = proxyAvatar(u.avatar_url || r.from_avatar || "");
         r.from_role = resolveRole(u.email, u.role);
         // Email lawan bicara hanya dibuka untuk Developer. Pengguna biasa cukup tahu nama &
         // fotonya — alamat email orang lain bukan informasi yang perlu disebar.
@@ -1972,7 +2072,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             id: lawan,
             name: u?.name || u?.email || "Pengguna",
             username: u?.username ?? "",
-            avatar_url: u?.avatar_url ?? "",
+            avatar_url: proxyAvatar(u?.avatar_url),
             email: bolehEmail ? (u?.email ?? "") : "",
             role: resolveRole(u?.email, u?.role),
             tag: u?.tag ?? "",
@@ -2104,7 +2204,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         email: bolehEmail ? (u.email ?? "") : "",
         name: u.name || u.username || String(u.email ?? "").split("@")[0],
         username: u.username ?? "",
-        avatar_url: u.avatar_url ?? "",
+        avatar_url: proxyAvatar(u.avatar_url),
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
         is_developer: isDeveloperRow(u),
@@ -2165,7 +2265,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         id: u.id,
         email: bolehEmail ? (u.email ?? "") : "",
         name: u.name || u.email || "Pengguna",
-        avatar_url: u.avatar_url ?? "",
+        avatar_url: proxyAvatar(u.avatar_url),
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
       });
@@ -2292,7 +2392,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         id: r.author?.id ?? r.user_id ?? "",
         name: r.author?.name || "Pengguna",
         username: r.author?.username ?? "",
-        avatar_url: r.author?.avatar_url ?? "",
+        avatar_url: proxyAvatar(r.author?.avatar_url),
         role: resolveRole(r.author?.email, r.author?.role),
         tag: r.author?.tag ?? "",
         is_developer: isDeveloperRow(r.author),
@@ -2664,6 +2764,40 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true, tabel: laporan, akun_dipertahankan: true });
     }
 
+    /* ----------------------------------------------------------------------- gambar ---- */
+    /**
+     * Proksi gambar avatar. Alamat aslinya (catbox) tidak pernah dikirim ke aplikasi; yang
+     * dipakai adalah tautan ini. Sumbernya dibatasi ke layanan yang kita kelola, jadi endpoint
+     * ini tidak bisa dipakai untuk memuat sembarang alamat.
+     */
+    if (path === "/img" && method === "GET") {
+      const kode = q.get("u") ?? "";
+      if (!kode) return fail(400, "Parameter u wajib");
+      let asli = "";
+      try {
+        asli = base64urlDecode(kode);
+      } catch {
+        return fail(400, "Tautan gambar tidak sah");
+      }
+      if (!/^https?:/i.test(asli) || !hostCatbox(asli)) {
+        return fail(400, "Sumber gambar tidak diizinkan");
+      }
+      try {
+        const upstream = await fetch(asli, { headers: { "user-agent": "Kyora/1.0" } });
+        if (!upstream.ok || !upstream.body) return fail(502, "Gambar tidak bisa dimuat");
+        return new Response(upstream.body, {
+          status: 200,
+          headers: {
+            "content-type": upstream.headers.get("content-type") ?? "image/jpeg",
+            "cache-control": "public, max-age=86400, s-maxage=604800",
+            "access-control-allow-origin": "*",
+          },
+        });
+      } catch (err) {
+        return fail(502, `Gambar tidak bisa diambil: ${(err as Error).message}`);
+      }
+    }
+
     /* -------------------------------------------------------------------- pengaturan ---- */
     // Dibaca TANPA login: pengumuman dan mode perawatan harus bisa diketahui sebelum masuk,
     // karena keduanya bisa memblokir aplikasi. Isinya bukan rahasia.
@@ -2674,7 +2808,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows("app_settings?select=key,value");
       const out: Record<string, unknown> = {};
       // deno-lint-ignore no-explicit-any
-      for (const r of found as any[]) out[r.key] = r.value;
+      for (const r of found as any[]) out[r.key] = nilaiPengaturan(r.key, r.value);
       return ok(out);
     }
 
@@ -2688,7 +2822,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const key = String(payload.key ?? "");
       if (!SETTING_KEYS.has(key)) return fail(400, "Kunci pengaturan tidak dikenal");
-      const value = payload.value ?? {};
+      // Ikon profil dikirim lewat proksi, jadi URL-nya dikembalikan ke aslinya sebelum disimpan.
+      const value = key === "avatar_icons" ? tanpaProksiIkon(payload.value ?? {}) : (payload.value ?? {});
       await rows("app_settings?on_conflict=key", {
         method: "POST",
         headers: MERGE,
@@ -2708,7 +2843,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         id: r.id,
         email: r.email,
         name: r.name ?? "",
-        avatar_url: r.avatar_url ?? "",
+        avatar_url: proxyAvatar(r.avatar_url),
         addedBy: r.added_by ?? null,
         isOwner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
         tag: r.tag ?? "",

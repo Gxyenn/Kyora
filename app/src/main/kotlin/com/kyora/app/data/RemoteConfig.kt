@@ -22,6 +22,8 @@ data class RemoteConfig(
     val broadcast: BroadcastPopup = BroadcastPopup(),
     val social: SocialLinks = SocialLinks(),
     val devComment: DevComment = DevComment(),
+    /** Ikon profil pilihan yang disediakan Developer. */
+    val avatarIcons: List<AvatarIcon> = emptyList(),
     val update: AppUpdate? = null,
 ) {
     companion object {
@@ -34,8 +36,39 @@ data class RemoteConfig(
                 // Disimpan bersama objek `broadcast` (lihat [DevComment]) supaya tidak perlu
                 // menambah kunci pengaturan baru di server.
                 devComment = DevComment.from(o.optJSONObject("broadcast")),
+                avatarIcons = AvatarIcon.from(o.optJSONObject("avatar_icons")),
                 update = AppUpdate.from(o.optJSONObject("update")),
             )
+        }
+    }
+}
+
+/**
+ * Satu ikon profil pilihan yang diunggah Developer.
+ *
+ * URL-nya diterima lewat proksi backend (bukan alamat penyimpanan aslinya), jadi tampil di
+ * aplikasi tanpa membocorkan tautan layanan gambarnya.
+ */
+data class AvatarIcon(
+    val id: String,
+    val url: String,
+    val label: String = "",
+) {
+    val valid: Boolean get() = url.isNotBlank()
+
+    companion object {
+        fun from(o: JSONObject?): List<AvatarIcon> {
+            val arr = o?.optJSONArray("items") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val it = arr.optJSONObject(i) ?: return@mapNotNull null
+                val url = it.optString("url").ifBlank { it.optString("link") }
+                if (url.isBlank()) null
+                else AvatarIcon(
+                    id = it.optString("id").ifBlank { url.hashCode().toString() },
+                    url = url,
+                    label = it.optString("label"),
+                )
+            }
         }
     }
 }
