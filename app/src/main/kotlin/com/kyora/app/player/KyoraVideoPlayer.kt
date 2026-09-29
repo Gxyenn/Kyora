@@ -501,11 +501,7 @@ fun KyoraVideoPlayer(
             }
         }
         player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-            // Lepaskan retriever bingkai pratinjau supaya tidak menahan berkas/jaringan.
-            SeekThumbnailer.lepas()
-        }
+        onDispose { player.removeListener(listener) }
     }
 
     // Semua nilai yang ditampilkan dibaca dari satu ticker, bukan dari callback.
@@ -1065,8 +1061,6 @@ fun KyoraVideoPlayer(
                         onSeek = { fraction ->
                             if (duration > 0) player.seekTo((duration * fraction).toLong())
                         },
-                        previewUrl = streamUrl,
-                        previewHeaders = streamHeaders,
                     )
                 }
 
@@ -1472,172 +1466,45 @@ private fun CircleIconButton(
     }
 }
 
-/** Lebar kotak pratinjau geser. Tingginya mengikuti rasio 16:9. */
-private val LEBAR_PRATINJAU = 132.dp
-
 @Composable
 private fun TimeBar(
     position: Long,
     duration: Long,
     buffered: Long,
     onSeek: (Float) -> Unit,
-    /** Sumber video + header, dipakai untuk mengambil bingkai pratinjau saat menggeser. */
-    previewUrl: String,
-    previewHeaders: Map<String, String>,
 ) {
-    // Fraksi yang sedang digeser (`null` = tidak sedang menggeser).
-    var geser by remember { mutableStateOf<Float?>(null) }
-    // Bubble tetap ada selama animasi keluar, jadi dipisah dari `geser`.
-    var tampil by remember { mutableStateOf(false) }
-    // Geometri bar di dalam TimeBar, supaya pratinjau tepat di atas posisi jari.
-    var offsetBar by remember { mutableFloatStateOf(0f) }
-    var lebarBar by remember { mutableFloatStateOf(1f) }
-    var lebarTimeBar by remember { mutableIntStateOf(1) }
-
-    var bingkai by remember { mutableStateOf<ImageBitmap?>(null) }
-    var waktuPratinjau by remember { mutableLongStateOf(0L) }
-
-    // Ambil bingkai saat posisi geser berubah. Diberi jeda singkat supaya geseran cepat tidak
-    // memicu puluhan permintaan sekaligus — posisi bubble tetap mengikuti jari secara realtime.
-    LaunchedEffect(geser) {
-        val f = geser ?: return@LaunchedEffect
-        if (duration <= 0L) return@LaunchedEffect
-        val t = (duration * f).toLong()
-        waktuPratinjau = t
-        delay(110)
-        bingkai = SeekThumbnailer.frame(previewUrl, previewHeaders, t)
-    }
-
-    Box(
+    Row(
         Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { lebarTimeBar = it.size.width.coerceAtLeast(1) },
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black.copy(alpha = 0.42f))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 13.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                .padding(horizontal = 13.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                formatTime(position),
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.width(11.dp))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .onGloballyPositioned {
-                        offsetBar = it.positionInParent().x
-                        lebarBar = it.size.width.toFloat().coerceAtLeast(1f)
-                    },
-            ) {
-                SeekBar(
-                    position = position,
-                    duration = duration,
-                    buffered = buffered,
-                    enabled = duration > 0,
-                    onSeek = onSeek,
-                    onPreview = { f ->
-                        geser = f
-                        tampil = true
-                        if (duration > 0) waktuPratinjau = (duration * f).toLong()
-                    },
-                    onPreviewEnd = { tampil = false },
-                )
-            }
-            Spacer(Modifier.width(11.dp))
-            Text(
-                if (duration > 0) formatTime(duration) else "--:--",
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
+        Text(
+            formatTime(position),
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.width(11.dp))
+        Box(Modifier.weight(1f)) {
+            SeekBar(
+                position = position,
+                duration = duration,
+                buffered = buffered,
+                enabled = duration > 0,
+                onSeek = onSeek,
             )
         }
-
-        // Pratinjau geser: mengikuti jari, dan dijepit supaya tidak keluar layar.
-        val f = geser
-        if (f != null) {
-            with(LocalDensity.current) {
-                val lebarKotakPx = LEBAR_PRATINJAU.toPx()
-                val xDiinginkan = offsetBar + f * lebarBar - lebarKotakPx / 2f
-                val xJepit = xDiinginkan.coerceIn(
-                    0f,
-                    (lebarTimeBar - lebarKotakPx).coerceAtLeast(0f),
-                )
-                PratinjauGeser(
-                    visible = tampil,
-                    bitmap = bingkai,
-                    waktu = waktuPratinjau,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset { IntOffset(xJepit.roundToInt(), -(LEBAR_PRATINJAU.toPx() * 9f / 16f + 10.dp.toPx()).roundToInt()) },
-                )
-            }
-        }
-    }
-}
-
-/**
- * Kotak pratinjau di atas progress bar: bingkai video + waktu tujuan.
- *
- * Muncul/ hilang dengan animasi halus supaya tidak terasa menghentak setelah selesai menggeser.
- */
-@Composable
-private fun PratinjauGeser(
-    visible: Boolean,
-    bitmap: ImageBitmap?,
-    waktu: Long,
-    modifier: Modifier,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(150)) + scaleIn(tween(170), initialScale = 0.92f),
-        exit = fadeOut(tween(170)) + scaleOut(tween(170), targetScale = 0.94f),
-        modifier = modifier,
-    ) {
-        Box(
-            Modifier
-                .width(LEBAR_PRATINJAU)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.Black.copy(alpha = 0.88f))
-                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(10.dp)),
-        ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    KyoraIcons.BrokenImage,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.align(Alignment.Center).size(18.dp),
-                )
-            }
-            // Waktu tujuan, menempel di bagian bawah thumbnail.
-            Text(
-                formatTime(waktu),
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(vertical = 2.dp),
-            )
-        }
+        Spacer(Modifier.width(11.dp))
+        Text(
+            if (duration > 0) formatTime(duration) else "--:--",
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -1648,10 +1515,6 @@ private fun SeekBar(
     buffered: Long,
     enabled: Boolean,
     onSeek: (Float) -> Unit,
-    /** Dipanggil terus-menerus selama menggeser, membawa fraksi posisi saat ini. */
-    onPreview: (Float) -> Unit = {},
-    /** Dipanggil saat geseran selesai/dibatalkan, supaya pratinjau bisa menghilang. */
-    onPreviewEnd: () -> Unit = {},
 ) {
     var dragFraction by remember { mutableFloatStateOf(-1f) }
 
@@ -1687,22 +1550,16 @@ private fun SeekBar(
                     onDragStart = { offset ->
                         dragFraction =
                             (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        onPreview(dragFraction)
                     },
                     onDragEnd = {
                         if (dragFraction >= 0f) onSeek(dragFraction)
                         dragFraction = -1f
-                        onPreviewEnd()
                     },
-                    onDragCancel = {
-                        dragFraction = -1f
-                        onPreviewEnd()
-                    },
+                    onDragCancel = { dragFraction = -1f },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         dragFraction = (dragFraction + dragAmount / size.width.toFloat()
                             .coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        onPreview(dragFraction)
                     },
                 )
             },

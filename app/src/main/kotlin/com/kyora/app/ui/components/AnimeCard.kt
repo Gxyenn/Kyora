@@ -187,10 +187,11 @@ fun AnimeListRow(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val episodeLabel = EpisodeBadgeText(anime.episode)
         Box(
             Modifier
-                .size(width = 64.dp, height = 90.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(width = 78.dp, height = 112.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(KyoraBorder.copy(alpha = 0.35f))
         ) {
             anime.poster?.let {
@@ -206,24 +207,31 @@ fun AnimeListRow(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.6f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.35f),
+                            0.55f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.45f),
                         )
                     )
             )
+            // Badge EP menempel pada poster — tidak ada lagi kolom kanan terpisah yang membuat
+            // baris terlihat bercelah dan tidak seimbang.
+            episodeLabel?.let {
+                Box(Modifier.align(Alignment.BottomStart).padding(6.dp)) {
+                    EpisodeBadge(it, overPoster = true)
+                }
+            }
         }
 
         Spacer(Modifier.width(12.dp))
         // Tinggi kolom dikunci setinggi poster, dan baris meta didorong ke bawah. Dengan begitu
         // semua baris seragam — judul 1 baris maupun 2 baris tidak lagi membuat tinggi baris
         // berubah-ubah seperti sebelumnya.
-        Column(Modifier.weight(1f).height(90.dp)) {
+        Column(Modifier.weight(1f).height(112.dp)) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 13.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 18.sp,
+                lineHeight = 19.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -247,11 +255,23 @@ fun AnimeListRow(
                         fontSize = 10.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        // Menyerahkan ruang ke skor di kanannya, jadi skor tidak pernah terpotong.
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                anime.score?.let { s ->
+                    Spacer(Modifier.width(8.dp))
+                    Text("★", color = KyoraGold, fontSize = 10.5.sp)
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        formatScore(s),
+                        color = KyoraForeground,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
-            // Nomor indeks pindah ke sini sebagai label kecil, jadi tidak lagi memakan lebar di
-            // kiri dan poster bisa dibuat lebih besar.
+            // Nomor indeks sebagai label kecil di bawah meta.
             if (index != null) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -260,32 +280,6 @@ fun AnimeListRow(
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-            }
-        }
-
-        // Badge EP dan skor diletakkan di kolom kanan sendiri, bukan diselipkan ke baris meta.
-        // Sebelumnya badge EP ikut berdesakan di baris "tipe · kualitas" sehingga teksnya
-        // terpotong/bertabrakan di layar sempit.
-        val episodeLabel = EpisodeBadgeText(anime.episode)
-        if (episodeLabel != null || anime.score != null) {
-            Spacer(Modifier.width(10.dp))
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                episodeLabel?.let { EpisodeBadge(it) }
-                anime.score?.let { s ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("★", color = KyoraGold, fontSize = 11.sp)
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            formatScore(s),
-                            color = KyoraForeground,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
             }
         }
     }
