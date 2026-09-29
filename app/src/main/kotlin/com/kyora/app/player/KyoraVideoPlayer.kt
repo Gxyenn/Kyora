@@ -22,6 +22,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -75,7 +79,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -111,6 +121,7 @@ import com.kyora.app.ui.icons.KyoraIcons
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /**
  * Cara video dipaskan ke kotak pemutarnya.
@@ -123,9 +134,7 @@ import java.util.concurrent.TimeUnit
  * Penaikan resolusi saat masuk layar penuh ditangani terpisah, bukan oleh mode ini.
  */
 enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) {
-    /** Bawaan: video dipangkas sedikit agar **memenuhi** kotaknya, tanpa bilah hitam. */
-    ZOOM("Zoom", "Isi penuh tanpa bilah hitam", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
-    FIT("Fit", "Gambar utuh, ada bilah hitam", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FIT("Fit", "Gambar utuh, mengikuti bentuk video", AspectRatioFrameLayout.RESIZE_MODE_FIT),
     FILL("Fill", "Penuhi layar penuh", AspectRatioFrameLayout.RESIZE_MODE_FILL),
 }
 
@@ -354,7 +363,7 @@ fun KyoraVideoPlayer(
     }
     // Bawaan sekarang **Zoom**: video mengisi kotaknya sendiri (atas/bawah atau kiri/kanan
     // dipangkas seperlunya) sehingga tidak ada bilah hitam — baik di mode biasa maupun layar penuh.
-    var aspect by remember { mutableStateOf(AspectMode.ZOOM) }
+    var aspect by remember { mutableStateOf(AspectMode.FIT) }
 
     /**
      * Aspect ratio video yang sebenarnya (lebar / tinggi), diperbarui pemutar.
@@ -492,7 +501,11 @@ fun KyoraVideoPlayer(
             }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        onDispose {
+            player.removeListener(listener)
+            // Lepaskan retriever bingkai pratinjau supaya tidak menahan berkas/jaringan.
+            SeekThumbnailer.lepas()
+        }
     }
 
     // Semua nilai yang ditampilkan dibaca dari satu ticker, bukan dari callback.
@@ -551,10 +564,11 @@ fun KyoraVideoPlayer(
     }
 
     // Saat masuk/keluar layar penuh: tampilkan kontrol lagi, kembalikan mode ukuran ke bawaan
-    // ("Zoom" — memenuhi kotak), dan naikkan resolusi ke yang tertinggi supaya gambar tetap tajam.
+    // ("Fit" — gambar utuh mengikuti bentuk video), dan naikkan resolusi ke yang tertinggi supaya
+    // gambar tetap tajam.
     LaunchedEffect(isFullscreen) {
         controlsVisible = true
-        aspect = AspectMode.ZOOM
+        aspect = AspectMode.FIT
         if (!isFullscreen) return@LaunchedEffect
         val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
         val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
@@ -1053,6 +1067,8 @@ fun KyoraVideoPlayer(
                         onSeek = { fraction ->
                             if (duration > 0) player.seekTo((duration * fraction).toLong())
                         },
+                        previewUrl = streamUrl,
+                        previewHeaders = streamHeaders,
                     )
                 }
 
@@ -1458,45 +1474,172 @@ private fun CircleIconButton(
     }
 }
 
+/** Lebar kotak pratinjau geser. Tingginya mengikuti rasio 16:9. */
+private val LEBAR_PRATINJAU = 132.dp
+
 @Composable
 private fun TimeBar(
     position: Long,
     duration: Long,
     buffered: Long,
     onSeek: (Float) -> Unit,
+    /** Sumber video + header, dipakai untuk mengambil bingkai pratinjau saat menggeser. */
+    previewUrl: String,
+    previewHeaders: Map<String, String>,
 ) {
-    Row(
+    // Fraksi yang sedang digeser (`null` = tidak sedang menggeser).
+    var geser by remember { mutableStateOf<Float?>(null) }
+    // Bubble tetap ada selama animasi keluar, jadi dipisah dari `geser`.
+    var tampil by remember { mutableStateOf(false) }
+    // Geometri bar di dalam TimeBar, supaya pratinjau tepat di atas posisi jari.
+    var offsetBar by remember { mutableFloatStateOf(0f) }
+    var lebarBar by remember { mutableFloatStateOf(1f) }
+    var lebarTimeBar by remember { mutableIntStateOf(1) }
+
+    var bingkai by remember { mutableStateOf<ImageBitmap?>(null) }
+    var waktuPratinjau by remember { mutableLongStateOf(0L) }
+
+    // Ambil bingkai saat posisi geser berubah. Diberi jeda singkat supaya geseran cepat tidak
+    // memicu puluhan permintaan sekaligus — posisi bubble tetap mengikuti jari secara realtime.
+    LaunchedEffect(geser) {
+        val f = geser ?: return@LaunchedEffect
+        if (duration <= 0L) return@LaunchedEffect
+        val t = (duration * f).toLong()
+        waktuPratinjau = t
+        delay(110)
+        bingkai = SeekThumbnailer.frame(previewUrl, previewHeaders, t)
+    }
+
+    Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.Black.copy(alpha = 0.42f))
-            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 13.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .onGloballyPositioned { lebarTimeBar = it.size.width.coerceAtLeast(1) },
     ) {
-        Text(
-            formatTime(position),
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(11.dp))
-        Box(Modifier.weight(1f)) {
-            SeekBar(
-                position = position,
-                duration = duration,
-                buffered = buffered,
-                enabled = duration > 0,
-                onSeek = onSeek,
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black.copy(alpha = 0.42f))
+                .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 13.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                formatTime(position),
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.width(11.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .onGloballyPositioned {
+                        offsetBar = it.positionInParent().x
+                        lebarBar = it.size.width.toFloat().coerceAtLeast(1f)
+                    },
+            ) {
+                SeekBar(
+                    position = position,
+                    duration = duration,
+                    buffered = buffered,
+                    enabled = duration > 0,
+                    onSeek = onSeek,
+                    onPreview = { f ->
+                        geser = f
+                        tampil = true
+                        if (duration > 0) waktuPratinjau = (duration * f).toLong()
+                    },
+                    onPreviewEnd = { tampil = false },
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+            Text(
+                if (duration > 0) formatTime(duration) else "--:--",
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
             )
         }
-        Spacer(Modifier.width(11.dp))
-        Text(
-            if (duration > 0) formatTime(duration) else "--:--",
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-        )
+
+        // Pratinjau geser: mengikuti jari, dan dijepit supaya tidak keluar layar.
+        val f = geser
+        if (f != null) {
+            with(LocalDensity.current) {
+                val lebarKotakPx = LEBAR_PRATINJAU.toPx()
+                val xDiinginkan = offsetBar + f * lebarBar - lebarKotakPx / 2f
+                val xJepit = xDiinginkan.coerceIn(
+                    0f,
+                    (lebarTimeBar - lebarKotakPx).coerceAtLeast(0f),
+                )
+                PratinjauGeser(
+                    visible = tampil,
+                    bitmap = bingkai,
+                    waktu = waktuPratinjau,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset { IntOffset(xJepit.roundToInt(), -(LEBAR_PRATINJAU.toPx() * 9f / 16f + 10.dp.toPx()).roundToInt()) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Kotak pratinjau di atas progress bar: bingkai video + waktu tujuan.
+ *
+ * Muncul/ hilang dengan animasi halus supaya tidak terasa menghentak setelah selesai menggeser.
+ */
+@Composable
+private fun PratinjauGeser(
+    visible: Boolean,
+    bitmap: ImageBitmap?,
+    waktu: Long,
+    modifier: Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(150)) + scaleIn(tween(170), initialScale = 0.92f),
+        exit = fadeOut(tween(170)) + scaleOut(tween(170), targetScale = 0.94f),
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier
+                .width(LEBAR_PRATINJAU)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.Black.copy(alpha = 0.88f))
+                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(10.dp)),
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    KyoraIcons.BrokenImage,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.align(Alignment.Center).size(18.dp),
+                )
+            }
+            // Waktu tujuan, menempel di bagian bawah thumbnail.
+            Text(
+                formatTime(waktu),
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(vertical = 2.dp),
+            )
+        }
     }
 }
 
@@ -1507,6 +1650,10 @@ private fun SeekBar(
     buffered: Long,
     enabled: Boolean,
     onSeek: (Float) -> Unit,
+    /** Dipanggil terus-menerus selama menggeser, membawa fraksi posisi saat ini. */
+    onPreview: (Float) -> Unit = {},
+    /** Dipanggil saat geseran selesai/dibatalkan, supaya pratinjau bisa menghilang. */
+    onPreviewEnd: () -> Unit = {},
 ) {
     var dragFraction by remember { mutableFloatStateOf(-1f) }
 
@@ -1542,16 +1689,22 @@ private fun SeekBar(
                     onDragStart = { offset ->
                         dragFraction =
                             (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        onPreview(dragFraction)
                     },
                     onDragEnd = {
                         if (dragFraction >= 0f) onSeek(dragFraction)
                         dragFraction = -1f
+                        onPreviewEnd()
                     },
-                    onDragCancel = { dragFraction = -1f },
+                    onDragCancel = {
+                        dragFraction = -1f
+                        onPreviewEnd()
+                    },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         dragFraction = (dragFraction + dragAmount / size.width.toFloat()
                             .coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        onPreview(dragFraction)
                     },
                 )
             },
@@ -1730,9 +1883,7 @@ private fun SettingsPopup(
                 if (isFullscreen) {
                     PopupSection("Ukuran layar") {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            // Zoom adalah bawaan dan tidak ditawarkan di sini (sesuai permintaan);
-                            // yang bisa dipilih pengguna hanya Fit dan Fill.
-                            listOf(AspectMode.FIT, AspectMode.FILL).forEach { mode ->
+                            AspectMode.entries.forEach { mode ->
                                 PopupRow(
                                     label = mode.label,
                                     trailing = mode.hint,

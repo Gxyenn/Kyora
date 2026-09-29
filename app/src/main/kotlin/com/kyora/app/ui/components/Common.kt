@@ -59,6 +59,7 @@ import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraViolet
 import com.kyora.app.ui.theme.KyoraPrimaryForeground
 import com.kyora.app.ui.theme.KyoraRose
 
@@ -562,10 +563,14 @@ fun PillTab(
     Row(
         modifier
             .clip(shape)
-            .background(if (selected) KyoraPrimary else KyoraCard)
+            // Terpilih memakai gradien aksen supaya terlihat "menyala", bukan blok warna datar.
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(KyoraPrimary, KyoraViolet))
+                else SolidColor(KyoraCard),
+            )
             .border(
                 1.dp,
-                if (selected) KyoraPrimary else KyoraBorder,
+                if (selected) KyoraPrimary.copy(alpha = 0.7f) else KyoraBorder,
                 shape,
             )
             .clickable { onClick() }

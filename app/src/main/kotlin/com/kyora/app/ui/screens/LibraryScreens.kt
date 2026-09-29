@@ -20,10 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +78,8 @@ fun LibraryScreen(
     var favourites by remember { mutableStateOf(repo.favourites()) }
     var history by remember { mutableStateOf(repo.historyByAnime()) }
     var reload by remember { mutableStateOf(0) }
+    // Tindakan menghapus tidak lagi langsung jalan saat ikonnya tersentuh; ada konfirmasi dulu.
+    var konfirmasiHapus by remember { mutableStateOf(false) }
 
     // Segarkan ketika halaman ini tampil lagi (mis. setelah menandai favorit di detail).
     //
@@ -125,16 +129,7 @@ fun LibraryScreen(
                         .clip(RoundedCornerShape(13.dp))
                         .background(KyoraRose.copy(alpha = 0.12f))
                         .border(1.dp, KyoraRose.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
-                        .clickable {
-                            if (tab == 0) {
-                                favourites.forEach { repo.toggleFavourite(it) }
-                                favourites = emptyList()
-                            } else {
-                                repo.clearHistory()
-                                history = emptyList()
-                            }
-                            reload++
-                        },
+                        .clickable { konfirmasiHapus = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -218,6 +213,56 @@ fun LibraryScreen(
 
                 }
             }
+        }
+
+        // Konfirmasi sebelum benar-benar dibersihkan — supaya salah sentuh tidak menghapus apa pun.
+        if (konfirmasiHapus) {
+            AlertDialog(
+                onDismissRequest = { konfirmasiHapus = false },
+                containerColor = KyoraCard,
+                title = {
+                    Text(
+                        if (tab == 0) "Hapus semua bookmark?" else "Bersihkan seluruh riwayat?",
+                        color = KyoraForeground,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Text(
+                        if (tab == 0) {
+                            "${favourites.size} bookmark akan dihapus dari akunmu. Tindakan ini tidak bisa dibatalkan."
+                        } else {
+                            "${history.size} riwayat tontonan akan dihapus dari akunmu. Tindakan ini tidak bisa dibatalkan."
+                        },
+                        color = KyoraMutedForeground,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            konfirmasiHapus = false
+                            if (tab == 0) {
+                                favourites.forEach { repo.toggleFavourite(it) }
+                                favourites = emptyList()
+                            } else {
+                                repo.clearHistory()
+                                history = emptyList()
+                            }
+                            reload++
+                        },
+                    ) {
+                        Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { konfirmasiHapus = false }) {
+                        Text("Batal", color = KyoraMutedForeground)
+                    }
+                },
+            )
         }
     }
 }
