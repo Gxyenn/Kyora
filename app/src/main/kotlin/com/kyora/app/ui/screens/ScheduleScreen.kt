@@ -44,6 +44,7 @@ import com.kyora.app.data.ScheduleDay
 import com.kyora.app.ui.components.AnimeListRow
 import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
+import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons

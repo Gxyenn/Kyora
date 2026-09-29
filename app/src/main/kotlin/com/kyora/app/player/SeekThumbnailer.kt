@@ -306,7 +306,8 @@ object SeekThumbnailer {
             }
             false
         }
-        return siap
+        // `withTimeoutOrNull` mengembalikan null saat kehabisan waktu — perlakukan seperti gagal.
+        return siap == true
     }
 
     /** Baca bingkai terakhir dari permukaan tersembunyi, diskalakan sesuai rasio video. */
