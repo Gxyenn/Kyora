@@ -92,6 +92,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.VideoSize
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -355,6 +356,14 @@ fun KyoraVideoPlayer(
     // dipangkas seperlunya) sehingga tidak ada bilah hitam — baik di mode biasa maupun layar penuh.
     var aspect by remember { mutableStateOf(AspectMode.ZOOM) }
 
+    /**
+     * Aspect ratio video yang sebenarnya (lebar / tinggi), diperbarui pemutar.
+     *
+     * Dipakai di mode biasa untuk menghitung tinggi kotak video: kotak mengikuti bentuk video,
+     * jadi video tampil sebesar mungkin untuk lebar layar yang tersedia tanpa dibikin gepeng.
+     */
+    var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
+
     /** Keterangan singkat saat mode ukuran berganti, mis. "Penuhi layar — sisi video terpotong". */
     var aspectBadge by remember { mutableStateOf<String?>(null) }
 
@@ -452,6 +461,14 @@ fun KyoraVideoPlayer(
                 }
 
                 playerError = describePlayerError(error)
+            }
+
+            // Bentuk video yang sebenarnya. Dipakai untuk menentukan tinggi kotak di mode biasa
+            // supaya video tampil maksimal dengan aspect ratio aslinya.
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val lebar = videoSize.width * videoSize.pixelWidthHeightRatio
+                val tinggi = videoSize.height
+                if (lebar > 0f && tinggi > 0f) videoAspect = lebar / tinggi
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -625,7 +642,23 @@ fun KyoraVideoPlayer(
     // Compose: AndroidView tidak pernah dikomposisi ulang saat mode ukuran berubah dan resizeMode
     // tidak pernah diperbarui. Itulah sebabnya Fit / Penuhi layar / Regangkan sebelumnya tidak
     // berpengaruh sama sekali.
-    val resizeMode = aspect.resizeMode
+    // Layar penuh & popup: tetap seperti sekarang (kotak penuh, mode ukuran dari menu).
+    // Mode biasa: kotak **mengikuti bentuk video** (dengan batas crop ringan) dan memakai mode
+    // "cover" supaya video mengisi area Watch sebesar mungkin tanpa stretch — bukan dipaku 16:9
+    // yang membuat video 4:3/ultrawide tampil kecil atau terpotong.
+    val resizeMode = if (isFullscreen || inPip) {
+        aspect.resizeMode
+    } else {
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    }
+
+    // Aturan kotak di mode biasa:
+    //  • Video yang lebih ramping dari 3:2 (mis. 16:9) → kotak 3:2, sehingga video tampil lebih
+    //    besar (lebih tinggi) dengan pemangkasan sisi yang ringan.
+    //  • Video yang lebih sempit dari 3:2 (mis. 4:3) → kotak mengikuti bentuk aslinya, jadi tidak
+    //    ada pemangkasan dan tetap lebih besar daripada kotak 16:9 lama.
+    //  • Video sangat lebar (ultrawide) → pemangkasan dibatasi ±15% supaya tidak berlebihan.
+    val kotakAspect = if (videoAspect <= 1.5f) videoAspect else maxOf(1.5f, videoAspect * 0.85f)
 
     val frameModifier = if (isFullscreen || inPip) {
         Modifier.fillMaxSize()
@@ -633,7 +666,7 @@ fun KyoraVideoPlayer(
         Modifier
             .statusBarsPadding()
             .fillMaxWidth()
-            .aspectRatio(16f / 9f)
+            .aspectRatio(kotakAspect)
     }
 
     val showLoading = playerError == null &&
