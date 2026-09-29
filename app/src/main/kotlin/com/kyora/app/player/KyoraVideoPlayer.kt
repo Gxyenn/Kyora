@@ -711,16 +711,17 @@ fun KyoraVideoPlayer(
         )
 
         // Permukaan tersembunyi untuk pratinjau geser: pemain kecil milik [SeekThumbnailer]
-        // menggambar bingkainya ke sini, lalu bingkainya dibaca sebagai bitmap. Ukuran 1 dp dan
-        // alpha nyaris nol membuatnya tak terlihat — `getBitmap` tetap membaca bingkai video
-        // penuh karena isinya mengikuti resolusi video, bukan ukuran view.
+        // menggambar bingkainya ke sini, lalu bingkainya dibaca sebagai bitmap. Ukuran cukup
+        // besar supaya siklus permukaannya andal di semua perangkat (dulu 1dp membuat permukaan
+        // rapuh), dan alpha nyaris nol membuatnya tak terlihat — `getBitmap` tetap membaca
+        // bingkai video penuh karena isinya mengikuti resolusi video, bukan ukuran view.
         AndroidView(
             factory = { ctx ->
                 TextureView(ctx).also { SeekThumbnailer.pasang(it) }
             },
             onRelease = { SeekThumbnailer.lepasView() },
             modifier = Modifier
-                .size(1.dp)
+                .size(48.dp)
                 .alpha(0.02f),
         )
 

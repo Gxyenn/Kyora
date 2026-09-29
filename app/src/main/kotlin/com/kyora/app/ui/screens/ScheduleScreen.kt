@@ -44,7 +44,6 @@ import com.kyora.app.data.ScheduleDay
 import com.kyora.app.ui.components.AnimeListRow
 import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
@@ -121,9 +120,13 @@ fun ScheduleScreen(
                 Hairline()
 
                 val current = days.getOrNull(selected)
+                // Jarak antar kartu sama dengan daftar di Browse/Cari (10dp, tanpa garis pemisah).
+                // Dulu baris-barisnya dempet + garis rambut di sela-selanya, sehingga tepi membulat
+                // dua kartu bertabrakan dan daftarnya terlihat berantakan.
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (current == null || current.items.isEmpty()) {
                         item {
@@ -142,7 +145,6 @@ fun ScheduleScreen(
                                 index = index,
                                 onClick = { onOpen(anime) },
                             )
-                            if (index < current.items.lastIndex) Hairline()
                         }
                     }
                 }

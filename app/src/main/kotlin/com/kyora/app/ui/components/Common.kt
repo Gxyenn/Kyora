@@ -548,7 +548,14 @@ fun Hairline(
 
 /**
  * Tab pil membulat dengan keadaan terpilih bergradien.
- * Dipakai di Browse; memberi penanda terpilih yang jelas tanpa huruf besar semua.
+ * Dipakai di Browse dan halaman jelajah.
+ *
+ * Desainnya diperbaiki setelah versi pertama terlihat "gepeng": teksnya nempel ke tepi pil
+ * (tidak ada padding horizontal) dan pil tak-terpilih nyaris sama warnanya dengan latar,
+ * jadi deretan tab terlihat seperti gumpalan gelap tanpa bentuk yang jelas. Sekarang:
+ *  - pil punya ruang napas kiri-kanan dan tinggi yang konsisten;
+ *  - tak-terpilih = kaca putih tipis dengan tepi yang terbaca, jadi bentuk pilnya jelas;
+ *  - terpilih = gradien ungu + bayangan lembut sewarna aksen, jadi tab aktif menyala.
  */
 @Composable
 fun PillTab(
@@ -566,15 +573,26 @@ fun PillTab(
             // Terpilih memakai gradien aksen supaya terlihat "menyala", bukan blok warna datar.
             .background(
                 if (selected) Brush.horizontalGradient(listOf(KyoraPrimary, KyoraViolet))
-                else SolidColor(KyoraCard),
+                else SolidColor(Color.White.copy(alpha = 0.055f)),
             )
             .border(
                 1.dp,
-                if (selected) KyoraPrimary.copy(alpha = 0.7f) else KyoraBorder,
+                if (selected) KyoraPrimary.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f),
                 shape,
             )
+            .then(
+                if (selected) {
+                    Modifier.shadow(
+                        elevation = 6.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = KyoraPrimary.copy(alpha = 0.55f),
+                        spotColor = KyoraPrimary.copy(alpha = 0.55f),
+                    )
+                } else Modifier
+            )
             .clickable { onClick() }
-            .padding(vertical = 10.dp),
+            .padding(horizontal = 15.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
