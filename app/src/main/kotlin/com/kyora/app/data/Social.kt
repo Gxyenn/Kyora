@@ -47,6 +47,8 @@ data class KyoraUser(
     val email: String,
     val name: String,
     val avatarUrl: String? = null,
+    /** Foto asli dari akun Google — dipakai tombol "hapus foto profil". */
+    val googleAvatar: String? = null,
     val username: String? = null,
     val role: UserRole = UserRole.MEMBER,
     val createdAt: Long = 0L,
@@ -136,6 +138,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         email = email,
         name = o.optString("name"),
         avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+        googleAvatar = o.optString("google_avatar").takeIf { it.isNotBlank() },
         username = o.optString("username").takeIf { it.isNotBlank() },
         role = UserRole.resolve(email, o.optString("role")),
         createdAt = o.optLong("created_at"),

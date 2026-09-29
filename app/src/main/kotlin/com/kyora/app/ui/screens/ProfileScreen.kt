@@ -157,13 +157,11 @@ fun ProfileScreen(
         historyCount = repo.history().size
     }
 
-    // Identitas disegarkan berkala selama halaman ini terbuka. Ini membuat perubahan yang diatur
-    // Developer (mis. akses panel) langsung terlihat tanpa harus keluar-masuk aplikasi.
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(5_000)
-            user = repo.currentUser
-        }
+    // Ikuti perubahan identitas secara langsung: `repo.currentUser` adalah state Compose, jadi
+    // begitu Developer memberi akses panel (atau identitas berubah), barisnya muncul tanpa perlu
+    // keluar-masuk aplikasi.
+    LaunchedEffect(repo.currentUser) {
+        user = repo.currentUser
     }
 
     Box(

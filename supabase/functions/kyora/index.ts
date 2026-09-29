@@ -1183,6 +1183,8 @@ const mapUser = (r: any) => ({
   // Label tampilan (mis. "Moderator") dan apakah ia boleh membuka panel Developer.
   tag: r.tag ?? "",
   is_developer: isDeveloperRow(r),
+  // Foto asli dari akun Google — dipakai tombol "hapus foto profil" untuk kembali ke bawaan.
+  google_avatar: r.google_avatar ?? "",
 });
 
 /**
@@ -1213,15 +1215,23 @@ async function upsertUser(u: any) {
   const patch: any = {
     email,
     name: u.name ?? "",
-    // URL proksi dikembalikan ke URL aslinya sebelum disimpan, supaya yang tersimpan selalu
-    // alamat sebenarnya — bukan tautan proksi yang bisa berubah bentuk.
-    avatar_url: unproxyAvatar(u.avatar_url),
     role,
     // Jejak aktivitas terakhir — dipakai kartu profil publik dan pengurutan hasil pencarian orang
     // untuk di-chat. Diperbarui di setiap operasi tulis ber-identitas.
     last_seen_at: new Date().toISOString(),
   };
+  // Foto hanya ditimpa kalau yang dikirim memang berisi. Dengan begitu, permintaan yang TIDAK
+  // menyertakan foto (atau mengirim kosong) tidak akan menghapus foto yang sudah dipakai — ini
+  // yang dulu membuat foto pengguna bisa kembali ke bawaan tanpa ia mengubahnya.
+  const avatarBaru = unproxyAvatar(u.avatar_url);
+  if (avatarBaru) {
+    patch.avatar_url = avatarBaru;
+    // Foto asli Google diingat supaya tombol "hapus foto profil" bisa mengembalikannya.
+    if (/googleusercontent\.com/i.test(avatarBaru)) patch.google_avatar = avatarBaru;
+  }
   if (u.username) patch.username = u.username;
+  // Pemilik aplikasi selalu berlabel "Developer".
+  if (OWNER_EMAILS.has(email)) patch.tag = "Developer";
 
   if (byId.length) {
     // ── EMAIL ADALAH IDENTITAS AKUN ───────────────────────────────────────────────────────
@@ -1381,6 +1391,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         name: r.name || me.id.name || "Pengguna",
         username: r.username ?? "",
         avatar_url: proxyAvatar(r.avatar_url ?? me.id.avatar ?? ""),
+        google_avatar: r.google_avatar ?? "",
         role: resolveRole(me.id.email, r.role),
         tag: r.tag ?? "",
         is_developer: isDeveloperRow(r),
@@ -1402,6 +1413,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // per jam. Diperiksa di server supaya tidak bisa dilewati dengan mengirim permintaan
       // langsung ke API.
       const namaDiminta = String(payload.username ?? "").trim();
+      if (namaDiminta.length > 24) {
+        return fail(400, "Nama tampilan maksimal 24 karakter");
+      }
       const sebelum = await identify(req, payload.id ?? payload.sub, payload.email, payload.name);
       if (sebelum) {
         const baris = await rows(`users?select=username,name_changed_at&id=eq.${enc(sebelum.sub)}`);

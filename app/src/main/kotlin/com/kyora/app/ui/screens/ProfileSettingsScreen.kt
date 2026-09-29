@@ -22,11 +22,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -56,19 +59,26 @@ import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.launch
 
+/** Batas karakter nama tampilan. Harus sama dengan batas di server. */
+private const val MAKS_NAMA = 24
+
 /**
  * **Pengaturan Profil** — satu halaman khusus untuk mengatur identitas.
  *
- * Dibuka dari tombol pengaturan di kartu identitas (dulu tombol itu langsung membuka dialog ganti
- * nama). Sekarang isinya lebih lengkap:
+ * Hal penting di halaman ini: **semua perubahan ditahan dulu**. Memilih ikon atau mengunggah foto
+ * hanya mengubah pratinjau; yang benar-benar tersimpan saat tombol **Simpan** ditekan. Jadi tidak
+ * ada lagi perubahan yang "terlanjur" tersimpan hanya karena salah ketuk.
  *
- *  • **Foto profil** — unggah dari galeri, atau pilih dari deretan ikon yang disediakan Developer.
- *  • **Nama tampilan** — tetap dibatasi sekali per jam seperti sebelumnya.
+ * Isinya:
+ *  • **Foto profil** — unggah dari galeri, pilih dari ikon yang disediakan, atau hapus (kembali ke
+ *    foto bawaan akun Google).
+ *  • **Nama tampilan** — dibatasi [MAKS_NAMA] karakter dan sekali per jam (aturan server).
  *
  * Unggahan foto memakai layanan gambar (seperti lampiran chat). Tautannya tidak pernah ditampilkan
  * mentah; aplikasi hanya memakai tautan aman dari server.
@@ -79,15 +89,27 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var user by remember { mutableStateOf(repo.currentUser) }
-    var nama by remember { mutableStateOf(repo.currentUser?.displayName.orEmpty()) }
+    val user = repo.currentUser
+
+    // Nilai yang benar-benar tersimpan (jadi pembanding "sudah berubah atau belum").
+    var avatarTersimpan by remember(user?.id) { mutableStateOf(user?.avatarUrl) }
+    var namaTersimpan by remember(user?.id) { mutableStateOf(user?.displayName.orEmpty()) }
+
+    // Nilai yang sedang dipilih pengguna — belum tersimpan sampai tombol Simpan ditekan.
+    var avatarDipilih by remember(user?.id) { mutableStateOf(user?.avatarUrl) }
+    var namaBaru by remember(user?.id) { mutableStateOf(user?.displayName.orEmpty()) }
+
     var sibuk by remember { mutableStateOf(false) }
     var progres by remember { mutableFloatStateOf(0f) }
     var pesan by remember { mutableStateOf<String?>(null) }
     var galat by remember { mutableStateOf(false) }
 
-    // Cooldown nama ditampilkan supaya pengguna tahu sebelum mengetik.
+    val ikonPilihan = repo.avatarIcons
     val sisaGantiNama = user?.renameCooldownLeft() ?: 0L
+
+    val adaPerubahan = avatarDipilih != avatarTersimpan ||
+        (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan)
+    val bolehSimpan = adaPerubahan && !sibuk && namaBaru.trim().isNotEmpty()
 
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -98,15 +120,9 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
             pesan = "Mengunggah foto…"
             ImageUpload.upload(context, uri) { progres = it }
                 .onSuccess { url ->
-                    repo.gantiAvatar(url)
-                        .onSuccess {
-                            user = repo.currentUser
-                            pesan = "Foto profil diperbarui."
-                        }
-                        .onFailure {
-                            galat = true
-                            pesan = it.message ?: "Gagal menyimpan foto"
-                        }
+                    // Hanya pratinjau — belum disimpan.
+                    avatarDipilih = url
+                    pesan = "Foto dipilih. Tekan Simpan untuk menerapkannya."
                 }
                 .onFailure {
                     galat = true
@@ -116,43 +132,53 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    fun pilihIkon(ikon: AvatarIcon) {
-        if (sibuk) return
+    fun simpan() {
+        if (!bolehSimpan) return
         scope.launch {
             sibuk = true
             galat = false
-            pesan = "Menyimpan pilihan…"
-            repo.gantiAvatar(ikon.url)
-                .onSuccess {
-                    user = repo.currentUser
-                    pesan = "Ikon profil diperbarui."
-                }
-                .onFailure {
-                    galat = true
-                    pesan = it.message ?: "Gagal menyimpan ikon"
-                }
+            pesan = "Menyimpan…"
+            var gagalPesan: String? = null
+
+            // Foto lebih dulu, baru nama — supaya pesan galat menunjuk bagian yang salah.
+            if (avatarDipilih != avatarTersimpan && !avatarDipilih.isNullOrBlank()) {
+                repo.gantiAvatar(avatarDipilih!!)
+                    .onFailure { gagalPesan = it.message ?: "Gagal menyimpan foto" }
+            }
+            if (gagalPesan == null && namaBaru.trim() != namaTersimpan && namaBaru.trim().isNotEmpty()) {
+                repo.updateUsername(namaBaru.trim())
+                    .onFailure { gagalPesan = it.message ?: "Gagal menyimpan nama" }
+            }
+
+            val terbaru = repo.currentUser
+            avatarTersimpan = terbaru?.avatarUrl
+            avatarDipilih = avatarTersimpan
+            namaTersimpan = terbaru?.displayName.orEmpty()
+            namaBaru = namaTersimpan
+
+            if (gagalPesan == null) {
+                galat = false
+                pesan = "Perubahan disimpan."
+            } else {
+                galat = true
+                pesan = gagalPesan
+            }
             sibuk = false
         }
     }
 
-    fun simpanNama() {
-        val baru = nama.trim()
-        if (baru.isBlank() || sibuk) return
-        scope.launch {
-            sibuk = true
-            galat = false
-            pesan = "Menyimpan nama…"
-            repo.updateUsername(baru)
-                .onSuccess {
-                    user = repo.currentUser
-                    pesan = "Nama tampilan diperbarui."
-                }
-                .onFailure {
-                    galat = true
-                    pesan = it.message ?: "Gagal mengubah nama"
-                }
-            sibuk = false
+    fun hapusFoto() {
+        // Kembali ke foto bawaan akun Google; kalau tidak ada, ke ikon pilihan pertama.
+        val bawaan = user?.googleAvatar?.takeIf { it.isNotBlank() }
+            ?: ikonPilihan.firstOrNull()?.url
+        if (bawaan == null) {
+            galat = true
+            pesan = "Tidak ada foto bawaan untuk dikembalikan."
+            return
         }
+        avatarDipilih = bawaan
+        galat = false
+        pesan = "Foto akan dikembalikan ke bawaan saat Simpan ditekan."
     }
 
     Column(
@@ -178,7 +204,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                         .padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    UserAvatar(user?.avatarUrl, user?.displayName ?: "", size = 96.dp)
+                    UserAvatar(avatarDipilih, user?.displayName ?: "", size = 96.dp)
                     Spacer(Modifier.height(12.dp))
                     Text(
                         user?.displayName ?: "Pengguna",
@@ -191,23 +217,30 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         user?.email.orEmpty(),
-                        color = KyoraForeground.copy(alpha = 0.55f),
+                        color = KyoraMutedForeground,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = { pilihGambar.launch("image/*") },
-                        enabled = !sibuk,
-                        colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(KyoraIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Unggah foto", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { pilihGambar.launch("image/*") },
+                            enabled = !sibuk,
+                            colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(KyoraIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("Unggah foto", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = { hapusFoto() }, enabled = !sibuk) {
+                            Icon(KyoraIcons.DeleteSweep, contentDescription = null, tint = KyoraRose, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Hapus foto", color = KyoraRose, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    if (sibuk && progres < 1f && progres > 0f) {
+                    if (sibuk && progres in 0.01f..0.99f) {
                         Spacer(Modifier.height(10.dp))
                         LinearProgressIndicator(
                             progress = { progres.coerceIn(0f, 1f) },
@@ -218,7 +251,6 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            val ikonPilihan = repo.avatarIcons
             if (ikonPilihan.isNotEmpty()) {
                 item {
                     Column(
@@ -229,61 +261,26 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                             .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                             .padding(14.dp),
                     ) {
-                        Text(
-                            "Pilihan ikon",
-                            color = KyoraForeground,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Text("Pilihan ikon", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Ketuk salah satu untuk memakainya sebagai foto profil.",
-                            color = KyoraForeground.copy(alpha = 0.5f),
+                            "Ketuk salah satu, lalu tekan Simpan untuk memakainya.",
+                            color = KyoraMutedForeground,
                             fontSize = 10.5.sp,
                         )
                         Spacer(Modifier.height(12.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(ikonPilihan, key = { it.id }) { ikon ->
-                                val terpilih = user?.avatarUrl != null && user?.avatarUrl == ikon.url
-                                Box(Modifier.size(58.dp)) {
-                                    Box(
-                                        Modifier
-                                            .size(58.dp)
-                                            .clip(CircleShape)
-                                            .background(KyoraBorder.copy(alpha = 0.4f))
-                                            .border(
-                                                if (terpilih) 2.5.dp else 1.dp,
-                                                if (terpilih) KyoraPrimary else KyoraBorder,
-                                                CircleShape,
-                                            )
-                                            .clickable(enabled = !sibuk) { pilihIkon(ikon) },
-                                    ) {
-                                        AsyncImage(
-                                            model = ikon.url,
-                                            contentDescription = ikon.label.ifBlank { "Ikon profil" },
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    }
-                                    if (terpilih) {
-                                        Box(
-                                            Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(KyoraPrimary)
-                                                .border(2.dp, KyoraCard, CircleShape),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                KyoraIcons.CheckCircle,
-                                                contentDescription = "Dipakai",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(12.dp),
-                                            )
-                                        }
-                                    }
-                                }
+                                IkonPilihan(
+                                    ikon = ikon,
+                                    terpilih = avatarDipilih == ikon.url,
+                                    aktif = !sibuk,
+                                    onClick = {
+                                        avatarDipilih = ikon.url
+                                        galat = false
+                                        pesan = "Ikon dipilih. Tekan Simpan untuk menerapkannya."
+                                    },
+                                )
                             }
                         }
                     }
@@ -299,20 +296,22 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                         .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                         .padding(14.dp),
                 ) {
-                    Text(
-                        "Nama tampilan",
-                        color = KyoraForeground,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Nama tampilan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(
+                            "${namaBaru.length}/$MAKS_NAMA",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.sp,
+                        )
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(
                         if (sisaGantiNama > 0L) {
                             "Bisa diubah lagi dalam ${menitTersisa(sisaGantiNama)} menit."
                         } else {
-                            "Nama hanya bisa diubah sekali per jam."
+                            "Nama hanya bisa diubah sekali per jam, maksimal $MAKS_NAMA karakter."
                         },
-                        color = if (sisaGantiNama > 0L) KyoraRose else KyoraForeground.copy(alpha = 0.5f),
+                        color = if (sisaGantiNama > 0L) KyoraRose else KyoraMutedForeground,
                         fontSize = 10.5.sp,
                     )
                     Spacer(Modifier.height(10.dp))
@@ -324,42 +323,112 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                             .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                     ) {
-                        if (nama.isEmpty()) {
-                            Text("Nama tampilan", color = KyoraForeground.copy(alpha = 0.4f), fontSize = 13.sp)
+                        if (namaBaru.isEmpty()) {
+                            Text("Nama tampilan", color = KyoraMutedForeground, fontSize = 13.sp)
                         }
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = nama,
-                            onValueChange = { nama = it.take(24) },
+                        BasicTextField(
+                            value = namaBaru,
+                            onValueChange = { teks -> namaBaru = teks.take(MAKS_NAMA) },
                             singleLine = true,
                             textStyle = kyoraFieldStyle(KyoraForeground, 13.sp),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(KyoraPrimary),
+                            cursorBrush = SolidColor(KyoraPrimary),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = { simpanNama() },
-                        enabled = !sibuk && sisaGantiNama <= 0L && nama.trim().isNotBlank() &&
-                            nama.trim() != user?.displayName,
-                        colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Simpan nama", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    if (sisaGantiNama > 0L) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Nama sedang dalam jeda. Kamu tetap bisa mengubah foto/ikon sekarang.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.sp,
+                        )
                     }
                 }
             }
 
-            pesan?.let {
-                item {
-                    Text(
-                        it,
-                        color = if (galat) KyoraRose else KyoraPrimary,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
+            item {
+                Column(Modifier.fillMaxWidth()) {
+                    if (adaPerubahan) {
+                        Text(
+                            "Ada perubahan yang belum disimpan.",
+                            color = KyoraPrimary,
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                    Button(
+                        onClick = { simpan() },
+                        enabled = bolehSimpan,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KyoraPrimary,
+                            disabledContainerColor = KyoraBorder.copy(alpha = 0.4f),
+                        ),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        if (sibuk) {
+                            Text("Menyimpan…", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(KyoraIcons.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Simpan perubahan", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    pesan?.let {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            it,
+                            color = if (galat) KyoraRose else KyoraMutedForeground,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** Satu pilihan ikon pada deretan horizontal. */
+@Composable
+private fun IkonPilihan(
+    ikon: AvatarIcon,
+    terpilih: Boolean,
+    aktif: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(Modifier.size(58.dp)) {
+        Box(
+            Modifier
+                .size(58.dp)
+                .clip(CircleShape)
+                .background(KyoraBorder.copy(alpha = 0.4f))
+                .border(
+                    if (terpilih) 2.5.dp else 1.dp,
+                    if (terpilih) KyoraPrimary else KyoraBorder,
+                    CircleShape,
+                )
+                .clickable(enabled = aktif) { onClick() },
+        ) {
+            AsyncImage(
+                model = ikon.url,
+                contentDescription = ikon.label.ifBlank { "Ikon profil" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (terpilih) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(KyoraPrimary)
+                    .border(2.dp, KyoraCard, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(KyoraIcons.CheckCircle, contentDescription = "Dipilih", tint = Color.White, modifier = Modifier.size(12.dp))
             }
         }
     }
