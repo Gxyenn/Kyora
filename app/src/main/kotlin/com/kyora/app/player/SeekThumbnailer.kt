@@ -29,37 +29,33 @@ import kotlin.math.abs
  * Pengambil **bingkai video** untuk pratinjau geser pada progress bar.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- *  MESIN DUA JALUR — karena satu jalur pernah gagal di sumber tertentu
+ *  HEADER STREAM — WAJIB, BUKAN OPSIONAL
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- *  Tiga percobaan sebelumnya (dua kali `MediaMetadataRetriever`, satu kali pemain ExoPlayer
- *  kedua) gagal tampil konsisten. Investigasi terhadap mesin terakhir menemukan sebab yang
- *  nyata — bukan sekadar "sumber tidak mendukung":
+ *  Server video menolak permintaan tanpa header yang benar (`Referer`/`User-Agent` dari
+ *  `stream_headers` API) — tanpa header, bingkai pratinjau **pasti tidak akan bisa** diambil.
+ *  Karena itu kedua jalur di bawah **selalu** mengirim header:
  *
- *   1. **Gerbang posisi yang mustahil** — mesin lama menuntut `posisi pemain ≈ target (±1,2 dtk)`
- *      padahal seek `CLOSEST_SYNC` mendarat di *keyframe* terdekat yang bisa berjarak beberapa
- *      detik untuk video anime (interval keyframe panjang). Syarat itu tidak pernah terpenuhi,
- *      semua permintaan habis batas waktu, dan gelembung pratinjau berputar selamanya.
- *   2. **Jeda tetap 90 ms** menggantikan sinyal "bingkai benar-benar terender" — bitmap yang
- *      dibaca sering masih kosong.
- *   3. **Kunci permanen (`rusak`)** — sekali pemain pratinjau mendapat error, seluruh fitur
- *      mati untuk URL itu sampai pindah episode.
- *   4. **Pemain error dipakai terus** — pemain yang sudah rusak tidak pernah dibangun ulang.
+ *   • Jalur utama memainkan video lewat `OkHttpDataSource.Factory` yang disusun dengan
+ *     [propsHeader] — header API diteruskan apa adanya, ditambah `Accept` dan User-Agent
+ *     cadangan bila API tidak mengirimkannya. Persis aturan yang dipakai pemutar utama
+ *     ([PlayerHub]) — apa pun yang bisa diputar, bingkainya pasti bisa disiap.
+ *   • Jalur cadangan `MediaMetadataRetriever` meneruskan peta header yang sama lewat
+ *     `setDataSource(url, headers)`.
  *
- *  Mesin baru bekerja dengan dua jalur yang saling menggantikan otomatis:
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ *  MESIN DUA JALUR
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ *   • **Jalur utama — pemain ExoPlayer kedua yang kecil dan selalu dijeda.** Kesiapan dinilai
+ *     dari status pemain, lalu posisinya dinormalisasi ke target dan **dinunggu sampai seek
+ *     benar-benar mendarat** (READY + posisi stabil dua polling berturut-turut) — versi
+ *     sebelumnya langsung membaca bitmap begitu pemain siap, sehingga bingkai posisi lama
+ *     ikut ter-cache di kunci posisi baru dan pratinjau terlihat mati/salah terus.
+ *   • **Jalur cadangan — `MediaMetadataRetriever`** ber-header lengkap. Dipakai otomatis
+ *     setelah jalur utama gagal beberapa kali berturut-turut. Jalur ini **dilewati untuk
+ *     HLS/DASH** (kerangka Android tidak mendukungnya — dulu setiap permintaan membakar
+ *     waktu di jalur yang mustahil berhasil, membuat fitur terasa mati total di sumber HLS).
  *
- *   • **Jalur utama — pemain ExoPlayer kedua yang kecil dan selalu dijeda.** Lewat jalur data
- *     yang sama dengan pemutar utama (OkHttp + header `stream_headers` dari API), jadi apa pun
- *     yang bisa diputar, bingkainya pasti bisa disiap. Kesiapan dinilai dari status pemain
- *     (tanpa gerbang posisi), pembacaan bitmap dicoba bertingkat dengan jeda naik, dan hasil
- *     yang hitam seluruhnya ditolak supaya bitmap kosong tidak ikut ter-cache.
- *
- *   • **Jalur cadangan — `MediaMetadataRetriever`** ber-header lengkap (Referer/User-Agent dari
- *     API). Dipakai mulai otomatis setelah jalur utama gagal beberapa kali berturut-turut, dan
- *     hasilnya juga masuk cache yang sama. Jalur ini tidak butuh permukaan (TextureView), jadi
- *     tetap hidup meski permukaan gambar sedang tidak tersedia.
- *
- *  Tidak ada lagi kunci gagal permanen: kedua jalur diuji bergantian, sehingga kegagalan sement
- *  (jaringan lambat, CDN sibuk) tidak pernah mematikan fitur sampai episode berganti.
+ *  Tidak ada kunci gagal permanen: kedua jalur diuji bergantian, reset saat URL berganti.
  */
 object SeekThumbnailer {
 
@@ -69,9 +65,16 @@ object SeekThumbnailer {
     /** Lebar bingkai pratinjau. Tingginya mengikuti rasio video aslinya. */
     private const val LEBAR_BINGKAI = 208
 
-    /** Batas waktu menunggu bingkai — longgar untuk CDN dingin, ketat untuk pemain yang sudah hangat. */
-    private const val TUNGGU_DINGIN_MS = 8_000L
-    private const val TUNGGU_HANGAT_MS = 4_500L
+    /** Selisih posisi yang masih dianggap "sudah di target" — keyframe boleh meleset sedikit. */
+    private const val TOLERANSI_POSISI_MS = 800L
+
+    /** Batas waktu menunggu pemain siap — longgar untuk CDN dingin, ketat untuk yang hangat. */
+    private const val SIAP_DINGIN_MS = 10_000L
+    private const val SIAP_HANGAT_MS = 4_000L
+
+    /** Batas waktu menunggu seek mendarat di posisi target. */
+    private const val MENDARAT_DINGIN_MS = 8_000L
+    private const val MENDARAT_HANGAT_MS = 3_500L
 
     /** Setelah jalur utama gagal sebanyak ini berturut-turut, jalur cadangan dipakai lebih dulu. */
     private const val AMBANG_CADANGAN = 2
@@ -95,10 +98,15 @@ object SeekThumbnailer {
     private val cache = object : LruCache<String, Bitmap>(60) {}
     private val lock = Mutex()
 
+    /**
+     * Klien pratinjau — batas waktunya **disamakan dengan klien pemain utama** ([PlayerHub]).
+     * Dulu 15/25 dtk: CDN dingin terpotong di tengah persiapan, padahal lingkaran tunggu masih
+     * menyisakan waktu — pemain tampak gagal padahal jaringannya sedang bekerja.
+     */
     private val klien: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -204,6 +212,12 @@ object SeekThumbnailer {
     /**
      * Ambil bingkai lewat pemain pratinjau. Seluruh pemanggilan di thread utama — ExoPlayer
      * mewajibkannya. `null` bila gagal; pemanggil yang menghitung kegagalan beruntun.
+     *
+     * Urutannya kaku dan setiap langkah wajib selesai sebelum lanjut:
+     *   1. pemain siap (media terbuka dengan header yang benar);
+     *   2. posisi dinormalisasi ke target (seek eksplisit bila belum di sana);
+     *   3. seek **dinunggu mendarat** — READY + posisi stabil dua polling berturut-turut;
+     *   4. bitmap dibaca bertingkat, bingkai kosong/seragam ditolak.
      */
     private suspend fun bingkaiUtama(
         url: String,
@@ -211,18 +225,28 @@ object SeekThumbnailer {
         headersHash: Int,
         bucket: Long,
     ): Bitmap? {
-        val p = siapkan(url, headers, headersHash, bucket) ?: return null
+        val p = siapkan(url, headers, headersHash) ?: return null
 
-        // Tunggu pemain siap — TANPA gerbang posisi. Seek presisi tidak realistis di atas
-        // keyframe, dan syarat posisi lama membuat seluruh permintaan kehabisan waktu.
-        val batas = if (pernahSiap) TUNGGU_HANGAT_MS else TUNGGU_DINGIN_MS
-        if (!tungguSiap(p, bucket, batas)) return null
+        val dingin = !pernahSiap
+        if (!tungguSiap(p, if (dingin) SIAP_DINGIN_MS else SIAP_HANGAT_MS)) return null
         pernahSiap = true
+
+        // Normalisasi posisi — pemain siap TIDAK berarti sudah di posisi target. Pemain yang
+        // dipakai ulang masih berdiri di bucket sebelumnya; tanpa seek eksplisit, bitmap yang
+        // dibaca adalah bingkai lama (dan lama ter-cache di kunci baru).
+        val target = klemDurasi(p, bucket)
+        if (abs(p.currentPosition - target) > TOLERANSI_POSISI_MS) {
+            p.seekTo(target)
+        }
+
+        // Tunggu seek benar-benar selesai — dulu langkah ini tidak ada, bitmap dibaca 120 ms
+        // setelah pemain "siap" padahal seek masih meluncur ke keyframe lain.
+        if (!tungguMendarat(p, if (dingin) MENDARAT_DINGIN_MS else MENDARAT_HANGAT_MS)) return null
 
         // Beri kesempatan bingkai terender ke permukaan: cek singkat bertingkat, dan bitmap
         // yang masih kosong (belum tergambar) ditolak, bukan di-cache.
-        ulang@ for (i in 0 until 3) {
-            delay(120L * (i + 1))
+        ulang@ for (i in 0 until 4) {
+            delay(100L * (i + 1))
             val v = view ?: return null
             val bingkai = ambilBingkai(v, p) ?: continue@ulang
             if (!bingkaiKosong(bingkai)) return bingkai
@@ -232,7 +256,9 @@ object SeekThumbnailer {
     }
 
     /**
-     * Siapkan (atau pakai ulang) pemain pratinjau untuk sumber ini, lalu posisikan di [bucket].
+     * Siapkan (atau pakai ulang) pemain pratinjau untuk sumber ini. Pemosisian ke bucket
+     * **bukan tanggung jawab fungsi ini** — dilakukan [bingkaiUtama] agar setiap permintaan,
+     * pemain baru maupun bekas, selalu dinormalisasi posisinya lewat satu pintu yang sama.
      * Pemain yang terbukti error dibangun ulang — dulu pemain rusak dipakai terus sehingga
      * seluruh permintaan berikutnya gagal tanpa percobaan.
      */
@@ -240,7 +266,6 @@ object SeekThumbnailer {
         url: String,
         headers: Map<String, String>,
         headersHash: Int,
-        bucket: Long,
     ): ExoPlayer? {
         val existing = player
         if (existing != null && activeUrl == url && activeHeadersHash == headersHash) {
@@ -255,8 +280,8 @@ object SeekThumbnailer {
         val ctx = view?.context ?: return null
 
         return runCatching {
-            // Pabrik sumber data sendiri — header diatur di sini sehingga pemain pratinjau tidak
-            // mengganggu properti pabrik milik pemutar utama.
+            // Pabrik sumber data sendiri — header stream diatur di sini sehingga pemain
+            // pratinjau tidak mengganggu properti pabrik milik pemutar utama.
             val factory = OkHttpDataSource.Factory(klien)
                 .setDefaultRequestProperties(propsHeader(headers))
             val p = ExoPlayer.Builder(ctx)
@@ -267,8 +292,6 @@ object SeekThumbnailer {
             p.playWhenReady = false
             view?.let { p.setVideoTextureView(it) }
             p.setMediaItem(MediaItem.fromUri(Uri.parse(url)))
-            // Seek sebelum prepare: ExoPlayer menerapkan posisi ini begitu media siap.
-            p.seekTo(bucket)
             p.prepare()
             player = p
             activeUrl = url
@@ -277,30 +300,26 @@ object SeekThumbnailer {
         }.getOrNull()
     }
 
+    /** Posisi target yang diklem ke dalam rentang durasi video yang diketahui. */
+    private fun klemDurasi(p: ExoPlayer, target: Long): Long {
+        return if (p.duration > 0) {
+            target.coerceIn(0L, (p.duration - 750L).coerceAtLeast(0L))
+        } else {
+            target.coerceAtLeast(0L)
+        }
+    }
+
     /**
-     * Tunggu sampai pemain siap (STATE_READY) pada posisi target. `false` bila error atau
-     * kehabisan waktu. Bila posisi pemain masih jauh dari target (keyframe lain), seek eksplisit
-     * diulang sekali — tanpa menuntut kedekatan tertentu, karena jarak itu bergantung video.
+     * Tunggu sampai pemain siap (STATE_READY) — tanpa gerbang posisi; pemosisian ditangani
+     * langkah berikutnya. `false` bila error atau kehabisan waktu.
      */
-    private suspend fun tungguSiap(p: ExoPlayer, target: Long, batasMs: Long): Boolean {
-        var sudahSeekUlang = false
+    private suspend fun tungguSiap(p: ExoPlayer, batasMs: Long): Boolean {
         val siap = withTimeoutOrNull(batasMs) {
             while (isActive) {
                 if (p.playerError != null) return@withTimeoutOrNull false
-                when (p.playbackState) {
-                    Player.STATE_READY -> {
-                        val targetEfektif = if (p.duration > 0) {
-                            target.coerceAtMost((p.duration - 750L).coerceAtLeast(0L))
-                        } else target
-                        if (!sudahSeekUlang && abs(p.currentPosition - targetEfektif) > 2_500L) {
-                            sudahSeekUlang = true
-                            p.seekTo(targetEfektif)
-                        }
-                        return@withTimeoutOrNull true
-                    }
-                    Player.STATE_IDLE -> if (sudahSeekUlang || p.mediaItemCount == 0) {
-                        return@withTimeoutOrNull false
-                    }
+                if (p.playbackState == Player.STATE_READY) return@withTimeoutOrNull true
+                if (p.playbackState == Player.STATE_IDLE && p.mediaItemCount == 0) {
+                    return@withTimeoutOrNull false
                 }
                 delay(30)
             }
@@ -308,6 +327,31 @@ object SeekThumbnailer {
         }
         // `withTimeoutOrNull` mengembalikan null saat kehabisan waktu — perlakukan seperti gagal.
         return siap == true
+    }
+
+    /**
+     * Tunggu seek mendarat: pemain kembali READY dan posisinya **stabil dua polling
+     * berturut-turut** (70 ms). Posisi `ExoPlayer` melompat ke target sejak seek diterbitkan,
+     * lalu BUFFERING → READY; "stabil sambil READY" hanya tercapai setelah bingkai di posisi
+     * baru benar-benar siap dirender — inilah sinyal yang dulu tidak pernah ditunggu.
+     */
+    private suspend fun tungguMendarat(p: ExoPlayer, batasMs: Long): Boolean {
+        var posisiTerakhir = Long.MIN_VALUE
+        var stabil = 0
+        val mendarat = withTimeoutOrNull(batasMs) {
+            while (isActive) {
+                if (p.playerError != null) return@withTimeoutOrNull false
+                if (p.playbackState == Player.STATE_READY) {
+                    val pos = p.currentPosition
+                    stabil = if (pos == posisiTerakhir) stabil + 1 else 0
+                    posisiTerakhir = pos
+                    if (stabil >= 1) return@withTimeoutOrNull true
+                }
+                delay(70)
+            }
+            false
+        }
+        return mendarat == true
     }
 
     /** Baca bingkai terakhir dari permukaan tersembunyi, diskalakan sesuai rasio video. */
@@ -329,18 +373,21 @@ object SeekThumbnailer {
 
     /**
      * Ambil bingkai lewat `MediaMetadataRetriever` ber-header lengkap. Tidak butuh permukaan dan
-     * tidak butuh thread utama. Dulu jalur jenis ini dianggap "tidak konsisten" — setelah
-     * ditelusuri, sebabnya implementasi lama tidak meneruskan header/menunggu metadata; di sini
-     * keduanya dijamin dulu sebelum bingkai diminta.
+     * tidak butuh thread utama. **Dilewati untuk HLS/DASH/ISM** — kerangka Android tidak bisa
+     * membuka format tersebut; dulu jalur ini selalu dicoba sehingga di sumber HLS setiap
+     * permintaan kehilangan waktu untuk percobaan yang mustahil berhasil.
      */
     private suspend fun bingkaiCadangan(
         url: String,
         headers: Map<String, String>,
         bucket: Long,
     ): Bitmap? = withContext(Dispatchers.IO) {
+        if (formatStreamingAdaptif(url)) return@withContext null
+
         val mmr = MediaMetadataRetriever()
         try {
             // setDataSource melempar bila sumber ditolak; ditangkap blok catch di bawah.
+            // Header stream diteruskan utuh — tanpa ini server menolak berkasnya.
             mmr.setDataSource(url, propsHeader(headers))
             // Metadata durasi = tanda metadata memang terbaca; tanpa ini getFrameAtTime
             // pada sumber yang belum siap kerap mengembalikan null tanpa penjelasan.
@@ -374,9 +421,20 @@ object SeekThumbnailer {
     /* ───────────────────────────────────────────────────────────────────── util ---- */
 
     /**
-     * Tolak bitmap yang isinya masih kosong. Bingkai codec yang belum terender seragam gelap
-     * sempurna — dulu bitmap semacam ini ikut ter-cache sehingga gelembung memperlihatkan
-     * gambar hitam dan terlihat seperti "pratinjau rusak".
+     * `true` bila URL menuju manifest streaming adaptif (HLS/DASH/Smooth) — dikenali dari
+     * penanda format di URL, termasuk yang lewat parameter kueri.
+     */
+    private fun formatStreamingAdaptif(url: String): Boolean {
+        val u = url.lowercase()
+        return u.contains(".m3u8") || u.contains(".mpd") || u.contains(".ism") ||
+            u.contains("/manifest")
+    }
+
+    /**
+     * Tolak bitmap yang isinya masih kosong. Permukaan yang belum terender menghasilkan warna
+     * **seragam sempurna** — jadi penolakannya berdasar keseragaman (variasi luminansi ≈ 0),
+     * bukan sekadar gelap: dulu ambang "hitam" ikut menolak adegan malam yang memang gelap
+     * sehingga pratinjau gagal berulang di adegan tersebut.
      */
     private fun bingkaiKosong(b: Bitmap): Boolean {
         if (b.width < 8 || b.height < 8) return true
@@ -388,6 +446,7 @@ object SeekThumbnailer {
             val langkah = maxOf(1, piksel.size / 400)
             var total = 0L
             var maks = 0
+            var min = 255
             var n = 0
             var i = 0
             while (i < piksel.size) {
@@ -395,16 +454,20 @@ object SeekThumbnailer {
                 val lum = ((c shr 16 and 0xFF) + (c shr 8 and 0xFF) + (c and 0xFF)) / 3
                 total += lum
                 if (lum > maks) maks = lum
+                if (lum < min) min = lum
                 n++
                 i += langkah
             }
-            total / n <= 2 && maks <= 8
+            val seragam = (maks - min) <= 2
+            val hitamTotal = total / n <= 2 && maks <= 8
+            seragam || hitamTotal
         }.getOrDefault(false)
     }
 
     /**
-     * Susun properti permintaan dari header yang diberikan API — sama aturannya dengan
-     * [PlayerHub]: sertakan `Accept`, teruskan header API apa adanya, dan pakai User-Agent
+     * Susun properti permintaan dari header yang diberikan API — **wajib**, server video
+     * menolak permintaan tanpa header yang benar. Sama aturannya dengan [PlayerHub]: sertakan
+     * `Accept`, teruskan header API apa adanya (Referer dan kawan-kawan), dan pakai User-Agent
      * cadangan bergaya browser bila API tidak mengirimkannya.
      */
     private fun propsHeader(headers: Map<String, String>): Map<String, String> {
