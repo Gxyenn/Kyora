@@ -184,25 +184,42 @@ fun AdminBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
     }
 }
 
+// ── Palet api untuk lencana Developer ────────────────────────────────────────────────────────
+// Dipakai bersama oleh [DevBadge] dan [DevRoleChip] supaya keduanya senada.
+private val AURA_MERAH = Color(0xFFFF3D00)
+private val AURA_ORANYE = Color(0xFFFF7A18)
+private val AURA_EMAS = Color(0xFFFFC24B)
+private val AURA_PUCAT = Color(0xFFFFE9A8)
+
 /**
- * Lencana **DEVELOPER** - versi paling mewah dari centang Kyora.
+ * Lencana **DEVELOPER** - centang biru dengan **aura api yang berputar**.
  *
- * Dipakai HANYA untuk pemilik asli (`gxyenndev@gmail.com`), bukan untuk admin yang diberi akses
- * panel. Jadi begitu lencana ini muncul, artinya benar-benar Developer.
+ * Centangnya tetap biru seperti versi lama ([KyoraAdminBadge]); yang membuatnya istimewa adalah
+ * tiga lapis api di belakangnya. Semua digerakkan oleh **satu** `rememberInfiniteTransition`,
+ * jadi tetap ringan walau lencananya muncul berkali-kali:
  *
- * Lapisannya: piringan logam bergradasi emas, tepi bercahaya, napas cahaya lembut di belakang,
- * dan kilau yang menyapu - semuanya dari **satu** `rememberInfiniteTransition` supaya ringan
- * walau muncul berkali-kali.
+ *   1. cincin gradasi api yang berputar penuh (sweep gradient),
+ *   2. cahaya hangat di belakang centang yang bernapas,
+ *   3. kilau putih yang menyapu centangnya.
  */
 @Composable
 fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
     val transisi = rememberInfiniteTransition(label = "devBadge")
 
+    val putar by transisi.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "putarDev",
+    )
     val napas by transisi.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2400, easing = EaseInOutSine),
+            animation = tween(1700, easing = EaseInOutSine),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "napasDev",
@@ -211,7 +228,7 @@ fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
         initialValue = -1f,
         targetValue = 2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = LinearEasing, delayMillis = 400),
+            animation = tween(2400, easing = LinearEasing, delayMillis = 250),
             repeatMode = RepeatMode.Restart,
         ),
         label = "kilauDev",
@@ -219,24 +236,31 @@ fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
 
     Box(
         modifier
-            .size(size * 1.55f)
+            .size(size * 1.75f)
             .graphicsLayer {
-                val skala = 1f + 0.045f * napas
+                val skala = 1f + 0.06f * napas
                 scaleX = skala
                 scaleY = skala
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Cahaya emas yang bernapas di belakang medali.
+        // 1. Aura api: cincin gradasi menyapu yang berputar penuh.
         Box(
             Modifier
-                .size(size * 1.5f)
-                .graphicsLayer { alpha = 0.24f + 0.26f * napas }
+                .size(size * 1.75f)
+                .graphicsLayer {
+                    rotationZ = putar
+                    alpha = 0.5f + 0.4f * napas
+                }
                 .background(
-                    Brush.radialGradient(
+                    Brush.sweepGradient(
                         colors = listOf(
-                            KyoraGold.copy(alpha = 0.7f),
-                            KyoraGold.copy(alpha = 0.18f),
+                            Color.Transparent,
+                            AURA_MERAH,
+                            AURA_ORANYE,
+                            AURA_EMAS,
+                            AURA_PUCAT,
+                            AURA_MERAH,
                             Color.Transparent,
                         ),
                     ),
@@ -244,88 +268,125 @@ fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
                 ),
         )
 
-        // Piringan medali: gradasi emas tiga tingkat + tepi terang.
+        // 2. Cahaya hangat yang bernapas, tepat di belakang centang.
+        Box(
+            Modifier
+                .size(size * 1.3f)
+                .graphicsLayer { alpha = 0.35f + 0.35f * napas }
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            AURA_ORANYE.copy(alpha = 0.9f),
+                            AURA_MERAH.copy(alpha = 0.35f),
+                            Color.Transparent,
+                        ),
+                    ),
+                    shape = CircleShape,
+                ),
+        )
+
+        // Cakram gelap tipis supaya centang birunya tetap kontras dan mudah dibaca.
         Box(
             Modifier
                 .size(size * 1.02f)
                 .clip(CircleShape)
+                .background(Color(0xFF160C04).copy(alpha = 0.62f))
+                .border(1.dp, AURA_EMAS.copy(alpha = 0.9f), CircleShape),
+        )
+
+        // Centangnya: biru, sama seperti versi lama.
+        Icon(
+            imageVector = KyoraIcons.Verified,
+            contentDescription = "Developer",
+            tint = KyoraAdminBadge,
+            modifier = Modifier.size(size),
+        )
+
+        // 3. Kilau putih yang menyapu centang.
+        Box(
+            Modifier
+                .size(size * 1.02f)
+                .clip(CircleShape)
+                .graphicsLayer {
+                    alpha = 0.65f * (1f - kotlin.math.abs(kilau - 0.5f)).coerceIn(0f, 1f)
+                }
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFFFF1B8),
-                            KyoraGold,
-                            Color(0xFFC08A22),
-                        ),
+                        colors = listOf(Color.Transparent, Color.White, Color.Transparent),
+                        start = Offset(x = kilau * size.value * 1.6f, y = 0f),
+                        end = Offset(x = kilau * size.value * 1.6f + size.value * 0.6f, y = size.value),
                     ),
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = KyoraIcons.Verified,
-                contentDescription = "Developer",
-                tint = Color(0xFF2A1B02),
-                modifier = Modifier.size(size * 0.72f),
-            )
-            // Kilau menyapu di atas medali.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        alpha = 0.6f * (1f - kotlin.math.abs(kilau - 0.5f)).coerceIn(0f, 1f)
-                    }
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White, Color.Transparent),
-                            start = Offset(x = kilau * size.value * 1.6f, y = 0f),
-                            end = Offset(x = kilau * size.value * 1.6f + size.value * 0.7f, y = size.value),
-                        ),
-                    ),
-            )
-        }
+                ),
+        )
     }
 }
 
-/** Chip **DEVELOPER** bertekstur emas - pasangan teks dari [DevBadge]. */
+/**
+ * Chip **DEVELOPER** dengan aliran api yang menyala - pasangan teks dari [DevBadge].
+ *
+ * `denganLencana = false` dipakai saat lencana apinya sudah tampil di sebelah nama, supaya
+ * centangnya tidak muncul dua kali dalam satu baris.
+ */
 @Composable
-fun DevRoleChip(fontSize: Float = 9f, modifier: Modifier = Modifier) {
+fun DevRoleChip(
+    fontSize: Float = 9f,
+    modifier: Modifier = Modifier,
+    denganLencana: Boolean = true,
+) {
     val transisi = rememberInfiniteTransition(label = "devChip")
-    val kilau by transisi.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
+    val alir by transisi.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2800, easing = LinearEasing),
+            animation = tween(2600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "kilauChip",
+        label = "alirChip",
+    )
+    val napas by transisi.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1700, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "napasChip",
     )
 
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(
-                Brush.linearGradient(colors = listOf(Color(0xFF3A2A12), Color(0xFF241A0C))),
-            )
+            .background(Color(0xFF1A0F06))
             .border(
-                width = 1.dp,
+                width = 1.2.dp,
                 brush = Brush.linearGradient(
-                    colors = listOf(KyoraGold, Color(0xFFFFF1B8), KyoraGold),
-                    start = Offset(x = kilau * 40f, y = 0f),
-                    end = Offset(x = kilau * 40f + 60f, y = 30f),
+                    colors = listOf(
+                        AURA_MERAH,
+                        AURA_ORANYE,
+                        AURA_EMAS,
+                        AURA_PUCAT,
+                        AURA_ORANYE,
+                        AURA_MERAH,
+                    ),
+                    start = Offset(x = alir * 90f, y = 0f),
+                    end = Offset(x = alir * 90f + 90f, y = 26f),
                 ),
                 shape = RoundedCornerShape(50),
             )
             .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DevBadge(size = (fontSize + 2.5f).dp)
-        Spacer(Modifier.width(5.dp))
+        if (denganLencana) {
+            DevBadge(size = (fontSize + 2.5f).dp)
+            Spacer(Modifier.width(5.dp))
+        }
         Text(
             "DEVELOPER",
-            color = KyoraGold,
+            color = AURA_PUCAT,
             fontSize = fontSize.sp,
             fontWeight = FontWeight.Black,
             letterSpacing = 0.6.sp,
+            modifier = Modifier.graphicsLayer { alpha = 0.82f + 0.18f * napas },
         )
     }
 }
@@ -360,9 +421,14 @@ fun UserNameWithRole(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        if (isOwner) {
+        // Lencana Developer dipakai untuk pemilik asli DAN untuk siapa pun yang diberi label
+        // "Developer" oleh pemilik di panel. Label ikut diperiksa supaya lencana tetap tampil
+        // walau komentar lama yang masih tersimpan belum membawa `is_owner`.
+        val sebagaiDeveloper = isOwner || tag.trim().equals("developer", ignoreCase = true)
+
+        if (sebagaiDeveloper) {
             Spacer(Modifier.width(4.dp))
-            // Lencana Developer: paling mewah, dan HANYA untuk pemilik asli.
+            // Centang biru + aura api berputar: paling mewah, hanya untuk Developer.
             DevBadge(size = (fontSize + 3.5f).dp)
         } else if (role == UserRole.ADMIN) {
             Spacer(Modifier.width(4.dp))
@@ -370,8 +436,15 @@ fun UserNameWithRole(
             // tanpa perlu label "ADMIN" di sebelahnya.
             AdminBadge(size = (fontSize + 3.5f).dp)
         }
-        // Label dari Developer ditaruh paling kanan supaya nama tetap punya ruang terbanyak.
-        if (tag.isNotBlank() && !isOwner) {
+        // Chip DEVELOPER berapi ditaruh paling kanan supaya nama tetap punya ruang terbanyak.
+        // Lencananya tidak diulang di dalam chip karena sudah tampil di sebelah nama.
+        if (sebagaiDeveloper) {
+            Spacer(Modifier.width(5.dp))
+            DevRoleChip(
+                fontSize = (fontSize - 2f).coerceAtLeast(7f),
+                denganLencana = false,
+            )
+        } else if (tag.isNotBlank()) {
             Spacer(Modifier.width(5.dp))
             Box(
                 Modifier
