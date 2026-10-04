@@ -9,6 +9,8 @@ data class Stream(
     val quality: String,
     val type: String = "mp4",
     val resolution: String? = null,
+    /** Header HTTP khusus stream ini (mis. `Referer`/`User-Agent`) bila API mengirimnya. */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /** Satu host download untuk sebuah kualitas. */
@@ -194,6 +196,7 @@ internal fun parseStreams(a: JSONArray?): List<Stream> =
             quality = it.optStr("quality") ?: it.optStr("size") ?: "Auto",
             type = it.optStr("type") ?: "mp4",
             resolution = it.optStr("resolution"),
+            headers = parseHeaders(it.optJSONObject("headers")),
         )
     }?.distinctBy { it.quality } ?: emptyList()
 

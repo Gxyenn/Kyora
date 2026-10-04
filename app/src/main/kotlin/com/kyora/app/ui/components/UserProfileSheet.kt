@@ -87,7 +87,10 @@ fun UserProfileSheet(
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                             )
-                            if (profile.isAdmin) {
+                            if (profile.isOwner) {
+                                Spacer(Modifier.width(2.dp))
+                                DevBadge(size = 15.dp)
+                            } else if (profile.isAdmin) {
                                 Spacer(Modifier.width(2.dp))
                                 AdminBadge(size = 15.dp)
                             }
@@ -176,9 +179,15 @@ fun UserProfileSheet(
  */
 @Composable
 private fun RoleChips(profile: PublicProfile) {
+    // Hanya pemilik asli yang memakai lencana DEVELOPER. Admin yang diberi akses panel tampil
+    // sebagai ADMIN (atau label kustomnya), dan member biasa selalu tampil MEMBER - tidak pernah
+    // diberi label "Developer".
+    if (profile.isOwner) {
+        DevRoleChip()
+        return
+    }
     val (warna, teks) = when {
-        profile.isDeveloper -> KyoraAccent to "DEVELOPER"
-        profile.tag.isNotBlank() -> KyoraGold to profile.tag
+        profile.isAdmin && profile.tag.isNotBlank() -> KyoraGold to profile.tag
         profile.isAdmin -> KyoraAdminBadge to "ADMIN"
         else -> KyoraMutedForeground to "MEMBER"
     }

@@ -213,6 +213,7 @@ fun ChatBubble(
     dariAku: Boolean,
     authorTag: String = "",
     authorIsDeveloper: Boolean = false,
+    authorIsOwner: Boolean = false,
     deleted: Boolean = false,
     deletedLabel: String = "Pesan dihapus",
     replyId: String = "",
@@ -306,7 +307,10 @@ fun ChatBubble(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (authorRole == UserRole.ADMIN) {
+                    if (authorIsOwner) {
+                        Spacer(Modifier.width(4.dp))
+                        DevBadge(size = 13.dp)
+                    } else if (authorRole == UserRole.ADMIN) {
                         Spacer(Modifier.width(4.dp))
                         AdminBadge(size = 13.dp)
                     }
@@ -326,22 +330,8 @@ fun ChatBubble(
                             )
                         }
                     }
-                    if (authorIsDeveloper) {
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(KyoraChatTo.copy(alpha = 0.2f))
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        ) {
-                            Text(
-                                "DEV",
-                                color = KyoraChatTo,
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.Black,
-                            )
-                        }
-                    }
+                    // Label "DEV" lama dihapus: lencana Developer kini hanya milik pemilik asli
+                    // (lihat `authorIsOwner` di atas), jadi member/admin tidak lagi diberi tanda Dev.
                 }
                 Spacer(Modifier.height(4.dp))
             }

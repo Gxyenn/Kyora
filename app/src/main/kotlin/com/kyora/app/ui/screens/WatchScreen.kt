@@ -261,7 +261,7 @@ fun WatchScreen(
                             streams = ep.streams,
                             // Header datang dari API (Referer/User-Agent server video), bukan
                             // dari konstanta di aplikasi.
-                            streamHeaders = ep.streamHeaders,
+                            streamHeaders = stream.headers.ifEmpty { ep.streamHeaders },
                             title = anime?.title ?: ep.animeTitle ?: "Kyora",
                             episodeLabel = "Ep ${ep.episode ?: "-"}",
                             switchingLabel = switching,
@@ -439,7 +439,7 @@ fun WatchScreen(
             stream = stream,
             episodeLabel = "Episode ${episode?.episode ?: "-"}",
             onConfirm = {
-                val headers = episode?.streamHeaders.orEmpty()
+                val headers = stream.headers.ifEmpty { episode?.streamHeaders.orEmpty() }
                 val nama = "Kyora - Ep ${episode?.episode ?: "-"} - ${stream.quality}.mp4"
                 val id = StreamDownloader.unduh(context, stream.url, nama, headers)
                 Toast.makeText(

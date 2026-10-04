@@ -452,6 +452,8 @@ data class PublicProfile(
     val role: UserRole = UserRole.MEMBER,
     val tag: String = "",
     val isDeveloper: Boolean = false,
+    /** `true` hanya untuk pemilik asli; member dengan akses panel tetap `false`. */
+    val isOwner: Boolean = false,
     val createdAt: Long = 0L,
     val lastSeenAt: Long = 0L,
     val comments: Int = 0,
@@ -459,10 +461,10 @@ data class PublicProfile(
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
     val isAdmin: Boolean get() = role == UserRole.ADMIN
 
-    /** Label peran yang ditampilkan di kartu. Developer menang atas admin. */
+    /** Label peran yang ditampilkan di kartu. Hanya pemilik asli yang berlabel DEVELOPER. */
     val roleLabel: String
         get() = when {
-            isDeveloper -> "DEVELOPER"
+            isOwner -> "DEVELOPER"
             isAdmin -> "ADMIN"
             else -> "MEMBER"
         }
@@ -560,6 +562,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         role = UserRole.fromWire(o.optString("role")),
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
+        isOwner = o.optBoolean("is_owner", false),
         createdAt = o.optLong("created_at", 0L),
         lastSeenAt = o.optLong("last_seen_at", 0L),
         comments = o.optInt("comments", 0),

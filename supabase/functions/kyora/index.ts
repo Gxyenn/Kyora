@@ -1288,6 +1288,7 @@ const mapComment = (r: any) => ({
     username: r.author?.username ?? "",
     tag: r.author?.tag ?? "",
     is_developer: isDeveloperRow(r.author),
+    is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
   },
   replies: [] as unknown[],
 });
@@ -2222,6 +2223,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
         is_developer: isDeveloperRow(u),
+        is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
         created_at: ms(u.created_at),
         last_seen_at: ms(u.last_seen_at),
         comments: komentar,
@@ -2410,6 +2412,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         role: resolveRole(r.author?.email, r.author?.role),
         tag: r.author?.tag ?? "",
         is_developer: isDeveloperRow(r.author),
+        is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
       },
     });
 

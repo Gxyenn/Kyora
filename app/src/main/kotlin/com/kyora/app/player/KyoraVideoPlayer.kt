@@ -14,7 +14,6 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.util.Rational
-import android.view.TextureView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -75,6 +74,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -123,6 +123,7 @@ import com.kyora.app.ui.icons.KyoraIcons
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterNotNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -710,20 +711,9 @@ fun KyoraVideoPlayer(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Permukaan tersembunyi untuk pratinjau geser: pemain kecil milik [SeekThumbnailer]
-        // menggambar bingkainya ke sini, lalu bingkainya dibaca sebagai bitmap. Ukuran cukup
-        // besar supaya siklus permukaannya andal di semua perangkat (dulu 1dp membuat permukaan
-        // rapuh), dan alpha nyaris nol membuatnya tak terlihat — `getBitmap` tetap membaca
-        // bingkai video penuh karena isinya mengikuti resolusi video, bukan ukuran view.
-        AndroidView(
-            factory = { ctx ->
-                TextureView(ctx).also { SeekThumbnailer.pasang(it) }
-            },
-            onRelease = { SeekThumbnailer.lepasView() },
-            modifier = Modifier
-                .size(48.dp)
-                .alpha(0.02f),
-        )
+        // Pratinjau geser tidak lagi butuh permukaan tersembunyi: bingkainya diambil langsung
+        // dari sumber video lewat `MediaMetadataRetriever` + OkHttp (lihat [SeekThumbnailer]),
+        // jadi tidak ada `TextureView` maupun pemutar kedua di sini.
 
         /* --------------------------------------------------------- lapisan gestur ---- */
 
@@ -1503,19 +1493,26 @@ private fun TimeBar(
     val scope = rememberCoroutineScope()
     var tundaSembunyi by remember { mutableStateOf<Job?>(null) }
 
-    // Ambil bingkai saat posisi geser berubah. Diberi jeda singkat supaya geseran cepat tidak
-    // memicu puluhan permintaan sekaligus — posisi bubble tetap mengikuti jari secara realtime.
-    // Bila bingkai tidak bisa diambil (sumber menolak, URL mati, dsb) bubble tetap tampil
-    // menunjukkan waktu tujuan — fitur tidak pernah terasa "tidak berfungsi".
-    LaunchedEffect(geser) {
-        val f = geser ?: return@LaunchedEffect
-        if (duration <= 0L) return@LaunchedEffect
-        val t = (duration * f).toLong()
-        waktuPratinjau = t
-        delay(120)
-        memuatBingkai = true
-        bingkai = SeekThumbnailer.frame(previewUrl, previewHeaders, t)
-        memuatBingkai = false
+    // Ambil bingkai saat posisi geser berubah.
+    //
+    // Memakai `snapshotFlow` + `collect` - BUKAN `LaunchedEffect(geser)` - supaya geseran
+    // berikutnya TIDAK membatalkan pengambilan yang sedang berjalan. Itu penyebab utama pratinjau
+    // dulu tampak "mati": setiap gerakan jari membatalkan permintaan bingkai sebelum selesai.
+    // `snapshotFlow` hanya meneruskan nilai terkini, jadi permintaan usang dilewati.
+    LaunchedEffect(previewUrl, duration) {
+        snapshotFlow { geser }
+            .filterNotNull()
+            .collect { f ->
+                if (duration <= 0L) return@collect
+                val t = (duration * f).toLong()
+                waktuPratinjau = t
+                delay(90)
+                // Jari sudah bergerak lagi: permintaan ini usang.
+                if (geser != f) return@collect
+                memuatBingkai = true
+                bingkai = SeekThumbnailer.frame(previewUrl, previewHeaders, t)
+                memuatBingkai = false
+            }
     }
 
     Box(
@@ -1562,7 +1559,7 @@ private fun TimeBar(
                     },
                     onPreviewEnd = {
                         tundaSembunyi = scope.launch {
-                            delay(360)
+                            delay(1200)
                             tampil = false
                         }
                     },

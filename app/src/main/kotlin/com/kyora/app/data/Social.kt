@@ -80,6 +80,8 @@ data class CommentAuthor(
     val tag: String = "",
     /** Boleh membuka panel Developer (pengaturan pemilik). */
     val isDeveloper: Boolean = false,
+    /** `true` hanya untuk pemilik asli (gxyenndev@gmail.com). */
+    val isOwner: Boolean = false,
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -156,6 +158,7 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
     .put("username", username)
     .put("tag", tag)
     .put("is_developer", isDeveloper)
+    .put("is_owner", isOwner)
 
 internal fun parseAuthor(o: JSONObject?): CommentAuthor {
     if (o == null) return CommentAuthor(id = "", name = "Pengguna")
@@ -167,6 +170,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         username = o.optString("username"),
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
+        isOwner = o.optBoolean("is_owner", false),
     )
 }
 

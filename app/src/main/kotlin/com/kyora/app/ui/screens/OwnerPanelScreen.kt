@@ -87,7 +87,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Pilihan label cepat saat mengangkat admin. */
-private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel")
+private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel", "Developer")
 
 /**
  * **Panel Developer** — hanya terbuka untuk pemilik asli dan admin yang diberi akses panel.

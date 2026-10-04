@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -166,19 +167,18 @@ fun AnimeCard(
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
 
 /**
- * Baris daftar anime — dipakai bersama oleh Jadwal, Browse, dan Cari.
+ * Baris daftar anime - dipakai bersama oleh Jadwal, Browse, Cari, dan katalog "Lihat Semua".
  *
- * Desain barisnya mengikuti rasio poster asli (90×120 = 3:4) supaya gambarnya tidak gepeng, dan
- * seluruh informasi menumpuk dalam hierarki yang jelas:
+ * Desainnya sengaja **tenang dan editorial**, bukan kartu yang ramai:
  *
- *  1. **Poster** dengan badge EP menempel di pojok kiri-bawah;
- *  2. **lencana urutan** bulat bergradien di pojok kiri-atas (hanya di daftar bernomor —
- *     menggantikan teks kecil "Urutan #n" yang dulu bikin baris terlihat penuh teks);
- *  3. **judul** tebal dua baris sebagai pusat perhatian;
- *  4. **baris meta** di dasar: chip tipe beraksen, titik status berwarna (hijau = tamat,
- *     lavender = tayang), lalu skor bintang emas rata kanan.
+ *  1. **poster** kecil (62x86, rasio 3:4) dengan badge EP menempel di dasar;
+ *  2. **judul** sebagai satu-satunya penekanan tebal;
+ *  3. **satu baris meta** di bawahnya — `TIPE · status · ★ skor` — tanpa chip, tanpa titik
+ *     warna, tanpa lencana bergradien.
  *
- * Latar kartu memakai gradien naik tipis supaya baris terasa terangkat, bukan kotak datar.
+ * Latar memakai satu warna kartu solid dengan garis tepi tipis, jadi daftar panjang tetap rapi
+ * dan setiap judul mudah dipindai. Nomor urut (bila ada) ditulis kecil di kiri, bukan lingkaran
+ * bergradien.
  */
 @Composable
 fun AnimeListRow(
@@ -190,23 +190,29 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF1A1726), Color(0xFF121019))
-                )
-            )
-            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(10.dp),
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val episodeLabel = EpisodeBadgeText(anime.episode)
+        if (index != null) {
+            Text(
+                "%02d".format(index + 1),
+                color = KyoraMutedForeground.copy(alpha = 0.6f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(26.dp),
+            )
+        }
+
         Box(
             Modifier
-                .size(width = 90.dp, height = 120.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(KyoraBorder.copy(alpha = 0.35f))
+                .size(width = 62.dp, height = 86.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = anime.poster
             if (poster.isNullOrBlank()) {
@@ -226,127 +232,48 @@ fun AnimeListRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.55f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.45f),
-                        )
-                    )
-            )
-            // Lencana urutan: lingkaran kecil bergradien ungu di pojok poster. Nomor besar yang
-            // mudah dipindai — daftar Populer/Hype/Rekomendasi terasa seperti peringkat.
-            if (index != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Brush.linearGradient(listOf(KyoraPrimary, KyoraVioletDeep)))
-                        .border(1.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(50)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "${index + 1}",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            }
-            episodeLabel?.let {
-                Box(Modifier.align(Alignment.BottomStart).padding(6.dp)) {
+            EpisodeBadgeText(anime.episode)?.let {
+                Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) {
                     EpisodeBadge(it, overPoster = true)
                 }
             }
         }
 
-        Spacer(Modifier.width(13.dp))
-        // Tinggi kolom dikunci setinggi poster, dan baris meta didorong ke dasar. Judul satu
-        // baris maupun dua baris tidak mengubah tinggi kartu — semua baris seragam.
-        Column(Modifier.weight(1f).height(120.dp)) {
+        Spacer(Modifier.width(12.dp))
+
+        // Tinggi kolom dikunci setinggi poster supaya semua baris seragam walau judul satu atau
+        // dua baris; baris meta selalu rata dasar.
+        Column(Modifier.weight(1f).height(86.dp)) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 19.5.sp,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                anime.type?.takeIf { it.isNotBlank() }?.let { tipe ->
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(KyoraPrimary.copy(alpha = 0.16f))
-                            .border(1.dp, KyoraPrimary.copy(alpha = 0.38f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            tipe.uppercase(),
-                            color = KyoraAccent,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                            maxLines = 1,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                }
-                anime.status?.takeIf { it.isNotBlank() }?.let { status ->
-                    Box(
-                        Modifier
-                            .size(5.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(warnaStatus(status))
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        status,
-                        color = KyoraMutedForeground.copy(alpha = 0.9f),
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        // Menyerahkan ruang ke skor di kanannya, jadi skor selalu rata kanan.
-                        modifier = Modifier.weight(1f),
-                    )
-                } ?: Spacer(Modifier.weight(1f))
-                Spacer(Modifier.width(6.dp))
-                anime.score?.let { s ->
-                    Icon(
-                        KyoraIcons.Star,
-                        contentDescription = null,
-                        tint = KyoraGold,
-                        modifier = Modifier.size(11.dp),
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        formatScore(s),
-                        color = KyoraForeground,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            Text(
+                metaBaris(anime),
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
-/** Warna titik status: hijau untuk tamat, lavender untuk tayang, netral untuk lainnya. */
-private fun warnaStatus(status: String): Color = when {
-    status.contains("complet", ignoreCase = true) ||
-        status.contains("selesai", ignoreCase = true) -> KyoraSuccess
-    status.contains("ongoing", ignoreCase = true) ||
-        status.contains("tayang", ignoreCase = true) ||
-        status.contains("airing", ignoreCase = true) ||
-        status.contains("berjalan", ignoreCase = true) -> KyoraAccent
-    else -> KyoraBorder
+/** Baris meta ringkas: `TIPE · status · ★ skor`, hanya bagian yang terisi. */
+private fun metaBaris(anime: Anime): String {
+    val bagian = mutableListOf<String>()
+    anime.type?.takeIf { it.isNotBlank() }?.let { bagian += it.uppercase() }
+    anime.status?.takeIf { it.isNotBlank() }?.let { bagian += it }
+    anime.score?.takeIf { it.isNotBlank() }?.let { bagian += "★ ${formatScore(it)}" }
+    return bagian.joinToString("  ·  ")
 }
+
 
 /**
  * Nilai episode yang layak ditampilkan sebagai badge.

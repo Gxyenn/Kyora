@@ -68,6 +68,7 @@ import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
 import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.components.AdminBadge
+import com.kyora.app.ui.components.DevBadge
 import com.kyora.app.ui.components.ChatBubble
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.Lampiran
@@ -423,6 +424,7 @@ fun GlobalChatScreen(
                         authorRole = m.author.role,
                         authorTag = m.author.tag,
                         authorIsDeveloper = m.author.isDeveloper,
+                        authorIsOwner = m.author.isOwner,
                         images = if (m.deleted) emptyList() else m.images,
                         caption = if (m.deleted) "" else m.caption,
                         deleted = m.deleted,
@@ -818,7 +820,10 @@ private fun PengumumanItem(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { onOpenProfile() },
                 )
-                if (pesan.author.role == UserRole.ADMIN || pesan.author.isDeveloper) {
+                if (pesan.author.isOwner) {
+                    Spacer(Modifier.width(3.dp))
+                    DevBadge(size = 11.dp)
+                } else if (pesan.author.role == UserRole.ADMIN) {
                     Spacer(Modifier.width(3.dp))
                     AdminBadge(size = 11.dp)
                 }
