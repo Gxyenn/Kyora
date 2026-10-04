@@ -371,7 +371,7 @@ fun UserNameWithRole(
             AdminBadge(size = (fontSize + 3.5f).dp)
         }
         // Label dari Developer ditaruh paling kanan supaya nama tetap punya ruang terbanyak.
-        if (tag.isNotBlank()) {
+        if (tag.isNotBlank() && !isOwner) {
             Spacer(Modifier.width(5.dp))
             Box(
                 Modifier

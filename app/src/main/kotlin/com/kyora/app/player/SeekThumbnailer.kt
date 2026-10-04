@@ -20,29 +20,16 @@ import java.util.concurrent.TimeUnit
 /**
  * Pengambil **bingkai video** untuk pratinjau geser pada progress bar.
  *
- * --------------------------------------------------------------------------------------------
- *  MENGAPA TIDAK LAGI MEMAKAI PEMUTAR KEDUA + `TextureView`
- * --------------------------------------------------------------------------------------------
- *  Versi lama menyalakan **ExoPlayer kedua** yang menggambar ke sebuah `TextureView` tersembunyi,
- *  lalu bingkainya dibaca lewat `getBitmap`. Cara itu rapuh:
+ * Dua jalur dicoba berurutan supaya pratinjau tidak pernah kosong hanya karena satu metode gagal:
  *
- *   - `TextureView` harus benar-benar tergambar (ukuran, alpha, dan siklus permukaan perangkat
- *     sangat menentukan), dan `getBitmap` bisa mengembalikan bingkai kosong;
- *   - perangkat kelas bawah sering hanya mengizinkan **satu** dekoder video perangkat keras, jadi
- *     pemutar pratinjau gagal membuka dekoder selagi pemutar utama berjalan - bingkai tidak
- *     pernah muncul;
- *   - seluruh pengerjaan terjadi di main thread.
+ *  1. **Retriever bawaan** — `setDataSource(url, headers)`. Paling sederhana; stack HTTP Android
+ *     yang menangani Range + redirect sendiri, dan header dari API tetap dikirim.
+ *  2. **MediaDataSource sendiri di atas OkHttp** — dipakai bila jalur 1 ditolak. Di sini kendali
+ *     header penuh ada di tangan kita (berguna untuk CDN yang mewajibkan `Referer` tertentu atau
+ *     memindahkan permintaan lewat redirect).
  *
- *  Karena itu pratinjau kini memakai **`MediaMetadataRetriever`** dengan **`MediaDataSource`**
- *  sendiri di atas OkHttp. Tidak ada view, tidak ada dekoder tambahan yang berebut, dan
- *  seluruhnya berjalan di thread IO.
- *
- * --------------------------------------------------------------------------------------------
- *  HEADER STREAM - WAJIB
- * --------------------------------------------------------------------------------------------
- *  Server video mensyaratkan header dari API (`stream_headers` / `streams[].headers`). Header itu
- *  diteruskan **apa adanya** ke setiap permintaan, ditambah `Accept` dan User-Agent cadangan bila
- *  API tidak mengirimkannya. Jadi apa pun yang bisa diputar, bingkainya pasti bisa disiap.
+ * Keduanya memakai `MediaMetadataRetriever`, jadi tidak ada pemutar kedua yang berebut dekoder
+ * dan tidak ada `TextureView` yang harus tergambar. Semua berjalan di thread IO.
  */
 object SeekThumbnailer {
 
@@ -50,8 +37,8 @@ object SeekThumbnailer {
     private const val BUCKET_MS = 4_000L
 
     /** Lebar bingkai pratinjau. Tingginya mengikuti rasio video, dibatasi supaya hemat memori. */
-    private const val LEBAR = 208
-    private const val TINGGI_MAKS = 400
+    private const val LEBAR = 232
+    private const val TINGGI_MAKS = 440
     private const val TINGGI_MIN = 72
 
     private val klien: OkHttpClient by lazy {
@@ -63,14 +50,10 @@ object SeekThumbnailer {
             .build()
     }
 
-    private val cache = object : LruCache<String, Bitmap>(64) {}
+    private val cache = object : LruCache<String, Bitmap>(80) {}
 
-    /** Satu pengambilan pada satu waktu - cukup untuk pratinjau dan menghindari lonjakan dekoder. */
+    /** Satu pengambilan pada satu waktu - cukup untuk pratinjau dan menghindari lonjakan I/O. */
     private val kunci = Mutex()
-
-    private var retriever: MediaMetadataRetriever? = null
-    private var urlAktif: String? = null
-    private var headerAktif: Map<String, String> = emptyMap()
 
     /**
      * Bingkai terdekat dengan [timeMs]. Hasil di-cache per kelompok waktu.
@@ -91,19 +74,14 @@ object SeekThumbnailer {
 
         kunci.withLock {
             cache.get(kunciCache)?.let { return@withLock it.asImageBitmap() }
-            val r = siapkan(url, h) ?: return@withLock null
-            val bingkai = ambil(r, bucket) ?: return@withLock null
+            val bingkai = ambil(url, h, bucket) ?: return@withLock null
             cache.put(kunciCache, bingkai)
             bingkai.asImageBitmap()
         }
     }
 
-    /** Lepaskan sumber daya. Dipanggil saat layar Tonton ditinggalkan. */
+    /** Buang semua bingkai tersimpan. Dipanggil saat layar Tonton ditinggalkan. */
     fun lepas() {
-        runCatching { retriever?.release() }
-        retriever = null
-        urlAktif = null
-        headerAktif = emptyMap()
         cache.evictAll()
     }
 
@@ -119,22 +97,37 @@ object SeekThumbnailer {
         return h
     }
 
-    private fun siapkan(url: String, headers: Map<String, String>): MediaMetadataRetriever? {
-        if (retriever != null && urlAktif == url && headerAktif == headers) return retriever
-        lepas()
-        val r = MediaMetadataRetriever()
-        val ok = runCatching { r.setDataSource(SumberOkHttp(url, headers, klien)) }.isSuccess
-        if (!ok) {
-            runCatching { r.release() }
-            return null
-        }
-        retriever = r
-        urlAktif = url
-        headerAktif = headers
-        return r
+    /** Coba jalur 1 lalu jalur 2. Mengembalikan bingkai pertama yang berhasil. */
+    private fun ambil(url: String, headers: Map<String, String>, bucket: Long): Bitmap? {
+        lewatBawaan(url, headers, bucket)?.let { return it }
+        return lewatOkhttp(url, headers, bucket)
     }
 
-    private fun ambil(r: MediaMetadataRetriever, bucket: Long): Bitmap? {
+    private fun lewatBawaan(url: String, headers: Map<String, String>, bucket: Long): Bitmap? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(url, headers)
+            potong(r, bucket)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+
+    private fun lewatOkhttp(url: String, headers: Map<String, String>, bucket: Long): Bitmap? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(SumberOkHttp(url, headers, klien))
+            potong(r, bucket)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+
+    private fun potong(r: MediaMetadataRetriever, bucket: Long): Bitmap? {
         val durasi = runCatching {
             r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
         }.getOrNull() ?: return null
@@ -146,8 +139,7 @@ object SeekThumbnailer {
         var b = runCatching {
             r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         }.getOrNull()
-        if (b == null || kosong(b)) {
-            b?.recycle()
+        if (b == null) {
             b = runCatching {
                 r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)
             }.getOrNull()
@@ -169,8 +161,8 @@ object SeekThumbnailer {
     }
 
     /**
-     * Bingkai seragam satu warna (biasanya hitam) dianggap gagal. Dipakai untuk menolak hasil
-     * yang "kosong" tanpa harus menganggapnya sebagai pratinjau yang sah.
+     * Bingkai seragam satu warna dianggap gagal (biasanya bingkai hitam karena seek tidak mendarat).
+     * Sangat konservatif: hanya menolak bila kesembilan titik sampel identik.
      */
     private fun kosong(b: Bitmap): Boolean {
         if (b.width <= 0 || b.height <= 0) return true

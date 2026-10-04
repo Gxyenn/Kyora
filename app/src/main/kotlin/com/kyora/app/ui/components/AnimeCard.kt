@@ -190,28 +190,28 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             .clickable { onClick() }
-            .padding(8.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (index != null) {
             Text(
                 "%02d".format(index + 1),
                 color = KyoraMutedForeground.copy(alpha = 0.6f),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(26.dp),
+                modifier = Modifier.width(30.dp),
             )
         }
 
         Box(
             Modifier
-                .size(width = 62.dp, height = 86.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(width = 72.dp, height = 100.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = anime.poster
@@ -243,13 +243,13 @@ fun AnimeListRow(
 
         // Tinggi kolom dikunci setinggi poster supaya semua baris seragam walau judul satu atau
         // dua baris; baris meta selalu rata dasar.
-        Column(Modifier.weight(1f).height(86.dp)) {
+        Column(Modifier.weight(1f).height(100.dp)) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 18.sp,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -257,7 +257,7 @@ fun AnimeListRow(
             Text(
                 metaBaris(anime),
                 color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

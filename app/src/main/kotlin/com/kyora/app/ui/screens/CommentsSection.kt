@@ -662,11 +662,10 @@ private fun CommentItem(
                     UserNameWithRole(
                         name = comment.author.displayName,
                         role = comment.author.role,
-                        // Developer selalu membawa label, walau label kustomnya kosong.
-                        tag = comment.author.tag.ifBlank {
-                            if (comment.author.isDeveloper) "Developer" else ""
-                        },
+                        // Label kustom apa adanya; lencana DEVELOPER khusus pemilik asli.
+                        tag = comment.author.tag,
                         fontSize = if (compact) 11.5f else 12f,
+                        isOwner = comment.author.isOwner,
                     )
                 }
 
