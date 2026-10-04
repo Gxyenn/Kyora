@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.util.Rational
+import android.view.TextureView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -711,9 +712,20 @@ fun KyoraVideoPlayer(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Pratinjau geser tidak lagi butuh permukaan tersembunyi: bingkainya diambil langsung
-        // dari sumber video lewat `MediaMetadataRetriever` + OkHttp (lihat [SeekThumbnailer]),
-        // jadi tidak ada `TextureView` maupun pemutar kedua di sini.
+        // Permukaan tersembunyi untuk pratinjau geser: pemutar kecil milik [SeekThumbnailer]
+        // menggambar bingkainya ke sini, lalu bingkainya dibaca sebagai bitmap. Ukurannya cukup
+        // besar supaya siklus permukaannya andal di semua perangkat, dan alpha nyaris nol
+        // membuatnya tak terlihat — `getBitmap` tetap membaca bingkai penuh karena isinya
+        // mengikuti resolusi video, bukan ukuran view.
+        AndroidView(
+            factory = { ctx ->
+                TextureView(ctx).also { SeekThumbnailer.pasang(it) }
+            },
+            onRelease = { SeekThumbnailer.lepasView() },
+            modifier = Modifier
+                .size(48.dp)
+                .alpha(0.02f),
+        )
 
         /* --------------------------------------------------------- lapisan gestur ---- */
 
