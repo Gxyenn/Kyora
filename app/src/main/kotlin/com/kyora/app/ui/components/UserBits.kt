@@ -184,116 +184,28 @@ fun AdminBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
     }
 }
 
-// ── Palet biru untuk lencana Developer ───────────────────────────────────────────────────────
-// Dipakai bersama oleh [DevBadge] dan [DevRoleChip] supaya keduanya senada dan tetap tenang.
-private val DEV_BIRU_TERANG = Color(0xFF5BB8F5)
-private val DEV_BIRU_GELAP = Color(0xFF0B6FB8)
-private val DEV_BIRU_PUCAT = Color(0xFFBFE3FB)
-private val DEV_LATAR = Color(0xFF0E2436)
-
 /**
- * Lencana **DEVELOPER** - centang biru yang bersih dan profesional.
+ * Lencana **DEVELOPER** - centang biru sederhana.
  *
- * Bentuknya sengaja sederhana: satu lingkaran biru bergradasi dengan centang putih, seperti
- * lencana terverifikasi pada umumnya. Kemewahannya hanya dari dua hal yang halus - cahaya biru
- * yang bernapas pelan di belakangnya dan kilau tipis yang menyapu - jadi terlihat rapi dan
- * tenang, bukan ramai. Warnanya tetap biru ([KyoraAdminBadge]) supaya senada dengan lencana
- * admin, hanya bentuknya yang lebih penuh.
+ * Sengaja tanpa animasi, gradasi, atau kilau: cukup centang biru yang rapi seperti lencana
+ * terverifikasi biasa. Sama persis dengan warna centang admin ([KyoraAdminBadge]).
  */
 @Composable
 fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
-    val transisi = rememberInfiniteTransition(label = "devBadge")
-
-    val napas by transisi.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "napasDev",
+    Icon(
+        imageVector = KyoraIcons.Verified,
+        contentDescription = "Developer",
+        tint = KyoraAdminBadge,
+        modifier = modifier.size(size),
     )
-    val kilau by transisi.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3200, easing = LinearEasing, delayMillis = 600),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "kilauDev",
-    )
-
-    Box(
-        modifier
-            .size(size * 1.5f)
-            .graphicsLayer {
-                val skala = 1f + 0.035f * napas
-                scaleX = skala
-                scaleY = skala
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        // Cahaya biru lembut yang bernapas pelan.
-        Box(
-            Modifier
-                .size(size * 1.5f)
-                .graphicsLayer { alpha = 0.18f + 0.20f * napas }
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            KyoraAdminBadge.copy(alpha = 0.55f),
-                            Color.Transparent,
-                        ),
-                    ),
-                    shape = CircleShape,
-                ),
-        )
-
-        // Cakram biru bergradasi + tepi tipis yang lebih terang.
-        Box(
-            Modifier
-                .size(size * 1.02f)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(DEV_BIRU_TERANG, KyoraAdminBadge, DEV_BIRU_GELAP),
-                    ),
-                )
-                .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = KyoraIcons.Verified,
-                contentDescription = "Developer",
-                tint = Color.White,
-                modifier = Modifier.size(size * 0.68f),
-            )
-        }
-
-        // Kilau tipis yang menyapu cakram.
-        Box(
-            Modifier
-                .size(size * 1.02f)
-                .clip(CircleShape)
-                .graphicsLayer {
-                    alpha = 0.45f * (1f - kotlin.math.abs(kilau - 0.5f)).coerceIn(0f, 1f)
-                }
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color.White, Color.Transparent),
-                        start = Offset(x = kilau * size.value * 1.5f, y = 0f),
-                        end = Offset(x = kilau * size.value * 1.5f + size.value * 0.5f, y = size.value),
-                    ),
-                ),
-        )
-    }
 }
 
 /**
- * Chip **DEVELOPER** bernuansa biru yang tenang - pasangan teks dari [DevBadge].
+ * Chip **DEVELOPER** sederhana - pasangan teks dari [DevBadge].
  *
- * `denganLencana = false` dipakai saat lencana birunya sudah tampil di sebelah nama, supaya
- * centangnya tidak muncul dua kali dalam satu baris.
+ * Bentuknya sama seperti label lain di aplikasi: kapsul tipis dengan latar biru transparan dan
+ * teks biru. `denganLencana = false` dipakai saat centangnya sudah tampil di sebelah nama,
+ * supaya tidak muncul dua kali dalam satu baris.
  */
 @Composable
 fun DevRoleChip(
@@ -301,48 +213,23 @@ fun DevRoleChip(
     modifier: Modifier = Modifier,
     denganLencana: Boolean = true,
 ) {
-    val transisi = rememberInfiniteTransition(label = "devChip")
-    // Kilau tepi yang bergerak pelan dari kiri ke kanan.
-    val kilau by transisi.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 1.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "kilauChip",
-    )
-
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(DEV_LATAR)
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        KyoraAdminBadge.copy(alpha = 0.35f),
-                        DEV_BIRU_PUCAT.copy(alpha = 0.85f),
-                        KyoraAdminBadge.copy(alpha = 0.35f),
-                    ),
-                    start = Offset(x = kilau * 80f, y = 0f),
-                    end = Offset(x = kilau * 80f + 80f, y = 24f),
-                ),
-                shape = RoundedCornerShape(50),
-            )
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+            .background(KyoraAdminBadge.copy(alpha = 0.16f))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (denganLencana) {
             DevBadge(size = (fontSize + 2.5f).dp)
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(4.dp))
         }
         Text(
             "DEVELOPER",
-            color = DEV_BIRU_PUCAT,
+            color = KyoraAdminBadge,
             fontSize = fontSize.sp,
             fontWeight = FontWeight.Black,
-            letterSpacing = 0.6.sp,
+            letterSpacing = 0.5.sp,
         )
     }
 }
