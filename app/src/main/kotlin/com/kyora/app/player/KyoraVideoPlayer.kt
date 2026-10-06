@@ -1544,7 +1544,6 @@ private fun CircleIconButton(
 /** Lebar gelembung waktu yang mengikuti jari saat menggeser. */
 private val LEBAR_WAKTU = 68.dp
 
-@Composable
 /**
  * Tombol **Lewati Intro / Lewati Outro**.
  *
@@ -1642,6 +1641,7 @@ private fun TombolLewati(
     }
 }
 
+@Composable
 private fun TimeBar(
     position: Long,
     duration: Long,
