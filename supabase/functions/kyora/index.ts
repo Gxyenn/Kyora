@@ -1409,8 +1409,8 @@ async function malIdUntuk(slug: string, judul: string): Promise<number | null> {
 async function opTetangga(mal: number, episode: string, panjang: number): Promise<any | null> {
   const n = Number(episode);
   if (!Number.isFinite(n) || n <= 0) return null;
-  // Tetangga terdekat lebih dulu: intro bergeser sedikit antar episode, jadi n-1 lalu n+1.
-  for (const tetangga of [n - 1, n + 1]) {
+  // Tetangga terdekat lebih dulu; intro bergeser pelan, jadi n-1, n+1, n-2, n+2.
+  for (const tetangga of [n - 1, n + 1, n - 2, n + 2]) {
     if (tetangga < 1) continue;
     const url = "https://api.aniskip.com/v2/skip-times/" + mal + "/" + tetangga +
       "?types[]=op" + (panjang > 0 ? "&episodeLength=" + Math.round(panjang) : "");
@@ -1425,6 +1425,45 @@ async function opTetangga(mal: number, episode: string, panjang: number): Promis
     } catch { /* lanjut ke tetangga berikutnya */ }
   }
   return null;
+}
+
+/**
+ * OP dari episode **terdekat yang sudah tersimpan** di database.
+ *
+ * Dipakai saat AniSkip tidak punya OP untuk episode ini DAN episode tetangga di AniSkip juga
+ * kosong. Jaraknya dibatasi supaya intro dari arc yang jauh tidak dipakai — posisi intro bisa
+ * bergeser antar arc (mis. Boruto: ep awal ~2:39, ep jauh ~0:20).
+ */
+// deno-lint-ignore no-explicit-any
+async function opTerdekatDb(
+  slug: string,
+  episode: string,
+  maksJarak = 40,
+): Promise<any | null> {
+  const n = Number(episode);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const baris = await rows(
+    "skip_times?select=episode_number,op_start,op_end&anime_slug=eq." + enc(slug) +
+      "&op_start=not.is.null&limit=500",
+  );
+  // deno-lint-ignore no-explicit-any
+  let terbaik: any = null;
+  let jarak = Infinity;
+  for (const r of baris as any[]) {
+    const e = Number(r.episode_number);
+    if (!Number.isFinite(e) || e <= 0) continue;
+    const d = Math.abs(e - n);
+    if (d < jarak) {
+      jarak = d;
+      terbaik = r;
+    }
+  }
+  if (!terbaik || jarak > maksJarak) return null;
+  return {
+    startTime: Number(terbaik.op_start),
+    endTime: Number(terbaik.op_end),
+    dariEpisode: Number(terbaik.episode_number),
+  };
 }
 
 /** Tanya AniSkip untuk satu episode, lalu simpan hasilnya supaya tidak diulang. */
@@ -1442,25 +1481,27 @@ async function cariDariAniSkip(
   const url = "https://api.aniskip.com/v2/skip-times/" + mal + "/" + enc(episode) +
     "?types[]=op&types[]=ed" + (panjang > 0 ? "&episodeLength=" + Math.round(panjang) : "");
 
+  // 404 / "found: false" = AniSkip memang tidak punya data episode ini (khas donghua, dan juga
+  // episode tertentu pada anime panjang). BUKAN kesalahan — lanjut ke cadangan di bawah.
   // deno-lint-ignore no-explicit-any
   let hasil: any = null;
   try {
     const res = await fetch(url, { headers: { "user-agent": "Kyora/1.0" } });
-    // 404 = AniSkip memang tidak punya datanya (khas donghua). Bukan kesalahan.
-    if (!res.ok) return null;
-    hasil = await res.json();
-  } catch {
-    return null;
-  }
-  if (!hasil?.found || !Array.isArray(hasil.results)) return null;
+    if (res.ok) hasil = await res.json();
+  } catch { /* pakai cadangan */ }
 
   // deno-lint-ignore no-explicit-any
   const interval = (jenis: string) =>
-    hasil.results.find((r: any) => r?.skipType === jenis)?.interval ?? null;
+    (hasil?.found && Array.isArray(hasil.results))
+      // deno-lint-ignore no-explicit-any
+      ? hasil.results.find((r: any) => r?.skipType === jenis)?.interval ?? null
+      : null;
   let op = interval("op");
   const ed = interval("ed");
-  // OP kosong tapi ED ada? Ambil OP dari episode tetangga supaya tombol Lewati Intro tetap ada.
-  if (!op && ed) op = await opTetangga(mal, episode, panjang);
+  // OP kosong? Cari dari episode tetangga di AniSkip, lalu dari episode terdekat yang sudah
+  // tersimpan. Ini yang membuat tombol Lewati Intro tetap muncul walau AniSkip bolong.
+  if (!op) op = await opTetangga(mal, episode, panjang);
+  if (!op) op = await opTerdekatDb(slug, episode);
   if (!op && !ed) return null;
 
   const baris = {
@@ -3244,10 +3285,22 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (seri) return ok(rapiJendela(seri));
       // Baris sudah lengkap (OP + ED) -> tidak perlu keluar jaringan lagi.
       if (tepat && tepat.op_start != null) return ok(rapiJendela(tepat));
+      // Baris ada tapi OP-nya kosong -> coba episode terdekat yang sudah tersimpan. Ini murni
+      // pembacaan database, jadi tanpa tambahan waktu tunggu.
+      if (tepat) {
+        const dekat = await opTerdekatDb(slug, episode);
+        if (dekat) {
+          return ok(rapiJendela({
+            ...tepat,
+            op_start: dekat.startTime,
+            op_end: dekat.endTime,
+          }));
+        }
+      }
 
-      // Baris ada tapi OP-nya kosong (kasus Boruto ep 26), atau belum ada sama sekali -> tanya
-      // AniSkip sekali, termasuk cadangan OP dari episode tetangga. Diberi batas waktu supaya
-      // pemutaran tidak pernah tertahan lama oleh layanan luar yang lambat.
+      // Baris ada tapi OP-nya kosong (kasus Boruto), atau belum ada sama sekali -> tanya AniSkip
+      // sekali, termasuk cadangan OP dari episode tetangga. Diberi batas waktu supaya pemutaran
+      // tidak pernah tertahan lama oleh layanan luar yang lambat.
       if (episode && judul) {
         const hasil = await denganBatas(cariDariAniSkip(slug, episode, panjang, judul), 7000);
         if (hasil) return ok(rapiJendela(hasil));
