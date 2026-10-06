@@ -1115,7 +1115,8 @@ fun KyoraVideoPlayer(
         TombolLewati(
             player = player,
             skipTimes = skipTimes,
-            terhalang = locked || inPip || switchingLabel != null,
+            // PiP tidak lagi menghalangi: tombol tetap muncul di jendela kecil sekalipun.
+            terhalang = locked || switchingLabel != null,
             onLewati = { selesai ->
                 lewatiBarusan = true
                 player.seekTo((selesai * 1000f).toLong())
@@ -1576,24 +1577,28 @@ private fun TombolLewati(
         }
     }
     val detik = posisiMs / 1000f
-    // Muncul sedikit lebih awal (1,5 detik) supaya jari sudah siap saat intro benar-benar mulai.
-    val diIntro = skipTimes.op?.let { detik >= it.mulai - 1.5f && detik < it.selesai } == true
-    val diOutro = !diIntro && skipTimes.ed?.let { detik >= it.mulai - 1.5f && detik < it.selesai } == true
+    // Muncul TEPAT saat posisi menyentuh awal intro — bukan 1,5 detik lebih dulu — supaya tombol
+    // tidak pernah muncul sebelum intro terlihat. Selama tidak ditekan, tombol bertahan sampai
+    // jendela berakhir.
+    val diIntro = skipTimes.op?.let { detik >= it.mulai && detik < it.selesai } == true
+    val diOutro = !diIntro && skipTimes.ed?.let { detik >= it.mulai && detik < it.selesai } == true
 
     val jendela = when {
         diIntro -> skipTimes.op to "Lewati Intro"
         diOutro -> skipTimes.ed to "Lewati Outro"
         else -> null
     }
-    // Kunci stabil: berubah hanya saat berpindah antar jendela, bukan tiap recomposition.
-    val kunci = when {
-        diIntro -> "op"
-        diOutro -> "ed"
-        else -> ""
+    // Waktu akhir jendela yang sudah pernah dilewati. Selama posisi belum melewatinya, tombol
+    // tidak boleh muncul lagi — tanpa ini, seek yang mendarat sedikit sebelum akhir intro membuat
+    // tombol berkedip dan melompat berkali-kali (video ikut ter-skip). Di-reset saat posisi kembali
+    // ke sebelum jendela (putar ulang), supaya tombol muncul lagi dari awal.
+    var lewatiHingga by remember(skipTimes) { mutableFloatStateOf(-1f) }
+    val awalJendela = jendela?.first?.mulai ?: -1f
+    LaunchedEffect(awalJendela, detik < awalJendela) {
+        if (awalJendela >= 0f && detik < awalJendela) lewatiHingga = -1f
     }
-    var dilewati by remember(kunci) { mutableStateOf(false) }
 
-    val tampil = jendela != null && !dilewati && !terhalang
+    val tampil = jendela != null && detik > lewatiHingga && !terhalang
     AnimatedVisibility(
         visible = tampil,
         enter = fadeIn(tween(200)) + slideInHorizontally(tween(220)) { it / 3 },
@@ -1614,7 +1619,7 @@ private fun TombolLewati(
                 .background(Color.Black.copy(alpha = 0.68f))
                 .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(11.dp))
                 .clickable {
-                    dilewati = true
+                    lewatiHingga = rentang.selesai
                     onLewati(rentang.selesai)
                 }
                 .padding(horizontal = 13.dp, vertical = 8.dp),

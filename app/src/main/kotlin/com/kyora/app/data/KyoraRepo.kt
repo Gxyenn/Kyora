@@ -548,7 +548,9 @@ class KyoraRepo(context: Context) {
      * sebagai "tidak ada data", jadi mengulanginya hanya menambah waktu tunggu.
      */
     suspend fun skipTimes(anime: String, episode: String, judul: String, panjang: Int): SkipTimes {
-        val kunci = "$anime|$episode"
+        // Panjang ikut jadi kunci cache: hasil "tidak ada data" saat panjang belum diketahui
+        // tidak boleh menutup percobaan berikutnya yang memakai panjang sebenarnya.
+        val kunci = "$anime|$episode|${if (panjang > 0) "L" else "u"}"
         cacheSkip[kunci]?.let { return it }
         val hasil = cloud.skipTimes(anime, episode, judul, panjang).getOrNull() ?: SkipTimes()
         cacheSkip[kunci] = hasil

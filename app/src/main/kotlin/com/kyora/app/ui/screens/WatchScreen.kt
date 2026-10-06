@@ -140,14 +140,17 @@ fun WatchScreen(
     // yang ditampilkan. Banyak judul - terutama donghua - memang belum punya datanya.
     var skipTimes by remember(currentSlug) { mutableStateOf(SkipTimes()) }
 
-    LaunchedEffect(currentSlug, anime?.slug, episode?.episode) {
+    // Durasi asli baru diketahui setelah pemutaran berjalan. Begitu diketahui, jendela intro
+    // diambil ulang dengan panjang yang benar — inilah yang membuat anime 12 menit (yang dulu
+    // selalu gagal karena panjang bawaan 24 menit) ikut punya tombol. Sebelum durasi diketahui,
+    // backend memakai durasi resmi AniList sebagai petunjuk.
+    val panjangDetik = if (duration > 0) (duration / 1000L).toInt() else 0
+
+    LaunchedEffect(currentSlug, anime?.slug, episode?.episode, panjangDetik > 0) {
         val slug = anime?.slug ?: episode?.animeSlug ?: return@LaunchedEffect
         val judul = anime?.title ?: episode?.animeTitle ?: return@LaunchedEffect
         val nomor = episode?.episode.orEmpty()
-        // Panjang episode hanya jadi petunjuk bagi AniSkip. 24 menit dipakai sebagai bawaan
-        // karena durasi sebenarnya baru diketahui setelah pemutaran berjalan.
-        val panjang = if (duration > 0) (duration / 1000L).toInt() else 1440
-        skipTimes = repo.skipTimes(slug, nomor, judul, panjang)
+        skipTimes = repo.skipTimes(slug, nomor, judul, panjangDetik)
     }
 
     suspend fun load(showSpinner: Boolean) {
