@@ -1397,6 +1397,36 @@ async function malIdUntuk(slug: string, judul: string): Promise<number | null> {
   return mal;
 }
 
+/**
+ * OP dari episode **tetangga**.
+ *
+ * AniSkip sering tidak mendaftarkan OP di sebagian episode (contoh nyata: Boruto ep 26 punya ED
+ * tapi OP-nya kosong, padahal ep 25 punya), sedangkan intro sebuah seri posisinya konsisten antar
+ * episode. Tanpa cadangan ini, judul seperti Boruto tampil tanpa tombol Lewati Intro meski
+ * intro-nya jelas sedang berjalan.
+ */
+// deno-lint-ignore no-explicit-any
+async function opTetangga(mal: number, episode: string, panjang: number): Promise<any | null> {
+  const n = Number(episode);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  // Tetangga terdekat lebih dulu: intro bergeser sedikit antar episode, jadi n-1 lalu n+1.
+  for (const tetangga of [n - 1, n + 1]) {
+    if (tetangga < 1) continue;
+    const url = "https://api.aniskip.com/v2/skip-times/" + mal + "/" + tetangga +
+      "?types[]=op" + (panjang > 0 ? "&episodeLength=" + Math.round(panjang) : "");
+    try {
+      const res = await fetch(url, { headers: { "user-agent": "Kyora/1.0" } });
+      if (!res.ok) continue;
+      const d = await res.json();
+      if (!d?.found || !Array.isArray(d.results)) continue;
+      // deno-lint-ignore no-explicit-any
+      const op = d.results.find((r: any) => r?.skipType === "op")?.interval ?? null;
+      if (op) return op;
+    } catch { /* lanjut ke tetangga berikutnya */ }
+  }
+  return null;
+}
+
 /** Tanya AniSkip untuk satu episode, lalu simpan hasilnya supaya tidak diulang. */
 // deno-lint-ignore no-explicit-any
 async function cariDariAniSkip(
@@ -1427,8 +1457,10 @@ async function cariDariAniSkip(
   // deno-lint-ignore no-explicit-any
   const interval = (jenis: string) =>
     hasil.results.find((r: any) => r?.skipType === jenis)?.interval ?? null;
-  const op = interval("op");
+  let op = interval("op");
   const ed = interval("ed");
+  // OP kosong tapi ED ada? Ambil OP dari episode tetangga supaya tombol Lewati Intro tetap ada.
+  if (!op && ed) op = await opTetangga(mal, episode, panjang);
   if (!op && !ed) return null;
 
   const baris = {
@@ -3210,14 +3242,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Tanda tangan Developer selalu menang, di tingkat mana pun.
       if (tepat?.sumber === "manual") return ok(rapiJendela(tepat));
       if (seri) return ok(rapiJendela(seri));
-      if (tepat) return ok(rapiJendela(tepat));
+      // Baris sudah lengkap (OP + ED) -> tidak perlu keluar jaringan lagi.
+      if (tepat && tepat.op_start != null) return ok(rapiJendela(tepat));
 
-      // Belum ada sama sekali -> coba AniSkip sekali. Diberi batas waktu supaya pemutaran
-      // tidak pernah tertahan lama oleh layanan luar yang lambat.
+      // Baris ada tapi OP-nya kosong (kasus Boruto ep 26), atau belum ada sama sekali -> tanya
+      // AniSkip sekali, termasuk cadangan OP dari episode tetangga. Diberi batas waktu supaya
+      // pemutaran tidak pernah tertahan lama oleh layanan luar yang lambat.
       if (episode && judul) {
         const hasil = await denganBatas(cariDariAniSkip(slug, episode, panjang, judul), 7000);
         if (hasil) return ok(rapiJendela(hasil));
       }
+      if (tepat) return ok(rapiJendela(tepat));
       return ok({});
     }
 
