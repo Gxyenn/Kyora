@@ -1113,7 +1113,7 @@ fun KyoraVideoPlayer(
         // dalam kontrol, dia akan tersembunyi setelah beberapa detik padahal intro masih jalan
         // dan tombolnya justru masih dibutuhkan.
         TombolLewati(
-            posisiMs = position,
+            player = player,
             skipTimes = skipTimes,
             terhalang = locked || inPip || switchingLabel != null,
             onLewati = { selesai ->
@@ -1556,12 +1556,25 @@ private val LEBAR_WAKTU = 68.dp
  */
 @Composable
 private fun TombolLewati(
-    posisiMs: Long,
+    player: Player,
     skipTimes: SkipTimes,
     terhalang: Boolean,
     onLewati: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Ticker sendiri. `position` milik layar induk sengaja hanya diperbarui saat kontrol tampil
+    // (hemat komposisi), jadi tombol ini TIDAK boleh bergantung padanya: kalau kontrol sudah
+    // tersembunyi saat intro mulai, posisinya beku dan tombolnya tidak pernah muncul. Ticker ini
+    // hanya mengomposisi ulang tombol kecil ini, bukan seluruh pemutar.
+    var posisiMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(player, skipTimes) {
+        if (!skipTimes.ada) return@LaunchedEffect
+        while (true) {
+            val p = player.currentPosition.coerceAtLeast(0L)
+            if (p != posisiMs) posisiMs = p
+            delay(200)
+        }
+    }
     val detik = posisiMs / 1000f
     // Muncul sedikit lebih awal (1,5 detik) supaya jari sudah siap saat intro benar-benar mulai.
     val diIntro = skipTimes.op?.let { detik >= it.mulai - 1.5f && detik < it.selesai } == true
