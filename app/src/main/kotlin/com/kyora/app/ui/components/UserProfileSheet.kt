@@ -183,7 +183,7 @@ private fun RoleChips(profile: PublicProfile) {
     // sebagai ADMIN (atau label kustomnya), dan member biasa selalu tampil MEMBER - tidak pernah
     // diberi label "Developer".
     if (profile.isOwner) {
-        DevRoleChip()
+        DevRoleChip(gaya = profile.devTagStyle)
         return
     }
     val (warna, teks) = when {

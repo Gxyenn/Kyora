@@ -524,6 +524,17 @@ class KyoraRepo(context: Context) {
             }
     }
 
+    /**
+     * Ganti gaya pita tag DEVELOPER.
+     *
+     * Khusus pemilik asli - server menolak akun lain. Profil lokal ikut diperbarui supaya tag di
+     * layar langsung memakai gaya baru tanpa perlu memuat ulang.
+     */
+    suspend fun simpanGayaTagDev(style: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.simpanGayaTagDev(style).map { currentUser = user.copy(devTagStyle = style) }
+    }
+
     /** Ikon profil pilihan dari pengaturan (diunggah Developer). */
     val avatarIcons: List<AvatarIcon> get() = remoteConfig.avatarIcons
 

@@ -293,100 +293,25 @@ fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
 }
 
 /**
- * Chip **DEVELOPER** bergaya tema Kyora - pasangan teks dari [DevBadge].
+ * Chip **DEVELOPER** berupa pita bergaya (lihat [GAYA_TAG_DEV]).
  *
- * Warnanya mengikuti aksen ungu aplikasi ([KyoraPrimary]/[KyoraAccent]), bukan biru, supaya
- * menyatu dengan sisa antarmuka. Animasinya dua lapis yang halus: tepi ungunya bergeser pelan,
- * dan satu kilau tipis menyapu dari kiri ke kanan. `denganLencana = false` dipakai saat
- * centangnya sudah tampil di sebelah nama, supaya tidak muncul dua kali dalam satu baris.
+ * Bentuk dan warnanya mengikuti gaya yang dipilih Developer di pengaturan profil, jadi tag ini
+ * tampil sama di komentar maupun obrolan. `denganLencana = false` dipakai saat centang birunya
+ * sudah tampil di sebelah nama, supaya tidak muncul dua kali dalam satu baris.
  */
 @Composable
 fun DevRoleChip(
     fontSize: Float = 9f,
     modifier: Modifier = Modifier,
+    gaya: String = "",
     denganLencana: Boolean = true,
 ) {
-    val transisi = rememberInfiniteTransition(label = "devChip")
-
-    // Warna tepi yang bergeser pelan bolak-balik.
-    val geser by transisi.animateFloat(
-        initialValue = -0.3f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "geserChip",
-    )
-    // Kilau yang menyapu dari kiri ke kanan.
-    val kilau by transisi.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "kilauChip",
-    )
-
-    Box(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        KyoraPrimary.copy(alpha = 0.24f),
-                        KyoraVioletDeep.copy(alpha = 0.32f),
-                        KyoraAccent.copy(alpha = 0.18f),
-                    ),
-                ),
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        KyoraPrimary,
-                        KyoraVioletSoft,
-                        KyoraAccent,
-                        KyoraPrimary,
-                    ),
-                    start = Offset(x = geser * 90f, y = 0f),
-                    end = Offset(x = geser * 90f + 90f, y = 26f),
-                ),
-                shape = RoundedCornerShape(50),
-            ),
-    ) {
-        // Kilau tipis yang menyapu seluruh chip.
-        Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    alpha = 0.26f * (1f - kotlin.math.abs(kilau - 0.5f)).coerceIn(0f, 1f)
-                }
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color.White, Color.Transparent),
-                        start = Offset(x = kilau * 120f, y = 0f),
-                        end = Offset(x = kilau * 120f + 70f, y = 20f),
-                    ),
-                ),
-        )
-        Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (denganLencana) {
-                DevBadge(size = (fontSize + 2.5f).dp)
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(
-                "DEVELOPER",
-                color = KyoraVioletSoft,
-                fontSize = fontSize.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.5.sp,
-            )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (denganLencana) {
+            DevBadge(size = (fontSize + 2.5f).dp)
+            Spacer(Modifier.width(5.dp))
         }
+        TagDevBanner(style = gayaTagDev(gaya), fontSize = fontSize)
     }
 }
 
@@ -405,6 +330,8 @@ fun UserNameWithRole(
      * tidak pernah memakai lencana ini - mereka tampil sebagai admin/member biasa.
      */
     isOwner: Boolean = false,
+    /** Gaya pita tag DEVELOPER milik pengguna ini (dipilih Developer di pengaturan profil). */
+    devTagStyle: String = "",
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Lebar nama dibatasi `weight` DI SINI (bukan oleh pemanggil). Sebelumnya pemanggil yang
@@ -441,6 +368,7 @@ fun UserNameWithRole(
             Spacer(Modifier.width(5.dp))
             DevRoleChip(
                 fontSize = (fontSize - 2f).coerceAtLeast(7f),
+                gaya = devTagStyle,
                 denganLencana = false,
             )
         } else if (tag.isNotBlank()) {

@@ -214,6 +214,8 @@ fun ChatBubble(
     authorTag: String = "",
     authorIsDeveloper: Boolean = false,
     authorIsOwner: Boolean = false,
+    /** Gaya pita tag DEVELOPER milik pengirim (dipilih Developer di pengaturan profil). */
+    authorDevTagStyle: String = "",
     deleted: Boolean = false,
     deletedLabel: String = "Pesan dihapus",
     replyId: String = "",
@@ -310,11 +312,14 @@ fun ChatBubble(
                     if (authorIsOwner) {
                         Spacer(Modifier.width(4.dp))
                         DevBadge(size = 13.dp)
+                        Spacer(Modifier.width(5.dp))
+                        // Pita DEVELOPER memakai gaya pilihan Developer.
+                        DevRoleChip(fontSize = 8f, gaya = authorDevTagStyle, denganLencana = false)
                     } else if (authorRole == UserRole.ADMIN) {
                         Spacer(Modifier.width(4.dp))
                         AdminBadge(size = 13.dp)
                     }
-                    if (authorTag.isNotBlank()) {
+                    if (!authorIsOwner && authorTag.isNotBlank()) {
                         Spacer(Modifier.width(5.dp))
                         Box(
                             Modifier

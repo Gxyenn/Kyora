@@ -178,6 +178,17 @@ class KyoraCloud {
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user
     }
 
+    /**
+     * Simpan gaya pita tag DEVELOPER.
+     *
+     * Server hanya mengizinkan **pemilik asli**; permintaan dari akun lain ditolak 403, jadi
+     * fitur ini memang tidak bisa dipakai admin biasa walau memanggil API langsung.
+     */
+    suspend fun simpanGayaTagDev(style: String): Result<Unit> = runCatching {
+        call("POST", "/profile/dev-tag-style", JSONObject().put("style", style))
+        Unit
+    }
+
     /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */
     suspend fun saveAvatarIcons(items: JSONArray): Result<Unit> = runCatching {
         call(

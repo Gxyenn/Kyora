@@ -666,6 +666,7 @@ private fun CommentItem(
                         tag = comment.author.tag,
                         fontSize = if (compact) 11.5f else 12f,
                         isOwner = comment.author.isOwner,
+                        devTagStyle = comment.author.devTagStyle,
                     )
                 }
 

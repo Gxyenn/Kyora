@@ -58,6 +58,11 @@ data class KyoraUser(
     val tag: String = "",
     /** Boleh membuka panel Developer. */
     val isDeveloper: Boolean = false,
+    /**
+     * Gaya pita tag DEVELOPER yang dipilih pemilik asli (mis. `"violet"`). Kosong = gaya bawaan.
+     * Hanya pemilik asli yang bisa mengubahnya, tetapi nilainya tampil untuk semua orang.
+     */
+    val devTagStyle: String = "",
 ) {
     /** Sisa jeda ganti nama dalam milidetik; `0` berarti sudah boleh diubah. */
     fun renameCooldownLeft(now: Long = System.currentTimeMillis()): Long =
@@ -82,6 +87,8 @@ data class CommentAuthor(
     val isDeveloper: Boolean = false,
     /** `true` hanya untuk pemilik asli (gxyenndev@gmail.com). */
     val isOwner: Boolean = false,
+    /** Gaya pita tag DEVELOPER milik penulis ini. */
+    val devTagStyle: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -132,6 +139,7 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("username", username ?: "")
     .put("role", role.wire)
     .put("created_at", createdAt)
+    .put("dev_tag_style", devTagStyle)
 
 internal fun parseUser(o: JSONObject): KyoraUser {
     val email = o.optString("email")
@@ -147,6 +155,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         nameChangeAvailableAt = o.optLong("name_change_available_at", 0L),
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
+        devTagStyle = o.optString("dev_tag_style"),
     )
 }
 
@@ -159,6 +168,7 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
     .put("tag", tag)
     .put("is_developer", isDeveloper)
     .put("is_owner", isOwner)
+    .put("dev_tag_style", devTagStyle)
 
 internal fun parseAuthor(o: JSONObject?): CommentAuthor {
     if (o == null) return CommentAuthor(id = "", name = "Pengguna")
@@ -171,6 +181,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
         isOwner = o.optBoolean("is_owner", false),
+        devTagStyle = o.optString("dev_tag_style"),
     )
 }
 

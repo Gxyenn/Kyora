@@ -1183,6 +1183,8 @@ const mapUser = (r: any) => ({
   // Label tampilan (mis. "Moderator") dan apakah ia boleh membuka panel Developer.
   tag: r.tag ?? "",
   is_developer: isDeveloperRow(r),
+  // Gaya pita tag DEVELOPER yang dipilih Developer (khusus pemilik asli).
+  dev_tag_style: r.dev_tag_style ?? "",
   // Foto asli dari akun Google — dipakai tombol "hapus foto profil" untuk kembali ke bawaan.
   google_avatar: r.google_avatar ?? "",
 });
@@ -1288,6 +1290,7 @@ const mapComment = (r: any) => ({
     username: r.author?.username ?? "",
     tag: r.author?.tag ?? "",
     is_developer: isDeveloperRow(r.author),
+    dev_tag_style: r.author?.dev_tag_style ?? "",
     is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
   },
   replies: [] as unknown[],
@@ -1396,6 +1399,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         role: resolveRole(me.id.email, r.role),
         tag: r.tag ?? "",
         is_developer: isDeveloperRow(r),
+        dev_tag_style: r.dev_tag_style ?? "",
       });
     }
 
@@ -1603,7 +1607,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `episode_comments?episode_slug=eq.${enc(episode)}` +
           `&select=id,episode_slug,anime_slug,parent_id,body,created_at,updated_at,pinned,` +
-          `author:users(id,name,avatar_url,role,email,username,tag,is_developer)` +
+          `author:users(id,name,avatar_url,role,email,username,tag,is_developer,dev_tag_style)` +
           `&order=created_at.asc`,
       );
 
@@ -1908,7 +1912,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,created_at,tag,is_developer&order=created_at.desc&limit=500",
+        "users?select=id,email,name,avatar_url,role,created_at,tag,is_developer,dev_tag_style&order=created_at.desc&limit=500",
       );
       const daftar = (found as any[])
         // Akun sendiri tidak ikut ditampilkan: daftar ini dipakai untuk memilih akun yang akan
@@ -1923,6 +1927,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           is_owner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
           tag: r.tag ?? "",
           is_developer: isDeveloperRow(r),
+          dev_tag_style: r.dev_tag_style ?? "",
         }))
         .filter((u) =>
           !cari || String(u.name).toLowerCase().includes(cari) || String(u.email).toLowerCase().includes(cari)
@@ -2160,7 +2165,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const bolehEmail = await bolehPanel(me);
       const found = await rows(
-        "users?select=id,email,name,username,avatar_url,role,tag,is_developer,last_seen_at,created_at" +
+        "users?select=id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
       );
       const daftar = (found as any[])
@@ -2174,6 +2179,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           role: resolveRole(u.email, u.role),
           tag: u.tag ?? "",
           is_developer: isDeveloperRow(u),
+          dev_tag_style: u.dev_tag_style ?? "",
         }))
         .filter((u) => {
           if (!cari) return true;
@@ -2201,7 +2207,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
       const found = await rows(
-        `users?select=id,email,name,username,avatar_url,role,tag,is_developer,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
+        `users?select=id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
       );
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       // deno-lint-ignore no-explicit-any
@@ -2223,6 +2229,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
         is_developer: isDeveloperRow(u),
+        dev_tag_style: u.dev_tag_style ?? "",
         is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
         created_at: ms(u.created_at),
         last_seen_at: ms(u.last_seen_at),
@@ -2412,6 +2419,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         role: resolveRole(r.author?.email, r.author?.role),
         tag: r.author?.tag ?? "",
         is_developer: isDeveloperRow(r.author),
+        dev_tag_style: r.author?.dev_tag_style ?? "",
         is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
       },
     });
@@ -2502,7 +2510,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const limit = Math.min(Number(q.get("limit") ?? 60) || 60, 150);
       const found = await rows(
         `global_messages?room_id=eq.${enc(roomId)}` +
-          `&select=*,author:users(id,name,username,avatar_url,role,email,tag,is_developer)` +
+          `&select=*,author:users(id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style)` +
           `&order=created_at.desc&limit=${limit}`,
       );
       // `created_at.desc` dipakai untuk mengambil yang TERBARU; setelah itu urutannya dibalik
@@ -2853,7 +2861,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer&role=eq.admin&order=created_at.asc",
+        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style&role=eq.admin&order=created_at.asc",
       );
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map((r) => ({
@@ -2923,6 +2931,26 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
       if (!changed.length) return fail(404, "Admin tidak ditemukan");
       return ok({ ok: true, email });
+    }
+
+    /* ------------------------------------------------ gaya pita tag Developer ---- */
+    // Gaya pita tag DEVELOPER. HANYA pemilik asli yang boleh mengubahnya - bukan admin lain,
+    // dan bukan pemegang akses panel Developer. Gaya ini tampil di komentar dan obrolan.
+    if (path === "/profile/dev-tag-style" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya Developer yang boleh mengubah gaya tag");
+      }
+      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 24);
+      const baris = await rows(`users?id=eq.${enc(who.sub)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ dev_tag_style: gaya }),
+      });
+      if (!baris.length) return fail(404, "Profil tidak ditemukan");
+      return ok({ ok: true, style: gaya });
     }
 
     /* ------------------------------------------------------------------------ rilis ---- */
