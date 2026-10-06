@@ -535,6 +535,59 @@ class KyoraRepo(context: Context) {
         return cloud.simpanGayaTagDev(style).map { currentUser = user.copy(devTagStyle = style) }
     }
 
+    /* --------------------------------------------------------------- lewati intro ---- */
+
+    /** Cache dalam memori: kunci `slug|episode`. */
+    private val cacheSkip = mutableMapOf<String, SkipTimes>()
+
+    /**
+     * Jendela intro/outro sebuah episode.
+     *
+     * Hasilnya di-cache di memori supaya mengganti kualitas atau memutar ulang episode yang sama
+     * tidak memanggil backend lagi. Yang kosong pun ikut disimpan — backend sudah mencatatnya
+     * sebagai "tidak ada data", jadi mengulanginya hanya menambah waktu tunggu.
+     */
+    suspend fun skipTimes(anime: String, episode: String, judul: String, panjang: Int): SkipTimes {
+        val kunci = "$anime|$episode"
+        cacheSkip[kunci]?.let { return it }
+        val hasil = cloud.skipTimes(anime, episode, judul, panjang).getOrNull() ?: SkipTimes()
+        cacheSkip[kunci] = hasil
+        return hasil
+    }
+
+    /** Tandai intro/outro sebuah anime — khusus Developer. Cache-nya ikut diperbarui. */
+    suspend fun simpanSkipManual(
+        anime: String,
+        episode: String,
+        opStart: Float? = null,
+        opEnd: Float? = null,
+        edStart: Float? = null,
+        edEnd: Float? = null,
+    ): Result<SkipTimes> {
+        val hasil = cloud.simpanSkipManual(anime, episode, opStart, opEnd, edStart, edEnd)
+        if (hasil.isSuccess) {
+            // Tanda Developer berlaku untuk SELURUH seri, jadi seluruh cache episode judul ini
+            // dibuang — bukan hanya kunci episode yang sedang dibuka. Tanpa ini, episode lain
+            // akan tetap memakai hasil lama sampai aplikasi ditutup.
+            cacheSkip.keys.filter { it.startsWith("$anime|") }.forEach { cacheSkip.remove(it) }
+        }
+        return hasil
+    }
+
+    /** Hapus tanda Developer, kembali ke data otomatis. */
+    suspend fun hapusSkipManual(anime: String, episode: String): Result<Unit> {
+        val hasil = cloud.hapusSkipManual(anime, episode)
+        if (hasil.isSuccess) {
+            cacheSkip.keys.filter { it.startsWith("$anime|") }.forEach { cacheSkip.remove(it) }
+        }
+        return hasil
+    }
+
+    /** Kirim sampel lompatan untuk dipelajari backend. Kegagalan diabaikan. */
+    suspend fun kirimSampelSeek(anime: String, episode: String, dari: Float, ke: Float) {
+        cloud.kirimSampelSeek(anime, episode, dari, ke)
+    }
+
     /** Ikon profil pilihan dari pengaturan (diunggah Developer). */
     val avatarIcons: List<AvatarIcon> get() = remoteConfig.avatarIcons
 

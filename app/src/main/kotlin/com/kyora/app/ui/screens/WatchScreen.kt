@@ -59,6 +59,7 @@ import com.kyora.app.data.AnimeDetail
 import com.kyora.app.data.Episode
 import com.kyora.app.data.EpisodeDetail
 import com.kyora.app.data.HistoryEntry
+import com.kyora.app.data.SkipTimes
 import com.kyora.app.data.Stream
 import com.kyora.app.data.StreamDownloader
 import com.kyora.app.player.KyoraVideoPlayer
@@ -134,6 +135,20 @@ fun WatchScreen(
     // Episode yang sedang dituju saat berpindah episode. Selama tidak kosong, pemutar menampilkan
     // lapisan "sedang memuat" supaya perpindahan episode terlihat jelas — juga di layar penuh.
     var switching by remember { mutableStateOf<String?>(null) }
+    // Jendela intro/outro episode ini. Diambil di latar belakang, TIDAK menghalangi pemutaran:
+    // tombol lewati muncul begitu datanya tiba, dan kalau tidak ada data sama sekali tidak ada
+    // yang ditampilkan. Banyak judul - terutama donghua - memang belum punya datanya.
+    var skipTimes by remember(currentSlug) { mutableStateOf(SkipTimes()) }
+
+    LaunchedEffect(currentSlug, anime?.slug, episode?.episode) {
+        val slug = anime?.slug ?: episode?.animeSlug ?: return@LaunchedEffect
+        val judul = anime?.title ?: episode?.animeTitle ?: return@LaunchedEffect
+        val nomor = episode?.episode.orEmpty()
+        // Panjang episode hanya jadi petunjuk bagi AniSkip. 24 menit dipakai sebagai bawaan
+        // karena durasi sebenarnya baru diketahui setelah pemutaran berjalan.
+        val panjang = if (duration > 0) (duration / 1000L).toInt() else 1440
+        skipTimes = repo.skipTimes(slug, nomor, judul, panjang)
+    }
 
     suspend fun load(showSpinner: Boolean) {
         if (showSpinner) loading = true
@@ -312,6 +327,36 @@ fun WatchScreen(
                             onEnded = {
                                 val next = nextEpisodeSlug(anime, currentSlug)
                                 if (next != null && repo.autoplayNext) switchEpisode(next)
+                            },
+                            skipTimes = skipTimes,
+                            devMode = com.kyora.app.data.AccountConfig.isOwner(repo.currentUser?.email),
+                            onSeekSample = { dari, ke ->
+                                val slug = anime?.slug ?: ep.animeSlug ?: ""
+                                val nomor = ep.episode.orEmpty()
+                                if (slug.isNotBlank() && nomor.isNotBlank()) {
+                                    scope.launch { repo.kirimSampelSeek(slug, nomor, dari, ke) }
+                                }
+                            },
+                            onSimpanSkip = { opA, opB, edA, edB ->
+                                val slug = anime?.slug ?: ep.animeSlug ?: ""
+                                if (slug.isNotBlank()) {
+                                    scope.launch {
+                                        // Disimpan untuk SELURUH seri (episode kosong): intro
+                                        // anime/donghua posisinya konsisten antar episode, jadi
+                                        // Developer cukup menandainya sekali per judul.
+                                        repo.simpanSkipManual(slug, "", opA, opB, edA, edB)
+                                            .onSuccess { skipTimes = it }
+                                    }
+                                }
+                            },
+                            onHapusSkip = {
+                                val slug = anime?.slug ?: ep.animeSlug ?: ""
+                                if (slug.isNotBlank()) {
+                                    scope.launch {
+                                        repo.hapusSkipManual(slug, "")
+                                            .onSuccess { skipTimes = SkipTimes() }
+                                    }
+                                }
                             },
                             modifier = if (fullscreen || inPip) Modifier.weight(1f) else Modifier,
                         )

@@ -13,6 +13,41 @@ data class Stream(
     val headers: Map<String, String> = emptyMap(),
 )
 
+/** Satu jendela waktu (intro atau outro), dalam detik. */
+data class RentangSkip(val mulai: Float, val selesai: Float)
+
+/**
+ * Jendela intro/outro sebuah episode.
+ *
+ * Datang dari backend yang menggabungkan tiga sumber: tanda tangan Developer, AniSkip, dan hasil
+ * belajar dari lompatan pengguna. **Kosong bukan kesalahan** — banyak judul, terutama donghua,
+ * memang belum punya datanya sama sekali.
+ */
+data class SkipTimes(
+    val op: RentangSkip? = null,
+    val ed: RentangSkip? = null,
+    val sumber: String = "",
+) {
+    val ada: Boolean get() = op != null || ed != null
+
+    companion object {
+        fun from(o: JSONObject?): SkipTimes {
+            if (o == null) return SkipTimes()
+            fun rentang(kunci: String): RentangSkip? {
+                val r = o.optJSONObject(kunci) ?: return null
+                val a = r.optDouble("mulai", -1.0)
+                val b = r.optDouble("selesai", -1.0)
+                return if (a >= 0.0 && b > a) RentangSkip(a.toFloat(), b.toFloat()) else null
+            }
+            return SkipTimes(
+                op = rentang("op"),
+                ed = rentang("ed"),
+                sumber = o.optString("sumber"),
+            )
+        }
+    }
+}
+
 /** Satu host download untuk sebuah kualitas. */
 data class DownloadLink(val url: String, val host: String)
 

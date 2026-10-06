@@ -1300,6 +1300,213 @@ const mapComment = (r: any) => ({
 
 /* ------------------------------------------------------------------------------- handler ---- */
 
+
+/* ----------------------------------------------------------------- lewati intro ---- */
+
+/**
+ * Jendela intro/outro sebuah anime.
+ *
+ * Tidak ada satu sumber pun yang cukup, jadi dipakai berurutan:
+ *   1. `manual`  - ditandai Developer dari panel; **selalu menang** atas yang lain.
+ *   2. `aniskip` - otomatis dari AniSkip; butuh MAL ID yang dicari lewat AniList.
+ *   3. `crowd`   - hasil belajar dari lompatan pengguna.
+ *
+ * Lapis 2 dan 3 wajib ada karena AniSkip **tidak punya data donghua sama sekali**
+ * (diuji: tiga judul donghua berbeda semuanya 404), sedangkan katalog ini banyak donghua.
+ */
+
+/** Ubah baris `skip_times` jadi bentuk ringkas yang dipakai aplikasi. */
+// deno-lint-ignore no-explicit-any
+function rapiJendela(r: any) {
+  const op = r?.op_start != null && r?.op_end != null && Number(r.op_end) > Number(r.op_start)
+    ? { mulai: Number(r.op_start), selesai: Number(r.op_end) }
+    : null;
+  const ed = r?.ed_start != null && r?.ed_end != null && Number(r.ed_end) > Number(r.ed_start)
+    ? { mulai: Number(r.ed_start), selesai: Number(r.ed_end) }
+    : null;
+  return { op, ed, sumber: String(r?.sumber ?? "") };
+}
+
+/** Jalankan promise dengan batas waktu; `null` bila lewat batas atau gagal. */
+async function denganBatas<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/**
+ * Judul katalog -> MAL ID, lewat AniList (gratis, tanpa kunci).
+ *
+ * Hasilnya di-cache termasuk yang gagal, supaya kuota AniList tidak terbuang. AniList membatasi
+ * sekitar 30 permintaan/menit dan mudah membalas 429 — kalau itu yang terjadi, hasilnya **tidak**
+ * disimpan supaya bisa dicoba lagi nanti.
+ */
+async function malIdUntuk(slug: string, judul: string): Promise<number | null> {
+  const ada = await rows("anime_mal?select=mal_id&anime_slug=eq." + enc(slug) + "&limit=1");
+  if (ada.length) return ada[0].mal_id == null ? null : Number(ada[0].mal_id);
+
+  const simpan = async (mal: number | null) => {
+    await rows("anime_mal?on_conflict=anime_slug", {
+      method: "POST",
+      headers: MERGE,
+      body: JSON.stringify({
+        anime_slug: slug,
+        mal_id: mal,
+        judul,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+  };
+
+  let mal: number | null = null;
+  try {
+    const res = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Kyora/1.0" },
+      body: JSON.stringify({
+        query: "query($s:String){Media(search:$s,type:ANIME){idMal}}",
+        variables: { s: judul },
+      }),
+    });
+    if (res.status === 404) {
+      // AniList memakai 404 untuk "judul ini tidak ada di sana" (khas donghua). Ini jawaban
+      // pasti, jadi disimpan supaya tidak ditanyakan ulang setiap kali episode diputar.
+      await simpan(null);
+      return null;
+    }
+    // 429 / 5xx / jaringan = kegagalan sementara; JANGAN disimpan sebagai "tidak ketemu".
+    if (!res.ok) return null;
+    const d = await res.json();
+    const id = d?.data?.Media?.idMal;
+    mal = typeof id === "number" ? id : null;
+  } catch {
+    return null;
+  }
+
+  await simpan(mal);
+  return mal;
+}
+
+/** Tanya AniSkip untuk satu episode, lalu simpan hasilnya supaya tidak diulang. */
+// deno-lint-ignore no-explicit-any
+async function cariDariAniSkip(
+  slug: string,
+  episode: string,
+  panjang: number,
+  judul: string,
+): Promise<any | null> {
+  if (!judul) return null;
+  const mal = await malIdUntuk(slug, judul);
+  if (!mal) return null;
+
+  const url = "https://api.aniskip.com/v2/skip-times/" + mal + "/" + enc(episode) +
+    "?types[]=op&types[]=ed" + (panjang > 0 ? "&episodeLength=" + Math.round(panjang) : "");
+
+  // deno-lint-ignore no-explicit-any
+  let hasil: any = null;
+  try {
+    const res = await fetch(url, { headers: { "user-agent": "Kyora/1.0" } });
+    // 404 = AniSkip memang tidak punya datanya (khas donghua). Bukan kesalahan.
+    if (!res.ok) return null;
+    hasil = await res.json();
+  } catch {
+    return null;
+  }
+  if (!hasil?.found || !Array.isArray(hasil.results)) return null;
+
+  // deno-lint-ignore no-explicit-any
+  const interval = (jenis: string) =>
+    hasil.results.find((r: any) => r?.skipType === jenis)?.interval ?? null;
+  const op = interval("op");
+  const ed = interval("ed");
+  if (!op && !ed) return null;
+
+  const baris = {
+    anime_slug: slug,
+    episode_number: episode,
+    op_start: op ? op.startTime : null,
+    op_end: op ? op.endTime : null,
+    ed_start: ed ? ed.startTime : null,
+    ed_end: ed ? ed.endTime : null,
+    sumber: "aniskip",
+    updated_at: new Date().toISOString(),
+  };
+  const simpan = await rows("skip_times?on_conflict=anime_slug,episode_number", {
+    method: "POST",
+    headers: MERGE,
+    body: JSON.stringify(baris),
+  });
+  return simpan[0] ?? baris;
+}
+
+/**
+ * Belajar dari lompatan pengguna.
+ *
+ * Ini satu-satunya lapis yang bisa menutup donghua tanpa kerja manual. Dipanggil setiap kali
+ * pengguna melompat maju di awal episode; begitu beberapa pengguna berbeda sepakat pada waktu
+ * yang sama, waktu itu disimpan sebagai jendela intro.
+ */
+async function pelajariLompatan(slug: string, episode: string) {
+  // Jangan pernah menimpa hasil tanda tangan Developer.
+  const sudah = await rows(
+    "skip_times?select=id,sumber&anime_slug=eq." + enc(slug) + "&limit=5",
+  );
+  // deno-lint-ignore no-explicit-any
+  if ((sudah as any[]).some((r) => r.sumber === "manual")) return false;
+
+  const tepat = await rows(
+    "skip_times?select=id&anime_slug=eq." + enc(slug) + "&episode_number=eq." + enc(episode) + "&limit=1",
+  );
+  if (tepat.length) return false;
+
+  const sampel = await rows(
+    "skip_seek_samples?select=dari,ke,user_id&anime_slug=eq." + enc(slug) +
+      "&episode_number=eq." + enc(episode) + "&order=dari.asc&limit=300",
+  );
+  if (sampel.length < 3) return false;
+
+  // Kelompok terbesar yang saling berdekatan (<= 6 detik) menang.
+  // deno-lint-ignore no-explicit-any
+  const arr = sampel as any[];
+  let terbaik: any[] = [];
+  for (const s of arr) {
+    const kelompok = arr.filter(
+      (o) => Math.abs(Number(o.dari) - Number(s.dari)) <= 6 &&
+        Math.abs(Number(o.ke) - Number(s.ke)) <= 6,
+    );
+    if (kelompok.length > terbaik.length) terbaik = kelompok;
+  }
+
+  // Pengguna yang sama tidak boleh dihitung berkali-kali.
+  const unik = new Set(terbaik.map((o) => String(o.user_id ?? "")).filter(Boolean));
+  if (unik.size < 3) return false;
+
+  const rata = (angka: number[]) => angka.reduce((a, b) => a + b, 0) / angka.length;
+  await rows("skip_times?on_conflict=anime_slug,episode_number", {
+    method: "POST",
+    headers: MERGE,
+    body: JSON.stringify({
+      anime_slug: slug,
+      episode_number: episode,
+      op_start: Math.round(rata(terbaik.map((o) => Number(o.dari)))),
+      op_end: Math.round(rata(terbaik.map((o) => Number(o.ke)))),
+      sumber: "crowd",
+      updated_at: new Date().toISOString(),
+    }),
+  });
+  return true;
+}
+
 Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
 
@@ -2976,6 +3183,128 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       } catch (err) {
         return fail(502, `Gagal menghubungi GitHub: ${(err as Error).message}`);
       }
+    }
+
+    /* -------------------------------------------------------------------- lewati intro ---- */
+    // Jendela intro/outro. Dibaca TANPA login (isinya bukan rahasia) supaya pemutaran tidak
+    // menunggu sesi. Urutan prioritas: manual > aniskip/crowd > coba AniSkip sekali.
+    if (path === "/skip" && method === "GET") {
+      const slug = String(q.get("anime") ?? "").trim();
+      const episode = String(q.get("episode") ?? "").trim();
+      const panjang = Number(q.get("panjang") ?? 0) || 0;
+      const judul = String(q.get("judul") ?? "").trim();
+      if (!slug) return fail(400, "Parameter anime wajib diisi");
+
+      // deno-lint-ignore no-explicit-any
+      const ambil = async (ep: string): Promise<any | null> => {
+        const found = await rows(
+          "skip_times?select=*&anime_slug=eq." + enc(slug) +
+            "&episode_number=eq." + enc(ep) + "&limit=1",
+        );
+        return found[0] ?? null;
+      };
+
+      const tepat = episode ? await ambil(episode) : null;
+      const seri = await ambil("");
+
+      // Tanda tangan Developer selalu menang, di tingkat mana pun.
+      if (tepat?.sumber === "manual") return ok(rapiJendela(tepat));
+      if (seri) return ok(rapiJendela(seri));
+      if (tepat) return ok(rapiJendela(tepat));
+
+      // Belum ada sama sekali -> coba AniSkip sekali. Diberi batas waktu supaya pemutaran
+      // tidak pernah tertahan lama oleh layanan luar yang lambat.
+      if (episode && judul) {
+        const hasil = await denganBatas(cariDariAniSkip(slug, episode, panjang, judul), 7000);
+        if (hasil) return ok(rapiJendela(hasil));
+      }
+      return ok({});
+    }
+
+    /** Tandai intro/outro sebuah anime - HANYA Developer. */
+    if (path === "/skip/manual" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya Developer yang boleh menandai intro");
+      }
+      const slug = String(payload.anime ?? "").trim();
+      if (!slug) return fail(400, "Anime tidak dikenal");
+      const episode = String(payload.episode ?? "").trim();
+      const angka = (v: unknown) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 ? n : null;
+      };
+      const baris = {
+        anime_slug: slug,
+        episode_number: episode,
+        op_start: angka(payload.op_start),
+        op_end: angka(payload.op_end),
+        ed_start: angka(payload.ed_start),
+        ed_end: angka(payload.ed_end),
+        sumber: "manual",
+        updated_at: new Date().toISOString(),
+      };
+      const simpan = await rows("skip_times?on_conflict=anime_slug,episode_number", {
+        method: "POST",
+        headers: MERGE,
+        body: JSON.stringify(baris),
+      });
+      return ok(rapiJendela(simpan[0] ?? baris));
+    }
+
+    /** Hapus tanda Developer, kembali ke data otomatis - HANYA Developer. */
+    if (path === "/skip/hapus" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya Developer yang boleh menghapus tanda intro");
+      }
+      const slug = String(payload.anime ?? "").trim();
+      if (!slug) return fail(400, "Anime tidak dikenal");
+      const episode = String(payload.episode ?? "").trim();
+      await rows(
+        "skip_times?anime_slug=eq." + enc(slug) + "&episode_number=eq." + enc(episode),
+        { method: "DELETE", headers: REPR },
+      );
+      return ok({ dihapus: true });
+    }
+
+    /**
+     * Catat lompatan pengguna untuk dipelajari.
+     *
+     * Hanya lompatan di awal episode yang menarik - itulah jendela intro. Lompatan di tengah
+     * film (mencari adegan) sengaja diabaikan supaya datanya tidak tercemar.
+     */
+    if (path === "/skip/sample" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const slug = String(payload.anime ?? "").trim();
+      const episode = String(payload.episode ?? "").trim();
+      const dari = Number(payload.dari);
+      const ke = Number(payload.ke);
+      if (!slug || !episode) return fail(400, "Anime/episode kosong");
+      if (!Number.isFinite(dari) || !Number.isFinite(ke)) return fail(400, "Waktu tidak valid");
+      // Lompatan harus di awal episode dan cukup jauh untuk berarti.
+      if (dari > 240 || ke <= dari + 15 || ke > 300) return ok({ dicatat: false });
+
+      await rows("skip_seek_samples", {
+        method: "POST",
+        headers: REPR,
+        body: JSON.stringify({
+          anime_slug: slug,
+          episode_number: episode,
+          dari: Math.round(dari),
+          ke: Math.round(ke),
+          user_id: who.sub,
+        }),
+      });
+
+      const dipelajari = await pelajariLompatan(slug, episode).catch(() => false);
+      return ok({ dicatat: true, dipelajari });
     }
 
     /* ------------------------------------------------------------------------ notifikasi ---- */

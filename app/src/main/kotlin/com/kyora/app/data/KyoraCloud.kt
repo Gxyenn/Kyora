@@ -148,6 +148,72 @@ class KyoraCloud {
         }
     }
 
+    /* --------------------------------------------------------------- lewati intro ---- */
+
+    /**
+     * Jendela intro/outro satu episode.
+     *
+     * `judul` ikut dikirim supaya backend bisa mencari MAL ID di AniList saat datanya belum
+     * pernah dicari — tanpa itu, pencarian judul harus lewat katalog lagi.
+     */
+    suspend fun skipTimes(
+        anime: String,
+        episode: String,
+        judul: String,
+        panjang: Int,
+    ): Result<SkipTimes> = runCatching {
+        val path = "/skip?anime=${enc(anime)}&episode=${enc(episode)}" +
+            "&judul=${enc(judul)}&panjang=${panjang.coerceAtLeast(0)}"
+        SkipTimes.from(call("GET", path).optJSONObject("data"))
+    }
+
+    /** Tandai intro/outro sebuah anime — hanya Developer yang diizinkan server. */
+    suspend fun simpanSkipManual(
+        anime: String,
+        episode: String,
+        opStart: Float? = null,
+        opEnd: Float? = null,
+        edStart: Float? = null,
+        edEnd: Float? = null,
+    ): Result<SkipTimes> = runCatching {
+        val body = JSONObject().put("anime", anime).put("episode", episode)
+        opStart?.let { body.put("op_start", it.toDouble()) }
+        opEnd?.let { body.put("op_end", it.toDouble()) }
+        edStart?.let { body.put("ed_start", it.toDouble()) }
+        edEnd?.let { body.put("ed_end", it.toDouble()) }
+        SkipTimes.from(call("POST", "/skip/manual", body).optJSONObject("data"))
+    }
+
+    /** Hapus tanda Developer, kembali ke data otomatis. */
+    suspend fun hapusSkipManual(anime: String, episode: String): Result<Unit> = runCatching {
+        call("POST", "/skip/hapus", JSONObject().put("anime", anime).put("episode", episode))
+        Unit
+    }
+
+    /**
+     * Catat lompatan pengguna supaya jendela intro bisa dipelajari otomatis.
+     *
+     * Ini satu-satunya lapis yang bisa menutup donghua tanpa kerja manual, karena AniSkip tidak
+     * punya datanya sama sekali.
+     */
+    suspend fun kirimSampelSeek(
+        anime: String,
+        episode: String,
+        dari: Float,
+        ke: Float,
+    ): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/skip/sample",
+            JSONObject()
+                .put("anime", anime)
+                .put("episode", episode)
+                .put("dari", dari.toDouble())
+                .put("ke", ke.toDouble()),
+        )
+        Unit
+    }
+
     /* -------------------------------------------------------------------- profil ---- */
 
     suspend fun profile(sub: String): Result<KyoraUser?> = runCatching {
