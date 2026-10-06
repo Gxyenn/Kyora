@@ -52,9 +52,22 @@ import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AvatarIcon
 import com.kyora.app.data.ImageUpload
+import com.kyora.app.ui.components.BENTUK_TAG_DEV
+import com.kyora.app.ui.components.BentukTag
+import com.kyora.app.ui.components.BentukTagDev
+import com.kyora.app.ui.components.GayaTagDev
+import com.kyora.app.ui.components.IKON_TAG_DEV
+import com.kyora.app.ui.components.IkonTagDev
 import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.WARNA_TAG_DEV
+import com.kyora.app.ui.components.WarnaTagDev
+import com.kyora.app.ui.components.gayaTagDev
+import com.kyora.app.ui.components.isianTag
 import com.kyora.app.ui.components.kyoraBackdropBrush
+import com.kyora.app.ui.components.tepiTag
+import com.kyora.app.ui.components.warnaTeksTag
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
@@ -107,8 +120,15 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
     val ikonPilihan = repo.avatarIcons
     val sisaGantiNama = user?.renameCooldownLeft() ?: 0L
 
+    // Tag Developer - hanya pemilik asli. Perubahannya ikut ditahan seperti foto/nama: baru
+    // dikirim ke server saat Simpan ditekan.
+    val pemilik = com.kyora.app.data.AccountConfig.isOwner(user?.email)
+    var tagTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(user?.devTagStyle).kode) }
+    var tagDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(user?.devTagStyle)) }
+
     val adaPerubahan = avatarDipilih != avatarTersimpan ||
-        (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan)
+        (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan) ||
+        (pemilik && tagDipilih.kode != tagTersimpan)
     val bolehSimpan = adaPerubahan && !sibuk && namaBaru.trim().isNotEmpty()
 
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -149,12 +169,18 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                 repo.updateUsername(namaBaru.trim())
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan nama" }
             }
+            if (gagalPesan == null && pemilik && tagDipilih.kode != tagTersimpan) {
+                repo.simpanGayaTagDev(tagDipilih.kode)
+                    .onFailure { gagalPesan = it.message ?: "Gagal menyimpan tag" }
+            }
 
             val terbaru = repo.currentUser
             avatarTersimpan = terbaru?.avatarUrl
             avatarDipilih = avatarTersimpan
             namaTersimpan = terbaru?.displayName.orEmpty()
             namaBaru = namaTersimpan
+            tagTersimpan = gayaTagDev(terbaru?.devTagStyle).kode
+            tagDipilih = gayaTagDev(terbaru?.devTagStyle)
 
             if (gagalPesan == null) {
                 galat = false
@@ -346,6 +372,65 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
+            // Tag Developer - khusus pemilik asli, sejajar dengan ganti foto dan nama.
+            if (pemilik) {
+                item {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(KyoraCard)
+                            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                    ) {
+                        Text("Tag Developer", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Khusus Developer. Pilih warna, bentuk ujung, dan ikon pitanya. Gaya ini tampil di komentar dan obrolan.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            TagDevBanner(style = tagDipilih, fontSize = 10f)
+                        }
+                        Spacer(Modifier.height(16.dp))
+
+                        Text("Warna", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(9.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            items(WARNA_TAG_DEV, key = { it.id }) { w ->
+                                PilihanWarna(w, terpilih = tagDipilih.warna.id == w.id) {
+                                    tagDipilih = tagDipilih.copy(warna = w)
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Text("Bentuk ujung", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(9.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(BENTUK_TAG_DEV, key = { it.id }) { b ->
+                                PilihanBentuk(b, tagDipilih.warna.warna, tagDipilih.bentuk == b) {
+                                    tagDipilih = tagDipilih.copy(bentuk = b)
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Text("Ikon", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(9.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            items(IKON_TAG_DEV, key = { it.id }) { i ->
+                                PilihanIkon(i, tagDipilih.warna.warna, tagDipilih.ikon.id == i.id) {
+                                    tagDipilih = tagDipilih.copy(ikon = i)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 Column(Modifier.fillMaxWidth()) {
                     if (adaPerubahan) {
@@ -386,6 +471,105 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Satu bulatan warna pada deretan pilihan warna tag. */
+@Composable
+private fun PilihanWarna(
+    warna: WarnaTagDev,
+    terpilih: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(if (terpilih) warna.warna.copy(alpha = 0.22f) else Color.Transparent)
+            .border(
+                width = if (terpilih) 2.dp else 1.dp,
+                color = if (terpilih) warna.warna.copy(alpha = 0.9f) else KyoraBorder,
+                shape = CircleShape,
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(warna.warna.copy(alpha = 0.85f)),
+        )
+    }
+}
+
+/** Pratinjau satu bentuk ujung, digambar persis seperti pitanya nanti. */
+@Composable
+private fun PilihanBentuk(
+    bentuk: BentukTagDev,
+    warna: Color,
+    terpilih: Boolean,
+    onClick: () -> Unit,
+) {
+    val bentukTag = remember(bentuk) { BentukTag(bentuk) }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() },
+    ) {
+        Box(
+            Modifier
+                .size(width = 54.dp, height = 24.dp)
+                .clip(bentukTag)
+                .background(isianTag(warna))
+                .border(1.dp, if (terpilih) warna.copy(alpha = 0.85f) else tepiTag(warna), bentukTag),
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            bentuk.nama,
+            color = if (terpilih) KyoraForeground else KyoraMutedForeground,
+            fontSize = 9.5.sp,
+            fontWeight = if (terpilih) FontWeight.Bold else FontWeight.Medium,
+        )
+    }
+}
+
+/** Satu pilihan ikon tag. "Tanpa ikon" digambar sebagai tanda pisah. */
+@Composable
+private fun PilihanIkon(
+    ikon: IkonTagDev,
+    warna: Color,
+    terpilih: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (terpilih) warna.copy(alpha = 0.22f) else KyoraBorder.copy(alpha = 0.22f))
+            .border(
+                width = if (terpilih) 1.5.dp else 1.dp,
+                color = if (terpilih) warna.copy(alpha = 0.85f) else KyoraBorder.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(11.dp),
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        val vektor = ikon.ikon
+        if (vektor == null) {
+            Text(
+                "—",
+                color = if (terpilih) KyoraForeground else KyoraMutedForeground,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        } else {
+            Icon(
+                imageVector = vektor,
+                contentDescription = ikon.nama,
+                tint = if (terpilih) warnaTeksTag(warna) else KyoraMutedForeground,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

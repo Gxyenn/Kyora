@@ -8,8 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,11 +53,8 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.ActionRow
 import com.kyora.app.ui.components.AppInfoSheet
-import com.kyora.app.ui.components.GAYA_TAG_DEV
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
-import com.kyora.app.ui.components.TagDevBanner
-import com.kyora.app.ui.components.gayaTagDev
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAdminBadge
@@ -149,8 +143,6 @@ fun ProfileScreen(
     // Konfirmasi keluar akun: keluar itu tindakan yang tidak bisa dibatalkan (harus login ulang),
     // jadi wajar ditanya sekali.
     var showSignOut by remember { mutableStateOf(false) }
-    // Pemilih gaya pita tag DEVELOPER - hanya pemilik asli yang melihatnya.
-    var showDevTagPicker by remember { mutableStateOf(false) }
 
     // Sisa jeda ganti nama (ms) yang perlu diberitahukan; > 0 berarti pemberitahuan tampil.
     var renameNotice by remember { mutableStateOf(0L) }
@@ -392,41 +384,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Gaya pita tag DEVELOPER - HANYA pemilik asli. Admin lain dan pemegang akses panel
-            // Developer tidak melihat pengaturan ini, dan server pun menolak permintaan mereka.
-            if (com.kyora.app.data.AccountConfig.isOwner(user?.email)) {
-                item {
-                    SettingsGroup("Gaya Tag Developer") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TagDevBanner(style = gayaTagDev(user?.devTagStyle), fontSize = 9f)
-                            Spacer(Modifier.weight(1f))
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(KyoraPrimary.copy(alpha = 0.18f))
-                                    .clickable { showDevTagPicker = true }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                            ) {
-                                Text(
-                                    "Ganti",
-                                    color = KyoraPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Pilih gaya pita tag DEVELOPER. Gaya ini tampil di komentar dan obrolan, untuk semua orang.",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                            lineHeight = 15.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                }
-            }
-
             item {
                 SettingsGroup("Lainnya") {
                     ActionRow(
@@ -456,21 +413,6 @@ fun ProfileScreen(
                 )
             }
         }
-    }
-
-    if (showDevTagPicker) {
-        DevTagPickerDialog(
-            current = user?.devTagStyle ?: "",
-            onDismiss = { showDevTagPicker = false },
-            onPick = { id ->
-                showDevTagPicker = false
-                scope.launch {
-                    repo.simpanGayaTagDev(id)
-                    // Segarkan state layar supaya pratinjau di atas ikut berubah.
-                    user = repo.currentUser
-                }
-            },
-        )
     }
 
     if (showSignOut) {
@@ -776,82 +718,6 @@ private fun ToggleRow(
 }
 
 /* ---------------------------------------------------------------------------------- dialog ---- */
-
-/**
- * Pemilih gaya pita tag DEVELOPER.
- *
- * Setiap baris menampilkan pratinjau pitanya langsung, jadi Developer bisa memilih tanpa menebak.
- */
-@Composable
-private fun DevTagPickerDialog(
-    current: String,
-    onDismiss: () -> Unit,
-    onPick: (String) -> Unit,
-) {
-    val terpilih = current.ifBlank { GAYA_TAG_DEV.first().id }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = KyoraCard,
-        title = {
-            Text(
-                "Gaya Tag Developer",
-                color = KyoraForeground,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                GAYA_TAG_DEV.forEach { gaya ->
-                    val dipilih = gaya.id.equals(terpilih, ignoreCase = true)
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (dipilih) KyoraPrimary.copy(alpha = 0.14f) else Color.Transparent,
-                            )
-                            .clickable { onPick(gaya.id) }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TagDevBanner(style = gaya, fontSize = 9f)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            gaya.nama,
-                            color = KyoraForeground,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (dipilih) {
-                            Icon(
-                                KyoraIcons.CheckCircle,
-                                contentDescription = "Dipilih",
-                                tint = KyoraPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-            }
-        },
-        confirmButton = {
-            Text(
-                "Tutup",
-                color = KyoraMutedForeground,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onDismiss() },
-            )
-        },
-    )
-}
 
 @Composable
 private fun UsernameDialog(

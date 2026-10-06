@@ -293,7 +293,7 @@ fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
 }
 
 /**
- * Chip **DEVELOPER** berupa pita bergaya (lihat [GAYA_TAG_DEV]).
+ * Chip **DEVELOPER** berupa pita bergaya (lihat [GayaTagDev]).
  *
  * Bentuk dan warnanya mengikuti gaya yang dipilih Developer di pengaturan profil, jadi tag ini
  * tampil sama di komentar maupun obrolan. `denganLencana = false` dipakai saat centang birunya
@@ -301,7 +301,7 @@ fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
  */
 @Composable
 fun DevRoleChip(
-    fontSize: Float = 9f,
+    fontSize: Float = 8.5f,
     modifier: Modifier = Modifier,
     gaya: String = "",
     denganLencana: Boolean = true,
@@ -367,7 +367,7 @@ fun UserNameWithRole(
         if (sebagaiDeveloper) {
             Spacer(Modifier.width(5.dp))
             DevRoleChip(
-                fontSize = (fontSize - 2f).coerceAtLeast(7f),
+                fontSize = (fontSize - 3.5f).coerceAtLeast(6.5f),
                 gaya = devTagStyle,
                 denganLencana = false,
             )

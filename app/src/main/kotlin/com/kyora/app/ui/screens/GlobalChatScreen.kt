@@ -826,7 +826,7 @@ private fun PengumumanItem(
                     Spacer(Modifier.width(3.dp))
                     DevBadge(size = 11.dp)
                     Spacer(Modifier.width(5.dp))
-                    DevRoleChip(fontSize = 7.5f, gaya = pesan.author.devTagStyle, denganLencana = false)
+                    DevRoleChip(fontSize = 7f, gaya = pesan.author.devTagStyle, denganLencana = false)
                 } else if (pesan.author.role == UserRole.ADMIN) {
                     Spacer(Modifier.width(3.dp))
                     AdminBadge(size = 11.dp)

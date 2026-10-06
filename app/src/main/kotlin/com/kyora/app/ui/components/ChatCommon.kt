@@ -314,7 +314,7 @@ fun ChatBubble(
                         DevBadge(size = 13.dp)
                         Spacer(Modifier.width(5.dp))
                         // Pita DEVELOPER memakai gaya pilihan Developer.
-                        DevRoleChip(fontSize = 8f, gaya = authorDevTagStyle, denganLencana = false)
+                        DevRoleChip(fontSize = 7.5f, gaya = authorDevTagStyle, denganLencana = false)
                     } else if (authorRole == UserRole.ADMIN) {
                         Spacer(Modifier.width(4.dp))
                         AdminBadge(size = 13.dp)
