@@ -215,15 +215,12 @@ fun KyoraVideoPlayer(
     onEnded: () -> Unit,
     /** Jendela intro/outro episode ini. Kosong = belum ada datanya (umum pada donghua). */
     skipTimes: SkipTimes = SkipTimes(),
-    /** `true` hanya untuk Developer - memunculkan alat penanda intro di panel pengaturan. */
-    devMode: Boolean = false,
+    /** Tombol Lewati Intro/Outro aktif atau tidak (diatur dari Pengaturan pemutar). */
+    skipAktif: Boolean = true,
+    /** Dipanggil saat pengguna mengubah aktif/matinya tombol Lewati Intro. */
+    onToggleSkip: (Boolean) -> Unit = {},
     /** Dipanggil saat pengguna melompat maju di awal episode; bahan belajar backend. */
     onSeekSample: (dari: Float, ke: Float) -> Unit = { _, _ -> },
-    /** Simpan tanda intro/outro (khusus Developer). */
-    onSimpanSkip: (opStart: Float?, opEnd: Float?, edStart: Float?, edEnd: Float?) -> Unit =
-        { _, _, _, _ -> },
-    /** Hapus tanda Developer, kembali ke data otomatis. */
-    onHapusSkip: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -592,22 +589,6 @@ fun KyoraVideoPlayer(
             onSeekSample(posisiTerakhir, sekarang)
         }
         posisiTerakhir = sekarang
-    }
-
-    /* ------------------------------------------------- penanda intro (Developer) ---- */
-
-    // Nilai yang sedang ditandai. Disimpan di sini — bukan di dalam popup — supaya tidak hilang
-    // saat popup ditutup di antara menandai awal dan menandai akhir.
-    var devOpA by remember(mediaId) { mutableStateOf<Float?>(null) }
-    var devOpB by remember(mediaId) { mutableStateOf<Float?>(null) }
-    var devEdA by remember(mediaId) { mutableStateOf<Float?>(null) }
-    var devEdB by remember(mediaId) { mutableStateOf<Float?>(null) }
-    // Diisi dari data yang sudah ada supaya Developer MENGOREKSI, bukan menandai dari nol.
-    LaunchedEffect(skipTimes, mediaId) {
-        devOpA = skipTimes.op?.mulai
-        devOpB = skipTimes.op?.selesai
-        devEdA = skipTimes.ed?.mulai
-        devEdB = skipTimes.ed?.selesai
     }
 
     LaunchedEffect(controlsVisible, isPlaying, locked, showSettings, showEpisodes) {
@@ -1115,8 +1096,9 @@ fun KyoraVideoPlayer(
         TombolLewati(
             player = player,
             skipTimes = skipTimes,
-            // PiP tidak lagi menghalangi: tombol tetap muncul di jendela kecil sekalipun.
-            terhalang = locked || switchingLabel != null,
+            // PiP tidak menghalangi: tombol tetap muncul di jendela kecil sekalipun. Dimatikan
+            // lewat Pengaturan pemutar berarti tombolnya tidak pernah muncul sama sekali.
+            terhalang = locked || switchingLabel != null || !skipAktif,
             onLewati = { selesai ->
                 lewatiBarusan = true
                 player.seekTo((selesai * 1000f).toLong())
@@ -1219,23 +1201,8 @@ fun KyoraVideoPlayer(
                 showSettings = false
                 showDownloadSheet = true
             },
-            devMode = devMode,
-            posisiDetik = position / 1000f,
-            devOpA = devOpA,
-            devOpB = devOpB,
-            devEdA = devEdA,
-            devEdB = devEdB,
-            onTandai = { jenis ->
-                val kini = position / 1000f
-                when (jenis) {
-                    "op_a" -> { devOpA = kini; devOpB = null }
-                    "op_b" -> devOpB = kini
-                    "ed_a" -> { devEdA = kini; devEdB = null }
-                    "ed_b" -> devEdB = kini
-                }
-            },
-            onSimpanTanda = { onSimpanSkip(devOpA, devOpB, devEdA, devEdB) },
-            onHapusTanda = onHapusSkip,
+            skipAktif = skipAktif,
+            onToggleSkip = onToggleSkip,
             onDismiss = { showSettings = false },
         )
     }
@@ -1979,18 +1946,9 @@ private fun SettingsPopup(
     onSubtitlesOff: () -> Unit,
     onSubtitleTrack: (TrackChoice) -> Unit,
     onRequestDownloadSheet: () -> Unit,
-    /** `true` hanya untuk Developer - memunculkan alat penanda intro. */
-    devMode: Boolean = false,
-    /** Posisi pemutaran sekarang, dalam detik. */
-    posisiDetik: Float = 0f,
-    devOpA: Float? = null,
-    devOpB: Float? = null,
-    devEdA: Float? = null,
-    devEdB: Float? = null,
-    /** `"op_a"`, `"op_b"`, `"ed_a"`, `"ed_b"` - tandai batas pada posisi sekarang. */
-    onTandai: (String) -> Unit = {},
-    onSimpanTanda: () -> Unit = {},
-    onHapusTanda: () -> Unit = {},
+    /** Tombol Lewati Intro/Outro aktif atau tidak. */
+    skipAktif: Boolean = true,
+    onToggleSkip: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -2092,6 +2050,22 @@ private fun SettingsPopup(
                     }
                 }
 
+                // Sesederhana mungkin: satu sakelar aktif/mati. Kalau aktif, tombol Lewati
+                // Intro/Outro memakai data yang tersedia; kalau episode itu tidak punya data,
+                // tombolnya memang tidak muncul. Tidak ada penandaan manual di sini.
+                PopupSection("Lewati Intro") {
+                    PopupRow(
+                        label = "Tampilkan tombol Lewati Intro/Outro",
+                        trailing = if (skipAktif) "Aktif" else "Mati",
+                        selected = skipAktif,
+                        onClick = { onToggleSkip(!skipAktif) },
+                    )
+                    PopupNote(
+                        "Kalau aktif, tombol muncul saat intro/outro berjalan memakai data yang " +
+                            "tersedia. Kalau episode itu belum punya data, tombolnya tidak muncul."
+                    )
+                }
+
                 PopupSection("Download") {
                     if (streams.isEmpty()) {
                         PopupNote("Episode ini tidak menyediakan berkas yang bisa diunduh.")
@@ -2138,108 +2112,8 @@ private fun SettingsPopup(
                     }
                 }
 
-                // Alat penanda intro - HANYA Developer. Inilah yang menutup celah donghua:
-                // AniSkip tidak punya datanya sama sekali dan tidak ada sumber publik lain.
-                if (devMode) {
-                    Spacer(Modifier.height(16.dp))
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.05f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-                            .padding(13.dp),
-                    ) {
-                        Text(
-                            "Tandai Intro (Developer)",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "Putar sampai batas yang diinginkan, jeda, lalu tekan tombolnya. " +
-                                "Posisi sekarang: ${formatTime((posisiDetik * 1000f).toLong())}",
-                            color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 10.sp,
-                        )
-                        Spacer(Modifier.height(11.dp))
-                        BarisTanda(
-                            judul = "Intro",
-                            mulai = devOpA,
-                            selesai = devOpB,
-                            onMulai = { onTandai("op_a") },
-                            onSelesai = { onTandai("op_b") },
-                        )
-                        Spacer(Modifier.height(7.dp))
-                        BarisTanda(
-                            judul = "Outro",
-                            mulai = devEdA,
-                            selesai = devEdB,
-                            onMulai = { onTandai("ed_a") },
-                            onSelesai = { onTandai("ed_b") },
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TombolKecil("Simpan tanda", aktif = true, onClick = onSimpanTanda)
-                            TombolKecil("Hapus tanda", aktif = false, onClick = onHapusTanda)
-                        }
-                        Spacer(Modifier.height(7.dp))
-                        Text(
-                            "Tanda ini menimpa data AniSkip dan berlaku untuk semua episode seri " +
-                                "ini, jadi cukup ditandai sekali.",
-                            color = Color.White.copy(alpha = 0.42f),
-                            fontSize = 9.5.sp,
-                        )
-                    }
-                }
-
                 Spacer(Modifier.height(6.dp))
         }
-    }
-}
-
-/** Satu baris penanda (Intro atau Outro) dengan tombol awal/akhir. */
-@Composable
-private fun BarisTanda(
-    judul: String,
-    mulai: Float?,
-    selesai: Float?,
-    onMulai: () -> Unit,
-    onSelesai: () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(judul, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                (mulai?.let { formatTime((it * 1000f).toLong()) } ?: "--:--") +
-                    "  →  " +
-                    (selesai?.let { formatTime((it * 1000f).toLong()) } ?: "--:--"),
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 10.sp,
-            )
-        }
-        TombolKecil("Mulai", aktif = false, onClick = onMulai)
-        Spacer(Modifier.width(6.dp))
-        TombolKecil("Selesai", aktif = false, onClick = onSelesai)
-    }
-}
-
-/** Tombol kecil untuk panel penanda. Lebih rapat daripada [PillButton]. */
-@Composable
-private fun TombolKecil(label: String, aktif: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (aktif) com.kyora.app.ui.theme.KyoraPrimary.copy(alpha = 0.9f)
-                else Color.White.copy(alpha = 0.16f)
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(10.dp))
-            .kyoraClickableTight(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -139,6 +139,8 @@ fun WatchScreen(
     // tombol lewati muncul begitu datanya tiba, dan kalau tidak ada data sama sekali tidak ada
     // yang ditampilkan. Banyak judul - terutama donghua - memang belum punya datanya.
     var skipTimes by remember(currentSlug) { mutableStateOf(SkipTimes()) }
+    // Aktif/matinya tombol Lewati Intro/Outro. Pilihan ini tersimpan di perangkat.
+    var skipAktif by remember { mutableStateOf(repo.skipIntroAktif) }
 
     // Durasi asli baru diketahui setelah pemutaran berjalan. Begitu diketahui, jendela intro
     // diambil ulang dengan panjang yang benar — inilah yang membuat anime 12 menit (yang dulu
@@ -332,33 +334,16 @@ fun WatchScreen(
                                 if (next != null && repo.autoplayNext) switchEpisode(next)
                             },
                             skipTimes = skipTimes,
-                            devMode = com.kyora.app.data.AccountConfig.isOwner(repo.currentUser?.email),
+                            skipAktif = skipAktif,
+                            onToggleSkip = { aktif ->
+                                skipAktif = aktif
+                                repo.skipIntroAktif = aktif
+                            },
                             onSeekSample = { dari, ke ->
                                 val slug = anime?.slug ?: ep.animeSlug ?: ""
                                 val nomor = ep.episode.orEmpty()
                                 if (slug.isNotBlank() && nomor.isNotBlank()) {
                                     scope.launch { repo.kirimSampelSeek(slug, nomor, dari, ke) }
-                                }
-                            },
-                            onSimpanSkip = { opA, opB, edA, edB ->
-                                val slug = anime?.slug ?: ep.animeSlug ?: ""
-                                if (slug.isNotBlank()) {
-                                    scope.launch {
-                                        // Disimpan untuk SELURUH seri (episode kosong): intro
-                                        // anime/donghua posisinya konsisten antar episode, jadi
-                                        // Developer cukup menandainya sekali per judul.
-                                        repo.simpanSkipManual(slug, "", opA, opB, edA, edB)
-                                            .onSuccess { skipTimes = it }
-                                    }
-                                }
-                            },
-                            onHapusSkip = {
-                                val slug = anime?.slug ?: ep.animeSlug ?: ""
-                                if (slug.isNotBlank()) {
-                                    scope.launch {
-                                        repo.hapusSkipManual(slug, "")
-                                            .onSuccess { skipTimes = SkipTimes() }
-                                    }
                                 }
                             },
                             modifier = if (fullscreen || inPip) Modifier.weight(1f) else Modifier,

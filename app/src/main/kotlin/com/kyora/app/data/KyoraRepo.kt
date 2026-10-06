@@ -630,6 +630,16 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean(KEY_GESTURES, true)
         set(v) = prefs.edit().putBoolean(KEY_GESTURES, v).apply()
 
+    /**
+     * Tombol **Lewati Intro/Outro** aktif atau tidak. Bawaan: aktif.
+     *
+     * Kalau aktif, tombol muncul memakai data yang tersedia; kalau episode itu tidak punya data,
+     * tombolnya memang tidak muncul. Kalau dimatikan, tombolnya tidak pernah muncul sama sekali.
+     */
+    var skipIntroAktif: Boolean
+        get() = prefs.getBoolean(KEY_SKIP_INTRO, true)
+        set(v) = prefs.edit().putBoolean(KEY_SKIP_INTRO, v).apply()
+
     var playbackSpeed: Float
         get() = prefs.getFloat(KEY_SPEED, 1f)
         set(v) = prefs.edit().putFloat(KEY_SPEED, v).apply()
@@ -1013,6 +1023,7 @@ class KyoraRepo(context: Context) {
         const val KEY_SPEED = "playback_speed"
         const val KEY_COMMENT_NOTIF = "comment_notifications"
         const val KEY_PIP_COACH = "pip_coach_seen"
+        const val KEY_SKIP_INTRO = "skip_intro_enabled"
         const val KEY_FAVOURITES = "favourites"
         const val KEY_HISTORY = "history"
         const val KEY_USER = "account_user"
