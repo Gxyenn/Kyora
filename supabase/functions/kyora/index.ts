@@ -137,7 +137,9 @@ const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "a
  * Batas waktunya juga melindungi kuota GitHub: berapa pun banyaknya permintaan dari aplikasi,
  * GitHub dihubungi paling banyak sekali per [RELEASE_REFRESH_MS].
  */
-const RELEASE_REFRESH_MS = 15 * 60 * 1000;
+// 5 menit (dulu 15): begitu APK baru terbit, pengguna ditawari pembaruan jauh lebih cepat.
+// Kuota GitHub tetap aman — paling banyak 12 permintaan/jam, sedangkan batasnya 60/jam.
+const RELEASE_REFRESH_MS = 5 * 60 * 1000;
 
 const CATALOG_BASE = Deno.env.get("KYORA_CATALOG_BASE") ?? "https://velydocs.ai.studio";
 const CATALOG_PATH = Deno.env.get("KYORA_CATALOG_PATH") ?? "/gxyenn/api/anime";
