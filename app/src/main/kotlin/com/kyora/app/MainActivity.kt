@@ -63,6 +63,7 @@ import com.kyora.app.ui.components.UserProfileSheet
 import com.kyora.app.ui.screens.ChatManagerScreen
 import com.kyora.app.ui.screens.ChatScreen
 import com.kyora.app.ui.screens.DetailScreen
+import com.kyora.app.ui.screens.DownloadsScreen
 import com.kyora.app.ui.screens.GlobalChatScreen
 import com.kyora.app.ui.screens.GenreBrowseScreen
 import com.kyora.app.ui.screens.HomeScreen
