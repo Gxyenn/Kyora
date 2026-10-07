@@ -9,6 +9,15 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
+      Unduhan episode untuk ditonton tanpa internet.
+      "dataSync" adalah jenis layanan latar yang paling tepat untuk memindahkan berkas: sistem
+      mengizinkannya tetap berjalan saat aplikasi ditutup, dan menandainya di panel notifikasi
+      supaya pengguna tahu ada pemakaian jaringan yang sedang berjalan.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!--
       Menyimpan video unduhan ke folder Download publik.
       Hanya diperlukan sampai Android 9 (API 28); sejak Android 10 DownloadManager menulis ke
       folder publik tanpa izin ini, jadi izinnya sengaja dibatasi agar tidak berlebihan.
@@ -64,6 +73,16 @@
         <receiver
             android:name=".push.ChatReplyReceiver"
             android:exported="false" />
+
+        <!--
+          Unduhan episode di latar belakang.
+          Dijalankan sebagai layanan latar depan supaya unduhan tidak ikut berhenti saat pengguna
+          menutup aplikasi; notifikasinya satu untuk semuanya (bukan satu per episode).
+        -->
+        <service
+            android:name=".data.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

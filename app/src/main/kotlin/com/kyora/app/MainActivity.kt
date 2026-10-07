@@ -44,6 +44,8 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.Genre
+import com.kyora.app.data.KyoraDownloads
+import com.kyora.app.data.DownloadService
 import com.kyora.app.data.Koneksi
 import com.kyora.app.data.PublicProfile
 import com.kyora.app.player.MiniPlayer
@@ -147,6 +149,8 @@ private object Routes {
     const val CHAT_MANAGER = "chats"
     /** Chat Global. Tanpa `room`, layar memilih room pertama yang aktif. */
     const val GLOBAL_CHAT = "global?room={room}"
+    /** Unduhan: episode yang tersimpan di perangkat dan bisa ditonton tanpa internet. */
+    const val UNDUHAN = "unduhan"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
@@ -439,6 +443,47 @@ private fun KyoraShell(
     val route = backStackEntry?.destination?.route
     val showTabs = route == Routes.MAIN
 
+    // Tujuan yang diminta dari luar navigasi biasa: notifikasi unduhan yang diketuk, atau
+    // perangkat yang kehilangan koneksi (mode offline otomatis).
+    var dimintaUnduhan by remember { mutableStateOf(false) }
+
+    // Notifikasi unduhan yang diketuk membawa penanda ini di Intent. Dibaca sekali lalu dihapus,
+    // supaya halaman Unduhan tidak terbuka lagi setiap kali kembali dari layar lain.
+    LaunchedEffect(Unit) {
+        val act = context.findActivity()
+        if (act?.intent?.getBooleanExtra(DownloadService.EXTRA_BUKA_UNDUHAN, false) == true) {
+            act.intent.removeExtra(DownloadService.EXTRA_BUKA_UNDUHAN)
+            dimintaUnduhan = true
+        }
+    }
+
+    // Mode offline otomatis. Begitu koneksi hilang, halaman Unduhan langsung dibuka — sebab hanya
+    // isi di sana yang tetap benar-benar bisa dipakai tanpa internet. Pemeriksaannya memakai
+    // ConnectityManager (bukan permintaan jaringan), jadi tidak menghabiskan kuota, dan hanya
+    // bereaksi pada **perubahan** keadaan supaya tidak memaksa pengguna menetap di satu halaman.
+    LaunchedEffect(Unit) {
+        var sebelumnyaOnline = Koneksi.online(context)
+        while (true) {
+            val online = Koneksi.online(context)
+            if (sebelumnyaOnline && !online && KyoraDownloads.siap && KyoraDownloads.store.adaYangBisaDiputar()) {
+                dimintaUnduhan = true
+            }
+            sebelumnyaOnline = online
+            delay(3_000)
+        }
+    }
+
+    // Pindah ke halaman Unduhan begitu navigasi siap. Dijaga [backStackEntry] tidak null supaya
+    // tidak pernah memanggil navigasi sebelum grafiknya terpasang.
+    LaunchedEffect(dimintaUnduhan, backStackEntry) {
+        if (dimintaUnduhan && backStackEntry != null) {
+            dimintaUnduhan = false
+            runCatching {
+                nav.navigate(Routes.UNDUHAN) { launchSingleTop = true }
+            }
+        }
+    }
+
     // Notifikasi push yang diketuk: buka layar yang tepat (episode + komentar tersorot, atau
     // percakapan pribadi). Dibaca sebagai state, jadi bila notifikasi datang saat aplikasi masih
     // di gerbang login, tujuannya baru diproses begitu aplikasi benar-benar terbuka.
@@ -560,6 +605,7 @@ private fun KyoraShell(
                     onOpenEpisodeFromNotif = { episodeSlug, commentId ->
                         nav.navigate(Routes.watch(episodeSlug, commentId))
                     },
+                    onOpenDownloads = { nav.navigate(Routes.UNDUHAN) },
                 )
             }
 
@@ -735,6 +781,16 @@ private fun KyoraShell(
             composable(Routes.PROFILE_SETTINGS) {
                 ProfileSettingsScreen(onBack = { nav.popBackStack() })
             }
+
+            // Halaman Unduhan: semua episode yang ada di perangkat, dan tujuan otomatis saat
+            // aplikasi dibuka tanpa internet.
+            composable(Routes.UNDUHAN) {
+                DownloadsScreen(
+                    offline = !Koneksi.online(context),
+                    onPlay = { episodeSlug -> nav.navigate(Routes.watch(episodeSlug)) },
+                    onBack = { nav.popBackStack() },
+                )
+            }
         }
 
         // Tumpukan bawah: Mini Player (kalau ada yang diputar) di atas navbar.
@@ -807,6 +863,7 @@ private fun MainPagerScreen(
     onOpenProfileSettings: () -> Unit,
     onOpenChatManager: () -> Unit,
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
+    onOpenDownloads: () -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -850,6 +907,7 @@ private fun MainPagerScreen(
                 onSignedOut = onSignedOut,
                 onOpenOwnerPanel = onOpenOwnerPanel,
                 onOpenProfileSettings = onOpenProfileSettings,
+                onOpenDownloads = onOpenDownloads,
             )
         }
     }

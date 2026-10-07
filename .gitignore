@@ -30,3 +30,7 @@ Thumbs.db
 # Uji lokal (berisi service role key) — JANGAN di-commit
 supabase/.env.local
 supabase/.temp/
+
+# Sesi Kotlin/Gradle lokal
+.kotlin/
+build/

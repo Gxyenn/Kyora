@@ -188,6 +188,10 @@ app/src/main/kotlin/com/kyora/app/
 │   ├── Social.kt              model user/komentar/peran + AccountConfig (nilai yang kamu isi)
 │   ├── KyoraCloud.kt          klien REST backend Supabase
 │   ├── Account.kt             login Google (Credential Manager / Account Picker)
+│   ├── DownloadStore.kt       catatan unduhan + berkas lokal (per akun)
+│   ├── KyoraDownloads.kt      mesin unduhan: antrean, fallback resolusi, lanjut-unduh
+│   ├── DownloadService.kt     layanan latar depan + notifikasi unduhan
+│   ├── WatchHistoryStore.kt   riwayat tontonan lokal (resume tanpa internet)
 │   └── KyoraRepo.kt           sesi, favorit, riwayat, resume, setelan, sinkron cloud
 ├── player/
 │   └── KyoraVideoPlayer.kt    ExoPlayer + overlay kontrol kaca
@@ -197,7 +201,7 @@ app/src/main/kotlin/com/kyora/app/
     ├── theme/                 token warna hasil konversi dari desain web
     ├── components/            AnimeCard, chip genre, navbar, logo, sheet, avatar/badge, dsb.
     └── screens/               Splash/Auth, Home, List, Schedule, Search, Browse,
-                               Detail, Watch, Comments, Library, Profile
+                               Detail, Watch, Downloads, Comments, Library, Profile
 
 backend/                       REST di depan Supabase (Node + pg)
 ├── server.mjs                 endpoint profil, bookmark, riwayat, komentar
@@ -212,6 +216,42 @@ Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga p
 netral sinematik: **latar hitam pekat `#000000`**, permukaan grafit `#121214` tanpa semburat
 biru/ungu, border `#27272A`, aksen tunggal biru `#3B82F6` + teal `#14B8A6`. Gradien neon dan
 cahaya berwarna dihapus supaya tampilannya tidak terkesan "hasil AI".
+
+---
+
+## Unduhan offline
+
+Episode bisa disimpan ke perangkat lalu ditonton **tanpa internet**. Ada tiga bagian yang bekerja
+sama, dan ketiganya memakai URL stream yang sama dengan yang diputar (bukan tautan pihak ketiga
+dari API):
+
+| Berkas | Perannya |
+|---|---|
+| `DownloadStore.kt` | catatan unduhan per akun; berkasnya di `filesDir/kyora_downloads/<anime>/<episode>.mp4` |
+| `KyoraDownloads.kt` | antrean, pemilihan resolusi, lanjut-unduh, coba ulang |
+| `DownloadService.kt` | layanan latar depan + **satu** notifikasi ringkas untuk semua episode |
+
+**Pemilihan resolusi tidak pernah menggagalkan unduhan.** Kalau 1080p tidak tersedia, dipakai yang
+terdekat di bawahnya (720p), lalu 480p; kalau label kualitasnya tidak baku (`HD`, `SD`, `FHD`),
+angkanya tetap dibaca sehingga urutannya benar. Aturannya ada di `KyoraDownloads.pilihKualitas()`.
+
+Karena berkasnya disimpan di penyimpanan internal aplikasi, **tidak ada izin penyimpanan yang
+dibutuhkan** di versi Android mana pun, dan berkas itu ikut terhapus saat aplikasi di-uninstall.
+Unduhan sengaja **tidak** mendarat di folder Download publik: di sana Kyora tidak bisa melacaknya,
+sehingga status, lanjut-unduh, dan putar-offline tidak mungkin dijalankan.
+
+Alur pemakaian:
+
+- **Halaman detail anime** → tombol unduh di samping "Tonton Sekarang" → pilih episode
+  (satu per satu atau semua sekaligus) + kualitas.
+- **Pemutar** → baris "Download" di panel pengaturan → pilih kualitas untuk episode yang
+  sedang ditonton (mengarah ke catatan unduhan yang sama).
+- **Profil → Unduhan** → kartu per judul, daftar episode beserta statusnya, tombol putar/hapus/
+  coba lagi.
+
+Riwayat tontonan juga disimpan lokal (`WatchHistoryStore.kt`), jadi posisi terakhir tetap
+terpulihkan walaupun perangkat sedang tanpa internet. Saat aplikasi dibuka tanpa koneksi,
+halaman Unduhan otomatis dibuka — karena hanya isi di sana yang benar-benar bisa dipakai.
 
 ---
 

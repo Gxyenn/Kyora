@@ -15,6 +15,11 @@ class KyoraApplication : Application() {
         super.onCreate()
         instance = this
         repo = KyoraRepo(this)
+        // Unduhan dan riwayat tontonan lokal disiapkan sedini mungkin. Keduanya adalah state
+        // Compose, jadi kalau tidak dimuat di sini layar pertama akan sempat menggambar keadaan
+        // kosong ("belum ada unduhan") walaupun isinya sebenarnya ada di perangkat.
+        com.kyora.app.data.KyoraDownloads.muat(this)
+        com.kyora.app.data.KyoraWatchHistory.muat(this)
         // Saluran notifikasi dibuat sedini mungkin supaya notifikasi pertama tidak terlewat.
         com.kyora.app.push.PushNotifier.pastikanChannel(this)
     }

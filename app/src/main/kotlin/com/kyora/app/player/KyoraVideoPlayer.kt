@@ -190,6 +190,17 @@ fun KyoraVideoPlayer(
     title: String,
     episodeLabel: String?,
     /**
+     * Judul anime ini, dan slug anime/episode-nya.
+     *
+     * Dibutuhkan bukan untuk memutar, melainkan supaya permintaan unduhan dari pemutar bisa
+     * masuk ke catatan unduhan yang sama dengan tombol unduh di halaman detail — jadi satu episode
+     * hanya punya satu catatan unduhan, dan progresnya ikut terlihat di halaman Unduhan.
+     */
+    animeSlug: String? = null,
+    animeTitle: String? = null,
+    poster: String? = null,
+    currentEpisodeNumber: String? = null,
+    /**
      * Nama episode yang sedang dituju saat pengguna menekan episode berikutnya/sebelumnya.
      *
      * Kalau tidak kosong, lapisan "sedang memuat" langsung ditampilkan menutupi video. Ini yang
@@ -399,11 +410,9 @@ fun KyoraVideoPlayer(
     }
 
     var showSettings by remember { mutableStateOf(false) }
-    // Sheet unduhan terpisah: daftar kualitas + server. Dibuka dari satu baris "Download"
-    // di dalam panel pengaturan, supaya panel itu tidak dipenuhi daftar host.
+    // Panel unduhan dibuka dari satu baris "Download" di dalam panel pengaturan, supaya panel itu
+    // tidak dipenuhi daftar kualitas dan server.
     var showDownloadSheet by remember { mutableStateOf(false) }
-    // Kualitas yang tinggal menunggu konfirmasi sebelum unduhan benar-benar dimulai.
-    var pendingDownload by remember { mutableStateOf<Stream?>(null) }
     var showEpisodes by remember { mutableStateOf(false) }
     var subtitlesOn by remember { mutableStateOf(false) }
     var textTracks by remember { mutableStateOf<List<TrackChoice>>(emptyList()) }
@@ -1207,33 +1216,58 @@ fun KyoraVideoPlayer(
         )
     }
 
+    // Unduhan dari dalam pemutar.
+    //
+    // Sebelumnya berkas diambil lewat `DownloadManager` ke folder Downloads publik, sehingga Kyora
+    // sama sekali tidak bisa mengelolanya: tidak ada status, tidak bisa dilanjutkan, tidak bisa
+    // diputar kembali di aplikasi, dan satu episode bisa terunduh berkali-kali. Sekarang
+    // permintaannya masuk ke [com.kyora.app.data.KyoraDownloads] — mesin yang sama dengan tombol
+    // unduh di halaman detail — jadi hasilnya bisa dikelola, dilanjutkan, dan diputar offline.
     if (showDownloadSheet) {
-        com.kyora.app.ui.components.DownloadSheet(
-            streams = streams,
-            episodeLabel = episodeLabel,
-            // Tidak langsung mengunduh: popup konfirmasi ditampilkan lebih dulu.
-            onPick = { stream -> pendingDownload = stream; showDownloadSheet = false },
-            onDismiss = { showDownloadSheet = false },
-        )
-    }
-
-    // Konfirmasi unduhan: berkas diambil DownloadManager dengan header yang sama seperti pemutar.
-    pendingDownload?.let { stream ->
-        com.kyora.app.ui.components.StreamDownloadConfirm(
-            stream = stream,
-            episodeLabel = episodeLabel ?: "Episode",
-            onConfirm = {
-                val nama = "Kyora${episodeLabel?.let { " - $it" } ?: ""} - ${stream.quality}.mp4"
-                val id = com.kyora.app.data.StreamDownloader.unduh(context, stream.url, nama, streamHeaders)
-                Toast.makeText(
-                    context,
-                    if (id > 0) "Unduhan dimulai · ${stream.quality}" else "Gagal memulai unduhan",
-                    Toast.LENGTH_SHORT,
-                ).show()
-                pendingDownload = null
-            },
-            onDismiss = { pendingDownload = null },
-        )
+        val pilih = streams.filter { it.url.isNotBlank() }
+        if (pilih.isEmpty() || animeSlug.isNullOrBlank()) {
+            // Tanpa slug anime, permintaan tidak bisa dikelompokkan per judul di halaman Unduhan.
+            // Daripada membuat catatan yang salah tempat, panelnya ditutup.
+            showDownloadSheet = false
+        } else {
+            com.kyora.app.ui.components.DownloadEpisodeSheet(
+                episode = Episode(
+                    slug = currentEpisodeSlug.orEmpty(),
+                    number = currentEpisodeNumber ?: episodeLabel?.filter { it.isDigit() },
+                    title = episodeLabel ?: "Episode",
+                ),
+                animeSlug = animeSlug.orEmpty(),
+                animeTitle = animeTitle ?: title,
+                poster = poster,
+                streams = pilih,
+                onConfirm = { kualitas ->
+                    val masuk = com.kyora.app.data.KyoraDownloads.antrekan(
+                        listOf(
+                            com.kyora.app.data.UnduhanPermintaan(
+                                animeSlug = animeSlug.orEmpty(),
+                                animeTitle = animeTitle ?: title,
+                                poster = poster,
+                                episode = Episode(
+                                    slug = currentEpisodeSlug.orEmpty(),
+                                    number = currentEpisodeNumber ?: episodeLabel?.filter { it.isDigit() },
+                                    title = episodeLabel ?: "Episode",
+                                ),
+                                streams = emptyList(),
+                                headers = streamHeaders,
+                                preferensi = kualitas,
+                            )
+                        )
+                    )
+                    Toast.makeText(
+                        context,
+                        if (masuk > 0) "Mengunduh $kualitas" else "Episode itu sudah ada di perangkat",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    showDownloadSheet = false
+                },
+                onDismiss = { showDownloadSheet = false },
+            )
+        }
     }
 
     if (showEpisodes) {

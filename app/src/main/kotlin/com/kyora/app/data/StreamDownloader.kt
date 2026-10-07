@@ -19,6 +19,19 @@ import androidx.core.content.getSystemService
  * Unduhan ditangani oleh `DownloadManager` Android, bukan dengan membuka peramban: muncul di
  * panel notifikasi, tahan gangguan jaringan, dan tidak membuka URL apa pun di depan pengguna.
  */
+/**
+ * **Sudah tidak dipakai lagi (v2.43).**
+ *
+ * Digantikan oleh [KyoraDownloads], yang mengunduh dari URL stream yang sama tetapi menyimpan
+ * berkasnya di penyimpanan internal aplikasi sehingga bisa dikelola Kyora sendiri — ada status,
+ * bisa dijeda/dilanjutkan, bisa dicoba ulang, dan bisa diputar kembali tanpa internet.
+ *
+ * Versi `DownloadManager` ini tidak bisa melakukan hal-hal itu: berkasnya mendarat di folder
+ * Download publik yang tidak bisa dilacak aplikasi, dan satu episode bisa terunduh berkali-kali.
+ * Kelas ini ditinggalkan apa adanya (bukan dihapus) hanya sebagai rujukan cara meneruskan header
+ * server video ke `DownloadManager` Android.
+ */
+@Deprecated("Digantikan oleh KyoraDownloads yang mendukung status, lanjut-unduh, dan putar offline.")
 object StreamDownloader {
 
     /**

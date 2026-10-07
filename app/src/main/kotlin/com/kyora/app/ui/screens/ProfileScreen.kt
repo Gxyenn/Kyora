@@ -53,6 +53,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.ActionRow
 import com.kyora.app.ui.components.AppInfoSheet
+import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.UserAvatar
@@ -92,6 +93,8 @@ fun ProfileScreen(
     onOpenOwnerPanel: () -> Unit = {},
     /** Membuka halaman pengaturan profil (ganti foto/ikon & nama). */
     onOpenProfileSettings: () -> Unit = {},
+    /** Membuka halaman Unduhan (episode yang tersimpan di perangkat). */
+    onOpenDownloads: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -150,6 +153,10 @@ fun ProfileScreen(
 
     var bookmarkCount by remember { mutableStateOf(repo.favourites().size) }
     var historyCount by remember { mutableStateOf(repo.history().size) }
+
+    // Jumlah episode yang siap diputar tanpa internet. Dibaca langsung dari state unduhan, jadi
+    // barisnya ikut berubah begitu ada unduhan baru selesai — tanpa perlu keluar-masuk halaman.
+    val unduhanSiap = if (KyoraDownloads.siap) KyoraDownloads.store.ringkasan().first else 0
 
     LaunchedEffect(reloadKey) {
         user = repo.currentUser
@@ -321,6 +328,27 @@ fun ProfileScreen(
                         "Notifikasi balasan muncul di panel notifikasi HP, bukan hanya di lonceng " +
                             "dalam aplikasi. Mengetuknya langsung membuka komentar atau percakapan " +
                             "yang dimaksud.",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+
+            // Unduhan: pintu masuk ke episode yang sudah tersimpan di perangkat. Ditaruh
+            // sebelum Penyimpanan karena ini yang paling sering dicari orang.
+            item {
+                SettingsGroup("Unduhan") {
+                    ActionRow(
+                        label = "Unduhan saya",
+                        icon = KyoraIcons.Download,
+                        trailing = if (unduhanSiap > 0) "$unduhanSiap episode" else "Belum ada",
+                        onClick = onOpenDownloads,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Episode yang sudah tersimpan bisa ditonton tanpa internet — termasuk saat " +
+                            "aplikasi dibuka dalam keadaan koneksi putus.",
                         color = KyoraMutedForeground,
                         fontSize = 10.5.sp,
                         lineHeight = 15.sp,

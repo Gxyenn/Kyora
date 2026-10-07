@@ -58,6 +58,8 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.AnimeDetail
 import com.kyora.app.data.Episode
 import com.kyora.app.data.HistoryEntry
+import com.kyora.app.data.KyoraDownloads
+import com.kyora.app.data.UnduhanPermintaan
 import com.kyora.app.ui.components.AnimeCard
 import com.kyora.app.ui.components.AnimeInfoSheet
 import com.kyora.app.ui.components.ErrorState
@@ -107,6 +109,51 @@ fun DetailScreen(
     // Semua episode yang pernah ditonton (bukan hanya yang terakhir) — dipakai menandai daftar.
     var ditonton by remember { mutableStateOf<Map<String, HistoryEntry>>(emptyMap()) }
     var showInfo by remember { mutableStateOf(false) }
+
+    // Unduhan. Panel pemilihan dibuka dari tombol di sebelah "Tonton Sekarang"; [tugasUnduhan]
+    // dinaikkan setiap kali ada episode masuk antrean supaya penanda "sudah ada di perangkat"
+    // ikut disegarkan tanpa perlu menutup halaman.
+    var showUnduh by remember { mutableStateOf(false) }
+    var tugasUnduhan by remember { mutableStateOf(0) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+
+    val sudahTerunduh = remember(detail, tugasUnduhan, KyoraDownloads.siap) {
+        if (!KyoraDownloads.siap) emptySet()
+        else KyoraDownloads.store.tasks.filter { it.tersedia() }.map { it.episodeSlug }.toSet()
+    }
+
+    /**
+     * Masukkan episode terpilih ke antrean unduhan.
+     *
+     * URL stream **tidak** disalin di sini: [KyoraDownloads] mengambilnya sendiri saat episode itu
+     * benar-benar diunduh, memakai endpoint episode yang sama dengan pemutar. Alasannya praktis —
+     * tautan stream di dalamnya membawa token yang bisa kedaluwarsa, jadi menyimpannya lebih dulu
+     * justru berisiko membuat unduhan menunjuk ke tautan mati.
+     */
+    fun mulaiUnduh(episodes: List<Episode>, kualitas: String) {
+        val d = detail ?: return
+        val masuk = KyoraDownloads.antrekan(
+            episodes.map { ep ->
+                UnduhanPermintaan(
+                    animeSlug = d.slug,
+                    animeTitle = d.title,
+                    poster = d.poster,
+                    episode = ep,
+                    streams = emptyList(),
+                    headers = emptyMap(),
+                    preferensi = kualitas,
+                )
+            }
+        )
+        tugasUnduhan++
+        android.widget.Toast.makeText(
+            appContext,
+            if (masuk > 0) "Mengunduh $masuk episode · $kualitas"
+            else "Episode itu sudah ada di perangkat",
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+        showUnduh = false
+    }
 
     suspend fun load() {
         loading = true
@@ -200,14 +247,30 @@ fun DetailScreen(
                         }
                     }
 
+                    // Tonton + Unduh berdampingan. Tombol unduh adalah aksi sekunder: ikon saja,
+                    // berlatar kaca tipis, supaya "Tonton Sekarang" tetap jadi aksi utama yang
+                    // pertama ditangkap mata.
                     item {
                         val target = resumeEpisode ?: d.episodes.lastOrNull()
-                        if (target != null) {
-                            PlayButton(
-                                label = if (resumeEpisode != null)
-                                    "Lanjutkan • EP ${target.number ?: ""}"
-                                else "Tonton Sekarang",
-                                onClick = { onWatch(target) },
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (target != null) {
+                                Box(Modifier.weight(1f)) {
+                                    PlayButton(
+                                        label = if (resumeEpisode != null)
+                                            "Lanjutkan • EP ${target.number ?: ""}"
+                                        else "Tonton Sekarang",
+                                        onClick = { onWatch(target) },
+                                    )
+                                }
+                            }
+                            UnduhButton(
+                                tersedia = d.episodes.isNotEmpty(),
+                                jumlahTerunduh = sudahTerunduh.size,
+                                onClick = { showUnduh = true },
                             )
                         }
                         Spacer(Modifier.height(18.dp))
@@ -295,6 +358,61 @@ fun DetailScreen(
     if (showInfo) {
         detail?.let { anime ->
             AnimeInfoSheet(detail = anime, onDismiss = { showInfo = false })
+        }
+    }
+
+    // Panel unduhan: pilih episode (satu per satu atau semua) → pilih kualitas → unduh.
+    if (showUnduh) {
+        detail?.let { anime ->
+            com.kyora.app.ui.components.DownloadPickerSheet(
+                detail = anime,
+                episodeAwal = resumeEpisode ?: anime.episodes.lastOrNull(),
+                sudahTerunduh = sudahTerunduh,
+                onConfirm = { eps, q -> mulaiUnduh(eps, q) },
+                onDismiss = { showUnduh = false },
+            )
+        }
+    }
+}
+
+/**
+ * Tombol unduh di halaman detail.
+ *
+ * Berbentuk persegi ikon saja, dengan latar kaca tipis dan tepi yang terbaca — pola yang sama
+ * dengan tombol bookmark di kanan atas, jadi terasa bagian dari halaman ini sejak awal.
+ */
+@Composable
+private fun UnduhButton(
+    tersedia: Boolean,
+    jumlahTerunduh: Int,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(46.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
+            .clickable(enabled = tersedia) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            KyoraIcons.Download,
+            contentDescription = "Download",
+            tint = if (tersedia) KyoraForeground else KyoraMutedForeground,
+            modifier = Modifier.size(19.dp),
+        )
+        // Penanda kecil kalau sudah ada episode di perangkat: pengguna tahu ada yang bisa
+        // ditonton tanpa internet hanya dengan melirik halaman detail.
+        if (jumlahTerunduh > 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(KyoraViolet),
+            )
         }
     }
 }

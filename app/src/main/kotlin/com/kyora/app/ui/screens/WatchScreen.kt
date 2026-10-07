@@ -59,9 +59,11 @@ import com.kyora.app.data.AnimeDetail
 import com.kyora.app.data.Episode
 import com.kyora.app.data.EpisodeDetail
 import com.kyora.app.data.HistoryEntry
+import com.kyora.app.data.KyoraDownloads
+import com.kyora.app.data.KyoraWatchHistory
 import com.kyora.app.data.SkipTimes
 import com.kyora.app.data.Stream
-import com.kyora.app.data.StreamDownloader
+import com.kyora.app.data.UnduhanPermintaan
 import com.kyora.app.player.KyoraVideoPlayer
 import com.kyora.app.player.NowPlaying
 import com.kyora.app.player.PlayerHub
@@ -124,8 +126,6 @@ fun WatchScreen(
     var duration by remember { mutableLongStateOf(0L) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var showDownload by remember { mutableStateOf(false) }
-    // Kualitas yang tinggal menunggu konfirmasi sebelum unduhan benar-benar dimulai.
-    var pendingDownload by remember { mutableStateOf<Stream?>(null) }
     // Mode popup (Picture-in-Picture): pemutar memenuhi jendela kecil dan halaman bawah
     // disembunyikan, sama seperti layar penuh.
     var inPip by remember { mutableStateOf(false) }
@@ -156,7 +156,11 @@ fun WatchScreen(
     }
 
     suspend fun load(showSpinner: Boolean) {
-        if (showSpinner) loading = true
+        // Episode yang sudah diunduh tidak menunggu server sama sekali: berkasnya dipakai apa
+        // adanya, dan katalognya (judul, daftar episode, komentar) menyusul di latar belakang.
+        // Karena itu membuka episode offline tidak pernah berhenti di "Menyiapkan stream…".
+        val adaLokal = KyoraDownloads.siap && KyoraDownloads.store.berkasLokal(currentSlug) != null
+        if (showSpinner) loading = !adaLokal
         error = null
         val slug = currentSlug
         runCatching { repo.api.episode(slug) }
@@ -164,7 +168,12 @@ fun WatchScreen(
                 episode = ep
                 // Simpan supaya kembali dari Mini Player bisa memakai data ini lagi (tanpa muat ulang).
                 PlayerHub.lastEpisode = ep
-                startPosition = repo.resumePosition(slug)
+                // Daftar stream dicatat supaya pengunduh bisa memakainya kalau endpoint episode
+                // sedang tidak bisa dihubungi.
+                KyoraDownloads.simpanStream(slug, ep.streams)
+                // Posisi melanjutkan diambil dari catatan lokal lebih dulu, lalu server sebagai
+                // cadangan; yang lebih jauh dipakai supaya tontonan tidak pernah "mundur".
+                startPosition = maxOf(KyoraWatchHistory.posisi(slug), repo.resumePosition(slug))
                 val preferred = repo.preferQuality
                 selectedStream = ep.streams.firstOrNull { it.quality.equals(preferred, true) }
                     ?: ep.streams.firstOrNull { it.quality == "720p" }
@@ -178,7 +187,25 @@ fun WatchScreen(
                     ditonton = repo.watchedEpisodes(animeSlug)
                 }
             }
-            .onFailure { error = it.message }
+            .onFailure { err ->
+                // Tanpa internet, episode yang sudah diunduh tetap harus bisa diputar. Detailnya
+                // disusun dari catatan unduhan lokal, jadi pemutar tidak pernah berhenti hanya
+                // karena katalognya tidak bisa dihubungi.
+                val dari = if (KyoraDownloads.siap) KyoraDownloads.store.berkasLokal(slug) else null
+                if (dari != null) {
+                    episode = EpisodeDetail(
+                        title = dari.episodeTitle.ifBlank { dari.label },
+                        episode = dari.episodeNumber,
+                        animeSlug = dari.animeSlug,
+                        animeTitle = dari.animeTitle,
+                        streams = emptyList(),
+                    )
+                    startPosition = KyoraWatchHistory.posisi(slug)
+                    ditonton = repo.watchedEpisodes(dari.animeSlug)
+                } else {
+                    error = err.message
+                }
+            }
         if (showSpinner) loading = false
     }
 
@@ -264,8 +291,15 @@ fun WatchScreen(
                 val stream = selectedStream
                 val episodes = anime?.episodes.orEmpty()
 
+                // Episode yang berkasnya ada di perangkat diputar langsung dari berkas itu, tanpa
+                // menyentuh jaringan sama sekali. Inilah yang membuat tontonan offline benar-benar
+                // offline — bukan sekadar "biasanya masih bisa".
+                val berkasLokal =
+                    if (KyoraDownloads.siap) KyoraDownloads.store.berkasLokal(currentSlug) else null
+                val uriLokal = berkasLokal?.file?.let { "file://${it.absolutePath}" }
+
                 Column(Modifier.fillMaxSize()) {
-                    if (stream != null) {
+                    if (stream != null || uriLokal != null) {
                         // Beri tahu PlayerHub apa yang sedang diputar, supaya Mini Player bisa
                         // menampilkan judul dan episode yang benar saat pengguna pindah halaman.
                         LaunchedEffect(ep, anime, currentSlug) {
@@ -277,16 +311,24 @@ fun WatchScreen(
                             )
                         }
                         KyoraVideoPlayer(
-                            streamUrl = stream.url,
-                            streams = ep.streams,
+                            // Berkas lokal menang atas stream: kalau episodenya ada di perangkat,
+                            // tidak ada permintaan jaringan sama sekali. Pemilih kualitas pun
+                            // disembunyikan karena berkasnya sudah beresolusi pasti.
+                            streamUrl = uriLokal ?: stream?.url.orEmpty(),
+                            streams = if (uriLokal != null) emptyList() else ep.streams,
                             // Header datang dari API (Referer/User-Agent server video), bukan
-                            // dari konstanta di aplikasi.
-                            streamHeaders = stream.headers.ifEmpty { ep.streamHeaders },
+                            // dari konstanta di aplikasi. Berkas lokal tidak butuh header apa pun.
+                            streamHeaders = if (uriLokal != null) emptyMap()
+                            else stream?.headers?.ifEmpty { ep.streamHeaders }.orEmpty(),
                             title = anime?.title ?: ep.animeTitle ?: "Kyora",
                             episodeLabel = "Ep ${ep.episode ?: "-"}",
                             switchingLabel = switching,
                             startPositionMs = startPosition,
                             mediaId = currentSlug,
+                            animeSlug = ep.animeSlug,
+                            animeTitle = anime?.title ?: ep.animeTitle,
+                            poster = anime?.poster,
+                            currentEpisodeNumber = ep.episode,
                             episodes = episodes,
                             currentEpisodeSlug = currentSlug,
                             hasNext = nextEpisodeSlug(anime, currentSlug) != null,
@@ -295,7 +337,7 @@ fun WatchScreen(
                             onFullscreenChange = { fullscreen = it },
                             onPipChange = { inPip = it },
                             onSelectQuality = { chosen ->
-                                if (chosen.url != stream.url) {
+                                if (chosen.url != stream?.url) {
                                     startPosition = currentPosition
                                     selectedStream = chosen
                                     repo.preferQuality = chosen.quality
@@ -316,17 +358,28 @@ fun WatchScreen(
                             onProgress = { pos, dur ->
                                 currentPosition = pos
                                 duration = dur
-                                repo.saveProgress(
-                                    HistoryEntry(
-                                        episodeSlug = currentSlug,
-                                        animeSlug = ep.animeSlug ?: "",
-                                        animeTitle = anime?.title ?: ep.animeTitle ?: "",
-                                        episodeTitle = "Episode ${ep.episode ?: "-"}",
-                                        poster = anime?.poster,
-                                        positionMs = pos,
-                                        durationMs = dur,
-                                        updatedAt = System.currentTimeMillis(),
-                                    )
+                                val catatan = HistoryEntry(
+                                    episodeSlug = currentSlug,
+                                    animeSlug = ep.animeSlug ?: "",
+                                    animeTitle = anime?.title ?: ep.animeTitle ?: "",
+                                    episodeTitle = "Episode ${ep.episode ?: "-"}",
+                                    poster = anime?.poster,
+                                    positionMs = pos,
+                                    durationMs = dur,
+                                    updatedAt = System.currentTimeMillis(),
+                                )
+                                // Dicatat di dua tempat, bukan salah satu: server untuk sinkronisasi
+                                // antarperangkat, sedangkan catatan lokal inilah yang membuat
+                                // tontonan bisa dilanjutkan tanpa internet sama sekali.
+                                repo.saveProgress(catatan)
+                                KyoraWatchHistory.simpan(
+                                    episodeSlug = catatan.episodeSlug,
+                                    animeSlug = catatan.animeSlug,
+                                    animeTitle = catatan.animeTitle,
+                                    episodeTitle = catatan.episodeTitle,
+                                    poster = catatan.poster,
+                                    positionMs = pos,
+                                    durationMs = dur,
                                 )
                             },
                             onEnded = {
@@ -452,38 +505,49 @@ fun WatchScreen(
         }
     }
 
+    // Panel unduhan dari pemutar.
+    //
+    // Menggantikan jalur lama yang mengunduh satu stream lewat `DownloadManager` ke folder
+    // Downloads publik: berkas di sana tidak bisa dikelola Kyora — tidak ada status, tidak bisa
+    // dilanjutkan, tidak bisa diputar kembali di dalam aplikasi, dan episode yang sudah ada bisa
+    // terunduh ulang berkali-kali. Sekarang pemutar memakai [KyoraDownloads] yang sama dengan
+    // tombol unduh di halaman detail, jadi satu episode hanya punya satu catatan unduhan.
     if (showDownload) {
-        val streams = episode?.streams.orEmpty()
-        if (streams.isNotEmpty()) {
-            com.kyora.app.ui.components.DownloadSheet(
-                streams = streams,
-                episodeLabel = "Episode ${episode?.episode ?: "-"}",
-                // Tidak langsung mengunduh: popup konfirmasi ditampilkan lebih dulu.
-                onPick = { stream -> pendingDownload = stream; showDownload = false },
+        val d = anime
+        if (d != null) {
+            com.kyora.app.ui.components.DownloadPickerSheet(
+                detail = d,
+                episodeAwal = d.episodes.firstOrNull { it.slug == currentSlug },
+                sudahTerunduh = if (KyoraDownloads.siap)
+                    KyoraDownloads.store.tasks.filter { it.tersedia() }.map { it.episodeSlug }.toSet()
+                else emptySet(),
+                onConfirm = { eps, kualitas ->
+                    val masuk = KyoraDownloads.antrekan(
+                        eps.map { e ->
+                            UnduhanPermintaan(
+                                animeSlug = d.slug,
+                                animeTitle = d.title,
+                                poster = d.poster,
+                                episode = e,
+                                streams = emptyList(),
+                                headers = emptyMap(),
+                                preferensi = kualitas,
+                            )
+                        }
+                    )
+                    Toast.makeText(
+                        context,
+                        if (masuk > 0) "Mengunduh $masuk episode · $kualitas"
+                        else "Episode itu sudah ada di perangkat",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    showDownload = false
+                },
                 onDismiss = { showDownload = false },
             )
+        } else {
+            showDownload = false
         }
-    }
-
-    // Popup "apakah yakin ingin mendownload" — setelah dikonfirmasi, berkasnya diambil
-    // `DownloadManager` dengan header yang sama seperti pemutar. Tidak ada URL yang dibuka.
-    pendingDownload?.let { stream ->
-        com.kyora.app.ui.components.StreamDownloadConfirm(
-            stream = stream,
-            episodeLabel = "Episode ${episode?.episode ?: "-"}",
-            onConfirm = {
-                val headers = stream.headers.ifEmpty { episode?.streamHeaders.orEmpty() }
-                val nama = "Kyora - Ep ${episode?.episode ?: "-"} - ${stream.quality}.mp4"
-                val id = StreamDownloader.unduh(context, stream.url, nama, headers)
-                Toast.makeText(
-                    context,
-                    if (id > 0) "Unduhan dimulai · ${stream.quality}" else "Gagal memulai unduhan",
-                    Toast.LENGTH_SHORT,
-                ).show()
-                pendingDownload = null
-            },
-            onDismiss = { pendingDownload = null },
-        )
     }
 }
 
