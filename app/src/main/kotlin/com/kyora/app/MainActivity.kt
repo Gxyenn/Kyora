@@ -552,11 +552,48 @@ private fun KyoraShell(
             .onFailure { profileError = it.message ?: "Gagal memuat profil" }
     }
 
-    Box(
+    Column(
         Modifier
             .fillMaxSize()
             .background(KyoraBackground)
     ) {
+        // ─────────────────────────── Pemberitahuan "koneksi terputus" ───────────────────────────
+        //
+        // Hanya **pemberitahuan**, bukan pengalihan: aplikasi tidak pernah melompat sendiri ke
+        // halaman mana pun. Pengguna memutuskan lewat tombol "Unduhan", atau mengabaikannya lewat
+        // tombol tutup — dan begitu ditekan (cara apa pun), pemberitahuannya hilang. Muncul lagi
+        // saat koneksi putus lagi.
+        //
+        // Ditaruh **di dalam alur tata letak** (bukan melayang di atas konten) supaya tingginya
+        // mendorong halaman di bawahnya turun — jadi tidak ada header/konten/tombol yang tertutup.
+        // Tidak ditampilkan di halaman Unduhan: di sana isinya sudah terlihat semua.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = offline && !bannerSudahDitutup && !terkunci && route != Routes.UNDUHAN,
+            enter = androidx.compose.animation.fadeIn(
+                androidx.compose.animation.core.tween(220)
+            ) + androidx.compose.animation.expandVertically(
+                animationSpec = androidx.compose.animation.core.tween(260)
+            ),
+            exit = androidx.compose.animation.fadeOut(
+                androidx.compose.animation.core.tween(160)
+            ) + androidx.compose.animation.shrinkVertically(
+                animationSpec = androidx.compose.animation.core.tween(200)
+            ),
+        ) {
+            OfflineBanner(
+                jumlahSiap = if (KyoraDownloads.siap) KyoraDownloads.store.jumlahSiap() else 0,
+                onOpenDownloads = {
+                    bannerSudahDitutup = true
+                    dimintaUnduhan = true
+                },
+                onDismiss = { bannerSudahDitutup = true },
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+
+        Box(Modifier.weight(1f)) {
         NavHost(
             navController = nav,
             startDestination = Routes.MAIN,
@@ -864,30 +901,6 @@ private fun KyoraShell(
                 },
             )
         }
-        // ─────────── Pemberitahuan "koneksi terputus" ───────────
-        //
-        // Hanya **pemberitahuan**, bukan pengalihan: aplikasi tidak pernah melompat sendiri ke
-        // halaman mana pun. Saat aplikasi dibuka luring, yang tampil tetap beranda biasa dengan
-        // banner ini di atasnya. Pengguna memutuskan lewat tombol "Buka Unduhan", atau
-        // mengabaikannya lewat tombol tutup — dan begitu ditekan (cara apa pun), bannernya hilang.
-        // Pemberitahuannya muncul lagi saat koneksi putus lagi.
-        //
-        // Tidak ditampilkan di atas halaman Unduhan: di sana isinya sudah terlihat semua, jadi
-        // banner hanya akan menutupi hal yang justru sedang dibicarakan.
-        if (!terkunci && route != Routes.UNDUHAN) {
-            OfflineBanner(
-                offline = offline && !bannerSudahDitutup,
-                jumlahSiap = if (KyoraDownloads.siap) KyoraDownloads.store.jumlahSiap() else 0,
-                onOpenDownloads = {
-                    bannerSudahDitutup = true
-                    dimintaUnduhan = true
-                },
-                onDismiss = { bannerSudahDitutup = true },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
         }
     }
 }

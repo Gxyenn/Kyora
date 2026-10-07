@@ -183,6 +183,9 @@ private fun RingkasanUnduhan(selesai: Int, total: Int, offline: Boolean, terkunc
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
     ) {
+        // `GlassPanel` is a `Box`, so its children would stack on top of each other. The summary
+        // row and the lock notice must sit one below the other, hence the explicit `Column`.
+        Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -254,6 +257,7 @@ private fun RingkasanUnduhan(selesai: Int, total: Int, offline: Boolean, terkunc
                     lineHeight = 14.sp,
                 )
             }
+        }
         }
     }
 }

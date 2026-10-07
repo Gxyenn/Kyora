@@ -1,6 +1,5 @@
 package com.kyora.app.ui.components
 
-import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,159 +38,130 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 
 /**
- * Banner **koneksi terputus**.
+ * Pemberitahuan **koneksi terputus**.
  *
- * Muncul di bagian atas layar begitu perangkat benar-benar tanpa internet. Bagian paling atasnya
- * adalah **pintu masuk ke halaman Unduhan** — di keadaan seperti ini, episode yang sudah tersimpan
- * adalah satu-satunya isi yang benar-benar bisa dipakai, jadi jalannya dibuat sependek satu ketukan.
- * Di bawahnya baru keterangan keadaan "Internet terputus".
+ * Satu baris ringkas: ikon, keterangan keadaan, pintasan ke halaman Unduhan, dan tombol tutup.
+ * Sengaja dibuat **satu baris** supaya tingginya tetap kecil dan tidak pernah menutupi isi layar
+ * di bawahnya \u2014 banner ini diletakkan di dalam alur tata letak (bukan melayang di atas konten),
+ * jadi halaman di bawahnya ikut turun dan tidak ada yang tertutup.
  *
- * Dibuat dengan bahan yang sudah dipakai Kyora (kaca gelap, tepi tipis, sudut 18 dp, ungu sebagai
- * aksen) supaya menyatu dengan sisa antarmuka — bukan terlihat seperti tambalan. Gerakannya hanya
- * dua: memudar sambil turun sedikit saat muncul, dan mengecil sepersekian saat ditekan.
+ * Seluruh barisnya bisa ditekan untuk membuka Unduhan; tombol tutup di ujung kanan hanya
+ * menyembunyikan pemberitahuan tanpa berpindah halaman. Bahan yang dipakai sama dengan sisa Kyora
+ * (kaca gelap, tepi tipis, sudut 16 dp, ungu sebagai aksen) supaya menyatu, bukan terlihat seperti
+ * tambalan.
  */
 @Composable
 fun OfflineBanner(
-    /** Benar bila perangkat sedang tanpa internet **dan** banner perlu tampil. */
-    offline: Boolean,
     /** Jumlah episode unduhan yang siap diputar tanpa internet. `0` membuat keterangannya umum. */
     jumlahSiap: Int,
     /** Membuka halaman Unduhan. */
     onOpenDownloads: () -> Unit,
-    /** Menutup banner tanpa membuka Unduhan \u2014 banner hanya muncul lagi saat koneksi hilang lagi. */
+    /** Menutup pemberitahuan tanpa membuka Unduhan. */
     onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // 0f = tersembunyi, 1f = tampil penuh. Dipakai untuk memudar + menggeser saat muncul/hilang.
-    val tampil by animateFloatAsState(
-        targetValue = if (offline) 1f else 0f,
-        animationSpec = tween(durationMillis = 360, easing = EaseOutCubic),
-        label = "bannerOffline",
-    )
-
-    // Sepenuhnya tersembunyi: jangan menggambar apa pun supaya tidak menghalangi sentuhan.
-    if (tampil <= 0.01f) return
-
     val interaksi = remember { MutableInteractionSource() }
     val ditekan by interaksi.collectIsPressedAsState()
     val skala by animateFloatAsState(
         targetValue = if (ditekan) 0.985f else 1f,
         animationSpec = tween(durationMillis = 120),
-        label = "skalaUnduhanBanner",
+        label = "skalaBannerOffline",
     )
 
-    Column(
+    Row(
         modifier
             .fillMaxWidth()
             .graphicsLayer {
-                alpha = tampil
-                translationY = (1f - tampil) * -16f
+                scaleX = skala
+                scaleY = skala
             }
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(KyoraCard.copy(alpha = 0.94f), KyoraCard.copy(alpha = 0.82f)),
+                    listOf(KyoraCard.copy(alpha = 0.96f), KyoraCard.copy(alpha = 0.88f)),
                 )
             )
-            .border(1.dp, KyoraBorder, RoundedCornerShape(18.dp))
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
+            .clickable(interactionSource = interaksi, indication = null) { onOpenDownloads() }
+            .padding(start = 11.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // ── pintu masuk Unduhan, ditaruh di ATAS keterangan "internet terputus" ──────────────
-        Row(
+        Box(
             Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = skala
-                    scaleY = skala
-                }
-                .clip(RoundedCornerShape(13.dp))
-                .background(KyoraPrimary.copy(alpha = 0.16f))
-                .border(1.dp, KyoraPrimary.copy(alpha = 0.34f), RoundedCornerShape(13.dp))
-                .clickable(interactionSource = interaksi, indication = null) { onOpenDownloads() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(KyoraRose.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(KyoraPrimary.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    KyoraIcons.Download,
-                    contentDescription = null,
-                    tint = KyoraPrimary,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Buka Unduhan",
-                    color = KyoraForeground,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    if (jumlahSiap > 0) "$jumlahSiap episode siap ditonton luring"
-                    else "Lihat episode yang tersimpan di perangkat",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
-                    lineHeight = 13.sp,
-                )
-            }
-            Icon(
-                KyoraIcons.ChevronRight,
-                contentDescription = null,
-                tint = KyoraMutedForeground,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // ── keterangan keadaan ─────────────────────────────────────────────────────────────
-        Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 KyoraIcons.CloudOff,
                 contentDescription = null,
                 tint = KyoraRose,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(15.dp),
             )
-            Spacer(Modifier.width(7.dp))
+        }
+
+        Spacer(Modifier.width(10.dp))
+
+        Column(Modifier.weight(1f)) {
             Text(
                 "Internet terputus",
                 color = KyoraForeground,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.weight(1f))
             Text(
-                "MODE LURING",
+                if (jumlahSiap > 0) "$jumlahSiap episode siap ditonton luring"
+                else "Buka unduhan untuk menonton luring",
                 color = KyoraMutedForeground,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.6.sp,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
             )
-            Spacer(Modifier.width(8.dp))
-            // Tutup: menyembunyikan banner tanpa masuk ke Unduhan. Banner ini hanya pemberitahuan
-            // \u2014 pengguna tetap bebas memilih, jadi harus ada jalan untuk mengabaikannya.
-            Box(
-                Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(KyoraBorder.copy(alpha = 0.32f))
-                    .clickable { onDismiss() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    KyoraIcons.Close,
-                    contentDescription = "Tutup pemberitahuan",
-                    tint = KyoraMutedForeground,
-                    modifier = Modifier.size(12.dp),
-                )
-            }
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        // Pintasan ke halaman Unduhan \u2014 satu ketukan, tanpa perlu mencari menu.
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(11.dp))
+                .background(KyoraPrimary.copy(alpha = 0.18f))
+                .border(1.dp, KyoraPrimary.copy(alpha = 0.36f), RoundedCornerShape(11.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                KyoraIcons.Download,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(13.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                "Unduhan",
+                color = KyoraPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Spacer(Modifier.width(4.dp))
+
+        // Tutup: menyembunyikan pemberitahuan tanpa berpindah halaman. Banner ini hanya
+        // pemberitahuan \u2014 pengguna tetap bebas memilih, jadi harus ada jalan mengabaikannya.
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.Close,
+                contentDescription = "Tutup pemberitahuan",
+                tint = KyoraMutedForeground,
+                modifier = Modifier.size(13.dp),
+            )
         }
     }
 }
