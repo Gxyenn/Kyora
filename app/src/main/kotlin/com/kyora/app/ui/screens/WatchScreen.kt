@@ -289,7 +289,13 @@ fun WatchScreen(
             else -> {
                 val ep = episode!!
                 val stream = selectedStream
-                val episodes = anime?.episodes.orEmpty()
+                // Daftar episode: dari katalog kalau ada; kalau tidak (mis. sedang offline) dari
+                // episode yang sudah diunduh. Dengan begitu daftar episode dan tombol episode
+                // berikutnya/sebelumnya tetap berfungsi tanpa internet.
+                val episodes = anime?.episodes?.takeIf { it.isNotEmpty() }
+                    ?: if (KyoraDownloads.siap) {
+                        KyoraDownloads.store.episodeTerunduh(ep.animeSlug.orEmpty())
+                    } else emptyList()
 
                 // Episode yang berkasnya ada di perangkat diputar langsung dari berkas itu, tanpa
                 // menyentuh jaringan sama sekali. Inilah yang membuat tontonan offline benar-benar
@@ -331,8 +337,8 @@ fun WatchScreen(
                             currentEpisodeNumber = ep.episode,
                             episodes = episodes,
                             currentEpisodeSlug = currentSlug,
-                            hasNext = nextEpisodeSlug(anime, currentSlug) != null,
-                            hasPrev = prevEpisodeSlug(anime, currentSlug) != null,
+                            hasNext = nextEpisodeSlug(episodes, currentSlug) != null,
+                            hasPrev = prevEpisodeSlug(episodes, currentSlug) != null,
                             isFullscreen = fullscreen,
                             onFullscreenChange = { fullscreen = it },
                             onPipChange = { inPip = it },
@@ -345,10 +351,10 @@ fun WatchScreen(
                             },
                             onSelectEpisode = { switchEpisode(it.slug) },
                             onNext = {
-                                nextEpisodeSlug(anime, currentSlug)?.let { switchEpisode(it) }
+                                nextEpisodeSlug(episodes, currentSlug)?.let { switchEpisode(it) }
                             },
                             onPrev = {
-                                prevEpisodeSlug(anime, currentSlug)?.let { switchEpisode(it) }
+                                prevEpisodeSlug(episodes, currentSlug)?.let { switchEpisode(it) }
                             },
                             onBack = {
                                 // Di luar layar penuh, tombol kembali menuju detail anime ini.
@@ -383,7 +389,7 @@ fun WatchScreen(
                                 )
                             },
                             onEnded = {
-                                val next = nextEpisodeSlug(anime, currentSlug)
+                                val next = nextEpisodeSlug(episodes, currentSlug)
                                 if (next != null && repo.autoplayNext) switchEpisode(next)
                             },
                             skipTimes = skipTimes,
@@ -803,16 +809,14 @@ private fun NoStreamPanel(onRetry: () -> Unit) {
     }
 }
 
-private fun nextEpisodeSlug(anime: AnimeDetail?, current: String): String? {
-    val list = anime?.episodes ?: return null
-    val index = list.indexOfFirst { it.slug == current }
-    if (index < 0 || index >= list.lastIndex) return null
-    return list[index + 1].slug
+private fun nextEpisodeSlug(episodes: List<Episode>, current: String): String? {
+    val index = episodes.indexOfFirst { it.slug == current }
+    if (index < 0 || index >= episodes.lastIndex) return null
+    return episodes[index + 1].slug
 }
 
-private fun prevEpisodeSlug(anime: AnimeDetail?, current: String): String? {
-    val list = anime?.episodes ?: return null
-    val index = list.indexOfFirst { it.slug == current }
+private fun prevEpisodeSlug(episodes: List<Episode>, current: String): String? {
+    val index = episodes.indexOfFirst { it.slug == current }
     if (index <= 0) return null
-    return list[index - 1].slug
+    return episodes[index - 1].slug
 }

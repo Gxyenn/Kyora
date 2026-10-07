@@ -61,6 +61,18 @@ class DownloadService : Service() {
             hentikan()
             return START_NOT_STICKY
         }
+        // Tombol "Jeda" pada notifikasi: jeda semua episode yang sedang berjalan. Berkas `.part`
+        // tetap ada, jadi bisa dilanjutkan dari halaman Unduhan.
+        if (intent?.action == AKSI_JEDA) {
+            KyoraDownloads.muat(this)
+            if (KyoraDownloads.siap) {
+                KyoraDownloads.store.tasks
+                    .filter { it.status == DownloadStatus.MENGUNDUH || it.status == DownloadStatus.MENUNGGU }
+                    .forEach { KyoraDownloads.jeda(it.episodeSlug) }
+            }
+            hentikan()
+            return START_NOT_STICKY
+        }
 
         KyoraDownloads.muat(this)
         if (!KyoraDownloads.siap) {
@@ -205,6 +217,16 @@ class DownloadService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setProgress(if (adaProgres) total else 0, selesai, !adaProgres)
             .addAction(
+                android.R.drawable.ic_media_pause,
+                "Jeda",
+                PendingIntent.getService(
+                    this,
+                    REQ_JEDA,
+                    Intent(this, DownloadService::class.java).setAction(AKSI_JEDA),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+            .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 "Batal",
                 PendingIntent.getService(
@@ -258,7 +280,9 @@ class DownloadService : Service() {
         const val EXTRA_BUKA_UNDUHAN = "kyora_buka_unduhan"
 
         private const val AKSI_BATAL = "com.kyora.app.BATAL_UNDUHAN"
+        private const val AKSI_JEDA = "com.kyora.app.JEDA_UNDUHAN"
         private const val REQ_BATAL = 4402
+        private const val REQ_JEDA = 4404
         private const val REQ_APP = 4403
         private val ACCENT = Color.parseColor("#8B5CF6")
 

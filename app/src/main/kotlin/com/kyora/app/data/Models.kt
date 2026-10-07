@@ -188,7 +188,24 @@ internal fun parseEpisodes(a: JSONArray?): List<Episode> =
             number = it.optStr("episode_number") ?: it.optStr("episode"),
             slug = slug,
         )
-    } ?: emptyList()
+    }?.distinctBy { it.slug }
+        // Urutan episode **selalu** menaik (1, 2, 3, …). Sebagian sumber mengirim daftarnya
+        // tidak beraturan, dan tanpa ini daftar episode di halaman detail, panel unduh, serta
+        // pemutar bisa tampil acak.
+        ?.sortedBy { nomorEpisode(it) }
+        ?: emptyList()
+
+/**
+ * Nomor episode sebagai angka, untuk pengurutan.
+ *
+ * Dipakai angka pada field `number` lebih dulu; kalau kosong, angka **terakhir** di slug
+ * (`5039__judul__episode-12` → 12). Episode yang nomornya tidak bisa dibaca ditaruh paling akhir
+ * supaya tidak mengacak urutan yang sudah benar.
+ */
+internal fun nomorEpisode(ep: Episode): Int =
+    ep.number?.filter { it.isDigit() }?.toIntOrNull()
+        ?: Regex("(\\d+)(?!.*\\d)").find(ep.slug)?.groupValues?.get(1)?.toIntOrNull()
+        ?: Int.MAX_VALUE
 
 internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
     title = o.optString("title"),

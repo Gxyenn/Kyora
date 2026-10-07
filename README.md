@@ -228,7 +228,7 @@ dari API):
 | Berkas | Perannya |
 |---|---|
 | `DownloadStore.kt` | catatan unduhan per akun; berkasnya di `filesDir/kyora_downloads/<anime>/<episode>.mp4` |
-| `KyoraDownloads.kt` | antrean, pemilihan resolusi, lanjut-unduh, coba ulang |
+| `KyoraDownloads.kt` | antrean, pemilihan resolusi, jeda/lanjut-unduh, coba ulang |
 | `DownloadService.kt` | layanan latar depan + **satu** notifikasi ringkas untuk semua episode |
 
 **Pemilihan resolusi tidak pernah menggagalkan unduhan.** Kalau 1080p tidak tersedia, dipakai yang
@@ -247,11 +247,25 @@ Alur pemakaian:
 - **Pemutar** → baris "Download" di panel pengaturan → pilih kualitas untuk episode yang
   sedang ditonton (mengarah ke catatan unduhan yang sama).
 - **Profil → Unduhan** → kartu per judul, daftar episode beserta statusnya, tombol putar/hapus/
-  coba lagi.
+  coba lagi, serta **jeda** dan **lanjutkan** per episode.
+
+**Jeda & lanjutkan.** Unduhan yang sedang berjalan bisa dijeda dari halaman Unduhan atau dari
+notifikasi; berkas sisa (`.part`) sengaja dibiarkan, jadi menekan **Lanjutkan** meneruskan dari
+posisi terakhir lewat permintaan `Range: bytes=<posisi>-` — bukan mengulang dari nol.
+
+**Berkas hasil unduhan selalu diverifikasi.** Sebelum dianggap selesai, tipe konten balasan dan
+beberapa byte pertama berkas diperiksa; halaman galat HTML/JSON yang dikirim server dengan status
+200 ditolak sebagai "bukan berkas video", bukan disimpan diam-diam sebagai `.mp4` yang baru
+ketahuan rusak saat diputar.
+
+**Pemutar mengenali berkas lokal.** Sumber data pemutar memakai `DefaultDataSource`, sehingga
+`file://` dibaca langsung dari penyimpanan sementara `http(s)://` tetap lewat OkHttp dengan header
+`Referer`/`User-Agent` dari API. Episode unduhan diputar tanpa menyentuh jaringan sama sekali.
 
 Riwayat tontonan juga disimpan lokal (`WatchHistoryStore.kt`), jadi posisi terakhir tetap
 terpulihkan walaupun perangkat sedang tanpa internet. Saat aplikasi dibuka tanpa koneksi,
-halaman Unduhan otomatis dibuka — karena hanya isi di sana yang benar-benar bisa dipakai.
+halaman Unduhan otomatis dibuka — karena hanya isi di sana yang benar-benar bisa dipakai — dan
+selama ada episode unduhan, aplikasi **tidak** dikunci oleh popup offline.
 
 ---
 

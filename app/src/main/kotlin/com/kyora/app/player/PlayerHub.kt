@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -73,19 +75,42 @@ object PlayerHub {
             .build()
     }
 
+    /** Konteks aplikasi, dipakai [DefaultDataSource] untuk membuka berkas lokal (`file://`). */
+    @Volatile
+    private var appContext: Context? = null
+
     /**
-     * Satu pabrik sumber data untuk seluruh masa hidup aplikasi.
+     * Pabrik sumber data untuk **jaringan** (http/https).
      *
      * Sengaja dibuat sekali dan dipakai ulang: `OkHttpDataSource.Factory` menyimpan properti
      * permintaan yang bisa **diubah kapan saja**, dan setiap sumber data baru akan membaca nilai
      * terbaru. Jadi header bisa diganti per episode tanpa perlu mengganti pabrik sumber media
      * milik pemutar — `ExoPlayer` tidak menyediakan `setMediaSourceFactory` untuk itu.
      */
-    private val dataSourceFactory: OkHttpDataSource.Factory by lazy {
+    private val okHttpFactory: OkHttpDataSource.Factory by lazy {
         OkHttpDataSource.Factory(httpClient)
             // Mulai dengan properti netral, supaya permintaan tetap sah walau API belum
             // mengirim `stream_headers`.
             .setDefaultRequestProperties(requestProperties(emptyMap()))
+    }
+
+    /**
+     * Pabrik sumber data **serbaguna** untuk pemutar.
+     *
+     * `DefaultDataSource` memilih sumber yang tepat menurut skema URI: `file://` dibaca langsung
+     * dari penyimpanan, `content://` lewat ContentResolver, dan `http(s)://` diteruskan ke
+     * [okHttpFactory] (sehingga header `Referer`/`User-Agent` tetap terpasang).
+     *
+     * **Inilah yang membuat episode unduhan bisa diputar.** Sebelumnya pemutar memakai
+     * `OkHttpDataSource` mentah untuk semua URI; saat diberi `file://` sumber itu gagal dengan
+     * `ERROR_CODE_FAILED_RUNTIME_CHECK` — layar hitam "Video tidak bisa diputar" walau berkasnya
+     * sehat. Dengan `DefaultDataSource`, berkas lokal dibuka apa adanya tanpa menyentuh jaringan.
+     */
+    private val dataSourceFactory: DataSource.Factory by lazy {
+        DefaultDataSource.Factory(
+            appContext ?: throw IllegalStateException("PlayerHub belum disiapkan"),
+            okHttpFactory,
+        )
     }
 
     /** Susun properti permintaan dari header yang diberikan API. */
@@ -106,6 +131,9 @@ object PlayerHub {
         instance?.let { return it }
         synchronized(this) {
             instance?.let { return it }
+            // Konteks disimpan lebih dulu: pabrik sumber data membutuhkannya untuk membuka
+            // berkas lokal (`file://`) episode yang sudah diunduh.
+            appContext = context.applicationContext
             val created = ExoPlayer.Builder(context.applicationContext)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .build()
@@ -130,8 +158,9 @@ object PlayerHub {
             .filterValues { it.isNotBlank() }
         if (normalized == streamHeaders) return false
         streamHeaders = normalized
-        // Sumber data yang akan dibuat untuk pemuatan berikutnya membaca properti ini.
-        dataSourceFactory.setDefaultRequestProperties(requestProperties(normalized))
+        // Sumber data jaringan yang akan dibuat untuk pemuatan berikutnya membaca properti ini.
+        // (Berkas lokal tidak terpengaruh — `DefaultDataSource` membacanya langsung dari disk.)
+        okHttpFactory.setDefaultRequestProperties(requestProperties(normalized))
         return true
     }
 

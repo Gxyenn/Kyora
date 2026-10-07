@@ -20,6 +20,7 @@ import java.io.File
 enum class DownloadStatus(val wire: String) {
     MENUNGGU("waiting"),
     MENGUNDUH("downloading"),
+    DIJEDA("paused"),
     SELESAI("completed"),
     GAGAL("failed"),
     ;
@@ -86,7 +87,7 @@ data class DownloadTask(
     /** Nomor episode sebagai angka, untuk pengurutan. */
     fun nomorUrut(): Int =
         episodeNumber.filter { it.isDigit() }.toIntOrNull()
-            ?: episodeSlug.filter { it.isDigit() }.toIntOrNull()
+            ?: Regex("(\\d+)(?!.*\\d)").find(episodeSlug)?.groupValues?.get(1)?.toIntOrNull()
             ?: Int.MAX_VALUE
 }
 

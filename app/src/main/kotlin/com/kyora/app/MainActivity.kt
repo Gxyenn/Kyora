@@ -234,6 +234,10 @@ private fun KyoraApp() {
             repo.pastikanSesi()
             // Setelah sesi dipastikan, selaraskan pendaftaran notifikasi perangkat.
             repo.sinkronkanNotifikasi()
+            // Periksa pembaruan secepat mungkin, di latar belakang: indikator pembaruan muncul
+            // begitu datanya tiba tanpa menahan startup, dan hasilnya diingat 60 detik supaya
+            // tidak ada permintaan berulang saat aplikasi dibuka-tutup.
+            repo.refreshUpdateInfoCepat()
         }
     }
 
@@ -244,6 +248,9 @@ private fun KyoraApp() {
             // Diperiksa rapat (15 detik) supaya popup pengumuman, mode perawatan, dan pembaruan
             // terasa langsung — sebelumnya 60 detik sehingga pengguna harus keluar-masuk aplikasi.
             delay(15_000)
+            // Tanpa internet, permintaan ini pasti gagal — jadi dilewati saja. Ini yang membuat
+            // aplikasi tidak terus-menerus menghubungi API saat offline (hemat baterai & kuota).
+            if (!Koneksi.online(context)) continue
             repo.refreshRemoteConfig()
             repo.refreshBanStatus()
             repo.pastikanSesi()
@@ -405,7 +412,10 @@ private fun KyoraApp() {
         }
 
         // Popup offline di lapisan teratas: menutup seluruh aplikasi sampai internet kembali.
-        if (offline) {
+        // **Kecuali** ada episode unduhan yang bisa diputar — dalam keadaan itu pengguna tetap
+        // diarahkan ke halaman Unduhan dan bisa menonton offline, jadi aplikasi tidak dikunci.
+        val adaUnduhan = KyoraDownloads.siap && KyoraDownloads.store.adaYangBisaDiputar()
+        if (offline && !adaUnduhan) {
             OfflinePopup(onRetry = { offline = !Koneksi.online(context) })
         }
 

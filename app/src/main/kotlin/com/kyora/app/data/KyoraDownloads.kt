@@ -78,6 +78,15 @@ object KyoraDownloads {
     /** Episode yang sedang benar-benar berjalan (dipakai membatasi jumlah unduhan bersamaan). */
     private val aktif: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /**
+     * Episode yang **dijeda** pengguna.
+     *
+     * Berbeda dari [dibatalkan] yang menghentikan semuanya: penanda ini per episode, dan berkas
+     * `.part`-nya sengaja dibiarkan supaya [lanjutkan] bisa meneruskan dari posisi terakhir —
+     * bukan mengulang dari nol.
+     */
+    private val dijeda: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** Batas unduhan bersamaan. Tiga sudah cukup kencang tanpa membuat jaringan tersendat. */
     @Volatile
     var maxParalel: Int = 3
@@ -298,6 +307,66 @@ object KyoraDownloads {
         pastikanBerjalan()
     }
 
+    /**
+     * Jeda satu unduhan.
+     *
+     * Kalau episode itu sedang berjalan, unduhannya berhenti pada potongan data berikutnya dan
+     * berkas `.part`-nya **tetap ada** — jadi [lanjutkan] meneruskan dari posisi terakhir, bukan
+     * mengulang dari awal. Kalau masih menunggu, statusnya langsung menjadi [DownloadStatus.DIJEDA].
+     */
+    fun jeda(episodeSlug: String) {
+        if (!::store.isInitialized) return
+        val t = store.perEpisode(episodeSlug) ?: return
+        if (t.status == DownloadStatus.SELESAI) return
+        dijeda.add(episodeSlug)
+        if (t.status == DownloadStatus.MENUNGGU) {
+            store.upsert(
+                t.copy(status = DownloadStatus.DIJEDA, updatedAt = System.currentTimeMillis())
+            )
+        }
+        onPerubahan?.invoke()
+    }
+
+    /** Lanjutkan unduhan yang dijeda, meneruskan dari posisi terakhir. */
+    fun lanjutkan(episodeSlug: String) {
+        if (!::store.isInitialized) return
+        val t = store.perEpisode(episodeSlug) ?: return
+        if (t.status == DownloadStatus.SELESAI) return
+        dijeda.remove(episodeSlug)
+        store.upsert(
+            t.copy(
+                status = DownloadStatus.MENUNGGU,
+                error = null,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+        onPerubahan?.invoke()
+        pastikanBerjalan()
+        appContext?.let { ctx -> runCatching { DownloadService.mulai(ctx) } }
+    }
+
+    /** Benar bila episode ini sedang dijeda. */
+    fun sedangDijeda(episodeSlug: String): Boolean = episodeSlug in dijeda
+
+    /**
+     * Episode yang sudah terunduh untuk sebuah anime, urut menaik.
+     *
+     * Dipakai pemutar saat katalog tidak bisa dihubungi: daftar episode dan tombol episode
+     * berikutnya/sebelumnya tetap berfungsi dari berkas yang ada di perangkat.
+     */
+    fun episodeTerunduh(animeSlug: String): List<Episode> =
+        if (!::store.isInitialized) emptyList()
+        else store.tasks
+            .filter { it.animeSlug == animeSlug && it.tersedia() }
+            .sortedBy { it.nomorUrut() }
+            .map {
+                Episode(
+                    title = it.episodeTitle.ifBlank { it.label },
+                    number = it.episodeNumber,
+                    slug = it.episodeSlug,
+                )
+            }
+
     /** Batalkan unduhan yang sedang jalan atau masih menunggu, lalu tandai gagal. */
     fun batalkan(episodeSlug: String) {
         if (!::store.isInitialized) return
@@ -408,13 +477,24 @@ object KyoraDownloads {
                 )
             }
             .onFailure { err ->
-                store.upsert(
-                    mulai.copy(
-                        status = DownloadStatus.GAGAL,
-                        error = pesanRamah(err),
-                        updatedAt = System.currentTimeMillis(),
+                // Dijeda bukan gagal: berkas `.part`-nya tetap ada dan bisa dilanjutkan.
+                if (err is DijedaException) {
+                    store.upsert(
+                        mulai.copy(
+                            status = DownloadStatus.DIJEDA,
+                            error = null,
+                            updatedAt = System.currentTimeMillis(),
+                        )
                     )
-                )
+                } else {
+                    store.upsert(
+                        mulai.copy(
+                            status = DownloadStatus.GAGAL,
+                            error = pesanRamah(err),
+                            updatedAt = System.currentTimeMillis(),
+                        )
+                    )
+                }
             }
         onPerubahan?.invoke()
     }
@@ -485,6 +565,9 @@ object KyoraDownloads {
         var mulai = if (sementara.exists()) sementara.length() else 0L
         var total = 0L
         var terakhirLapor = 0L
+        // Tipe konten balasan server — dipakai memastikan yang tersimpan benar-benar video,
+        // bukan halaman HTML/JSON galat yang dikirim dengan status 200.
+        var contentType: String? = null
 
         fun minta(resume: Boolean): Response {
             val h = LinkedHashMap(header)
@@ -507,6 +590,7 @@ object KyoraDownloads {
             if (!res.isSuccessful && res.code != 206) {
                 throw ApiException("Server video menolak unduhan (HTTP ${res.code})")
             }
+            contentType = res.header("Content-Type")
             val badan = res.body ?: throw ApiException("Badan unduhan kosong")
             val panjang = badan.contentLength()
             val totalSemua = res.header("Content-Range")
@@ -527,6 +611,8 @@ object KyoraDownloads {
                     var sudah = if (menyambung) mulai else 0L
                     while (true) {
                         if (dibatalkan) throw ApiException("Dibatalkan")
+                        // Jeda per episode: berhenti di potongan berikutnya, berkas `.part` tetap ada.
+                        if (tugas.episodeSlug in dijeda) throw DijedaException()
                         val n = masuk.read(buffer)
                         if (n <= 0) break
                         out.write(buffer, 0, n)
@@ -556,7 +642,10 @@ object KyoraDownloads {
         if (total > 0L && sementara.length() < total) {
             throw ApiException("Unduhan terputus di tengah jalan")
         }
-        if (sementara.length() <= 0L) throw ApiException("Berkas yang diunduh kosong")
+        // Gerbang terakhir sebelum berkas dianggap selesai: pastikan isinya benar-benar video.
+        // Tanpa ini, halaman galat dari server (HTML/JSON) bisa tersimpan sebagai `.mp4` dan
+        // pemutar hanya menampilkan "Video tidak bisa diputar" tanpa sebab yang jelas.
+        validasiBerkas(sementara, contentType)
 
         if (target.exists()) runCatching { target.delete() }
         if (!sementara.renameTo(target)) {
@@ -564,6 +653,37 @@ object KyoraDownloads {
             runCatching { sementara.delete() }
         }
         HasilUnduh(target, kualitas, total)
+    }
+
+    /**
+     * Memastikan berkas hasil unduhan benar-benar berkas video.
+     *
+     * Dua lapis pemeriksaan, keduanya murah:
+     *  1. **Tipe konten** balasan — `text/html`, `application/json`, dan `text/plain` jelas bukan
+     *     video; server yang membalas halaman galat dengan status 200 paling sering tertangkap di
+     *     sini.
+     *  2. **Magic bytes** beberapa byte pertama — MP4 (`ftyp`), WebM/Matroska (`1A 45 DF A3`), dan
+     *     MPEG-TS (`0x47`) dikenali; selain itu ditolak.
+     *
+     * Kalau gagal, unduhan ditandai gagal dengan alasan yang bisa dibaca pengguna — bukan
+     * menyimpan berkas rusak yang baru ketahuan saat diputar.
+     */
+    private fun validasiBerkas(f: File, contentType: String?) {
+        if (f.length() <= 0L) throw ApiException("Berkas yang diunduh kosong")
+        val ct = contentType?.lowercase().orEmpty()
+        if (ct.contains("text/html") || ct.contains("application/json") || ct.contains("text/plain")) {
+            throw ApiException("Server mengirim halaman web, bukan berkas video")
+        }
+        val head = ByteArray(16)
+        val n = runCatching { java.io.FileInputStream(f).use { it.read(head) } }.getOrDefault(0)
+        if (n < 12) throw ApiException("Berkas video tidak lengkap")
+        val hex = head.joinToString("") { "%02x".format(it) }
+        val mp4 = hex.substring(8, 16) == "66747970" // 'ftyp' pada offset 4
+        val webm = hex.startsWith("1a45dfa3")
+        val ts = (head[0].toInt() and 0xFF) == 0x47
+        if (!mp4 && !webm && !ts) {
+            throw ApiException("Berkas yang diunduh bukan video yang bisa diputar")
+        }
     }
 
     /** Ubah galat teknis menjadi kalimat yang bisa dipahami pengguna. */
@@ -592,6 +712,9 @@ object KyoraDownloads {
  * di halaman detail tetap bisa dipakai untuk mengunduh. **Tidak ditulis ke disk** karena URL stream
  * memuat token yang bisa kedaluwarsa — menyimpannya justru membuat unduhan memutar URL mati.
  */
+/** Ditandai saat sebuah unduhan dijeda pengguna — bukan kegagalan, jadi tidak dihitung gagal. */
+private class DijedaException : Exception("Dijeda")
+
 private object CacheStream {
     private val peta = ConcurrentHashMap<String, List<Stream>>()
 

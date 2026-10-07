@@ -388,6 +388,12 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                     tint = warna,
                     modifier = Modifier.size(15.dp),
                 )
+                DownloadStatus.DIJEDA -> Icon(
+                    KyoraIcons.Pause,
+                    contentDescription = null,
+                    tint = warna,
+                    modifier = Modifier.size(15.dp),
+                )
                 else -> Text(
                     "${(tugas.progress * 100).toInt()}%",
                     color = warna,
@@ -411,6 +417,7 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                         if (bisaDiputar) "" else " · berkas hilang"
                     DownloadStatus.MENGUNDUH -> "Mengunduh · ${tugas.quality}"
                     DownloadStatus.MENUNGGU -> "Menunggu giliran · ${tugas.quality}"
+                    DownloadStatus.DIJEDA -> "Dijeda · ${tugas.quality} · ketuk lanjutkan"
                     DownloadStatus.GAGAL -> tugas.error ?: "Unduhan gagal"
                 },
                 color = if (tugas.status == DownloadStatus.GAGAL) KyoraRose else KyoraMutedForeground,
@@ -419,8 +426,9 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             // Kemajuan episode yang sedang jalan, sebagai garis tipis — cukup memberi tahu
-            // "bergerak", tanpa menambah baris penuh.
-            if (tugas.status == DownloadStatus.MENGUNDUH) {
+            // "bergerak", tanpa menambah baris penuh. Episode yang dijeda tetap menampilkan
+            // posisinya, jadi jelas unduhannya tidak hilang.
+            if (tugas.status == DownloadStatus.MENGUNDUH || tugas.status == DownloadStatus.DIJEDA) {
                 Spacer(Modifier.height(5.dp))
                 GarisProgres(progres = tugas.progress)
             }
@@ -462,6 +470,63 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                 ) {
                     Text(
                         "Coba lagi",
+                        color = KyoraPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    KyoraIcons.Close,
+                    contentDescription = "Hapus",
+                    tint = KyoraMutedForeground,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable { KyoraDownloads.store.hapus(tugas.episodeSlug) },
+                )
+            }
+
+            // Sedang berjalan / menunggu: tombol jeda + batalkan.
+            DownloadStatus.MENGUNDUH, DownloadStatus.MENUNGGU -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .clickable { KyoraDownloads.jeda(tugas.episodeSlug) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Pause,
+                        contentDescription = "Jeda",
+                        tint = KyoraPrimary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    KyoraIcons.Close,
+                    contentDescription = "Batalkan",
+                    tint = KyoraMutedForeground,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable { KyoraDownloads.batalkan(tugas.episodeSlug) },
+                )
+            }
+
+            // Dijeda: tombol lanjutkan + hapus.
+            DownloadStatus.DIJEDA -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .clickable { KyoraDownloads.lanjutkan(tugas.episodeSlug) }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        "Lanjutkan",
                         color = KyoraPrimary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,

@@ -504,6 +504,24 @@ class KyoraRepo(context: Context) {
     }
 
     /**
+     * Periksa pembaruan **secepat mungkin** saat aplikasi dibuka.
+     *
+     * Dipisah dari [refreshUpdateInfo] karena dua hal:
+     *  - **Tidak menahan startup.** Dipanggil di latar belakang begitu pengguna masuk aplikasi,
+     *    jadi indikator pembaruan muncul begitu datanya tiba — bukan setelah splash selesai.
+     *  - **Tidak berulang.** Hasilnya diingat 60 detik, jadi membuka-tutup aplikasi berkali-kali
+     *    tidak membanjiri server maupun menguras baterai/kuota.
+     */
+    suspend fun refreshUpdateInfoCepat(): Result<AppUpdate?> {
+        val sekarang = System.currentTimeMillis()
+        if (sekarang - prefs.getLong(KEY_UPDATE_CHECKED_AT, 0L) < 60_000L) {
+            return Result.success(remoteConfig.update)
+        }
+        prefs.edit().putLong(KEY_UPDATE_CHECKED_AT, sekarang).apply()
+        return refreshUpdateInfo()
+    }
+
+    /**
      * Ubah nama tampilan.
      *
      * Server hanya menerima **sekali per jam**; hasilnya dikembalikan apa adanya supaya antarmuka
@@ -1039,6 +1057,7 @@ class KyoraRepo(context: Context) {
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"
         const val KEY_BROADCAST_SEEN = "broadcast_seen"
+        const val KEY_UPDATE_CHECKED_AT = "update_checked_at"
         const val KEY_LAST_COMMENT = "last_comment_at"
         const val KEY_LAST_CHAT = "last_chat_at"
 
