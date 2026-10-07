@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
@@ -54,6 +55,7 @@ import com.kyora.app.player.findActivity
 import com.kyora.app.push.PushRouter
 import com.kyora.app.ui.components.BroadcastDialog
 import com.kyora.app.ui.components.KyoraNavBar
+import com.kyora.app.ui.components.OfflineBanner
 import com.kyora.app.ui.components.OfflinePopup
 import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
@@ -191,6 +193,9 @@ private fun KyoraApp() {
     var manualUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     // Setelah keluar dari akun, layar penyambut ditampilkan lagi (bukan langsung pemilih akun).
     var masukLagi by remember { mutableStateOf(false) }
+    // Permintaan membuka halaman Unduhan yang datang dari luar navigasi — dipakai banner
+    // "koneksi terputus" di bawah, lalu diteruskan ke lapisan navigasi aplikasi.
+    var mintaUnduhan by remember { mutableStateOf(false) }
 
     val config = repo.remoteConfig
     val context = LocalContext.current
@@ -396,6 +401,8 @@ private fun KyoraApp() {
                             gate = EntryGate.Splash
                         },
                         onForceUpdate = { manualUpdate = it },
+                        mintaUnduhan = mintaUnduhan,
+                        onMintaUnduhanDipakai = { mintaUnduhan = false },
                     )
                 }
             }
@@ -429,6 +436,22 @@ private fun KyoraApp() {
                 },
             )
         }
+
+        // Banner "koneksi terputus": pintu masuk Unduhan ditaruh **di atas** keterangan
+        // "Internet terputus", jadi begitu aplikasi dibuka tanpa internet, episode yang tersimpan
+        // bisa dijangkau dalam satu ketukan. Hanya tampil saat aplikasi sudah benar-benar terbuka —
+        // pembuka dan penyambut punya keterangannya sendiri.
+        if (gate == EntryGate.App && adaUnduhan) {
+            OfflineBanner(
+                offline = offline,
+                jumlahSiap = if (KyoraDownloads.siap) KyoraDownloads.store.jumlahSiap() else 0,
+                onOpenDownloads = { mintaUnduhan = true },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
@@ -436,6 +459,9 @@ private fun KyoraApp() {
 private fun KyoraShell(
     onSignedOut: () -> Unit,
     onForceUpdate: (AppUpdate) -> Unit,
+    /** Permintaan membuka halaman Unduhan dari banner "koneksi terputus" di lapisan atas. */
+    mintaUnduhan: Boolean = false,
+    onMintaUnduhanDipakai: () -> Unit = {},
 ) {
     val nav = rememberNavController()
     val repo = com.kyora.app.KyoraApplication.repo
@@ -458,6 +484,15 @@ private fun KyoraShell(
     // perangkat yang kehilangan koneksi (mode offline otomatis).
     var dimintaUnduhan by remember { mutableStateOf(false) }
 
+    // Permintaan dari banner "koneksi terputus" di lapisan atas dipindahkan ke penanda di atas,
+    // supaya hanya ada satu jalur menuju halaman Unduhan.
+    LaunchedEffect(mintaUnduhan) {
+        if (mintaUnduhan) {
+            onMintaUnduhanDipakai()
+            dimintaUnduhan = true
+        }
+    }
+
     // Notifikasi unduhan yang diketuk membawa penanda ini di Intent. Dibaca sekali lalu dihapus,
     // supaya halaman Unduhan tidak terbuka lagi setiap kali kembali dari layar lain.
     LaunchedEffect(Unit) {
@@ -474,6 +509,12 @@ private fun KyoraShell(
     // bereaksi pada **perubahan** keadaan supaya tidak memaksa pengguna menetap di satu halaman.
     LaunchedEffect(Unit) {
         var sebelumnyaOnline = Koneksi.online(context)
+        // Dibuka **sudah** tanpa internet (bukan kehilangan koneksi di tengah pemakaian): langsung
+        // ke Unduhan kalau ada episode tersimpan. Tanpa ini, halaman beranda yang kosong yang
+        // tampil lebih dulu, padahal hanya isi Unduhan yang benar-benar bisa dipakai.
+        if (!sebelumnyaOnline && KyoraDownloads.siap && KyoraDownloads.store.adaYangBisaDiputar()) {
+            dimintaUnduhan = true
+        }
         while (true) {
             val online = Koneksi.online(context)
             if (sebelumnyaOnline && !online && KyoraDownloads.siap && KyoraDownloads.store.adaYangBisaDiputar()) {

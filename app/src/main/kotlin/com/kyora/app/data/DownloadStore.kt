@@ -198,6 +198,9 @@ class DownloadStore(
     /** Ada unduhan yang siap diputar? Dipakai mode offline untuk memutuskan arah halaman. */
     fun adaYangBisaDiputar(): Boolean = tasks.any { it.tersedia() }
 
+    /** Jumlah episode yang benar-benar siap diputar tanpa internet (dipakai penanda di banner offline). */
+    fun jumlahSiap(): Int = tasks.count { it.tersedia() }
+
     /** (selesai, total) seluruh episode yang pernah masuk antrean. */
     fun ringkasan(): Pair<Int, Int> =
         tasks.count { it.status == DownloadStatus.SELESAI } to tasks.size

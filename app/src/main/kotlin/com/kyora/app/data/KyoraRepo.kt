@@ -452,6 +452,48 @@ class KyoraRepo(context: Context) {
         perluMasukUlang = false
     }
 
+    /**
+     * Bersihkan **seluruh** jejak akun di perangkat supaya aplikasi kembali seperti baru dipasang.
+     *
+     * Dipanggil setelah [signOut]. Sebelumnya keluar dari akun hanya melepas kredensial Google dan
+     * sesi, sementara preferensi pemutar, penanda onboarding, cache katalog, sampai catatan riwayat
+     * lokal tetap tertinggal \u2014 sehingga aplikasi masih \u201cterasa\u201d milik akun sebelumnya.
+     *
+     * Yang dihapus: identitas, sesi & token, bendera pemblokiran, preferensi pemutar, penanda
+     * onboarding/splash/pengumuman, angka belum-dibaca, cache katalog, dan riwayat tontonan lokal.
+     * Karena syarat & ketentuan ikut dibersihkan, layar penyambut (onboarding) muncul lagi \u2014
+     * persis seperti pemasangan pertama.
+     *
+     * Yang **sengaja dipertahankan**: berkas episode yang sudah diunduh (`filesDir/kyora_downloads`).
+     * Unduhan adalah milik perangkat \u2014 menghapusnya hanya karena pengguna keluar dari akun akan
+     * membuang kuota dan tontonan offline yang sudah disiapkan.
+     */
+    suspend fun bersihkanUntukKeluar(context: Context) {
+        signOut(context)
+
+        // Prefs dibersihkan dengan `commit()` supaya benar-benar selesai sebelum layar berganti;
+        // kalau tidak, penyambut bisa membaca sisa penanda lama dan terlihat \u201csalah\u201d.
+        try {
+            prefs.edit().clear().commit()
+        } catch (_: Exception) {
+            prefs.edit().clear().apply()
+        }
+
+        // Cache katalog (memori + disk) ikut dibuang: tanpa ini halaman akun lama masih terbaca
+        // dari cache sehingga aplikasi tidak benar-benar terasa seperti baru dipasang.
+        runCatching { api.bersihkanCache() }
+        runCatching { appContext.cacheDir.deleteRecursively() }
+
+        // State di memori yang tidak ikut tersimpan di prefs.
+        serverUserId = ""
+        unread = UnreadCounts()
+        remoteConfig = RemoteConfig()
+
+        // Riwayat tontonan lokal mengikuti akun \u2014 muat ulang setelah ruangnya berganti.
+        KyoraWatchHistory.muatUlang()
+        KyoraDownloads.muat(appContext)
+    }
+
     /* ------------------------------------------------------- konfigurasi pemilik ---- */
 
     /**

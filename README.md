@@ -267,6 +267,22 @@ terpulihkan walaupun perangkat sedang tanpa internet. Saat aplikasi dibuka tanpa
 halaman Unduhan otomatis dibuka — karena hanya isi di sana yang benar-benar bisa dipakai — dan
 selama ada episode unduhan, aplikasi **tidak** dikunci oleh popup offline.
 
+**Banner koneksi terputus.** Saat perangkat tanpa internet dan aplikasi sudah terbuka, sebuah
+banner muncul di bagian atas layar. Bagian paling atasnya adalah tombol **Buka Unduhan** — jadi
+episode yang tersimpan bisa dijangkau dalam satu ketukan — dan di bawahnya baru keterangan
+"Internet terputus". Banner hanya tampil bila memang ada episode unduhan siap diputar; kalau
+belum ada sama sekali, popup "Tidak ada internet" yang tampil (karena aplikasi memang belum bisa
+dipakai). Pembuka (splash) juga tidak lagi menunggu koneksi tanpa batas — setelah beberapa
+percobaan ia tetap lanjut, jadi aplikasi tidak pernah tampak menggantung saat dibuka luring.
+
+**Keluar dari akun = kembali seperti baru dipasang.** Menekan **Keluar** menjalankan
+`KyoraRepo.bersihkanUntukKeluar()`: sesi & token, bendera pemblokiran, preferensi pemutar,
+penanda onboarding/splash/pengumuman, angka belum-dibaca, **cache katalog** (memori + disk), dan
+riwayat tontonan lokal dibersihkan. Karena syarat & ketentuan ikut terhapus, halaman penyambut
+(onboarding) muncul lagi persis seperti pemasangan pertama, lalu berhenti di bagian login.
+Berkas episode yang sudah diunduh **tidak** dihapus — unduhan adalah milik perangkat, bukan akun,
+jadi membuangnya berarti membuang kuota dan tontonan offline yang sudah disiapkan.
+
 ---
 
 ## API yang dipakai

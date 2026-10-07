@@ -471,7 +471,10 @@ fun ProfileScreen(
                     onClick = {
                         showSignOut = false
                         scope.launch {
-                            repo.signOut(context)
+                            // Keluar dari akun = kembali seperti baru dipasang: seluruh state lokal
+                            // dibersihkan (preferensi, cache, penanda onboarding), kecuali berkas
+                            // episode yang sudah diunduh yang tetap dipertahankan.
+                            repo.bersihkanUntukKeluar(context)
                             user = null
                             onSignedOut()
                         }

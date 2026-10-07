@@ -127,7 +127,11 @@ fun SplashScreen(onFinished: () -> Unit) {
     LaunchedEffect(Unit) {
         started = true
         var gagal = 0
-        while (true) {
+        // Tunggu koneksi sebentar. Kalau tetap tidak ada internet, pembuka **tetap** lanjut:
+        // di dalam sudah menunggu banner koneksi terputus beserta pintu masuk Unduhan, jadi
+        // pengguna bisa memutar episode yang tersimpan — bukan tertahan di pembuka tanpa jalan
+        // keluar, yang membuat aplikasi tampak menggantung saat dibuka luring.
+        while (gagal < 3) {
             if (Koneksi.online(context)) {
                 online = true
                 break
@@ -136,7 +140,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             // Baru dinyatakan putus setelah dua kali berturut-turut gagal, supaya tidak sekadar
             // salah baca sesaat.
             if (gagal >= 2) online = false
-            delay(1200)
+            delay(900)
         }
         delay(SPLASH_HOLD_MS)
         onFinished()

@@ -30,6 +30,18 @@ class VelyApi(private val context: Context) {
     private val mem = LruCache<String, String>(120)
     private val diskDir: File = File(context.cacheDir, "kyora_api").apply { mkdirs() }
 
+    /**
+     * Buang seluruh cache katalog \u2014 memori **dan** disk.
+     *
+     * Dipakai saat pengguna keluar dari akun. Tanpa ini, halaman yang sempat dimuat akun sebelumnya
+     * masih bisa terbaca dari cache, sehingga aplikasi tidak benar-benar terasa seperti baru dipasang
+     * dan sisa data akun lama tetap terlihat.
+     */
+    fun bersihkanCache() {
+        runCatching { mem.evictAll() }
+        runCatching { diskDir.deleteRecursively() }
+    }
+
     /* ------------------------------------------------------------------ low level ---- */
 
     private fun buildUrl(path: String, params: Map<String, String?>): String {
