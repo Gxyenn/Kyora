@@ -112,17 +112,6 @@ class WatchHistoryStore(
 
 /* ------------------------------------------------------------------------- JSON ---- */
 
-internal fun HistoryEntry.toJson(): JSONObject = JSONObject()
-    .put("episode_slug", episodeSlug)
-    .put("anime_slug", animeSlug)
-    .put("anime_title", animeTitle)
-    .put("episode_title", episodeTitle)
-    .put("poster", poster ?: "")
-    .put("position_ms", positionMs)
-    .put("duration_ms", durationMs)
-    .put("updated_at", updatedAt)
-    .put("selesai", selesai)
-
 internal fun parseEntri(o: JSONObject): HistoryEntry = HistoryEntry(
     episodeSlug = o.optString("episode_slug"),
     animeSlug = o.optString("anime_slug"),

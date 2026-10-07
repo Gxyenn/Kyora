@@ -28,6 +28,8 @@ data class HistoryEntry(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
+    /** Penanda episode sudah ditonton sampai akhir (dipakai riwayat lokal untuk reset posisi). */
+    val selesai: Boolean = false,
 ) {
     val progress: Float
         get() = if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)

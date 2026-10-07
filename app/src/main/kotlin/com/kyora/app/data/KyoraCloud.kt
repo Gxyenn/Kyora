@@ -752,6 +752,7 @@ internal fun HistoryEntry.toJson(): JSONObject = JSONObject()
     .put("position_ms", positionMs)
     .put("duration_ms", durationMs)
     .put("updated_at", updatedAt)
+    .put("selesai", selesai)
 
 internal fun parseHistoryEntry(o: JSONObject): HistoryEntry = HistoryEntry(
     episodeSlug = o.optString("episode_slug").ifBlank { o.optString("episodeSlug") },
