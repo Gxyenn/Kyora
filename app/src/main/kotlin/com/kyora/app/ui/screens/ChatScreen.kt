@@ -240,7 +240,7 @@ fun ChatScreen(
             val urlTerkumpul = mutableListOf<String>()
             akanDikirim.forEach { item ->
                 val idx = lampiran.indexOfFirst { it.uri == item.uri }
-                ImageUpload.upload(context, item.uri) { progres ->
+                ImageUpload.upload(context, item.uri, repo.cloud) { progres ->
                     if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = progres)
                 }
                     .onSuccess { url ->

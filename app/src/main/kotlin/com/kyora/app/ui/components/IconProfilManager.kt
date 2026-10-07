@@ -115,7 +115,7 @@ fun IconProfilManager() {
             galat = false
             progres = 0f
             pesan = "Mengunggah ikon…"
-            ImageUpload.upload(context, uri) { progres = it }
+            ImageUpload.upload(context, uri, repo.cloud) { progres = it }
                 .onSuccess { url ->
                     ikon.add(AvatarIcon(id = "ic-${System.currentTimeMillis()}", url = url))
                     simpan("Ikon ditambahkan.")

@@ -362,8 +362,6 @@ fun UserNameWithRole(
             // tanpa perlu label "ADMIN" di sebelahnya.
             AdminBadge(size = (fontSize + 3.5f).dp)
         }
-        // Chip DEVELOPER berapi ditaruh paling kanan supaya nama tetap punya ruang terbanyak.
-        // Lencananya tidak diulang di dalam chip karena sudah tampil di sebelah nama.
         if (sebagaiDeveloper) {
             Spacer(Modifier.width(5.dp))
             DevRoleChip(

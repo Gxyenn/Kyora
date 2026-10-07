@@ -1722,6 +1722,63 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
 
 
+    /* ------------------------------------------------------------------------ upload ---- */
+    /**
+     * Unggah gambar ke **Supabase Storage** bucket `media` — milik sendiri, **permanen**.
+     *
+     * Sebelumnya unggahan memakai layanan pihak ketiga (catbox.moe), tetapi berkasnya sesekali
+     * hilang setelah beberapa hari. Storage Supabase itu sendiri tidak pernah menghapus objek
+     * (kecuali dihapus manual), jadi URL-nya aman dipakai selamanya.
+     *
+     *  • Permintaan: `POST /upload` dengan body JSON `{ data: <base64>, name: "nama.jpg" }`.
+     *    Aplikasi mengompres dulu (≤ ~300 KB), jadi base64 aman untuk body JSON.
+     *  • Balasan: `{ url }` — tautan publik permanen
+     *    `…/storage/v1/object/public/media/<nama>`.
+     *  • Bucket dibuat otomatis saat pertama dipakai, bersifat **publik untuk dibaca**
+     *    (gambar harus bisa dimuat Coil tanpa header), ditulis hanya lewat service key di sini.
+     *  • Identitas tetap wajib: siapa pun yang boleh memakai backend boleh mengunggah, dan
+     *    penulisannya terbatas pada berkas gambar dengan nama acak miliknya.
+     */
+    if (path === "/upload" && method === "POST") {
+      const who = await identify(req);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const payload = await readBody();
+      const data = String(payload.data ?? "").replace(/^data:image\/\w+;base64,/, "");
+      if (!data) return fail(400, "Data gambar wajib");
+      // Batasi ukuran hasil dekode (~6 MB cukup longgar untuk foto terkompresi).
+      const bytes = atob(data);
+      if (bytes.length > 6 * 1024 * 1024) return fail(413, "Gambar terlalu besar");
+
+      const ekstensi = (String(payload.name ?? "").split(".").pop() ?? "jpg")
+        .toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
+      const aman = ekstensi === "png" || ekstensi === "webp" || ekstensi === "gif" ? ekstensi : "jpg";
+      const nama = `${who.sub.replace(/[^a-zA-Z0-9]/g, "").slice(-16)}-${Date.now()}-${Math
+        .random().toString(36).slice(2, 8)}.${aman}`;
+      const contentType = aman === "png" ? "image/png" : aman === "webp" ? "image/webp"
+        : aman === "gif" ? "image/gif" : "image/jpeg";
+
+      // Pastikan bucket-nya ada (idempoten: kalau sudah ada, biarkan).
+      await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${SERVICE_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({ id: "media", name: "media", public: true, file_size_limit: 6291456 }),
+      }).catch(() => {});
+
+      const up = await fetch(`${SUPABASE_URL}/storage/v1/object/media/${nama}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${SERVICE_KEY}`,
+          "content-type": contentType,
+          "x-upsert": "false",
+        },
+        body: bytes,
+      });
+      if (!up.ok) {
+        return fail(502, `Unggahan gagal: ${(await up.text()).slice(0, 160)}`);
+      }
+      return ok({ url: `${SUPABASE_URL}/storage/v1/object/public/media/${nama}` });
+    }
+
     /* ------------------------------------------------------------------------ health ---- */
     if (path === "/health") {
       await rows("users?select=id&limit=1");

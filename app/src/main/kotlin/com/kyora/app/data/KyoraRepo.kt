@@ -54,6 +54,12 @@ class KyoraRepo(context: Context) {
 
     val api = VelyApi(appContext)
 
+    /**
+     * Penyaring konten dewasa: judul hentai disembunyikan dari seluruh daftar dan detailnya
+     * ditolak. Pembaruan daftarnya berjalan sendiri di latar saat aplikasi dibuka.
+     */
+    val filterDewasa = KyoraHiddenFilter(appContext, api).also { api.penyaring = it }
+
     /** Klien backend Supabase. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
     val cloud = KyoraCloud()
 
@@ -99,6 +105,22 @@ class KyoraRepo(context: Context) {
 
         // Begitu ada satu permintaan yang berhasil, tanda "perlu masuk ulang" langsung dibersihkan.
         cloud.onSessionValid = { if (perluMasukUlang) perluMasukUlang = false }
+
+        // Daftar judul dewasa diperbarui sekali di latar saat aplikasi dibuka. Tidak ada yang
+        // ditunggu: layar pertama langsung tampil, penyaringan memakai daftar cache lebih dulu.
+        syncScope.launch { runCatching { filterDewasa.segarkan() } }
+    }
+
+    /**
+     * Ambil detail anime dengan penyaring konten dewasa.
+     *
+     * Mengembalikan `null` bila judulnya termasuk yang disembunyikan — baik karena slug-nya ada di
+     * daftar cache, maupun karena metadata API (genre/usia) menandainya dewasa. Halaman detail
+     * memakai ini supaya judul tersembunyi tidak bisa dibuka lewat tautan dalam aplikasi.
+     */
+    suspend fun detailAnime(slug: String): AnimeDetail? {
+        val d = api.detail(slug)
+        return if (filterDewasa.tersembunyiDetail(d)) null else d
     }
 
     /**

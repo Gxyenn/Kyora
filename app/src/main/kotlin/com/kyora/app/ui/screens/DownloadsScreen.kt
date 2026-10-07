@@ -54,6 +54,7 @@ import com.kyora.app.data.AnimeUnduhan
 import com.kyora.app.data.DownloadStatus
 import com.kyora.app.data.DownloadTask
 import com.kyora.app.data.KyoraDownloads
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.GlassPanel
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.StateMessage
@@ -109,7 +110,7 @@ fun DownloadsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
+            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
     ) {
         Box(Modifier.padding(horizontal = 16.dp)) {
             com.kyora.app.ui.components.KyoraTopBar(

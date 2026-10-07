@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -430,15 +431,43 @@ fun LoadingDots(modifier: Modifier = Modifier) {
 /**
  * Latar halaman.
  *
- * Bukan lagi hitam rata: gradasi vertikal yang sangat tipis (ungu-gelap di atas → hitam di bawah)
- * memberi kesan kedalaman tanpa mengganggu konten. Perubahannya halus supaya tetap terasa
- * "premium", bukan gradien warna yang mencolok.
+ * Tetap **hitam pekat** di keseluruhan layar, tetapi tidak mati: dua pantulan cahaya ungu yang
+ * sangat lembut (dari pojok kanan-atas dan kiri-bawah) memberi kesan ruang yang hidup, plus
+ * gradasi vertikal tipis agar halaman terasa punya kedalaman — premium, bukan gradien mencolok.
  */
 fun kyoraBackdropBrush(): Brush = Brush.verticalGradient(
-    0f to Color(0xFF0D0A16),
+    0f to Color(0xFF100B1D),
     0.45f to KyoraBackground,
-    1f to Color(0xFF0A0812),
+    1f to Color(0xFF090710),
 )
+
+/**
+ * Lapisan cahaya latar — digambar di ATAS latar hitam, DI BAWAH konten.
+ *
+ * Dua lingkaran radial ungu dengan opasitas sangat rendah (pojok kanan-atas dan kiri-bawah).
+ * Karena alfanya kecil, latar tetap terbaca **hitam pekat**; yang berubah hanya kesan bahwa
+ * halaman tidak lagi datar. Dipakai oleh Scaffold utama pada semua layar.
+ */
+fun Modifier.kyoraAmbientGlow(): Modifier = this.drawWithContent {
+    drawContent()
+    val lembut = size.minDimension * 0.85f
+    // Cahaya atas-kanan
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(KyoraPrimary.copy(alpha = 0.10f), Color.Transparent),
+            center = Offset(size.width * 0.92f, -size.height * 0.06f),
+            radius = lembut,
+        ),
+    )
+    // Cahaya bawah-kiri
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(KyoraChatTo.copy(alpha = 0.07f), Color.Transparent),
+            center = Offset(size.width * 0.06f, size.height * 1.02f),
+            radius = lembut * 0.9f,
+        ),
+    )
+}
 
 /**
  * Latar halaman percakapan.

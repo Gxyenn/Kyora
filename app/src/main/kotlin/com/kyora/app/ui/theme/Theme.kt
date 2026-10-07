@@ -37,19 +37,19 @@ private val KyoraColors = darkColorScheme(
 )
 
 /**
- * Keluarga huruf Kyora: **Sora** (SIL Open Font License).
+ * Keluarga huruf Kyora: **Plus Jakarta Sans** (SIL Open Font License).
  *
- * Sora dipilih karena bentuknya geometris dan tegas — modern, punya karakter, tetapi tetap bersih
- * dan mudah dibaca panjang. Sebelumnya aplikasi memakai huruf yang terlalu mirip dengan huruf
- * bawaan HP sehingga perubahannya hampir tidak terasa. Semua bobot disertakan sebagai berkas
+ * Sora sebelumnya terasa "kaku/bergado" pada teks kecil. Plus Jakarta Sans dipilih karena
+ * bentuknya lebih smooth dan hangat — tetap geometris modern, tetapi lengkungnya lebih lunak,
+ * jadi nyaman dibaca lama tanpa kehilangan karakter. Semua bobot disertakan sebagai berkas
  * statis supaya tebal hurufnya pasti sama di setiap perangkat.
  */
 val KyoraFont = FontFamily(
-    Font(R.font.sora_regular, FontWeight.Normal),
-    Font(R.font.sora_medium, FontWeight.Medium),
-    Font(R.font.sora_semibold, FontWeight.SemiBold),
-    Font(R.font.sora_bold, FontWeight.Bold),
-    Font(R.font.sora_extrabold, FontWeight.ExtraBold),
+    Font(R.font.plus_jakarta_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_bold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_extrabold, FontWeight.ExtraBold),
 )
 
 /** Menyalin satu gaya tipografi apa pun agar memakai huruf Kyora. */
@@ -73,69 +73,69 @@ private val KyoraTypography = Typography(
     displayMedium = Dasar.displayMedium.kyora(),
     displaySmall = Dasar.displaySmall.kyora().copy(
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 27.sp,
+        lineHeight = 33.sp,
         letterSpacing = (-0.5).sp,
     ),
     headlineLarge = Dasar.headlineLarge.kyora(),
     headlineMedium = Dasar.headlineMedium.kyora().copy(
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 23.sp,
+        lineHeight = 29.sp,
         letterSpacing = (-0.4).sp,
     ),
     headlineSmall = Dasar.headlineSmall.kyora().copy(
         fontWeight = FontWeight.Bold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         letterSpacing = (-0.3).sp,
     ),
     titleLarge = Dasar.titleLarge.kyora().copy(
         fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontSize = 18.5.sp,
+        lineHeight = 25.sp,
         letterSpacing = (-0.2).sp,
     ),
     titleMedium = Dasar.titleMedium.kyora().copy(
         fontWeight = FontWeight.Bold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
         letterSpacing = (-0.1).sp,
     ),
     titleSmall = Dasar.titleSmall.kyora().copy(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
     ),
     bodyLarge = Dasar.bodyLarge.kyora().copy(
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
     ),
     bodyMedium = Dasar.bodyMedium.kyora().copy(
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
     ),
     bodySmall = Dasar.bodySmall.kyora().copy(
         fontWeight = FontWeight.Normal,
-        fontSize = 11.5.sp,
-        lineHeight = 17.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
     ),
     labelLarge = Dasar.labelLarge.kyora().copy(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.5.sp,
-        lineHeight = 17.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
     ),
     labelMedium = Dasar.labelMedium.kyora().copy(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 16.sp,
     ),
     labelSmall = Dasar.labelSmall.kyora().copy(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp,
     ),
 )
 

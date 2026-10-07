@@ -145,8 +145,14 @@ fun GlobalChatScreen(
 
     suspend fun muatPesan(id: String) {
         if (id.isBlank()) return
+        // Tampilkan dulu salinan cache bila ada — layar tidak pernah "kosong/memuat" hanya
+        // karena data sudah pernah diambil. Setelah itu hasil terbaru menggantikannya.
+        if (pesan.isEmpty()) repo.cloud.cachePesanGlobal(id)?.let { pesan = it }
         repo.cloud.globalMessages(id)
-            .onSuccess { pesan = it }
+            .onSuccess {
+                pesan = it
+                repo.cloud.simpanCachePesanGlobal(id, it)
+            }
             .onFailure { galat = it.message }
     }
 
@@ -216,7 +222,7 @@ fun GlobalChatScreen(
         val url = mutableListOf<String>()
         lampiran.toList().forEach { item ->
             val idx = lampiran.indexOfFirst { it.uri == item.uri }
-            ImageUpload.upload(context, item.uri) { progres ->
+            ImageUpload.upload(context, item.uri, repo.cloud) { progres ->
                 if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = progres)
             }.onSuccess { u ->
                 url.add(u)

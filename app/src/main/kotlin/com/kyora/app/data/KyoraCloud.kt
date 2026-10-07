@@ -71,6 +71,27 @@ class KyoraCloud {
     /** true bila backend sudah dikonfigurasi. */
     val configured: Boolean get() = AccountConfig.CLOUD_BASE_URL.isNotBlank()
 
+    /*
+     * Cache percakapan global (room → daftar pesan + kapan terakhir dimuat).
+     *
+     * Dulu setiap kali layar chat dibuka, daftar pesan diambil ulang dari nol — jadi "masuk →
+     * keluar → masuk" selalu memunculkan keadaan memuat yang sama. Sekarang salinan terakhir
+     * dititipkan di sini: layar langsung menggambar cache-nya, lalu menyegarkan di belakang.
+     * Ukurannya dibatasi (8 room terakhir) dan hidup hanya selama proses aplikasi — data tetap
+     * dianggap segar setiap kali layar dibuka karena penyegaran tetap berjalan.
+     */
+    private val cacheGlobal = LinkedHashMap<String, Pair<List<GlobalMessage>, Long>>(8, 0.75f, true)
+
+    /** Ambil salinan cache pesan global (bisa kosong). */
+    fun cachePesanGlobal(roomId: String): List<GlobalMessage>? =
+        cacheGlobal[roomId]?.first
+
+    /** Simpan hasil pemuatan pesan global ke cache. */
+    fun simpanCachePesanGlobal(roomId: String, pesan: List<GlobalMessage>) {
+        cacheGlobal[roomId] = pesan to System.currentTimeMillis()
+        while (cacheGlobal.size > 8) cacheGlobal.remove(cacheGlobal.keys.first())
+    }
+
     /** Bentuk URL absolut dari path relatif, mis. `/comments` → `https://api.kyora/comments`. */
     private fun url(path: String): String =
         AccountConfig.CLOUD_BASE_URL.trimEnd('/') + path
@@ -146,6 +167,22 @@ class KyoraCloud {
             onSessionValid?.invoke()
             hasil
         }
+    }
+
+    /* --------------------------------------------------------------- unggah gambar ---- */
+
+    /**
+     * Unggah gambar ke backend (`POST /upload`) dan kembalikan URL publiknya.
+     *
+     * `muatan` adalah JSON `{ data: <base64>, name: "nama.jpg" }`. Permintaan ini memakai jalur
+     * [call] yang sama dengan API lain, jadi identitas (token Google / sesi) ikut terkirim dan
+     * pembaruan sesi otomatis juga bekerja di sini.
+     */
+    suspend fun uploadGambar(muatan: JSONObject): String {
+        val res = call("POST", "/upload", muatan)
+        val url = res.optString("url")
+        if (url.isBlank()) throw ApiException("Backend tidak mengembalikan tautan gambar")
+        return url
     }
 
     /* --------------------------------------------------------------- lewati intro ---- */

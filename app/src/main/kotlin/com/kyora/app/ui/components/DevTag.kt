@@ -75,6 +75,18 @@ enum class BentukTagDev(val id: String, val nama: String, val padUjung: Float) {
     MIRING("miring", "Miring", 0.34f),
     LURUS("lurus", "Kotak", 0f),
     KAPSUL("kapsul", "Kapsul", 0f),
+    /** Ujung runcing satu sisi — seperti panah menunjuk ke kanan. */
+    PANAH("panah", "Panah", 0.45f),
+    /** Sisi kiri rata, sisi kanan bergerigi zig-zag — tiketbioskop/kupon. */
+    TIKET("tiket", "Tiket", 0.34f),
+    /** Sudut terpotong 45° di kedua ujung — bergaya "sci-fi". */
+    POTONG("potong", "Potong", 0.30f),
+    /** Ujung bulat ke dalam seperti daun. */
+    DAUN("daun", "Daun", 0.36f),
+    /** Kapsul dengan titik berlian di kedua ujung. */
+    BERLIAN("berlian", "Berlian", 0.42f),
+    /** Bawah lurus, atas melengkung seperti busur panggung. */
+    LENGKUNG("lengkung", "Lengkung", 0f),
 }
 
 /** Ikon tag. `ikon = null` berarti **tanpa ikon** (hanya teks). */
@@ -209,6 +221,73 @@ class BentukTag(private val jenis: BentukTagDev) : Shape {
             }
             BentukTagDev.LURUS -> path.addRoundRect(RoundRect(0f, 0f, w, h, h * 0.26f, h * 0.26f))
             BentukTagDev.KAPSUL -> path.addRoundRect(RoundRect(0f, 0f, w, h, h / 2f, h / 2f))
+            // Panah: sisi kiri rata, ujung kanan runcing keluar.
+            BentukTagDev.PANAH -> {
+                path.moveTo(0f, 0f)
+                path.lineTo(w - h * 0.5f, 0f)
+                path.lineTo(w, h / 2f)
+                path.lineTo(w - h * 0.5f, h)
+                path.lineTo(0f, h)
+                path.close()
+            }
+            // Tiket: kiri rata, kanan bergerigi zig-zag kecil (3 gigi).
+            BentukTagDev.TIKET -> {
+                val gigi = 3
+                val tinggiGigi = h / (gigi * 2f)
+                path.moveTo(0f, 0f)
+                path.lineTo(w - h * 0.18f, 0f)
+                var y = 0f
+                for (i in 0 until gigi) {
+                    path.lineTo(w - h * 0.18f - tinggiGigi, y + tinggiGigi)
+                    y += tinggiGigi * 2f
+                    path.lineTo(w - h * 0.18f, y)
+                }
+                path.lineTo(0f, h)
+                path.close()
+            }
+            // Potong: kedua sudut kiri-atas dan kanan-bawah terpotong 45°.
+            BentukTagDev.POTONG -> {
+                val d = h * 0.55f
+                path.moveTo(d, 0f)
+                path.lineTo(w, 0f)
+                path.lineTo(w, h - d)
+                path.lineTo(w - d, h)
+                path.lineTo(0f, h)
+                path.lineTo(0f, d)
+                path.close()
+            }
+            // Daun: kedua ujung melengkung ke dalam (kuadratik), terasa organik.
+            BentukTagDev.DAUN -> {
+                val d = h * 0.42f
+                path.moveTo(0f, 0f)
+                path.lineTo(w, 0f)
+                path.quadraticBezierTo(w - d, h / 2f, w, h)
+                path.lineTo(0f, h)
+                path.quadraticBezierTo(d, h / 2f, 0f, 0f)
+                path.close()
+            }
+            // Berlian: kapsul dengan titik runcing kecil di tengah tiap ujung.
+            BentukTagDev.BERLIAN -> {
+                val d = h * 0.5f
+                val r = h * 0.5f
+                path.moveTo(r, 0f)
+                path.lineTo(w - r, 0f)
+                path.lineTo(w, h / 2f)
+                path.lineTo(w - r, h)
+                path.lineTo(r, h)
+                path.lineTo(0f, h / 2f)
+                path.close()
+            }
+            // Lengkung: atas berbentuk busur, bawah lurus — seperti papan nama panggung.
+            BentukTagDev.LENGKUNG -> {
+                val r = h * 0.5f
+                path.moveTo(r, 0f)
+                path.lineTo(w - r, 0f)
+                path.quadraticBezierTo(w + r * 0.35f, h * 0.5f, w - r * 0.4f, h)
+                path.lineTo(r * 0.4f, h)
+                path.quadraticBezierTo(-r * 0.35f, h * 0.5f, r, 0f)
+                path.close()
+            }
         }
         return Outline.Generic(path)
     }

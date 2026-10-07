@@ -44,6 +44,7 @@ import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.PagedAnimeGrid
@@ -106,7 +107,7 @@ fun SearchScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
+            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
             // imePadding: daftar saran/hasil ikut naik saat keyboard muncul, jadi bagian bawah
             // (footer) tidak tertutup keyboard.
             .imePadding()

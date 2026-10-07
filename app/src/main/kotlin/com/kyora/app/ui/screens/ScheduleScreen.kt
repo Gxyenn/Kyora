@@ -41,6 +41,7 @@ import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.ScheduleDay
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.AnimeListRow
 import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
@@ -87,7 +88,7 @@ fun ScheduleScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
+            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
             .padding(horizontal = 20.dp)
     ) {
         ScheduleHeader(

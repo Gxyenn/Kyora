@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.PagedAnimeList
@@ -54,7 +55,7 @@ fun ListScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
+            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
             .padding(horizontal = 16.dp)
     ) {
         KyoraTopBar(title = title, onBack = onBack)

@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
@@ -318,8 +319,25 @@ fun ChatBubble(
                     } else if (authorRole == UserRole.ADMIN) {
                         Spacer(Modifier.width(4.dp))
                         AdminBadge(size = 13.dp)
-                    }
-                    if (!authorIsOwner && authorTag.isNotBlank()) {
+                        // Admin yang juga diberi label khusus oleh Developer: label tetap tampil
+                        // SETELAH centang admin — dua status, satu urutan rapi, tidak bertumpuk.
+                        if (authorTag.isNotBlank()) {
+                            Spacer(Modifier.width(5.dp))
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(KyoraChatAccent.copy(alpha = 0.18f))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    authorTag.uppercase(),
+                                    color = KyoraChatAccent,
+                                    fontSize = 7.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                )
+                            }
+                        }
+                    } else if (authorTag.isNotBlank()) {
                         Spacer(Modifier.width(5.dp))
                         Box(
                             Modifier
@@ -335,8 +353,6 @@ fun ChatBubble(
                             )
                         }
                     }
-                    // Label "DEV" lama dihapus: lencana Developer kini hanya milik pemilik asli
-                    // (lihat `authorIsOwner` di atas), jadi member/admin tidak lagi diberi tanda Dev.
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -384,28 +400,37 @@ fun ChatBubble(
 
                 Box(
                     Modifier
+                        // Bayangan lembut ditempatkan SEBELUM clip: kalau sesudahnya, bayangannya
+                        // ikut terpotong dan tidak terlihat. Urutan ini yang membuat gelembung
+                        // benar-benar tampak mengapung di atas latar hitam.
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = bentuk,
+                            ambientColor = Color.Black.copy(alpha = 0.5f),
+                            spotColor = KyoraChatTo.copy(alpha = 0.22f),
+                        )
                         .clip(bentuk)
                         .combinedClickable(
                             onClick = { },
                             onLongClick = { menu = true },
                         )
                         .background(
-                            if (dariAku) {
-                                // Pesan sendiri: UNGU SOLID — tanpa transparansi. Sebelumnya gelembung
-                                // ini memakai gradien tembus pandang sehingga terlihat pudar; sekarang
-                                // warnanya penuh supaya jelas milik siapa dan teksnya tetap kontras.
-                                SolidColor(KyoraPrimary)
-                            } else {
-                                // Pesan lawan: tetap kalem, tetapi tidak rata — ada cahaya ungu tipis
-                                // di sudut atasnya.
-                                Brush.linearGradient(
-                                    listOf(KyoraCard, KyoraPrimary.copy(alpha = 0.10f)),
+                            when {
+                                dariAku -> Brush.linearGradient(
+                                    // Pesan sendiri: gradien violet lembut — hidup tapi tidak menyala.
+                                    listOf(KyoraChatFrom, KyoraChatTo)
+                                )
+                                else -> Brush.verticalGradient(
+                                    // Pesan lawan: permukaan gelap dengan pantulan ungu sangat tipis
+                                    // di kaki gelembung — tenang tapi tidak datar.
+                                    listOf(Color(0xFF1B1826), Color(0xFF171420))
                                 )
                             },
                         )
                         .border(
                             1.dp,
-                            if (dariAku) KyoraPrimary else KyoraBorder,
+                            if (dariAku) Color.White.copy(alpha = 0.14f)
+                            else Color.White.copy(alpha = 0.05f),
                             bentuk,
                         )
                         .padding(if (adaGambar) 5.dp else 12.dp),

@@ -60,6 +60,7 @@ import com.kyora.app.data.Episode
 import com.kyora.app.data.HistoryEntry
 import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.data.UnduhanPermintaan
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.AnimeCard
 import com.kyora.app.ui.components.AnimeInfoSheet
 import com.kyora.app.ui.components.ErrorState
@@ -158,8 +159,14 @@ fun DetailScreen(
     suspend fun load() {
         loading = true
         error = null
-        runCatching { repo.api.detail(slug) }
+        runCatching { repo.detailAnime(slug) }
             .onSuccess {
+                if (it == null) {
+                    // Judul dewasa: ditolak dengan pesan, bukan dibuka.
+                    error = "Anime ini tidak tersedia di Kyora."
+                    loading = false
+                    return@onSuccess
+                }
                 detail = it
                 resumeEpisode = repo.historyFor(slug)?.let { h ->
                     it.episodes.firstOrNull { e -> e.slug == h.episodeSlug }
@@ -175,7 +182,7 @@ fun DetailScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
+            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
     ) {
         Box(Modifier.padding(horizontal = 16.dp)) {
             KyoraTopBar(

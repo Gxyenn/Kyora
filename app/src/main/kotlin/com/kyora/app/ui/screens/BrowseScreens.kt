@@ -22,6 +22,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.Genre
 import com.kyora.app.ui.Pager
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.PillTab
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.Hairline
@@ -59,7 +60,7 @@ private fun BrowseScaffold(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
+            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
             .padding(horizontal = 20.dp)
     ) {
         KyoraTopBar(title = title, subtitle = subtitle, onBack = onBack)

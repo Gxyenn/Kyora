@@ -123,12 +123,25 @@ class VelyApi(private val context: Context) {
 
     /* ------------------------------------------------------------------ endpoints ---- */
 
+    /**
+     * Penyaring konten dewasa, dipasang oleh repo setelah dibuat. Bila tidak terpasang
+     * (null), daftar dilewatkan apa adanya.
+     */
+    internal var penyaring: KyoraHiddenFilter? = null
+
+    /** Terapkan [KyoraHiddenFilter.saring] pada satu halaman hasil. */
+    private fun Page<Anime>.tersaring(): Page<Anime> {
+        val f = penyaring ?: return this
+        val sisa = f.saring(items)
+        return copy(items = sisa, hasNext = hasNext && sisa.isNotEmpty())
+    }
+
     /** `recent-updates` | `ongoing` | `completed` | `popular` | `recommended` | `hype` | `anime-list` */
     suspend fun list(action: String, page: Int = 1, refresh: Boolean = false): Page<Anime> =
-        if (refresh) {
+        (if (refresh) {
             raw(buildUrl("/$action", mapOf("page" to page.toString())), forceRefresh = true)
             paged("/$action", page)
-        } else paged("/$action", page)
+        } else paged("/$action", page)).tersaring()
 
     /**
      * Pencarian anime.
@@ -142,22 +155,41 @@ class VelyApi(private val context: Context) {
     suspend fun search(q: String, page: Int = 1): Page<Anime> {
         val bersih = q.trim()
         if (bersih.isBlank()) return Page(items = emptyList(), page = page, totalPages = 0, hasNext = false)
-        val pertama = paged("/search", page, mapOf("q" to bersih))
+        val pertama = paged("/search", page, mapOf("q" to bersih)).tersaring()
         if (pertama.items.isNotEmpty() || page > 1) return pertama
-        return paged("/search", page, mapOf("q" to bersih), forceRefresh = true)
+        return paged("/search", page, mapOf("q" to bersih), forceRefresh = true).tersaring()
     }
 
     suspend fun byGenre(slug: String, page: Int = 1): Page<Anime> =
-        paged("/genre/$slug", page)
+        paged("/genre/$slug", page).tersaring()
+
+    /**
+     * Hanya slug-nya, seluruh halaman — dipakai [KyoraHiddenFilter] untuk mengumpulkan judul
+     * yang harus disembunyikan. Tanpa parse poster dsb, cukup slug mentahnya.
+     */
+    suspend fun allSlugsOfGenre(slug: String): Set<String> = withContext(Dispatchers.IO) {
+        val hasil = mutableSetOf<String>()
+        var page = 1
+        while (page <= 12) {
+            val p = paged("/genre/$slug", page)
+            p.items.forEach { if (it.slug.isNotBlank()) hasil += it.slug }
+            if (!p.hasNext || p.items.isEmpty()) break
+            page++
+        }
+        hasil
+    }
 
     suspend fun byType(slug: String, page: Int = 1): Page<Anime> =
-        paged("/type/$slug", page)
+        paged("/type/$slug", page).tersaring()
 
     suspend fun byLetter(letter: String, page: Int = 1): Page<Anime> =
-        paged("/az/$letter", page)
+        paged("/az/$letter", page).tersaring()
 
     suspend fun genres(): List<Genre> = withContext(Dispatchers.IO) {
         parseGenres(raw(buildUrl("/genres", emptyMap())).optJSONArray("data"))
+            // Genre dewasa tidak ditampilkan sama sekali di layar Jelajah, supaya isinya tidak
+            // bisa ditelusuri lewat chip genre.
+            .filterNot { it.slug.lowercase() in KyoraHiddenFilter.KATEGORI_DEWASA }
     }
 
     suspend fun detail(slug: String): AnimeDetail = withContext(Dispatchers.IO) {

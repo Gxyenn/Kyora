@@ -52,6 +52,7 @@ import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AvatarIcon
 import com.kyora.app.data.ImageUpload
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.BENTUK_TAG_DEV
 import com.kyora.app.ui.components.BentukTag
 import com.kyora.app.ui.components.BentukTagDev
@@ -138,7 +139,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
             galat = false
             progres = 0f
             pesan = "Mengunggah foto…"
-            ImageUpload.upload(context, uri) { progres = it }
+            ImageUpload.upload(context, uri, repo.cloud) { progres = it }
                 .onSuccess { url ->
                     // Hanya pratinjau — belum disimpan.
                     avatarDipilih = url
@@ -210,7 +211,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush())
+            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
             .padding(horizontal = 16.dp),
     ) {
         KyoraTopBar(title = "Pengaturan Profil", onBack = onBack)

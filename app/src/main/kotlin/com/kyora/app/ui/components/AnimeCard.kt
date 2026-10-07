@@ -46,9 +46,13 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import com.kyora.app.ui.theme.KyoraVioletDeep
 
 /**
- * Kartu anime — replika `AnimeCard.tsx` dari web Kyora.
- * Poster rasio 3:4, badge "EP n" kiri-atas, badge kualitas kanan-atas,
- * dan badge skor kaca kanan-bawah.
+ * Kartu anime — gaya baru v2.48.
+ *
+ * Desainnya beranjak dari "kartu berkotak" ke poster yang **mengapung**: poster rasio 2:3 dengan
+ * sudut membulat lembut, tanpa bingkai dan tanpa latar kotak; hierarki dibawa oleh bayangan halus
+ * dan gradien di kaki poster. Info penting (episode, skor) menempel di dalam poster, sedangkan
+ * judul duduk di bawahnya dengan tipografi yang lebih lega. Hasilnya grid terasa lapang, modern,
+ * dan poster-nya jadi bintang utama — bukan kerangka kartunya.
  */
 @Composable
 fun AnimeCard(
@@ -59,16 +63,20 @@ fun AnimeCard(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .kyoraClickable(onClick = onClick)
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(3f / 4f)
-                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                .aspectRatio(2f / 3f)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.5f),
+                    spotColor = KyoraVioletDeep.copy(alpha = 0.35f),
+                )
+                .clip(RoundedCornerShape(16.dp))
                 .background(KyoraCard)
         ) {
             val poster = anime.poster
@@ -90,20 +98,21 @@ fun AnimeCard(
                 }
             }
 
-            // Gradien bawah supaya badge tetap terbaca di atas poster terang.
+            // Gradien bawah supaya badge tetap terbaca di atas poster terang; pantulan ungu tipis
+            // di kaki poster memberi kesan "mengapung" tanpa bingkai.
             Box(
                 Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.55f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.55f),
+                            0.5f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.72f),
                         )
                     )
             )
 
             EpisodeBadgeText(anime.episode)?.let { ep ->
-                Box(Modifier.align(Alignment.TopStart).padding(7.dp)) {
+                Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                     EpisodeBadge(ep, overPoster = true)
                 }
             }
@@ -116,44 +125,43 @@ fun AnimeCard(
                 Row(
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(7.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(GlassSurfaceSoft)
-                        .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text("★", color = KyoraGold, fontSize = 9.sp)
+                    Text("★", color = KyoraGold, fontSize = 10.5.sp)
                     Text(
                         formatScore(score),
-                        color = KyoraForeground,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
         }
 
         if (showTitle) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+            Column(Modifier.padding(horizontal = 3.dp, vertical = 8.dp)) {
                 Text(
                     text = anime.title,
                     color = KyoraForeground,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     minLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 14.sp,
+                    lineHeight = 16.sp,
                 )
                 val sub = listOfNotNull(anime.type, anime.status).firstOrNull()
                 if (sub != null) {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = sub,
                         color = KyoraMutedForeground,
-                        fontSize = 9.5.sp,
+                        fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -169,16 +177,10 @@ fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()
 /**
  * Baris daftar anime - dipakai bersama oleh Jadwal, Browse, Cari, dan katalog "Lihat Semua".
  *
- * Desainnya sengaja **tenang dan editorial**, bukan kartu yang ramai:
- *
- *  1. **poster** kecil (62x86, rasio 3:4) dengan badge EP menempel di dasar;
- *  2. **judul** sebagai satu-satunya penekanan tebal;
- *  3. **satu baris meta** di bawahnya — `TIPE · status · ★ skor` — tanpa chip, tanpa titik
- *     warna, tanpa lencana bergradien.
- *
- * Latar memakai satu warna kartu solid dengan garis tepi tipis, jadi daftar panjang tetap rapi
- * dan setiap judul mudah dipindai. Nomor urut (bila ada) ditulis kecil di kiri, bukan lingkaran
- * bergradien.
+ * Gaya baru v2.48: baris **tanpa kotak** — latar halaman dibiarkan terlihat, pemisahnya berupa
+ * jarak, bukan bingkai. Poster 2:3 membulat dengan bayangan lembut jadi satu-satunya elemen yang
+ * "berat", sedangkan judul dan meta mengalir di kanannya. Daftar panjang terasa lapang dan
+ * modern, tidak lagi seperti kumpulan kartu yang berjejer kaku.
  */
 @Composable
 fun AnimeListRow(
@@ -190,28 +192,32 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable { onClick() }
-            .padding(10.dp),
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (index != null) {
             Text(
                 "%02d".format(index + 1),
-                color = KyoraMutedForeground.copy(alpha = 0.6f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = KyoraPrimary.copy(alpha = 0.75f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(30.dp),
+                modifier = Modifier.width(32.dp),
             )
         }
 
         Box(
             Modifier
-                .size(width = 72.dp, height = 100.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(width = 86.dp, height = 127.dp)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.5f),
+                    spotColor = KyoraVioletDeep.copy(alpha = 0.3f),
+                )
+                .clip(RoundedCornerShape(14.dp))
                 .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = anime.poster
@@ -232,24 +238,19 @@ fun AnimeListRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            EpisodeBadgeText(anime.episode)?.let {
-                Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) {
-                    EpisodeBadge(it, overPoster = true)
-                }
-            }
+            // Badge EP sengaja TIDAK menempel di poster: menutupi karya dan sering menabrak
+            // teks poster yang sudah ada. Nomor episode tampil di baris meta di sebelah kanan.
         }
 
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
 
-        // Tinggi kolom dikunci setinggi poster supaya semua baris seragam walau judul satu atau
-        // dua baris; baris meta selalu rata dasar.
-        Column(Modifier.weight(1f).height(100.dp)) {
+        Column(Modifier.weight(1f).height(127.dp)) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
+                lineHeight = 21.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -257,10 +258,17 @@ fun AnimeListRow(
             Text(
                 metaBaris(anime),
                 color = KyoraMutedForeground,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Badge EP menempel di area kosong bawah baris — bukan menutupi poster. Di sinilah
+            // tempat paling lega: selalu terlihat, tidak pernah menabrak teks poster, dan
+            // membuat poster tetap utuh.
+            EpisodeBadgeText(anime.episode)?.let { ep ->
+                Spacer(Modifier.height(5.dp))
+                EpisodeBadge(ep, overPoster = false)
+            }
         }
     }
 }
@@ -313,12 +321,12 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 3.5.dp)
     ) {
         Text(
             text = "EP $number",
             color = fg,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
@@ -396,9 +404,9 @@ fun EditorialAnimeCard(
         Text(
             text = anime.title,
             color = KyoraForeground,
-            fontSize = 13.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Bold,
-            lineHeight = 16.sp,
+            lineHeight = 17.sp,
             maxLines = 2,
             minLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -407,7 +415,7 @@ fun EditorialAnimeCard(
         Text(
             listOfNotNull(anime.type, anime.status).joinToString(" · ").uppercase(),
             color = KyoraMutedForeground,
-            fontSize = 9.sp,
+            fontSize = 9.5.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.8.sp,
             maxLines = 1,
@@ -434,8 +442,8 @@ fun AnimeGridStatic(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    .padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(13.dp),
             ) {
                 row.forEach { anime ->
                     AnimeCard(
