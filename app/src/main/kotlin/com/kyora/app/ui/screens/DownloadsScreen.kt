@@ -87,6 +87,12 @@ fun DownloadsScreen(
     onBack: () -> Unit,
     /** Benar bila perangkat sedang tanpa internet — mengubah keterangan di atas halaman. */
     offline: Boolean = false,
+    /**
+     * Benar bila halaman ini sedang **terkunci**: tanpa internet, halaman Unduhan sengaja
+     * diisolasi supaya pengguna tidak berpindah ke halaman yang tidak bisa memuat apa pun.
+     * Efeknya: tombol kembali disembunyikan, dan keterangan kuncinya ditampilkan.
+     */
+    terkunci: Boolean = false,
 ) {
     // Ikuti perubahan antrean: `grup()` dihitung ulang setiap kali catatan unduhan berubah, jadi
     // angka progres dan status di layar ini selalu sama dengan yang di notifikasi.
@@ -108,7 +114,10 @@ fun DownloadsScreen(
         Box(Modifier.padding(horizontal = 16.dp)) {
             com.kyora.app.ui.components.KyoraTopBar(
                 title = "Unduhan",
-                onBack = onBack,
+                // Saat terkunci tidak ada tujuan yang boleh dibuka, jadi tombol kembalinya pun
+                // tidak ditampilkan \u2014 bukan hanya tidak berfungsi.
+                onBack = if (terkunci) null else onBack,
+                subtitle = if (terkunci) "Terunci selama tanpa internet" else null,
                 actions = {
                     if (adaGagal) {
                         Box(
@@ -147,7 +156,7 @@ fun DownloadsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                RingkasanUnduhan(selesai = selesai, total = total, offline = offline)
+                RingkasanUnduhan(selesai = selesai, total = total, offline = offline, terkunci = terkunci)
             }
 
             items(grup, key = { it.animeSlug }) { judul ->
@@ -169,7 +178,7 @@ fun DownloadsScreen(
  * perangkat sedang offline — penegasan bahwa yang tampil di sini tetap bisa ditonton.
  */
 @Composable
-private fun RingkasanUnduhan(selesai: Int, total: Int, offline: Boolean) {
+private fun RingkasanUnduhan(selesai: Int, total: Int, offline: Boolean, terkunci: Boolean = false) {
     GlassPanel(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -210,6 +219,39 @@ private fun RingkasanUnduhan(selesai: Int, total: Int, offline: Boolean) {
                         "$selesai dari $total episode selesai diunduh.",
                     color = KyoraMutedForeground,
                     fontSize = 10.5.sp,
+                )
+            }
+        }
+
+        // Baris keterangan kunci \u2014 hanya saat halaman memang terisolasi. Diberi latar tipis
+        // dan ikon gembok supaya jelas ini keadaan sengaja, bukan aplikasi yang rusak.
+        AnimatedVisibility(
+            visible = terkunci,
+            enter = expandVertically(animationSpec = tween(240, easing = EaseOutCubic)) + fadeIn(tween(200)),
+            exit = shrinkVertically(animationSpec = tween(200, easing = EaseOutCubic)) + fadeOut(tween(160)),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(KyoraPrimary.copy(alpha = 0.12f))
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.Lock,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Halaman ini terunci selama tanpa internet. Navigasi terbuka lagi " +
+                        "begitu koneksi kembali.",
+                    color = KyoraForeground,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
                 )
             }
         }

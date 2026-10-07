@@ -59,6 +59,8 @@ fun OfflineBanner(
     jumlahSiap: Int,
     /** Membuka halaman Unduhan. */
     onOpenDownloads: () -> Unit,
+    /** Menutup banner tanpa membuka Unduhan \u2014 banner hanya muncul lagi saat koneksi hilang lagi. */
+    onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 0f = tersembunyi, 1f = tampil penuh. Dipakai untuk memudar + menggeser saat muncul/hilang.
@@ -173,6 +175,24 @@ fun OfflineBanner(
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.6.sp,
             )
+            Spacer(Modifier.width(8.dp))
+            // Tutup: menyembunyikan banner tanpa masuk ke Unduhan. Banner ini hanya pemberitahuan
+            // \u2014 pengguna tetap bebas memilih, jadi harus ada jalan untuk mengabaikannya.
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(KyoraBorder.copy(alpha = 0.32f))
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.Close,
+                    contentDescription = "Tutup pemberitahuan",
+                    tint = KyoraMutedForeground,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
         }
     }
 }

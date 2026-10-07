@@ -263,17 +263,28 @@ ketahuan rusak saat diputar.
 `Referer`/`User-Agent` dari API. Episode unduhan diputar tanpa menyentuh jaringan sama sekali.
 
 Riwayat tontonan juga disimpan lokal (`WatchHistoryStore.kt`), jadi posisi terakhir tetap
-terpulihkan walaupun perangkat sedang tanpa internet. Saat aplikasi dibuka tanpa koneksi,
-halaman Unduhan otomatis dibuka — karena hanya isi di sana yang benar-benar bisa dipakai — dan
-selama ada episode unduhan, aplikasi **tidak** dikunci oleh popup offline.
+terpulihkan walaupun perangkat sedang tanpa internet, dan episode unduhan bisa dibuka kembali
+dari riwayat itu tanpa menyentuh jaringan.
 
-**Banner koneksi terputus.** Saat perangkat tanpa internet dan aplikasi sudah terbuka, sebuah
-banner muncul di bagian atas layar. Bagian paling atasnya adalah tombol **Buka Unduhan** — jadi
-episode yang tersimpan bisa dijangkau dalam satu ketukan — dan di bawahnya baru keterangan
-"Internet terputus". Banner hanya tampil bila memang ada episode unduhan siap diputar; kalau
-belum ada sama sekali, popup "Tidak ada internet" yang tampil (karena aplikasi memang belum bisa
-dipakai). Pembuka (splash) juga tidak lagi menunggu koneksi tanpa batas — setelah beberapa
-percobaan ia tetap lanjut, jadi aplikasi tidak pernah tampak menggantung saat dibuka luring.
+**Banner koneksi terputus — pemberitahuan, bukan pengalihan.** Saat perangkat tanpa internet dan
+aplikasi sudah terbuka, sebuah banner muncul di bagian atas layar: tombol **Buka Unduhan** di
+bagian paling atas, keterangan "Internet terputus" di bawahnya, lalu sebuah tombol tutup.
+Aplikasi **tidak pernah melompat sendiri** ke halaman mana pun — saat dibuka luring yang tampil
+tetap beranda biasa dengan banner ini di atasnya. Pengguna yang memutuskan: menekan **Buka
+Unduhan** untuk masuk, atau menutup bannernya. Begitu ditekan (cara apa pun) bannernya hilang,
+dan pemberitahuannya muncul lagi saat koneksi putus lagi. Banner tidak ditampilkan di atas halaman
+Unduhan, karena isinya sudah terlihat di sana. Kalau belum ada satu pun episode tersimpan, popup
+"Tidak ada internet" yang tampil — sebab memang belum ada yang bisa dipakai.
+
+**Navigasi terkunci saat luring di halaman Unduhan.** Selama perangkat tanpa internet **dan**
+pengguna berada di halaman Unduhan, halaman itu sengaja diisolasi: bilah tab bawah dan tombol
+kembali disembunyikan, geseran antar tab dimatikan, dan tombol/gestur kembali ditahan. Satu-satunya
+yang bisa dilakukan memang menonton episode yang sudah tersimpan — sebab halaman lain hanya akan
+menampilkan daftar kosong atau memuat tanpa henti di keadaan itu. Kuncinya dibuka sendiri begitu
+koneksi kembali, dan keterangan kecil di halaman Unduhan menjelaskan kenapa navigasinya tertutup,
+jadi tidak terasa seperti aplikasi yang rusak. Pembuka (splash) juga tidak menunggu koneksi tanpa
+batas — setelah beberapa percobaan ia tetap lanjut, jadi aplikasi tidak pernah tampak menggantung
+saat dibuka luring.
 
 **Keluar dari akun = kembali seperti baru dipasang.** Menekan **Keluar** menjalankan
 `KyoraRepo.bersihkanUntukKeluar()`: sesi & token, bendera pemblokiran, preferensi pemutar,
