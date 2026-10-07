@@ -294,7 +294,7 @@ fun WatchScreen(
                 // berikutnya/sebelumnya tetap berfungsi tanpa internet.
                 val episodes = anime?.episodes?.takeIf { it.isNotEmpty() }
                     ?: if (KyoraDownloads.siap) {
-                        KyoraDownloads.store.episodeTerunduh(ep.animeSlug.orEmpty())
+                        KyoraDownloads.episodeTerunduh(ep.animeSlug.orEmpty())
                     } else emptyList()
 
                 // Episode yang berkasnya ada di perangkat diputar langsung dari berkas itu, tanpa

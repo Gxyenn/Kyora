@@ -295,6 +295,7 @@ internal fun ukuranRingkas(bytes: Long): String {
 internal fun warnaStatus(status: com.kyora.app.data.DownloadStatus): Color = when (status) {
     com.kyora.app.data.DownloadStatus.SELESAI -> KyoraSuccess
     com.kyora.app.data.DownloadStatus.MENGUNDUH -> KyoraPrimary
+    com.kyora.app.data.DownloadStatus.DIJEDA -> KyoraPrimary
     com.kyora.app.data.DownloadStatus.GAGAL -> com.kyora.app.ui.theme.KyoraRose
     com.kyora.app.data.DownloadStatus.MENUNGGU -> KyoraMutedForeground
 }
