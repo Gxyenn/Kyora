@@ -203,6 +203,7 @@ fun ChatManagerScreen(
                         unggulan = u.isDeveloper,
                         label = u.tag.ifBlank { if (u.role.wire == "admin") "ADMIN" else "" },
                         admin = u.role.wire == "admin",
+                        frameStyle = u.avatarFrame.ifBlank { null },
                         onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
                     )
                 }
@@ -242,6 +243,7 @@ fun ChatManagerScreen(
                             unggulan = true,
                             label = "DEVELOPER",
                             admin = true,
+                            frameStyle = developer!!.avatarFrame.ifBlank { null },
                             onClick = {
                                 onOpenChat(developer!!.id, developer!!.displayName, developer!!.avatarUrl)
                             },
@@ -268,6 +270,7 @@ fun ChatManagerScreen(
                         unggulan = t.isAdmin,
                         label = t.tag.ifBlank { if (t.isAdmin) "ADMIN" else "" },
                         admin = t.isAdmin,
+                        frameStyle = t.avatarFrame.ifBlank { null },
                         // Pesan bergambar **tidak pernah** menampilkan URL-nya di daftar —
                         // cukup penanda "Foto" (atau jumlahnya). URL mentah di daftar percakapan
                         // bukan hanya jelek, tetapi juga membocorkan alamat penyimpanan.
@@ -319,6 +322,7 @@ private fun BarisOrang(
     pesan: String? = null,
     waktu: String = "",
     unread: Int = 0,
+    frameStyle: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -336,7 +340,7 @@ private fun BarisOrang(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatar, nama, size = 40.dp)
+        UserAvatar(avatar, nama, size = 40.dp, frameStyle = frameStyle)
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

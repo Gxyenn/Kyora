@@ -824,8 +824,13 @@ private fun PengumumanItem(
 
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clip(RoundedCornerShape(50)).clickable { onOpenProfile() }) {
-                    UserAvatar(pesan.author.avatarUrl, pesan.author.displayName, size = 20.dp)
+                Box(Modifier.clickable { onOpenProfile() }) {
+                    UserAvatar(
+                        pesan.author.avatarUrl,
+                        pesan.author.displayName,
+                        size = 20.dp,
+                        frameStyle = pesan.author.avatarFrame.ifBlank { null },
+                    )
                 }
                 Spacer(Modifier.width(6.dp))
                 Text(

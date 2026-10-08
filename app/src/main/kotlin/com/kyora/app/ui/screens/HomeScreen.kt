@@ -503,7 +503,7 @@ private fun HomeHeader(
             // Avatar akun sendiri (bukan logo Kyora): foto profil bila ada, else wajah Kyora.
             Box(Modifier.clickable { onNotif() }) {
                 if (pengguna?.avatarUrl != null) {
-                    UserAvatar(pengguna.avatarUrl, pengguna.name, size = 38.dp)
+                    UserAvatar(pengguna.avatarUrl, pengguna.name, size = 38.dp, frameStyle = pengguna.avatarFrame.ifBlank { null })
                 } else {
                     com.kyora.app.ui.components.KyoraFaceAvatar(size = 38.dp)
                 }
@@ -611,7 +611,7 @@ private fun ChatTicker(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(26.dp)) {
-            UserAvatar(current.author.avatarUrl, current.author.name, size = 26.dp)
+            UserAvatar(current.author.avatarUrl, current.author.name, size = 26.dp, frameStyle = current.author.avatarFrame.ifBlank { null })
         }
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {

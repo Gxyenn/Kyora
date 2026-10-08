@@ -260,7 +260,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                         .padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    UserAvatar(avatarDipilih, user?.displayName ?: "", size = 96.dp)
+                    UserAvatar(avatarDipilih, user?.displayName ?: "", size = 96.dp, frameStyle = bingkaiDipilih.ifBlank { null })
                     Spacer(Modifier.height(12.dp))
                     Text(
                         user?.displayName ?: "Pengguna",

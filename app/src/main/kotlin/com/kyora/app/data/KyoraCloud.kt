@@ -727,6 +727,8 @@ data class AppUser(
     val isDeveloper: Boolean = false,
     /** Username kustom, kalau diisi. */
     val username: String = "",
+    /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
+    val avatarFrame: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -746,6 +748,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             tag = o.optString("tag"),
             isDeveloper = o.optBoolean("is_developer", false),
             username = o.optString("username"),
+            avatarFrame = o.optString("avatar_frame"),
         )
     }
 }
@@ -764,6 +767,8 @@ data class AdminEntry(
     val isDeveloper: Boolean = false,
     /** Gaya pita tag ADMIN (diatur pemilik). */
     val adminTagStyle: String = "",
+    /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
+    val avatarFrame: String = "",
 )
 
 internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
@@ -780,6 +785,7 @@ internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
             tag = o.optString("tag"),
             isDeveloper = o.optBoolean("is_developer", false),
             adminTagStyle = o.optString("admin_tag_style"),
+            avatarFrame = o.optString("avatar_frame"),
         )
     }
 }

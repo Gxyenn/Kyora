@@ -338,12 +338,13 @@ fun ChatScreen(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { onOpenProfile(peerId) },
-            ) {
-                UserAvatar(lawan?.avatarUrl ?: peerAvatar, namaLawan, size = 26.dp)
+            Box(Modifier.clickable { onOpenProfile(peerId) }) {
+                UserAvatar(
+                    lawan?.avatarUrl ?: peerAvatar,
+                    namaLawan,
+                    size = 26.dp,
+                    frameStyle = lawan?.avatarFrame?.ifBlank { null },
+                )
             }
             Spacer(Modifier.width(8.dp))
             Text(

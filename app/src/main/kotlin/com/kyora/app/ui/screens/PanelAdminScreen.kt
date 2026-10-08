@@ -158,7 +158,7 @@ fun PanelAdminScreen(
                             pilihUser?.let { p ->
                                 Spacer(Modifier.height(9.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    UserAvatar(p.avatarUrl, p.name, size = 28.dp)
+                                    UserAvatar(p.avatarUrl, p.name, size = 28.dp, frameStyle = p.avatarFrame.ifBlank { null })
                                     Spacer(Modifier.width(8.dp))
                                     Text(p.displayName, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                     Text("batal", color = KyoraPrimary, fontSize = 10.5.sp, modifier = Modifier.clickable { pilihUser = null })
@@ -198,7 +198,7 @@ fun PanelAdminScreen(
                             pilihUser?.let { p ->
                                 Spacer(Modifier.height(11.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    UserAvatar(p.avatarUrl, p.name, size = 28.dp)
+                                    UserAvatar(p.avatarUrl, p.name, size = 28.dp, frameStyle = p.avatarFrame.ifBlank { null })
                                     Spacer(Modifier.width(8.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(p.displayName, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -423,7 +423,7 @@ private fun BarisPengguna(
             .clickable { onTap() }
             .padding(horizontal = 11.dp, vertical = 10.dp),
     ) {
-        UserAvatar(u.avatarUrl, u.name, size = 36.dp)
+        UserAvatar(u.avatarUrl, u.name, size = 36.dp, frameStyle = u.avatarFrame.ifBlank { null })
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

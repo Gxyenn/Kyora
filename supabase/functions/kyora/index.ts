@@ -2397,6 +2397,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       from_id: r.from_id ?? "",
       from_name: r.from_name ?? "",
       from_avatar: r.from_avatar ?? "",
+      from_avatar_frame: r.from_avatar_frame ?? "",
       reply_id: r.reply_id ?? "",
       reply_preview: rapikanCuplikan(r.reply_preview),
       from_role: r.from_role ?? "",
@@ -2427,6 +2428,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (!u) continue;
         r.from_name = u.name || u.email || r.from_name || "Pengguna";
         r.from_avatar = proxyAvatar(u.avatar_url || r.from_avatar || "");
+        r.from_avatar_frame = u.avatar_frame ?? "";
         r.from_role = resolveRole(u.email, u.role);
         // Email lawan bicara hanya dibuka untuk Developer. Pengguna biasa cukup tahu nama &
         // fotonya — alamat email orang lain bukan informasi yang perlu disebar.
@@ -2730,7 +2732,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(`users?select=id,email,name,avatar_url,role,tag&id=eq.${enc(id)}&limit=1`);
+      const found = await rows(`users?select=id,email,name,avatar_url,role,tag,avatar_frame&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
       // Email hanya untuk Developer, atau untuk dirinya sendiri.
@@ -2742,6 +2744,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         avatar_url: proxyAvatar(u.avatar_url),
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
+        avatar_frame: u.avatar_frame ?? "",
       });
     }
 
@@ -3353,7 +3356,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style&role=eq.admin&order=created_at.asc",
+        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&role=eq.admin&order=created_at.asc",
       );
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map((r) => ({
@@ -3366,6 +3369,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: r.tag ?? "",
         isDeveloper: isDeveloperRow(r),
         adminTagStyle: r.admin_tag_style ?? "",
+        avatar_frame: r.avatar_frame ?? "",
       })));
     }
 

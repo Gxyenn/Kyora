@@ -582,6 +582,7 @@ fun OwnerPanelScreen(
                     tag = aku?.tag.orEmpty(),
                     perawatanAktif = config.maintenance.blocksNow(),
                     aksesPanel = aku?.isDeveloper == true || ownerAsli,
+                    frameStyle = aku?.avatarFrame?.ifBlank { null },
                 )
             }
 
@@ -687,6 +688,7 @@ fun OwnerPanelScreen(
                                         avatarUrl = entry.avatarUrl,
                                         title = entry.name,
                                         subtitle = entry.email,
+                                        frameStyle = entry.avatarFrame.ifBlank { null },
                                         badge = when {
                                             entry.isOwner -> "DEVELOPER"
                                             entry.tag.isNotBlank() -> entry.tag.uppercase()
@@ -764,7 +766,7 @@ fun OwnerPanelScreen(
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    UserAvatar(kandidatAdmin?.avatarUrl, kandidatAdmin?.name ?: "", size = 32.dp)
+                                    UserAvatar(kandidatAdmin?.avatarUrl, kandidatAdmin?.name ?: "", size = 32.dp, frameStyle = kandidatAdmin?.avatarFrame?.ifBlank { null })
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(kandidatAdmin?.name ?: "", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -892,7 +894,7 @@ fun OwnerPanelScreen(
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    UserAvatar(banUntuk?.avatarUrl, banUntuk?.name ?: "", size = 30.dp)
+                                    UserAvatar(banUntuk?.avatarUrl, banUntuk?.name ?: "", size = 30.dp, frameStyle = banUntuk?.avatarFrame?.ifBlank { null })
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text("Memblokir ${banUntuk?.name}", color = KyoraRose, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1392,6 +1394,7 @@ private fun IdentityCard(
     tag: String,
     perawatanAktif: Boolean,
     aksesPanel: Boolean,
+    frameStyle: String? = null,
 ) {
     Row(
         Modifier
@@ -1402,7 +1405,7 @@ private fun IdentityCard(
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatarUrl, nama, size = 46.dp)
+        UserAvatar(avatarUrl, nama, size = 46.dp, frameStyle = frameStyle)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1645,6 +1648,7 @@ private fun ListRow(
     trailingDanger: Boolean = false,
     badge: String? = null,
     enabled: Boolean = true,
+    frameStyle: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1655,7 +1659,7 @@ private fun ListRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatarUrl, title, size = 34.dp)
+        UserAvatar(avatarUrl, title, size = 34.dp, frameStyle = frameStyle)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(

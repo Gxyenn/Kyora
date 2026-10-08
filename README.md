@@ -426,3 +426,16 @@ sebagai `stream_headers`, lalu pemutar memakainya.
 - **API & dokumentasi:** [VelyDocs](https://velydocs.ai.studio)
 - Aplikasi ini hanya pemutar. Seluruh video dialirkan langsung ke ExoPlayer dari server yang
   disediakan API; tidak ada konten yang di-host oleh aplikasi ini.
+
+---
+
+## Lisensi
+
+Kyora adalah perangkat lunak **proprietary** milik **Gxyenn** — **seluruh hak dilindungi**
+(*All Rights Reserved*). Anda boleh memasang dan memakai build resmi Kyora untuk keperluan
+pribadi, tetapi **tidak boleh** menyalin, mengubah, mendistribusikan ulang, atau menjualnya
+tanpa izin tertulis. Ketentuan lengkap ada di berkas [`LICENSE`](LICENSE).
+
+Komponen pihak ketiga (mis. AndroidX, Kotlin, ExoPlayer/Media3, Coil) tetap tunduk pada lisensi
+masing-masing.
+

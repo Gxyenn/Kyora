@@ -33,6 +33,8 @@ data class InboxItem(
     /** Email & label pengirim, supaya header percakapan bisa menampilkan info yang benar. */
     val fromEmail: String = "",
     val fromTag: String = "",
+    /** Bingkai foto pengirim (daftar id dipisah koma), kosong bila tanpa bingkai. */
+    val fromAvatarFrame: String = "",
 ) {
     val isReply: Boolean get() = kind == "reply"
     val isReplying: Boolean get() = replyId.isNotBlank()
@@ -119,6 +121,8 @@ data class ChatPartner(
     val tag: String = "",
     /** Username kustom, kalau pengguna mengisinya. */
     val username: String = "",
+    /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
+    val avatarFrame: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google, seperti di seluruh aplikasi. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -142,6 +146,7 @@ internal fun parseInboxItem(o: JSONObject): InboxItem = InboxItem(
     fromRole = o.optString("from_role"),
     fromEmail = o.optString("from_email"),
     fromTag = o.optString("from_tag"),
+    fromAvatarFrame = o.optString("from_avatar_frame"),
 )
 
 internal fun parseInbox(o: JSONObject?): InboxState {
@@ -172,6 +177,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     role = UserRole.fromWire(o.optString("role")),
                     tag = o.optString("tag"),
                     username = o.optString("username"),
+                    avatarFrame = o.optString("avatar_frame"),
                 )
             }
         }
@@ -414,6 +420,8 @@ data class ChatPeer(
     val email: String = "",
     val role: UserRole = UserRole.MEMBER,
     val tag: String = "",
+    /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
+    val avatarFrame: String = "",
 )
 
 internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
@@ -427,6 +435,7 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
         email = o.optString("email"),
         role = UserRole.fromWire(o.optString("role")),
         tag = o.optString("tag"),
+        avatarFrame = o.optString("avatar_frame"),
     )
 }
 
