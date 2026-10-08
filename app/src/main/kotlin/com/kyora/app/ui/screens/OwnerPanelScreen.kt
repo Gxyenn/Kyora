@@ -590,12 +590,15 @@ fun OwnerPanelScreen(
             note?.let { pesan -> item { PanelNote(pesan) } }
 
             // Panel ini KHUSUS Developer. Admin biasa memakai Panel Admin yang terpisah.
+            //
+            // PENTING: pengaman "Khusus Developer" HARUS berupa `if` di luar `when`, bukan cabang
+            // di dalamnya. Kalau ditulis sebagai `PanelTab.Chat, PanelTab.Konten, PanelTab.Sistem ->`
+            // di dalam `when`, cabang itu MENELAN ketiga tab tersebut sehingga cabang aslinya
+            // (yang ada di bawah) menjadi kode mati dan tab tampil KOSONG untuk Developer.
             val tabDiizinkan = devPenuh
-            when (tab) {
-                // Pengaman ganda: walau tab disembunyikan dari bar, kontennya juga tak dirender.
-                PanelTab.Chat, PanelTab.Konten, PanelTab.Sistem -> if (!tabDiizinkan) {
-                    item { PanelSection(KyoraIcons.Info, "Khusus Developer", "Bagian ini hanya bisa dibuka Developer.") {} }
-                }
+            if (!tabDiizinkan && (tab == PanelTab.Chat || tab == PanelTab.Konten || tab == PanelTab.Sistem)) {
+                item { PanelSection(KyoraIcons.Info, "Khusus Developer", "Bagian ini hanya bisa dibuka Developer.") {} }
+            } else when (tab) {
                 /* ------------------------------------------------------------- RINGKASAN ---- */
                 PanelTab.Ringkasan -> {
                     item {

@@ -321,9 +321,13 @@ private fun AksiUtama(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(
+                // PENTING: kedua cabang HARUS bertipe Brush. `KyoraCard` bertipe Color, dan
+                // `Color as Brush` selalu melempar ClassCastException saat runtime (kompilator
+                // hanya memberi peringatan) -> panel admin force-close begitu dibuka. Bungkus
+                // warnanya dengan SolidColor agar tetap sebuah Brush yang sah.
                 if (aktif) Brush.horizontalGradient(
                     listOf(KyoraPrimary.copy(alpha = 0.30f), KyoraPrimary.copy(alpha = 0.14f)),
-                ) as Brush else KyoraCard as Brush
+                ) else SolidColor(KyoraCard)
             )
             .border(
                 1.dp,
