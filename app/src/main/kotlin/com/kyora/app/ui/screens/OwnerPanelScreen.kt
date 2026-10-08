@@ -132,11 +132,11 @@ fun OwnerPanelScreen(
     // (jaring pengaman kalau kolom is_developer belum ter-set di database).
     val devPenuh = ownerAsli || aku?.isDeveloper == true || aku?.tag?.trim().equals("Developer", ignoreCase = true) == true
 
-    // Status identitas selalu segar: tarik dari server saat layar dibuka bila belum pasti.
+    // Status identitas selalu segar: tarik dari server saat layar dibuka, untuk SIAPA PUN.
     // Ini krusial — cache lokal bisa belum membawa is_developer / email tepat saat aplikasi
     // baru dibuka, dan tanpa ini panel salah menolak Developer asli.
     LaunchedEffect(Unit) {
-        if (aku == null || !ownerAsli) repo.sinkronkanIdentitas()
+        repo.sinkronkanIdentitas()
     }
 
     // Gerbang: panel ini hanya untuk Developer. Admin biasa diarahkan ke Panel Admin terpisah.

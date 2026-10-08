@@ -265,8 +265,8 @@ private fun KyoraApp() {
     ) { diberikan ->
         gateScope.launch {
             if (diberikan) {
-                repo.notifAnime = true
-                repo.commentNotifications = true
+                // Izin diberikan: nyalakan sakelar notifikasi tunggal, lalu selaraskan ke server.
+                repo.notif = true
                 repo.sinkronkanNotifikasi()
             }
             prefsIzinNotif.edit().putBoolean("izin_notif_diminta", true).apply()

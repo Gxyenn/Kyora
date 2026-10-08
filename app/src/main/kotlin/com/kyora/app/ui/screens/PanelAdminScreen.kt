@@ -173,9 +173,9 @@ fun PanelAdminScreen(
                                 scope.launch {
                                     sibuk = true
                                     val hasilAksi = if (target != null) {
-                                        repo.addAdmin(target.email, tag = "Admin", isDeveloper = false)
+                                        repo.addAdmin(target.email, tag = "Admin")
                                     } else {
-                                        repo.addAdmin(emailManual.trim(), tag = "Admin", isDeveloper = false)
+                                        repo.addAdmin(emailManual.trim(), tag = "Admin")
                                     }
                                     hasilAksi
                                         .onSuccess {

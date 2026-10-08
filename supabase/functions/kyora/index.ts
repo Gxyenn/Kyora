@@ -462,12 +462,11 @@ async function kirimKeSemua(
  * Kirim notifikasi ke **semua perangkat satu pengguna**.
  *
  * Dipakai untuk kabar yang memang ditujukan ke orang tertentu: komentar yang dibalas dan pesan
- * pribadi (**bukan** Chat Global). Perangkat yang mematikan "notifikasi balasan" (kolom
- * `reply_push`) dilewati, dan token yang sudah tidak berlaku ikut dibersihkan.
+ * pribadi (**bukan** Chat Global). Token yang sudah tidak berlaku ikut dibersihkan.
  *
- * `enabled` sengaja **tidak** diperiksa di sini: sakelar "Kabar episode baru" mengatur siaran
- * episode/rilis, sedangkan notifikasi balasan punya sakelarnya sendiri. Kalau `enabled` ikut
- * diperiksa, mematikan kabar episode akan diam-diam mematikan notifikasi balasan juga.
+ * Sejak notifikasi disatukan, kolom `enabled` adalah **sakelar induk** untuk SEMUA kabar Kyora
+ * (episode/rilis DAN balasan). Jadi penyaring di sini memakai `enabled` \u2014 bukan `reply_push`
+ * yang kini hanya cerminan dari `enabled` (dijaga demi kompatibilitas aplikasi lama).
  *
  * Sengaja tidak pernah melempar: notifikasi bersifat tambahan, tidak boleh menggagalkan aksi
  * utamanya (mengirim komentar atau pesan).
@@ -481,7 +480,7 @@ async function pushKeUser(
   if (!FCM_SIAP || !userId) return;
   try {
     const daftar = await rows(
-      `device_tokens?select=token&reply_push=is.true&user_id=eq.${enc(userId)}&limit=50`,
+      `device_tokens?select=token&enabled=is.true&user_id=eq.${enc(userId)}&limit=50`,
     );
     for (const r of daftar) {
       // `dataOnly`: aplikasi yang menggambar notifikasi ini, supaya ikonnya sesuai
@@ -3400,12 +3399,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       patch.tag = tag;
       const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 24);
       if (badgeStyle) patch.admin_tag_style = badgeStyle;
+      // Akses panel Developer hanya boleh DIUBAH pemilik asli. Admin biasa yang mengangkat
+      // admin baru tidak perlu mengirim `is_developer` sama sekali; kalau ia tetap mengirim
+      // `false` (nilai bawaan), itu bukan perubahan apa pun dan harus diabaikan \u2014 bukan
+      // ditolak. Inilah yang dulu membuat Panel Admin SELALU gagal saat mengangkat admin:
+      // aplikasi mengirim `is_developer:false`, server menolaknya dengan 403.
       if (typeof payload.is_developer === "boolean") {
         const pemilikAsli = OWNER_EMAILS.has(who.email.trim().toLowerCase());
-        if (!pemilikAsli) {
-          return fail(403, "Hanya pemilik asli yang boleh mengatur akses panel Developer");
+        if (payload.is_developer && !pemilikAsli) {
+          return fail(403, "Hanya pemilik asli yang boleh memberi akses panel Developer");
         }
-        patch.is_developer = payload.is_developer;
+        if (pemilikAsli) patch.is_developer = payload.is_developer;
       }
       await rows(`users?id=eq.${enc(String(target[0].id))}`, {
         method: "PATCH",
@@ -3669,9 +3673,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const perangkat = String(body?.token ?? "").trim();
       if (!perangkat) return fail(400, "Token perangkat kosong");
       const aktif = body?.enabled === undefined ? true : !!body.enabled;
-      // Sakelar "Notifikasi balasan" (komentar dibalas & pesan pribadi) terpisah dari sakelar
-      // kabar episode. Bila tidak disebut, perangkat dianggap menerima keduanya.
-      const balasan = body?.reply === undefined ? true : !!body.reply;
+      // SATU sakelar untuk semua kabar Kyora (episode/rilis + balasan). `enabled` adalah
+      // sakelar induknya; `reply_push` hanya cerminannya supaya aplikasi versi lama tetap
+      // konsisten. Karena itu `body.reply` tidak lagi dibaca terpisah.
       await rows("device_tokens?on_conflict=token", {
         method: "POST",
         headers: MERGE,
@@ -3681,23 +3685,25 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           email: (id.email ?? "").toLowerCase(),
           platform: String(body?.platform ?? "android"),
           enabled: aktif,
-          reply_push: balasan,
+          reply_push: aktif,
           updated_at: new Date().toISOString(),
         }),
       });
-      return ok({ terdaftar: true, aktif, balasan });
+      return ok({ terdaftar: true, aktif });
     }
 
-    /** Nyalakan / matikan notifikasi balasan (komentar dibalas & pesan pribadi). */
+    /** Nyalakan / matikan notifikasi (warisan "balasan") \u2014 kini menyetel sakelar induk juga. */
     if (path === "/push/reply" && method === "POST") {
       const id = await identify(req);
       if (!id) return fail(401, "Login Google diperlukan");
       const body = await req.json().catch(() => ({}));
       const aktif = body?.enabled === undefined ? true : !!body.enabled;
+      // Notifikasi sudah disatukan: endpoint warisan ini tetap ada, tetapi sekarang
+      // menyalakan/mematikan SEMUA kabar sekaligus supaya `enabled` tetap jadi sakelar induk.
       await rows(`device_tokens?user_id=eq.${enc(id.sub)}`, {
         method: "PATCH",
         headers: { ...MERGE, Prefer: "return=minimal" },
-        body: JSON.stringify({ reply_push: aktif, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ enabled: aktif, reply_push: aktif, updated_at: new Date().toISOString() }),
       });
       return ok({ balasan: aktif });
     }
@@ -3711,7 +3717,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await rows(`device_tokens?user_id=eq.${enc(id.sub)}`, {
         method: "PATCH",
         headers: { ...MERGE, Prefer: "return=minimal" },
-        body: JSON.stringify({ enabled: aktif, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ enabled: aktif, reply_push: aktif, updated_at: new Date().toISOString() }),
       });
       return ok({ aktif });
     }

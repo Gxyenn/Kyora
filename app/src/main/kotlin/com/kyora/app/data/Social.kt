@@ -144,11 +144,19 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("email", email)
     .put("name", name)
     .put("avatar_url", avatarUrl ?: "")
+    // Semua field identitas ikut disimpan. Dulu `tag`, `is_developer`, dan `avatar_frame`
+    // TIDAK ditulis di sini, sehingga salinan lokal kehilangan status Developer setiap kali
+    // disimpan \u2014 akibatnya panel Developer menolak Developer asli setelah aplikasi dibuka ulang.
+    .put("google_avatar", googleAvatar ?: "")
     .put("username", username ?: "")
     .put("role", role.wire)
     .put("created_at", createdAt)
+    .put("name_change_available_at", nameChangeAvailableAt)
+    .put("tag", tag)
+    .put("is_developer", isDeveloper)
     .put("dev_tag_style", devTagStyle)
     .put("admin_tag_style", adminTagStyle)
+    .put("avatar_frame", avatarFrame)
 
 internal fun parseUser(o: JSONObject): KyoraUser {
     val email = o.optString("email")
@@ -165,6 +173,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
         devTagStyle = o.optString("dev_tag_style"),
+        adminTagStyle = o.optString("admin_tag_style"),
         avatarFrame = o.optString("avatar_frame"),
     )
 }
