@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +74,32 @@ fun DownloadPickerSheet(
             setOfNotNull(episodeAwal?.slug?.takeIf { slug -> tersedia.any { it.slug == slug } })
         )
     }
-    var kualitas by remember { mutableStateOf("1080p") }
+    // Kualitas awal = kualitas TERTINGGI yang benar-benar tersedia pada episode yang dipilih
+    // (data stream asli dari API), bukan angka hardcoded seperti "1080p" yang bisa jadi tidak ada.
+    // Pilihan kualitas = HANYA kualitas yang benar-benar tersedia menurut data unduhan API
+    // (download_qualities), diurutkan dari yang tertinggi. Bukan daftar dummy "1080p/720p/480p".
+    // Data diambil REAL dari episode aktif lewat API saat sheet dibuka.
+    val repo = com.kyora.app.KyoraApplication.repo
+    var pilihanReal by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(episodeAwal?.slug) {
+        val slug = episodeAwal?.slug
+        if (slug.isNullOrBlank()) return@LaunchedEffect
+        val hasil = runCatching { repo.api.episode(slug) }.getOrNull()
+        pilihanReal = hasil?.downloads
+            ?.mapNotNull { d ->
+                val angka = d.quality.filter { it.isDigit() }.toIntOrNull()
+                if (angka != null && angka > 0 && d.links.isNotEmpty()) angka to d.quality else null
+            }
+            ?.sortedByDescending { it.first }
+            ?.map { it.second }
+            ?.distinct()
+            ?: emptyList()
+    }
+    // Kualitas awal = yang tertinggi dari pilihan real (fallback 720p bila data kosong).
+    val kualitasAwal: String = pilihanReal.firstOrNull()
+        ?: detail.quality?.filter { it.isDigit() }?.toIntOrNull()?.let { "${it}p" }
+        ?: "720p"
+    var kualitas by remember { mutableStateOf(kualitasAwal) }
 
     KyoraSheet(onDismiss = onDismiss) {
         SheetHeader(
@@ -174,19 +200,28 @@ fun DownloadPickerSheet(
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KyoraDownloads.PILIHAN_KUALITAS.forEach { q ->
-                PillTab(
-                    label = q,
-                    selected = q == kualitas,
-                    onClick = { kualitas = q },
-                )
+        if (pilihanReal.isEmpty()) {
+            Text(
+                "Kualitas unduhan belum tersedia dari sumber untuk judul ini.",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pilihanReal.forEach { q ->
+                    PillTab(
+                        label = q,
+                        selected = q == kualitas,
+                        onClick = { kualitas = q },
+                    )
+                }
             }
         }
         Spacer(Modifier.height(7.dp))
         Text(
-            "Kalau kualitas pilihan tidak tersedia untuk sebuah episode, Kyora otomatis memakai " +
-                "yang terdekat (1080p → 720p → 480p). Unduhan tidak akan gagal karena itu.",
+            "Daftar di atas adalah kualitas yang benar-benar tersedia dari sumber untuk judul ini. " +
+                "Kalau satu episode kebetulan tidak punya kualitas pilihanmu, Kyora otomatis " +
+                "memakai yang terdekat — unduhan tidak akan gagal karena itu.",
             color = KyoraMutedForeground,
             fontSize = 10.5.sp,
             lineHeight = 15.sp,

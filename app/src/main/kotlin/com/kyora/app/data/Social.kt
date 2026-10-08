@@ -63,6 +63,8 @@ data class KyoraUser(
      * Hanya pemilik asli yang bisa mengubahnya, tetapi nilainya tampil untuk semua orang.
      */
     val devTagStyle: String = "",
+    /** Gaya pita tag ADMIN (label admin) — diatur pemilik asli lewat panel. */
+    val adminTagStyle: String = "",
 ) {
     /** Sisa jeda ganti nama dalam milidetik; `0` berarti sudah boleh diubah. */
     fun renameCooldownLeft(now: Long = System.currentTimeMillis()): Long =
@@ -89,6 +91,8 @@ data class CommentAuthor(
     val isOwner: Boolean = false,
     /** Gaya pita tag DEVELOPER milik penulis ini. */
     val devTagStyle: String = "",
+    /** Gaya pita tag ADMIN milik penulis ini (diatur pemilik di panel). */
+    val adminTagStyle: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -140,6 +144,7 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("role", role.wire)
     .put("created_at", createdAt)
     .put("dev_tag_style", devTagStyle)
+    .put("admin_tag_style", adminTagStyle)
 
 internal fun parseUser(o: JSONObject): KyoraUser {
     val email = o.optString("email")
@@ -169,6 +174,7 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
     .put("is_developer", isDeveloper)
     .put("is_owner", isOwner)
     .put("dev_tag_style", devTagStyle)
+    .put("admin_tag_style", adminTagStyle)
 
 internal fun parseAuthor(o: JSONObject?): CommentAuthor {
     if (o == null) return CommentAuthor(id = "", name = "Pengguna")
@@ -182,6 +188,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         isDeveloper = o.optBoolean("is_developer", false),
         isOwner = o.optBoolean("is_owner", false),
         devTagStyle = o.optString("dev_tag_style"),
+        adminTagStyle = o.optString("admin_tag_style"),
     )
 }
 

@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -49,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,15 +75,22 @@ import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.NotifDot
 import com.kyora.app.ui.components.formatScore
+import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.GlassBorder
 import com.kyora.app.ui.theme.GlassSurface
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.StyleStore
+import com.kyora.app.ui.theme.aksiGradien
+import com.kyora.app.ui.theme.KyoraActionFrom
+import com.kyora.app.ui.theme.KyoraActionTo
+import com.kyora.app.ui.theme.KyoraBannerFrom
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.KyoraAccent
@@ -127,6 +137,8 @@ fun HomeScreen(
     onOpenEpisode: (String, String?) -> Unit = { _, _ -> },
     /** Membuka **Chat Manager**: daftar percakapan, Chat Global, dan pencarian orang. */
     onOpenChatManager: () -> Unit = {},
+    /** Membuka **Chat Global langsung** (dari header chat global di beranda). */
+    onOpenGlobalChat: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     // Scope untuk aksi notifikasi (tandai dibaca / hapus) — keduanya fungsi suspend.
@@ -148,6 +160,22 @@ fun HomeScreen(
             // di beranda selalu benar tanpa perlu membuka layar chat.
             repo.refreshUnread()
             delay(10_000)
+        }
+    }
+
+    // Header chat global: pesan terbaru dari room "Obrolan Global" muncul berganti di header.
+    // Disegarkan tiap 15 detik — chat baru langsung terlihat di beranda tanpa membuka chat.
+    var chatGlobal by remember { mutableStateOf<List<com.kyora.app.data.GlobalMessage>>(emptyList()) }
+    LaunchedEffect(repo.currentUser?.id) {
+        while (true) {
+            runCatching {
+                val rooms = repo.cloud.globalRooms().getOrDefault(emptyList())
+                val room = rooms.firstOrNull { it.kind == "room" } ?: rooms.firstOrNull()
+                room?.let { r ->
+                    repo.cloud.globalMessages(r.id, limit = 8).getOrDefault(emptyList())
+                } ?: emptyList()
+            }.getOrNull()?.let { chatGlobal = it.filterNot { m -> m.deleted } }
+            delay(15_000)
         }
     }
 
@@ -202,7 +230,7 @@ fun HomeScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
     ) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -219,8 +247,7 @@ fun HomeScreen(
                 }
             }
 
-            // Kolom pencarian tampil sebagai elemen nyata di beranda — bukan sekadar ikon —
-            // dan diletakkan tepat di atas blok populer.
+            // Kolom pencarian + chips filter jenis konten (Semua / Anime / Donghua).
             item {
                 Reveal(delayMs = 60) {
                     Column {
@@ -230,7 +257,20 @@ fun HomeScreen(
                 }
             }
 
-            val heroSlides = popular.items.take(HERO_SLIDES)
+            // Header chat global: pesan terbaru berganti sendiri tiap ada chat baru di global.
+            if (chatGlobal.isNotEmpty()) {
+                item {
+                    Reveal(delayMs = 40) {
+                        Column {
+                            ChatTicker(pesan = chatGlobal, onOpenChat = onOpenGlobalChat)
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
+                }
+            }
+
+            // Hero banner: sumbernya UPDATE TERBARU (bukan populer), sudah bisa digeser manual.
+            val heroSlides = recent.items.take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
                 item { Reveal(delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
@@ -446,6 +486,8 @@ private fun HomeHeader(
     chatUnread: Int,
     onNotif: () -> Unit,
 ) {
+    val repo = KyoraApplication.repo
+    val pengguna = repo.currentUser
     Row(
         Modifier
             .fillMaxWidth()
@@ -454,22 +496,41 @@ private fun HomeHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            com.kyora.app.ui.components.KyoraFaceAvatar(size = 38.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f),
+        ) {
+            // Avatar akun sendiri (bukan logo Kyora): foto profil bila ada, else wajah Kyora.
+            Box(Modifier.clickable { onNotif() }) {
+                if (pengguna?.avatarUrl != null) {
+                    UserAvatar(pengguna.avatarUrl, pengguna.name, size = 38.dp)
+                } else {
+                    com.kyora.app.ui.components.KyoraFaceAvatar(size = 38.dp)
+                }
+            }
             Spacer(Modifier.width(10.dp))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    "Kyora",
+                    // Nama akun yang login — tamu tetap melihat "Kyora".
+                    pengguna?.name?.takeIf { it.isNotBlank() } ?: "Kyora",
                     color = KyoraForeground,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-0.4).sp,
+                    maxLines = 1,
                 )
-                Text(
-                    "Nonton anime favoritmu",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                )
+                // Deskripsi diganti ikon mini: riwayat & bookmark — dengan angka masing-masing.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HeaderMiniStat(
+                        icon = KyoraIcons.History,
+                        label = "${repo.history().size}",
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    HeaderMiniStat(
+                        icon = KyoraIcons.Bookmark,
+                        label = "${repo.favourites().size}",
+                    )
+                }
             }
         }
         // Setelan pindah ke tab Profil. Di sini: lonceng notifikasi + ikon info aplikasi.
@@ -483,6 +544,116 @@ private fun HomeHeader(
                 onClick = onOpenChatManager,
             )
         }
+    }
+}
+
+/** Statistik mini di bawah nama akun: ikon riwayat/bookmark + angka. */
+@Composable
+private fun HeaderMiniStat(icon: ImageVector, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(12.dp),
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            label,
+            color = KyoraMutedForeground,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/**
+ * Header chat global di beranda: pesan terbaru berganti otomatis.
+ *
+ * Menampilkan satu pesan chat global dalam kapsul kecil (avatar + nama + isi pesan). Tiap ada
+ * pesan baru masuk (daftar berubah), tampilan langsung berganti ke pesan terbaru; bila cuma
+ * satu–dua pesan, tetap beranimasi bolak-balik supaya header terasa hidup. Diketuk → chat global.
+ */
+@Composable
+private fun ChatTicker(
+    pesan: List<com.kyora.app.data.GlobalMessage>,
+    onOpenChat: () -> Unit,
+) {
+    if (pesan.isEmpty()) return
+    var indeks by remember { mutableIntStateOf(0) }
+    // Pesan paling baru selalu di depan dari server; rotasi mulai dari yang terbaru.
+    LaunchedEffect(pesan) {
+        indeks = 0
+        if (pesan.size > 1) {
+            while (true) {
+                delay(3500)
+                indeks = (indeks + 1) % pesan.size
+            }
+        }
+    }
+    val current = pesan.getOrNull(indeks.coerceAtMost(pesan.lastIndex)) ?: pesan.first()
+    val transition = rememberInfiniteTransition(label = "tickerPulse")
+    val denyut by transition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = EaseInOut), RepeatMode.Reverse),
+        label = "tickerAlpha",
+    )
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.045f))
+            .border(1.dp, KyoraHairline, RoundedCornerShape(14.dp))
+            .clickable { onOpenChat() }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(26.dp)) {
+            UserAvatar(current.author.avatarUrl, current.author.name, size = 26.dp)
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    current.author.name,
+                    color = KyoraForeground,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                // Penanda room sumber pesan (mis. pengumuman vs obrolan).
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "GLOBAL",
+                    color = KyoraPrimary,
+                    fontSize = 7.5.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.5.sp,
+                )
+            }
+            Text(
+                // Pesan gambar tampil sebagai teks "mengirim foto"; pesan terhapus disembunyikan.
+                when {
+                    current.deleted -> "Pesan dihapus"
+                    current.images.isNotEmpty() -> "🖼 Mengirim foto"
+                    else -> current.body
+                },
+                color = KyoraMutedForeground.copy(alpha = 0.55f + 0.45f * denyut),
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            KyoraIcons.ChevronRight,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 
@@ -555,26 +726,30 @@ private fun HeaderIcon(
  */
 @Composable
 private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Unit) {
-    var index by remember { mutableIntStateOf(0) }
+    // Pager: bisa DIGESER manual dengan jari, dan tetap berpindah otomatis bila dibiarkan.
+    val pagerState = rememberPagerState(pageCount = { slides.size })
 
-    LaunchedEffect(slides.size) {
+    LaunchedEffect(pagerState, slides.size) {
         if (slides.size <= 1) return@LaunchedEffect
         while (true) {
             delay(HERO_INTERVAL_MS)
-            index = (index + 1) % slides.size
+            // Jangan berpindah saat pengguna sedang memegang/g menggeser halaman.
+            if (!pagerState.isScrollInProgress && pagerState.settledPage < slides.size) {
+                val target = (pagerState.settledPage + 1) % slides.size
+                pagerState.animateScrollToPage(target)
+            } else if (pagerState.isScrollInProgress) {
+                delay(1200)
+            }
         }
     }
 
-    val safeIndex = index.coerceIn(0, slides.lastIndex)
-
     Column(Modifier.fillMaxWidth()) {
-        Crossfade(
-            targetState = safeIndex,
-            animationSpec = tween(700),
-            label = "heroCrossfade",
-        ) { current ->
-            val anime = slides.getOrNull(current) ?: slides.first()
-            HeroCard(anime = anime, rank = current + 1) { onOpenAnime(anime) }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val anime = slides.getOrNull(page) ?: slides.first()
+            HeroCard(anime = anime, rank = page + 1) { onOpenAnime(anime) }
         }
 
         if (slides.size > 1) {
@@ -585,9 +760,7 @@ private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Uni
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 slides.indices.forEach { i ->
-                    val active = i == safeIndex
-                    // Lebar dan warna titik indikator ikut beranimasi saat slide berganti,
-                    // bukan berubah mendadak — jadi perpindahan hero terasa mengalir.
+                    val active = i == pagerState.settledPage
                     val lebar by animateDpAsState(
                         targetValue = if (active) 20.dp else 7.dp,
                         animationSpec = tween(360, easing = EaseOutCubic),
@@ -604,7 +777,7 @@ private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Uni
                             .size(width = lebar, height = 7.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(warna)
-                            .clickable { index = i }
+                            .clickable { }
                     )
                 }
             }
@@ -650,6 +823,30 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                     },
             )
         }
+        // Semburat ungu bercahaya dari kanan-tengah: memberi "cahaya" khas tema tanpa
+        // menutupi poster. Digambar di atas gambar, di bawah teks.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1f to Color(StyleStore.aktif.value.aksen.bannerFrom).copy(alpha = 0.42f),
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(KyoraPrimary.copy(alpha = 0.28f), Color.Transparent),
+                        center = Offset(Float.POSITIVE_INFINITY, 0f),
+                        radius = 520f,
+                    ),
+                ),
+        )
         Box(
             Modifier
                 .fillMaxSize()
@@ -682,7 +879,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(7.dp))
-                        .background(KyoraPrimary)
+                        .background(aksiGradien())
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(
@@ -731,7 +928,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(11.dp))
-                    .background(KyoraPrimary)
+                    .background(aksiGradien())
                     .padding(horizontal = 15.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

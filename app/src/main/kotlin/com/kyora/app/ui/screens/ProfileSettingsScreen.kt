@@ -60,6 +60,10 @@ import com.kyora.app.ui.components.GayaTagDev
 import com.kyora.app.ui.components.IKON_TAG_DEV
 import com.kyora.app.ui.components.IkonTagDev
 import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.DevBadge
+import com.kyora.app.ui.components.BingkaiTagDev
+import com.kyora.app.ui.components.TemaTagDev
+import com.kyora.app.ui.components.TEMA_TAG_DEV
 import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.WARNA_TAG_DEV
@@ -211,7 +215,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
             .padding(horizontal = 16.dp),
     ) {
         KyoraTopBar(title = "Pengaturan Profil", onBack = onBack)
@@ -425,6 +429,91 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                             items(IKON_TAG_DEV, key = { it.id }) { i ->
                                 PilihanIkon(i, tagDipilih.warna.warna, tagDipilih.ikon.id == i.id) {
                                     tagDipilih = tagDipilih.copy(ikon = i)
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Text("Tema", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Paket tampilan pita: gradien + cahaya khusus di atas warna pilihanmu.",
+                            color = KyoraMutedForeground, fontSize = 9.5.sp,
+                        )
+                        Spacer(Modifier.height(9.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            items(listOf<TemaTagDev?>(null) + TEMA_TAG_DEV, key = { it?.id ?: "tanpa" }) { t ->
+                                val terpilih = tagDipilih.tema?.id == t?.id || (t == null && tagDipilih.tema == null)
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (terpilih) tagDipilih.warna.warna.copy(alpha = 0.20f)
+                                            else Color.White.copy(alpha = 0.05f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (terpilih) tagDipilih.warna.warna else Color.White.copy(alpha = 0.10f),
+                                            RoundedCornerShape(10.dp),
+                                        )
+                                        .clickable { tagDipilih = tagDipilih.copy(tema = t) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        t?.nama ?: "Tanpa tema",
+                                        color = if (terpilih) tagDipilih.warna.warna else KyoraForeground,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Text("Bingkai centang", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Efek bingkai di sekeliling centang Developer-mu.",
+                            color = KyoraMutedForeground, fontSize = 9.5.sp,
+                        )
+                        Spacer(Modifier.height(9.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(BingkaiTagDev.entries, key = { it.id }) { b ->
+                                val terpilih = (tagDipilih.bingkai?.id ?: "bawaan") == b.id
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (terpilih) tagDipilih.warna.warna.copy(alpha = 0.20f)
+                                                else Color.White.copy(alpha = 0.05f)
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (terpilih) tagDipilih.warna.warna else Color.White.copy(alpha = 0.10f),
+                                                RoundedCornerShape(10.dp),
+                                            )
+                                            .clickable {
+                                                tagDipilih = tagDipilih.copy(
+                                                    bingkai = if (b == BingkaiTagDev.BAWAAN) null else b
+                                                )
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        // Pratinjau mini: centang + bingkai gaya ini.
+                                        DevBadge(
+                                            size = 14.dp,
+                                            gayaBingkai = if (b == BingkaiTagDev.BAWAAN) null else b,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        b.nama,
+                                        color = if (terpilih) tagDipilih.warna.warna else KyoraMutedForeground,
+                                        fontSize = 9.sp,
+                                        fontWeight = if (terpilih) FontWeight.Bold else FontWeight.Medium,
+                                    )
                                 }
                             }
                         }

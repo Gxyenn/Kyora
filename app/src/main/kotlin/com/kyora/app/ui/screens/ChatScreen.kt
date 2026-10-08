@@ -77,6 +77,8 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.kyoraFieldStyle
+import com.kyora.app.ui.theme.latarTema
+import com.kyora.app.data.ThemeStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -295,8 +297,8 @@ fun ChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            // Latar percakapan: hitam pekat, tanpa cahaya bergerak — supaya pesan jadi fokusnya.
-            .background(Color.Black),
+            // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
+            .latarTema(ThemeStore.aktif.value),
     ) {
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()
@@ -412,6 +414,7 @@ fun ChatScreen(
                     authorAvatar = item.fromAvatar,
                     authorRole = UserRole.fromWire(item.fromRole),
                     authorTag = item.fromTag,
+                    tema = ThemeStore.aktif.value,
                     images = item.images,
                     caption = item.caption,
                     createdAt = item.createdAt,

@@ -55,9 +55,45 @@ data class GayaTagDev(
     val warna: WarnaTagDev = WARNA_TAG_DEV.first(),
     val bentuk: BentukTagDev = BENTUK_TAG_DEV.first(),
     val ikon: IkonTagDev = IKON_BAWAAN,
+    /** Tema tampilan pita (gradien + glow). `null` = gaya klasik. */
+    val tema: TemaTagDev? = null,
+    /** Gaya bingkai di sekeliling centang Developer. `null` = bingkai bawaan. */
+    val bingkai: BingkaiTagDev? = null,
 ) {
-    /** Bentuk tersimpan di server: `warna.bentuk.ikon`, mis. `violet.pita.star`. */
-    val kode: String get() = "${warna.id}.${bentuk.id}.${ikon.id}"
+    /** Bentuk tersimpan di server: `warna.bentuk.ikon[.tema][.bingkai]`, mis. `violet.pita.star.aurora.glow`. */
+    val kode: String get() = buildString {
+        append(warna.id); append('.'); append(bentuk.id); append('.'); append(ikon.id)
+        tema?.let { append('.'); append(it.id) }
+        bingkai?.let { append('.'); append(it.id) }
+    }
+}
+
+/**
+ * **Tema** pita — paket tampilan siap-pakai di atas warna dasar: masing-masing punya gradien
+ * dua warna dan intensitas cahaya (glow) sendiri, jadi pita terlihat jauh lebih hidup daripada
+ * isian rata, tanpa perlu mengubah warna yang dipilih pengguna.
+ */
+data class TemaTagDev(val id: String, val nama: String, val warnaKedua: Color, val glow: Float)
+
+val TEMA_TAG_DEV: List<TemaTagDev> = listOf(
+    TemaTagDev("klasik", "Klasik", Color.Transparent, 0f),          // isian rata versi lama
+    TemaTagDev("aurora", "Aurora", Color(0xFF22D3EE), 0.30f),       // utara: ungu→cyan
+    TemaTagDev("galaksi", "Galaksi", Color(0xFF6366F1), 0.34f),     // ungu dalam→indigo
+    TemaTagDev("neon", "Neon", Color(0xFFEC4899), 0.42f),           // menyala kontras
+    TemaTagDev("emas", "Emas", Color(0xFFFBBF24), 0.36f),           // mewah hangat
+    TemaTagDev("es", "Es", Color(0xFF7DD3FC), 0.26f),               // dingin jernih
+    TemaTagDev("sakura", "Sakura", Color(0xFFF9A8D4), 0.28f),       // lembut pucat
+    TemaTagDev("hutan", "Hutan", Color(0xFF34D399), 0.26f),         // hijau segar
+)
+
+/** **Bingkai** di sekeliling centang Developer — masing-masing gaya gambar efeknya sendiri. */
+enum class BingkaiTagDev(val id: String, val nama: String) {
+    BAWAAN("bawaan", "Bawaan"),
+    GLOW("glow", "Glow"),
+    CINCIN("cincin", "Cincin Ganda"),
+    ORBIT("orbit", "Orbit Berputar"),
+    BERLIAN("berlian", "BerliAN"),
+    API("api", "Nyala"),
 }
 
 /**
@@ -149,22 +185,41 @@ private val ALIAS_WARNA = mapOf(
 fun gayaTagDev(kode: String?): GayaTagDev {
     val bagian = (kode ?: "").trim().lowercase().split(".")
     val idWarna = ALIAS_WARNA[bagian.getOrNull(0)] ?: bagian.getOrNull(0)
+    val tema = bagian.getOrNull(3)?.takeIf { it.isNotBlank() && it != "klasik" }
+        ?.let { id -> TEMA_TAG_DEV.firstOrNull { it.id == id } }
+    val bingkai = bagian.getOrNull(4)?.takeIf { it.isNotBlank() && it != "bawaan" }
+        ?.let { id -> BingkaiTagDev.entries.firstOrNull { it.id == id } }
     return GayaTagDev(
         warna = WARNA_TAG_DEV.firstOrNull { it.id == idWarna } ?: WARNA_TAG_DEV.first(),
         bentuk = BENTUK_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(1) } ?: BENTUK_TAG_DEV.first(),
         ikon = IKON_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(2) } ?: IKON_BAWAAN,
+        tema = tema,
+        bingkai = bingkai,
     )
 }
 
 /** Warna teks/ikon: warna dasar yang diterangkan, supaya terbaca tanpa terlalu menyala. */
 fun warnaTeksTag(warna: Color): Color = lerp(warna, Color.White, 0.68f)
 
-/** Isian tag: warna dasar yang dibuat tembus pandang, dari sedikit lebih pekat ke lebih pudar. */
-fun isianTag(warna: Color): Brush =
-    Brush.horizontalGradient(listOf(warna.copy(alpha = 0.34f), warna.copy(alpha = 0.16f)))
+/** Isian tag: warna dasar yang dibuat tembus pandang, dari sedikit lebih pekat ke lebih pudar.
+ *  Dengan [TemaTagDev], isian menjadi gradien dua warna (dasar → warna tema). */
+fun isianTag(warna: Color, tema: TemaTagDev? = null): Brush =
+    if (tema == null || tema.id == "klasik") {
+        Brush.horizontalGradient(listOf(warna.copy(alpha = 0.34f), warna.copy(alpha = 0.16f)))
+    } else {
+        Brush.horizontalGradient(
+            listOf(
+                warna.copy(alpha = 0.52f),
+                tema.warnaKedua.copy(alpha = 0.30f),
+                warna.copy(alpha = 0.38f),
+            )
+        )
+    }
 
-/** Garis tepi tag — tipis dan lembut, bukan garis tegas yang kontras. */
-fun tepiTag(warna: Color): Color = warna.copy(alpha = 0.42f)
+/** Garis tepi tag — tipis dan lembut; dengan tema sedikit lebih terang. */
+fun tepiTag(warna: Color, tema: TemaTagDev? = null): Color =
+    if (tema == null || tema.id == "klasik") warna.copy(alpha = 0.42f)
+    else lerp(warna, tema.warnaKedua, 0.4f).copy(alpha = 0.55f)
 
 /** Bentuk tag sesuai [BentukTagDev]. */
 class BentukTag(private val jenis: BentukTagDev) : Shape {
@@ -322,6 +377,7 @@ fun TagDevBanner(
     val bentuk = remember(style.bentuk) { BentukTag(style.bentuk) }
     val warna = style.warna.warna
     val teksWarna = warnaTeksTag(warna)
+    val temaAktif = style.tema?.takeIf { it.id != "klasik" }
 
     // Tinggi pita diperkirakan dari ukuran teksnya; dipakai untuk menghitung ruang ujung.
     val tinggi = fontSize.dp + 3.dp
@@ -330,9 +386,23 @@ fun TagDevBanner(
     Box(
         modifier
             .clip(bentuk)
-            .background(isianTag(warna))
-            .border(1.dp, tepiTag(warna), bentuk),
+            .background(isianTag(warna, temaAktif))
+            .border(1.dp, tepiTag(warna, temaAktif), bentuk),
     ) {
+        // Glow lembut di belakang pita — hanya untuk bertema (intensitas mengikuti tema).
+        if (temaAktif != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = temaAktif.glow }
+                    .background(
+                        Brush.radialGradient(
+                            listOf(lerp(warna, temaAktif.warnaKedua, 0.5f).copy(alpha = 0.55f), Color.Transparent)
+                        ),
+                        shape = bentuk,
+                    ),
+            )
+        }
         if (animasi) {
             // Kilau tipis yang menyapu — sengaja pudar supaya tidak menambah kontras.
             Box(

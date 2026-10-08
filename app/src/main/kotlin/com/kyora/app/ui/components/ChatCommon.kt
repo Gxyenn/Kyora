@@ -69,11 +69,16 @@ import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatAccent
 import com.kyora.app.ui.theme.KyoraChatFrom
+import com.kyora.app.ui.theme.chatDari
+import com.kyora.app.ui.theme.chatKe
+import com.kyora.app.ui.theme.chatAksen
 import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.TemaChat
+import com.kyora.app.ui.theme.temaChat
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════
  *  Komponen bersama untuk percakapan.
@@ -111,7 +116,7 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit) {
                 1.dp,
                 when {
                     item.error != null -> KyoraRose.copy(alpha = 0.7f)
-                    item.progres > 0f -> KyoraChatAccent.copy(alpha = 0.6f)
+                    item.progres > 0f -> chatAksen().copy(alpha = 0.6f)
                     else -> KyoraBorder
                 },
                 RoundedCornerShape(14.dp),
@@ -217,6 +222,9 @@ fun ChatBubble(
     authorIsOwner: Boolean = false,
     /** Gaya pita tag DEVELOPER milik pengirim (dipilih Developer di pengaturan profil). */
     authorDevTagStyle: String = "",
+    authorAdminTagStyle: String = "",
+    /** Tema obrolan aktif — mengubah warna gradien gelembung pesan sendiri. */
+    tema: TemaChat = temaChat(null),
     deleted: Boolean = false,
     deletedLabel: String = "Pesan dihapus",
     replyId: String = "",
@@ -319,19 +327,25 @@ fun ChatBubble(
                     } else if (authorRole == UserRole.ADMIN) {
                         Spacer(Modifier.width(4.dp))
                         AdminBadge(size = 13.dp)
-                        // Admin yang juga diberi label khusus oleh Developer: label tetap tampil
-                        // SETELAH centang admin — dua status, satu urutan rapi, tidak bertumpuk.
-                        if (authorTag.isNotBlank()) {
+                        // Admin dengan gaya pita khusus (diatur pemilik): pita bergaya seperti tag Dev.
+                        if (authorAdminTagStyle.isNotBlank()) {
+                            Spacer(Modifier.width(5.dp))
+                            TagDevBanner(
+                                style = gayaTagDev(authorAdminTagStyle),
+                                teks = authorTag.ifBlank { "ADMIN" }.uppercase(),
+                                fontSize = 7.5f,
+                            )
+                        } else if (authorTag.isNotBlank()) {
                             Spacer(Modifier.width(5.dp))
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(KyoraChatAccent.copy(alpha = 0.18f))
+                                    .background(chatAksen().copy(alpha = 0.18f))
                                     .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) {
                                 Text(
                                     authorTag.uppercase(),
-                                    color = KyoraChatAccent,
+                                    color = chatAksen(),
                                     fontSize = 7.5.sp,
                                     fontWeight = FontWeight.Black,
                                 )
@@ -342,12 +356,12 @@ fun ChatBubble(
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(KyoraChatAccent.copy(alpha = 0.18f))
+                                .background(chatAksen().copy(alpha = 0.18f))
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                         ) {
                             Text(
                                 authorTag.uppercase(),
-                                color = KyoraChatAccent,
+                                color = chatAksen(),
                                 fontSize = 7.5.sp,
                                 fontWeight = FontWeight.Black,
                             )
@@ -364,8 +378,8 @@ fun ChatBubble(
                         if (tersorot) {
                             Brush.linearGradient(
                                 listOf(
-                                    KyoraChatAccent.copy(alpha = alfaSorot),
-                                    KyoraChatTo.copy(alpha = alfaSorot * 0.7f),
+                                    chatAksen().copy(alpha = alfaSorot),
+                                    chatKe().copy(alpha = alfaSorot * 0.7f),
                                 ),
                             )
                         } else {
@@ -391,7 +405,7 @@ fun ChatBubble(
                     Icon(
                         KyoraIcons.Reply,
                         contentDescription = null,
-                        tint = KyoraChatAccent.copy(alpha = alfaBalas),
+                        tint = chatAksen().copy(alpha = alfaBalas),
                         modifier = Modifier
                             .align(if (geser > 0) Alignment.CenterStart else Alignment.CenterEnd)
                             .size(18.dp),
@@ -407,7 +421,7 @@ fun ChatBubble(
                             elevation = 6.dp,
                             shape = bentuk,
                             ambientColor = Color.Black.copy(alpha = 0.5f),
-                            spotColor = KyoraChatTo.copy(alpha = 0.22f),
+                            spotColor = chatKe().copy(alpha = 0.22f),
                         )
                         .clip(bentuk)
                         .combinedClickable(
@@ -417,11 +431,12 @@ fun ChatBubble(
                         .background(
                             when {
                                 dariAku -> Brush.linearGradient(
-                                    // Pesan sendiri: gradien violet lembut — hidup tapi tidak menyala.
-                                    listOf(KyoraChatFrom, KyoraChatTo)
+                                    // Pesan sendiri: gradien mengikuti aksen global yang dipilih pengguna
+                                    // (Pengaturan → Gaya Aplikasi) — hidup tapi tidak menyala.
+                                    listOf(chatDari(), chatKe())
                                 )
                                 else -> Brush.verticalGradient(
-                                    // Pesan lawan: permukaan gelap dengan pantulan ungu sangat tipis
+                                    // Pesan lawan: permukaan gelap dengan pantulan aksen tema sangat tipis
                                     // di kaki gelembung — tenang tapi tidak datar.
                                     listOf(Color(0xFF1B1826), Color(0xFF171420))
                                 )
@@ -458,7 +473,7 @@ fun ChatBubble(
                                         .width(3.dp)
                                         .height(22.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(if (dariAku) Color.White.copy(alpha = 0.85f) else KyoraChatAccent),
+                                        .background(if (dariAku) Color.White.copy(alpha = 0.85f) else chatAksen()),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 // Kalau yang dibalas sebuah foto, tampilkan IKON — bukan
@@ -467,7 +482,7 @@ fun ChatBubble(
                                     Icon(
                                         KyoraIcons.BrokenImage,
                                         contentDescription = null,
-                                        tint = KyoraChatAccent,
+                                        tint = chatAksen(),
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(Modifier.width(6.dp))
@@ -558,7 +573,7 @@ fun ChatBubble(
                                     Icon(
                                         KyoraIcons.Reply,
                                         contentDescription = null,
-                                        tint = KyoraChatAccent,
+                                        tint = chatAksen(),
                                         modifier = Modifier.size(16.dp),
                                     )
                                 },
@@ -622,7 +637,7 @@ fun ChatBubble(
                 Icon(
                     KyoraIcons.Reply,
                     contentDescription = null,
-                    tint = KyoraChatAccent.copy(alpha = 0.55f),
+                    tint = chatAksen().copy(alpha = 0.55f),
                     modifier = Modifier.size(10.dp),
                 )
                 Spacer(Modifier.width(3.dp))

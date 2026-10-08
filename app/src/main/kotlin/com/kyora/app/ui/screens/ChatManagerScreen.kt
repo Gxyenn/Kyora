@@ -130,7 +130,7 @@ fun ChatManagerScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()),
+            ,
     ) {
         KyoraTopBar(
             title = "Chat",

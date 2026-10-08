@@ -6,6 +6,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import com.kyora.app.ui.theme.latarTema
+import com.kyora.app.ui.components.kyoraBackdropBrush
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -80,6 +82,7 @@ import com.kyora.app.ui.screens.PerluMasukUlangScreen
 import com.kyora.app.ui.screens.ProfileScreen
 import com.kyora.app.ui.screens.ProfileSettingsScreen
 import com.kyora.app.ui.screens.ScheduleScreen
+import com.kyora.app.ui.screens.ThemePickerScreen
 import com.kyora.app.ui.screens.SearchScreen
 import com.kyora.app.ui.screens.SplashScreen
 import com.kyora.app.ui.screens.TypeBrowseScreen
@@ -147,6 +150,10 @@ private object Routes {
     const val OWNER = "owner"
     /** Pengaturan profil: ganti foto/ikon dan nama tampilan. */
     const val PROFILE_SETTINGS = "profile/settings"
+    /** Pilih tema obrolan — latar & warna gelembung untuk chat pribadi dan Chat Global. */
+    const val THEME_PICKER = "profile/tema"
+    /** Pilih gaya aplikasi — aksen, latar, dan efek untuk seluruh app. */
+    const val STYLE_PICKER = "profile/gaya"
     /** Percakapan pribadi antara dua pengguna. */
     const val CHAT = "chat/{peer}?name={name}&avatar={avatar}"
     /** Chat Manager: daftar percakapan, Chat Global, dan pencarian orang. Untuk semua pengguna. */
@@ -205,6 +212,13 @@ private fun KyoraApp() {
     // Koneksi: kalau perangkat benar-benar tanpa internet, aplikasi ditahan di popup ini — lebih
     // baik menjelaskan keadaannya di awal daripada membiarkan masuk lalu semua daftar kosong.
     var offline by remember { mutableStateOf(false) }
+    // Offline terjadi SAAT aplikasi baru dibuka (belum sempat online sama sekali) → mode unduhan.
+    // Offline setelah pernah online (koneksi terputus di tengah pemakaian) → popup "Coba lagi".
+    var pernahOnline by remember { mutableStateOf(false) }
+    var offlineSaatStartup by remember { mutableStateOf(false) }
+    // Tujuan yang diminta dari luar navigasi biasa: notifikasi unduhan, banner, atau popup offline.
+    var permintaanUnduhan by remember { mutableStateOf(false) }
+    // Permintaan membuka halaman Unduhan (dari popup offline mode unduhan, banner, dsb).
     // Popup baru muncul setelah keadaan "tanpa internet" terkonfirmasi dua kali berturut-turut
     // (± 4 detik). Ini mencegah popup berkedip sesaat saat aplikasi baru dibuka — beberapa
     // perangkat butuh sepersekian detik untuk menandai jaringannya benar-benar tersambung.
@@ -214,9 +228,12 @@ private fun KyoraApp() {
             if (Koneksi.online(context)) {
                 offlineBertiBerturut = 0
                 offline = false
+                pernahOnline = true
             } else {
                 offlineBertiBerturut++
                 offline = offlineBertiBerturut >= 2
+                // Belum pernah online sama sekali sejak app dibuka → ini kondisi startup.
+                if (!pernahOnline) offlineSaatStartup = true
             }
             delay(2_000)
         }
@@ -283,7 +300,11 @@ private fun KyoraApp() {
         broadcast = popup
     }
 
-    Box(Modifier.fillMaxSize().background(KyoraBackground)) {
+    val gayaSekarang = com.kyora.app.ui.theme.StyleStore.aktif.value
+    val temaLatarApp = com.kyora.app.ui.theme.temaChat(gayaSekarang.idTemaLatar)
+    Box(Modifier.fillMaxSize().background(com.kyora.app.ui.components.kyoraBackdropBrush()).latarTema(temaLatarApp, aktif = gayaSekarang.idTemaLatar != "kyora")) {
+        // Latar tema pilihan pengguna — mesin animasi yang SAMA dengan tema obrolan
+        // (Modifier.latarTema menggambar efek di belakang konten, jadi tidak makan layout).
         androidx.compose.animation.AnimatedContent(
             targetState = gate,
             transitionSpec = {
@@ -400,6 +421,8 @@ private fun KyoraApp() {
                         },
                         onForceUpdate = { manualUpdate = it },
                         offline = offline,
+                        permintaanUnduhan = permintaanUnduhan,
+                        onResetPermintaanUnduhan = { permintaanUnduhan = false },
                     )
                 }
             }
@@ -420,8 +443,13 @@ private fun KyoraApp() {
         // muncul cukup banner pemberitahuan di dalam aplikasi (lihat KyoraShell), sebab pengguna
         // masih punya isi yang benar-benar bisa dipakai dan tidak perlu ditahan.
         val adaUnduhan = KyoraDownloads.siap && KyoraDownloads.store.adaYangBisaDiputar()
-        if (offline && !adaUnduhan) {
-            OfflinePopup(onRetry = { offline = !Koneksi.online(context) })
+        if (offline) {
+            OfflinePopup(
+                onRetry = { offline = !Koneksi.online(context) },
+                // Startup offline: selalu mode unduhan (tanpa "Coba lagi") — sesuai perilaku baru.
+                modeUnduhan = offlineSaatStartup || adaUnduhan,
+                onOpenDownloads = { permintaanUnduhan = true },
+            )
         }
 
         // Popup pengumuman di lapisan teratas, di atas layar mana pun.
@@ -447,6 +475,9 @@ private fun KyoraShell(
     onForceUpdate: (AppUpdate) -> Unit,
     /** Benar bila perangkat sedang tanpa internet — dipakai mengunci navigasi di halaman Unduhan. */
     offline: Boolean = false,
+    /** Root meminta KyoraShell membuka halaman Unduhan (popup offline mode unduhan). */
+    permintaanUnduhan: Boolean = false,
+    onResetPermintaanUnduhan: () -> Unit = {},
 ) {
     val nav = rememberNavController()
     val repo = com.kyora.app.KyoraApplication.repo
@@ -454,20 +485,29 @@ private fun KyoraShell(
     // Begitu aplikasi dibuka, tarik bookmark & riwayat dari database sekali. Tanpa ini, pengguna
     // yang sesinya masih tersimpan tidak pernah menarik datanya, sehingga koleksi terlihat kosong
     // di perangkat baru walau sudah ada di server.
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (repo.isSignedIn) repo.pullFromCloud()
         // Daftarkan/lepaskan perangkat ini dari notifikasi sesuai pilihan di Profil.
         if (repo.isSignedIn) repo.sinkronkanNotifikasi()
+        // Tema obrolan tersimpan per akun — muat setiap kali sesi dimulai, supaya berganti
+        // akun (atau login pertama) tidak memakai tema akun sebelumnya.
+        com.kyora.app.data.ThemeStore.muat(context, repo.currentUser?.id)
+        com.kyora.app.ui.theme.StyleStore.muat(context, repo.currentUser?.id)
     }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val showTabs = route == Routes.MAIN
-
-    // Tujuan yang diminta dari luar navigasi biasa: notifikasi unduhan yang diketuk, atau
-    // permintaan dari banner "koneksi terputus" di bawah.
+    // Permintaan membuka Unduhan dari luar (popup offline mode unduhan di root).
     var dimintaUnduhan by remember { mutableStateOf(false) }
+    LaunchedEffect(permintaanUnduhan) {
+        if (permintaanUnduhan) {
+            dimintaUnduhan = true
+            onResetPermintaanUnduhan()
+        }
+    }
+
 
     // Pemberitahuan "koneksi terputus" sudah ditutup pengguna? Direset **setiap kali koneksi
     // putus lagi**, jadi pemberitahuannya muncul lagi — bukan hilang selamanya hanya karena
@@ -552,10 +592,10 @@ private fun KyoraShell(
             .onFailure { profileError = it.message ?: "Gagal memuat profil" }
     }
 
+    // Tanpa background sendiri: backdrop tema di root Box harus terlihat di semua halaman.
     Column(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
     ) {
         // ─────────────────────────── Pemberitahuan "koneksi terputus" ───────────────────────────
         //
@@ -663,7 +703,10 @@ private fun KyoraShell(
                     onSignedOut = onSignedOut,
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
                     onOpenProfileSettings = { nav.navigate(Routes.PROFILE_SETTINGS) },
+                    onOpenThemePicker = { nav.navigate(Routes.THEME_PICKER) },
+                    onOpenStylePicker = { nav.navigate(Routes.STYLE_PICKER) },
                     onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) },
+                    onOpenGlobalChat = { nav.navigate(Routes.global(null)) },
                     onOpenEpisodeFromNotif = { episodeSlug, commentId ->
                         nav.navigate(Routes.watch(episodeSlug, commentId))
                     },
@@ -845,6 +888,16 @@ private fun KyoraShell(
                 ProfileSettingsScreen(onBack = { nav.popBackStack() })
             }
 
+            // Pilih tema obrolan: katalog tema dengan pratinjau animasi langsung.
+            composable(Routes.THEME_PICKER) {
+                ThemePickerScreen(onBack = { nav.popBackStack() })
+            }
+
+            // Pilih gaya aplikasi: aksen warna + latar + efek, berlaku di semua layar.
+            composable(Routes.STYLE_PICKER) {
+                com.kyora.app.ui.screens.StylePickerScreen(onBack = { nav.popBackStack() })
+            }
+
             // Halaman Unduhan: semua episode yang ada di perangkat. Saat tanpa internet halaman
             // ini sekaligus menjadi tempat yang terisolasi — lihat [terkunci].
             composable(Routes.UNDUHAN) {
@@ -928,7 +981,13 @@ private fun MainPagerScreen(
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
     onOpenProfileSettings: () -> Unit,
+    /** Membuka katalog tema obrolan (latar & warna chat). */
+    onOpenThemePicker: () -> Unit,
+    onOpenStylePicker: () -> Unit,
     onOpenChatManager: () -> Unit,
+    /** Buka Chat Global langsung (dari header chat global di beranda). */
+    onOpenGlobalChat: () -> Unit,
+
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
     onOpenDownloads: () -> Unit,
     /** Benar bila geseran antar tab harus dimatikan (luring di halaman Unduhan). */
@@ -957,6 +1016,7 @@ private fun MainPagerScreen(
                 onSearch = onSearch,
                 onOpenEpisode = onOpenEpisodeFromNotif,
                 onOpenChatManager = onOpenChatManager,
+                onOpenGlobalChat = onOpenGlobalChat,
             )
 
             KyoraTab.BROWSE.ordinal -> BrowseScreen(onOpen = onOpenAnime)
@@ -979,6 +1039,8 @@ private fun MainPagerScreen(
                 onSignedOut = onSignedOut,
                 onOpenOwnerPanel = onOpenOwnerPanel,
                 onOpenProfileSettings = onOpenProfileSettings,
+                onOpenThemePicker = onOpenThemePicker,
+                onOpenStylePicker = onOpenStylePicker,
                 onOpenDownloads = onOpenDownloads,
             )
         }

@@ -6,6 +6,7 @@ import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.media.AudioManager
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
@@ -19,6 +20,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -51,6 +53,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -148,7 +152,7 @@ enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) 
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
-private const val TICK_MS = 250L
+private const val TICK_MS = 120L
 private const val AUTO_HIDE_MS = 4200L
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -422,6 +426,11 @@ fun KyoraVideoPlayer(
     var doubleTapSeek by remember { mutableStateOf<DoubleTapSeek?>(null) }
     var brightness by remember { mutableFloatStateOf(0.5f) }
     var volume by remember { mutableFloatStateOf(1f) }
+    // Volume sistem (0–1): gestur kanan mengubah STREAM_MUSIC sungguhan, bukan volume pemutar saja.
+    var volumeSystem by remember { mutableFloatStateOf(1f) }
+    val audioManager = remember {
+        context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+    }
     var dragSession by remember { mutableStateOf<DragSession?>(null) }
     val gestureFlags = remember { GestureFlags() }
 
@@ -788,6 +797,10 @@ fun KyoraVideoPlayer(
                                 startBrightness = brightness,
                                 startVolume = volume,
                                 startPosition = player.currentPosition,
+                                startVolumeSystem = audioManager?.let { am ->
+                                    val maks = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                    am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maks
+                                } ?: 1f,
                             )
                         },
                         onDragEnd = {
@@ -806,16 +819,33 @@ fun KyoraVideoPlayer(
                             // geser vertikal: kiri layar = kecerahan, kanan layar = volume.
                             if (kotlin.math.abs(dragAmount.y) >= kotlin.math.abs(dragAmount.x)) {
                                 session.accumulatedY += dragAmount.y
-                                val delta = -session.accumulatedY / session.height
+                                // Faktor 0.55: harus menggeser ~1,8× tinggi layar untuk dari nol ke
+                                // penuh — sebelumnya satu gesekan pendek langsung mengubah besar.
+                                val delta = -session.accumulatedY / session.height * 0.55f
                                 if (session.isLeft) {
                                     brightness = (session.startBrightness + delta)
                                         .coerceIn(0.02f, 1f)
                                     applyBrightness(activity, brightness)
                                     gestureHud = GestureHud(GestureKind.Brightness, brightness)
                                 } else {
-                                    volume = (session.startVolume + delta).coerceIn(0f, 1f)
-                                    player.volume = volume
-                                    gestureHud = GestureHud(GestureKind.Volume, volume)
+                                    // Volume gestur mengikuti **volume sistem**: geser mengubah
+                                    // STREAM_MUSIC sungguhan, jadi HUD dan tombol volume fisik
+                                    // selalu menunjukkan angka yang sama.
+                                    val audio = audioManager
+                                    if (audio != null) {
+                                        val maks = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                            .coerceAtLeast(1)
+                                        val target = ((session.startVolumeSystem +
+                                            delta) * maks).roundToInt().coerceIn(0, maks)
+                                        // FLAG_SHOW_UI: HUD volume sistem tampil, sama seperti tombol fisik.
+                                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
+                                        volumeSystem = target.toFloat() / maks
+                                        gestureHud = GestureHud(GestureKind.Volume, volumeSystem)
+                                    } else {
+                                        volume = (session.startVolume + delta).coerceIn(0f, 1f)
+                                        player.volume = volume
+                                        gestureHud = GestureHud(GestureKind.Volume, volume)
+                                    }
                                 }
                             }
                         },
@@ -1206,10 +1236,6 @@ fun KyoraVideoPlayer(
                         .build()
                 }
             },
-            onRequestDownloadSheet = {
-                showSettings = false
-                showDownloadSheet = true
-            },
             skipAktif = skipAktif,
             onToggleSkip = onToggleSkip,
             onDismiss = { showSettings = false },
@@ -1273,6 +1299,10 @@ fun KyoraVideoPlayer(
     if (showEpisodes) {
         EpisodeSheet(
             episodes = episodes,
+            onDownload = {
+                showEpisodes = false
+                showDownloadSheet = true
+            },
             currentSlug = currentEpisodeSlug,
             onSelect = { showEpisodes = false; onSelectEpisode(it) },
             onDismiss = { showEpisodes = false },
@@ -1871,37 +1901,52 @@ private fun SeekBar(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
+        val aksenPlayer = com.kyora.app.ui.theme.warnaAksen()
+        val tebal = if (dragFraction >= 0f) 6.dp else 4.dp
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(3.5.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .height(tebal)
+                .clip(RoundedCornerShape(3.dp))
                 .background(Color.White.copy(alpha = 0.20f))
         )
         Box(
             Modifier
                 .fillMaxWidth(bufferedFraction)
-                .height(3.5.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .height(tebal)
+                .clip(RoundedCornerShape(3.dp))
                 .background(Color.White.copy(alpha = 0.30f))
         )
         Box(
             Modifier
                 .fillMaxWidth(shown)
-                .height(3.5.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(com.kyora.app.ui.theme.KyoraPrimary)
+                .height(tebal)
+                .clip(RoundedCornerShape(3.dp))
+                .background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(aksenPlayer.copy(alpha = 0.85f), aksenPlayer),
+                    ),
+                ),
         )
         Box(
             Modifier.fillMaxWidth(shown),
             contentAlignment = Alignment.CenterEnd,
         ) {
+            // Thumb membesar saat digeser + pendar aksen — terasa lebih responsif.
+            val ukuranThumb by animateDpAsState(if (dragFraction >= 0f) 18.dp else 13.dp, label = "thumb")
             Box(
                 Modifier
-                    .size(12.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White)
-            )
+                    .size(ukuranThumb + 10.dp)
+                    .background(aksenPlayer.copy(alpha = 0.22f), RoundedCornerShape(50)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(ukuranThumb)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White),
+                )
+            }
         }
     }
 }
@@ -1979,7 +2024,6 @@ private fun SettingsPopup(
     selectedTrackIndex: Int?,
     onSubtitlesOff: () -> Unit,
     onSubtitleTrack: (TrackChoice) -> Unit,
-    onRequestDownloadSheet: () -> Unit,
     /** Tombol Lewati Intro/Outro aktif atau tidak. */
     skipAktif: Boolean = true,
     onToggleSkip: (Boolean) -> Unit = {},
@@ -2100,52 +2144,6 @@ private fun SettingsPopup(
                     )
                 }
 
-                PopupSection("Download") {
-                    if (streams.isEmpty()) {
-                        PopupNote("Episode ini tidak menyediakan berkas yang bisa diunduh.")
-                    } else {
-                        // Satu baris pintu masuk saja — daftar kualitas & host muncul di sheet
-                        // terpisah (DownloadSheet), sama seperti di halaman Tonton.
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                                .clickable { onRequestDownloadSheet() }
-                                .padding(horizontal = 13.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = KyoraIcons.Download,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                "Download",
-                                color = Color.White,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "${streams.size} kualitas",
-                                color = Color.White.copy(alpha = 0.5f),
-                                fontSize = 10.sp,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                imageVector = KyoraIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.55f),
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
-                    }
-                }
-
                 Spacer(Modifier.height(6.dp))
         }
     }
@@ -2158,6 +2156,8 @@ private fun EpisodeSheet(
     currentSlug: String?,
     onSelect: (Episode) -> Unit,
     onDismiss: () -> Unit,
+    /** Buka sheet unduhan — tombol selalu tampil, tidak ikut kegeser daftar. */
+    onDownload: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -2180,13 +2180,61 @@ private fun EpisodeSheet(
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                "Daftar Episode",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onDownload != null) {
+                    // Tombol unduh: bentuk sama dengan kartu episode, ikon download.
+                    // Sengaja di luar area scroll — selalu terlihat meski daftar digeser.
+                    Box(
+                        Modifier
+                            .size(width = 46.dp, height = 41.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.26f))
+                            .border(
+                                1.dp,
+                                com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.7f),
+                                RoundedCornerShape(12.dp),
+                            )
+                            .clickable { onDownload() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = KyoraIcons.Download,
+                            contentDescription = "Unduh episode ini",
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    "Daftar Episode",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.18f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        "${episodes.size} EPS",
+                        color = com.kyora.app.ui.theme.warnaAksen(),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.09f)),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             episodes.chunked(4).forEach { row ->
                 Row(
                     Modifier
@@ -2201,13 +2249,13 @@ private fun EpisodeSheet(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (selected) Color.White.copy(alpha = 0.18f)
-                                    else Color.White.copy(alpha = 0.06f)
+                                    if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.26f)
+                                    else Color.White.copy(alpha = 0.05f)
                                 )
                                 .border(
                                     1.dp,
-                                    if (selected) Color.White.copy(alpha = 0.32f)
-                                    else Color.White.copy(alpha = 0.08f),
+                                    if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.7f)
+                                    else Color.White.copy(alpha = 0.09f),
                                     RoundedCornerShape(12.dp),
                                 )
                                 .clickable { onSelect(ep) }
@@ -2216,9 +2264,9 @@ private fun EpisodeSheet(
                         ) {
                             Text(
                                 ep.number ?: "?",
-                                color = Color.White,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                             )
                         }
                     }
@@ -2259,44 +2307,48 @@ private fun ChipWrap(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.chunked(3).forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEachIndexed { colIndex, label ->
-                    val index = rowIndex * 3 + colIndex
-                    val selected = index == selectedIndex
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) Color.White.copy(alpha = 0.18f)
-                                else Color.White.copy(alpha = 0.06f)
+    // Pill horizontal yang bisa digeser — sheet tetap ramping meski opsinya banyak.
+    androidx.compose.foundation.lazy.LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(options.size) { index ->
+            val selected = index == selectedIndex
+            val label = options[index]
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (selected) {
+                            com.kyora.app.ui.theme.aksiGradien()
+                        } else {
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.055f),
+                                    Color.White.copy(alpha = 0.035f),
+                                )
                             )
-                            .border(
-                                1.dp,
-                                if (selected) Color.White.copy(alpha = 0.32f)
-                                else Color.White.copy(alpha = 0.08f),
-                                RoundedCornerShape(12.dp),
-                            )
-                            .clickable { onSelect(index) }
-                            .padding(vertical = 11.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            color = Color.White,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    }
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    )
+                    .border(
+                        1.dp,
+                        if (selected) Color.Transparent
+                        else Color.White.copy(alpha = 0.10f),
+                        RoundedCornerShape(50),
+                    )
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
+                    fontSize = 11.5.sp,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                )
             }
         }
     }
 }
-
 @Composable
 private fun PopupRow(
     label: String,
@@ -2307,15 +2359,16 @@ private fun PopupRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(
-                if (selected) Color.White.copy(alpha = 0.16f)
-                else Color.White.copy(alpha = 0.06f)
+                if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.20f)
+                else Color.White.copy(alpha = 0.05f)
             )
             .border(
                 1.dp,
-                if (selected) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.08f),
-                RoundedCornerShape(12.dp),
+                if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.60f)
+                else Color.White.copy(alpha = 0.10f),
+                RoundedCornerShape(14.dp),
             )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -2328,6 +2381,15 @@ private fun PopupRow(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
+        if (selected) {
+            Icon(
+                imageVector = KyoraIcons.CheckCircle,
+                contentDescription = null,
+                tint = com.kyora.app.ui.theme.warnaAksen(),
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+        }
         trailing?.let {
             Text(
                 it,
@@ -2356,6 +2418,8 @@ private class DragSession(
     val startBrightness: Float,
     val startVolume: Float,
     val startPosition: Long,
+    /** Volume sistem saat geser dimulai (fraksi 0–1) — untuk gestur volume sungguhan. */
+    val startVolumeSystem: Float = 1f,
 ) {
     var accumulatedX: Float = 0f
     var accumulatedY: Float = 0f

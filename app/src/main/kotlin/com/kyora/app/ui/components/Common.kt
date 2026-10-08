@@ -50,6 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.GlassBorder
+import com.kyora.app.ui.theme.StyleStore
+import com.kyora.app.ui.theme.chatDari
+import com.kyora.app.ui.theme.chatKe
+import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.GlassSurface
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
@@ -57,6 +61,8 @@ import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatFrom
 import com.kyora.app.ui.theme.KyoraChatTo
+import com.kyora.app.ui.theme.KyoraGlowBottom
+import com.kyora.app.ui.theme.KyoraGlowTop
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -83,7 +89,7 @@ fun GlassPanel(
         modifier
             .clip(shape)
             .background(color)
-            .border(1.dp, borderColor, shape)
+            .border(1.dp, KyoraHairline, shape)
     ) { content() }
 }
 
@@ -435,36 +441,92 @@ fun LoadingDots(modifier: Modifier = Modifier) {
  * sangat lembut (dari pojok kanan-atas dan kiri-bawah) memberi kesan ruang yang hidup, plus
  * gradasi vertikal tipis agar halaman terasa punya kedalaman — premium, bukan gradien mencolok.
  */
-fun kyoraBackdropBrush(): Brush = Brush.verticalGradient(
-    0f to Color(0xFF100B1D),
-    0.45f to KyoraBackground,
-    1f to Color(0xFF090710),
+fun kyoraBackdropBrush(): Brush {
+    val gaya = StyleStore.aktif.value
+    val aksen = gaya.aksen
+    val warnaAtas = Color(aksen.glowTop)
+    val warnaBawah = Color(aksen.glowBottom)
+    // Kalau tema latar (katalog tema obrolan) dipilih, semburatnya ikut warna tema tersebut.
+    if (gaya.idTemaLatar != "kyora") {
+        val tema = com.kyora.app.ui.theme.temaChat(gaya.idTemaLatar)
+        return Brush.verticalGradient(
+            0f to tema.dari.copy(alpha = 0.30f),
+            0.5f to Color(0xFF0A0811),
+            1f to Color(0xFF08070C),
+        )
+    }
+    return when (gaya.latar.id) {
+        // Fokus: semburat nyaris tak terlihat — konten paling menonjol.
+        "fokus" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.06f),
+            0.45f to Color(0xFF0A0811),
+            1f to Color(0xFF08070C),
+        )
+        // Gemini: dua cahaya dari dua sisi bertemu di tengah.
+        "gemini" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.20f),
+            0.5f to Color(0xFF090710),
+            1f to warnaBawah.copy(alpha = 0.14f),
+        )
+        // Horizon: cahaya lebar di atas, bawah pekat.
+        "horizon" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.24f),
+            0.4f to Color(0xFF0A0812),
+            1f to Color(0xFF08070C),
+        )
+        // Klasik: bawaan.
+        else -> Brush.verticalGradient(
+            0f to Color(0xFF140E24).copy(alpha = 1f).lerpMenuju(warnaAtas, 0.75f),
+            0.45f to Color(0xFF0B0913),
+            1f to Color(0xFF090710),
+        )
+    }
+}
+
+/** Campur dua warna secara linear (dipakai agar latar klasik ikut warna aksen). */
+private fun Color.lerpMenuju(lain: Color, rasio: Float): Color = Color(
+    red = red + (lain.red - red) * rasio,
+    green = green + (lain.green - green) * rasio,
+    blue = blue + (lain.blue - blue) * rasio,
+    alpha = alpha,
 )
 
 /**
  * Lapisan cahaya latar — digambar di ATAS latar hitam, DI BAWAH konten.
  *
- * Dua lingkaran radial ungu dengan opasitas sangat rendah (pojok kanan-atas dan kiri-bawah).
+ * Tiga lingkaran radial ungu dengan opasitas sangat rendah (kanan-atas, kiri-tengah, bawah).
  * Karena alfanya kecil, latar tetap terbaca **hitam pekat**; yang berubah hanya kesan bahwa
- * halaman tidak lagi datar. Dipakai oleh Scaffold utama pada semua layar.
+ * halaman tidak lagi datar — ada kedalaman, seperti cahaya ruangan yang memantul lembut.
+ * Dipakai oleh Scaffold utama pada semua layar.
  */
 fun Modifier.kyoraAmbientGlow(): Modifier = this.drawWithContent {
     drawContent()
-    val lembut = size.minDimension * 0.85f
-    // Cahaya atas-kanan
+    val aksen = StyleStore.aktif.value.aksen
+    val glowAtas = Color(aksen.glowTop)
+    val glowBawah = Color(aksen.glowBottom)
+    val lembut = size.minDimension * 0.95f
+    // Cahaya atas-kanan — paling terang dari ketiganya.
     drawRect(
         brush = Brush.radialGradient(
-            colors = listOf(KyoraPrimary.copy(alpha = 0.10f), Color.Transparent),
-            center = Offset(size.width * 0.92f, -size.height * 0.06f),
+            colors = listOf(glowAtas.copy(alpha = 0.14f), Color.Transparent),
+            center = Offset(size.width * 0.95f, -size.height * 0.04f),
             radius = lembut,
         ),
     )
     // Cahaya bawah-kiri
     drawRect(
         brush = Brush.radialGradient(
-            colors = listOf(KyoraChatTo.copy(alpha = 0.07f), Color.Transparent),
-            center = Offset(size.width * 0.06f, size.height * 1.02f),
+            colors = listOf(glowBawah.copy(alpha = 0.09f), Color.Transparent),
+            center = Offset(size.width * 0.04f, size.height * 1.03f),
             radius = lembut * 0.9f,
+        ),
+    )
+    // Semburat tengah kiri — sangat tipis, memberi kesan dimensi halaman.
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(glowAtas.copy(alpha = 0.05f), Color.Transparent),
+            center = Offset(-size.width * 0.15f, size.height * 0.42f),
+            radius = lembut * 0.7f,
         ),
     )
 }
@@ -478,9 +540,9 @@ fun Modifier.kyoraAmbientGlow(): Modifier = this.drawWithContent {
  */
 fun kyoraChatBackdropBrush(): Brush = Brush.verticalGradient(
     listOf(
-        KyoraChatFrom.copy(alpha = 0.13f),
+        chatDari().copy(alpha = 0.13f),
         KyoraBackground,
-        KyoraChatTo.copy(alpha = 0.09f),
+        chatKe().copy(alpha = 0.09f),
     ),
 )
 

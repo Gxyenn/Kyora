@@ -73,6 +73,8 @@ fun UserPickerSheet(
     subtitle: String,
     onDismiss: () -> Unit,
     onPick: (AppUser) -> Unit,
+    /** Email yang disembunyikan dari daftar (mis. yang sudah menjadi admin). */
+    excludeEmails: Set<String> = emptySet(),
 ) {
     val repo = KyoraApplication.repo
     val pengguna = remember { mutableStateListOf<AppUser>() }
@@ -85,7 +87,7 @@ fun UserPickerSheet(
         // Jeda kecil supaya tidak memanggil server pada setiap ketukan huruf.
         delay(320)
         repo.users(cari.trim())
-            .onSuccess { list -> pengguna.clear(); pengguna.addAll(list); jumlahTampil = 20 }
+            .onSuccess { list -> pengguna.clear(); pengguna.addAll(list.filter { it.email.lowercase() !in excludeEmails }); jumlahTampil = 20 }
             .onFailure { pengguna.clear() }
         memuat = false
     }

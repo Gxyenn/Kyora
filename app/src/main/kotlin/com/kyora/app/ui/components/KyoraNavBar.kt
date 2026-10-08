@@ -28,7 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -38,6 +42,8 @@ import com.kyora.app.ui.theme.GlassBorder
 import com.kyora.app.ui.theme.GlassNavSurface
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.StyleStore
+import com.kyora.app.ui.theme.warnaAksen
 
 /**
  * Tujuan navigasi utama Kyora.
@@ -109,7 +115,21 @@ fun KyoraNavBar(
                         // seimbang dan tidak bertabrakan dengan ikon tetangga.
                         .padding(horizontal = 8.dp, vertical = 11.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .background(warnaAksen().copy(alpha = 0.16f))
+                        // Cahaya lembut di bawah ikon aktif — satu-satunya glow di navbar,
+                        // sesuai prinsip: cahaya hanya untuk elemen yang sedang dipilih.
+                        .drawBehind {
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        warnaAksen().copy(alpha = 0.22f),
+                                        Color.Transparent,
+                                    ),
+                                    center = Offset(size.width / 2f, size.height * 0.75f),
+                                    radius = size.width * 0.9f,
+                                ),
+                            )
+                        }
                 )
 
                 Row(Modifier.fillMaxSize()) {
@@ -139,7 +159,7 @@ private fun NavBarItem(
 ) {
     val haptic = LocalHapticFeedback.current
     val tint by animateColorAsState(
-        targetValue = if (selected) KyoraPrimary else KyoraMutedForeground,
+        targetValue = if (selected) warnaAksen() else KyoraMutedForeground,
         label = "navTint",
     )
     val iconScale by animateFloatAsState(

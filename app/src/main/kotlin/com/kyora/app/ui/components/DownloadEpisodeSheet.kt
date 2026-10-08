@@ -92,19 +92,19 @@ fun DownloadEpisodeSheet(
         )
         Spacer(Modifier.height(9.dp))
 
-        // Yang ditampilkan bukan daftar kualitas yang diinginkan, melainkan tiga pilihan baku —
-        // sama dengan halaman detail. Yang tidak tersedia tetap terlihat tetapi ditandai, supaya
-        // pengguna tahu apa yang akan terjadi, bukan sekadar menemukan pilihannya hilang.
+        // Yang ditampilkan HANYA kualitas yang benar-benar ada di stream episode ini (data asli
+        // API), diurutkan dari yang tertinggi. Tidak ada lagi pilihan dummy seperti 1080p yang
+        // ternyata tidak tersedia di sumber.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KyoraDownloads.PILIHAN_KUALITAS.forEach { q ->
-                val dipakai = KyoraDownloads.pilihKualitas(tersedia, q) ?: q
-                val sama = KyoraDownloads.peringkat(dipakai) == KyoraDownloads.peringkat(q)
-                PillTab(
-                    label = if (sama) q else "$q → ${KyoraDownloads.labelKualitas(dipakai)}",
-                    selected = q == kualitas,
-                    onClick = { kualitas = q },
-                )
-            }
+            tersedia
+                .sortedByDescending { KyoraDownloads.peringkat(it) }
+                .forEach { q ->
+                    PillTab(
+                        label = q,
+                        selected = q == kualitas,
+                        onClick = { kualitas = q },
+                    )
+                }
         }
 
         Spacer(Modifier.height(9.dp))

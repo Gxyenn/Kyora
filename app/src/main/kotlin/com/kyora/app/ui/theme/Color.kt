@@ -20,7 +20,11 @@ val KyoraBackground = Color(0xFF07070C)
 val KyoraForeground = Color(0xFFF5F4F8)
 val KyoraCard = Color(0xFF14121B)
 val KyoraCardForeground = Color(0xFFF5F4F8)
-val KyoraPrimary = Color(0xFF8B5CF6)
+// Warna aksen utama kini DINAMIS: berubah otomatis mengikuti pilihan aksen pengguna
+// (Gaya Aplikasi). Semua pemakaian lama (tombol, badge, glow, effect on/off) ikut berubah
+// tanpa perlu disentuh satu per satu. Nilai awalnya tetap violet bawaan.
+val KyoraPrimary: Color
+    get() = com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary.toInt().let { Color(it) }
 val KyoraPrimaryForeground = Color(0xFFFFFFFF)
 val KyoraSecondary = Color(0xFF1D1A28)
 val KyoraSecondaryForeground = Color(0xFFD8D4E4)
@@ -38,7 +42,8 @@ val KyoraChatFrom = Color(0xFF7C5CF6)
 val KyoraChatTo = Color(0xFFA855F7)
 val KyoraChatAccent = Color(0xFF8B5CF6)
 
-val KyoraAccent = Color(0xFFB49CFF)
+val KyoraAccent: Color
+    get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary.toInt())
 
 /**
  * Ungu khas Kyora.
@@ -47,9 +52,12 @@ val KyoraAccent = Color(0xFFB49CFF)
  * warna milik Kyora sendiri — bukan hijau bawaan yang tidak nyambung dengan tema. Nilainya sama
  * dengan [KyoraPrimary] agar penandanya konsisten dengan aksen utama.
  */
-val KyoraViolet = Color(0xFF8B5CF6)
-val KyoraVioletDeep = Color(0xFF6D28D9)
-val KyoraVioletSoft = Color(0xFFC4B5FD)
+val KyoraViolet: Color
+    get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary.toInt())
+val KyoraVioletDeep: Color
+    get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.glowTop.toInt())
+val KyoraVioletSoft: Color
+    get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionTo.toInt())
 val KyoraAccentForeground = Color(0xFF1A1030)
 val KyoraDestructive = Color(0xFFEF4444)
 val KyoraBorder = Color(0xFF2B2738)
@@ -85,3 +93,34 @@ val GlassSurface = Color(0xE614121B)
 val GlassSurfaceSoft = Color(0xA614121B)
 val GlassNavSurface = Color(0xF514121C)
 val GlassBorder = Color(0x26A78BFA)
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════
+ *  Tema global (Opsi A) — bahasa visual "kaca & cahaya".
+ *
+ *  Semua layar memakai satu keluarga warna ini supaya terasa satu aplikasi, bukan kumpulan
+ *  halaman. Aturannya dijaga ketat:
+ *   • Latar tetap **hitam pekat**; warna hanya hadir sebagai *semburat* tipis di belakang konten.
+ *   • Cahaya hanya di elemen aktif/premium — bukan di mana-mana.
+ *   • Garis pemisah selalu hairline putih transparan, bukan garis ungu tebal.
+ * ══════════════════════════════════════════════════════════════════════════════════════════ */
+
+/** Ungu paling gelap untuk semburat permukaan — terbaca di atas hitam tanpa menerangi konten. */
+val KyoraSurfaceTint = Color(0xFF1A1526)
+
+/** Warna semburat latar: ungu dingin di atas, violet hangat di bawah. */
+val KyoraGlowTop = Color(0xFF6D4BD0)
+val KyoraGlowBottom = Color(0xFF8B5CF6)
+
+/** Hairline putih untuk tepi kartu kaca — 8–15% saja, sesuai referensi. */
+val KyoraHairline = Color(0x1FFFFFFF)
+val KyoraHairlineSoft = Color(0x14FFFFFF)
+
+/** Gradien banner/hero: violet bercahaya menuju lavender (kiri → kanan). */
+val KyoraBannerFrom = Color(0xFF635BEC)
+val KyoraBannerMid = Color(0xFF9581F4)
+val KyoraBannerTo = Color(0xFFBC9CFF)
+
+/** Gradien tombol aksi utama di atas hero. */
+val KyoraActionFrom = Color(0xFF8B5CF6)
+val KyoraActionTo = Color(0xFFB98CFF)
+

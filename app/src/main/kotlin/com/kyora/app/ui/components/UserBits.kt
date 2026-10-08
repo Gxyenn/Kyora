@@ -10,6 +10,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
@@ -198,7 +204,7 @@ fun AdminBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
  *   3. kilau   - sapuan putih tipis yang melintasi centangnya.
  */
 @Composable
-fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
+fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier, gayaBingkai: BingkaiTagDev? = null) {
     val transisi = rememberInfiniteTransition(label = "devBadge")
 
     // Gelombang yang memancar keluar.
@@ -289,7 +295,101 @@ fun DevBadge(size: Dp = 16.dp, modifier: Modifier = Modifier) {
                     ),
                 ),
         )
+
+        // 4. Bingkai pilihan Developer (glow / cincin / orbit / berlian / nyala).
+        if (gayaBingkai != null && gayaBingkai != BingkaiTagDev.BAWAAN) {
+            DevBadgeFrame(gaya = gayaBingkai, size = size, modifier = Modifier.matchParentSize())
+        }
     }
+}
+
+/**
+ * Bingkai tambahan di sekeliling centang Developer — gayanya dipilih Developer sendiri
+ * (lihat [BingkaiTagDev]). Semua gaya menggambar efek mengelilingi [DevBadge] tanpa
+ * menutupi centangnya, dan hanya menggambar di area transparan di luar ikon.
+ */
+@Composable
+fun DevBadgeFrame(
+    gaya: BingkaiTagDev,
+    size: Dp = 16.dp,
+    modifier: Modifier = Modifier,
+) {
+    val transisi = rememberInfiniteTransition(label = "devFrame")
+    val putar by transisi.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing)),
+        label = "putarFrame",
+    )
+    val denyut by transisi.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = EaseInOutSine), RepeatMode.Reverse),
+        label = "denyutFrame",
+    )
+    val warna = KyoraAdminBadge
+    val bentuk = size.value
+
+    Box(
+        modifier
+            .size(size * 1.6f)
+            .drawBehind {
+                val c = center
+                val r = this.size.minDimension / 2f
+                when (gaya) {
+                    BingkaiTagDev.BAWAAN -> Unit // efek bawaan sudah ada di DevBadge
+                    BingkaiTagDev.GLOW -> {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(warna.copy(alpha = 0.45f * denyut), Color.Transparent),
+                                center = c,
+                                radius = r,
+                            ),
+                            radius = r,
+                            center = c,
+                        )
+                    }
+                    BingkaiTagDev.CINCIN -> {
+                        drawCircle(warna.copy(alpha = 0.85f), r * 0.94f, c, style = Stroke(1.4.dp.toPx()))
+                        drawCircle(warna.copy(alpha = 0.35f), r * 0.80f, c, style = Stroke(0.8.dp.toPx()))
+                    }
+                    BingkaiTagDev.ORBIT -> {
+                        // Dua titik kecil mengorbit centang — halus dan terus bergerak.
+                        repeat(2) { i ->
+                            val sudut = (putar + i * 180f) * (PI / 180f).toFloat()
+                            val pos = Offset(c.x + r * 0.92f * cos(sudut), c.y + r * 0.92f * sin(sudut))
+                            drawCircle(warna.copy(alpha = 0.9f), 1.6.dp.toPx(), pos)
+                        }
+                        drawCircle(warna.copy(alpha = 0.22f), r * 0.92f, c, style = Stroke(0.7.dp.toPx()))
+                    }
+                    BingkaiTagDev.BERLIAN -> {
+                        // Delapan segi berlian tipis mengelilingi centang.
+                        val path = Path()
+                        repeat(8) { i ->
+                            val sudut = (i * 45f + putar * 0.2f) * (PI / 180f).toFloat()
+                            val px = c.x + r * 0.95f * cos(sudut)
+                            val py = c.y + r * 0.95f * sin(sudut)
+                            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                        }
+                        path.close()
+                        drawPath(path, warna.copy(alpha = 0.55f), style = Stroke(1.dp.toPx()))
+                    }
+                    BingkaiTagDev.API -> {
+                        // Aura denyut seperti nyala — membesar-mengecil lembut.
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(Color.Transparent, warna.copy(alpha = 0.5f * denyut), Color.Transparent),
+                                center = c,
+                                radius = r,
+                            ),
+                            radius = r * (0.9f + 0.1f * denyut),
+                            center = c,
+                        )
+                        drawCircle(warna.copy(alpha = 0.6f * denyut), r * 0.97f, c, style = Stroke(1.dp.toPx()))
+                    }
+                }
+            },
+    )
 }
 
 /**
@@ -308,7 +408,7 @@ fun DevRoleChip(
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (denganLencana) {
-            DevBadge(size = (fontSize + 2.5f).dp)
+            DevBadge(size = (fontSize + 2.5f).dp, gayaBingkai = gayaTagDev(gaya).bingkai)
             Spacer(Modifier.width(5.dp))
         }
         TagDevBanner(style = gayaTagDev(gaya), fontSize = fontSize)
@@ -332,6 +432,8 @@ fun UserNameWithRole(
     isOwner: Boolean = false,
     /** Gaya pita tag DEVELOPER milik pengguna ini (dipilih Developer di pengaturan profil). */
     devTagStyle: String = "",
+    /** Gaya pita tag ADMIN milik pengguna ini (diatur pemilik di panel). */
+    adminTagStyle: String = "",
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Lebar nama dibatasi `weight` DI SINI (bukan oleh pemanggil). Sebelumnya pemanggil yang
@@ -354,8 +456,8 @@ fun UserNameWithRole(
 
         if (sebagaiDeveloper) {
             Spacer(Modifier.width(4.dp))
-            // Centang biru + aura api berputar: paling mewah, hanya untuk Developer.
-            DevBadge(size = (fontSize + 3.5f).dp)
+            // Centang biru + bingkai gaya pilihan Developer: paling mewah, hanya untuk Developer.
+            DevBadge(size = (fontSize + 3.5f).dp, gayaBingkai = gayaTagDev(devTagStyle).bingkai)
         } else if (role == UserRole.ADMIN) {
             Spacer(Modifier.width(4.dp))
             // Sedikit lebih besar dari tinggi teks: centang biru harus langsung terlihat,
@@ -368,6 +470,14 @@ fun UserNameWithRole(
                 fontSize = (fontSize - 3.5f).coerceAtLeast(6.5f),
                 gaya = devTagStyle,
                 denganLencana = false,
+            )
+        } else if (role == UserRole.ADMIN && adminTagStyle.isNotBlank()) {
+            // Admin dengan gaya pita khusus (diatur pemilik): pita bergaya sama seperti tag Dev.
+            Spacer(Modifier.width(5.dp))
+            TagDevBanner(
+                style = gayaTagDev(adminTagStyle),
+                teks = tag.ifBlank { "ADMIN" }.uppercase(),
+                fontSize = (fontSize - 3.5f).coerceAtLeast(6.5f),
             )
         } else if (tag.isNotBlank()) {
             Spacer(Modifier.width(5.dp))

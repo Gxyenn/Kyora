@@ -88,6 +88,8 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.kyoraFieldStyle
+import com.kyora.app.ui.theme.latarTema
+import com.kyora.app.data.ThemeStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -306,8 +308,8 @@ fun GlobalChatScreen(
     Column(
         Modifier
             .fillMaxSize()
-            // Latar percakapan: hitam pekat, tanpa cahaya bergerak — supaya pesan jadi fokusnya.
-            .background(Color.Black),
+            // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
+            .latarTema(ThemeStore.aktif.value),
     ) {
         KyoraTopBar(
             title = room?.name ?: "Chat Global",
@@ -433,6 +435,8 @@ fun GlobalChatScreen(
                         authorIsDeveloper = m.author.isDeveloper,
                         authorIsOwner = m.author.isOwner,
                         authorDevTagStyle = m.author.devTagStyle,
+                        authorAdminTagStyle = m.author.adminTagStyle,
+                        tema = ThemeStore.aktif.value,
                         images = if (m.deleted) emptyList() else m.images,
                         caption = if (m.deleted) "" else m.caption,
                         deleted = m.deleted,

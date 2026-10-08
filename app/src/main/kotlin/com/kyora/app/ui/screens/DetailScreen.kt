@@ -182,7 +182,7 @@ fun DetailScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
     ) {
         Box(Modifier.padding(horizontal = 16.dp)) {
             KyoraTopBar(
@@ -434,37 +434,13 @@ private fun UnduhButton(
  */
 @Composable
 private fun DetailHeader(d: AnimeDetail, onInfo: () -> Unit) {
+    // Kartu sepenuhnya TRANSPARAN: backdrop tema aplikasi yang terlihat langsung di belakang
+    // thumbnail (tanpa latar hitam, tanpa lapisan gelap).
     Box(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 18.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(KyoraCard)
     ) {
-        if (!d.poster.isNullOrBlank()) {
-            AsyncImage(
-                model = d.poster,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .softBlur(30.dp),
-            )
-        }
-        // Lapisan gelap supaya tulisan tetap kontras di atas poster yang terang.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            KyoraBackground.copy(alpha = 0.55f),
-                            KyoraBackground.copy(alpha = 0.86f),
-                            KyoraBackground.copy(alpha = 0.96f),
-                        )
-                    )
-                )
-        )
 
         Column(
             Modifier
@@ -474,7 +450,7 @@ private fun DetailHeader(d: AnimeDetail, onInfo: () -> Unit) {
         ) {
             Box(
                 Modifier
-                    .size(width = 132.dp, height = 188.dp)
+                    .size(width = 152.dp, height = 216.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(KyoraCard)
             ) {
@@ -978,33 +954,43 @@ private fun EpisodeRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (tersentuh || sedangLanjut) KyoraPrimary.copy(alpha = 0.09f) else KyoraCard)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.linearGradient(
+                    if (tersentuh || sedangLanjut) listOf(
+                        KyoraPrimary.copy(alpha = 0.16f),
+                        KyoraPrimary.copy(alpha = 0.07f),
+                    ) else listOf(
+                        Color.White.copy(alpha = 0.055f),
+                        Color.White.copy(alpha = 0.025f),
+                    )
+                )
+            )
             .border(
                 1.dp,
                 when {
-                    sudah -> KyoraPrimary.copy(alpha = 0.45f)
-                    sebagian -> KyoraPrimary.copy(alpha = 0.30f)
-                    sedangLanjut -> KyoraPrimary.copy(alpha = 0.45f)
-                    else -> KyoraBorder
+                    sudah -> KyoraPrimary.copy(alpha = 0.50f)
+                    sebagian -> KyoraPrimary.copy(alpha = 0.32f)
+                    sedangLanjut -> KyoraPrimary.copy(alpha = 0.50f)
+                    else -> Color.White.copy(alpha = 0.10f)
                 },
-                RoundedCornerShape(14.dp),
+                RoundedCornerShape(16.dp),
             )
             .clickable { onClick() },
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(
                         when {
-                            sudah -> KyoraPrimary
-                            sedangLanjut -> KyoraPrimary.copy(alpha = 0.22f)
-                            else -> KyoraBorder.copy(alpha = 0.45f)
+                            sudah -> Brush.linearGradient(listOf(KyoraPrimary, KyoraPrimary.copy(alpha = 0.72f)))
+                            sedangLanjut -> Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.30f), KyoraPrimary.copy(alpha = 0.14f)))
+                            else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f)))
                         }
                     ),
                 contentAlignment = Alignment.Center,
@@ -1025,12 +1011,12 @@ private fun EpisodeRow(
                     )
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     episode.title,
                     color = KyoraForeground,
-                    fontSize = 12.5.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1064,8 +1050,8 @@ private fun EpisodeRow(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .height(3.dp)
+                    .padding(horizontal = 14.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(KyoraBorder),
             ) {

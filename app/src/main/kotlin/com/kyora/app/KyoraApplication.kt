@@ -22,6 +22,10 @@ class KyoraApplication : Application() {
         com.kyora.app.data.KyoraWatchHistory.muat(this)
         // Saluran notifikasi dibuat sedini mungkin supaya notifikasi pertama tidak terlewat.
         com.kyora.app.push.PushNotifier.pastikanChannel(this)
+        // Tema obrolan dimuat dari penyimpanan perangkat supaya layar chat langsung memakai
+        // tema pilihan pengguna, tanpa kedipan tema bawaan dulu.
+        com.kyora.app.data.ThemeStore.muat(this, null)
+        com.kyora.app.ui.theme.StyleStore.muat(this, null)
     }
 
     companion object {

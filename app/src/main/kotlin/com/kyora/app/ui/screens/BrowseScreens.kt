@@ -60,7 +60,7 @@ private fun BrowseScaffold(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
             .padding(horizontal = 20.dp)
     ) {
         KyoraTopBar(title = title, subtitle = subtitle, onBack = onBack)

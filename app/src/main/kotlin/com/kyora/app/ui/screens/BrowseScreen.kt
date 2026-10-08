@@ -94,7 +94,7 @@ fun BrowseScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
     ) {
         BrowseHeader(
             selectedIndex = tabs.currentPage,

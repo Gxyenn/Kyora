@@ -681,10 +681,22 @@ class KyoraCloud {
         email: String,
         tag: String = "",
         isDeveloper: Boolean? = null,
+        adminTagStyle: String = "",
     ): Result<Unit> = runCatching {
         val payload = JSONObject().put("email", email).put("tag", tag)
         if (isDeveloper != null) payload.put("is_developer", isDeveloper)
+        if (adminTagStyle.isNotBlank()) payload.put("admin_tag_style", adminTagStyle)
         call("POST", "/admins", payload)
+        Unit
+    }
+
+    /** Ganti gaya pita tag ADMIN seorang admin — khusus pemilik asli. */
+    suspend fun setAdminTagStyle(userId: String, style: String): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/admins/badge-style",
+            JSONObject().put("user_id", userId).put("style", style),
+        )
         Unit
     }
 
@@ -744,6 +756,8 @@ data class AdminEntry(
     val tag: String = "",
     /** Boleh membuka panel Developer. */
     val isDeveloper: Boolean = false,
+    /** Gaya pita tag ADMIN (diatur pemilik). */
+    val adminTagStyle: String = "",
 )
 
 internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
@@ -759,6 +773,7 @@ internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
             isOwner = o.optBoolean("isOwner", false),
             tag = o.optString("tag"),
             isDeveloper = o.optBoolean("is_developer", false),
+            adminTagStyle = o.optString("admin_tag_style"),
         )
     }
 }

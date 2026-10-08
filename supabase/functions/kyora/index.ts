@@ -128,6 +128,9 @@ const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
 const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons"]);
 
+/** Kunci pengaturan yang hanya boleh diubah Developer (sensitif). */
+const SETTING_KEYS_DEV = new Set(["maintenance", "avatar_icons", "update"]);
+
 /**
  * Seberapa sering info rilis boleh diambil ulang dari GitHub saat `GET /settings`.
  *
@@ -182,7 +185,7 @@ const resolveRole = (email: string | undefined, serverRole: string | undefined):
 // sendiri (`/img?u=…`), sehingga alamat penyimpanannya tidak bocor dan bisa diganti di kemudian
 // hari tanpa mengubah data yang sudah tersimpan.
 
-const HOST_AVATAR = ["catbox.moe", "files.catbox.moe"];
+const HOST_AVATAR = ["catbox.moe", "files.catbox.moe", "imgur.com", "i.imgur.com"];
 const BASE_FUNGSI = `${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/${FUNCTION_SLUG}`;
 
 function base64urlEncode(teks: string): string {
@@ -197,7 +200,7 @@ function base64urlDecode(teks: string): string {
   return decodeURIComponent(escape(atob(teks.replace(/-/g, "+").replace(/_/g, "/") + pad)));
 }
 
-/** Benar bila URL menunjuk ke layanan gambar yang kita kelola (catbox). */
+/** Benar bila URL menunjuk ke layanan gambar yang kita izinkan (catbox & imgur). */
 function hostCatbox(url: string): boolean {
   try {
     const host = new URL(url).host.toLowerCase();
@@ -207,7 +210,7 @@ function hostCatbox(url: string): boolean {
   }
 }
 
-/** Ubah URL avatar tersimpan menjadi tautan proksi backend (hanya untuk catbox). */
+/** Ubah URL avatar tersimpan menjadi tautan proksi backend (untuk catbox & imgur). */
 function proxyAvatar(url: string | null | undefined): string {
   const u = String(url ?? "").trim();
   if (!u || !/^https?:/i.test(u) || !hostCatbox(u)) return u;
@@ -274,7 +277,7 @@ async function rest(path: string, init: RequestInit = {}): Promise<Response> {
   });
 }
 
-const REPR = { Prefer: "return=representation" };
+const REPR = { "Prefer": "return=representation", "Content-Type": "application/json" };
 const MERGE = { Prefer: "resolution=merge-duplicates,return=representation" };
 
 // deno-lint-ignore no-explicit-any
@@ -1187,6 +1190,7 @@ const mapUser = (r: any) => ({
   is_developer: isDeveloperRow(r),
   // Gaya pita tag DEVELOPER yang dipilih Developer (khusus pemilik asli).
   dev_tag_style: r.dev_tag_style ?? "",
+  admin_tag_style: r.admin_tag_style ?? "",
   // Foto asli dari akun Google — dipakai tombol "hapus foto profil" untuk kembali ke bawaan.
   google_avatar: r.google_avatar ?? "",
 });
@@ -1293,6 +1297,7 @@ const mapComment = (r: any) => ({
     tag: r.author?.tag ?? "",
     is_developer: isDeveloperRow(r.author),
     dev_tag_style: r.author?.dev_tag_style ?? "",
+    admin_tag_style: r.author?.admin_tag_style ?? "",
     is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
   },
   replies: [] as unknown[],
@@ -1809,6 +1814,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: r.tag ?? "",
         is_developer: isDeveloperRow(r),
         dev_tag_style: r.dev_tag_style ?? "",
+        admin_tag_style: r.admin_tag_style ?? "",
       });
     }
 
@@ -2016,7 +2022,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `episode_comments?episode_slug=eq.${enc(episode)}` +
           `&select=id,episode_slug,anime_slug,parent_id,body,created_at,updated_at,pinned,` +
-          `author:users(id,name,avatar_url,role,email,username,tag,is_developer,dev_tag_style)` +
+          `author:users(id,name,avatar_url,role,email,username,tag,is_developer,dev_tag_style,admin_tag_style)` +
           `&order=created_at.asc`,
       );
 
@@ -2265,12 +2271,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!userId) return fail(400, "user_id wajib");
       if (!reason) return fail(400, "Alasan pemblokiran wajib diisi");
 
-      const target = await rows(`users?select=id,email,name&id=eq.${enc(userId)}&limit=1`);
+      const target = await rows(`users?select=id,email,name,role&id=eq.${enc(userId)}&limit=1`);
       if (!target.length) return fail(404, "Pengguna tidak ditemukan");
       // Pemilik aplikasi kebal dari pemblokiran — kalau tidak, satu kesalahan bisa mengunci
       // pemiliknya sendiri keluar dari aplikasinya.
       if (OWNER_EMAILS.has(String(target[0].email ?? "").trim().toLowerCase())) {
         return fail(400, "Akun pemilik aplikasi tidak bisa diblokir");
+      }
+      // Tidak bisa memblokir diri sendiri.
+      if (String(target[0].id) === String(who.sub)) {
+        return fail(400, "Kamu tidak bisa memblokir akunmu sendiri");
+      }
+      // Admin tidak boleh memblokir admin lain — hanya Developer yang boleh.
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase()) && target[0].role === "admin") {
+        return fail(403, "Hanya Developer yang bisa memblokir admin lain");
       }
 
       const until = Number(payload.until_ms ?? 0) || 0;
@@ -2321,7 +2335,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,created_at,tag,is_developer,dev_tag_style&order=created_at.desc&limit=500",
+        "users?select=id,email,name,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style&order=created_at.desc&limit=500",
       );
       const daftar = (found as any[])
         // Akun sendiri tidak ikut ditampilkan: daftar ini dipakai untuk memilih akun yang akan
@@ -2337,6 +2351,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           tag: r.tag ?? "",
           is_developer: isDeveloperRow(r),
           dev_tag_style: r.dev_tag_style ?? "",
+          admin_tag_style: r.admin_tag_style ?? "",
+          admin_tag_style: r.admin_tag_style ?? "",
         }))
         .filter((u) =>
           !cari || String(u.name).toLowerCase().includes(cari) || String(u.email).toLowerCase().includes(cari)
@@ -2574,7 +2590,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const bolehEmail = await bolehPanel(me);
       const found = await rows(
-        "users?select=id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,last_seen_at,created_at" +
+        "users?select=id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
       );
       const daftar = (found as any[])
@@ -2589,6 +2605,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           tag: u.tag ?? "",
           is_developer: isDeveloperRow(u),
           dev_tag_style: u.dev_tag_style ?? "",
+          admin_tag_style: u.admin_tag_style ?? "",
         }))
         .filter((u) => {
           if (!cari) return true;
@@ -2868,6 +2885,40 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/global/rooms" && method === "GET") {
       const me = await identify(req, q.get("sub"), q.get("email"));
       if (!me) return fail(401, "Login Google diperlukan");
+      // Room global itu **otomatis ada**: bila tabel masih kosong, seed dua room bawaan
+      // (percakapan + pengumuman) sekali di sini. Tidak ada lagi tombol "buat room" di panel
+      // dan pengguna tidak pernah melihat daftar kosong.
+      const ada = await rows("global_rooms?select=id&limit=1");
+      if (!ada.length) {
+        try {
+          await rows("global_rooms", {
+            method: "POST",
+            headers: REPR,
+            body: JSON.stringify([
+              {
+                name: "Obrolan Global",
+                description: "Room percakapan untuk semua pengguna Kyora.",
+                kind: "room",
+                icon: "chat",
+                sort_order: 0,
+                slow_seconds: 5,
+                is_active: true,
+              },
+              {
+                name: "Pengumuman",
+                description: "Info resmi dari Developer dan admin — hanya mereka yang bisa menulis.",
+                kind: "announcement",
+                icon: "campaign",
+                sort_order: -1,
+                slow_seconds: 0,
+                is_active: true,
+              },
+            ]),
+          });
+        } catch {
+          // Bila seeding gagal (mis. tabel diisi bersamaan), biarkan GET berjalan normal.
+        }
+      }
       const found = await rows(
         "global_rooms?select=*&is_active=eq.true&order=sort_order.asc,created_at.asc&limit=50",
       );
@@ -3251,11 +3302,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
-        return fail(403, "Hanya Developer yang boleh mengubah pengaturan");
+      const pemilikAsli = OWNER_EMAILS.has(who.email.trim().toLowerCase());
+      if (!pemilikAsli && !(await bolehPanel(who))) {
+        return fail(403, "Hanya Developer dan admin yang boleh mengubah pengaturan");
       }
       const key = String(payload.key ?? "");
       if (!SETTING_KEYS.has(key)) return fail(400, "Kunci pengaturan tidak dikenal");
+      // Kunci sensitif hanya boleh diubah Developer: mode perawatan bisa mengunci seluruh
+      // aplikasi, `avatar_icons` mengatur konten khusus Dev, dan `update` mengendalikan rilis.
+      if (!pemilikAsli && SETTING_KEYS_DEV.has(key)) {
+        return fail(403, "Pengaturan ini hanya bisa diubah Developer");
+      }
       // Ikon profil dikirim lewat proksi, jadi URL-nya dikembalikan ke aslinya sebelum disimpan.
       const value = key === "avatar_icons" ? tanpaProksiIkon(payload.value ?? {}) : (payload.value ?? {});
       await rows("app_settings?on_conflict=key", {
@@ -3270,7 +3327,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style&role=eq.admin&order=created_at.asc",
+        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style&role=eq.admin&order=created_at.asc",
       );
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map((r) => ({
@@ -3282,6 +3339,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         isOwner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
         tag: r.tag ?? "",
         isDeveloper: isDeveloperRow(r),
+        adminTagStyle: r.admin_tag_style ?? "",
       })));
     }
 
@@ -3296,17 +3354,23 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const targetEmail = String(payload.email ?? "").trim().toLowerCase();
       const targetId = String(payload.user_id ?? "").trim();
       const target = targetId
-        ? await rows(`users?select=id,email&id=eq.${enc(targetId)}&limit=1`)
-        : await rows(`users?select=id,email&email=eq.${enc(targetEmail)}&limit=1`);
+        ? await rows(`users?select=id,email,role&id=eq.${enc(targetId)}&limit=1`)
+        : await rows(`users?select=id,email,role&email=eq.${enc(targetEmail)}&limit=1`);
       if (!target.length) return fail(404, "Pengguna itu belum pernah masuk ke Kyora");
       const email = String(target[0].email ?? "").toLowerCase();
       if (OWNER_EMAILS.has(email)) return ok({ ok: true, email });
+      // Sudah admin? Tolak — tidak ada pengangkatan ganda.
+      if (String(target[0].role ?? "") === "admin") {
+        return fail(400, "Akun itu sudah menjadi admin");
+      }
 
       // Tag (label tampilan) dan akses panel Developer hanya bisa diatur pemilik.
       // deno-lint-ignore no-explicit-any
       const patch: any = { role: "admin", added_by: who.email };
       const tag = String(payload.tag ?? "").trim().slice(0, 24);
       patch.tag = tag;
+      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 24);
+      if (badgeStyle) patch.admin_tag_style = badgeStyle;
       if (typeof payload.is_developer === "boolean") {
         const pemilikAsli = OWNER_EMAILS.has(who.email.trim().toLowerCase());
         if (!pemilikAsli) {
@@ -3320,6 +3384,25 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         body: JSON.stringify(patch),
       });
       return ok({ ok: true, email, tag: patch.tag, is_developer: patch.is_developer ?? false });
+    }
+
+    /** Ganti gaya pita tag ADMIN seorang admin — khusus Developer. */
+    if (path === "/admins/badge-style" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
+        return fail(403, "Hanya Developer yang boleh mengatur gaya badge admin");
+      }
+      const userId = String(payload.user_id ?? "").trim();
+      if (!userId) return fail(400, "user_id wajib");
+      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 24);
+      await rows(`users?id=eq.${enc(userId)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ admin_tag_style: gaya }),
+      });
+      return ok({ ok: true, style: gaya });
     }
 
     if (path === "/admins" && method === "DELETE") {

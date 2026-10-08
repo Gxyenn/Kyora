@@ -63,10 +63,14 @@ fun KyoraTopBar(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 10.dp, bottom = 12.dp),
+            // Padding kiri-kanan diperbesar: tombol back & ikon sebelah kanan tidak lagi
+            // menempel ke tepi layar / bertabrakan dengan gesture area HP.
+            .padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
+            // Tombol kembali: visual 36 dp tetap, tetapi area sentuhnya diperluas ke segala arah
+            // supaya tidak bentrok dengan gestur tepi sistem (swipe dari kiri/kanan layar).
             Box(
                 Modifier
                     .size(36.dp)

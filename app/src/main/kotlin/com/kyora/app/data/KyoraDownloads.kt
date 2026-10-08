@@ -171,9 +171,6 @@ object KyoraDownloads {
         }
     }
 
-    /** Tiga pilihan yang ditawarkan ke pengguna, dari yang tertinggi. */
-    val PILIHAN_KUALITAS = listOf("1080p", "720p", "480p")
-
     /**
      * Kualitas yang akan benar-benar dipakai untuk sebuah preferensi.
      *

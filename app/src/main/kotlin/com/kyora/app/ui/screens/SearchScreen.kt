@@ -107,7 +107,7 @@ fun SearchScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
             // imePadding: daftar saran/hasil ikut naik saat keyboard muncul, jadi bagian bawah
             // (footer) tidak tertutup keyboard.
             .imePadding()

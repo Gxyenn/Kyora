@@ -4,12 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.Base64
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -17,26 +17,28 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Mengunggah gambar ke **Supabase Storage milik Kyora sendiri** (bucket `media`), lalu hanya
- * URL publiknya yang dipakai.
+ * Mengunggah gambar ke **Imgur** (anonim), lalu hanya URL publiknya yang dipakai.
  *
- * Kenapa bukan layanan pihak ketiga lagi:
+ * Pola ini yang paling hemat untuk Kyora:
  *
- *  • **Permanen.** Sebelumnya gambar dititipkan ke catbox.moe, dan berkasnya sesekali hilang
- *    setelah beberapa hari — foto profil dan lampiran obrolan jadi rusak sendiri. Storage
- *    Supabase tidak menghapus objek, jadi tautannya aman dipakai selamanya.
- *  • **Satu tempat.** Kredensial database dan berkas media ada di project yang sama, tidak ada
- *    layanan tambahan yang harus dijaga.
- *  • **Database tetap ringan.** Yang disimpan tetap hanya URL pendek; gambar dilayani CDN
- *    Supabase, bukan aplikasi.
+ *  • **Kuota server Kyora tidak tersentuh.** Foto 3–5 MB dari kamera dikompres di ponsel
+ *    (≤ 1024 px, ~150–300 KB) lalu langsung ke CDN Imgur — storage backend tidak ikut terisi,
+ *    jadi tetap lega meski penggunanya banyak dan rajin kirim foto.
+ *  • **Permanen.** Gambar Imgur tidak kedaluwarsa dan tidak terhapus setelah diunduh —
+ *    berbeda dari catbox.moe (berkas sesekali hilang) atau file.io (auto-delete).
+ *  • **Tanpa akun.** Cukup Client-ID publik (penanda aplikasi, bukan kredensial), sama seperti
+ *    ribuan aplikasi lain yang mengunggah anonim.
  *
- * Ukuran berkas **tidak dibaca utuh ke memori** sebelum dikompres: gambar didekode bertahap lalu
- * dikompres, dan hasilnya (≤ ~300 KB) dikirim sebagai base64 ke `POST /upload` di backend.
- *
- * Pengunggahan **butuh login** — sama seperti komentar dan sinkronisasi akun. Tanpa backend
- * terkonfigurasi, fungsi ini mengembalikan pesan yang jelas, bukan gagal diam-diam.
+ * Database **hanya menyimpan URL** — tidak ada berkas yang dititipkan ke backend.
  */
 object ImageUpload {
+
+    /**
+     * Client-ID publik (anonim) milik aplikasi ini. Ini **bukan** rahasia — Imgur anonim hanya
+     * memakainya sebagai penanda aplikasi, nilainya memang ikut terbaca di dalam APK.
+     */
+    private const val IMGUR_CLIENT_ID = "546c25a59c58ad7"
+    private const val IMGUR_UPLOAD = "https://api.imgur.com/3/image"
 
     /** Batas ukuran satu berkas. Diumumkan juga di antarmuka supaya pengguna tahu sebelum memilih. */
     const val MAKS_BYTE: Long = 100L * 1024 * 1024
@@ -169,11 +171,12 @@ object ImageUpload {
     }
 
     /**
-     * Unggah gambar (setelah diperkecil) ke backend dan kembalikan URL publiknya.
+     * Unggah gambar (setelah diperkecil) ke Imgur dan kembalikan URL publiknya.
      *
-     * Yang dikirim adalah hasil kompresi dari [compress], dikodekan base64 lalu dikirim sebagai
-     * JSON `{ data, name }` ke `POST /upload`. Header identitas (token Google) dititipkan oleh
-     * [cloud] agar backend mengenali pengirimnya.
+     * Yang dikirim adalah hasil kompresi dari [compress] sebagai `multipart/form-data` dengan
+     * header `Client-ID`. Respons Imgur berisi `data.link` — itulah URL yang disimpan aplikasi
+     * (di pesan chat maupun foto profil). Parameter [cloud] tetap ada supaya pemanggil lama
+     * tidak perlu diubah, tetapi tidak lagi dipakai.
      */
     suspend fun upload(
         context: Context,
@@ -187,14 +190,37 @@ object ImageUpload {
             onProgress(0.4f)
 
             val nama = displayName(context, uri).substringBeforeLast('.') + ".jpg"
-            val muatan = JSONObject()
-                .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
-                .put("name", nama)
+            val badan = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart(
+                    "image",
+                    nama,
+                    bytes.toRequestBody("image/jpeg".toMediaType()),
+                )
+                .build()
 
             onProgress(0.6f)
-            val hasil = cloud.uploadGambar(muatan)
-            onProgress(1f)
-            hasil
+            val permintaan = Request.Builder()
+                .url(IMGUR_UPLOAD)
+                .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
+                .post(badan)
+                .build()
+
+            client.newCall(permintaan).execute().use { respons ->
+                val teks = respons.body?.string().orEmpty()
+                if (!respons.isSuccessful) {
+                    // Imgur menjelaskan penolakannya di `data.error` — teruskan supaya pengguna
+                    // tahu sebabnya, bukan sekadar "gagal".
+                    val pesan = runCatching {
+                        JSONObject(teks).optJSONObject("data")?.optString("error")
+                    }.getOrNull()
+                    error(pesan?.takeIf { it.isNotBlank() } ?: "Imgur menolak unggahan (${respons.code})")
+                }
+                val tautan = JSONObject(teks).optJSONObject("data")?.optString("link").orEmpty()
+                if (tautan.isBlank()) error("Imgur tidak mengembalikan tautan gambar")
+                onProgress(1f)
+                tautan
+            }
         }
     }
 }

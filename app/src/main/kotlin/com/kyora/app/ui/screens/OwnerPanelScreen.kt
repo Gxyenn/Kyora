@@ -90,16 +90,17 @@ import org.json.JSONObject
 private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel", "Developer")
 
 /**
- * **Panel Developer** — hanya terbuka untuk pemilik asli dan admin yang diberi akses panel.
+ * **Panel Developer** — terbuka untuk pemilik asli dan semua admin. Admin otomatis punya akses
+ * panelnya sendiri begitu diangkat; bagian yang sensitif (mode perawatan, hapus semua data,
+ * komentar & ikon profil khusus) tetap hanya tampil untuk Developer.
  *
  * Susunannya dibagi empat tab supaya tidak menjadi satu gulungan panjang yang sulit dicari:
  *
  *  • **Ringkasan** — identitas, keadaan aplikasi sekilas, dan tindakan yang sering dipakai.
- *  • **Pengguna** — mengangkat admin (dengan label & akses panel) dan memblokir akun.
- *  • **Chat** — mengelola **Chat Global**: room jenis "Global Chat" (bebas) dan "Pengumuman"
- *    (hanya Developer & admin yang menulis).
+ *  • **Pengguna** — mengangkat admin (dengan label) dan memblokir akun.
+ *  • **Chat** — melihat & membuka **Chat Global** (room-nya dibuat otomatis oleh backend).
  *  • **Konten** — tautan sosial dan popup pengumuman.
- *  • **Sistem** — mode perawatan dan rilis aplikasi.
+ *  • **Sistem** — mode perawatan (khusus Dev) dan rilis aplikasi.
  *
  * Pemilihan akun dilakukan lewat **sheet pencarian** ([UserPickerSheet]) yang bisa dimuat bertahap,
  * karena daftar akun bisa panjang dan mencarinya di dalam panel sangat melelahkan.
@@ -125,6 +126,8 @@ fun OwnerPanelScreen(
     val config = repo.remoteConfig
     val aku = repo.currentUser
     val ownerAsli = AccountConfig.isOwner(aku?.email)
+    // Developer juga berhak atas seluruh tab & fitur spesial panel — berbeda dari admin biasa.
+    val devPenuh = ownerAsli || aku?.isDeveloper == true
 
     var tab by remember { mutableStateOf(PanelTab.Ringkasan) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -135,9 +138,12 @@ fun OwnerPanelScreen(
     var adminsLoading by remember { mutableStateOf(true) }
     var pilihAdmin by remember { mutableStateOf(false) }
     var kandidatAdmin by remember { mutableStateOf<AppUser?>(null) }
+    /** Admin yang sedang diatur gaya badge-nya (khusus pemilik asli). */
+    var badgeStyleTarget by remember { mutableStateOf<AdminEntry?>(null) }
+    /** Gaya badge yang sedang dipilih di sheet (kode `warna.bentuk.ikon`). */
+    var badgeStyleDipilih by remember { mutableStateOf("") }
     var tagAdmin by remember { mutableStateOf(TAG_ADMIN.first()) }
     var tagCustom by remember { mutableStateOf("") }
-    var aksesDeveloper by remember { mutableStateOf(false) }
 
     suspend fun loadAdmins() {
         adminsLoading = true
@@ -171,14 +177,6 @@ fun OwnerPanelScreen(
     /* ------------------------------------------------------------------ chat global ---- */
     val roomsGlobal = remember { mutableStateListOf<GlobalRoom>() }
     var roomsSibuk by remember { mutableStateOf(true) }
-    var roomDialog by remember { mutableStateOf(false) }
-    var roomDiedit by remember { mutableStateOf<GlobalRoom?>(null) }
-    var roomDihapus by remember { mutableStateOf<GlobalRoom?>(null) }
-    var roomNama by remember { mutableStateOf("") }
-    var roomDeskripsi by remember { mutableStateOf("") }
-    var roomJenis by remember { mutableStateOf("room") }
-    var roomJeda by remember { mutableStateOf("3") }
-    var roomNonaktif by remember { mutableStateOf(false) }
 
     /* --------------------------------------------------------------- hapus semua data ---- */
     var hapusDialog by remember { mutableStateOf(false) }
@@ -192,15 +190,6 @@ fun OwnerPanelScreen(
         roomsSibuk = false
     }
 
-    fun mulaiEditRoom(room: GlobalRoom?) {
-        roomDiedit = room
-        roomNama = room?.name.orEmpty()
-        roomDeskripsi = room?.description.orEmpty()
-        roomJenis = room?.kind ?: "room"
-        roomJeda = (room?.slowSeconds ?: 3).toString()
-        roomNonaktif = room?.let { !it.isActive } ?: false
-        roomDialog = true
-    }
 
     /* ----------------------------------------------------------------------- sosial ---- */
     // Tautan sosial kini daftar bebas: pemilik mengisi judul + alamatnya sendiri, berapa pun
@@ -303,9 +292,30 @@ fun OwnerPanelScreen(
     if (pilihAdmin) {
         UserPickerSheet(
             title = "Pilih akun",
-            subtitle = "Cari dengan nama atau Gmail, lalu ketuk untuk memilih.",
+            subtitle = "Cari dengan nama atau Gmail. Yang sudah admin tidak muncul di sini.",
+            excludeEmails = admins.map { it.email }.toSet(),
             onDismiss = { pilihAdmin = false },
             onPick = { u -> kandidatAdmin = u; pilihAdmin = false },
+        )
+    }
+    // Pemilih gaya badge admin — hanya pemilik asli.
+    badgeStyleTarget?.let { target ->
+        com.kyora.app.ui.components.KyoraBadgeStyleSheet(
+            gayaAwal = target.adminTagStyle,
+            onDismiss = { badgeStyleTarget = null },
+            onSimpan = { kode ->
+                scope.launch {
+                    busy = true
+                    repo.cloud.setAdminTagStyle(target.id, kode)
+                        .onSuccess {
+                            note = "Gaya badge ${target.email} diperbarui."
+                            badgeStyleTarget = null
+                            loadAdmins()
+                        }
+                        .onFailure { note = it.message }
+                    busy = false
+                }
+            },
         )
     }
     if (pilihBan) {
@@ -403,123 +413,7 @@ fun OwnerPanelScreen(
         )
     }
 
-    // Dialog buat/ubah room Chat Global.
-    if (roomDialog) {
-        AlertDialog(
-            onDismissRequest = { roomDialog = false },
-            containerColor = KyoraCard,
-            shape = RoundedCornerShape(20.dp),
-            title = {
-                Text(
-                    if (roomDiedit == null) "Room baru" else "Ubah room",
-                    color = KyoraForeground,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column(Modifier.fillMaxWidth().imePadding()) {
-                    PanelField(
-                        label = "Nama room",
-                        value = roomNama,
-                        hint = "mis. Diskusi Umum",
-                        onValueChange = { roomNama = it },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PanelChips(
-                        label = "Jenis",
-                        options = listOf("room" to "Global Chat", "announcement" to "Pengumuman"),
-                        selected = roomJenis,
-                        onSelect = { roomJenis = it },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PanelField(
-                        label = "Jeda per pesan (detik)",
-                        value = roomJeda,
-                        hint = "3",
-                        keyboardType = KeyboardType.Number,
-                        onValueChange = { roomJeda = it },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PanelField(
-                        label = "Deskripsi",
-                        value = roomDeskripsi,
-                        hint = "Tujuan room ini…",
-                        singleLine = false,
-                        onValueChange = { roomDeskripsi = it },
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    PanelSwitch("Nonaktifkan room (sembunyikan dari pengguna)", roomNonaktif) {
-                        roomNonaktif = it
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val payload = JSONObject()
-                        .put("name", roomNama.trim())
-                        .put("description", roomDeskripsi.trim())
-                        .put("kind", roomJenis)
-                        .put("slow_seconds", roomJeda.toIntOrNull() ?: 3)
-                        .put("is_active", !roomNonaktif)
-                    roomDiedit?.let { payload.put("id", it.id) }
-                    scope.launch {
-                        busy = true
-                        repo.cloud.saveGlobalRoom(payload)
-                            .onSuccess {
-                                roomDialog = false
-                                note = if (roomDiedit == null) "Room dibuat." else "Room disimpan."
-                                muatRooms()
-                            }
-                            .onFailure { note = it.message }
-                        busy = false
-                    }
-                }) { Text("Simpan", color = KyoraPrimary, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { roomDialog = false }) {
-                    Text("Batal", color = KyoraMutedForeground)
-                }
-            },
-        )
-    }
 
-    // Konfirmasi hapus room.
-    roomDihapus?.let { room ->
-        AlertDialog(
-            onDismissRequest = { roomDihapus = null },
-            containerColor = KyoraCard,
-            shape = RoundedCornerShape(20.dp),
-            title = { Text("Hapus room \"${room.name}\"?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Room dan seluruh isinya akan dihapus permanen, termasuk untuk semua pengguna. " +
-                        "Kalau hanya ingin menyembunyikannya, ubah room lalu nyalakan \"Nonaktifkan room\".",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val id = room.id
-                    roomDihapus = null
-                    scope.launch {
-                        busy = true
-                        repo.cloud.deleteGlobalRoom(id, hard = true)
-                            .onSuccess { note = "Room dihapus."; muatRooms() }
-                            .onFailure { note = it.message }
-                        busy = false
-                    }
-                }) { Text("Hapus permanen", color = KyoraRose, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { roomDihapus = null }) {
-                    Text("Batal", color = KyoraMutedForeground)
-                }
-            },
-        )
-    }
 
     // Konfirmasi hapus semua data. Dua pengaman: peringatan yang harus dibaca, dan frasa yang
     // harus **diketik** — jadi tidak mungkin terhapus karena salah tekan.
@@ -600,7 +494,7 @@ fun OwnerPanelScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
+            
             // Saat keyboard muncul, isi panel naik — kolom yang sedang diisi (di bagian bawah
             // tab) tetap terlihat, bukan tertutup keyboard.
             .imePadding(),
@@ -627,11 +521,16 @@ fun OwnerPanelScreen(
                 )
             }
 
-            item { TabBar(selected = tab, onSelect = { tab = it }) }
+            item { TabBar(selected = tab, onSelect = { tab = it }, ownerAsli = devPenuh) }
 
             note?.let { pesan -> item { PanelNote(pesan) } }
 
+            val tabDiizinkan = devPenuh || tab == PanelTab.Ringkasan || tab == PanelTab.Pengguna
             when (tab) {
+                // Pengaman ganda: walau tab disembunyikan dari bar, kontennya juga tak dirender.
+                PanelTab.Chat, PanelTab.Konten, PanelTab.Sistem -> if (!tabDiizinkan) {
+                    item { PanelSection(KyoraIcons.Info, "Khusus Developer", "Bagian ini hanya bisa dibuka Developer.") {} }
+                }
                 /* ------------------------------------------------------------- RINGKASAN ---- */
                 PanelTab.Ringkasan -> {
                     item {
@@ -655,8 +554,9 @@ fun OwnerPanelScreen(
                             title = "Tindakan cepat",
                             subtitle = "Yang paling sering dipakai saat mengurus aplikasi.",
                         ) {
-                            QuickAction(
-                                icon = KyoraIcons.Notif,
+                            if (devPenuh) {
+                                QuickAction(
+                                    icon = KyoraIcons.Notif,
                                 label = if (config.maintenance.blocksNow()) "Matikan mode perawatan" else "Nyalakan mode perawatan",
                                 desc = "Mengunci aplikasi untuk semua orang kecuali Developer",
                                 onClick = {
@@ -673,6 +573,7 @@ fun OwnerPanelScreen(
                                     )
                                 },
                             )
+                            }
                             QuickAction(
                                 icon = KyoraIcons.NewReleases,
                                 label = "Segarkan info rilis",
@@ -740,6 +641,30 @@ fun OwnerPanelScreen(
                                         },
                                     )
                                     Separator()
+                                    Separator()
+                                    if (ownerAsli) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                "Gaya badge: " + if (entry.adminTagStyle.isBlank()) "bawaan" else entry.adminTagStyle,
+                                                color = KyoraMutedForeground,
+                                                fontSize = 10.sp,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                "Atur",
+                                                color = com.kyora.app.ui.theme.warnaAksen(),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { badgeStyleTarget = entry }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
                                 }
                                 if (admins.none { !it.isOwner }) {
                                     InfoLine("Belum ada admin tambahan.")
@@ -802,17 +727,13 @@ fun OwnerPanelScreen(
                                     onValueChange = { tagCustom = it },
                                 )
                                 if (ownerAsli) {
-                                    PanelSwitch(
-                                        label = "Beri akses panel Developer",
-                                        checked = aksesDeveloper,
-                                        onCheckedChange = { aksesDeveloper = it },
-                                    )
                                     InfoLine(
-                                        "Akses panel membuatnya bisa membuka Panel Developer, tetapi ia tetap " +
-                                            "tidak bisa mengubah label atau akses orang lain.",
+                                        "Admin otomatis mendapat akses panel masing-masing begitu " +
+                                            "diangkat. Fitur yang sensitif (mode perawatan, hapus semua " +
+                                            "data, komentar & ikon profil khusus) tetap hanya untuk Developer."
                                     )
                                 } else {
-                                    InfoLine("Hanya pemilik asli yang boleh memberi akses panel Developer.")
+                                    InfoLine("Hanya pemilik asli yang bisa mengangkat admin.")
                                 }
 
                                 Spacer(Modifier.height(10.dp))
@@ -825,14 +746,13 @@ fun OwnerPanelScreen(
                                                 repo.addAdmin(
                                                     email = target.email,
                                                     tag = label,
-                                                    isDeveloper = if (ownerAsli) aksesDeveloper else null,
+                                                    isDeveloper = true,
                                                 )
                                                     .onSuccess {
                                                         note = "${target.email} sekarang admin" +
                                                             (if (label.isNotBlank()) " dengan label $label" else "") + "."
                                                         kandidatAdmin = null
                                                         tagCustom = ""
-                                                        aksesDeveloper = false
                                                         loadAdmins()
                                                     }
                                                     .onFailure { note = it.message ?: "Gagal menambah admin" }
@@ -969,31 +889,21 @@ fun OwnerPanelScreen(
                         PanelSection(
                             icon = KyoraIcons.Campaign,
                             title = "Chat Global",
-                            subtitle = "Room di sini otomatis muncul untuk semua pengguna. " +
-                                "Jenis \"Global Chat\" bebas dipakai siapa saja; jenis \"Pengumuman\" " +
-                                "hanya bisa ditulis Developer dan admin, sisanya read-only. " +
-                                "Jeda per pesan menahan spam di room yang ramai.",
+                            subtitle = "Room global sekarang otomatis ada untuk semua pengguna — tidak " +
+                                "perlu dibuat dari sini. Room \"Pengumuman\" hanya bisa ditulis Developer " +
+                                "dan admin, sisanya read-only. Daftar di bawah untuk membuka room seperti " +
+                                "yang dilihat pengguna.",
                         ) {
-                            Button(
-                                onClick = { mulaiEditRoom(null) },
-                                colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(KyoraIcons.NewReleases, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Buat room baru", fontWeight = FontWeight.Bold)
-                            }
-
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(4.dp))
                             when {
                                 roomsSibuk && roomsGlobal.isEmpty() -> InfoLine("Memuat room…")
-                                roomsGlobal.isEmpty() -> InfoLine("Belum ada room. Buat satu supaya pengguna bisa mengobrol.")
+                                roomsGlobal.isEmpty() -> InfoLine("Room muncul otomatis begitu ada pengguna yang membuka chat.")
                                 else -> roomsGlobal.forEach { room ->
                                     RoomAdminRow(
                                         room = room,
                                         onOpen = { onOpenGlobal(room.id) },
-                                        onEdit = { mulaiEditRoom(room) },
-                                        onDelete = { roomDihapus = room },
+                                        onEdit = null,
+                                        onDelete = null,
                                     )
                                 }
                             }
@@ -1180,108 +1090,114 @@ fun OwnerPanelScreen(
                         }
                     }
 
-                    item {
-                        PanelSection(
-                            icon = KyoraIcons.AdminPanelSettings,
-                            title = "Komentar Developer (khusus Dev)",
-                            subtitle = "Muncul disematkan di paling atas kolom komentar SELURUH episode, " +
-                                "dengan nama Gxyenn. Bisa diubah isinya dan dimatikan kapan saja.",
-                        ) {
-                            PanelSwitch(
-                                "Tampilkan komentar developer",
-                                devKomentarAktif,
-                                busy = busy,
-                            ) { aktif ->
-                                devKomentarAktif = aktif
-                                saveBroadcastFull(
-                                    if (aktif) "Komentar developer diaktifkan."
-                                    else "Komentar developer dimatikan."
+                    if (devPenuh) {
+                        item {
+                            PanelSection(
+                                icon = KyoraIcons.AdminPanelSettings,
+                                title = "Komentar Developer (khusus Dev)",
+                                subtitle = "Muncul disematkan di paling atas kolom komentar SELURUH episode, " +
+                                    "dengan nama Gxyenn. Bisa diubah isinya dan dimatikan kapan saja.",
+                            ) {
+                                PanelSwitch(
+                                    "Tampilkan komentar developer",
+                                    devKomentarAktif,
+                                    busy = busy,
+                                ) { aktif ->
+                                    devKomentarAktif = aktif
+                                    saveBroadcastFull(
+                                        if (aktif) "Komentar developer diaktifkan."
+                                        else "Komentar developer dimatikan."
+                                    )
+                                }
+                                PanelField(
+                                    label = "Isi komentar",
+                                    value = devKomentarTeks,
+                                    hint = "mis. Terima kasih sudah menonton di Kyora! Laporkan masalah lewat chat.",
+                                    singleLine = false,
+                                    onValueChange = { devKomentarTeks = it },
                                 )
+                                // Tidak ada tombol Simpan di sini: sakelar di atas sudah berlaku
+                                // langsung, dan isi teks tersimpan otomatis sesaat setelah berhenti
+                                // mengetik.
+                                Spacer(Modifier.height(8.dp))
+                                InfoLine("Perubahan tersimpan otomatis.")
                             }
-                            PanelField(
-                                label = "Isi komentar",
-                                value = devKomentarTeks,
-                                hint = "mis. Terima kasih sudah menonton di Kyora! Laporkan masalah lewat chat.",
-                                singleLine = false,
-                                onValueChange = { devKomentarTeks = it },
-                            )
-                            // Tidak ada tombol Simpan di sini: sakelar di atas sudah berlaku
-                            // langsung, dan isi teks tersimpan otomatis sesaat setelah berhenti
-                            // mengetik.
-                            Spacer(Modifier.height(8.dp))
-                            InfoLine("Perubahan tersimpan otomatis.")
                         }
                     }
 
-                    item {
-                        PanelSection(
-                            icon = KyoraIcons.Image,
-                            title = "Ikon Profil (khusus Dev)",
-                            subtitle = "Ikon yang bisa dipilih pengguna di halaman pengaturan profil. " +
-                                "Diunggah otomatis ke layanan gambar, dan tautannya tidak ditampilkan.",
-                        ) {
-                            IconProfilManager()
+                    if (devPenuh) {
+                        item {
+                            PanelSection(
+                                icon = KyoraIcons.Image,
+                                title = "Ikon Profil (khusus Dev)",
+                                subtitle = "Ikon yang bisa dipilih pengguna di halaman pengaturan profil. " +
+                                    "Diunggah otomatis ke layanan gambar, dan tautannya tidak ditampilkan.",
+                            ) {
+                                IconProfilManager()
+                            }
                         }
                     }
                 }
 
                 /* ---------------------------------------------------------------- SISTEM ---- */
                 PanelTab.Sistem -> {
-                    item {
-                        PanelSection(
-                            icon = KyoraIcons.Settings,
-                            title = "Mode Perawatan",
-                            subtitle = "Selama aktif, aplikasi terkunci untuk semua orang kecuali Developer.",
-                        ) {
-                            // Toggle langsung berlaku: menyalakan/mematikan perawatan tidak perlu
-                            // menekan Simpan dulu — persis seperti sakelar on/off.
-                            PanelSwitch("Aktifkan mode perawatan", maintenance.enabled, busy = busy) { aktif ->
-                                maintenance = maintenance.copy(enabled = aktif)
-                                val until = when {
-                                    !aktif -> 0L
-                                    durationMinutes > 0 -> System.currentTimeMillis() + durationMinutes * 60_000L
-                                    else -> maintenance.untilMs
+                    if (devPenuh) {
+                        item {
+                            PanelSection(
+                                icon = KyoraIcons.Settings,
+                                title = "Mode Perawatan",
+                                subtitle = "Selama aktif, aplikasi terkunci untuk semua orang kecuali Developer.",
+                            ) {
+                                // Toggle langsung berlaku: menyalakan/mematikan perawatan tidak perlu
+                                // menekan Simpan dulu — persis seperti sakelar on/off.
+                                PanelSwitch("Aktifkan mode perawatan", maintenance.enabled, busy = busy) { aktif ->
+                                    maintenance = maintenance.copy(enabled = aktif)
+                                    val until = when {
+                                        !aktif -> 0L
+                                        durationMinutes > 0 -> System.currentTimeMillis() + durationMinutes * 60_000L
+                                        else -> maintenance.untilMs
+                                    }
+                                    save(
+                                        "maintenance",
+                                        JSONObject()
+                                            .put("enabled", aktif)
+                                            .put("title", maintenance.title.ifBlank { MaintenanceState().title })
+                                            .put("message", maintenance.message.ifBlank { MaintenanceState().message })
+                                            .put("until_ms", until),
+                                        if (aktif) "Mode perawatan diaktifkan." else "Perawatan dimatikan.",
+                                    )
                                 }
-                                save(
-                                    "maintenance",
-                                    JSONObject()
-                                        .put("enabled", aktif)
-                                        .put("title", maintenance.title.ifBlank { MaintenanceState().title })
-                                        .put("message", maintenance.message.ifBlank { MaintenanceState().message })
-                                        .put("until_ms", until),
-                                    if (aktif) "Mode perawatan diaktifkan." else "Perawatan dimatikan.",
+                                PanelField("Judul", maintenance.title, hint = MaintenanceState().title) { maintenance = maintenance.copy(title = it) }
+                                PanelField("Pesan", maintenance.message, hint = MaintenanceState().message, singleLine = false) { maintenance = maintenance.copy(message = it) }
+                                PanelChips(
+                                    label = "Berakhir",
+                                    options = listOf(
+                                        "0" to "Sampai dimatikan",
+                                        "30" to "30 menit",
+                                        "60" to "1 jam",
+                                        "360" to "6 jam",
+                                        "1440" to "1 hari",
+                                    ),
+                                    selected = durationMinutes.toString(),
+                                    onSelect = { durationMinutes = it.toIntOrNull() ?: 0 },
                                 )
-                            }
-                            PanelField("Judul", maintenance.title, hint = MaintenanceState().title) { maintenance = maintenance.copy(title = it) }
-                            PanelField("Pesan", maintenance.message, hint = MaintenanceState().message, singleLine = false) { maintenance = maintenance.copy(message = it) }
-                            PanelChips(
-                                label = "Berakhir",
-                                options = listOf(
-                                    "0" to "Sampai dimatikan",
-                                    "30" to "30 menit",
-                                    "60" to "1 jam",
-                                    "360" to "6 jam",
-                                    "1440" to "1 hari",
-                                ),
-                                selected = durationMinutes.toString(),
-                                onSelect = { durationMinutes = it.toIntOrNull() ?: 0 },
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            SaveButton(busy) {
-                                val until = if (durationMinutes > 0) {
-                                    System.currentTimeMillis() + durationMinutes * 60_000L
-                                } else {
-                                    0L
+                                Spacer(Modifier.height(10.dp))
+                                SaveButton(busy) {
+                                    val until = if (durationMinutes > 0) {
+                                        System.currentTimeMillis() + durationMinutes * 60_000L
+                                    } else {
+                                        0L
+                                    }
+                                    save(
+                                        "maintenance",
+                                        JSONObject()
+                                            .put("enabled", maintenance.enabled)
+                                            .put("title", maintenance.title.ifBlank { MaintenanceState().title })
+                                            .put("message", maintenance.message.ifBlank { MaintenanceState().message })
+                                            .put("until_ms", until),
+                                        if (maintenance.enabled) "Mode perawatan disimpan." else "Perawatan dimatikan.",
+                                    )
                                 }
-                                save(
-                                    "maintenance",
-                                    JSONObject()
-                                        .put("enabled", maintenance.enabled)
-                                        .put("title", maintenance.title.ifBlank { MaintenanceState().title })
-                                        .put("message", maintenance.message.ifBlank { MaintenanceState().message })
-                                        .put("until_ms", until),
-                                    if (maintenance.enabled) "Mode perawatan disimpan." else "Perawatan dimatikan.",
-                                )
                             }
                         }
                     }
@@ -1342,38 +1258,40 @@ fun OwnerPanelScreen(
                         }
                     }
 
-                    item {
-                        PanelSection(
-                            icon = KyoraIcons.DeleteSweep,
-                            title = "Hapus Semua Data",
-                            subtitle = "Mengosongkan bookmark, riwayat tontonan, komentar, pesan, penanda baca, dan " +
-                                "daftar pemblokiran milik SEMUA pengguna. Akun (dan pengaturan aplikasi) tetap " +
-                                "disimpan, jadi tidak ada yang perlu login ulang.",
-                        ) {
-                            InfoLine("Tindakan ini permanen dan tidak bisa dibatalkan.")
-                            Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = {
-                                    konfirmasiHapus = ""
-                                    hapusDialog = true
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                    if (devPenuh) {
+                        item {
+                            PanelSection(
+                                icon = KyoraIcons.DeleteSweep,
+                                title = "Hapus Semua Data",
+                                subtitle = "Mengosongkan bookmark, riwayat tontonan, komentar, pesan, penanda baca, dan " +
+                                    "daftar pemblokiran milik SEMUA pengguna. Akun (dan pengaturan aplikasi) tetap " +
+                                    "disimpan, jadi tidak ada yang perlu login ulang.",
                             ) {
-                                Icon(
-                                    KyoraIcons.DeleteSweep,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(9.dp))
-                                Text(
-                                    "Hapus semua data",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.5.sp,
-                                )
+                                InfoLine("Tindakan ini permanen dan tidak bisa dibatalkan.")
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = {
+                                        konfirmasiHapus = ""
+                                        hapusDialog = true
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(
+                                        KyoraIcons.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Text(
+                                        "Hapus semua data",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1448,7 +1366,7 @@ private fun IdentityCard(
 
 /** Bilah tab: satu pilihan aktif, jelas, dan tidak menghabiskan ruang. */
 @Composable
-private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit) {
+private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit, ownerAsli: Boolean) {
     // Digulir horizontal, bukan dibagi rata: dengan lima tab, `weight(1f)` membuat label
     // berdesakan sampai terpotong di layar sempit.
     //
@@ -1465,7 +1383,7 @@ private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PanelTab.entries.forEach { t ->
+            PanelTab.entries.filter { ownerAsli || it == PanelTab.Ringkasan || it == PanelTab.Pengguna }.forEach { t ->
                 val aktif = t == selected
                 Row(
                     Modifier
@@ -1540,15 +1458,16 @@ private fun PanelSection(
 private fun RoomAdminRow(
     room: GlobalRoom,
     onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    /** Null = aksi disembunyikan (room global sekarang hanya dikelola otomatis). */
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(KyoraBackground)
+            
             .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
             .padding(12.dp),
     ) {
@@ -1626,8 +1545,8 @@ private fun RoomAdminRow(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RoomAction("Buka", KyoraPrimary, onOpen)
-            RoomAction("Ubah", KyoraAccent, onEdit)
-            RoomAction("Hapus", KyoraRose, onDelete)
+            onEdit?.let { RoomAction("Ubah", KyoraAccent, it) }
+            onDelete?.let { RoomAction("Hapus", KyoraRose, it) }
         }
     }
 }

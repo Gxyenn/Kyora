@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +56,12 @@ import kotlinx.coroutines.launch
  * dipakai sampai jaringan kembali. Satu-satunya jalan keluar adalah menekan **Coba lagi**.
  */
 @Composable
-fun OfflinePopup(onRetry: () -> Unit) {
+fun OfflinePopup(
+    onRetry: () -> Unit,
+    /** true = mode "unduhan": tombolnya "Buka Unduhan" (tanpa Coba lagi) — dipakai saat app dibuka offline. */
+    modeUnduhan: Boolean = false,
+    onOpenDownloads: () -> Unit = {},
+) {
     Dialog(
         onDismissRequest = { },
         properties = DialogProperties(
@@ -108,6 +114,7 @@ fun OfflinePopup(onRetry: () -> Unit) {
 
             Spacer(Modifier.height(18.dp))
 
+            if (!modeUnduhan) {
             // Tombol Coba lagi: ada umpan balik tekan (mengecil sedikit) dan putaran singkat saat
             // ditekan, jadi terasa benar-benar ditekan dan aplikasi sedang bekerja — bukan diam
             // seperti mati.
@@ -178,6 +185,40 @@ fun OfflinePopup(onRetry: () -> Unit) {
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center,
             )
+            } else {
+                // Mode unduhan (app dibuka saat offline): tombol langsung ke halaman Unduhan.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(KyoraPrimary)
+                        .clickable { onOpenDownloads() }
+                        .padding(vertical = 13.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        com.kyora.app.ui.icons.KyoraIcons.Download,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        "Buka Unduhan",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Episode yang sudah diunduh tetap bisa ditonton tanpa internet.",
+                    color = KyoraMutedForeground.copy(alpha = 0.75f),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

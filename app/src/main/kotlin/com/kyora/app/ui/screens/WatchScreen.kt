@@ -264,7 +264,7 @@ fun WatchScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
+            
     ) {
         when {
             episode == null && error != null -> ErrorState(
@@ -445,15 +445,6 @@ fun WatchScreen(
                                     // baris ini diketuk — lihat DownloadSheet.
                                     // Unduhan memakai URL **stream** (berkas yang benar-benar
                                     // diputar), bukan tautan pihak ketiga dari API.
-                                    if (ep.streams.isNotEmpty()) {
-                                        Spacer(Modifier.height(22.dp))
-                                        DownloadEntryRow(
-                                            episodeLabel = "Episode ${ep.episode ?: "-"}",
-                                            qualityCount = ep.streams.size,
-                                            onClick = { showDownload = true },
-                                        )
-                                    }
-
                                     if (episodes.isNotEmpty()) {
                                         Spacer(Modifier.height(24.dp))
                                         Row(
@@ -486,6 +477,11 @@ fun WatchScreen(
                                             currentSlug = currentSlug,
                                             ditonton = ditonton,
                                             onSelect = { switchEpisode(it.slug) },
+                                            onDownload = if (ep.streams.isNotEmpty()) {
+                                                { showDownload = true }
+                                            } else null,
+                                            unduhanSiap = KyoraDownloads.siap &&
+                                                KyoraDownloads.store.berkasLokal(currentSlug) != null,
                                         )
                                     }
 
@@ -628,6 +624,9 @@ private fun EpisodeRow(
     /** Episode yang pernah ditonton → entri riwayatnya. */
     ditonton: Map<String, com.kyora.app.data.HistoryEntry> = emptyMap(),
     onSelect: (Episode) -> Unit,
+    /** Unduh episode aktif — ubin ikon download di pojok kiri yang TIDAK ikut kegeser. */
+    onDownload: (() -> Unit)? = null,
+    unduhanSiap: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val currentIndex = episodes.indexOfFirst { it.slug == currentSlug }
@@ -638,11 +637,40 @@ private fun EpisodeRow(
         }
     }
 
-    LazyRow(
-        state = listState,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-        contentPadding = PaddingValues(vertical = 2.dp),
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onDownload != null) {
+            // Ubin unduh DI LUAR area scroll: tidak pernah ikut kegeser/tersembunyi.
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (unduhanSiap) KyoraViolet.copy(alpha = 0.22f) else KyoraCard
+                    )
+                    .border(
+                        1.dp,
+                        if (unduhanSiap) KyoraViolet.copy(alpha = 0.6f)
+                        else KyoraViolet.copy(alpha = 0.35f),
+                        RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onDownload() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = KyoraIcons.Download,
+                    contentDescription = "Unduh episode ini",
+                    tint = if (unduhanSiap) KyoraViolet else KyoraPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(9.dp))
+        }
+        LazyRow(
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = PaddingValues(vertical = 2.dp),
+            modifier = Modifier.weight(1f),
+        ) {
         items(episodes, key = { it.slug }) { ep ->
             val isCurrent = ep.slug == currentSlug
             val entri = ditonton[ep.slug]
@@ -757,6 +785,7 @@ private fun EpisodeRow(
                 }
             }
         }
+    }
     }
 }
 

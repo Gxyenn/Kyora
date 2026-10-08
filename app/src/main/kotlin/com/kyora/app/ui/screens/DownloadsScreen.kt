@@ -110,7 +110,7 @@ fun DownloadsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
     ) {
         Box(Modifier.padding(horizontal = 16.dp)) {
             com.kyora.app.ui.components.KyoraTopBar(

@@ -95,7 +95,7 @@ fun LibraryScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(kyoraBackdropBrush()).kyoraAmbientGlow()
+            .kyoraAmbientGlow()
             .padding(horizontal = 16.dp)
     ) {
         Row(

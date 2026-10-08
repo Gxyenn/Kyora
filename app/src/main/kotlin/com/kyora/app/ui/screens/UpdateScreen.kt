@@ -153,7 +153,7 @@ fun UpdateScreen(
     Box(
         modifier
             .fillMaxSize()
-            .background(KyoraBackground)
+            
             .systemBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {

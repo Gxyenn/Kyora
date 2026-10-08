@@ -93,6 +93,9 @@ fun ProfileScreen(
     onOpenOwnerPanel: () -> Unit = {},
     /** Membuka halaman pengaturan profil (ganti foto/ikon & nama). */
     onOpenProfileSettings: () -> Unit = {},
+    /** Membuka katalog tema obrolan. */
+    onOpenThemePicker: () -> Unit = {},
+    onOpenStylePicker: () -> Unit = {},
     /** Membuka halaman Unduhan (episode yang tersimpan di perangkat). */
     onOpenDownloads: () -> Unit = {},
 ) {
@@ -356,6 +359,48 @@ fun ProfileScreen(
                 }
             }
 
+            // Gaya aplikasi: aksen warna + latar + efek untuk SELURUH aplikasi.
+            item {
+                SettingsGroup("Gaya Aplikasi") {
+                    ActionRow(
+                        label = "Aksen, latar & efek",
+                        icon = KyoraIcons.Whatshot,
+                        trailing = com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.nama,
+                        onClick = onOpenStylePicker,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Warna tombol & aksen (ungu, biru, dan lainnya) plus paket latar belakang — gaya semburat " +
+                            "dan animasinya jadi satu. Tersimpan per akun.",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+
+            // Tema obrolan: katalog tampilan latar chat dengan pratinjau animasi langsung.
+            item {
+                SettingsGroup("Tema Obrolan") {
+                    ActionRow(
+                        label = "Pilih tema obrolan",
+                        icon = KyoraIcons.Whatshot,
+                        trailing = com.kyora.app.ui.theme.temaChat(
+                            com.kyora.app.data.ThemeStore.aktif.value.id,
+                        ).nama,
+                        onClick = onOpenThemePicker,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Ubah latar & warna gelembung di chat pribadi dan Chat Global. Semua tema " +
+                            "gratis dan pratinjaunya bisa dilihat langsung sebelum dipilih.",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+
             item {
                 SettingsGroup("Penyimpanan") {
                     ActionRow(
@@ -388,10 +433,9 @@ fun ProfileScreen(
                 }
             }
 
-            // Panel Developer muncul untuk pemilik asli DAN admin yang diberi akses panel.
-            // Sebelumnya hanya pemilik asli yang melihat baris ini, sehingga admin yang sudah
-            // diberi akses tidak pernah bisa membuka panelnya — walau server mengizinkannya.
-            if (com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true) {
+            // Panel muncul untuk pemilik asli DAN semua admin. Admin otomatis punya akses
+            // panelnya sendiri; fitur yang sensitif tetap disembunyikan di dalam panel.
+            if (com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.role == com.kyora.app.data.UserRole.ADMIN || user?.isDeveloper == true) {
                 item {
                     SettingsGroup("Developer") {
                         ActionRow(
