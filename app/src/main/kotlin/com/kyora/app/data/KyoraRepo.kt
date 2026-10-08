@@ -206,7 +206,7 @@ class KyoraRepo(context: Context) {
             if (u == null) return@onSuccess
             serverUserId = u.id
             val lama = currentUser ?: return@onSuccess
-            if (lama.id != u.id || lama.role != u.role || lama.tag != u.tag || lama.isDeveloper != u.isDeveloper) {
+            if (lama.id != u.id || lama.role != u.role || lama.tag != u.tag || lama.isDeveloper != u.isDeveloper || lama.avatarFrame != u.avatarFrame) {
                 currentUser = lama.copy(
                     id = u.id,
                     email = u.email.ifBlank { lama.email },
@@ -216,6 +216,7 @@ class KyoraRepo(context: Context) {
                     role = u.role,
                     tag = u.tag,
                     isDeveloper = u.isDeveloper,
+                    avatarFrame = u.avatarFrame,
                 )
             }
         }
@@ -617,6 +618,12 @@ class KyoraRepo(context: Context) {
     suspend fun simpanGayaTagDev(style: String): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
         return cloud.simpanGayaTagDev(style).map { currentUser = user.copy(devTagStyle = style) }
+    }
+
+    /** Simpan bingkai foto profil (khusus Developer & admin). */
+    suspend fun simpanBingkaiFoto(style: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.simpanBingkaiFoto(style).map { currentUser = user.copy(avatarFrame = style) }
     }
 
     /* --------------------------------------------------------------- lewati intro ---- */

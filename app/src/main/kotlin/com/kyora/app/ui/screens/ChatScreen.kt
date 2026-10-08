@@ -429,7 +429,8 @@ fun ChatScreen(
                     onOpenQuoted = { id -> bukaKutipan(id) },
                     // Setiap orang boleh menghapus pesannya sendiri; Developer boleh menghapus
                     // pesan siapa pun. Server menegakkan aturan yang sama.
-                    onDelete = if (isAdmin || dariAku) ({ hapusPesan = item }) else null,
+                    // Hanya pesan sendiri yang bisa dihapus (server juga menolak pesan orang lain).
+                    onDelete = if (dariAku) ({ hapusPesan = item }) else null,
                 )
             }
         }

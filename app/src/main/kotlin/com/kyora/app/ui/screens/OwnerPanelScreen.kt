@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
@@ -127,7 +128,70 @@ fun OwnerPanelScreen(
     val aku = repo.currentUser
     val ownerAsli = AccountConfig.isOwner(aku?.email)
     // Developer juga berhak atas seluruh tab & fitur spesial panel — berbeda dari admin biasa.
-    val devPenuh = ownerAsli || aku?.isDeveloper == true
+    // Developer penuh: pemilik asli, is_developer dari server, ATAU berlabel "Developer"
+    // (jaring pengaman kalau kolom is_developer belum ter-set di database).
+    val devPenuh = ownerAsli || aku?.isDeveloper == true || aku?.tag?.trim().equals("Developer", ignoreCase = true) == true
+
+    // Status identitas selalu segar: tarik dari server saat layar dibuka bila belum pasti.
+    // Ini krusial — cache lokal bisa belum membawa is_developer / email tepat saat aplikasi
+    // baru dibuka, dan tanpa ini panel salah menolak Developer asli.
+    LaunchedEffect(Unit) {
+        if (aku == null || !ownerAsli) repo.sinkronkanIdentitas()
+    }
+
+    // Gerbang: panel ini hanya untuk Developer. Admin biasa diarahkan ke Panel Admin terpisah.
+    // Penting: kalau identitas BELUM ter-load (aku == null), TAMPILKAN MEMUAT — jangan menolak.
+    // Dulu keadaan "belum ter-load" ikut jatuh ke layar penolakan, itulah yang membuat
+    // Developer asli sempat melihat "hanya khusus Developer" padahal akunnya benar.
+    if (aku == null) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(KyoraBackground)
+                .statusBarsPadding(),
+        ) {
+            KyoraTopBar(title = "Panel Developer", onBack = onBack)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Memuat identitas…", color = KyoraMutedForeground, fontSize = 11.sp)
+                }
+            }
+        }
+        return
+    }
+    if (!devPenuh) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(KyoraBackground)
+                .statusBarsPadding(),
+        ) {
+            KyoraTopBar(title = "Panel Developer", onBack = onBack)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
+                    Icon(
+                        KyoraIcons.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = KyoraMutedForeground,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text("Khusus Developer", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Panel ini hanya bisa dibuka Developer. Sebagai admin, kamu punya Panel Admin terpisah di halaman Profil.",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
+        }
+        return
+    }
 
     var tab by remember { mutableStateOf(PanelTab.Ringkasan) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -521,11 +585,12 @@ fun OwnerPanelScreen(
                 )
             }
 
-            item { TabBar(selected = tab, onSelect = { tab = it }, ownerAsli = devPenuh) }
+            item { TabBar(selected = tab, onSelect = { tab = it }, penuh = devPenuh) }
 
             note?.let { pesan -> item { PanelNote(pesan) } }
 
-            val tabDiizinkan = devPenuh || tab == PanelTab.Ringkasan || tab == PanelTab.Pengguna
+            // Panel ini KHUSUS Developer. Admin biasa memakai Panel Admin yang terpisah.
+            val tabDiizinkan = devPenuh
             when (tab) {
                 // Pengaman ganda: walau tab disembunyikan dari bar, kontennya juga tak dirender.
                 PanelTab.Chat, PanelTab.Konten, PanelTab.Sistem -> if (!tabDiizinkan) {
@@ -728,9 +793,8 @@ fun OwnerPanelScreen(
                                 )
                                 if (ownerAsli) {
                                     InfoLine(
-                                        "Admin otomatis mendapat akses panel masing-masing begitu " +
-                                            "diangkat. Fitur yang sensitif (mode perawatan, hapus semua " +
-                                            "data, komentar & ikon profil khusus) tetap hanya untuk Developer."
+                                        "Admin baru hanya mendapat Panel Admin (daftar pengguna). " +
+                                            "Akses panel Developer hanya diberikan pemilik secara manual."
                                     )
                                 } else {
                                     InfoLine("Hanya pemilik asli yang bisa mengangkat admin.")
@@ -743,10 +807,12 @@ fun OwnerPanelScreen(
                                         if (target != null) {
                                             val label = tagCustom.trim().ifBlank { tagAdmin }.take(24)
                                             scope.launch {
+                                                // Admin BIASA: TANPA akses panel Developer.
+                                                // Akses panel hanya diberikan pemilik secara manual.
                                                 repo.addAdmin(
                                                     email = target.email,
                                                     tag = label,
-                                                    isDeveloper = true,
+                                                    isDeveloper = false,
                                                 )
                                                     .onSuccess {
                                                         note = "${target.email} sekarang admin" +
@@ -1366,7 +1432,7 @@ private fun IdentityCard(
 
 /** Bilah tab: satu pilihan aktif, jelas, dan tidak menghabiskan ruang. */
 @Composable
-private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit, ownerAsli: Boolean) {
+private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit, penuh: Boolean) {
     // Digulir horizontal, bukan dibagi rata: dengan lima tab, `weight(1f)` membuat label
     // berdesakan sampai terpotong di layar sempit.
     //
@@ -1383,7 +1449,7 @@ private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit, ownerAsli: 
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PanelTab.entries.filter { ownerAsli || it == PanelTab.Ringkasan || it == PanelTab.Pengguna }.forEach { t ->
+            PanelTab.entries.filter { penuh }.forEach { t ->
                 val aktif = t == selected
                 Row(
                     Modifier

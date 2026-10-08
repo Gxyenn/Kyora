@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +55,8 @@ import com.kyora.app.data.AvatarIcon
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.BENTUK_TAG_DEV
+import com.kyora.app.ui.components.BingkaiAvatar
+import com.kyora.app.ui.components.GayaBingkaiAvatar
 import com.kyora.app.ui.components.BentukTag
 import com.kyora.app.ui.components.BentukTagDev
 import com.kyora.app.ui.components.GayaTagDev
@@ -128,24 +131,38 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
     // Tag Developer - hanya pemilik asli. Perubahannya ikut ditahan seperti foto/nama: baru
     // dikirim ke server saat Simpan ditekan.
     val pemilik = com.kyora.app.data.AccountConfig.isOwner(user?.email)
+    // Kartu gaya tag: Developer (pemilik) DAN admin — keduanya boleh mengatur gaya pitanya.
+    val bolehAturTag = pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN
     var tagTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(user?.devTagStyle).kode) }
     var tagDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(user?.devTagStyle)) }
+    // Bingkai foto — khusus Developer & admin. Banyak bingkai bisa dipakai sekaligus.
+    var bingkaiTersimpan by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
+    var bingkaiDipilih by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
 
     val adaPerubahan = avatarDipilih != avatarTersimpan ||
         (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan) ||
-        (pemilik && tagDipilih.kode != tagTersimpan)
+        (bolehAturTag && tagDipilih.kode != tagTersimpan) ||
+        ((pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) && bingkaiDipilih != bingkaiTersimpan)
     val bolehSimpan = adaPerubahan && !sibuk && namaBaru.trim().isNotEmpty()
+
+    // Foto yang baru dipilih dan sedang menunggu penyesuaian di layar atur foto (full screen).
+    var uriAturFoto by remember { mutableStateOf<Uri?>(null) }
 
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        // Jangan langsung unggah — arahkan dulu ke layar atur foto (zoom + posisi + ceklis).
+        uriAturFoto = uri
+    }
+
+    // Setelah ceklis di layar atur foto: unggah hasil potongan ke Imgur, jadikan pratinjau avatar.
+    fun unggahHasilPotong(file: java.io.File) {
         scope.launch {
             sibuk = true
             galat = false
             progres = 0f
             pesan = "Mengunggah foto…"
-            ImageUpload.upload(context, uri, repo.cloud) { progres = it }
+            ImageUpload.uploadFile(file) { progres = it }
                 .onSuccess { url ->
-                    // Hanya pratinjau — belum disimpan.
                     avatarDipilih = url
                     pesan = "Foto dipilih. Tekan Simpan untuk menerapkannya."
                 }
@@ -174,9 +191,15 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                 repo.updateUsername(namaBaru.trim())
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan nama" }
             }
-            if (gagalPesan == null && pemilik && tagDipilih.kode != tagTersimpan) {
+            if (gagalPesan == null && bolehAturTag && tagDipilih.kode != tagTersimpan) {
                 repo.simpanGayaTagDev(tagDipilih.kode)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan tag" }
+            }
+            if (gagalPesan == null && (pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) &&
+                bingkaiDipilih != bingkaiTersimpan
+            ) {
+                repo.simpanBingkaiFoto(bingkaiDipilih)
+                    .onFailure { gagalPesan = it.message ?: "Gagal menyimpan bingkai" }
             }
 
             val terbaru = repo.currentUser
@@ -186,6 +209,8 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
             namaBaru = namaTersimpan
             tagTersimpan = gayaTagDev(terbaru?.devTagStyle).kode
             tagDipilih = gayaTagDev(terbaru?.devTagStyle)
+            bingkaiTersimpan = terbaru?.avatarFrame.orEmpty()
+            bingkaiDipilih = bingkaiTersimpan
 
             if (gagalPesan == null) {
                 galat = false
@@ -377,8 +402,8 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            // Tag Developer - khusus pemilik asli, sejajar dengan ganti foto dan nama.
-            if (pemilik) {
+            // Tag Developer - khusus Developer & admin, sejajar dengan ganti foto dan nama.
+            if (bolehAturTag) {
                 item {
                     Column(
                         Modifier
@@ -391,7 +416,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                         Text("Tag Developer", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Khusus Developer. Pilih warna, bentuk ujung, dan ikon pitanya. Gaya ini tampil di komentar dan obrolan.",
+                            "Khusus Developer & Admin. Pilih warna, bentuk ujung, dan ikon pitanya. Gaya ini tampil di komentar dan obrolan.",
                             color = KyoraMutedForeground,
                             fontSize = 10.5.sp,
                         )
@@ -433,84 +458,78 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                             }
                         }
 
-                        Spacer(Modifier.height(16.dp))
-                        Text("Tema", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // Bingkai foto - khusus Developer & admin. Banyak bingkai bisa dipakai sekaligus.
+            if (bolehAturTag) {
+                item {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(KyoraCard)
+                            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                            .padding(14.dp),
+                    ) {
+                        Text("Bingkai Foto", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Paket tampilan pita: gradien + cahaya khusus di atas warna pilihanmu.",
-                            color = KyoraMutedForeground, fontSize = 9.5.sp,
+                            "Khusus Developer & Admin. Hiasan beranimasi di sekeliling foto profilmu. " +
+                                "Bisa pilih beberapa sekaligus.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
                         )
-                        Spacer(Modifier.height(9.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            items(listOf<TemaTagDev?>(null) + TEMA_TAG_DEV, key = { it?.id ?: "tanpa" }) { t ->
-                                val terpilih = tagDipilih.tema?.id == t?.id || (t == null && tagDipilih.tema == null)
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            if (terpilih) tagDipilih.warna.warna.copy(alpha = 0.20f)
-                                            else Color.White.copy(alpha = 0.05f)
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (terpilih) tagDipilih.warna.warna else Color.White.copy(alpha = 0.10f),
-                                            RoundedCornerShape(10.dp),
-                                        )
-                                        .clickable { tagDipilih = tagDipilih.copy(tema = t) }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    Text(
-                                        t?.nama ?: "Tanpa tema",
-                                        color = if (terpilih) tagDipilih.warna.warna else KyoraForeground,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
+                        Spacer(Modifier.height(14.dp))
+                        // Pratinjau: foto sendiri dengan bingkai yang sedang dipilih.
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            BingkaiAvatar(frameStyle = bingkaiDipilih, size = 64.dp) {
+                                UserAvatar(user?.avatarUrl, user?.displayName ?: "Kamu", size = 64.dp)
                             }
                         }
-
                         Spacer(Modifier.height(16.dp))
-                        Text("Bingkai centang", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Efek bingkai di sekeliling centang Developer-mu.",
-                            color = KyoraMutedForeground, fontSize = 9.5.sp,
-                        )
-                        Spacer(Modifier.height(9.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(BingkaiTagDev.entries, key = { it.id }) { b ->
-                                val terpilih = (tagDipilih.bingkai?.id ?: "bawaan") == b.id
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            items(GayaBingkaiAvatar.entries, key = { it.id }) { b ->
+                                val terpilih = b.id in bingkaiDipilih.split(",").map { it.trim() }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(
                                         Modifier
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(
-                                                if (terpilih) tagDipilih.warna.warna.copy(alpha = 0.20f)
+                                                if (terpilih) KyoraPrimary.copy(alpha = 0.18f)
                                                 else Color.White.copy(alpha = 0.05f)
                                             )
                                             .border(
                                                 1.dp,
-                                                if (terpilih) tagDipilih.warna.warna else Color.White.copy(alpha = 0.10f),
-                                                RoundedCornerShape(10.dp),
+                                                if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.10f),
+                                                RoundedCornerShape(12.dp),
                                             )
                                             .clickable {
-                                                tagDipilih = tagDipilih.copy(
-                                                    bingkai = if (b == BingkaiTagDev.BAWAAN) null else b
-                                                )
+                                                val aktif = bingkaiDipilih.split(",").map { it.trim() }
+                                                    .filter { it.isNotBlank() }.toMutableList()
+                                                if (terpilih) aktif.remove(b.id) else {
+                                                    if (aktif.size >= 3) aktif.removeAt(0)
+                                                    aktif.add(b.id)
+                                                }
+                                                bingkaiDipilih = aktif.joinToString(",")
                                             }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        // Pratinjau mini: centang + bingkai gaya ini.
-                                        DevBadge(
-                                            size = 14.dp,
-                                            gayaBingkai = if (b == BingkaiTagDev.BAWAAN) null else b,
-                                        )
+                                        BingkaiAvatar(frameStyle = b.id, size = 26.dp) {
+                                            Box(
+                                                Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(KyoraForeground.copy(alpha = 0.18f)),
+                                            )
+                                        }
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         b.nama,
-                                        color = if (terpilih) tagDipilih.warna.warna else KyoraMutedForeground,
+                                        color = if (terpilih) KyoraPrimary else KyoraMutedForeground,
                                         fontSize = 9.sp,
                                         fontWeight = if (terpilih) FontWeight.Bold else FontWeight.Medium,
                                     )
@@ -563,7 +582,20 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
             }
         }
     }
+
+    // Layar atur foto penuh (zoom + posisi + ceklis) — muncul setelah memilih foto dari galeri.
+    uriAturFoto?.let { uri ->
+        AvatarCropScreen(
+            sumber = uri,
+            onBatal = { uriAturFoto = null },
+            onSelesai = { file ->
+                uriAturFoto = null
+                unggahHasilPotong(file)
+            },
+        )
+    }
 }
+
 
 /** Satu bulatan warna pada deretan pilihan warna tag. */
 @Composable

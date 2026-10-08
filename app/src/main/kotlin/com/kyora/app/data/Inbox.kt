@@ -456,6 +456,8 @@ data class PublicProfile(
     val isOwner: Boolean = false,
     /** Gaya pita tag DEVELOPER milik pengguna ini. */
     val devTagStyle: String = "",
+    /** Bingkai foto profil (khusus Developer & admin). */
+    val avatarFrame: String = "",
     val createdAt: Long = 0L,
     val lastSeenAt: Long = 0L,
     val comments: Int = 0,
@@ -566,6 +568,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         isDeveloper = o.optBoolean("is_developer", false),
         isOwner = o.optBoolean("is_owner", false),
         devTagStyle = o.optString("dev_tag_style"),
+        avatarFrame = o.optString("avatar_frame"),
         createdAt = o.optLong("created_at", 0L),
         lastSeenAt = o.optLong("last_seen_at", 0L),
         comments = o.optInt("comments", 0),

@@ -292,6 +292,12 @@ class KyoraCloud {
         Unit
     }
 
+    /** Simpan **bingkai foto profil** (daftar id dipisah koma) — khusus Developer & admin. */
+    suspend fun simpanBingkaiFoto(style: String): Result<Unit> = runCatching {
+        call("POST", "/profile/avatar-frame", JSONObject().put("style", style))
+        Unit
+    }
+
     /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */
     suspend fun saveAvatarIcons(items: JSONArray): Result<Unit> = runCatching {
         call(

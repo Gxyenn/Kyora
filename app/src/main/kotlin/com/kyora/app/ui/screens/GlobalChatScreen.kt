@@ -409,7 +409,9 @@ fun GlobalChatScreen(
 
             items(pesan, key = { it.stableKey }) { m ->
                 val dariAku = m.userId.isNotBlank() && m.userId == akuId
-                val bolehHapus = !m.deleted && (dariAku || istimewa)
+                // Hanya pesan sendiri yang bisa dihapus — Developer sekalipun tidak bisa
+                // menghapus obrolan orang lain (kesepakatan privasi, server juga menolak).
+                val bolehHapus = !m.deleted && dariAku
 
                 if (room?.isAnnouncement == true) {
                     // Pengumuman = satu arah, jadi digambar sebagai kartu di tengah — bukan
@@ -436,6 +438,7 @@ fun GlobalChatScreen(
                         authorIsOwner = m.author.isOwner,
                         authorDevTagStyle = m.author.devTagStyle,
                         authorAdminTagStyle = m.author.adminTagStyle,
+                        authorFrameStyle = m.author.avatarFrame,
                         tema = ThemeStore.aktif.value,
                         images = if (m.deleted) emptyList() else m.images,
                         caption = if (m.deleted) "" else m.caption,

@@ -91,6 +91,8 @@ fun ProfileScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit = {},
+    /** Membuka Panel Admin — khusus admin (tanpa akses Developer), isinya pengguna saja. */
+    onOpenAdminPanel: () -> Unit = {},
     /** Membuka halaman pengaturan profil (ganti foto/ikon & nama). */
     onOpenProfileSettings: () -> Unit = {},
     /** Membuka katalog tema obrolan. */
@@ -210,6 +212,7 @@ fun ProfileScreen(
                         name = user!!.displayName,
                         email = user!!.email,
                         avatarUrl = user!!.avatarUrl,
+                        avatarFrame = user!!.avatarFrame,
                         role = user!!.role,
                         bookmarkCount = bookmarkCount,
                         historyCount = historyCount,
@@ -433,9 +436,11 @@ fun ProfileScreen(
                 }
             }
 
-            // Panel muncul untuk pemilik asli DAN semua admin. Admin otomatis punya akses
-            // panelnya sendiri; fitur yang sensitif tetap disembunyikan di dalam panel.
-            if (com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.role == com.kyora.app.data.UserRole.ADMIN || user?.isDeveloper == true) {
+            // DUA panel terpisah: Panel Developer (hanya Developer/pemilik) dan Panel Admin
+            // (hanya admin biasa — isinya pengguna saja). Masing-masing tidak bisa dibuka dari
+            // menu yang bukan haknya.
+            val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
+            if (pemilikDev) {
                 item {
                     SettingsGroup("Developer") {
                         ActionRow(
@@ -447,6 +452,25 @@ fun ProfileScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "Kelola admin, pemblokiran, popup pengumuman, tautan sosial, mode perawatan, dan rilis.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            } else if (user?.role == com.kyora.app.data.UserRole.ADMIN) {
+                item {
+                    SettingsGroup("Admin") {
+                        ActionRow(
+                            label = "Panel Admin",
+                            icon = KyoraIcons.AdminPanelSettings,
+                            trailing = "Buka",
+                            onClick = onOpenAdminPanel,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Lihat daftar pengguna Kyora.",
                             color = KyoraMutedForeground,
                             fontSize = 10.5.sp,
                             lineHeight = 15.sp,
@@ -608,6 +632,7 @@ private fun IdentityCard(
     name: String,
     email: String,
     avatarUrl: String?,
+    avatarFrame: String = "",
     role: UserRole,
     bookmarkCount: Int,
     historyCount: Int,
@@ -622,7 +647,7 @@ private fun IdentityCard(
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            UserAvatar(avatarUrl, name, 58.dp)
+            UserAvatar(avatarUrl, name, 58.dp, frameStyle = avatarFrame.ifBlank { null })
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

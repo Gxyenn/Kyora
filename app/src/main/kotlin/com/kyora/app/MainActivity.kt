@@ -5,7 +5,9 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import com.kyora.app.ui.theme.latarTema
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import androidx.activity.enableEdgeToEdge
@@ -55,6 +57,7 @@ import com.kyora.app.data.PublicProfile
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
+import com.kyora.app.push.PushNotifier
 import com.kyora.app.push.PushRouter
 import com.kyora.app.ui.components.BroadcastDialog
 import com.kyora.app.ui.components.KyoraNavBar
@@ -78,6 +81,7 @@ import com.kyora.app.ui.screens.LoginScreen
 import com.kyora.app.ui.screens.MaintenanceScreen
 import com.kyora.app.ui.screens.OnboardingScreen
 import com.kyora.app.ui.screens.OwnerPanelScreen
+import com.kyora.app.ui.screens.PanelAdminScreen
 import com.kyora.app.ui.screens.PerluMasukUlangScreen
 import com.kyora.app.ui.screens.ProfileScreen
 import com.kyora.app.ui.screens.ProfileSettingsScreen
@@ -99,7 +103,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Aplikasi dibuka dari notifikasi push: simpan tujuannya supaya lapisan navigasi bisa
-        // langsung membuka episode/percakapan yang benar.
+        // langsung membuka episode/percakapan yang benar. Ringkasan gabungan ikut dibersihkan.
+        PushNotifier.bersihkanRingkasan(this)
         PushRouter.isiDari(intent)
         setContent {
             KyoraTheme {
@@ -117,6 +122,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        PushNotifier.bersihkanRingkasan(this)
         PushRouter.isiDari(intent)
     }
 
@@ -148,6 +154,9 @@ private object Routes {
     const val LOGIN = "login"
     /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
     const val OWNER = "owner"
+
+    /** Panel admin (bukan Developer) — hanya berisi daftar pengguna. */
+    const val ADMIN_PANEL = "admin-panel"
     /** Pengaturan profil: ganti foto/ikon dan nama tampilan. */
     const val PROFILE_SETTINGS = "profile/settings"
     /** Pilih tema obrolan — latar & warna gelembung untuk chat pribadi dan Chat Global. */
@@ -204,6 +213,7 @@ private fun KyoraApp() {
 
     val config = repo.remoteConfig
     val context = LocalContext.current
+    val prefsIzinNotif = context.getSharedPreferences("kyora_izin", android.content.Context.MODE_PRIVATE)
     val owner = AccountConfig.isOwner(repo.currentUser?.email)
     val gateScope = rememberCoroutineScope()
     // Pemblokiran akun: bila aktif, seluruh aplikasi digantikan layar pemblokiran.
@@ -244,6 +254,32 @@ private fun KyoraApp() {
     LaunchedEffect(Unit) {
         repo.refreshRemoteConfig()
         repo.refreshBanStatus()
+    }
+
+    // ── Izin notifikasi: diminta SEKALI saat aplikasi pertama kali dibuka ──────────────────────
+    // Kalau diizinkan, preferensi notifikasi (anime & balasan) otomatis menyala — keduanya
+    // memang bawaan ON, jadi cukup sinkronkan ke server agar pengiriman dimulai. Kalau ditolak,
+    // tidak diminta lagi di sini; pengguna masih bisa menyalanya dari Profil.
+    val mintaIzinNotif = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { diberikan ->
+        gateScope.launch {
+            if (diberikan) {
+                repo.notifAnime = true
+                repo.commentNotifications = true
+                repo.sinkronkanNotifikasi()
+            }
+            prefsIzinNotif.edit().putBoolean("izin_notif_diminta", true).apply()
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            !prefsIzinNotif.getBoolean("izin_notif_diminta", false) &&
+            !repo.izinNotifikasiDiberikan()
+        ) {
+            delay(2_500) // biarkan UI utama tampil dulu, baru dialog izin muncul
+            mintaIzinNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     // Saat masuk ke aplikasi: pastikan sesi masih sah. Kalau token sesi belum ada (mis. setelah
@@ -702,6 +738,7 @@ private fun KyoraShell(
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onSignedOut = onSignedOut,
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
+                    onOpenAdminPanel = { nav.navigate(Routes.ADMIN_PANEL) },
                     onOpenProfileSettings = { nav.navigate(Routes.PROFILE_SETTINGS) },
                     onOpenThemePicker = { nav.navigate(Routes.THEME_PICKER) },
                     onOpenStylePicker = { nav.navigate(Routes.STYLE_PICKER) },
@@ -713,6 +750,10 @@ private fun KyoraShell(
                     onOpenDownloads = { nav.navigate(Routes.UNDUHAN) },
                     terkunci = terkunci,
                 )
+            }
+
+            composable(Routes.ADMIN_PANEL) {
+                PanelAdminScreen(onBack = { nav.popBackStack() })
             }
 
             composable(Routes.OWNER) {
@@ -980,6 +1021,8 @@ private fun MainPagerScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
+    /** Membuka Panel Admin (khusus jenis akun admin; hanya berisi pengguna). */
+    onOpenAdminPanel: () -> Unit,
     onOpenProfileSettings: () -> Unit,
     /** Membuka katalog tema obrolan (latar & warna chat). */
     onOpenThemePicker: () -> Unit,
@@ -1038,6 +1081,7 @@ private fun MainPagerScreen(
                 onRequireLogin = onRequireLogin,
                 onSignedOut = onSignedOut,
                 onOpenOwnerPanel = onOpenOwnerPanel,
+                onOpenAdminPanel = onOpenAdminPanel,
                 onOpenProfileSettings = onOpenProfileSettings,
                 onOpenThemePicker = onOpenThemePicker,
                 onOpenStylePicker = onOpenStylePicker,
