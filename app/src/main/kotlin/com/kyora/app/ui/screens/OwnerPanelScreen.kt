@@ -62,7 +62,6 @@ import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.AppUser
 import com.kyora.app.data.BanEntry
 import com.kyora.app.data.BroadcastPopup
-import com.kyora.app.data.GlobalRoom
 import com.kyora.app.data.MaintenanceState
 import com.kyora.app.data.SocialLink
 import com.kyora.app.data.UserRole
@@ -109,7 +108,6 @@ private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel
 private enum class PanelTab(val label: String, val icon: ImageVector) {
     Ringkasan("Ringkasan", KyoraIcons.Info),
     Pengguna("Pengguna", KyoraIcons.Person),
-    Chat("Chat", KyoraIcons.ChatBubble),
     Konten("Konten", KyoraIcons.NewReleases),
     Sistem("Sistem", KyoraIcons.Settings),
 }
@@ -118,9 +116,6 @@ private enum class PanelTab(val label: String, val icon: ImageVector) {
 fun OwnerPanelScreen(
     onBack: () -> Unit,
     onOpenUpdate: (AppUpdate) -> Unit,
-    onOpenChat: (String, String, String?) -> Unit = { _, _, _ -> },
-    /** Membuka sebuah room Chat Global seperti yang dilihat pengguna. */
-    onOpenGlobal: (String) -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
@@ -238,22 +233,9 @@ fun OwnerPanelScreen(
     // sudah dihapus karena percakapan sekarang ditangani Chat Manager.
     val pengguna = remember { mutableStateListOf<AppUser>() }
 
-    /* ------------------------------------------------------------------ chat global ---- */
-    val roomsGlobal = remember { mutableStateListOf<GlobalRoom>() }
-    var roomsSibuk by remember { mutableStateOf(true) }
-
     /* --------------------------------------------------------------- hapus semua data ---- */
     var hapusDialog by remember { mutableStateOf(false) }
     var konfirmasiHapus by remember { mutableStateOf("") }
-
-    suspend fun muatRooms() {
-        roomsSibuk = true
-        repo.cloud.globalRooms()
-            .onSuccess { list -> roomsGlobal.clear(); roomsGlobal.addAll(list) }
-            .onFailure { note = it.message }
-        roomsSibuk = false
-    }
-
 
     /* ----------------------------------------------------------------------- sosial ---- */
     // Tautan sosial kini daftar bebas: pemilik mengisi judul + alamatnya sendiri, berapa pun
@@ -291,7 +273,6 @@ fun OwnerPanelScreen(
     LaunchedEffect(Unit) {
         loadAdmins()
         loadBans()
-        muatRooms()
         repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
     }
 
@@ -532,7 +513,6 @@ fun OwnerPanelScreen(
                                     note = "Semua data dihapus. Akun pengguna tetap utuh."
                                     loadAdmins()
                                     loadBans()
-                                    muatRooms()
                                     repo.refreshRemoteConfig()
                                 }
                                 .onFailure { note = it.message }
@@ -593,11 +573,11 @@ fun OwnerPanelScreen(
             // Panel ini KHUSUS Developer. Admin biasa memakai Panel Admin yang terpisah.
             //
             // PENTING: pengaman "Khusus Developer" HARUS berupa `if` di luar `when`, bukan cabang
-            // di dalamnya. Kalau ditulis sebagai `PanelTab.Chat, PanelTab.Konten, PanelTab.Sistem ->`
-            // di dalam `when`, cabang itu MENELAN ketiga tab tersebut sehingga cabang aslinya
+            // di dalamnya. Kalau ditulis sebagai `PanelTab.Konten, PanelTab.Sistem ->`
+            // di dalam `when`, cabang itu MENELAN kedua tab tersebut sehingga cabang aslinya
             // (yang ada di bawah) menjadi kode mati dan tab tampil KOSONG untuk Developer.
             val tabDiizinkan = devPenuh
-            if (!tabDiizinkan && (tab == PanelTab.Chat || tab == PanelTab.Konten || tab == PanelTab.Sistem)) {
+            if (!tabDiizinkan && (tab == PanelTab.Konten || tab == PanelTab.Sistem)) {
                 item { PanelSection(KyoraIcons.Info, "Khusus Developer", "Bagian ini hanya bisa dibuka Developer.") {} }
             } else when (tab) {
                 /* ------------------------------------------------------------- RINGKASAN ---- */
@@ -952,35 +932,6 @@ fun OwnerPanelScreen(
                             }
                         }
                     }
-                }
-
-                /* ------------------------------------------------------------------ CHAT ---- */
-                PanelTab.Chat -> {
-                    item {
-                        PanelSection(
-                            icon = KyoraIcons.Campaign,
-                            title = "Chat Global",
-                            subtitle = "Room global sekarang otomatis ada untuk semua pengguna — tidak " +
-                                "perlu dibuat dari sini. Room \"Pengumuman\" hanya bisa ditulis Developer " +
-                                "dan admin, sisanya read-only. Daftar di bawah untuk membuka room seperti " +
-                                "yang dilihat pengguna.",
-                        ) {
-                            Spacer(Modifier.height(4.dp))
-                            when {
-                                roomsSibuk && roomsGlobal.isEmpty() -> InfoLine("Memuat room…")
-                                roomsGlobal.isEmpty() -> InfoLine("Room muncul otomatis begitu ada pengguna yang membuka chat.")
-                                else -> roomsGlobal.forEach { room ->
-                                    RoomAdminRow(
-                                        room = room,
-                                        onOpen = { onOpenGlobal(room.id) },
-                                        onEdit = null,
-                                        onDelete = null,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                 }
 
                 /* ---------------------------------------------------------------- KONTEN ---- */
@@ -1520,125 +1471,6 @@ private fun PanelSection(
 }
 
 /** Baris daftar yang seragam untuk semua daftar di panel. */
-/**
- * Satu baris pengelolaan room Chat Global.
- *
- * Dipisah dari [ListRow] karena butuh **tiga** aksi (buka, ubah, hapus) dan penanda jenis room —
- * hal yang tidak muat di satu baris daftar biasa.
- */
-@Composable
-private fun RoomAdminRow(
-    room: GlobalRoom,
-    onOpen: () -> Unit,
-    /** Null = aksi disembunyikan (room global sekarang hanya dikelola otomatis). */
-    onEdit: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
-            
-            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
-            .padding(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(KyoraAccent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (room.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble,
-                    contentDescription = null,
-                    tint = KyoraAccent,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        room.name,
-                        color = KyoraForeground,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (room.isAnnouncement) KyoraGold.copy(alpha = 0.18f)
-                                else KyoraAccent.copy(alpha = 0.16f),
-                            )
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            if (room.isAnnouncement) "PENGUMUMAN" else "GLOBAL CHAT",
-                            color = if (room.isAnnouncement) KyoraGold else KyoraAccent,
-                            fontSize = 7.5.sp,
-                            fontWeight = FontWeight.Black,
-                        )
-                    }
-                    if (room.unread > 0) {
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(KyoraPrimary.copy(alpha = 0.18f))
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        ) {
-                            Text("${room.unread} BARU", color = KyoraPrimary, fontSize = 7.5.sp, fontWeight = FontWeight.Black)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    room.description.ifBlank { "Tanpa deskripsi" },
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Jeda ${room.slowSeconds}s · " + if (room.isActive) "aktif" else "nonaktif",
-                    color = KyoraMutedForeground.copy(alpha = 0.8f),
-                    fontSize = 9.5.sp,
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoomAction("Buka", KyoraPrimary, onOpen)
-            onEdit?.let { RoomAction("Ubah", KyoraAccent, it) }
-            onDelete?.let { RoomAction("Hapus", KyoraRose, it) }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.RoomAction(label: String, color: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(10.dp))
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
 @Composable
 private fun ListRow(
     avatarUrl: String?,

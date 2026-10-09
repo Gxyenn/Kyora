@@ -760,10 +760,6 @@ private fun KyoraShell(
                 OwnerPanelScreen(
                     onBack = { nav.popBackStack() },
                     onOpenUpdate = onForceUpdate,
-                    onOpenChat = { peer, name, avatar ->
-                        nav.navigate(Routes.chat(peer, name, avatar))
-                    },
-                    onOpenGlobal = { roomId -> nav.navigate(Routes.global(roomId)) },
                 )
             }
 

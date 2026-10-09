@@ -159,11 +159,18 @@ fun ChatScreen(
     val lampiran = remember { mutableStateListOf<Lampiran>() }
 
     suspend fun muat() {
+        // Tampilkan dulu salinan cache bila ada — kembali ke percakapan yang sama tidak lagi
+        // memunculkan keadaan "memuat". Hasil terbaru dari server menggantikannya setelah itu.
+        if (pesan.isEmpty()) {
+            repo.cloud.cachePesanDm(peerId)?.let { pesan = it.sortedBy { it.createdAt } }
+        }
         repo.cloud.chatThread(peerId)
             .onSuccess { daftar ->
                 // Selalu urutkan dari terlama ke terbaru, apa pun urutan dari server — supaya
                 // pesan terbaru pasti berada di paling bawah.
-                pesan = daftar.sortedBy { it.createdAt }
+                val urut = daftar.sortedBy { it.createdAt }
+                pesan = urut
+                repo.cloud.simpanCachePesanDm(peerId, urut)
             }
             .onFailure { error = it.message }
     }
@@ -661,7 +668,12 @@ fun ChatScreen(
                     hapusPercakapan = false
                     scope.launch {
                         repo.deleteChatThread(peerId)
-                            .onSuccess { muat() }
+                            .onSuccess {
+                                // Buang salinan cache supaya percakapan yang sudah dihapus tidak
+                                // sempat muncul lagi saat layar dibuka ulang.
+                                repo.cloud.hapusCachePesanDm(peerId)
+                                muat()
+                            }
                             .onFailure { error = it.message }
                     }
                 }) {

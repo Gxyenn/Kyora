@@ -92,6 +92,47 @@ class KyoraCloud {
         while (cacheGlobal.size > 8) cacheGlobal.remove(cacheGlobal.keys.first())
     }
 
+    /*
+     * Cache percakapan **pribadi** (lawan bicara → daftar pesan + kapan terakhir dimuat).
+     *
+     * Sama seperti cache chat global: dulu setiap kali percakapan dibuka — termasuk saat kembali
+     * dari layar lain — daftar pesan diambil ulang dari nol sehingga selalu muncul keadaan
+     * "memuat". Sekarang salinan terakhir dititipkan di sini, layar langsung menggambarnya, lalu
+     * menyegarkan di belakang. Ukurannya dibatasi (16 percakapan terakhir) dan hidup selama proses
+     * aplikasi; data tetap dianggap segar karena penyegaran berkala tetap berjalan.
+     */
+    private val cacheDm = LinkedHashMap<String, Pair<List<InboxItem>, Long>>(16, 0.75f, true)
+
+    /** Ambil salinan cache percakapan pribadi dengan seseorang (bisa kosong). */
+    fun cachePesanDm(peerId: String): List<InboxItem>? = cacheDm[peerId]?.first
+
+    /** Simpan hasil pemuatan percakapan pribadi ke cache. */
+    fun simpanCachePesanDm(peerId: String, pesan: List<InboxItem>) {
+        cacheDm[peerId] = pesan to System.currentTimeMillis()
+        while (cacheDm.size > 16) cacheDm.remove(cacheDm.keys.first())
+    }
+
+    /** Buang cache percakapan pribadi — dipakai saat percakapan dihapus. */
+    fun hapusCachePesanDm(peerId: String) {
+        cacheDm.remove(peerId)
+    }
+
+    /*
+     * Cache daftar room Chat Global.
+     *
+     * Layar chat dan Chat Manager memulai dari salinan ini (atau dari room bawaan di
+     * [ChatDefaults]) supaya daftar room langsung tampil, lalu menyegarkannya dari server.
+     */
+    private var cacheRooms: List<GlobalRoom>? = null
+
+    /** Salinan terakhir daftar room, atau `null` bila belum pernah dimuat. */
+    fun cacheDaftarRoom(): List<GlobalRoom>? = cacheRooms
+
+    /** Simpan daftar room hasil penggabungan dengan room bawaan. */
+    fun simpanCacheDaftarRoom(rooms: List<GlobalRoom>) {
+        cacheRooms = rooms
+    }
+
     /** Bentuk URL absolut dari path relatif, mis. `/comments` → `https://api.kyora/comments`. */
     private fun url(path: String): String =
         AccountConfig.CLOUD_BASE_URL.trimEnd('/') + path

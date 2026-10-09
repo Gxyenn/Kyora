@@ -169,11 +169,27 @@ fun HomeScreen(
     LaunchedEffect(repo.currentUser?.id) {
         while (true) {
             runCatching {
-                val rooms = repo.cloud.globalRooms().getOrDefault(emptyList())
-                val room = rooms.firstOrNull { it.kind == "room" } ?: rooms.firstOrNull()
-                room?.let { r ->
-                    repo.cloud.globalMessages(r.id, limit = 8).getOrDefault(emptyList())
-                } ?: emptyList()
+                // Pakai salinan room terakhir / room bawaan supaya ticker tidak selalu menunggu
+                // daftar room dari server. Bila id aslinya belum diketahui, ambil daftar sekali.
+                var rooms = repo.cloud.cacheDaftarRoom() ?: com.kyora.app.data.ChatDefaults.rooms
+                var room = rooms.firstOrNull { !it.isAnnouncement } ?: rooms.firstOrNull()
+                if (room == null || !com.kyora.app.data.ChatDefaults.isUuid(room.id)) {
+                    val gabung = com.kyora.app.data.ChatDefaults.gabung(
+                        repo.cloud.globalRooms().getOrDefault(emptyList()),
+                    )
+                    repo.cloud.simpanCacheDaftarRoom(gabung)
+                    rooms = gabung
+                    room = gabung.firstOrNull { !it.isAnnouncement } ?: gabung.firstOrNull()
+                }
+                val id = room?.id.orEmpty()
+                if (!com.kyora.app.data.ChatDefaults.isUuid(id)) {
+                    return@runCatching emptyList<com.kyora.app.data.GlobalMessage>()
+                }
+                // Tampilkan salinan cache lebih dulu supaya header tidak berkedip kosong.
+                repo.cloud.cachePesanGlobal(id)?.takeIf { it.isNotEmpty() }?.let {
+                    chatGlobal = it.filterNot { m -> m.deleted }
+                }
+                repo.cloud.globalMessages(id, limit = 8).getOrDefault(emptyList())
             }.getOrNull()?.let { chatGlobal = it.filterNot { m -> m.deleted } }
             delay(15_000)
         }
