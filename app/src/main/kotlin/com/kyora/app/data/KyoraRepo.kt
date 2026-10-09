@@ -205,17 +205,34 @@ class KyoraRepo(context: Context) {
         hasil.onSuccess { u ->
             if (u == null) return@onSuccess
             serverUserId = u.id
-            val lama = currentUser ?: return@onSuccess
-            if (lama.id != u.id || lama.role != u.role || lama.tag != u.tag || lama.isDeveloper != u.isDeveloper) {
+            val lama = currentUser
+            if (lama == null) {
+                // Salinan lokal belum ada (mis. aplikasi baru dibuka): pakai identitas server apa
+                // adanya supaya panel yang tepat langsung terbuka.
+                currentUser = u
+                return@onSuccess
+            }
+            // Semua field identitas yang bisa berubah dari sisi server ikut disalin \u2014 termasuk
+            // `tag`, `is_developer`, gaya pita, dan bingkai foto. Kalau salah satu terlewat,
+            // status Developer/admin bisa tampak "hilang" walau server sudah benar.
+            if (lama.id != u.id || lama.email != u.email || lama.name != u.name ||
+                lama.role != u.role || lama.tag != u.tag || lama.isDeveloper != u.isDeveloper ||
+                lama.devTagStyle != u.devTagStyle || lama.adminTagStyle != u.adminTagStyle ||
+                lama.avatarFrame != u.avatarFrame || lama.username != u.username
+            ) {
                 currentUser = lama.copy(
                     id = u.id,
                     email = u.email.ifBlank { lama.email },
                     name = u.name.ifBlank { lama.name },
                     avatarUrl = u.avatarUrl ?: lama.avatarUrl,
+                    googleAvatar = u.googleAvatar ?: lama.googleAvatar,
                     username = u.username ?: lama.username,
                     role = u.role,
                     tag = u.tag,
                     isDeveloper = u.isDeveloper,
+                    devTagStyle = u.devTagStyle,
+                    adminTagStyle = u.adminTagStyle,
+                    avatarFrame = u.avatarFrame,
                 )
             }
         }
@@ -318,7 +335,13 @@ class KyoraRepo(context: Context) {
                     perluMasukUlang = false
                 }
             cloud.upsertProfile(result.user)
-            syncScope.launch { pullFromCloud() }
+            // Tarik identitas yang benar dari server SEGERA (peran, tag, status Developer) supaya
+            // panel yang tepat langsung terbuka. Tanpa ini, salinan dari Google Account Picker
+            // belum membawa `is_developer`/`tag`, dan panel Developer sempat menolak Developer asli.
+            syncScope.launch {
+                sinkronkanIdentitas()
+                pullFromCloud()
+            }
         }
         return result
     }
@@ -340,7 +363,12 @@ class KyoraRepo(context: Context) {
             cloud.createSession(result.idToken)
                 .onSuccess { token -> sessionToken = token; perluMasukUlang = false }
             cloud.upsertProfile(result.user)
-            syncScope.launch { pullFromCloud() }
+            // Sama seperti signInWithGoogle: tarik identitas segar supaya status Developer/admin
+            // langsung benar begitu masuk.
+            syncScope.launch {
+                sinkronkanIdentitas()
+                pullFromCloud()
+            }
         }
         return result
     }
@@ -391,19 +419,26 @@ class KyoraRepo(context: Context) {
     /* -------------------------------------------------------------- notifikasi anime ---- */
 
     /**
-     * Notifikasi kabar episode baru & rilis aplikasi.
+     * Satu sakelar untuk SEMUA kabar Kyora: episode/anime baru, rilis aplikasi, balasan
+     * komentar, dan balasan di percakapan pribadi. Dulu ada dua sakelar terpisah (episode vs
+     * balasan); sekarang disatukan.
      *
      * Pilihannya disimpan di perangkat, **tetapi hanya dianggap menyala kalau izin notifikasi
      * Android benar-benar diberikan**. Jadi saat izin belum ada, sakelarnya tampil mati — tidak
      * ada lagi keadaan "kelihatan aktif padahal tidak akan pernah muncul". Begitu izin diberikan,
      * pilihannya berlaku kembali tanpa perlu diatur ulang.
      */
-    var notifAnime: Boolean
+    var notif: Boolean
         get() {
-            if (!prefs.getBoolean(KEY_NOTIF_ANIME, true)) return false
+            if (!prefs.getBoolean(KEY_NOTIF, true)) return false
             return izinNotifikasiDiberikan()
         }
-        set(v) = prefs.edit().putBoolean(KEY_NOTIF_ANIME, v).apply()
+        set(v) = prefs.edit().putBoolean(KEY_NOTIF, v).apply()
+
+    /** Nama lama untuk [notif] \u2014 dipertahankan agar kode lain tetap jalan. */
+    var notifAnime: Boolean
+        get() = notif
+        set(v) { notif = v }
 
     /** Benar bila aplikasi boleh menampilkan notifikasi di perangkat ini. */
     fun izinNotifikasiDiberikan(): Boolean {
@@ -417,7 +452,7 @@ class KyoraRepo(context: Context) {
     /** Daftarkan token perangkat ini (dipakai juga saat Firebase merotasi token). */
     suspend fun daftarkanTokenPerangkat(token: String) {
         if (!isSignedIn || token.isBlank()) return
-        runCatching { cloud.registerDevice(token, notifAnime, commentNotifications) }
+        runCatching { cloud.registerDevice(token, notif, notif) }
     }
 
     /**
@@ -430,36 +465,35 @@ class KyoraRepo(context: Context) {
         if (!isSignedIn) return
         val token = PushTokens.ambil()
         if (token == null) {
-            // Belum ada token: setidaknya samakan pilihan di server supaya perilakunya konsisten.
-            runCatching { cloud.setPushEnabled(notifAnime) }
-            runCatching { cloud.setReplyPush(commentNotifications) }
+            // Belum ada token: setidaknya samakan sakelar di server supaya perilakunya konsisten.
+            runCatching { cloud.setPushEnabled(notif) }
             return
         }
-        // Kedua pilihan dikirim sekaligus, jadi mematikan salah satu tidak menghapus yang lain.
-        runCatching { cloud.registerDevice(token, notifAnime, commentNotifications) }
+        // Satu nilai untuk semua kabar (episode + balasan).
+        runCatching { cloud.registerDevice(token, notif, notif) }
     }
 
     /** Kirim notifikasi uji ke perangkat ini. `null` = gagal menghubungi server. */
     suspend fun ujiNotifikasi(): Int? =
         cloud.kirimNotifikasiUji().getOrNull()
 
-    /** Dipanggil dari sakelar "Kabar episode baru" di Profil. */
-    suspend fun aturNotifikasiAnime(aktif: Boolean) {
-        notifAnime = aktif
+    /**
+     * Dipanggil dari sakelar "Notifikasi" di Profil \u2014 satu sakelar untuk semua kabar Kyora
+     * (episode/rilis + balasan). Menyalakan/mematikan sekaligus di perangkat dan di server.
+     */
+    suspend fun aturNotifikasi(aktif: Boolean) {
+        notif = aktif
         if (!isSignedIn) return
         val token = PushTokens.ambil()
-        if (token != null) runCatching { cloud.registerDevice(token, aktif, commentNotifications) }
+        if (token != null) runCatching { cloud.registerDevice(token, aktif, aktif) }
         else runCatching { cloud.setPushEnabled(aktif) }
     }
 
-    /** Dipanggil dari sakelar "Notifikasi balasan" di Profil. */
-    suspend fun aturNotifikasiBalasan(aktif: Boolean) {
-        commentNotifications = aktif
-        if (!isSignedIn) return
-        val token = PushTokens.ambil()
-        if (token != null) runCatching { cloud.registerDevice(token, notifAnime, aktif) }
-        else runCatching { cloud.setReplyPush(aktif) }
-    }
+    /** Nama lama \u2014 kini sama dengan [aturNotifikasi]. */
+    suspend fun aturNotifikasiAnime(aktif: Boolean) = aturNotifikasi(aktif)
+
+    /** Nama lama \u2014 kini sama dengan [aturNotifikasi]. */
+    suspend fun aturNotifikasiBalasan(aktif: Boolean) = aturNotifikasi(aktif)
 
     suspend fun signOut(context: Context) {
         GoogleAuth.signOut(context)
@@ -619,6 +653,12 @@ class KyoraRepo(context: Context) {
         return cloud.simpanGayaTagDev(style).map { currentUser = user.copy(devTagStyle = style) }
     }
 
+    /** Simpan bingkai foto profil (khusus Developer & admin). */
+    suspend fun simpanBingkaiFoto(style: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.simpanBingkaiFoto(style).map { currentUser = user.copy(avatarFrame = style) }
+    }
+
     /* --------------------------------------------------------------- lewati intro ---- */
 
     /** Cache dalam memori: kunci `slug|episode`. */
@@ -729,15 +769,15 @@ class KyoraRepo(context: Context) {
         set(v) = prefs.edit().putFloat(KEY_SPEED, v).apply()
 
     /**
-     * Notifikasi balasan: komentar yang dibalas **dan** balasan di percakapan pribadi.
+     * Nama lama untuk [notif]. Notifikasi balasan kini bagian dari satu sakelar yang sama.
      *
      * Pilihan ini disinkronkan ke server (kolom `reply_push`) lewat [aturNotifikasiBalasan],
      * sehingga server berhenti mengirim notifikasi balasan ke perangkat ini — bukan sekadar
      * disembunyikan di antarmuka.
      */
     var commentNotifications: Boolean
-        get() = prefs.getBoolean(KEY_COMMENT_NOTIF, true)
-        set(v) = prefs.edit().putBoolean(KEY_COMMENT_NOTIF, v).apply()
+        get() = notif
+        set(v) { notif = v }
 
     var pipCoachSeen: Boolean
         get() = prefs.getBoolean(KEY_PIP_COACH, false)
@@ -1116,7 +1156,8 @@ class KyoraRepo(context: Context) {
         const val KEY_SERVER_UID = "account_server_uid"
         const val KEY_ID_TOKEN = "account_id_token"
         const val KEY_SESSION = "account_session"
-        const val KEY_NOTIF_ANIME = "notif_anime"
+        /** Satu sakelar untuk semua notifikasi Kyora (episode/rilis + balasan). */
+        const val KEY_NOTIF = "notif_gabungan"
         const val KEY_ID_TOKEN_AT = "account_id_token_at"
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"

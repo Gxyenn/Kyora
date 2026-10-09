@@ -37,6 +37,17 @@ object PushNotifier {
     const val CHANNEL_ID = "kyora_updates"
     private const val CHANNEL_NAME = "Kabar Kyora"
 
+    /**
+     * Semua notifikasi Kyora dimasukkan ke **satu grup**, lalu dipuncaki SATU notifikasi
+     * ringkasan ("Kyora") yang isinya daftar kabar terakhir — jadi balasan & episode tidak
+     * memenuhi panel status, cukup satu tumpukan dengan judul + deskripsi yang jelas.
+     */
+    const val GRUP_KABAR = "kabar_kyora"
+    private const val ID_RINGKASAN = 5_550_001
+
+    /** Daftar isi ringkasan (judul → deskripsi), terbaru di bawah. Dibersihkan saat dibuka. */
+    private val isiRingkasan = LinkedHashMap<String, String>()
+
     /** Klien ringan khusus mengambil gambar notifikasi. */
     private val klienGambar: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -132,6 +143,8 @@ object PushNotifier {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pending)
+            // Masukkan ke grup gabungan "Kyora" — lihat pembaruan ringkasan di bawah.
+            .setGroup(GRUP_KABAR)
 
         // Poster/gambar besar (mis. episode baru): ditampilkan sebagai gambar notifikasi.
         if (gambar != null) {
@@ -153,6 +166,73 @@ object PushNotifier {
 
         runCatching {
             NotificationManagerCompat.from(context).notify(id, builder.build())
+        }
+        perbaruiRingkasan(context, judul, isi)
+    }
+
+    /**
+     * Perbarui notifikasi **ringkasan gabungan**: satu notifikasi "Kyora" yang deskripsinya
+     * merangkum semua kabar belum dibaca (balasan, episode, chat, rilis) baris demi baris —
+     * "judul · deskripsi" sesuai isinya. Diperbarui setiap ada kabar baru.
+     */
+    private fun perbaruiRingkasan(context: Context, judul: String, isi: String) {
+        synchronized(isiRingkasan) {
+            isiRingkasan.remove(judul) // posisi terbaru selalu di bawah
+            isiRingkasan[judul] = isi
+            while (isiRingkasan.size > 5) {
+                val kunciTerlama = isiRingkasan.keys.first()
+                isiRingkasan.remove(kunciTerlama)
+            }
+        }
+
+        val teksRingkasan = synchronized(isiRingkasan) {
+            isiRingkasan.entries.joinToString("\n") { (j, i) ->
+                val deskripsi = i.substringBefore("\n")
+                if (j.startsWith(deskripsi)) j else "$j · $deskripsi"
+            }
+        }
+
+        val bukaKyora = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingKyora = PendingIntent.getActivity(
+            context,
+            ID_RINGKASAN,
+            bukaKyora,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        val gayaRingkasan = NotificationCompat.InboxStyle().also { gaya ->
+            synchronized(isiRingkasan) {
+                isiRingkasan.entries.forEach { (j, i) ->
+                    gaya.addLine("$j — ${i.substringBefore("\n")}")
+                }
+            }
+        }
+
+        val ringkasan = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_kyora)
+            .setContentTitle("Kyora")
+            .setContentText(teksRingkasan)
+            .setStyle(gayaRingkasan)
+            .setGroup(GRUP_KABAR)
+            .setGroupSummary(true)
+            .setColor(ContextCompat.getColor(context, R.color.kyora_primary))
+            .setAutoCancel(true)
+            .setContentIntent(pendingKyora)
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(ID_RINGKASAN, ringkasan.build())
+        }
+    }
+
+    /** Bersihkan ringkasan gabungan (dipanggil saat aplikasi dibuka dari notifikasi). */
+    fun bersihkanRingkasan(context: Context) {
+        synchronized(isiRingkasan) { isiRingkasan.clear() }
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(ID_RINGKASAN)
         }
     }
 

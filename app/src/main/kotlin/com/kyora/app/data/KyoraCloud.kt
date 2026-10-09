@@ -92,6 +92,47 @@ class KyoraCloud {
         while (cacheGlobal.size > 8) cacheGlobal.remove(cacheGlobal.keys.first())
     }
 
+    /*
+     * Cache percakapan **pribadi** (lawan bicara → daftar pesan + kapan terakhir dimuat).
+     *
+     * Sama seperti cache chat global: dulu setiap kali percakapan dibuka — termasuk saat kembali
+     * dari layar lain — daftar pesan diambil ulang dari nol sehingga selalu muncul keadaan
+     * "memuat". Sekarang salinan terakhir dititipkan di sini, layar langsung menggambarnya, lalu
+     * menyegarkan di belakang. Ukurannya dibatasi (16 percakapan terakhir) dan hidup selama proses
+     * aplikasi; data tetap dianggap segar karena penyegaran berkala tetap berjalan.
+     */
+    private val cacheDm = LinkedHashMap<String, Pair<List<InboxItem>, Long>>(16, 0.75f, true)
+
+    /** Ambil salinan cache percakapan pribadi dengan seseorang (bisa kosong). */
+    fun cachePesanDm(peerId: String): List<InboxItem>? = cacheDm[peerId]?.first
+
+    /** Simpan hasil pemuatan percakapan pribadi ke cache. */
+    fun simpanCachePesanDm(peerId: String, pesan: List<InboxItem>) {
+        cacheDm[peerId] = pesan to System.currentTimeMillis()
+        while (cacheDm.size > 16) cacheDm.remove(cacheDm.keys.first())
+    }
+
+    /** Buang cache percakapan pribadi — dipakai saat percakapan dihapus. */
+    fun hapusCachePesanDm(peerId: String) {
+        cacheDm.remove(peerId)
+    }
+
+    /*
+     * Cache daftar room Chat Global.
+     *
+     * Layar chat dan Chat Manager memulai dari salinan ini (atau dari room bawaan di
+     * [ChatDefaults]) supaya daftar room langsung tampil, lalu menyegarkannya dari server.
+     */
+    private var cacheRooms: List<GlobalRoom>? = null
+
+    /** Salinan terakhir daftar room, atau `null` bila belum pernah dimuat. */
+    fun cacheDaftarRoom(): List<GlobalRoom>? = cacheRooms
+
+    /** Simpan daftar room hasil penggabungan dengan room bawaan. */
+    fun simpanCacheDaftarRoom(rooms: List<GlobalRoom>) {
+        cacheRooms = rooms
+    }
+
     /** Bentuk URL absolut dari path relatif, mis. `/comments` → `https://api.kyora/comments`. */
     private fun url(path: String): String =
         AccountConfig.CLOUD_BASE_URL.trimEnd('/') + path
@@ -289,6 +330,12 @@ class KyoraCloud {
      */
     suspend fun simpanGayaTagDev(style: String): Result<Unit> = runCatching {
         call("POST", "/profile/dev-tag-style", JSONObject().put("style", style))
+        Unit
+    }
+
+    /** Simpan **bingkai foto profil** (daftar id dipisah koma) — khusus Developer & admin. */
+    suspend fun simpanBingkaiFoto(style: String): Result<Unit> = runCatching {
+        call("POST", "/profile/avatar-frame", JSONObject().put("style", style))
         Unit
     }
 
@@ -721,6 +768,8 @@ data class AppUser(
     val isDeveloper: Boolean = false,
     /** Username kustom, kalau diisi. */
     val username: String = "",
+    /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
+    val avatarFrame: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -740,6 +789,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             tag = o.optString("tag"),
             isDeveloper = o.optBoolean("is_developer", false),
             username = o.optString("username"),
+            avatarFrame = o.optString("avatar_frame"),
         )
     }
 }
@@ -758,6 +808,8 @@ data class AdminEntry(
     val isDeveloper: Boolean = false,
     /** Gaya pita tag ADMIN (diatur pemilik). */
     val adminTagStyle: String = "",
+    /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
+    val avatarFrame: String = "",
 )
 
 internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
@@ -774,6 +826,7 @@ internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
             tag = o.optString("tag"),
             isDeveloper = o.optBoolean("is_developer", false),
             adminTagStyle = o.optString("admin_tag_style"),
+            avatarFrame = o.optString("avatar_frame"),
         )
     }
 }

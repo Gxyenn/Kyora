@@ -91,6 +91,8 @@ fun ProfileScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit = {},
+    /** Membuka Panel Admin — khusus admin (tanpa akses Developer), isinya pengguna saja. */
+    onOpenAdminPanel: () -> Unit = {},
     /** Membuka halaman pengaturan profil (ganti foto/ikon & nama). */
     onOpenProfileSettings: () -> Unit = {},
     /** Membuka katalog tema obrolan. */
@@ -107,9 +109,9 @@ fun ProfileScreen(
     var quality by remember { mutableStateOf(repo.preferQuality) }
     var autoplay by remember { mutableStateOf(repo.autoplayNext) }
     var gestures by remember { mutableStateOf(repo.gestures) }
-    var notif by remember { mutableStateOf(repo.commentNotifications) }
-    // Notifikasi kabar episode baru (Firebase). Menyala secara bawaan.
-    var notifAnime by remember { mutableStateOf(repo.notifAnime) }
+    // SATU sakelar untuk semua kabar Kyora: episode/rilis baru, balasan komentar, dan balasan
+    // percakapan pribadi. Dulu ada dua sakelar terpisah; sekarang disatukan.
+    var notif by remember { mutableStateOf(repo.notif) }
     // Izin notifikasi disimpan sebagai state supaya keterangan di bawah sakelar ikut berubah
     // begitu izinnya diberikan atau ditolak.
     var izinNotifDiberikan by remember { mutableStateOf(repo.izinNotifikasiDiberikan()) }
@@ -121,26 +123,12 @@ fun ProfileScreen(
     ) { diberikan ->
         izinNotifDiberikan = diberikan
         if (diberikan) {
-            notifAnime = true
-            scope.launch { repo.aturNotifikasiAnime(true) }
+            notif = true
+            scope.launch { repo.aturNotifikasi(true) }
         } else {
             // Izin ditolak: sakelar dikembalikan mati supaya tidak tampak aktif padahal tidak.
-            notifAnime = false
-            scope.launch { repo.aturNotifikasiAnime(false) }
-        }
-    }
-    // Sakelar "Notifikasi balasan" punya permintaan izinnya sendiri, supaya menyalakannya tidak
-    // diam-diam mengubah pilihan "Kabar episode baru" dan sebaliknya.
-    val izinNotifikasiBalasan = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { diberikan ->
-        izinNotifDiberikan = diberikan
-        if (diberikan) {
-            notif = true
-            scope.launch { repo.aturNotifikasiBalasan(true) }
-        } else {
             notif = false
-            scope.launch { repo.aturNotifikasiBalasan(false) }
+            scope.launch { repo.aturNotifikasi(false) }
         }
     }
     var cacheCleared by remember { mutableStateOf(false) }
@@ -210,6 +198,7 @@ fun ProfileScreen(
                         name = user!!.displayName,
                         email = user!!.email,
                         avatarUrl = user!!.avatarUrl,
+                        avatarFrame = user!!.avatarFrame,
                         role = user!!.role,
                         bookmarkCount = bookmarkCount,
                         historyCount = historyCount,
@@ -255,16 +244,17 @@ fun ProfileScreen(
             item {
                 SettingsGroup("Notifikasi") {
                     ToggleRow(
-                        title = "Kabar episode baru",
-                        subtitle = "Beri tahu saat ada episode atau anime baru di Kyora",
-                        checked = notifAnime,
+                        title = "Notifikasi",
+                        subtitle = "Beri tahu saat ada episode/anime baru, komentarmu dibalas, atau " +
+                            "ada balasan di obrolan pribadimu. Chat Global tidak termasuk",
+                        checked = notif,
                         onChange = { aktif ->
-                            notifAnime = aktif
+                            notif = aktif
                             val perluIzin = aktif && !izinNotifDiberikan
                             if (perluIzin) {
                                 izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
-                                scope.launch { repo.aturNotifikasiAnime(aktif) }
+                                scope.launch { repo.aturNotifikasi(aktif) }
                             }
                         },
                     )
@@ -307,30 +297,11 @@ fun ProfileScreen(
                             Text(it, color = KyoraMutedForeground, fontSize = 10.5.sp)
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    ToggleRow(
-                        title = "Notifikasi balasan",
-                        // Deskripsi diperjelas sesuai apa yang sekarang benar-benar dikirim:
-                        // balasan komentar **dan** balasan di percakapan pribadi. Chat Global
-                        // dikecualikan supaya tidak membanjiri notifikasi.
-                        subtitle = "Beri tahu saat komentarmu dibalas atau saat ada balasan di " +
-                            "obrolan pribadimu — Chat Global tidak termasuk",
-                        checked = notif,
-                        onChange = { aktif ->
-                            notif = aktif
-                            val perluIzin = aktif && !izinNotifDiberikan
-                            if (perluIzin) {
-                                izinNotifikasiBalasan.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                scope.launch { repo.aturNotifikasiBalasan(aktif) }
-                            }
-                        },
-                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Notifikasi balasan muncul di panel notifikasi HP, bukan hanya di lonceng " +
-                            "dalam aplikasi. Mengetuknya langsung membuka komentar atau percakapan " +
-                            "yang dimaksud.",
+                        "Semua kabar Kyora muncul di panel notifikasi HP, bukan hanya di lonceng " +
+                            "dalam aplikasi. Mengetuknya langsung membuka episode, komentar, atau " +
+                            "percakapan yang dimaksud.",
                         color = KyoraMutedForeground,
                         fontSize = 10.5.sp,
                         lineHeight = 15.sp,
@@ -433,9 +404,11 @@ fun ProfileScreen(
                 }
             }
 
-            // Panel muncul untuk pemilik asli DAN semua admin. Admin otomatis punya akses
-            // panelnya sendiri; fitur yang sensitif tetap disembunyikan di dalam panel.
-            if (com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.role == com.kyora.app.data.UserRole.ADMIN || user?.isDeveloper == true) {
+            // DUA panel terpisah: Panel Developer (hanya Developer/pemilik) dan Panel Admin
+            // (hanya admin biasa — isinya pengguna saja). Masing-masing tidak bisa dibuka dari
+            // menu yang bukan haknya.
+            val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
+            if (pemilikDev) {
                 item {
                     SettingsGroup("Developer") {
                         ActionRow(
@@ -447,6 +420,25 @@ fun ProfileScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "Kelola admin, pemblokiran, popup pengumuman, tautan sosial, mode perawatan, dan rilis.",
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            } else if (user?.role == com.kyora.app.data.UserRole.ADMIN) {
+                item {
+                    SettingsGroup("Admin") {
+                        ActionRow(
+                            label = "Panel Admin",
+                            icon = KyoraIcons.AdminPanelSettings,
+                            trailing = "Buka",
+                            onClick = onOpenAdminPanel,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Lihat daftar pengguna Kyora.",
                             color = KyoraMutedForeground,
                             fontSize = 10.5.sp,
                             lineHeight = 15.sp,
@@ -608,6 +600,7 @@ private fun IdentityCard(
     name: String,
     email: String,
     avatarUrl: String?,
+    avatarFrame: String = "",
     role: UserRole,
     bookmarkCount: Int,
     historyCount: Int,
@@ -622,7 +615,7 @@ private fun IdentityCard(
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            UserAvatar(avatarUrl, name, 58.dp)
+            UserAvatar(avatarUrl, name, 58.dp, frameStyle = avatarFrame.ifBlank { null })
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

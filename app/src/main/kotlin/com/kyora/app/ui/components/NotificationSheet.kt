@@ -234,7 +234,7 @@ private fun ChatRow(item: InboxItem, unread: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            UserAvatar(item.fromAvatar, item.fromName, size = 38.dp)
+            UserAvatar(item.fromAvatar, item.fromName, size = 38.dp, frameStyle = item.fromAvatarFrame.ifBlank { null })
             // Tanda biru kecil: milik pemilik aplikasi.
             Box(
                 Modifier
@@ -286,7 +286,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(item.fromAvatar, item.fromName, size = 34.dp)
+        UserAvatar(item.fromAvatar, item.fromName, size = 34.dp, frameStyle = item.fromAvatarFrame.ifBlank { null })
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text(

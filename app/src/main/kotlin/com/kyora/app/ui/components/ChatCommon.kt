@@ -223,6 +223,8 @@ fun ChatBubble(
     /** Gaya pita tag DEVELOPER milik pengirim (dipilih Developer di pengaturan profil). */
     authorDevTagStyle: String = "",
     authorAdminTagStyle: String = "",
+    /** Bingkai foto profil pengirim (khusus Developer & admin). */
+    authorFrameStyle: String = "",
     /** Tema obrolan aktif — mengubah warna gradien gelembung pesan sendiri. */
     tema: TemaChat = temaChat(null),
     deleted: Boolean = false,
@@ -289,7 +291,7 @@ fun ChatBubble(
                         .clip(CircleShape)
                         .clickable { onOpenAuthor() },
                 ) {
-                    UserAvatar(authorAvatar, authorName, size = 30.dp)
+                    UserAvatar(authorAvatar, authorName, size = 30.dp, frameStyle = authorFrameStyle.ifBlank { null })
                 }
             } else {
                 // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.

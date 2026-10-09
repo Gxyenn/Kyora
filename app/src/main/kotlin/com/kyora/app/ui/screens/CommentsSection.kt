@@ -249,6 +249,7 @@ fun CommentsSection(
                 avatar = me.avatarUrl,
                 name = me.displayName,
                 role = me.role,
+                frameStyle = me.avatarFrame.ifBlank { null },
                 value = draft,
                 onValueChange = { draft = it },
                 hint = when {
@@ -644,12 +645,13 @@ private fun CommentItem(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             // Nama dan foto bisa diketuk: membuka kartu profil + tombol Chat. Ini yang membuat
             // "siapa orang ini?" bisa dijawab tanpa keluar dari halaman episode.
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .clickable { onOpenProfile() },
-            ) {
-                UserAvatar(comment.author.avatarUrl, comment.author.displayName, avatarSize)
+            Box(Modifier.clickable { onOpenProfile() }) {
+                UserAvatar(
+                    comment.author.avatarUrl,
+                    comment.author.displayName,
+                    avatarSize,
+                    frameStyle = comment.author.avatarFrame.ifBlank { null },
+                )
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -826,6 +828,7 @@ private fun Composer(
     cooldown: Int = 0,
     replyToName: String? = null,
     onCancelReply: (() -> Unit)? = null,
+    frameStyle: String? = null,
     onSend: () -> Unit,
 ) {
     Row(
@@ -844,7 +847,7 @@ private fun Composer(
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        UserAvatar(avatar, name, 30.dp)
+        UserAvatar(avatar, name, 30.dp, frameStyle = frameStyle)
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

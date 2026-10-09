@@ -60,8 +60,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
+import com.kyora.app.data.ChatDefaults
 import com.kyora.app.data.GlobalMessage
-import com.kyora.app.data.GlobalRoom
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
 import com.kyora.app.data.ringkasPesan
@@ -126,8 +126,15 @@ fun GlobalChatScreen(
     val istimewa = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
         aku?.role == com.kyora.app.data.UserRole.ADMIN
 
-    var rooms by remember { mutableStateOf<List<GlobalRoom>>(emptyList()) }
-    var roomId by remember { mutableStateOf(initialRoomId.orEmpty()) }
+    // Daftar room langsung dari salinan terakhir (atau room bawaan aplikasi) — tidak pernah
+    // kosong dan tidak menampilkan "Memuat room…". Server menyegarkannya di belakang.
+    var rooms by remember { mutableStateOf(repo.cloud.cacheDaftarRoom() ?: ChatDefaults.rooms) }
+    var roomId by remember {
+        mutableStateOf(
+            initialRoomId?.takeIf { it.isNotBlank() }
+                ?: (rooms.firstOrNull { !it.isAnnouncement }?.id ?: rooms.firstOrNull()?.id.orEmpty()),
+        )
+    }
     var pesan by remember { mutableStateOf<List<GlobalMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var mengirim by remember { mutableStateOf(false) }
@@ -141,12 +148,17 @@ fun GlobalChatScreen(
     var fotoCooldown by remember { mutableIntStateOf(0) }
 
     val lampiran = remember { mutableStateListOf<Lampiran>() }
-    val room = rooms.firstOrNull { it.id == roomId }
+    // Cocokkan lewat id asli, atau lewat slug selama id asli belum diketahui.
+    val room = rooms.firstOrNull { it.id == roomId } ?: rooms.firstOrNull { it.slug == roomId }
     val adaLampiran = lampiran.isNotEmpty()
     val bisaKirim = !mengirim && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
 
     suspend fun muatPesan(id: String) {
         if (id.isBlank()) return
+        // Selama id yang dipilih masih berupa slug bawaan (room asli dari server belum diketahui),
+        // jangan panggil server — cukup tunggu sekejap sampai id aslinya tiba, daripada memunculkan
+        // galat yang tidak perlu.
+        if (!ChatDefaults.isUuid(id)) return
         // Tampilkan dulu salinan cache bila ada — layar tidak pernah "kosong/memuat" hanya
         // karena data sudah pernah diambil. Setelah itu hasil terbaru menggantikannya.
         if (pesan.isEmpty()) repo.cloud.cachePesanGlobal(id)?.let { pesan = it }
@@ -160,14 +172,23 @@ fun GlobalChatScreen(
 
     LaunchedEffect(Unit) {
         repo.cloud.globalRooms().onSuccess { daftar ->
-            rooms = daftar
-            // Bawaannya **room percakapan**, bukan channel Pengumuman: pengumuman itu satu arah dan
-            // digambar di tengah, jadi kalau jadi bawaan orang akan mengira chat-nya rusak.
+            // Gabungkan dengan room bawaan supaya daftar tidak pernah kosong, lalu simpan salinan
+            // terakhirnya agar pembukaan berikutnya langsung tampil.
+            val gabung = ChatDefaults.gabung(daftar)
+            repo.cloud.simpanCacheDaftarRoom(gabung)
+            rooms = gabung
             if (roomId.isBlank()) {
-                roomId = daftar.firstOrNull { !it.isAnnouncement }?.id
-                    ?: daftar.firstOrNull()?.id.orEmpty()
+                // Bawaannya **room percakapan**, bukan channel Pengumuman: pengumuman itu satu arah
+                // dan digambar di tengah, jadi kalau jadi bawaan orang akan mengira chat-nya rusak.
+                roomId = gabung.firstOrNull { !it.isAnnouncement }?.id
+                    ?: gabung.firstOrNull()?.id.orEmpty()
+            } else {
+                // Bila room yang dipilih tadi masih memakai slug bawaan, ganti ke id aslinya supaya
+                // pesannya bisa dimuat.
+                val sekarang = gabung.firstOrNull { it.id == roomId || it.slug == roomId }
+                if (sekarang != null && sekarang.id != roomId) roomId = sekarang.id
             }
-        }.onFailure { galat = it.message }
+        }
     }
 
     // Pastikan id kita sudah sama dengan server sebelum pesan digambar — kalau tidak, arah
@@ -409,7 +430,9 @@ fun GlobalChatScreen(
 
             items(pesan, key = { it.stableKey }) { m ->
                 val dariAku = m.userId.isNotBlank() && m.userId == akuId
-                val bolehHapus = !m.deleted && (dariAku || istimewa)
+                // Hanya pesan sendiri yang bisa dihapus — Developer sekalipun tidak bisa
+                // menghapus obrolan orang lain (kesepakatan privasi, server juga menolak).
+                val bolehHapus = !m.deleted && dariAku
 
                 if (room?.isAnnouncement == true) {
                     // Pengumuman = satu arah, jadi digambar sebagai kartu di tengah — bukan
@@ -436,6 +459,7 @@ fun GlobalChatScreen(
                         authorIsOwner = m.author.isOwner,
                         authorDevTagStyle = m.author.devTagStyle,
                         authorAdminTagStyle = m.author.adminTagStyle,
+                        authorFrameStyle = m.author.avatarFrame,
                         tema = ThemeStore.aktif.value,
                         images = if (m.deleted) emptyList() else m.images,
                         caption = if (m.deleted) "" else m.caption,
@@ -821,8 +845,13 @@ private fun PengumumanItem(
 
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clip(RoundedCornerShape(50)).clickable { onOpenProfile() }) {
-                    UserAvatar(pesan.author.avatarUrl, pesan.author.displayName, size = 20.dp)
+                Box(Modifier.clickable { onOpenProfile() }) {
+                    UserAvatar(
+                        pesan.author.avatarUrl,
+                        pesan.author.displayName,
+                        size = 20.dp,
+                        frameStyle = pesan.author.avatarFrame.ifBlank { null },
+                    )
                 }
                 Spacer(Modifier.width(6.dp))
                 Text(

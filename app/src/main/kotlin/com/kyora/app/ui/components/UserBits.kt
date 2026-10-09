@@ -68,40 +68,43 @@ fun UserAvatar(
     name: String,
     size: Dp = 40.dp,
     modifier: Modifier = Modifier,
+    frameStyle: String? = null,
 ) {
-    Box(
-        modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.8f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!avatarUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = avatarUrl,
-                contentDescription = name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size).clip(CircleShape),
-            )
-        } else {
-            Text(
-                text = name.trim().firstOrNull()?.uppercase() ?: "?",
-                color = KyoraForeground,
-                fontSize = (size.value * 0.4f).sp,
-                fontWeight = FontWeight.Bold,
-            )
+    BingkaiAvatar(frameStyle = frameStyle, size = size, modifier = modifier) {
+        Box(
+            Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(KyoraCard)
+                .border(1.dp, KyoraBorder.copy(alpha = 0.8f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(size).clip(CircleShape),
+                )
+            } else {
+                Text(
+                    text = name.trim().firstOrNull()?.uppercase() ?: "?",
+                    color = KyoraForeground,
+                    fontSize = (size.value * 0.4f).sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }
 
 @Composable
 fun UserAvatar(user: KyoraUser, size: Dp = 40.dp, modifier: Modifier = Modifier) =
-    UserAvatar(user.avatarUrl, user.displayName, size, modifier)
+    UserAvatar(user.avatarUrl, user.displayName, size, modifier, user.avatarFrame.ifBlank { null })
 
 @Composable
 fun UserAvatar(author: CommentAuthor, size: Dp = 40.dp, modifier: Modifier = Modifier) =
-    UserAvatar(author.avatarUrl, author.name, size, modifier)
+    UserAvatar(author.avatarUrl, author.name, size, modifier, author.avatarFrame.ifBlank { null })
 
 /**
  * Centang biru **khusus admin**.

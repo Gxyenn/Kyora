@@ -9,9 +9,11 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import java.io.File
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -178,6 +180,43 @@ object ImageUpload {
      * (di pesan chat maupun foto profil). Parameter [cloud] tetap ada supaya pemanggil lama
      * tidak perlu diubah, tetapi tidak lagi dipakai.
      */
+    /**
+     * Unggah **berkas jadi** (mis. hasil potongan layar atur foto) ke Imgur. Isinya sudah JPEG
+     * siap kirim, jadi tidak lewat [compress] lagi.
+     */
+    suspend fun uploadFile(
+        file: File,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.2f)
+            val badan = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("image", file.name, file.asRequestBody("image/jpeg".toMediaType()))
+                .build()
+            onProgress(0.5f)
+            val permintaan = Request.Builder()
+                .url(IMGUR_UPLOAD)
+                .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
+                .post(badan)
+                .build()
+            client.newCall(permintaan).execute().use { respons ->
+                val teks = respons.body?.string().orEmpty()
+                if (!respons.isSuccessful) {
+                    val pesan = runCatching {
+                        JSONObject(teks).optJSONObject("data")?.optString("error")
+                    }.getOrNull() ?: "Unggahan ditolak (HTTP ${respons.code})"
+                    error(pesan)
+                }
+                onProgress(0.95f)
+                val link = JSONObject(teks).optJSONObject("data")?.optString("link").orEmpty()
+                if (link.isBlank()) error("Respons Imgur tidak berisi tautan gambar")
+                onProgress(1f)
+                link
+            }
+        }
+    }
+
     suspend fun upload(
         context: Context,
         uri: Uri,

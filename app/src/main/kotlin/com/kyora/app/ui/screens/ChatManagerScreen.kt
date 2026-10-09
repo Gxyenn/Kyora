@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.AppUser
+import com.kyora.app.data.ChatDefaults
 import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.GlobalRoom
@@ -89,7 +90,9 @@ fun ChatManagerScreen(
     val aku = repo.currentUser
 
     var threads by remember { mutableStateOf<List<ChatPartner>>(emptyList()) }
-    var rooms by remember { mutableStateOf<List<GlobalRoom>>(emptyList()) }
+    // Room langsung dari salinan terakhir atau room bawaan aplikasi — daftar tidak pernah kosong
+    // dan tidak menampilkan keadaan memuat; server menyegarkannya di belakang.
+    var rooms by remember { mutableStateOf(repo.cloud.cacheDaftarRoom() ?: ChatDefaults.rooms) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<AppUser>>(emptyList()) }
     var sibuk by remember { mutableStateOf(true) }
@@ -98,13 +101,18 @@ fun ChatManagerScreen(
     var developer by remember { mutableStateOf<AppUser?>(null) }
 
     suspend fun muat() {
-        sibuk = threads.isEmpty() && rooms.isEmpty()
+        // Room bawaan selalu ada, jadi keadaan "memuat" hanya bergantung pada daftar percakapan.
+        sibuk = threads.isEmpty()
         galat = null
         repo.cloud.chatThreads()
             .onSuccess { threads = it }
             .onFailure { galat = it.message }
         repo.cloud.globalRooms()
-            .onSuccess { rooms = it }
+            .onSuccess {
+                val gabung = ChatDefaults.gabung(it)
+                repo.cloud.simpanCacheDaftarRoom(gabung)
+                rooms = gabung
+            }
         // Developer dicari lewat email pemilik yang sudah tertanam di konfigurasi akun — tidak
         // perlu endpoint khusus, dan hasilnya tetap disaring server.
         val emailDev = AccountConfig.OWNER_EMAILS.firstOrNull()
@@ -203,6 +211,7 @@ fun ChatManagerScreen(
                         unggulan = u.isDeveloper,
                         label = u.tag.ifBlank { if (u.role.wire == "admin") "ADMIN" else "" },
                         admin = u.role.wire == "admin",
+                        frameStyle = u.avatarFrame.ifBlank { null },
                         onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
                     )
                 }
@@ -242,6 +251,7 @@ fun ChatManagerScreen(
                             unggulan = true,
                             label = "DEVELOPER",
                             admin = true,
+                            frameStyle = developer!!.avatarFrame.ifBlank { null },
                             onClick = {
                                 onOpenChat(developer!!.id, developer!!.displayName, developer!!.avatarUrl)
                             },
@@ -268,6 +278,7 @@ fun ChatManagerScreen(
                         unggulan = t.isAdmin,
                         label = t.tag.ifBlank { if (t.isAdmin) "ADMIN" else "" },
                         admin = t.isAdmin,
+                        frameStyle = t.avatarFrame.ifBlank { null },
                         // Pesan bergambar **tidak pernah** menampilkan URL-nya di daftar —
                         // cukup penanda "Foto" (atau jumlahnya). URL mentah di daftar percakapan
                         // bukan hanya jelek, tetapi juga membocorkan alamat penyimpanan.
@@ -319,6 +330,7 @@ private fun BarisOrang(
     pesan: String? = null,
     waktu: String = "",
     unread: Int = 0,
+    frameStyle: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -336,7 +348,7 @@ private fun BarisOrang(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatar, nama, size = 40.dp)
+        UserAvatar(avatar, nama, size = 40.dp, frameStyle = frameStyle)
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -76,7 +76,7 @@ fun UserProfileSheet(
 
             else -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    UserAvatar(profile.avatarUrl, profile.displayName, size = 62.dp)
+                    UserAvatar(profile.avatarUrl, profile.displayName, size = 62.dp, frameStyle = profile.avatarFrame.ifBlank { null })
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
