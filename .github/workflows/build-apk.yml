@@ -1,0 +1,63 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, Kyora-tes]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Debug & Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 35
+          ndk-version: r27b
+          build-tools-version: 35.0.0
+          cache: gradle
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build Debug & Release APK
+        run: ./gradlew assembleDebug assembleRelease --no-daemon --max-workers=2
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kyora-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+          compression-level: 6
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kyora-release
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
+          compression-level: 6
+
+      - name: Print APK info
+        run: |
+          echo "=== Debug APK ==="
+          ls -lh app/build/outputs/apk/debug/*.apk 2>/dev/null || echo "Debug APK not found"
+          echo "=== Release APK ==="
+          ls -lh app/build/outputs/apk/release/*.apk 2>/dev/null || echo "Release APK not found"
