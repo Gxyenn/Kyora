@@ -85,6 +85,8 @@ import com.kyora.app.ui.screens.PanelAdminScreen
 import com.kyora.app.ui.screens.PerluMasukUlangScreen
 import com.kyora.app.ui.screens.ProfileScreen
 import com.kyora.app.ui.screens.ProfileSettingsScreen
+import com.kyora.app.ui.screens.FeedbackScreen
+import com.kyora.app.ui.screens.PrivacyPolicyScreen
 import com.kyora.app.ui.screens.ScheduleScreen
 import com.kyora.app.ui.screens.ThemePickerScreen
 import com.kyora.app.ui.screens.SearchScreen
@@ -159,6 +161,8 @@ private object Routes {
     const val ADMIN_PANEL = "admin-panel"
     /** Pengaturan profil: ganti foto/ikon dan nama tampilan. */
     const val PROFILE_SETTINGS = "profile/settings"
+    const val FEEDBACK = "profile/feedback"
+    const val PRIVACY = "profile/privacy"
     /** Pilih tema obrolan — latar & warna gelembung untuk chat pribadi dan Chat Global. */
     const val THEME_PICKER = "profile/tema"
     /** Pilih gaya aplikasi — aksen, latar, dan efek untuk seluruh app. */
@@ -226,6 +230,7 @@ private fun KyoraApp() {
     // Offline setelah pernah online (koneksi terputus di tengah pemakaian) → popup "Coba lagi".
     var pernahOnline by remember { mutableStateOf(false) }
     var offlineSaatStartup by remember { mutableStateOf(false) }
+    var offlinePopupDitutup by remember { mutableStateOf(false) }
     // Tujuan yang diminta dari luar navigasi biasa: notifikasi unduhan, banner, atau popup offline.
     var permintaanUnduhan by remember { mutableStateOf(false) }
     // Permintaan membuka halaman Unduhan (dari popup offline mode unduhan, banner, dsb).
@@ -238,6 +243,7 @@ private fun KyoraApp() {
             if (Koneksi.online(context)) {
                 offlineBertiBerturut = 0
                 offline = false
+                offlinePopupDitutup = false
                 pernahOnline = true
             } else {
                 offlineBertiBerturut++
@@ -479,12 +485,16 @@ private fun KyoraApp() {
         // muncul cukup banner pemberitahuan di dalam aplikasi (lihat KyoraShell), sebab pengguna
         // masih punya isi yang benar-benar bisa dipakai dan tidak perlu ditahan.
         val adaUnduhan = KyoraDownloads.siap && KyoraDownloads.store.adaYangBisaDiputar()
-        if (offline) {
+        if (offline && !offlinePopupDitutup) {
             OfflinePopup(
                 onRetry = { offline = !Koneksi.online(context) },
                 // Startup offline: selalu mode unduhan (tanpa "Coba lagi") — sesuai perilaku baru.
                 modeUnduhan = offlineSaatStartup || adaUnduhan,
-                onOpenDownloads = { permintaanUnduhan = true },
+                onOpenDownloads = {
+                    // Tutup dialog dulu agar navigasi ke Unduhan tidak tertutup oleh Dialog modal.
+                    offlinePopupDitutup = true
+                    permintaanUnduhan = true
+                },
             )
         }
 
@@ -922,7 +932,19 @@ private fun KyoraShell(
             }
 
             composable(Routes.PROFILE_SETTINGS) {
-                ProfileSettingsScreen(onBack = { nav.popBackStack() })
+                ProfileSettingsScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
+                    onOpenPrivacy = { nav.navigate(Routes.PRIVACY) },
+                )
+            }
+
+            composable(Routes.FEEDBACK) {
+                FeedbackScreen(onBack = { nav.popBackStack() })
+            }
+
+            composable(Routes.PRIVACY) {
+                PrivacyPolicyScreen(onBack = { nav.popBackStack() })
             }
 
             // Pilih tema obrolan: katalog tema dengan pratinjau animasi langsung.

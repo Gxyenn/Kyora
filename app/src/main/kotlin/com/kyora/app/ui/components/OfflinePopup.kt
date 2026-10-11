@@ -186,30 +186,45 @@ fun OfflinePopup(
                 textAlign = TextAlign.Center,
             )
             } else {
-                // Mode unduhan (app dibuka saat offline): tombol langsung ke halaman Unduhan.
+                // Mode unduhan: tetap beri feedback tekan dan status singkat agar Dialog modal
+                // tidak terasa mati saat pengguna membuka halaman unduhan.
+                val scope = rememberCoroutineScope()
+                var membuka by remember { mutableStateOf(false) }
+                val interaksi = remember { MutableInteractionSource() }
+                val ditekan by interaksi.collectIsPressedAsState()
+                val skala by animateFloatAsState(
+                    targetValue = if (ditekan) 0.97f else 1f,
+                    animationSpec = tween(120),
+                    label = "tombolBukaUnduhan",
+                )
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { scaleX = skala; scaleY = skala; alpha = if (membuka) .88f else 1f }
                         .clip(RoundedCornerShape(14.dp))
                         .background(KyoraPrimary)
-                        .clickable { onOpenDownloads() }
+                        .clickable(
+                            interactionSource = interaksi,
+                            indication = null,
+                            enabled = !membuka,
+                        ) {
+                            membuka = true
+                            scope.launch {
+                                delay(260)
+                                onOpenDownloads()
+                            }
+                        }
                         .padding(vertical = 13.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        com.kyora.app.ui.icons.KyoraIcons.Download,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    if (membuka) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    } else {
+                        Icon(KyoraIcons.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
                     Spacer(Modifier.width(9.dp))
-                    Text(
-                        "Buka Unduhan",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Text(if (membuka) "Membuka Unduhan…" else "Buka Unduhan", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(

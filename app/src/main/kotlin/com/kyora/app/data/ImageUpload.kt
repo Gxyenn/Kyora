@@ -46,7 +46,7 @@ object ImageUpload {
     const val MAKS_BYTE: Long = 100L * 1024 * 1024
 
     /** Jumlah gambar yang boleh dilampirkan sekaligus dalam satu pesan. */
-    const val MAKS_GAMBAR = 2
+    const val MAKS_GAMBAR = 3
 
     /**
      * Sisi terpanjang setelah diperkecil. 1280 px sudah lebih dari cukup untuk dilihat di layar

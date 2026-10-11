@@ -105,7 +105,11 @@ private const val MAKS_NAMA = 24
  * mentah; aplikasi hanya memakai tautan aman dari server.
  */
 @Composable
-fun ProfileSettingsScreen(onBack: () -> Unit) {
+fun ProfileSettingsScreen(
+    onBack: () -> Unit,
+    onOpenFeedback: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
+) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -577,6 +581,19 @@ fun ProfileSettingsScreen(onBack: () -> Unit) {
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        TextButton(onClick = onOpenFeedback) {
+                            Icon(KyoraIcons.Send, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Feedback", color = KyoraPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = onOpenPrivacy) {
+                            Icon(KyoraIcons.Info, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Kebijakan Privasi", color = KyoraMutedForeground, fontSize = 11.sp)
+                        }
                     }
                 }
             }
