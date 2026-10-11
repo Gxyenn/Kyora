@@ -28,11 +28,8 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: 35
-          ndk-version: r27b
-          build-tools-version: 35.0.0
-          cache: gradle
-          # JANGAN install package 'tools' (deprecated), cmdline-tools sudah ada di runner
+          packages: 'platforms;android-35 build-tools;35.0.0'
+          accept-android-sdk-licenses: true
 
       - name: Make gradlew executable
         run: chmod +x gradlew
