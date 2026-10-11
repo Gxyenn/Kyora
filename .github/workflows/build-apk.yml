@@ -32,6 +32,7 @@ jobs:
           ndk-version: r27b
           build-tools-version: 35.0.0
           cache: gradle
+          # JANGAN install package 'tools' (deprecated), cmdline-tools sudah ada di runner
 
       - name: Make gradlew executable
         run: chmod +x gradlew
