@@ -209,7 +209,13 @@ class VelyApi(private val context: Context) {
     }
 
     suspend fun schedule(): List<ScheduleDay> = withContext(Dispatchers.IO) {
-        parseSchedule(raw(buildUrl("/schedule", emptyMap())).optJSONArray("data"))
+        val days = parseSchedule(raw(buildUrl("/schedule", emptyMap())).optJSONArray("data"))
+        val f = penyaring
+        if (f == null) return@withContext days
+        return@withContext days.map { day ->
+            val tersaring = f.saring(day.items)
+            day.copy(items = tersaring, count = tersaring.size)
+        }
     }
 
     /**
