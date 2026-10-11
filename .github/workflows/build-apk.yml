@@ -1,61 +1,162 @@
-name: Build Android APK
+name: Build App
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+      - Kyora-tes
+      - 'feat/**'
+      - 'fix/**'
 
+# actions: write diperlukan untuk menghapus workflow run lama.
 permissions:
   contents: read
+  actions: write
 
 jobs:
   build:
     name: Build Debug & Release APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup JDK 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
-          accept-android-sdk-licenses: true
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
-      - name: Build Debug & Release APK
-        run: ./gradlew assembleDebug assembleRelease --no-daemon --max-workers=2
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: kyora-debug
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 30
-          compression-level: 6
-
-      - name: Upload Release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: kyora-release
-          path: app/build/outputs/apk/release/*.apk
-          retention-days: 30
-          compression-level: 6
-
-      - name: Print APK info
+      - name: Siapkan Android SDK 35
         run: |
-          echo "=== Debug APK ==="
-          ls -lh app/build/outputs/apk/debug/*.apk 2>/dev/null || echo "Debug APK not found"
-          echo "=== Release APK ==="
-          ls -lh app/build/outputs/apk/release/*.apk 2>/dev/null || echo "Release APK not found"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" \
+              -name sdkmanager -type f 2>/dev/null | head -1)"
+          fi
+
+          test -n "$SDKMANAGER"
+
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+
+          "$SDKMANAGER" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "platform-tools"
+
+      - name: Siapkan keystore opsional
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Keystore tidak tersedia."
+            echo "Debug akan menggunakan signing debug bawaan."
+            echo "Release tidak akan menggunakan keystore Kyora."
+            exit 0
+          fi
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 -di > kyora-release.jks
+
+          test -s kyora-release.jks
+
+          cat > keystore.properties <<EOF
+          storeFile=kyora-release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+          EOF
+
+          echo "Keystore Kyora berhasil disiapkan."
+
+      - name: Kompilasi Debug + Release
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug assembleRelease \
+            --stacktrace \
+            --no-daemon
+
+      - name: Verifikasi output APK
+        run: |
+          echo "===== APK YANG DIHASILKAN ====="
+
+          find app/build/outputs/apk \
+            -name '*.apk' \
+            -type f \
+            -print \
+            -exec ls -lh {} \;
+
+      # ============================================================
+      # ARTIFACT HANYA DISIMPAN 1 HARI
+      # ============================================================
+
+      - name: Upload APK Debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: kyora-debug-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload APK Release
+        uses: actions/upload-artifact@v4
+        with:
+          name: kyora-release-${{ github.run_number }}
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      # Jangan simpan kredensial signing di workspace lebih lama
+      # daripada yang diperlukan.
+      - name: Bersihkan file signing sementara
+        if: always()
+        run: |
+          rm -f kyora-release.jks
+          rm -f keystore.properties
+
+      # ============================================================
+      # JIKA RUN GAGAL:
+      # hapus workflow run LAMA yang sudah selesai.
+      #
+      # Run yang sedang berjalan TIDAK dihapus.
+      # ============================================================
+
+      - name: Bersihkan workflow run lama jika gagal
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          echo "Build gagal."
+          echo "Membersihkan workflow run lama..."
+
+          gh run list \
+            --repo "$REPOSITORY" \
+            --limit 100 \
+            --json databaseId,status \
+            --jq '.[] | select(
+              .status == "completed" and
+              (.databaseId | tostring) != env.CURRENT_RUN_ID
+            ) | .databaseId' \
+          | while read -r RUN_ID; do
+
+              if [ -n "$RUN_ID" ]; then
+                echo "Menghapus run: $RUN_ID"
+
+                gh run delete "$RUN_ID" \
+                  --repo "$REPOSITORY" || true
+              fi
+
+            done
+
+          echo "Pembersihan selesai."
+          echo "CATATAN:"
+          echo "Jika penyebabnya Artifact Storage Quota,"
+          echo "GitHub dapat membutuhkan 6-12 jam untuk menghitung ulang storage."
