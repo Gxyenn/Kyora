@@ -466,7 +466,7 @@ fun ProfileScreen(
                             onClick = { showSignOut = true },
                         )
                     }
-                    // Feedback: paling bawah, terpisah visual
+                    // Feedback: paling bawah, terpisah visual - SELURUH KARTU CLICKABLE
                     Spacer(Modifier.height(16.dp))
                     Box(
                         Modifier
@@ -474,7 +474,8 @@ fun ProfileScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .background(KyoraPrimary.copy(alpha = 0.12f))
                             .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                            .padding(15.dp),
+                            .padding(15.dp)
+                            .clickable { onOpenFeedback() },  // ENTIRE CARD CLICKABLE
                     ) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -500,8 +501,7 @@ fun ProfileScreen(
                                 Modifier
                                     .size(40.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(KyoraPrimary)
-                                    .clickable { onOpenFeedback() },
+                                    .background(KyoraPrimary),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(

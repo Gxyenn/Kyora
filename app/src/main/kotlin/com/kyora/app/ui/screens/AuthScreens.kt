@@ -517,7 +517,8 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
             .clip(shape)
             .background(KyoraCard)
             .border(1.dp, KyoraBorder.copy(alpha = 0.6f), shape)
-            .padding(16.dp),
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState()),  // ADD SCROLL
     ) {
         Text(
             "Sebelum mulai",
@@ -532,6 +533,9 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
             "Nama, email, dan foto profil Google dipakai untuk masuk dan menandai komentar.",
             "Bookmark, riwayat, dan komentar disimpan di server dan tersinkron ke akunmu.",
             "Komentar yang melanggar dapat dihapus oleh admin.",
+            "Konten dewasa (hentai) otomatis disembunyikan dari beranda, pencarian, dan notifikasi.",
+            "Data minim: hanya nama, email, dan foto Google untuk akun.",
+            "Komentar dimoderasi. Kamu kendali notifikasi & cache kapan saja di Pengaturan.",
         ).forEach { line ->
             Row(Modifier.padding(bottom = 6.dp)) {
                 Box(
