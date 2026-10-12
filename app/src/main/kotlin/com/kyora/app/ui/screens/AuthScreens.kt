@@ -326,6 +326,14 @@ private val INTRO_STEPS = listOf(
         "Bookmark dan riwayat tersimpan di akunmu, jadi tetap ada walau dipasang ulang atau ganti " +
             "perangkat — dan kabar episode baru datang lengkap dengan posternya.",
     ),
+    IntroStep(
+        KyoraIcons.Shield,
+        "KEBIJAKAN",
+        "Konten aman & privasi",
+        "Konten dewasa (hentai) otomatis disembunyikan dari beranda, pencarian, dan notifikasi. " +
+            "Data minim: hanya nama, email, dan foto Google untuk akun. Komentar dimoderasi. " +
+            "Kamu kendali notifikasi & cache kapan saja di Pengaturan.",
+    ),
 )
 
 /**

@@ -115,6 +115,8 @@ data class ChatPartner(
     val last: String,
     val lastAt: Long,
     val unread: Int,
+    /** Jenis: "chat" = percakapan biasa, "feedback" = masukan sistem dari user */
+    val kind: String = "chat",
     /** Email, peran, dan label lawan bicara — supaya daftar tidak menampilkan "Pengguna". */
     val email: String = "",
     val role: UserRole = UserRole.MEMBER,
@@ -127,6 +129,7 @@ data class ChatPartner(
     /** Nama tampilan: username menang atas nama Google, seperti di seluruh aplikasi. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
     val isAdmin: Boolean get() = role == UserRole.ADMIN
+    val isFeedback: Boolean get() = kind == "feedback"
 }
 
 internal fun parseInboxItem(o: JSONObject): InboxItem = InboxItem(
@@ -173,6 +176,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     last = o.optString("last"),
                     lastAt = o.optLong("last_at", 0L),
                     unread = o.optInt("unread", 0),
+                    kind = o.optString("kind").ifBlank { "chat" },
                     email = o.optString("email"),
                     role = UserRole.fromWire(o.optString("role")),
                     tag = o.optString("tag"),

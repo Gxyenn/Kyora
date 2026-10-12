@@ -1139,9 +1139,9 @@ const server = http.createServer(async (req, res) => {
         return fail(res, 403, "Hanya Developer yang boleh melihat daftar percakapan");
       }
       // Hanya percakapan yang melibatkan pemilik — jangan sampai obrolan antar pengguna lain
-      // ikut terlihat di panel pemilik.
+      // ikut terlihat di panel pemilik. Termasuk feedback (kind='feedback').
       const { rows } = await pool.query(
-        `SELECT i.user_id, i.from_id, i.body, i.created_at, i.is_read,
+        `SELECT i.user_id, i.from_id, i.body, i.created_at, i.is_read, i.kind,
                 COALESCE(NULLIF(u.name, ''), u.email) AS nama_lawan,
                 COALESCE(u.avatar_url, '')            AS avatar_lawan,
                 COALESCE(u.email, '')                 AS email_lawan,
@@ -1149,7 +1149,7 @@ const server = http.createServer(async (req, res) => {
                 COALESCE(u.tag, '')                   AS tag_lawan
            FROM inbox i
            LEFT JOIN users u ON u.id = CASE WHEN i.from_id <> $1 THEN i.from_id ELSE i.user_id END
-          WHERE i.kind = 'chat' AND (i.user_id = $1 OR i.from_id = $1)
+          WHERE i.kind IN ('chat', 'feedback') AND (i.user_id = $1 OR i.from_id = $1)
           ORDER BY i.created_at DESC LIMIT 500`,
         [me.sub],
       );
@@ -1297,6 +1297,63 @@ const server = http.createServer(async (req, res) => {
           aku[0]?.role || "member",
         ],
       );
+      return json(res, 200, { data: { ok: true } });
+    }
+
+    /* ---------------------------------------------------------------------- feedback ---- */
+    // Masukan dari user → masuk inbox owner sebagai kind="feedback" (bukan chat).
+    // User tidak pernah lihat chat dengan owner. Owner lihat di Chat Manager dengan label khusus.
+    if (path === "/feedback" && method === "POST") {
+      const b = await readBody(req);
+      const me = await identify(req, b.sub, b.email, b.name);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+
+      const body = String(b.body || "").trim();
+      if (!body) return fail(res, 400, "Isi masukan tidak boleh kosong");
+      if (body.length > 5000) return fail(res, 400, "Masukan terlalu panjang (maks 5000)");
+
+      // Jeda anti-spam feedback: 30 detik per user
+      const { rows: terakhirFeedback } = await pool.query(
+        "SELECT created_at FROM inbox WHERE from_id = $1 AND kind = 'feedback' ORDER BY created_at DESC LIMIT 1",
+        [me.sub],
+      );
+      if (terakhirFeedback[0]) {
+        const sisa = 30 - (Date.now() - ms(terakhirFeedback[0].created_at)) / 1000;
+        if (sisa > 0) {
+          return fail(res, 429, `Sabar ya — tunggu ${Math.ceil(sisa)} detik sebelum kirim masukan lagi.`);
+        }
+      }
+
+      // Gambar (array URL) - disimpan di body sebagai marker, bisa diparsing di sisi owner
+      const images = Array.isArray(b.images) ? b.images.filter((u) => typeof u === "string" && u.startsWith("http")) : [];
+      const bodyWithImages = images.length > 0 ? `${body}\n\n[Gambar: ${images.length}]\n${images.join("\n")}` : body;
+
+      // Cari owner (pemilik pertama)
+      const pemilik = await ownerIdentity();
+      if (!pemilik) return fail(res, 503, "Pemilik aplikasi belum dikenal server");
+
+      const { rows: aku } = await pool.query(
+        "SELECT name, avatar_url FROM users WHERE id = $1",
+        [me.sub],
+      );
+
+      // Masukkan ke inbox owner dengan kind="feedback"
+      // thread_key kosong karena ini bukan percakapan dua arah
+      await pool.query(
+        `INSERT INTO inbox (user_id, kind, title, body, from_id, from_name, from_avatar, from_role, from_email)
+              VALUES ($1,'feedback',$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          pemilik.sub,
+          `Masukan: ${String(b.kategori || "Lainnya")}`,
+          bodyWithImages,
+          me.sub,
+          aku[0]?.name || "Pengguna",
+          aku[0]?.avatar_url || "",
+          aku[0]?.role || "member",
+          me.email || "",
+        ],
+      );
+
       return json(res, 200, { data: { ok: true } });
     }
 

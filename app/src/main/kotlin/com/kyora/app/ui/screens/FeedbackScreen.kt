@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -93,18 +94,26 @@ fun FeedbackScreen(onBack: () -> Unit) {
         scope.launch {
             sibuk = true
             galat = false
-            pesan = "Mengirim feedback ke Developer…"
+            pesan = "Mengirim masukan ke Developer…"
+            val user = repo.currentUser
             val lampiran = if (gambar.isEmpty()) "" else "#imgs ${gambar.joinToString("|")}\n"
-            val body = "[FEEDBACK SISTEM]\nJenis: $kategori\n\n$lampiran$teks"
-            repo.cloud.sendChat(body)
+            val deviceInfo = "Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})\n" +
+                "App: ${com.kyora.app.BuildConfig.VERSION_NAME} (${com.kyora.app.BuildConfig.VERSION_CODE})"
+            val body = """[FEEDBACK SISTEM]
+Kategori: $kategori
+Dari: ${user?.displayName.orEmpty()} (${user?.email.orEmpty()}) - ID: ${user?.id.orEmpty()}
+$deviceInfo
+
+$lampiran$teks""".trimIndent()
+            repo.cloud.sendFeedback(body, gambar)
                 .onSuccess {
                     isi = ""
                     gambar.clear()
-                    pesan = "Feedback terkirim ke Developer (gxyenndev@gmail.com)."
+                    pesan = "Masukan terkirim ke Developer. Terima kasih!"
                 }
                 .onFailure {
                     galat = true
-                    pesan = it.message ?: "Feedback gagal dikirim. Coba lagi."
+                    pesan = it.message ?: "Masukan gagal dikirim. Coba lagi."
                 }
             sibuk = false
         }
@@ -113,7 +122,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
     ) {
-        KyoraTopBar(title = "Feedback", onBack = onBack)
+        KyoraTopBar(title = "Kirim Masukan", onBack = onBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -122,9 +131,9 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard)
                     .border(1.dp, KyoraBorder.copy(alpha = .7f), RoundedCornerShape(18.dp)).padding(16.dp),
             ) {
-                Text("Kirim masukan", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Kirim masukan ke Developer", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(5.dp))
-                Text("Feedback akan dikirim otomatis ke Developer sebagai pesan sistem.", color = KyoraMutedForeground, fontSize = 11.sp)
+                Text("Dikirim sebagai pesan sistem rahasia — tidak muncul di chat biasa.", color = KyoraMutedForeground, fontSize = 11.sp)
                 Spacer(Modifier.height(16.dp))
                 Text("Jenis masukan", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
@@ -146,7 +155,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(KyoraPrimary),
                     decorationBox = { inner ->
                         Box(Modifier.padding(13.dp)) {
-                            if (isi.isEmpty()) Text("Ceritakan masalah atau saranmu…", color = KyoraMutedForeground, fontSize = 12.sp)
+                            if (isi.isEmpty()) Text("Ceritakan masalah, saran, atau keluhanmu…", color = KyoraMutedForeground, fontSize = 12.sp)
                             inner()
                         }
                     },
@@ -157,7 +166,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 if (gambar.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(gambar) { url ->
-                            AsyncImage(model = url, contentDescription = "Lampiran feedback", contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)))
+                            AsyncImage(model = url, contentDescription = "Lampiran masukan", contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -177,7 +186,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
             ) {
                 if (sibuk) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 else Icon(KyoraIcons.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp)); Text(if (sibuk) "Mengirim…" else "Kirim feedback", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Spacer(Modifier.width(8.dp)); Text(if (sibuk) "Mengirim…" else "Kirim masukan", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             pesan?.let { Text(it, color = if (galat) KyoraRose else KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
         }

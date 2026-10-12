@@ -100,6 +100,8 @@ fun ProfileScreen(
     onOpenStylePicker: () -> Unit = {},
     /** Membuka halaman Unduhan (episode yang tersimpan di perangkat). */
     onOpenDownloads: () -> Unit = {},
+    /** Membuka halaman Feedback. */
+    onOpenFeedback: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -463,6 +465,53 @@ fun ProfileScreen(
                             danger = true,
                             onClick = { showSignOut = true },
                         )
+                    }
+                    // Feedback: paling bawah, terpisah visual
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(KyoraPrimary.copy(alpha = 0.12f))
+                            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                            .padding(15.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Kirim Masukan",
+                                    color = KyoraPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Lapor bug, saran fitur, atau keluhan. Dikirim rahasia ke Developer.",
+                                    color = KyoraMutedForeground,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(KyoraPrimary)
+                                    .clickable { onOpenFeedback() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    KyoraIcons.Send,
+                                    contentDescription = "Kirim feedback",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

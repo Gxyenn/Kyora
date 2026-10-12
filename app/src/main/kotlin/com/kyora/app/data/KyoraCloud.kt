@@ -544,6 +544,23 @@ class KyoraCloud {
         Unit
     }
 
+    /** Kirim masukan (feedback) ke Developer sebagai pesan sistem.
+     *
+     * Beda dengan chat biasa: ini masuk ke inbox owner dengan `kind = "feedback"`,
+     * jadi tidak tercampur chat pribadi. User tidak pernah melihat chat dengan owner.
+     * Server otomatis menambahkan metadata (user info, device, app version).
+     */
+    suspend fun sendFeedback(
+        body: String,
+        images: List<String> = emptyList(),
+    ): Result<Unit> = runCatching {
+        val payload = JSONObject()
+            .put("body", body)
+            .put("images", JSONArray(images))
+        call("POST", "/feedback", payload)
+        Unit
+    }
+
     /** Profil lawan bicara (nama, foto, email) — untuk header percakapan. */
     suspend fun chatPeer(id: String): Result<ChatPeer?> = runCatching {
         parseChatPeer(call("GET", "/inbox/peer?id=${enc(id)}").optJSONObject("data"))
