@@ -327,7 +327,7 @@ private val INTRO_STEPS = listOf(
             "perangkat — dan kabar episode baru datang lengkap dengan posternya.",
     ),
     IntroStep(
-        KyoraIcons.Shield,
+        KyoraIcons.Verified,
         "KEBIJAKAN",
         "Konten aman & privasi",
         "Konten dewasa (hentai) otomatis disembunyikan dari beranda, pencarian, dan notifikasi. " +
