@@ -2,37 +2,61 @@ package com.kyora.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Penyaring judul dewasa.
  *
- * Katalog sumber (kuramanime) memuat judul bergenre dewasa (hentai). Aplikasi ini tidak
- * menampilkan konten itu sama sekali: judulnya **disembunyikan** dari beranda, jelajah,
- * pencarian, genre, jadwal, daftar terkait/rekomendasi, dan tidak bisa dibuka lewat halaman detail.
+ * ## Kenapa daftar dari genre saja tidak cukup
  *
- * Cara kerjanya:
+ * Endpoint genre penyedia hanya mengembalikan **satu halaman** untuk genre dewasa
+ * (`/genre/hentai` → 17 judul, `/genre/erotica` → 18 judul, `total_pages: 1`), sementara
+ * `/az/a` saja punya 214 halaman. Daftar item pada semua daftar (`/latest`, `/popular`, `/az/…`)
+ * **tidak memuat genre maupun peringkat usia**, jadi judul dewasa terbaru lolos begitu saja
+ * kalau hanya mengandalkan daftar dari genre.
  *
- *  1. [segarkan] mengambil **daftar slug** dari genre dewasa (endpoint `genre/<slug>`), seluruh
- *     halamannya, lalu menyimpannya di cache memori **dan** di `SharedPreferences`. Jadi
- *     penyaringan tetap bekerja walau pemanggilan itu gagal (luring / kuota habis) — daftar dari
- *     sesi sebelumnya masih dipakai.
- *  2. Setiap daftar anime dari API dilewatkan [saring] (lihat `VelyApi.penyaring`), satu titik
- *     saja, sehingga semua layar ikut bersih tanpa perlu diubah satu per satu.
- *  3. Halaman detail diperiksa [tersembunyiDetail] — slug, **genre (slug maupun namanya)**,
- *     peringkat usia, dan penanda `explicit` dari API. Judul yang belum masuk cache pun tertahan.
- *  4. **Daftar terkait & rekomendasi** di halaman detail juga disaring lewat [saringDetail],
- *     karena daftar itu dikirim API di dalam respons detail dan tidak lewat [saring].
+ * ## Sinyal yang benar-benar andal
  *
- * **Kenapa ada [siapkan].** Dulu [segarkan] hanya dijalankan di latar saat aplikasi dibuka, tanpa
- * ada yang menunggu. Akibatnya pada pemasangan baru (cache masih kosong) layar pertama tampil
- * sebelum daftar selesai diambil — dan judul dewasa sempat terlihat. Sekarang setiap daftar yang
- * hendak ditampilkan memanggil [siapkan] lebih dulu, yang **menunggu** penyegaran yang sedang
- * berjalan (dengan batas waktu) sehingga tidak ada jendela kosong itu lagi.
+ * Diperiksa langsung ke API: `explicit` **selalu** bernilai `"?"`, baik pada judul dewasa maupun
+ * judul yang sepenuhnya aman — jadi penanda itu tidak dipakai sebagai penentu. Yang benar-benar
+ * membedakan hanya ada di halaman detail:
+ *
+ * | Judul | `age_rating` | `genres` | `title` |
+ * |---|---|---|---|
+ * | dewasa | `"Rx: Hentai"` | memuat `hentai` | berawalan `[18+]` |
+ * | aman | `"G: Segala Usia"` | tanpa `hentai` | tanpa awalan |
+ *
+ * ## Cara kerjanya
+ *
+ * 1. **[siapkan]/[segarkan]** — kumpulkan slug dari genre dewasa. Cepat, tapi cakupannya kecil
+ *    (lihat di atas); ini hanya mempercepat penilaian judul yang sudah lama ada.
+ * 2. **[saringLengkap]** — saring yang sudah diketahui dewasa, lalu **nilai judul yang belum
+ *    dikenal** lewat halaman detailnya. Putusannya diingat selamanya (`slug_dewasa` /
+ *    `slug_aman`), jadi tiap judul hanya diperiksa **sekali seumur pemasangan**.
+ * 3. **[tertutup]** — dipakai [com.kyora.app.ui.components.AnimeCard] saat menggambar kartu.
+ *    Membaca [versi], sehingga kartu **langsung hilang** begitu judulnya dinilai dewasa — bahkan
+ *    kalau penilaian itu baru selesai beberapa detik setelah daftar tampil.
+ *
+ * ## Soal kecepatan
+ *
+ * Halaman detail memakan waktu ~2 detik, jadi menunggu seluruh halaman selesai dinilai akan
+ * membuat aplikasi terasa berat. Karena itu [saringLengkap] hanya menunggu [BATAS_TUNGGU_MS];
+ * sisanya **tetap dinilai di latar** oleh [lingkup] dan hasilnya menghilangkan kartu lewat
+ * [versi]. Jadi judul dewasa tidak pernah lolos permanen: paling lama ia tampil selama
+ * penilaiannya berjalan.
  */
 class KyoraHiddenFilter(
     context: Context,
@@ -42,38 +66,159 @@ class KyoraHiddenFilter(
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("kyora_filter", Context.MODE_PRIVATE)
 
-    /** Slug judul dewasa. Volatile karena ditulis dari coroutine latar, dibaca dari UI. */
+    /**
+     * Lingkup kerja khusus penyaring.
+     *
+     * Sengaja **terpisah** dari lingkup layar: kalau penilaian dijalankan di lingkup pemanggil,
+     * batas waktu [saringLengkap] akan membatalkannya dan judul yang belum dinilai tidak pernah
+     * selesai diperiksa. Dengan lingkup sendiri, sisa penilaian tetap jalan sampai tuntas.
+     */
+    private val lingkup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Slug yang sudah dipastikan dewasa. */
     @Volatile
-    private var slugs: Set<String> = prefs.getStringSet(KEY_SLUGS, emptySet()).orEmpty().toHashSet()
+    private var slugs: Set<String> = prefs.getStringSet(KEY_DEWASA, emptySet()).orEmpty().toHashSet()
 
     /**
-     * Kunci tunggal untuk penyegaran.
+     * Slug yang sudah diperiksa dan ternyata **aman**.
      *
-     * Dipakai supaya banyak layar yang memanggil [siapkan] bersamaan hanya memicu **satu**
-     * pengambilan, dan yang lain menunggu hasilnya — bukan menembak API berulang kali.
+     * Tanpa daftar ini, setiap halaman baru akan memicu permintaan detail untuk judul yang sama
+     * berulang kali. Daftar inilah yang membuat biayanya sekali saja per judul.
      */
+    private val aman: MutableSet<String> =
+        prefs.getStringSet(KEY_AMAN, emptySet()).orEmpty().toMutableSet()
+
+    /** Judul yang sedang dinilai — supaya judul yang sama tidak diminta dua kali bersamaan. */
+    private val sedangDinilai: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Nomor versi daftar dewasa.
+     *
+     * Dinaikkan setiap kali ada judul dewasa baru yang ditemukan. Karena ini state Compose,
+     * kartu yang membacanya (lewat [tertutup]) otomatis digambar ulang lalu menghilang.
+     */
+    val versi: MutableState<Int> = mutableIntStateOf(0)
+
+    /** Kunci tunggal penyegaran daftar genre; banyak layar bisa memanggil [siapkan] bersamaan. */
     private val kunci = Mutex()
 
-    /** Bila true, [saring] sudah pakai daftar terkini (dipakai untuk memutuskan segarkan ulang). */
+    /** Membatasi jumlah permintaan detail yang berjalan bersamaan saat menilai judul baru. */
+    private val batas = Semaphore(KONKURENSI)
+
+    /** Pelindung penulisan [slugs] dan [aman] dari beberapa coroutine sekaligus. */
+    private val gembok = Any()
+
+    /** Bila true, daftar genre sudah terisi pada sesi ini. */
     @Volatile
     var siap: Boolean = false
         private set
 
-    /** Jumlah judul yang disembunyikan pada sesi ini — dipakai keterangan kecil di pengaturan. */
+    /** Jumlah judul yang disembunyikan pada sesi ini. */
     @Volatile
     var jumlahDisembunyikan: Int = 0
         private set
 
-    /** Apakah judul dengan slug ini termasuk konten dewasa. */
+    /* ------------------------------------------------------------------ pemeriksaan ---- */
+
+    /** Apakah judul dengan slug ini sudah dipastikan dewasa. */
     fun tersembunyi(slug: String): Boolean = slug.isNotBlank() && slugs.contains(slug)
 
-    /** Saring satu daftar anime; urutannya dipertahankan. */
+    /**
+     * Dipakai komponen saat menggambar kartu.
+     *
+     * Membaca [versi] di dalamnya membuat Compose ikut menyegarkan kartu begitu daftar dewasa
+     * bertambah — jadi kartu hentai **langsung hilang** tanpa perlu memuat ulang halaman.
+     */
+    fun tertutup(slug: String): Boolean {
+        versi.value // dibaca sengaja: agar perubahan daftar memicu penggambaran ulang
+        return tersembunyi(slug)
+    }
+
+    /**
+     * Apakah halaman detail ini harus ditolak.
+     *
+     * Urutan pemeriksaan dari yang paling murah dan paling pasti:
+     *  1. slug sudah dikenal dewasa;
+     *  2. genre memuat `hentai` (slug **atau** nama — sebagian judul tidak punya slug konsisten);
+     *  3. `age_rating` dimulai `Rx` atau memuat kata `hentai` (bentuk aslinya `"Rx: Hentai"`,
+     *     sementara judul aman memakai `"G: Segala Usia"`);
+     *  4. judul detail berawalan `[18+]`;
+     *  5. field `explicit` — hanya dipercaya bila bernilai tegas.
+     */
+    fun tersembunyiDetail(detail: AnimeDetail): Boolean {
+        if (tersembunyi(detail.slug)) return true
+        if (detail.genres.any { ituDewasa(it) }) return true
+
+        val usia = detail.ageRating?.trim()?.lowercase().orEmpty()
+        if (usia.startsWith("rx")) return true
+        if (usia.contains("hentai")) return true
+
+        if (detail.title.trimStart().startsWith(PENANDA_18)) return true
+
+        return ditandaiEksplisit(detail.explicit)
+    }
+
+    /** Satu genre dianggap dewasa bila slug-nya terdaftar, atau namanya memuat kata itu. */
+    private fun ituDewasa(genre: Genre): Boolean {
+        if (genre.slug.trim().lowercase() in KATEGORI_DEWASA) return true
+        val nama = genre.name.trim().lowercase()
+        return KATEGORI_DEWASA.any { nama == it || nama.contains(it) }
+    }
+
+    /**
+     * Penanda `explicit` dari API.
+     *
+     * **Jangan diperlonggar.** Untuk katalog ini nilainya selalu `"?"` — baik pada judul dewasa
+     * maupun judul yang sepenuhnya aman. Versi sebelumnya menganggap "apa pun selain
+     * `false`/`0`/`no`" sebagai eksplisit, dan karena `"?"` bukan salah satunya, **seluruh
+     * katalog** akan ditandai dewasa: aplikasi menolak membuka semua anime. Karena itu hanya
+     * nilai yang benar-benar tegas yang diterima di sini.
+     */
+    private fun ditandaiEksplisit(nilai: String?): Boolean {
+        val v = nilai?.trim()?.lowercase().orEmpty()
+        return v in NILAI_EKSPLISIT
+    }
+
+    /* ------------------------------------------------------------------ penyaringan ---- */
+
+    /**
+     * Saring satu daftar anime berdasarkan yang **sudah diketahui** — tanpa jaringan.
+     *
+     * Dipakai oleh jalur yang tidak boleh menunggu. Untuk daftar yang baru dimuat, pakai
+     * [saringLengkap] supaya judul baru ikut dinilai.
+     */
     fun saring(list: List<Anime>): List<Anime> {
         if (slugs.isEmpty() || list.isEmpty()) return list
         val hasil = list.filterNot { slugs.contains(it.slug) }
         val dibuang = list.size - hasil.size
         if (dibuang > 0) jumlahDisembunyikan += dibuang
         return hasil
+    }
+
+    /**
+     * Saring daftar **sekaligus menilai judul yang belum dikenal** lewat halaman detailnya.
+     *
+     * Menunggu paling lama [BATAS_TUNGGU_MS]. Sisa judul yang belum selesai dinilai **tidak
+     * dibuang** dan **tidak dicatat aman** — penilaiannya lanjut di latar, lalu kartunya hilang
+     * sendiri lewat [versi] begitu hasilnya masuk.
+     */
+    suspend fun saringLengkap(list: List<Anime>): List<Anime> {
+        if (list.isEmpty()) return list
+
+        val tersisa = list.filterNot { slugs.contains(it.slug) }
+        val dibuang = list.size - tersisa.size
+        if (dibuang > 0) jumlahDisembunyikan += dibuang
+        if (tersisa.isEmpty()) return tersisa
+
+        val belumDinilai = tersisa.filter { it.slug.isNotBlank() && !aman.contains(it.slug) }
+        if (belumDinilai.isEmpty()) return tersisa
+
+        // Dijalankan di [lingkup], bukan di lingkup pemanggil: kalau batas waktu di bawah lewat,
+        // penilaian yang belum selesai tetap berjalan sampai tuntas.
+        val kerja = belumDinilai.map { anime -> lingkup.async { nilai(anime.slug) } }
+        withTimeoutOrNull(BATAS_TUNGGU_MS) { kerja.awaitAll() }
+
+        return tersisa.filterNot { slugs.contains(it.slug) }
     }
 
     /**
@@ -91,58 +236,72 @@ class KyoraHiddenFilter(
         )
     }
 
-    /**
-     * Apakah halaman detail ini harus ditolak.
-     *
-     * Memeriksa slug, genre (slug **dan** nama, karena sebagian judul tidak punya slug genre yang
-     * konsisten), peringkat usia, serta penanda `explicit` dari API.
-     */
-    fun tersembunyiDetail(detail: AnimeDetail): Boolean {
-        if (tersembunyi(detail.slug)) return true
-        if (detail.genres.any { ituDewasa(it) }) return true
-        val usia = detail.ageRating?.trim()?.lowercase().orEmpty()
-        if (usia.contains("hentai")) return true
-        if (usia.startsWith("rx")) return true
-        return ditandaiEksplisit(detail.explicit)
-    }
-
-    /** Satu genre dianggap dewasa bila slug-nya terdaftar, atau namanya memuat kata itu. */
-    private fun ituDewasa(genre: Genre): Boolean {
-        val slug = genre.slug.trim().lowercase()
-        if (slug in KATEGORI_DEWASA) return true
-        val nama = genre.name.trim().lowercase()
-        return KATEGORI_DEWASA.any { nama == it || nama.contains(it) }
-    }
+    /* ------------------------------------------------------------------ penilaian ---- */
 
     /**
-     * Penanda `explicit` dari API.
+     * Nilai satu judul dari halaman detailnya, lalu simpan putusannya.
      *
-     * Nilainya bisa berupa boolean, `"true"`, `"1"`, atau teks lain. Apa pun yang bukan penanda
-     * "tidak" dianggap eksplisit — untuk penyaringan, salah menahan satu judul jauh lebih ringan
-     * daripada meloloskan konten dewasa.
+     * Gagal jaringan bukan hal fatal: tidak ada yang dicatat, sehingga judul itu akan dicoba lagi
+     * pada pemuatan berikutnya (bukan dianggap aman).
      */
-    private fun ditandaiEksplisit(nilai: String?): Boolean {
-        val v = nilai?.trim()?.lowercase().orEmpty()
-        if (v.isEmpty()) return false
-        return v !in NILAI_TIDAK
+    private suspend fun nilai(slug: String) {
+        if (slug.isBlank() || slug in slugs || slug in aman) return
+        if (!sedangDinilai.add(slug)) return // sudah ada yang menilai judul ini
+        try {
+            batas.withPermit {
+                val detail = runCatching { api.detail(slug) }.getOrNull() ?: return@withPermit
+                catat(slug, tersembunyiDetail(detail))
+            }
+        } finally {
+            sedangDinilai.remove(slug)
+        }
     }
 
+    /** Simpan putusan satu judul. Dewasa masuk [slugs], aman masuk [aman]. */
+    private fun catat(slug: String, dewasa: Boolean) {
+        if (dewasa) {
+            val baru = synchronized(gembok) {
+                if (slug in slugs) {
+                    false
+                } else {
+                    slugs = slugs + slug
+                    true
+                }
+            }
+            if (baru) {
+                jumlahDisembunyikan += 1
+                simpan(KEY_DEWASA, slugs)
+                versi.value += 1 // kartu judul ini langsung hilang
+            }
+        } else {
+            synchronized(gembok) {
+                aman.add(slug)
+                if (aman.size > MAKS_AMAN) aman.clear()
+            }
+            simpan(KEY_AMAN, aman)
+        }
+    }
+
+    /* ------------------------------------------------------------------ penyegaran ---- */
+
     /**
-     * Pastikan daftar sudah terisi sebelum daftar anime ditampilkan.
+     * Pastikan daftar genre sudah terisi sebelum daftar anime ditampilkan.
      *
-     * Menunggu paling lama [batasMs] supaya layar pertama tidak menggantung kalau jaringan lambat.
-     * Bila cache sudah terisi (kasus normal setelah pemakaian pertama), fungsi ini langsung kembali.
+     * Menunggu paling lama [BATAS_TUNGGU_MS] supaya layar pertama tidak menggantung kalau
+     * jaringan lambat. Bila cache sudah terisi (kasus normal setelah pemakaian pertama),
+     * fungsi ini langsung kembali.
      */
-    suspend fun siapkan(batasMs: Long = BATAS_TUNGGU_MS) {
+    suspend fun siapkan() {
         if (siap || slugs.isNotEmpty()) return
-        withTimeoutOrNull(batasMs) { segarkan() }
+        withTimeoutOrNull(BATAS_TUNGGU_MS) { segarkan() }
     }
 
     /**
-     * Ambil ulang daftar slug dewasa dari API dan simpan ke cache.
+     * Ambil daftar slug dewasa dari endpoint genre dan simpan ke cache.
      *
-     * Sengaja **tidak melempar**: kegagalan jaringan atau kuota tidak boleh mengganggu aplikasi.
-     * Bila gagal, daftar lama (dari prefs) tetap dipakai.
+     * Ini hanya **lapis pertama** — cakupannya terbatas (lihat catatan kelas). Kelengkapan datang
+     * dari [saringLengkap]. Sengaja **tidak melempar**: kegagalan jaringan atau kuota tidak boleh
+     * mengganggu aplikasi, dan daftar lama dari cache tetap dipakai.
      */
     suspend fun segarkan(force: Boolean = false) {
         kunci.withLock {
@@ -153,22 +312,42 @@ class KyoraHiddenFilter(
                     runCatching { api.allSlugsOfGenre(genre) }.getOrNull()?.let { kumpulan += it }
                 }
             }
-            if (kumpulan.isNotEmpty()) {
-                slugs = kumpulan
-                runCatching { prefs.edit().putStringSet(KEY_SLUGS, kumpulan).apply() }
-                siap = true
+            if (kumpulan.isEmpty()) return
+            val adaBaru = synchronized(gembok) {
+                val sebelum = slugs.size
+                slugs = slugs + kumpulan
+                slugs.size > sebelum
             }
+            simpan(KEY_DEWASA, slugs)
+            siap = true
+            if (adaBaru) versi.value += 1
         }
     }
 
+    /* ------------------------------------------------------------------ penyimpanan ---- */
+
+    private fun simpan(kunciNama: String, nilai: Set<String>) {
+        runCatching { prefs.edit().putStringSet(kunciNama, nilai.toHashSet()).apply() }
+    }
+
     companion object {
-        private const val KEY_SLUGS = "slug_dewasa"
+        private const val KEY_DEWASA = "slug_dewasa"
+        private const val KEY_AMAN = "slug_aman"
 
-        /** Batas menunggu penyegaran pertama saat daftar anime hendak ditampilkan. */
-        private const val BATAS_TUNGGU_MS = 4_000L
+        /** Batas menunggu penilaian/penyegaran sebelum layar digambar. */
+        private const val BATAS_TUNGGU_MS = 2_500L
 
-        /** Nilai `explicit` yang berarti "tidak eksplisit". */
-        private val NILAI_TIDAK = setOf("false", "0", "no", "tidak", "none", "null", "-", "n")
+        /** Berapa permintaan detail yang boleh berjalan bersamaan saat menilai. */
+        private const val KONKURENSI = 6
+
+        /** Batas jumlah slug yang disimpan sebagai "sudah dinilai aman". */
+        private const val MAKS_AMAN = 20_000
+
+        /** Awalan judul halaman detail untuk judul dewasa. */
+        private const val PENANDA_18 = "[18+]"
+
+        /** Nilai `explicit` yang benar-benar berarti eksplisit. Lihat [ditandaiEksplisit]. */
+        private val NILAI_EKSPLISIT = setOf("true", "1", "yes", "ya", "eksplisit", "explicit")
 
         /** Genre yang seluruh judulnya disembunyikan. */
         val KATEGORI_DEWASA = setOf("hentai")

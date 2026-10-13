@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.GlassSurfaceSoft
@@ -61,6 +62,14 @@ fun AnimeCard(
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
 ) {
+    // Judul dewasa tidak pernah digambar.
+    //
+    // Pemeriksaan di sini — bukan hanya saat daftar dimuat — membuat kartu **langsung hilang**
+    // begitu penyaring menandai judulnya dewasa. Penilaian judul baru berjalan di latar karena
+    // halaman detailnya butuh sekitar dua detik; `tertutup` membaca versi penyaring, sehingga
+    // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
+    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
+
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -189,6 +198,14 @@ fun AnimeListRow(
     modifier: Modifier = Modifier,
     index: Int? = null,
 ) {
+    // Judul dewasa tidak pernah digambar.
+    //
+    // Pemeriksaan di sini — bukan hanya saat daftar dimuat — membuat kartu **langsung hilang**
+    // begitu penyaring menandai judulnya dewasa. Penilaian judul baru berjalan di latar karena
+    // halaman detailnya butuh sekitar dua detik; `tertutup` membaca versi penyaring, sehingga
+    // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
+    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
+
     Row(
         modifier
             .fillMaxWidth()
@@ -347,6 +364,14 @@ fun EditorialAnimeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Judul dewasa tidak pernah digambar.
+    //
+    // Pemeriksaan di sini — bukan hanya saat daftar dimuat — membuat kartu **langsung hilang**
+    // begitu penyaring menandai judulnya dewasa. Penilaian judul baru berjalan di latar karena
+    // halaman detailnya butuh sekitar dua detik; `tertutup` membaca versi penyaring, sehingga
+    // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
+    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
+
     Column(
         modifier
             .clip(RoundedCornerShape(10.dp))

@@ -139,7 +139,7 @@ class VelyApi(private val context: Context) {
     private suspend fun Page<Anime>.tersaring(): Page<Anime> {
         val f = penyaring ?: return this
         f.siapkan()
-        val sisa = f.saring(items)
+        val sisa = f.saringLengkap(items)
         return copy(items = sisa, hasNext = hasNext && sisa.isNotEmpty())
     }
 
@@ -222,7 +222,7 @@ class VelyApi(private val context: Context) {
         // Jadwal juga menunggu daftar siap, supaya judul dewasa tidak sempat muncul di sana.
         f.siapkan()
         return@withContext days.map { day ->
-            val tersaring = f.saring(day.items)
+            val tersaring = f.saringLengkap(day.items)
             day.copy(items = tersaring, count = tersaring.size)
         }
     }
