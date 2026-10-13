@@ -106,8 +106,10 @@ class KyoraRepo(context: Context) {
         // Begitu ada satu permintaan yang berhasil, tanda "perlu masuk ulang" langsung dibersihkan.
         cloud.onSessionValid = { if (perluMasukUlang) perluMasukUlang = false }
 
-        // Daftar judul dewasa diperbarui sekali di latar saat aplikasi dibuka. Tidak ada yang
-        // ditunggu: layar pertama langsung tampil, penyaringan memakai daftar cache lebih dulu.
+        // Daftar judul dewasa diambil di latar saat aplikasi dibuka. Layar pertama tidak lagi
+        // menunggu di sini, tetapi setiap daftar anime yang hendak digambar akan menunggu lewat
+        // `KyoraHiddenFilter.siapkan()` — jadi judul dewasa tidak sempat terlihat walau ini masih
+        // berjalan (lihat penjelasan di KyoraHiddenFilter).
         syncScope.launch { runCatching { filterDewasa.segarkan() } }
     }
 
@@ -120,7 +122,12 @@ class KyoraRepo(context: Context) {
      */
     suspend fun detailAnime(slug: String): AnimeDetail? {
         val d = api.detail(slug)
-        return if (filterDewasa.tersembunyiDetail(d)) null else d
+        if (filterDewasa.tersembunyiDetail(d)) return null
+        // Daftar "Terkait" & "Rekomendasi" dikirim di dalam respons yang sama dan **tidak** lewat
+        // `VelyApi.penyaring`, jadi keduanya harus disaring di sini — kalau tidak, judul dewasa
+        // masih bisa muncul di halaman anime yang sepenuhnya aman.
+        filterDewasa.siapkan()
+        return filterDewasa.saringDetail(d)
     }
 
     /**

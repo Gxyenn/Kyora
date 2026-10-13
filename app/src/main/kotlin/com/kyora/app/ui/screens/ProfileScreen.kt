@@ -474,8 +474,11 @@ fun ProfileScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .background(KyoraPrimary.copy(alpha = 0.12f))
                             .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                            .padding(15.dp)
-                            .clickable { onOpenFeedback() },  // ENTIRE CARD CLICKABLE
+                            // `clickable` dipasang **sebelum** `padding` supaya seluruh kartu benar-benar
+                            // bisa ditekan. Sebelumnya urutannya terbalik, jadi area 15dp di tepi kartu
+                            // (termasuk sebagian teksnya) tidak merespons sentuhan.
+                            .clickable { onOpenFeedback() }
+                            .padding(15.dp),
                     ) {
                         Row(
                             Modifier.fillMaxWidth(),

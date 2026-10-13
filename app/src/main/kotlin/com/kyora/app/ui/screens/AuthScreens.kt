@@ -14,6 +14,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,16 +51,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.GoogleSignInResult
 import com.kyora.app.data.Koneksi
+import com.kyora.app.data.KyoraLinks
 import com.kyora.app.ui.components.KyoraFaceAvatar
 import com.kyora.app.ui.components.KyoraMascotCard
 import com.kyora.app.ui.icons.KyoraIcons
@@ -68,17 +75,50 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.StyleStore
+import com.kyora.app.ui.theme.beranimasi
+import com.kyora.app.ui.theme.latarTema
+import com.kyora.app.ui.theme.temaChat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /* ---------------------------------------------------------------------------------- tata warna ---- */
 
-/** Latar misterius yang sama dipakai splash, onboarding, dan login — supaya terasa satu alur. */
-private fun introBackdrop(): Brush = Brush.verticalGradient(
-    0f to Color(0xFF0A0F16),
-    0.45f to Color(0xFF06080C),
-    1f to KyoraBackground,
-)
+/**
+ * Latar yang sama dipakai splash, onboarding, dan login — supaya terasa satu alur.
+ *
+ * Warnanya **mengikuti aksen yang sedang dipilih** pengguna (Pengaturan → Gaya Aplikasi), bukan
+ * dipaku ke satu warna biru-gelap. Sebelumnya tiga layar ini selalu tampil biru tua apa pun
+ * aksennya, sehingga terasa seperti aplikasi lain begitu pengguna mengubah tema. Sekarang seluruh
+ * alur pembuka memakai warna tema yang sama dengan sisa aplikasi.
+ */
+@Composable
+private fun introBackdrop(): Brush {
+    val aksen = StyleStore.aktif.value.aksen
+    return Brush.verticalGradient(
+        0f to lerp(KyoraBackground, Color(aksen.glowTop), 0.26f),
+        0.45f to Color(0xFF06080C),
+        1f to lerp(KyoraBackground, Color(aksen.glowBottom), 0.14f),
+    )
+}
+
+/**
+ * Permukaan layar pembuka: warna aksen, lalu **tema latar** yang dipilih pengguna (bila bukan
+ * bawaan) digambar di belakang konten. Dipakai splash, onboarding, dan login supaya ketiganya
+ * benar-benar mengikuti Gaya Aplikasi — bukan hanya layar-layar di dalam aplikasi.
+ */
+@Composable
+private fun Modifier.introSurface(): Modifier {
+    val gaya = StyleStore.aktif.value
+    val tema = remember(gaya.idTemaLatar) { temaChat(gaya.idTemaLatar) }
+    val dasar = this.background(introBackdrop())
+    // Tema "kyora" adalah bawaan: tidak perlu lapisan tambahan, warnanya sudah dari aksen.
+    return if (gaya.idTemaLatar != "kyora") {
+        dasar.latarTema(tema, aktif = tema.beranimasi())
+    } else {
+        dasar
+    }
+}
 
 /* ------------------------------------------------------------------------------------- splash ---- */
 
@@ -154,7 +194,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     }
 
     Box(
-        Modifier.fillMaxSize().background(introBackdrop()),
+        Modifier.fillMaxSize().introSurface(),
         contentAlignment = Alignment.Center,
     ) {
         // Cahaya lembut di belakang maskot — memberi kedalaman tanpa gambar tambahan.
@@ -351,7 +391,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
     val isLast = step == INTRO_STEPS.lastIndex
     val current = INTRO_STEPS[step]
 
-    Box(Modifier.fillMaxSize().background(introBackdrop())) {
+    Box(Modifier.fillMaxSize().introSurface()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -510,6 +550,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
 /** Kartu syarat: rapi, tenang, tanpa kotak centang bawaan yang melompat. */
 @Composable
 private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
@@ -517,8 +558,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
             .clip(shape)
             .background(KyoraCard)
             .border(1.dp, KyoraBorder.copy(alpha = 0.6f), shape)
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),  // ADD SCROLL
+            .padding(16.dp),
     ) {
         Text(
             "Sebelum mulai",
@@ -528,29 +568,71 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
 
-        listOf(
-            "Kyora hanya aplikasi stream. Video tidak di-host oleh aplikasi ini.",
-            "Nama, email, dan foto profil Google dipakai untuk masuk dan menandai komentar.",
-            "Bookmark, riwayat, dan komentar disimpan di server dan tersinkron ke akunmu.",
-            "Komentar yang melanggar dapat dihapus oleh admin.",
-            "Konten dewasa (hentai) otomatis disembunyikan dari beranda, pencarian, dan notifikasi.",
-            "Data minim: hanya nama, email, dan foto Google untuk akun.",
-            "Komentar dimoderasi. Kamu kendali notifikasi & cache kapan saja di Pengaturan.",
-        ).forEach { line ->
-            Row(Modifier.padding(bottom = 6.dp)) {
-                Box(
-                    Modifier
-                        .padding(top = 6.dp)
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(KyoraPrimary.copy(alpha = 0.8f))
+        // Isi syarat dipisah ke kolomnya sendiri yang tingginya **dibatasi** lalu bisa digulir.
+        //
+        // Kenapa tidak langsung memasang `verticalScroll` pada kolom kartunya: kolom induk di
+        // layar ini memakai `Spacer(weight = 1f)`, dan anak tanpa bobot di dalam kolom ber-bobot
+        // diukur dengan tinggi **tak terhingga**. Komponen yang bisa digulir menolak batas itu
+        // ("Vertically scrollable component was measured with an infinity maximum height
+        // constraints"), jadi tingginya harus dipatok dulu lewat `heightIn`.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 188.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            listOf(
+                "Kyora hanya aplikasi stream. Video tidak di-host oleh aplikasi ini.",
+                "Nama, email, dan foto profil Google dipakai untuk masuk dan menandai komentar.",
+                "Bookmark, riwayat, dan komentar disimpan di server dan tersinkron ke akunmu.",
+                "Komentar yang melanggar dapat dihapus oleh admin.",
+                "Konten dewasa (hentai) otomatis disembunyikan dari beranda, pencarian, dan notifikasi.",
+                "Data minim: hanya nama, email, dan foto Google untuk akun.",
+                "Komentar dimoderasi. Kamu kendali notifikasi & cache kapan saja di Pengaturan.",
+                "Kamu bisa meminta penghapusan data akun kapan saja lewat Kontak di halaman privasi.",
+            ).forEach { line ->
+                Row(Modifier.padding(bottom = 6.dp)) {
+                    Box(
+                        Modifier
+                            .padding(top = 6.dp)
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(KyoraPrimary.copy(alpha = 0.8f))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(line, color = KyoraMutedForeground, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            // Tautan ke halaman kebijakan privasi di situs resmi Kyora. Dibuka di peramban,
+            // jadi teks lengkapnya selalu versi terbaru — tidak ikut menua bersama APK.
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { uriHandler.openUri(KyoraLinks.PRIVACY) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.Info,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(13.dp),
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(line, color = KyoraMutedForeground, fontSize = 11.sp, lineHeight = 16.sp)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    "Baca Kebijakan Privasi lengkap",
+                    color = KyoraPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = TextDecoration.Underline,
+                )
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(KyoraBorder.copy(alpha = 0.45f)))
         Spacer(Modifier.height(10.dp))
 
@@ -610,6 +692,7 @@ fun LoginScreen(
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -621,7 +704,7 @@ fun LoginScreen(
     )
     LaunchedEffect(Unit) { appear = true }
 
-    Box(Modifier.fillMaxSize().background(introBackdrop())) {
+    Box(Modifier.fillMaxSize().introSurface()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -725,6 +808,33 @@ fun LoginScreen(
                     lineHeight = 16.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            // Persetujuan + tautan kebijakan privasi. Ditulis di sini (bukan hanya di langkah
+            // onboarding) supaya pengguna yang masuk lewat jalur "masuk lagi" tetap melihatnya,
+            // dan bisa membacanya sebelum menekan tombol Google.
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Dengan melanjutkan, kamu menyetujui",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "Kebijakan Privasi",
+                    color = KyoraPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.clickable { uriHandler.openUri(KyoraLinks.PRIVACY) },
                 )
             }
 

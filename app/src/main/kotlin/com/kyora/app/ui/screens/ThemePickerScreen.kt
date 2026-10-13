@@ -139,10 +139,13 @@ private fun KartuTema(tema: TemaChat, dipilih: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick),
     ) {
         // Pratinjau animasi hidup — memakai efek yang sama persis dengan layar obrolan.
+        //
+        // Nisbah 1.9 (bukan 2.6) dipilih supaya kotaknya tidak terlihat "gepeng": pada lebar
+        // layar ponsel, 2.6 menghasilkan pita yang terlalu pipih sehingga tema sulit dinilai.
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(2.6f),
+                .aspectRatio(1.9f),
         ) {
             TemaPratinjau(tema = tema, modifier = Modifier.fillMaxSize())
             Text(

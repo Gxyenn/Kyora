@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
  *    server hanya mengirim data.
  *  - **Token baru** → langsung didaftarkan ke server supaya notifikasi tidak berhenti sampai.
  *
- * Penyaringan konten dewasa: notifikasi episode baru yang slug-nya ada di daftar hentai
+ * Penyaringan konten dewasa: notifikasi episode baru yang judulnya ada di daftar hentai
  * (tersimpan di SharedPreferences oleh [KyoraHiddenFilter]) dibuang — tidak ditampilkan.
  */
 class KyoraMessagingService : FirebaseMessagingService() {
@@ -27,14 +27,16 @@ class KyoraMessagingService : FirebaseMessagingService() {
         val data = pesan.data
         val jenis = data["jenis"] ?: ""
 
-        // Penyaringan episode hentai: hanya untuk notifikasi episode/rilis (jenis kosong atau "episode").
-        // Balasan komentar (jenis="komentar") dan chat (jenis="chat") tidak disaring.
-        if (jenis.isBlank() || jenis == "episode") {
-            val episodeSlug = data["episode"] ?: ""
-            if (episodeSlug.isNotBlank() && isHentaiSlug(this, episodeSlug)) {
-                // Hentai: jangan tampilkan notifikasi.
-                return
-            }
+        // Penyaringan episode dewasa.
+        //
+        // Server mengirim `jenis = "anime"` untuk kabar episode baru (lihat `pushScan` di Edge
+        // Function), sedangkan penanda lama memakai `"episode"`. Keduanya harus dikenali —
+        // dulu hanya `"episode"` yang diperiksa, sehingga notifikasi judul dewasa lolos begitu
+        // saja. Balasan komentar (`komentar`) dan chat (`chat`) memang tidak disaring.
+        val jenisEpisode = jenis.isBlank() || jenis == "anime" || jenis == "episode"
+        if (jenisEpisode && isDewasa(this, data)) {
+            // Judul dewasa: jangan tampilkan notifikasi sama sekali.
+            return
         }
 
         val judul = pesan.notification?.title
@@ -59,18 +61,28 @@ class KyoraMessagingService : FirebaseMessagingService() {
     }
 
     /**
-     * Cek apakah slug episode termasuk konten dewasa.
-     * Membaca daftar slug hentai yang disimpan [KyoraHiddenFilter] di SharedPreferences.
+     * Benar bila notifikasi ini milik judul dewasa.
+     *
+     * Daftar slug-nya dibaca dari SharedPreferences yang diisi [KyoraHiddenFilter].
+     *
+     * Kunci `slug` pada payload adalah slug **anime** — dipakai langsung karena paling andal.
+     * `episode` hanya dipakai sebagai cadangan: bentuknya `judul-anime-episode-12`, jadi bagian
+     * sebelum `-episode-` adalah slug anime-nya. Versi sebelumnya hanya memeriksa `episode`, dan
+     * karena slug episode tidak pernah sama dengan slug anime, penyaringan praktis tidak pernah
+     * kena.
      */
-    private fun isHentaiSlug(context: Context, episodeSlug: String): Boolean {
+    private fun isDewasa(context: Context, data: Map<String, String>): Boolean {
         val prefs: SharedPreferences =
             context.getSharedPreferences("kyora_filter", Context.MODE_PRIVATE)
         val slugs = prefs.getStringSet("slug_dewasa", emptySet()).orEmpty()
         if (slugs.isEmpty()) return false
 
-        // Episode slug biasanya berformat "anime-slug-episode-N" atau "anime-slug-episode-N-sub"
-        // Kita ekstrak anime slug-nya (bagian sebelum "-episode-").
-        val animeSlug = episodeSlug.substringBefore("-episode-")
-        return slugs.contains(animeSlug)
+        val animeSlug = (data["slug"] ?: "").trim()
+        if (animeSlug.isNotBlank() && slugs.contains(animeSlug)) return true
+
+        val episodeSlug = (data["episode"] ?: "").trim()
+        if (episodeSlug.isBlank()) return false
+        val dariEpisode = episodeSlug.substringBefore("-episode-")
+        return dariEpisode.isNotBlank() && slugs.contains(dariEpisode)
     }
 }

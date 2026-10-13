@@ -179,10 +179,16 @@ fun WatchScreen(
                     ?: ep.streams.firstOrNull { it.quality == "720p" }
                     ?: ep.streams.firstOrNull()
                 ep.animeSlug?.let { animeSlug ->
-                    runCatching { repo.api.detail(animeSlug) }
-                        .onSuccess {
-                            anime = it
-                            PlayerHub.lastAnime = it
+                    // Lewat `repo.detailAnime`, bukan `repo.api.detail`: jalur itu menolak judul
+                    // dewasa (mengembalikan null) dan menyaring daftar terkait/rekomendasinya.
+                    // Jadi walau episode ini sampai ke pemutar lewat jalur tak terduga, metadata
+                    // judul dewasa tidak ikut dimuat ke panel pemutar.
+                    runCatching { repo.detailAnime(animeSlug) }
+                        .onSuccess { d ->
+                            if (d != null) {
+                                anime = d
+                                PlayerHub.lastAnime = d
+                            }
                         }
                     ditonton = repo.watchedEpisodes(animeSlug)
                 }

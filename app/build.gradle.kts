@@ -10,21 +10,51 @@ plugins {
 /**
  * Kredensial penandatanganan rilis.
  *
- * Dibaca dari `keystore.properties` di root project — berkas itu **tidak** di-commit
- * (lihat `.gitignore`). Kalau berkasnya tidak ada (mis. di CI yang hanya build debug), bagian
- * penandatanganan dilewati dan build tetap jalan.
+ * Bisa datang dari **dua tempat**, supaya build berjalan sama di mana pun:
+ *
+ *  1. berkas `keystore.properties` di root project (cara lokal / Codemagic) — berkas ini
+ *     **tidak** di-commit (lihat `.gitignore`);
+ *  2. **variabel lingkungan** (cara CI/VPS yang tidak mau menulis berkas ke dalam repo):
+ *     `KYORA_KEYSTORE_FILE`, `KYORA_STORE_PASSWORD`, `KYORA_KEY_ALIAS`, `KYORA_KEY_PASSWORD`.
  *
  * Isi keystore.properties:
- *     storeFile=../kyora-release.jks
+ *     storeFile=kyora-release.jks
  *     storePassword=…
  *     keyAlias=kyora
  *     keyPassword=…
+ *
+ * Kalau keduanya tidak ada, build **tetap berhasil**: APK rilis hanya tidak ditandatangani
+ * (`app-release-unsigned.apk`). Sebelumnya jalur ini rapuh — satu properti yang kosong membuat
+ * seluruh build gagal dengan pesan yang membingungkan, dan itu yang membuat build di VPS/CI
+ * berbeda hasilnya dari build lokal.
  */
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) {
         keystorePropsFile.inputStream().use { load(it) }
     }
+}
+
+/** Satu kredensial: menang `keystore.properties`, kalau kosong baru variabel lingkungan. */
+fun kredensial(nama: String, env: String): String? =
+    keystoreProps.getProperty(nama)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+val storeFileProp = kredensial("storeFile", "KYORA_KEYSTORE_FILE")
+val storePassProp = kredensial("storePassword", "KYORA_STORE_PASSWORD")
+val keyAliasProp = kredensial("keyAlias", "KYORA_KEY_ALIAS")
+val keyPassProp = kredensial("keyPassword", "KYORA_KEY_PASSWORD")
+
+/**
+ * Benar hanya bila **keempat** kredensial lengkap **dan** berkas keystore-nya benar-benar ada.
+ *
+ * Pemeriksaan berkas ini yang membuat build tidak gagal ketika keystore tidak tersedia: bagian
+ * penandatanganan cukup dilewati, dan `assembleRelease` tetap menghasilkan APK.
+ */
+val signingSiap: Boolean = run {
+    val berkas = storeFileProp?.let { rootProject.file(it) }
+    berkas != null && berkas.exists() &&
+        storePassProp != null && keyAliasProp != null && keyPassProp != null
 }
 
 android {
@@ -55,11 +85,11 @@ android {
 
     signingConfigs {
         create("release") {
-            if (keystorePropsFile.exists()) {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+            if (signingSiap) {
+                storeFile = rootProject.file(storeFileProp!!)
+                storePassword = storePassProp
+                keyAlias = keyAliasProp
+                keyPassword = keyPassProp
             }
         }
     }
@@ -81,7 +111,7 @@ android {
             //
             // Catatan: APK debug lama (yang bertanda tangan debug.keystore) harus di-uninstall
             // dulu karena tanda tangannya berbeda.
-            if (keystorePropsFile.exists()) {
+            if (signingSiap) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -101,8 +131,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Hanya tanda tangani kalau kredensialnya benar-benar ada.
-            if (keystorePropsFile.exists()) {
+            // Hanya tanda tangani kalau kredensialnya benar-benar ada. Kalau tidak, Gradle
+            // menghasilkan `app-release-unsigned.apk` — build tetap sukses di mana pun.
+            if (signingSiap) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

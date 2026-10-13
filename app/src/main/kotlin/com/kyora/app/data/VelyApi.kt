@@ -129,9 +129,16 @@ class VelyApi(private val context: Context) {
      */
     internal var penyaring: KyoraHiddenFilter? = null
 
-    /** Terapkan [KyoraHiddenFilter.saring] pada satu halaman hasil. */
-    private fun Page<Anime>.tersaring(): Page<Anime> {
+    /**
+     * Terapkan [KyoraHiddenFilter.saring] pada satu halaman hasil.
+     *
+     * [KyoraHiddenFilter.siapkan] dipanggil lebih dulu. Pada pemasangan baru daftar judul dewasa
+     * belum ada di cache, dan tanpa menunggu sebentar judul itu sempat tampil di layar pertama.
+     * Setelah cache terisi (pemakaian berikutnya) panggilan ini langsung kembali tanpa jeda.
+     */
+    private suspend fun Page<Anime>.tersaring(): Page<Anime> {
         val f = penyaring ?: return this
+        f.siapkan()
         val sisa = f.saring(items)
         return copy(items = sisa, hasNext = hasNext && sisa.isNotEmpty())
     }
@@ -212,6 +219,8 @@ class VelyApi(private val context: Context) {
         val days = parseSchedule(raw(buildUrl("/schedule", emptyMap())).optJSONArray("data"))
         val f = penyaring
         if (f == null) return@withContext days
+        // Jadwal juga menunggu daftar siap, supaya judul dewasa tidak sempat muncul di sana.
+        f.siapkan()
         return@withContext days.map { day ->
             val tersaring = f.saring(day.items)
             day.copy(items = tersaring, count = tersaring.size)

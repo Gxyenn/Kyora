@@ -553,10 +553,19 @@ class KyoraCloud {
     suspend fun sendFeedback(
         body: String,
         images: List<String> = emptyList(),
+        /** Jenis masukan: "Masalah", "Saran", atau "Lainnya". Server memakainya sebagai judul. */
+        kategori: String = "Lainnya",
+        /** Info perangkat, mis. "Xiaomi 2201117TG (Android 13)". Ditulis di server ke pesan. */
+        device: String = "",
+        /** Versi aplikasi, mis. "2.50 (25000)". */
+        appVersion: String = "",
     ): Result<Unit> = runCatching {
         val payload = JSONObject()
             .put("body", body)
             .put("images", JSONArray(images))
+            .put("kategori", kategori)
+        if (device.isNotBlank()) payload.put("device", device)
+        if (appVersion.isNotBlank()) payload.put("app_version", appVersion)
         call("POST", "/feedback", payload)
         Unit
     }

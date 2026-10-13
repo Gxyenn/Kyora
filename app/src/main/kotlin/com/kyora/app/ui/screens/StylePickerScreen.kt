@@ -210,10 +210,13 @@ private fun KartuTemaLatar(
             .padding(10.dp),
     ) {
         // Mini-scene: latar gelap + pendar aurora (radial dari warna tema) — bukan sekadar dua warna.
+        //
+        // Tinggi 64dp (dulu 46dp) supaya gradasinya punya ruang untuk terbaca. Pada 46dp kotaknya
+        // terlihat gepeng dan tema yang berbeda nyaris tampak sama satu sama lain.
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(46.dp)
+                .height(64.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF0B0913)),
         ) {
@@ -263,7 +266,7 @@ private fun PratinjauGaya(gaya: GayaAktif) {
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .height(150.dp)
+            .height(176.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Color(0xFF0B0913))
             .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp)),

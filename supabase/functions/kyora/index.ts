@@ -784,6 +784,14 @@ const JEDA_CHAT_DETIK = 5;
  */
 const JEDA_FOTO_DETIK = 60;
 
+/**
+ * Jeda antar **masukan (feedback)** dari satu pengguna: 30 detik.
+ *
+ * Masukan dikirim langsung ke Developer, jadi tanpa jeda satu orang bisa membanjiri kotak
+ * masuknya. Ditegakkan di server supaya tidak bisa dilewati dengan mengubah APK.
+ */
+const JEDA_FEEDBACK_DETIK = 30;
+
 /** Frasa yang wajib diketik Developer untuk mengonfirmasi penghapusan seluruh data. */
 const KONFIRMASI_HAPUS = "HAPUS DATA";
 
@@ -2490,10 +2498,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.asc&limit=200`,
       );
+      // Baris `feedback` memakai `thread_key` yang sama supaya Developer bisa membukanya. Bagi
+      // pengirimnya, masukan itu bukan percakapan — jadi tidak ikut ditampilkan di sisinya.
       // deno-lint-ignore no-explicit-any
-      await lengkapiPengirim(found as any[], await bolehPanel(me));
-      // deno-lint-ignore no-explicit-any
-      return ok((found as any[]).map(mapInbox));
+      const tampil = (found as any[]).filter(
+        (r) => r.kind !== "feedback" || String(r.user_id) === me.sub,
+      );
+      await lengkapiPengirim(tampil, await bolehPanel(me));
+      return ok(tampil.map(mapInbox));
     }
 
     /**
@@ -2506,9 +2518,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Email orang lain hanya dibuka untuk Developer — pengguna biasa cukup tahu nama,
       // username, dan fotonya.
       const bolehEmail = await bolehPanel(me);
+      // `feedback` ikut dibaca supaya Developer melihat masukan pengguna di Chat Manager.
+      // Bagi pengirimnya sendiri, baris itu disaring keluar di bawah — masukan bukan percakapan
+      // yang perlu dilihat pengguna.
       const found = await rows(
-        `inbox?kind=eq.chat&or=(user_id.eq.${enc(me.sub)},from_id.eq.${enc(me.sub)})` +
-          "&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read" +
+        `inbox?kind=in.(chat,feedback)&or=(user_id.eq.${enc(me.sub)},from_id.eq.${enc(me.sub)})` +
+          "&select=user_id,from_id,from_name,from_avatar,body,created_at,is_read,kind" +
           "&order=created_at.desc&limit=500",
       );
 
@@ -2533,6 +2548,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const peta = new Map<string, any>();
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) {
+        // Masukan hanya boleh terlihat oleh **penerimanya** (Developer). Pengirimnya tidak pernah
+        // melihat percakapan ini, jadi barisnya dilewati saat pemanggilnya bukan penerima.
+        if (r.kind === "feedback" && String(r.user_id) !== me.sub) continue;
         const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
         if (!lawan || lawan === me.sub) continue;
         const u = profilPeta.get(lawan);
@@ -2546,12 +2564,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             email: bolehEmail ? (u?.email ?? "") : "",
             role: resolveRole(u?.email, u?.role),
             tag: u?.tag ?? "",
+            kind: r.kind === "feedback" ? "feedback" : "chat",
             last: r.body ?? "",
             last_at: ms(r.created_at),
             unread: r.user_id === me.sub && !r.is_read ? 1 : 0,
           });
-        } else if (r.user_id === me.sub && !r.is_read) {
-          ada.unread += 1;
+        } else {
+          // Label `feedback` selalu menang atas `chat` biasa supaya Developer tidak melewatkannya.
+          if (r.kind === "feedback") ada.kind = "feedback";
+          if (r.user_id === me.sub && !r.is_read) ada.unread += 1;
         }
       }
       return [...peta.values()].sort((a, b) => b.last_at - a.last_at);
@@ -2581,6 +2602,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const dm = await rows(
         `inbox?user_id=eq.${enc(me.sub)}&kind=eq.chat&is_read=eq.false&select=id&limit=500`,
       );
+      // Masukan yang belum dibaca ikut dihitung **hanya untuk Developer** — pengguna tidak pernah
+      // melihat percakapan itu, jadi tidak boleh muncul sebagai badge di HP-nya.
+      let masukan = 0;
+      if (await bolehPanel(me)) {
+        const fb = await rows(
+          `inbox?user_id=eq.${enc(me.sub)}&kind=eq.feedback&is_read=eq.false&select=id&limit=200`,
+        );
+        masukan = fb.length;
+      }
       // Chat global: pesan yang lebih baru daripada penanda "sudah dibaca" milik pengguna.
       let global = 0;
       try {
@@ -2598,7 +2628,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       } catch {
         global = 0;
       }
-      return ok({ comments: komentar.length, dm: dm.length, global });
+      return ok({ comments: komentar.length, dm: dm.length + masukan, global });
     }
 
     /**
@@ -2840,6 +2870,102 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         kepada,
         `Pesan dari ${me.row?.name || "Pengguna"}`,
         text.startsWith("http") ? "Mengirim sebuah gambar" : text.slice(0, 150),
+        { jenis: "chat", dari: me.id.sub },
+      );
+      return ok({ ok: true });
+    }
+
+    /**
+     * Masukan dari pengguna → masuk kotak masuk Developer sebagai `kind = "feedback"`.
+     *
+     * **Kenapa bukan chat biasa.** Masukan tidak boleh tercampur percakapan pribadi: pengguna
+     * tidak perlu melihat "percakapan" dengan Developer, sedangkan Developer perlu melihatnya
+     * dengan label khusus. Pembedanya kolom `kind`.
+     *
+     * **Kenapa `thread_key` tetap diisi.** Rute `/inbox/thread` mencari pesan lewat kunci itu.
+     * Dengan memakai pasangan id yang sama seperti chat biasa, Developer bisa **membuka dan
+     * membaca** masukan tersebut memakai jalur yang sudah ada — tanpa rute baca terpisah.
+     * Sisi pengguna dilindungi dengan menyaring baris `feedback` di `/inbox/thread` dan
+     * `ringkasPercakapan` selama pemanggilnya bukan penerima (Developer).
+     *
+     * **Kenapa metadata ditulis di sini.** Kategori, versi aplikasi, dan tipe perangkat
+     * ditempel server, bukan oleh aplikasi. Isi masukan jadi tetap bersih — sebelumnya aplikasi
+     * menulis blok `[FEEDBACK SISTEM]` sendiri di badan pesan sehingga yang dibaca Developer
+     * selalu header yang sama, dan nilai itu juga bisa dipalsukan dari sisi klien.
+     */
+    if (path === "/feedback" && method === "POST") {
+      const payload = await readBody();
+      const me = await identifyAndSave(req, {
+        sub: payload.sub,
+        email: payload.email,
+        name: payload.name,
+        avatar: payload.avatar_url,
+      });
+      if (!me) return fail(401, "Login Google diperlukan");
+
+      const teks = String(payload.body ?? "").trim();
+      if (!teks) return fail(400, "Isi masukan tidak boleh kosong");
+      if (teks.length > 5000) return fail(400, "Masukan terlalu panjang (maks 5000)");
+
+      // Jeda anti-spam per pengguna.
+      const terakhir = await rows(
+        `inbox?from_id=eq.${enc(me.id.sub)}&kind=eq.feedback&select=created_at&order=created_at.desc&limit=1`,
+      );
+      if (terakhir[0]?.created_at) {
+        const sisa = JEDA_FEEDBACK_DETIK - (Date.now() - ms(terakhir[0].created_at)) / 1000;
+        if (sisa > 0) {
+          return fail(429, `Sabar ya — tunggu ${Math.ceil(sisa)} detik sebelum mengirim masukan lagi.`);
+        }
+      }
+
+      const pemilik = await ownerIdentity();
+      if (!pemilik) return fail(503, "Pemilik aplikasi belum dikenal server");
+
+      const kategori = String(payload.kategori ?? "Lainnya").trim().slice(0, 40) || "Lainnya";
+      const device = String(payload.device ?? "").trim().slice(0, 120);
+      const versi = String(payload.app_version ?? "").trim().slice(0, 40);
+
+      // Lampiran ditulis aplikasi sebagai penanda `#imgs` di badan pesan — bentuk yang sama
+      // dengan chat bergambar, jadi tampil sebagai gambar di sisi Developer tanpa penanganan
+      // khusus. Daftar `images` hanya cadangan untuk klien lama yang belum menulis penanda itu.
+      let isi = teks;
+      if (fotoDalam(teks) === 0 && Array.isArray(payload.images)) {
+        const urls = payload.images
+          .map((u: unknown) => String(u))
+          .filter((u: string) => u.startsWith("http"));
+        if (urls.length) isi = `#imgs ${urls.join("|")}\n${teks}`;
+      }
+
+      // Jejak teknis ditaruh di baris terpisah: terbaca Developer, tetapi tidak mengganggu isi.
+      const jejak: string[] = [];
+      if (versi) jejak.push(`Versi aplikasi: ${versi}`);
+      if (device) jejak.push(`Perangkat: ${device}`);
+      if (jejak.length) isi = `${isi}\n\n— ${jejak.join(" · ")}`;
+
+      await rows("inbox", {
+        method: "POST",
+        headers: REPR,
+        body: JSON.stringify({
+          user_id: pemilik.sub,
+          kind: "feedback",
+          thread_key: threadKey(me.id.sub, pemilik.sub),
+          title: `Masukan: ${kategori}`,
+          body: isi,
+          from_id: me.id.sub,
+          from_name: me.row?.name || "Pengguna",
+          from_avatar: me.row?.avatar_url ?? "",
+          from_role: resolveRole(me.id.email, me.row?.role),
+          is_read: false,
+        }),
+      });
+
+      // Kabar ke HP Developer supaya masukan tidak menunggu dibuka manual. `jenis: "chat"`
+      // dipakai supaya mengetuk notifikasi langsung membuka percakapan orangnya — masukan itu
+      // memang bisa dibaca lewat rute percakapan.
+      await pushKeUser(
+        pemilik.sub,
+        `Masukan baru · ${kategori}`,
+        fotoDalam(isi) > 0 ? "Mengirim foto" : teks.slice(0, 150),
         { jenis: "chat", dari: me.id.sub },
       );
       return ok({ ok: true });
