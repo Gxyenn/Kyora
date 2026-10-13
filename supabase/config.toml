@@ -1,0 +1,23 @@
+# ============================================================================
+#  Konfigurasi Supabase untuk proyek Kyora
+#
+#  Berkas ini sengaja ada di repositori supaya **deploy fungsi tidak mengubah
+#  perilaku secara tak sengaja**.
+#
+#  Kenapa penting: `supabase functions deploy` tanpa berkas ini memakai nilai
+#  bawaan `verify_jwt = true`. Fungsi `kyora` yang sudah ter-deploy memakai
+#  `verify_jwt = false` — aplikasi melakukan verifikasi sendiri terhadap ID
+#  token Google di dalam fungsi (`identifyAndSave`). Kalau nilainya terbalik
+#  saat deploy, **seluruh aplikasi langsung mati** karena gateway menolak
+#  setiap permintaan sebelum sampai ke kode.
+#
+#  Deploy:
+#      supabase functions deploy kyora --project-ref exroacinloirouierqkj
+# ============================================================================
+
+project_id = "Kyora"
+
+[functions.kyora]
+# Verifikasi identitas dilakukan di dalam fungsi (ID token Google), bukan oleh gateway.
+# Jangan diubah tanpa mengubah sisi aplikasi juga.
+verify_jwt = false
