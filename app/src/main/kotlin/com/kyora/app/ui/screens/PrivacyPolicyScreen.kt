@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -120,6 +121,25 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
                                     // Hanya kesalahan halaman utama yang dianggap gagal total —
                                     // satu gambar yang gagal tidak boleh menutup seluruh halaman.
                                     if (request?.isForMainFrame == true) {
+                                        memuat = false
+                                        gagal = true
+                                    }
+                                }
+
+                                /**
+                                 * Halaman yang **dijawab server dengan kode galat** (mis. 404 saat
+                                 * `/privasi` belum terbit di situs) tidak memicu `onReceivedError` —
+                                 * WebView menganggapnya halaman biasa. Tanpa penanganan ini yang
+                                 * tampil adalah halaman 404 milik penyedia hosting, bukan penjelasan
+                                 * dan tombol "Buka di peramban" milik Kyora.
+                                 */
+                                override fun onReceivedHttpError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    errorResponse: WebResourceResponse?,
+                                ) {
+                                    val kode = errorResponse?.statusCode ?: 0
+                                    if (request?.isForMainFrame == true && kode >= 400) {
                                         memuat = false
                                         gagal = true
                                     }
