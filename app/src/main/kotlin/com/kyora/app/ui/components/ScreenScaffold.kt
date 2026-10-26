@@ -115,6 +115,61 @@ fun KyoraTopBar(
  * Grid anime 3 kolom dengan paging otomatis saat scroll menyentuh bagian bawah,
  * plus header bebas (chip filter, dsb) yang ikut ter-scroll.
  */
+/**
+ * Versi **daftar satu baris** dari [PagedAnimeGrid].
+ *
+ * Dipakai layar yang lebih enak dibaca menurun (hasil pencarian, jadwal): poster kecil di kiri,
+ * judul dan keterangan di kanan. Kisi tiga kolom memaksa judul terpotong dan membuat keterangan
+ * seperti "Episode 12" tidak muat.
+ */
+@Composable
+fun PagedAnimeList(
+    pager: Pager<Anime>,
+    onOpen: (Anime) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    header: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
+    onEndReached: suspend () -> Unit,
+) {
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val terakhir = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = listState.layoutInfo.totalItemsCount
+            total > 0 && terakhir >= total - 6
+        }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { shouldLoadMore }.collect { if (it) onEndReached() }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (header != null) item { header() }
+
+        itemsIndexed(
+            items = pager.items,
+            key = { index, a -> "${a.slug}-$index" },
+        ) { index, anime ->
+            AnimeListRow(anime = anime, index = index, onClick = { onOpen(anime) })
+        }
+
+        item {
+            Box(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (pager.loadingMore) KyoraFaceLoadingRing(size = 46.dp)
+            }
+        }
+    }
+}
+
 @Composable
 fun PagedAnimeGrid(
     pager: Pager<Anime>,

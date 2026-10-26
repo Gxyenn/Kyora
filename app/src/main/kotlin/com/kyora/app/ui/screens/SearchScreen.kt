@@ -48,6 +48,7 @@ import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.PagedAnimeGrid
+import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.KyoraFaceLoadingRing
 import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.SkeletonGrid
@@ -160,9 +161,9 @@ fun SearchScreen(
                     icon = KyoraIcons.SearchOff,
                 )
 
-                // Hasil ditampilkan sebagai kisi kartu — persis seperti kartu di beranda: tiga
-                // kolom, mengalir ke bawah, dan bisa digulir. Bukan lagi daftar baris lebar.
-                else -> PagedAnimeGrid(
+                // Hasil ditampilkan sebagai daftar satu baris: judul utuh dan keterangan
+                // (Episode, status) muat, berbeda dengan kisi tiga kolom yang memotong judul.
+                else -> PagedAnimeList(
                     pager = pager,
                     onOpen = onOpen,
                     // Layar ini sudah punya padding 16dp sendiri, jadi sisi kiri/kanan kisi

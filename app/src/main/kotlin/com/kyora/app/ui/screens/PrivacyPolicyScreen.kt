@@ -78,7 +78,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().kyoraAmbientGlow(KyoraBackground)) {
+    Box(Modifier.fillMaxSize().kyoraAmbientGlow()) {
         Column(Modifier.fillMaxSize()) {
             KyoraTopBar(
                 title = "Kebijakan Privasi",
