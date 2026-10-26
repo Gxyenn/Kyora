@@ -167,6 +167,7 @@ object StyleStore {
         // pengaturan lama tidak lagi menimpa latar aplikasi.
         val temaLatar = "kyora"
         aktif.value = GayaAktif(aksen, latar, efek, temaLatar)
+        turunkanWarnaPermukaan(aksen)
     }
 
     /**
@@ -192,6 +193,7 @@ object StyleStore {
             .putString("$kunci.temalatar", gaya.idTemaLatar)
             .apply()
         aktif.value = gaya
+        turunkanWarnaPermukaan(gaya.aksen)
     }
 }
 

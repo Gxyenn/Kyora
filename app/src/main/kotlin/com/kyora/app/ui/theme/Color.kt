@@ -18,7 +18,15 @@ import androidx.compose.ui.graphics.Color
  */
 val KyoraBackground = Color(0xFF07070C)
 val KyoraForeground = Color(0xFFF5F4F8)
-val KyoraCard = Color(0xFF14121B)
+/**
+ * Warna permukaan **diturunkan dari aksen**, bukan angka mati.
+ *
+ * Sengaja `var` (bukan `@Composable get()`) supaya 672 pemakaian yang sudah ada tidak perlu
+ * diubah dan tidak ada satu pun yang jadi error compile. Nilainya diperbarui oleh
+ * [StyleStore] setiap kali tema dimuat atau disimpan.
+ */
+var KyoraCard = Color(0xFF14121B)
+    private set
 val KyoraCardForeground = Color(0xFFF5F4F8)
 // Warna aksen utama kini DINAMIS: berubah otomatis mengikuti pilihan aksen pengguna
 // (Gaya Aplikasi). Semua pemakaian lama (tombol, badge, glow, effect on/off) ikut berubah
@@ -30,7 +38,8 @@ val KyoraSecondary = Color(0xFF1D1A28)
 val KyoraSecondaryForeground = Color(0xFFD8D4E4)
 val KyoraMuted = Color(0xFF1D1A28)
 
-val KyoraMutedForeground = Color(0xFF9C97AC)
+var KyoraMutedForeground = Color(0xFF9C97AC)
+    private set
 
 /**
  * Warna percakapan: violet → ungu, senada tema Kyora.
@@ -60,7 +69,8 @@ val KyoraVioletSoft: Color
     get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionTo.toInt())
 val KyoraAccentForeground = Color(0xFF1A1030)
 val KyoraDestructive = Color(0xFFEF4444)
-val KyoraBorder = Color(0xFF2B2738)
+var KyoraBorder = Color(0xFF2B2738)
+    private set
 val KyoraInput = Color(0xFF1A1724)
 val KyoraRing = Color(0xFF8B5CF6)
 
@@ -124,3 +134,26 @@ val KyoraBannerTo = Color(0xFFBC9CFF)
 val KyoraActionFrom = Color(0xFF8B5CF6)
 val KyoraActionTo = Color(0xFFB98CFF)
 
+
+
+/** Campur dua warna; 0 = [a], 1 = [b]. */
+private fun campur(a: Color, b: Color, t: Float): Color = Color(
+    red = a.red + (b.red - a.red) * t,
+    green = a.green + (b.green - a.green) * t,
+    blue = a.blue + (b.blue - a.blue) * t,
+    alpha = a.alpha,
+)
+
+/**
+ * Hitung ulang warna permukaan dari aksen aktif.
+ *
+ * Kartu, garis, dan teks redup ikut berubah warna tema — sebelumnya hanya aksen yang berubah,
+ * sehingga permukaan terasa tidak nyambung. Rasio dijaga kecil supaya latar tetap gelap dan
+ * kontras teks tidak rusak.
+ */
+fun turunkanWarnaPermukaan(aksen: Aksen) {
+    val dasar = Color(aksen.primary)
+    KyoraCard = campur(Color(0xFF14121B), dasar, 0.10f)
+    KyoraBorder = campur(Color(0xFF2B2738), dasar, 0.22f)
+    KyoraMutedForeground = campur(Color(0xFF9C97AC), dasar, 0.14f)
+}
