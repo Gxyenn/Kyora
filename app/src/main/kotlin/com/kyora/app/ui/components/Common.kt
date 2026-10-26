@@ -456,6 +456,24 @@ fun kyoraBackdropBrush(): Brush {
         )
     }
     return when (gaya.latar.id) {
+        // Rimba: hijau pekat di bawah, cahaya menyaring dari atas.
+        "hutan" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.26f),
+            0.30f to Color(0xFF08130C),
+            1f to warnaBawah.copy(alpha = 0.12f),
+        )
+        // Samudra: biru dalam merata, kilau tipis di kaki layar.
+        "laut" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.18f),
+            0.55f to Color(0xFF06131C),
+            1f to warnaBawah.copy(alpha = 0.16f),
+        )
+        // Kabut: hampir rata, paling tenang.
+        "kabut" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.09f),
+            0.50f to Color(0xFF0B0F14),
+            1f to Color(0xFF07090C),
+        )
         // Fokus: semburat nyaris tak terlihat — konten paling menonjol.
         "fokus" -> Brush.verticalGradient(
             0f to warnaAtas.copy(alpha = 0.06f),
