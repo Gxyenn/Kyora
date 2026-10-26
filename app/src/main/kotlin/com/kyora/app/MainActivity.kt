@@ -955,7 +955,7 @@ private fun KyoraShell(
 
             // Pilih gaya aplikasi: aksen warna + latar + efek, berlaku di semua layar.
             composable(Routes.STYLE_PICKER) {
-                com.kyora.app.ui.screens.StylePickerScreen(onBack = { nav.popBackStack() })
+                ThemePickerScreen(onBack = { nav.popBackStack() })
             }
 
             // Halaman Unduhan: semua episode yang ada di perangkat. Saat tanpa internet halaman

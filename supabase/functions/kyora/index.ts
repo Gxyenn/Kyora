@@ -2938,6 +2938,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       // Jejak teknis ditaruh di baris terpisah: terbaca Developer, tetapi tidak mengganggu isi.
       const jejak: string[] = [];
+      // Email pengirim ikut ditulis supaya Developer tahu persis akun mana yang mengirim,
+      // tanpa harus membuka data pengguna satu per satu.
+      const emailPengirim = String(me.id.email ?? "").trim();
+      if (emailPengirim) jejak.push(`Email: ${emailPengirim}`);
       if (versi) jejak.push(`Versi aplikasi: ${versi}`);
       if (device) jejak.push(`Perangkat: ${device}`);
       if (jejak.length) isi = `${isi}\n\n— ${jejak.join(" · ")}`;
