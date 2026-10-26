@@ -333,21 +333,20 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
     // Bentuk & warna disamakan dengan badge skor supaya keduanya terbaca sebagai satu
     // keluarga penanda di poster, bukan dua tempelan berbeda gaya.
     val shape = RoundedCornerShape(7.dp)
-    val bg = if (overPoster) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.12f)
-    val border = if (overPoster) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.22f)
+    val bg = if (overPoster) Color.Black.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.12f)
     val fg = if (overPoster) Color.White else KyoraForeground
     Box(
         Modifier
             .clip(shape)
             .background(bg)
-            .border(1.dp, border, shape)
-            .padding(horizontal = 8.dp, vertical = 3.5.dp)
+            .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {
         Text(
             text = "EP $number",
-            color = fg,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
+            color = fg.copy(alpha = 0.92f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = 0.3.sp,
             maxLines = 1,
         )
     }

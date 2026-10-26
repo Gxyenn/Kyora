@@ -332,41 +332,23 @@ fun ProfileScreen(
                 }
             }
 
-            // Gaya aplikasi: aksen warna + latar + efek untuk SELURUH aplikasi.
+            // Tema: warna, latar, dan animasi untuk SELURUH aplikasi — satu tempat.
+            //
+            // Dulu terpisah jadi "Gaya Aplikasi" dan "Tema Obrolan", sehingga pengguna harus
+            // menebak mana yang mengubah apa, dan dua-duanya bisa saling menimpa. Sekarang satu
+            // baris, satu layar.
             item {
-                SettingsGroup("Gaya Aplikasi") {
+                SettingsGroup("Tema") {
                     ActionRow(
-                        label = "Aksen, latar & efek",
+                        label = "Warna, latar & animasi",
                         icon = KyoraIcons.Whatshot,
                         trailing = com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.nama,
-                        onClick = onOpenStylePicker,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Warna tombol & aksen (ungu, biru, dan lainnya) plus paket latar belakang — gaya semburat " +
-                            "dan animasinya jadi satu. Tersimpan per akun.",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-            }
-
-            // Tema obrolan: katalog tampilan latar chat dengan pratinjau animasi langsung.
-            item {
-                SettingsGroup("Tema Obrolan") {
-                    ActionRow(
-                        label = "Pilih tema obrolan",
-                        icon = KyoraIcons.Whatshot,
-                        trailing = com.kyora.app.ui.theme.temaChat(
-                            com.kyora.app.data.ThemeStore.aktif.value.id,
-                        ).nama,
                         onClick = onOpenThemePicker,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Ubah latar & warna gelembung di chat pribadi dan Chat Global. Semua tema " +
-                            "gratis dan pratinjaunya bisa dilihat langsung sebelum dipilih.",
+                        "Mengubah warna aksen, latar belakang, dan animasi untuk seluruh aplikasi, " +
+                            "termasuk obrolan. Perubahan baru berlaku setelah ditekan Simpan.",
                         color = KyoraMutedForeground,
                         fontSize = 10.5.sp,
                         lineHeight = 15.sp,
