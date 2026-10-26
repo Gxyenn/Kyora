@@ -752,6 +752,7 @@ private fun KyoraShell(
                     onOpenProfileSettings = { nav.navigate(Routes.PROFILE_SETTINGS) },
                     onOpenThemePicker = { nav.navigate(Routes.THEME_PICKER) },
                     onOpenStylePicker = { nav.navigate(Routes.STYLE_PICKER) },
+                    onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) },
                     onOpenGlobalChat = { nav.navigate(Routes.global(null)) },
                     onOpenEpisodeFromNotif = { episodeSlug, commentId ->
@@ -1046,6 +1047,8 @@ private fun MainPagerScreen(
     /** Membuka katalog tema obrolan (latar & warna chat). */
     onOpenThemePicker: () -> Unit,
     onOpenStylePicker: () -> Unit,
+    /** Membuka formulir masukan — dipakai kartu "Kirim Masukan" di Profil. */
+    onOpenFeedback: () -> Unit,
     onOpenChatManager: () -> Unit,
     /** Buka Chat Global langsung (dari header chat global di beranda). */
     onOpenGlobalChat: () -> Unit,
@@ -1104,6 +1107,7 @@ private fun MainPagerScreen(
                 onOpenProfileSettings = onOpenProfileSettings,
                 onOpenThemePicker = onOpenThemePicker,
                 onOpenStylePicker = onOpenStylePicker,
+                onOpenFeedback = onOpenFeedback,
                 onOpenDownloads = onOpenDownloads,
             )
         }
