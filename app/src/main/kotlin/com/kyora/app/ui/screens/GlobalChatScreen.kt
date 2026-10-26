@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.ChatDefaults
@@ -330,7 +331,7 @@ fun GlobalChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .latarTema(ThemeStore.aktif.value),
+            .kyoraAmbientGlow(),
     ) {
         KyoraTopBar(
             title = room?.name ?: "Chat Global",

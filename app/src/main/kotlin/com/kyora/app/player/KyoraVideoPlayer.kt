@@ -1043,8 +1043,10 @@ fun KyoraVideoPlayer(
 
         AnimatedVisibility(
             visible = controlsVisible && !locked && !inPip,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(180)),
+            // Jeda muncul/hilang kontrol dikurangi drastis: 220/180ms terasa lambat saat
+            // pemutar disentuh. Cukup satu kedipan supaya tidak terasa patah.
+            enter = fadeIn(tween(70)),
+            exit = fadeOut(tween(60)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize()) {

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.ChatPeer
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
@@ -305,7 +306,7 @@ fun ChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .latarTema(ThemeStore.aktif.value),
+            .kyoraAmbientGlow(),
     ) {
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()
