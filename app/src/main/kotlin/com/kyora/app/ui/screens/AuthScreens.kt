@@ -270,7 +270,7 @@ fun SplashScreen(onFinished: () -> Unit) {
         )
         if (menunggu) {
             Text(
-                "Sambungkan kembali untuk melanjutkan.",
+                "Sambungkan kembali, atau buka unduhan yang sudah tersimpan.",
                 color = KyoraMutedForeground.copy(alpha = 0.85f),
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center,
@@ -278,6 +278,24 @@ fun SplashScreen(onFinished: () -> Unit) {
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = 112.dp)
+                    .graphicsLayer { alpha = subtitle },
+            )
+            // Jalan masuk tanpa internet. Layar ini tidak punya akses ke navigasi (NavHost
+            // dibuat di lapisan lain), jadi yang dilakukan adalah melanjutkan masuk aplikasi:
+            // tab Unduhan membaca penyimpanan lokal dan tetap bisa dibuka tanpa koneksi.
+            Text(
+                "Masuk tanpa internet",
+                color = KyoraPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 94.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onFinished() }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .graphicsLayer { alpha = subtitle },
             )
             // Tombol Coba lagi: memeriksa koneksi segera, bukan menunggu putaran berikutnya.
