@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
+import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.Aksen
 import com.kyora.app.ui.theme.EfekLatar
@@ -128,13 +129,15 @@ fun ThemePickerScreen(onBack: () -> Unit) {
             }
         }
 
+        // Pratinjau **dipatok di atas**, bukan di dalam daftar. Sebelumnya ia ikut tergulir,
+        // jadi untuk melihat hasil pilihan pengguna harus menggulir balik ke atas.
+        Pratinjau(draft)
+
         LazyColumn(
             Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Pratinjau(draft.aksen, draft.latar, draft.efek) }
-
             item { Judul("Warna") }
             items(KATALOG_AKSEN, key = { "w-" + it.id }) { aksen ->
                 BarisWarna(
@@ -212,7 +215,10 @@ fun ThemePickerScreen(onBack: () -> Unit) {
  * "Bintang Kelap-Kelip" itu seperti apa sampai tema disimpan dan dipakai di seluruh aplikasi.
  */
 @Composable
-private fun Pratinjau(aksen: Aksen, latar: GayaLatar, efek: EfekLatar) {
+private fun Pratinjau(draft: GayaAktif) {
+    val aksen = draft.aksen
+    val latar = draft.latar
+    val efek = draft.efek
     val shape = RoundedCornerShape(20.dp)
 
     // Satu waktu bersama untuk semua partikel.
@@ -240,17 +246,12 @@ private fun Pratinjau(aksen: Aksen, latar: GayaLatar, efek: EfekLatar) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(150.dp)
+            .padding(horizontal = 16.dp)
+            .height(148.dp)
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(aksen.glowTop).copy(alpha = 0.55f),
-                        Color(0xFF0A0811),
-                        Color(aksen.glowBottom).copy(alpha = 0.22f),
-                    )
-                )
-            )
+            // Latar pratinjau memakai brush yang sama persis dengan aplikasi, dihitung dari
+            // pilihan sementara (draft) — jadi yang terlihat di sini memang yang akan dipakai.
+            .background(kyoraBackdropBrush(draft))
     ) {
         Canvas(Modifier.fillMaxSize()) {
             if (efek.id == "mati") return@Canvas

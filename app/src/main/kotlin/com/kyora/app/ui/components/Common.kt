@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -441,82 +442,50 @@ fun LoadingDots(modifier: Modifier = Modifier) {
  * sangat lembut (dari pojok kanan-atas dan kiri-bawah) memberi kesan ruang yang hidup, plus
  * gradasi vertikal tipis agar halaman terasa punya kedalaman — premium, bukan gradien mencolok.
  */
-fun kyoraBackdropBrush(): Brush {
-    val gaya = StyleStore.aktif.value
+fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif.value): Brush {
     val aksen = gaya.aksen
-    val warnaAtas = Color(aksen.glowTop)
-    val warnaBawah = Color(aksen.glowBottom)
-    // Kalau tema latar (katalog tema obrolan) dipilih, semburatnya ikut warna tema tersebut.
-    if (gaya.idTemaLatar != "kyora") {
-        val tema = com.kyora.app.ui.theme.temaChat(gaya.idTemaLatar)
-        return Brush.verticalGradient(
-            0f to tema.dari.copy(alpha = 0.30f),
-            0.5f to Color(0xFF0A0811),
-            1f to Color(0xFF08070C),
-        )
-    }
+    val atas = Color(aksen.glowTop)
+    val bawah = Color(aksen.glowBottom)
+
+    // Tiap gaya memakai warna **berbeda**, bukan hanya beda alpha. Versi sebelumnya hanya
+    // menggeser opasitas 2-4% dari warna aksen yang sama, sehingga semua gaya terlihat identik
+    // dan terasa "tidak terpasang".
     return when (gaya.latar.id) {
-        // Kyora: bawaan — ungu tipis yang lembut, tidak mengganggu poster.
-        "kyora" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.22f),
-            0.45f to Color(0xFF0B0913),
-            1f to Color(0xFF090710),
-        )
-        // Rimba: hijau pekat di bawah, cahaya menyaring dari atas.
-        "hutan" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.26f),
-            0.30f to Color(0xFF08130C),
-            1f to warnaBawah.copy(alpha = 0.12f),
-        )
-        // Samudra: biru dalam merata, kilau tipis di kaki layar.
-        "laut" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.18f),
-            0.55f to Color(0xFF06131C),
-            1f to warnaBawah.copy(alpha = 0.16f),
-        )
-        // Kabut: hampir rata, paling tenang.
-        "kabut" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.09f),
-            0.50f to Color(0xFF0B0F14),
-            1f to Color(0xFF07090C),
-        )
-        // Fokus: semburat nyaris tak terlihat — konten paling menonjol.
-        "fokus" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.06f),
-            0.45f to Color(0xFF0A0811),
-            1f to Color(0xFF08070C),
-        )
-        // Gemini: dua cahaya dari dua sisi bertemu di tengah.
-        "gemini" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.20f),
-            0.5f to Color(0xFF090710),
-            1f to warnaBawah.copy(alpha = 0.14f),
-        )
-        // Horizon: cahaya lebar di atas, bawah pekat.
-        "horizon" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.24f),
-            0.4f to Color(0xFF0A0812),
-            1f to Color(0xFF08070C),
-        )
-        // Aurora: tiga pita cahaya bertumpuk — paling dramatis, tetap gelap di tengah.
         "aurora" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.30f),
-            0.34f to warnaBawah.copy(alpha = 0.13f),
-            0.66f to Color(0xFF08070E),
-            1f to warnaAtas.copy(alpha = 0.17f),
+            0f to Color(0xFF07324A),
+            0.28f to Color(0xFF0E5B52),
+            0.55f to Color(0xFF1B1440),
+            0.80f to Color(0xFF0A0916),
+            1f to Color(0xFF07060C),
         )
-        // Sepi: hampir hitam rata, cahaya hanya menyentuh tepi atas.
+        "hutan" -> Brush.verticalGradient(
+            0f to Color(0xFF12301C),
+            0.42f to Color(0xFF0B1F13),
+            1f to Color(0xFF070C09),
+        )
+        "laut" -> Brush.verticalGradient(
+            0f to Color(0xFF0B2A3C),
+            0.50f to Color(0xFF08202E),
+            1f to Color(0xFF050D14),
+        )
+        "kabut" -> Brush.verticalGradient(
+            0f to Color(0xFF2A323B),
+            0.45f to Color(0xFF1A2027),
+            1f to Color(0xFF0E1216),
+        )
         "sepi" -> Brush.verticalGradient(
-            0f to warnaAtas.copy(alpha = 0.11f),
-            0.22f to Color(0xFF07060A),
-            1f to Color(0xFF07060A),
+            0f to Color(0xFF0B0A10),
+            0.30f to Color(0xFF060509),
+            1f to Color(0xFF040406),
         )
-        // Klasik: bawaan.
+        // kyora: bawaan — ungu lembut mengikuti aksen.
         else -> Brush.verticalGradient(
-            0f to Color(0xFF140E24).copy(alpha = 1f).lerpMenuju(warnaAtas, 0.75f),
+            0f to Color(0xFF140E24).lerpMenuju(atas, 0.75f),
             0.45f to Color(0xFF0B0913),
             1f to Color(0xFF090710),
         )
+    }.let { dasar ->
+        if (gaya.latar.id == "kyora") dasar else dasar
     }
 }
 
@@ -536,55 +505,96 @@ private fun Color.lerpMenuju(lain: Color, rasio: Float): Color = Color(
  * halaman tidak lagi datar — ada kedalaman, seperti cahaya ruangan yang memantul lembut.
  * Dipakai oleh Scaffold utama pada semua layar.
  */
-fun Modifier.kyoraAmbientGlow(latar: Color? = null): Modifier = this.drawWithContent {
-    // Latar (bila diminta) ikut digambar di sini supaya cahaya tetap berada di atasnya —
-    // bukan tertutup. Layar yang latarnya diberi lewat `.background(...)` sebelumnya sekarang
-    // cukup memanggil `kyoraAmbientGlow(KyoraBackground)`.
-    if (latar != null) drawRect(color = latar)
-    val aksen = StyleStore.aktif.value.aksen
-    val glowAtas = Color(aksen.glowTop)
-    val glowBawah = Color(aksen.glowBottom)
-    val lembut = size.minDimension * 0.95f
+@Composable
+fun Modifier.kyoraAmbientGlow(): Modifier {
+    val gaya = StyleStore.aktif.value
+    val aksen = gaya.aksen
+    val efek = gaya.efek
 
-    // Cahaya digambar **sebelum** konten. Versi sebelumnya menggambar `drawContent()` lebih dulu,
-    // jadi ketiga lapisan cahaya itu menimpa kartu dan teks — poster dan judul ikut berwarna
-    // ungu/pink dan kelihatan kusam. Sekarang letaknya benar-benar di belakang konten.
-    //
-    // Cahaya atas-kanan — paling terang dari ketiganya.
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(glowAtas.copy(alpha = 0.14f), Color.Transparent),
-            center = Offset(size.width * 0.95f, -size.height * 0.04f),
-            radius = lembut,
-        ),
-    )
-    // Cahaya bawah-kiri
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(glowBawah.copy(alpha = 0.09f), Color.Transparent),
-            center = Offset(size.width * 0.04f, size.height * 1.03f),
-            radius = lembut * 0.9f,
-        ),
-    )
-    // Semburat tengah kiri — sangat tipis, memberi kesan dimensi halaman.
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(glowAtas.copy(alpha = 0.05f), Color.Transparent),
-            center = Offset(-size.width * 0.15f, size.height * 0.42f),
-            radius = lembut * 0.7f,
-        ),
+    // Satu denyut bersama untuk seluruh partikel — hanya satu Canvas yang digambar ulang.
+    val waktu by rememberInfiniteTransition(label = "latarAplikasi").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing)),
+        label = "waktuLatar",
     )
 
-    drawContent()
+    val partikel = remember(efek.id) {
+        val acak = kotlin.random.Random(efek.id.hashCode())
+        List(30) {
+            floatArrayOf(
+                acak.nextFloat(),
+                acak.nextFloat(),
+                0.25f + acak.nextFloat() * 0.85f,
+                1.0f + acak.nextFloat() * 2.2f,
+                acak.nextFloat() * 6.28f,
+            )
+        }
+    }
+
+    return this.drawWithContent {
+        // Latar dipilih di sini, bukan oleh masing-masing layar — jadi pilihan tema berlaku di
+        // SEMUA layar, bukan hanya yang kebetulan memakainya.
+        drawRect(brush = kyoraBackdropBrush())
+
+        val lembut = size.minDimension * 0.95f
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(aksen.glowTop).copy(alpha = 0.12f), Color.Transparent),
+                center = Offset(size.width * 0.95f, -size.height * 0.04f),
+                radius = lembut,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(aksen.glowBottom).copy(alpha = 0.08f), Color.Transparent),
+                center = Offset(size.width * 0.04f, size.height * 1.03f),
+                radius = lembut * 0.9f,
+            ),
+        )
+
+        // Partikel. Sebelumnya komponen efek ini tidak pernah dipanggil di layar mana pun,
+        // jadi animasi apa pun yang dipilih pengguna tidak pernah terlihat.
+        if (efek.id != "mati") {
+            val w = size.width
+            val h = size.height
+            val warna = Color(aksen.primary)
+            partikel.forEach { p ->
+                val naik = efek.id == "gelembung" || efek.id == "debu"
+                val dasar = if (naik) p[1] - waktu * p[2] else p[1] + waktu * p[2]
+                val y = ((dasar % 1f) + 1f) % 1f
+                val ayun = if (efek.id == "salju" || efek.id == "gelembung") {
+                    kotlin.math.sin(waktu * 6.283f + p[4]) * 0.02f
+                } else {
+                    0f
+                }
+                val x = (((p[0] + ayun) % 1f) + 1f) % 1f
+                val alfa = 0.20f * (if (efek.id == "bintang") {
+                    0.4f + 0.6f * (0.5f + 0.5f * kotlin.math.sin(waktu * 12.566f + p[4] * 3f))
+                } else {
+                    1f
+                })
+                if (efek.id == "hujan") {
+                    drawLine(
+                        color = warna.copy(alpha = 0.28f),
+                        start = Offset(x * w, y * h),
+                        end = Offset(x * w, y * h + h * 0.02f),
+                        strokeWidth = p[3],
+                    )
+                } else {
+                    drawCircle(
+                        color = warna.copy(alpha = alfa),
+                        radius = p[3] * (if (efek.id == "gelembung") 2.2f else 1f),
+                        center = Offset(x * w, y * h),
+                    )
+                }
+            }
+        }
+
+        drawContent()
+    }
 }
 
-/**
- * Latar halaman percakapan.
- *
- * Bukan bidang rata seperti halaman lain: ada dua cahaya lembut (biru dan ungu) dari atas dan
- * bawah, senada warna gelembung pesan. Percakapan jadi terasa punya ruangnya sendiri daripada
- * sekadar daftar di atas latar hitam.
- */
 fun kyoraChatBackdropBrush(): Brush = Brush.verticalGradient(
     listOf(
         chatDari().copy(alpha = 0.13f),
