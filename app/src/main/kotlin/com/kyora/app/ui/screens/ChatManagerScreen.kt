@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.AppUser
@@ -142,7 +143,8 @@ fun ChatManagerScreen(
     Column(
         Modifier
             .fillMaxSize()
-            ,
+            // Latar tema, sama seperti layar lain. Sebelumnya layar ini datar.
+            .kyoraAmbientGlow(),
     ) {
         KyoraTopBar(
             title = "Chat",
