@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -434,14 +435,40 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                 )
             }
 
-            Spacer(Modifier.weight(1f))
+            // ── isi: satu-satunya bagian yang bergulir ─────────────────────────────────────
+            //
+            // Penanda langkah dan tombol sengaja diletakkan **di luar** area ini supaya selalu
+            // terlihat. Versi sebelumnya menaruh seluruh isi dalam satu kolom dengan
+            // `Spacer(weight = 1f)` di atasnya: begitu kartu syarat muncul di langkah terakhir,
+            // tinggi isinya melebihi layar sehingga tombol "Setuju & Mulai" terdorong ke luar
+            // layar — dan karena kolom induknya tidak bisa digulir, tombol itu **tidak bisa
+            // dijangkau sama sekali**.
+            //
+            // `heightIn(min = tinggi layar)` membuat isi tetap terpusat seperti semula ketika
+            // pendek, lalu bergulir begitu lebih panjang dari layar.
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                val tinggiIsi = maxHeight
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = tinggiIsi),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        // ── maskot: tidak ikut berganti, jadi tidak ada lompatan tata letak ──
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            KyoraMascotCard(size = 132.dp)
+                        }
 
-            // ── maskot: tidak ikut berganti, jadi tidak ada lompatan tata letak ────────────
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                KyoraMascotCard(size = 132.dp)
-            }
-
-            Spacer(Modifier.height(30.dp))
+                        Spacer(Modifier.height(30.dp))
 
             // ── isi langkah: silang-pudar + geser tipis ────────────────────────────────────
             AnimatedContent(
@@ -500,6 +527,9 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                 Column {
                     Spacer(Modifier.height(24.dp))
                     TermsCard(accepted = accepted, onToggle = { accepted = !accepted })
+                }
+            }
+                    }
                 }
             }
 
@@ -568,27 +598,19 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
 
-        // Isi syarat dipisah ke kolomnya sendiri yang tingginya **dibatasi** lalu bisa digulir.
+        // Daftar ini **tidak mengulang** kalimat di paragraf atas kartu. Sebelumnya tiga butir
+        // di sini menyalin persis isi paragraf tersebut, sehingga kalimat yang sama muncul dua
+        // kali dalam satu layar.
         //
-        // Kenapa tidak langsung memasang `verticalScroll` pada kolom kartunya: kolom induk di
-        // layar ini memakai `Spacer(weight = 1f)`, dan anak tanpa bobot di dalam kolom ber-bobot
-        // diukur dengan tinggi **tak terhingga**. Komponen yang bisa digulir menolak batas itu
-        // ("Vertically scrollable component was measured with an infinity maximum height
-        // constraints"), jadi tingginya harus dipatok dulu lewat `heightIn`.
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 188.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
+        // Kartu ini juga tidak lagi punya area gulir sendiri: sekarang seluruh isi layar yang
+        // bergulir (lihat [OnboardingScreen]), jadi tidak ada lagi gulir bersarang yang membuat
+        // isi kartu terpotong.
+        Column(Modifier.fillMaxWidth()) {
             listOf(
                 "Kyora hanya aplikasi stream. Video tidak di-host oleh aplikasi ini.",
                 "Nama, email, dan foto profil Google dipakai untuk masuk dan menandai komentar.",
                 "Bookmark, riwayat, dan komentar disimpan di server dan tersinkron ke akunmu.",
                 "Komentar yang melanggar dapat dihapus oleh admin.",
-                "Konten dewasa (hentai) otomatis disembunyikan dari beranda, pencarian, dan notifikasi.",
-                "Data minim: hanya nama, email, dan foto Google untuk akun.",
-                "Komentar dimoderasi. Kamu kendali notifikasi & cache kapan saja di Pengaturan.",
                 "Kamu bisa meminta penghapusan data akun kapan saja lewat Kontak di halaman privasi.",
             ).forEach { line ->
                 Row(Modifier.padding(bottom = 6.dp)) {

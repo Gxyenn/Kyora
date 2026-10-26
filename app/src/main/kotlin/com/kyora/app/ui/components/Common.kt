@@ -499,12 +499,20 @@ private fun Color.lerpMenuju(lain: Color, rasio: Float): Color = Color(
  * halaman tidak lagi datar — ada kedalaman, seperti cahaya ruangan yang memantul lembut.
  * Dipakai oleh Scaffold utama pada semua layar.
  */
-fun Modifier.kyoraAmbientGlow(): Modifier = this.drawWithContent {
-    drawContent()
+fun Modifier.kyoraAmbientGlow(latar: Color? = null): Modifier = this.drawWithContent {
+    // Latar (bila diminta) ikut digambar di sini supaya cahaya tetap berada di atasnya —
+    // bukan tertutup. Layar yang latarnya diberi lewat `.background(...)` sebelumnya sekarang
+    // cukup memanggil `kyoraAmbientGlow(KyoraBackground)`.
+    if (latar != null) drawRect(color = latar)
     val aksen = StyleStore.aktif.value.aksen
     val glowAtas = Color(aksen.glowTop)
     val glowBawah = Color(aksen.glowBottom)
     val lembut = size.minDimension * 0.95f
+
+    // Cahaya digambar **sebelum** konten. Versi sebelumnya menggambar `drawContent()` lebih dulu,
+    // jadi ketiga lapisan cahaya itu menimpa kartu dan teks — poster dan judul ikut berwarna
+    // ungu/pink dan kelihatan kusam. Sekarang letaknya benar-benar di belakang konten.
+    //
     // Cahaya atas-kanan — paling terang dari ketiganya.
     drawRect(
         brush = Brush.radialGradient(
@@ -529,6 +537,8 @@ fun Modifier.kyoraAmbientGlow(): Modifier = this.drawWithContent {
             radius = lembut * 0.7f,
         ),
     )
+
+    drawContent()
 }
 
 /**

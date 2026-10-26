@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -154,16 +155,16 @@ fun FeedbackScreen(onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
-            .kyoraAmbientGlow()
+            .kyoraAmbientGlow(KyoraBackground)
+            .imePadding()
             .padding(horizontal = 16.dp),
     ) {
         KyoraTopBar(title = "Kirim Masukan", onBack = onBack)
         Column(
             Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 120.dp),
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Column(
@@ -360,6 +361,38 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 }
             }
 
+
+            Text(
+                "Masukan yang dikirim berisi nama, email, versi aplikasi, dan tipe perangkatmu, " +
+                    "supaya masalahnya bisa ditelusuri. Tidak ada data lain yang ikut terkirim.",
+                color = KyoraMutedForeground.copy(alpha = .8f),
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // bar bawah: status + tombol kirim
+        //
+        // Dulu tombol ini ada di ujung daftar yang bergulir, jadi harus digulir jauh ke bawah
+        // dan tertutup keyboard saat mengetik. Sekarang letaknya tetap di kaki layar sehingga
+        // selalu terlihat dan selalu bisa ditekan.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            pesan?.let {
+                Text(
+                    it,
+                    color = if (galat) KyoraRose else if (terkirim) KyoraPrimary else KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             Button(
                 onClick = { kirim() },
                 enabled = bisaKirim,
@@ -381,32 +414,18 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                // Teks tombol sekaligus menjelaskan alasan tombolnya mati.
                 Text(
-                    if (sibuk) "Mengirim…" else "Kirim masukan",
+                    when {
+                        sibuk -> "Mengirim\u2026"
+                        isi.trim().length < 5 -> "Minimal 5 karakter"
+                        else -> "Kirim masukan"
+                    },
                     color = if (bisaKirim || sibuk) Color.White else KyoraMutedForeground,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                 )
             }
-
-            pesan?.let {
-                Text(
-                    it,
-                    color = if (galat) KyoraRose else if (terkirim) KyoraPrimary else KyoraMutedForeground,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            Text(
-                "Masukan yang dikirim berisi nama, email, versi aplikasi, dan tipe perangkatmu, " +
-                    "supaya masalahnya bisa ditelusuri. Tidak ada data lain yang ikut terkirim.",
-                color = KyoraMutedForeground.copy(alpha = .8f),
-                fontSize = 10.sp,
-                lineHeight = 15.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }
