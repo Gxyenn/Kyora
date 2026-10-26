@@ -455,8 +455,21 @@ class KyoraCloud {
      * Terbuka untuk **semua pengguna** sejak Kyora v2 — bukan hanya Developer — karena chat
      * antar-pengguna memang fiturnya. Isinya hanya percakapan yang melibatkan dirinya sendiri.
      */
+    /**
+     * Salinan terakhir daftar percakapan.
+     *
+     * Disimpan di memori supaya layar Kelola Chat langsung menampilkan isi terakhir saat dibuka
+     * kembali. Sebelumnya daftarnya selalu diambil dari nol, jadi setiap kali pengguna kembali
+     * dari beranda layar itu menampilkan keadaan "memuat" lagi padahal datanya baru saja dilihat.
+     */
+    private var cacheThreads: List<ChatPartner>? = null
+
+    /** Isi terakhir daftar percakapan, atau null bila belum pernah dimuat. */
+    fun cacheDaftarChat(): List<ChatPartner>? = cacheThreads
+
     suspend fun chatThreads(): Result<List<ChatPartner>> = runCatching {
         parseChatPartners(call("GET", "/chat/threads").optJSONArray("data"))
+            .also { cacheThreads = it }
     }
 
     /** Cari orang untuk diajak chat — nama, username, email, atau id. */

@@ -89,13 +89,15 @@ fun ChatManagerScreen(
     val repo = KyoraApplication.repo
     val aku = repo.currentUser
 
-    var threads by remember { mutableStateOf<List<ChatPartner>>(emptyList()) }
+    // Mulai dari salinan terakhir supaya layar ini tidak menampilkan keadaan memuat setiap kali
+    // dibuka kembali dari beranda. Server tetap disegarkan di belakang.
+    var threads by remember { mutableStateOf(repo.cloud.cacheDaftarChat() ?: emptyList()) }
     // Room langsung dari salinan terakhir atau room bawaan aplikasi — daftar tidak pernah kosong
     // dan tidak menampilkan keadaan memuat; server menyegarkannya di belakang.
     var rooms by remember { mutableStateOf(repo.cloud.cacheDaftarRoom() ?: ChatDefaults.rooms) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<AppUser>>(emptyList()) }
-    var sibuk by remember { mutableStateOf(true) }
+    var sibuk by remember { mutableStateOf(threads.isEmpty()) }
     var galat by remember { mutableStateOf<String?>(null) }
     // Kontak Developer selalu ada di paling atas, meski percakapannya belum pernah dimulai.
     var developer by remember { mutableStateOf<AppUser?>(null) }

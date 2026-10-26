@@ -820,7 +820,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(210.dp)
+            .height(252.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(KyoraCard)
             .clickable { onClick() }
