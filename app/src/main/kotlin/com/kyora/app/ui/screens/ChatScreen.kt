@@ -635,7 +635,17 @@ fun ChatScreen(
                     val id = target.id
                     hapusPesan = null
                     scope.launch {
-                        repo.deleteInbox(id).onSuccess { muat() }
+                        repo.deleteInbox(id).onSuccess {
+                            // Buang dari daftar di layar DAN dari salinan cache.
+                            //
+                            // Tanpa ini pesan yang sudah dihapus bisa muncul lagi: saat layar
+                            // dibuka ulang, `muat()` menampilkan isi cache lebih dulu, dan kalau
+                            // pengambilan dari server gagal (jaringan putus / lambat), pesan
+                            // lama itu tetap terlihat seolah penghapusan tidak terjadi.
+                            pesan = pesan.filterNot { it.id == id }
+                            repo.cloud.simpanCachePesanDm(peerId, pesan)
+                            muat()
+                        }
                     }
                 }) {
                     Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold)
