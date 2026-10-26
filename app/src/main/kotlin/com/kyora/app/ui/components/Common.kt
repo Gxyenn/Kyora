@@ -558,7 +558,38 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
 
         // Partikel. Sebelumnya komponen efek ini tidak pernah dipanggil di layar mana pun,
         // jadi animasi apa pun yang dipilih pengguna tidak pernah terlihat.
-        if (efek.id != "mati") {
+        // Kilau menyapu: satu pita cahaya diagonal yang bergerak pelan melintasi layar.
+        if (efek.id == "kilau") {
+            val geser = (waktu * 1.35f - 0.2f)
+            val x = geser * size.width
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(aksen.primary).copy(alpha = 0.10f),
+                        Color.Transparent,
+                    ),
+                    start = Offset(x - size.width * 0.45f, 0f),
+                    end = Offset(x + size.width * 0.25f, size.height),
+                ),
+            )
+        }
+
+        // Ombak halus: lima garis mendatar yang bergerak naik-turun perlahan.
+        if (efek.id == "ombak") {
+            for (i in 0 until 5) {
+                val y = size.height * (0.18f + i * 0.16f) +
+                    kotlin.math.sin(waktu * 6.283f + i * 1.3f) * 10f
+                drawLine(
+                    color = Color(aksen.primary).copy(alpha = 0.09f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.5f,
+                )
+            }
+        }
+
+        if (efek.id != "mati" && efek.id != "kilau" && efek.id != "ombak") {
             val w = size.width
             val h = size.height
             val warna = Color(aksen.primary)

@@ -124,6 +124,8 @@ val KATALOG_EFEK: List<EfekLatar> = listOf(
     EfekLatar("salju", "Salju Turun"),
     EfekLatar("debu", "Debu Cahaya"),
     EfekLatar("hujan", "Hujan Digital"),
+    EfekLatar("kilau", "Kilau Menyapu"),
+    EfekLatar("ombak", "Ombak Halus"),
 )
 
 /** Gaya menyeluruh yang sedang aktif — dibaca Compose di seluruh aplikasi. */

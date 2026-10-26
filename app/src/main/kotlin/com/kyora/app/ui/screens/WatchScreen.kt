@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AnimeDetail
 import com.kyora.app.data.Episode
@@ -270,7 +271,9 @@ fun WatchScreen(
     Box(
         Modifier
             .fillMaxSize()
-            
+            // Latar tema, sama seperti layar lain. Video menutupinya saat tampil, tapi bagian
+            // informasi di bawah jadi ikut bertema.
+            .kyoraAmbientGlow(),
     ) {
         when {
             episode == null && error != null -> ErrorState(
