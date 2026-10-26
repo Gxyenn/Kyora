@@ -61,6 +61,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.aksiGradien
 import com.kyora.app.ui.theme.KyoraVioletDeep
 import com.kyora.app.ui.theme.KyoraVioletSoft
 import kotlinx.coroutines.launch
@@ -313,11 +314,9 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(KyoraPrimary, KyoraChatTo)
-                            )
-                        )
+                        // Mengikuti aksen yang dipilih. Sebelumnya warnanya dipatok
+                        // (KyoraPrimary + KyoraChatTo) sehingga tidak ikut tema.
+                        .background(aksiGradien())
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -331,8 +330,8 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
                     Text(
                         "Tonton",
                         color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }

@@ -295,9 +295,19 @@ fun AnimeListRow(
 private fun metaBaris(anime: Anime): String {
     val bagian = mutableListOf<String>()
     anime.type?.takeIf { it.isNotBlank() }?.let { bagian += it.uppercase() }
-    anime.status?.takeIf { it.isNotBlank() }?.let { bagian += it }
+    // Status diterjemahkan supaya terbaca jelas, bukan potongan istilah asing.
+    anime.status?.takeIf { it.isNotBlank() }?.let { bagian += statusRingkas(it) }
     anime.score?.takeIf { it.isNotBlank() }?.let { bagian += "★ ${formatScore(it)}" }
-    return bagian.joinToString("  ·  ")
+    // Satu spasi saja: jarak ganda membuat baris terlihat berlubang.
+    return bagian.joinToString(" · ")
+}
+
+/** Istilah status yang lebih terbaca. */
+private fun statusRingkas(status: String): String = when (status.trim().lowercase()) {
+    "completed", "complete", "finished" -> "Tamat"
+    "ongoing", "airing", "currently airing" -> "Tayang"
+    "upcoming", "not yet aired" -> "Segera"
+    else -> status.trim()
 }
 
 
@@ -342,7 +352,9 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
             .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {
         Text(
-            text = "EP $number",
+            // Di daftar (bukan di atas poster) ditulis lengkap supaya jelas; di poster tetap
+            // singkat karena ruangnya sempit.
+            text = if (overPoster) "EP $number" else "Episode $number",
             color = fg.copy(alpha = 0.92f),
             fontSize = 10.sp,
             fontWeight = FontWeight.Normal,
