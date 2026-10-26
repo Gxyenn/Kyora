@@ -62,6 +62,7 @@ import com.kyora.app.ui.components.BentukTagDev
 import com.kyora.app.ui.components.GayaTagDev
 import com.kyora.app.ui.components.IKON_TAG_DEV
 import com.kyora.app.ui.components.IkonTagDev
+import androidx.compose.foundation.layout.statusBarsPadding
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.DevBadge
 import com.kyora.app.ui.components.BingkaiTagDev
@@ -245,6 +246,8 @@ fun ProfileSettingsScreen(
         Modifier
             .fillMaxSize()
             .kyoraAmbientGlow()
+            // Tanpa ini judul "Pengaturan Profil" tergambar di bawah jam status bar.
+            .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
         KyoraTopBar(title = "Pengaturan Profil", onBack = onBack)

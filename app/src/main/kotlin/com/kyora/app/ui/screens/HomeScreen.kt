@@ -927,13 +927,15 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
             Spacer(Modifier.height(7.dp))
             Text(
                 anime.title,
-                color = Color.White,
-                fontSize = 17.5.sp,
-                // Tidak tebal: judul di banner cukup tegas, bukan berteriak.
+                fontSize = 19.sp,
+                // Tidak tebal **bukan** berarti dikecilkan: ukurannya tetap, yang dikurangi
+                // bobotnya — dan warnanya diredupkan sedikit supaya terasa seperti keterangan
+                // di kaki poster, bukan judul yang berteriak.
                 fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.88f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 21.5.sp,
+                lineHeight = 23.sp,
             )
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -947,8 +949,8 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                     // Tombol kaca: latar tembus pandang + garis tepi aksen. Gradasi penuh
                     // terlalu berat dan menutupi poster di belakangnya.
                     .clip(RoundedCornerShape(11.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, KyoraPrimary.copy(alpha = 0.55f), RoundedCornerShape(11.dp))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .border(1.dp, KyoraPrimary.copy(alpha = 0.75f), RoundedCornerShape(11.dp))
                     .padding(horizontal = 15.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
