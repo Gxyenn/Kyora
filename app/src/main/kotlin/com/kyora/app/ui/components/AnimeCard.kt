@@ -136,7 +136,8 @@ fun AnimeCard(
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
                         .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.5f))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(7.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -146,7 +147,7 @@ fun AnimeCard(
                         formatScore(score),
                         color = Color.White,
                         fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -329,9 +330,11 @@ fun EpisodeBadgeText(raw: String?): String? {
  */
 @Composable
 fun EpisodeBadge(number: String, overPoster: Boolean = false) {
-    val shape = RoundedCornerShape(6.dp)
-    val bg = if (overPoster) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
-    val border = if (overPoster) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.22f)
+    // Bentuk & warna disamakan dengan badge skor supaya keduanya terbaca sebagai satu
+    // keluarga penanda di poster, bukan dua tempelan berbeda gaya.
+    val shape = RoundedCornerShape(7.dp)
+    val bg = if (overPoster) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.12f)
+    val border = if (overPoster) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.22f)
     val fg = if (overPoster) Color.White else KyoraForeground
     Box(
         Modifier
@@ -343,8 +346,8 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
         Text(
             text = "EP $number",
             color = fg,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
     }

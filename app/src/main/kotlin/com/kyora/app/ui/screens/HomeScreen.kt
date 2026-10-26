@@ -820,7 +820,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(252.dp)
+            .height(226.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(KyoraCard)
             .clickable { onClick() }
@@ -919,7 +919,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                             formatScore(s),
                             color = KyoraGold,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
@@ -928,11 +928,12 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
             Text(
                 anime.title,
                 color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 17.5.sp,
+                // Tidak tebal: judul di banner cukup tegas, bukan berteriak.
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 23.sp,
+                lineHeight = 21.5.sp,
             )
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -943,23 +944,26 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
             Spacer(Modifier.height(11.dp))
             Row(
                 Modifier
+                    // Tombol kaca: latar tembus pandang + garis tepi aksen. Gradasi penuh
+                    // terlalu berat dan menutupi poster di belakangnya.
                     .clip(RoundedCornerShape(11.dp))
-                    .background(aksiGradien())
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, KyoraPrimary.copy(alpha = 0.55f), RoundedCornerShape(11.dp))
                     .padding(horizontal = 15.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     KyoraIcons.PlayArrow,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = KyoraPrimary,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     "Tonton Sekarang",
-                    color = Color.White,
+                    color = KyoraPrimary,
                     fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }
