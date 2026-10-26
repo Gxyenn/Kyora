@@ -49,6 +49,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.ui.components.KyoraTopBar
@@ -79,6 +84,7 @@ private val KATEGORI = listOf("Masalah", "Saran", "Lainnya")
  *    sendiri di dalam badan pesan, sehingga yang dibaca Developer adalah teks header yang sama
  *    berulang di setiap masukan, bukan isi masukannya.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedbackScreen(onBack: () -> Unit) {
     val repo = KyoraApplication.repo
@@ -152,21 +158,70 @@ fun FeedbackScreen(onBack: () -> Unit) {
     val terkirim = pesan == "Masukan terkirim ke Developer. Terima kasih!"
     val bisaKirim = !sibuk && mengunggah == 0 && isi.trim().length >= 5
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .kyoraAmbientGlow(KyoraBackground)
-            .imePadding()
-            .padding(horizontal = 16.dp),
+    // Tampil sebagai **popup** (bottom sheet), bukan layar penuh: pengguna tidak berpindah
+    // halaman hanya untuk mengirim masukan, dan bisa menutupnya dengan menggeser ke bawah.
+    // Tinggi isi dibatasi `heightIn` — bukan `weight` — supaya sheet benar-benar setinggi
+    // isinya, tidak memenuhi layar, dan tidak bergantung pada tinggi induk.
+    ModalBottomSheet(
+        onDismissRequest = onBack,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = KyoraBackground,
+        dragHandle = null,
     ) {
-        KyoraTopBar(title = "Kirim Masukan", onBack = onBack)
         Column(
             Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .imePadding()
+                .padding(horizontal = 16.dp),
         ) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.Send,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Feedback User",
+                        color = KyoraForeground,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        "Langsung ke Developer",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                    )
+                }
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(KyoraBorder.copy(alpha = .3f))
+                        .clickable { onBack() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Close,
+                        contentDescription = "Tutup",
+                        tint = KyoraMutedForeground,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -427,6 +482,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 )
             }
         }
+    }
     }
 }
 

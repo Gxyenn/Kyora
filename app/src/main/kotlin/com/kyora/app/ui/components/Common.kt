@@ -474,6 +474,19 @@ fun kyoraBackdropBrush(): Brush {
             0.4f to Color(0xFF0A0812),
             1f to Color(0xFF08070C),
         )
+        // Aurora: tiga pita cahaya bertumpuk — paling dramatis, tetap gelap di tengah.
+        "aurora" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.30f),
+            0.34f to warnaBawah.copy(alpha = 0.13f),
+            0.66f to Color(0xFF08070E),
+            1f to warnaAtas.copy(alpha = 0.17f),
+        )
+        // Sepi: hampir hitam rata, cahaya hanya menyentuh tepi atas.
+        "sepi" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.11f),
+            0.22f to Color(0xFF07060A),
+            1f to Color(0xFF07060A),
+        )
         // Klasik: bawaan.
         else -> Brush.verticalGradient(
             0f to Color(0xFF140E24).copy(alpha = 1f).lerpMenuju(warnaAtas, 0.75f),

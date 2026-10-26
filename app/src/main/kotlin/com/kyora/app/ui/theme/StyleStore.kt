@@ -130,6 +130,49 @@ val KATALOG_AKSEN: List<Aksen> = listOf(
         bannerFrom = 0xFF3730A3.toInt(), bannerTo = 0xFFC7D2FE.toInt(),
         chatFrom = 0xFF6366F1.toInt(), chatTo = 0xFF818CF8.toInt(),
     ),
+    // ── Palet tambahan: nada dalam dan tenang, diambil dari logam & cahaya senja ──────────
+    Aksen(
+        "rosegold", "Rose Gold",
+        primary = 0xFFF9A8A8.toInt(), glowTop = 0xFF9F1239.toInt(), glowBottom = 0xFFFECDD3.toInt(),
+        actionFrom = 0xFFE11D48.toInt(), actionTo = 0xFFFFE4E6.toInt(),
+        bannerFrom = 0xFF881337.toInt(), bannerTo = 0xFFFFE4E6.toInt(),
+        chatFrom = 0xFFFB7185.toInt(), chatTo = 0xFFFECDD3.toInt(),
+    ),
+    Aksen(
+        "zamrud", "Zamrud Dalam",
+        primary = 0xFF34D399.toInt(), glowTop = 0xFF065F46.toInt(), glowBottom = 0xFF6EE7B7.toInt(),
+        actionFrom = 0xFF059669.toInt(), actionTo = 0xFFA7F3D0.toInt(),
+        bannerFrom = 0xFF064E3B.toInt(), bannerTo = 0xFFD1FAE5.toInt(),
+        chatFrom = 0xFF10B981.toInt(), chatTo = 0xFF6EE7B7.toInt(),
+    ),
+    Aksen(
+        "safir", "Safir Tengah Malam",
+        primary = 0xFF60A5FA.toInt(), glowTop = 0xFF1E3A8A.toInt(), glowBottom = 0xFF93C5FD.toInt(),
+        actionFrom = 0xFF2563EB.toInt(), actionTo = 0xFFBFDBFE.toInt(),
+        bannerFrom = 0xFF172554.toInt(), bannerTo = 0xFFDBEAFE.toInt(),
+        chatFrom = 0xFF3B82F6.toInt(), chatTo = 0xFF93C5FD.toInt(),
+    ),
+    Aksen(
+        "senja", "Senja Amber",
+        primary = 0xFFFBBF24.toInt(), glowTop = 0xFF92400E.toInt(), glowBottom = 0xFFFDE68A.toInt(),
+        actionFrom = 0xFFD97706.toInt(), actionTo = 0xFFFEF3C7.toInt(),
+        bannerFrom = 0xFF78350F.toInt(), bannerTo = 0xFFFEF3C7.toInt(),
+        chatFrom = 0xFFF59E0B.toInt(), chatTo = 0xFFFDE68A.toInt(),
+    ),
+    Aksen(
+        "grafit", "Grafit Elegan",
+        primary = 0xFFE2E8F0.toInt(), glowTop = 0xFF334155.toInt(), glowBottom = 0xFFCBD5E1.toInt(),
+        actionFrom = 0xFF64748B.toInt(), actionTo = 0xFFE2E8F0.toInt(),
+        bannerFrom = 0xFF1E293B.toInt(), bannerTo = 0xFFF1F5F9.toInt(),
+        chatFrom = 0xFF94A3B8.toInt(), chatTo = 0xFFE2E8F0.toInt(),
+    ),
+    Aksen(
+        "teal", "Teal Samudra",
+        primary = 0xFF2DD4BF.toInt(), glowTop = 0xFF115E59.toInt(), glowBottom = 0xFF99F6E4.toInt(),
+        actionFrom = 0xFF0D9488.toInt(), actionTo = 0xFFCCFBF1.toInt(),
+        bannerFrom = 0xFF134E4A.toInt(), bannerTo = 0xFFCCFBF1.toInt(),
+        chatFrom = 0xFF14B8A6.toInt(), chatTo = 0xFF99F6E4.toInt(),
+    ),
 )
 
 /** Aksen bawaan — violet asli Kyora. */
@@ -149,6 +192,8 @@ val KATALOG_LATAR: List<GayaLatar> = listOf(
     GayaLatar("fokus", "Fokus", "Semburat nyaris tidak terlihat — konten paling menonjol."),
     GayaLatar("gemini", "Gemini", "Dua cahaya dari dua sisi yang bertemu di tengah."),
     GayaLatar("horizon", "Horizon", "Cahaya lebar hanya di atas, bagian bawah pekat."),
+    GayaLatar("aurora", "Aurora", "Tiga pita cahaya bertumpuk, dramatis tapi tetap gelap."),
+    GayaLatar("sepi", "Sepi", "Hampir hitam rata, cahaya hanya menyentuh tepi atas."),
 )
 
 /**
