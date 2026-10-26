@@ -149,6 +149,7 @@ object StyleStore {
 
     private const val PREFS = "kyora_gaya"
     private const val KEY_AKUN = "gaya_"
+    private const val KEY_TERAKHIR = "akun_terakhir"
 
     val aktif: MutableState<GayaAktif> = mutableStateOf(GayaAktif())
 
@@ -168,10 +169,23 @@ object StyleStore {
         aktif.value = GayaAktif(aksen, latar, efek, temaLatar)
     }
 
+    /**
+     * Muat tema milik akun yang terakhir dipakai — dipanggil sekali saat aplikasi dibuka,
+     * sebelum layar pertama digambar, supaya tidak ada kedipan ke tema bawaan.
+     */
+    fun muatTerakhir(context: android.content.Context) {
+        val pemilik = prefs(context).getString(KEY_TERAKHIR, null)
+        muat(context, if (pemilik == "tamu") null else pemilik)
+    }
+
     /** Simpan gaya untuk satu akun dan langsung terapkan. */
     fun simpan(context: android.content.Context, akunId: String?, gaya: GayaAktif) {
         val kunci = KEY_AKUN + (akunId ?: "tamu")
         prefs(context).edit()
+            // Ingat pemilik tema ini. Tanpa ini, saat aplikasi dibuka ulang tema dimuat
+            // dengan kunci "tamu" dulu (bawaan), lalu berganti ketika akun dikenali —
+            // itulah kedipan "balik ke default" yang terasa seperti delay.
+            .putString(KEY_TERAKHIR, akunId ?: "tamu")
             .putString("$kunci.aksen", gaya.aksen.id)
             .putString("$kunci.latar", gaya.latar.id)
             .putString("$kunci.efek", gaya.efek.id)

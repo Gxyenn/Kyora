@@ -136,7 +136,7 @@ fun ThemePickerScreen(onBack: () -> Unit) {
             item { Pratinjau(draft.aksen, draft.latar, draft.efek) }
 
             item { Judul("Warna") }
-            items(KATALOG_AKSEN, key = { it.id }) { aksen ->
+            items(KATALOG_AKSEN, key = { "w-" + it.id }) { aksen ->
                 BarisWarna(
                     aksen = aksen,
                     aktif = aksen.id == draft.aksen.id,
@@ -144,8 +144,11 @@ fun ThemePickerScreen(onBack: () -> Unit) {
                 )
             }
 
+            // Kunci tiap kelompok diberi awalan. Id "kyora", "hutan", "laut", dan "kabut"
+            // dipakai di katalog Warna MAUPUN Latar; tanpa awalan, LazyColumn menerima dua
+            // key kembar dan melempar "Key was already used" begitu bagian Latar tergulir.
             item { Judul("Latar") }
-            items(KATALOG_LATAR, key = { it.id }) { latar ->
+            items(KATALOG_LATAR, key = { "l-" + it.id }) { latar ->
                 Pilihan(
                     teks = latar.nama,
                     keterangan = latar.deskripsi,
@@ -155,7 +158,7 @@ fun ThemePickerScreen(onBack: () -> Unit) {
             }
 
             item { Judul("Animasi latar") }
-            items(KATALOG_EFEK, key = { it.id }) { efek ->
+            items(KATALOG_EFEK,  key = { "e-" + it.id }) { efek ->
                 Pilihan(
                     teks = efek.nama,
                     keterangan = if (efek.id == "mati") "Tanpa partikel" else "Partikel bergerak pelan",

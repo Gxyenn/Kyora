@@ -25,7 +25,9 @@ class KyoraApplication : Application() {
         // Tema obrolan dimuat dari penyimpanan perangkat supaya layar chat langsung memakai
         // tema pilihan pengguna, tanpa kedipan tema bawaan dulu.
         com.kyora.app.data.ThemeStore.muat(this, null)
-        com.kyora.app.ui.theme.StyleStore.muat(this, null)
+        // Muat tema milik akun terakhir, bukan kunci "tamu", supaya layar pertama
+        // sudah memakai tema pilihan pengguna tanpa berkedip ke bawaan.
+        com.kyora.app.ui.theme.StyleStore.muatTerakhir(this)
     }
 
     companion object {
