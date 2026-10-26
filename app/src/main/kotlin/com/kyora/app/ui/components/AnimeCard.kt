@@ -213,19 +213,10 @@ fun AnimeListRow(
             .clip(RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(horizontal = 4.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
+        // menciptakan lubang kosong besar di tengah baris.
+        verticalAlignment = Alignment.Top,
     ) {
-        if (index != null) {
-            Text(
-                "%02d".format(index + 1),
-                color = KyoraPrimary.copy(alpha = 0.75f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.width(32.dp),
-            )
-        }
-
         Box(
             Modifier
                 .size(width = 86.dp, height = 127.dp)
@@ -256,27 +247,50 @@ fun AnimeListRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            // Badge EP sengaja TIDAK menempel di poster: menutupi karya dan sering menabrak
-            // teks poster yang sudah ada. Nomor episode tampil di baris meta di sebelah kanan.
+            // Nomor urut ditaruh di pojok poster: kecil, tembus pandang, tidak memakan
+            // lebar baris seperti versi sebelumnya (kolom 32dp di kiri).
+            if (index != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        "%02d".format(index + 1),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.width(14.dp))
 
-        Column(Modifier.weight(1f).height(127.dp)) {
+        // Tinggi mengikuti isi (bukan dipatok 127dp) dan tanpa `Spacer(weight)`, jadi judul,
+        // keterangan, dan episode menempel rapat dari atas. Sisa ruang — kalau ada — jatuh di
+        // bawah baris, bukan menganga di tengah.
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 21.sp,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
             Text(
                 metaBaris(anime),
-                color = KyoraMutedForeground,
-                fontSize = 12.sp,
+                color = KyoraMutedForeground.copy(alpha = 0.85f),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -343,8 +357,9 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
     // Bentuk & warna disamakan dengan badge skor supaya keduanya terbaca sebagai satu
     // keluarga penanda di poster, bukan dua tempelan berbeda gaya.
     val shape = RoundedCornerShape(7.dp)
-    val bg = if (overPoster) Color.Black.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.12f)
-    val fg = if (overPoster) Color.White else KyoraForeground
+    // Di daftar, badge memakai warna aksen (bukan abu) supaya ikut tema.
+    val bg = if (overPoster) Color.Black.copy(alpha = 0.38f) else KyoraPrimary.copy(alpha = 0.12f)
+    val fg = if (overPoster) Color.White else KyoraPrimary
     Box(
         Modifier
             .clip(shape)
