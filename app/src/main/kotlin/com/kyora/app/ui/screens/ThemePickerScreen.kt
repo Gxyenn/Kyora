@@ -259,6 +259,33 @@ private fun Pratinjau(draft: GayaAktif) {
             val h = size.height
             val warna = Color(aksen.primary)
 
+            // Dua efek ini bentuknya bukan partikel, jadi digambar khusus di sini — sama
+            // persis dengan yang dipakai kyoraAmbientGlow(). Tanpa ini pratinjaunya akan
+            // menampilkan titik-titik biasa untuk efek yang sebenarnya bergaris/pita.
+            if (efek.id == "kilau") {
+                val x = (waktu * 1.35f - 0.2f) * w
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, warna.copy(alpha = 0.10f), Color.Transparent),
+                        start = Offset(x - w * 0.45f, 0f),
+                        end = Offset(x + w * 0.25f, h),
+                    ),
+                )
+                return@Canvas
+            }
+            if (efek.id == "ombak") {
+                for (i in 0 until 5) {
+                    val y = h * (0.18f + i * 0.16f) + sin(waktu * 6.283f + i * 1.3f) * 10f
+                    drawLine(
+                        color = warna.copy(alpha = 0.09f),
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = 1.5f,
+                    )
+                }
+                return@Canvas
+            }
+
             partikel.forEach { p ->
                 val kecepatan = p[2]
                 val naik = efek.id == "gelembung" || efek.id == "debu"
