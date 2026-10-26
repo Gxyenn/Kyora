@@ -589,7 +589,13 @@ private fun KyoraShell(
     // maupun halaman berikutnya, sebab hanya episode yang tersimpan yang benar-benar bisa dipakai
     // di keadaan itu — halaman lain hanya akan menampilkan daftar kosong atau memuat tanpa henti.
     // Kuncinya dibuka sendiri begitu koneksi kembali.
-    val terkunci = offline && route == Routes.UNDUHAN
+    // Halaman Unduhan TIDAK lagi dikunci saat offline.
+    //
+    // Sebelumnya `offline && route == UNDUHAN` membuat pengguna terjebak: tombol kembali
+    // ditahan dan halaman tidak bisa ditinggalkan. Padahal halaman Unduhan membaca penyimpanan
+    // lokal, jadi justru di sinilah tempat paling berguna saat tanpa internet. Halaman lain
+    // memang akan kosong tanpa koneksi — tapi itu pilihan pengguna, bukan alasan mengurung.
+    val terkunci = false
 
     // Tombol/gestur kembali ditahan selama terkunci. Tanpa ini, kembali akan menurunkan
     // tumpukan navigasi ke halaman sebelumnya — yang justru ingin dicegah.
