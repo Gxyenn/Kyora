@@ -102,6 +102,8 @@ fun ProfileScreen(
     onOpenDownloads: () -> Unit = {},
     /** Membuka halaman Feedback. */
     onOpenFeedback: () -> Unit = {},
+    /** Membuka kebijakan privasi (dipindah dari Settings foto ke sini). */
+    onOpenPrivacy: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -448,6 +450,35 @@ fun ProfileScreen(
                             onClick = { showSignOut = true },
                         )
                     }
+                    // Kebijakan privasi — dipindah ke sini dari layar Settings foto.
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(KyoraCard)
+                            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                            .clickable { onOpenPrivacy() }
+                            .padding(horizontal = 15.dp, vertical = 13.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                KyoraIcons.Info,
+                                contentDescription = null,
+                                tint = KyoraMutedForeground,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Kebijakan Privasi",
+                                color = KyoraForeground,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("Buka", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                        }
+                    }
+
                     // Feedback: paling bawah, terpisah visual - SELURUH KARTU CLICKABLE
                     Spacer(Modifier.height(16.dp))
                     Box(

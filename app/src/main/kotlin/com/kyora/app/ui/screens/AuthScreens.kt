@@ -62,6 +62,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.GoogleSignInResult
 import com.kyora.app.data.Koneksi
@@ -387,6 +391,8 @@ private val INTRO_STEPS = listOf(
 @Composable
 fun OnboardingScreen(onAccepted: () -> Unit) {
     val repo = KyoraApplication.repo
+    // Kebijakan privasi dibuka sebagai WebView di dalam aplikasi, bukan dilempar ke peramban.
+    var tampilPrivasi by remember { mutableStateOf(false) }
     var step by remember { mutableIntStateOf(0) }
     var accepted by remember { mutableStateOf(repo.termsAccepted) }
     val isLast = step == INTRO_STEPS.lastIndex
@@ -526,7 +532,11 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
             ) {
                 Column {
                     Spacer(Modifier.height(24.dp))
-                    TermsCard(accepted = accepted, onToggle = { accepted = !accepted })
+                    TermsCard(
+                        accepted = accepted,
+                        onToggle = { accepted = !accepted },
+                        onOpenPrivacy = { tampilPrivasi = true },
+                    )
                 }
             }
                     }
@@ -574,13 +584,56 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
 
             Spacer(Modifier.height(26.dp))
         }
+
+        // Kebijakan privasi: WebView di dalam aplikasi, bukan membuka peramban.
+        if (tampilPrivasi) {
+            Dialog(onDismissRequest = { tampilPrivasi = false }) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(KyoraBackground),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Kebijakan Privasi",
+                            color = KyoraForeground,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { tampilPrivasi = false }) {
+                            Icon(
+                                KyoraIcons.Close,
+                                contentDescription = "Tutup",
+                                tint = KyoraMutedForeground,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().height(440.dp),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                webViewClient = WebViewClient()
+                                settings.javaScriptEnabled = true
+                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                loadUrl(KyoraLinks.PRIVACY)
+                            }
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
 /** Kartu syarat: rapi, tenang, tanpa kotak centang bawaan yang melompat. */
 @Composable
-private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
+private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
@@ -633,7 +686,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { uriHandler.openUri(KyoraLinks.PRIVACY) }
+                    .clickable { onOpenPrivacy() }
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
