@@ -803,6 +803,7 @@ private fun KyoraShell(
                         nav.navigate(Routes.chat(peer, name, avatar))
                     },
                     onOpenGlobal = { roomId -> nav.navigate(Routes.global(roomId)) },
+                    onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                 )
             }
 

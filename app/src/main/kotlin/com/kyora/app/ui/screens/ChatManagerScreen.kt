@@ -85,6 +85,8 @@ fun ChatManagerScreen(
     onBack: () -> Unit,
     onOpenChat: (peerId: String, peerName: String, peerAvatar: String?) -> Unit,
     onOpenGlobal: (roomId: String?) -> Unit,
+    /** Membuka formulir masukan — dipakai entri tetap "Feedback User" di daftar. */
+    onOpenFeedback: () -> Unit,
 ) {
     val repo = KyoraApplication.repo
     val aku = repo.currentUser
@@ -237,6 +239,20 @@ fun ChatManagerScreen(
                 }
                 items(rooms, key = { it.id }) { room ->
                     BarisRoom(room = room, onClick = { onOpenGlobal(room.id) })
+                }
+
+                // "Feedback User" selalu ada di sini — tidak menunggu server sama sekali, sama
+                // seperti room bawaan. Jadi pengguna tidak pernah melihat keadaan memuat untuk
+                // mengirim masukan, dan jalurnya tidak bergantung pada percakapan yang sudah ada.
+                item {
+                    FeedbackRow(
+                        nama = "Feedback User",
+                        avatar = null,
+                        pesan = "Kirim masalah, saran, atau keluhan langsung ke Developer.",
+                        waktu = "",
+                        unread = 0,
+                        onClick = onOpenFeedback,
+                    )
                 }
 
                 item { Spacer(Modifier.height(14.dp)) }
