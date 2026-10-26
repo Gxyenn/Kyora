@@ -447,35 +447,40 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
     val atas = Color(aksen.glowTop)
     val bawah = Color(aksen.glowBottom)
 
-    // Tiap gaya memakai warna **berbeda**, bukan hanya beda alpha. Versi sebelumnya hanya
-    // menggeser opasitas 2-4% dari warna aksen yang sama, sehingga semua gaya terlihat identik
-    // dan terasa "tidak terpasang".
+    // Campur warna khas gaya dengan warna aksen (70% gaya : 30% aksen).
+    //
+    // Rasio ini yang membuat dua hal sekaligus terpenuhi: tiap gaya tetap punya ciri yang jelas
+    // (Aurora tetap biru-hijau, Rimba tetap hijau), tetapi nuansanya selalu nyambung dengan warna
+    // tema yang dipilih. Versi sebelumnya memakai warna tetap sama sekali, jadi terasa lepas dari
+    // tema; versi paling awal hanya menggeser alpha, jadi semua gaya terlihat sama.
+    fun c(warna: Color): Color = warna.lerpMenuju(Color(aksen.primary), 0.30f)
+
     return when (gaya.latar.id) {
         "aurora" -> Brush.verticalGradient(
-            0f to Color(0xFF07324A),
-            0.28f to Color(0xFF0E5B52),
-            0.55f to Color(0xFF1B1440),
+            0f to c(Color(0xFF07324A)),
+            0.28f to c(Color(0xFF0E5B52)),
+            0.55f to c(Color(0xFF1B1440)),
             0.80f to Color(0xFF0A0916),
             1f to Color(0xFF07060C),
         )
         "hutan" -> Brush.verticalGradient(
-            0f to Color(0xFF12301C),
-            0.42f to Color(0xFF0B1F13),
+            0f to c(Color(0xFF12301C)),
+            0.42f to c(Color(0xFF0B1F13)),
             1f to Color(0xFF070C09),
         )
         "laut" -> Brush.verticalGradient(
-            0f to Color(0xFF0B2A3C),
-            0.50f to Color(0xFF08202E),
+            0f to c(Color(0xFF0B2A3C)),
+            0.50f to c(Color(0xFF08202E)),
             1f to Color(0xFF050D14),
         )
         "kabut" -> Brush.verticalGradient(
-            0f to Color(0xFF2A323B),
-            0.45f to Color(0xFF1A2027),
+            0f to c(Color(0xFF2A323B)),
+            0.45f to c(Color(0xFF1A2027)),
             1f to Color(0xFF0E1216),
         )
         "sepi" -> Brush.verticalGradient(
-            0f to Color(0xFF0B0A10),
-            0.30f to Color(0xFF060509),
+            0f to c(Color(0xFF0B0A10)),
+            0.30f to c(Color(0xFF060509)),
             1f to Color(0xFF040406),
         )
         // kyora: bawaan — ungu lembut mengikuti aksen.
@@ -484,8 +489,6 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
             0.45f to Color(0xFF0B0913),
             1f to Color(0xFF090710),
         )
-    }.let { dasar ->
-        if (gaya.latar.id == "kyora") dasar else dasar
     }
 }
 
