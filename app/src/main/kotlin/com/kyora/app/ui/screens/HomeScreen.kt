@@ -899,7 +899,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        "POPULER #$rank",
+                        "TERBARU #$rank",
                         color = Color.White,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
@@ -948,9 +948,9 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 Modifier
                     // Tombol kaca: latar tembus pandang + garis tepi aksen. Gradasi penuh
                     // terlalu berat dan menutupi poster di belakangnya.
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(Color.White.copy(alpha = 0.18f))
-                    .border(1.dp, KyoraPrimary.copy(alpha = 0.75f), RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.20f))
+                    .border(1.dp, KyoraPrimary.copy(alpha = 0.85f), RoundedCornerShape(50))
                     .padding(horizontal = 15.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -964,7 +964,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 Text(
                     "Tonton Sekarang",
                     color = KyoraPrimary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }

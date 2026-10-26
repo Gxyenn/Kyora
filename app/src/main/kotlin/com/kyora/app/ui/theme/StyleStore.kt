@@ -33,6 +33,13 @@ data class Aksen(
 /** Katalog aksen — semua gratis, dipilih pengguna di Pengaturan → Gaya. */
 val KATALOG_AKSEN: List<Aksen> = listOf(
     Aksen(
+        "kyora", "Kyora (bawaan)",
+        primary = 0xFFA78BFA.toInt(), glowTop = 0xFF7C3AED.toInt(), glowBottom = 0xFFC4B5FD.toInt(),
+        actionFrom = 0xFF8B5CF6.toInt(), actionTo = 0xFFDDD6FE.toInt(),
+        bannerFrom = 0xFF7C3AED.toInt(), bannerTo = 0xFFE9D5FF.toInt(),
+        chatFrom = 0xFFA78BFA.toInt(), chatTo = 0xFFC4B5FD.toInt(),
+    ),
+    Aksen(
         "hutan", "Hutan Pinus",
         primary = 0xFF7BC47F.toInt(), glowTop = 0xFF14532D.toInt(), glowBottom = 0xFFA7F3D0.toInt(),
         actionFrom = 0xFF16A34A.toInt(), actionTo = 0xFFDCFCE7.toInt(),
@@ -96,6 +103,7 @@ fun aksenById(id: String?): Aksen =
 data class GayaLatar(val id: String, val nama: String, val deskripsi: String)
 
 val KATALOG_LATAR: List<GayaLatar> = listOf(
+    GayaLatar("kyora", "Kyora", "Gradasi ungu tipis — bawaan aplikasi."),
     GayaLatar("aurora", "Aurora", "Tiga pita cahaya bertumpuk, dramatis tapi tetap gelap."),
     GayaLatar("hutan", "Rimba", "Hijau pekat di bawah, cahaya menyaring dari atas."),
     GayaLatar("laut", "Samudra", "Biru dalam merata dengan kilau tipis di kaki layar."),
@@ -154,7 +162,9 @@ object StyleStore {
         val aksen = aksenById(p.getString("$kunci.aksen", "") ?: "")
         val latar = KATALOG_LATAR.firstOrNull { it.id == p.getString("$kunci.latar", "") } ?: KATALOG_LATAR.first()
         val efek = KATALOG_EFEK.firstOrNull { it.id == p.getString("$kunci.efek", "") } ?: KATALOG_EFEK.first()
-        val temaLatar = p.getString("$kunci.temalatar", "") ?: ""
+        // Tema latar obrolan sudah dihapus; nilainya selalu "kyora" supaya sisa
+        // pengaturan lama tidak lagi menimpa latar aplikasi.
+        val temaLatar = "kyora"
         aktif.value = GayaAktif(aksen, latar, efek, temaLatar)
     }
 

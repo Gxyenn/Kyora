@@ -1,5 +1,11 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,13 +26,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +50,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.Aksen
 import com.kyora.app.ui.theme.EfekLatar
+import com.kyora.app.ui.theme.GayaAktif
 import com.kyora.app.ui.theme.GayaLatar
 import com.kyora.app.ui.theme.KATALOG_AKSEN
 import com.kyora.app.ui.theme.KATALOG_EFEK
@@ -48,25 +62,30 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.StyleStore
+import kotlin.math.sin
+import kotlin.random.Random
 
 /**
  * **Tema** — satu layar untuk seluruh tampilan aplikasi.
  *
- * Dulu pengaturan tampilan terpisah jadi dua tempat: "Gaya Aplikasi" (warna, latar, animasi) dan
- * "Gaya Obrolan" (tema latar percakapan). Pengguna harus menebak mana yang mengubah apa, dan dua
- * layar itu bisa saling menimpa. Sekarang semuanya di sini: pratinjau langsung di atas, lalu
- * warna, latar, dan animasi — satu daftar, satu tempat.
+ * Dulu tampilan diatur di dua tempat terpisah ("Gaya Aplikasi" dan "Tema Obrolan"). Tema obrolan
+ * sudah dihapus; sekarang warna, latar, dan animasi ada di satu daftar.
  *
- * Setiap ketukan langsung disimpan lewat [StyleStore.simpan], jadi tidak ada tombol "Simpan" yang
- * harus dicari, dan pratinjau di atas ikut berubah seketika.
+ * Dua aturan yang dipegang layar ini:
+ *  1. **Pratinjau memperlihatkan animasi yang sebenarnya.** Latar dan partikelnya digambar dengan
+ *     rumus yang sama seperti latar aplikasi, jadi yang dilihat di sini memang yang akan dipakai.
+ *  2. **Perubahan baru berlaku setelah ditekan Simpan.** Semua pilihan ditulis ke salinan
+ *     sementara ([draft]); [StyleStore] baru diubah saat tombol Simpan ditekan. Kalau keluar tanpa
+ *     menyimpan, tampilan kembali seperti semula.
  */
 @Composable
 fun ThemePickerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val akunId = KyoraApplication.repo.currentUser?.id
-    val gaya = StyleStore.aktif.value
+    val tersimpan = StyleStore.aktif.value
 
-    fun ubah(baru: com.kyora.app.ui.theme.GayaAktif) = StyleStore.simpan(context, akunId, baru)
+    var draft by remember { mutableStateOf(tersimpan) }
+    val adaPerubahan = draft != tersimpan
 
     Column(
         Modifier
@@ -78,10 +97,15 @@ fun ThemePickerScreen(onBack: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                .padding(start = 6.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = {
+                    // Keluar tanpa menyimpan: draft dibuang, tampilan tetap seperti semula.
+                    onBack()
+                },
+            ) {
                 Icon(
                     KyoraIcons.Close,
                     contentDescription = "Kembali",
@@ -97,7 +121,7 @@ fun ThemePickerScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Warna, latar, dan animasi — satu tempat",
+                    "Warna, latar, dan animasi",
                     color = KyoraMutedForeground,
                     fontSize = 10.5.sp,
                 )
@@ -105,80 +129,115 @@ fun ThemePickerScreen(onBack: () -> Unit) {
         }
 
         LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // ── pratinjau hidup ───────────────────────────────────────────────────────
-            item { Pratinjau(gaya.aksen, gaya.latar) }
+            item { Pratinjau(draft.aksen, draft.latar, draft.efek) }
 
-            item {
-                Judul("Warna")
-            }
+            item { Judul("Warna") }
             items(KATALOG_AKSEN, key = { it.id }) { aksen ->
                 BarisWarna(
                     aksen = aksen,
-                    aktif = aksen.id == gaya.aksen.id,
-                    onClick = { ubah(gaya.copy(aksen = aksen)) },
+                    aktif = aksen.id == draft.aksen.id,
+                    onClick = { draft = draft.copy(aksen = aksen) },
                 )
             }
 
-            item {
-                Judul("Latar")
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KATALOG_LATAR.forEach { latar ->
-                        PilihanKecil(
-                            teks = latar.nama,
-                            aktif = latar.id == gaya.latar.id,
-                            onClick = { ubah(gaya.copy(latar = latar)) },
-                        )
-                    }
-                }
+            item { Judul("Latar") }
+            items(KATALOG_LATAR, key = { it.id }) { latar ->
+                Pilihan(
+                    teks = latar.nama,
+                    keterangan = latar.deskripsi,
+                    aktif = latar.id == draft.latar.id,
+                    onClick = { draft = draft.copy(latar = latar) },
+                )
             }
 
-            item {
-                Judul("Animasi latar")
+            item { Judul("Animasi latar") }
+            items(KATALOG_EFEK, key = { it.id }) { efek ->
+                Pilihan(
+                    teks = efek.nama,
+                    keterangan = if (efek.id == "mati") "Tanpa partikel" else "Partikel bergerak pelan",
+                    aktif = efek.id == draft.efek.id,
+                    onClick = { draft = draft.copy(efek = efek) },
+                )
             }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KATALOG_EFEK.chunked(2).forEach { baris ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            baris.forEach { efek ->
-                                PilihanKecil(
-                                    teks = efek.nama,
-                                    aktif = efek.id == gaya.efek.id,
-                                    onClick = { ubah(gaya.copy(efek = efek)) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        }
 
-            item {
+        // ── bar simpan ────────────────────────────────────────────────────────────────
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(KyoraCard.copy(alpha = 0.6f))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Text(
+                if (adaPerubahan) "Ada perubahan yang belum disimpan." else "Tema sudah tersimpan.",
+                color = if (adaPerubahan) KyoraPrimary else KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { StyleStore.simpan(context, akunId, draft) },
+                enabled = adaPerubahan,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = KyoraPrimary,
+                    contentColor = Color.White,
+                    disabledContainerColor = KyoraBorder.copy(alpha = 0.35f),
+                    disabledContentColor = KyoraMutedForeground,
+                ),
+            ) {
                 Text(
-                    "Perubahan langsung tersimpan dan berlaku di seluruh aplikasi.",
-                    color = KyoraMutedForeground.copy(alpha = 0.75f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 6.dp),
+                    if (adaPerubahan) "Simpan tema" else "Tersimpan",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }
     }
 }
 
-/* ---------------------------------------------------------------------------- bagian ---- */
+/* ------------------------------------------------------------------------- pratinjau ---- */
 
-/** Kartu pratinjau: memperlihatkan latar + warna aksen yang sedang aktif. */
+/**
+ * Pratinjau hidup: latar, warna aksen, tombol, **dan animasi partikel** yang benar-benar bergerak.
+ *
+ * Sebelumnya pratinjau hanya bidang diam, jadi pengguna tidak tahu "Hujan Digital" atau
+ * "Bintang Kelap-Kelip" itu seperti apa sampai tema disimpan dan dipakai di seluruh aplikasi.
+ */
 @Composable
-private fun Pratinjau(aksen: Aksen, latar: GayaLatar) {
+private fun Pratinjau(aksen: Aksen, latar: GayaLatar, efek: EfekLatar) {
     val shape = RoundedCornerShape(20.dp)
+
+    // Satu waktu bersama untuk semua partikel.
+    val waktu by rememberInfiniteTransition(label = "pratinjauTema").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
+        label = "waktuPratinjau",
+    )
+
+    // Posisi partikel diundi sekali per jenis animasi, lalu dipakai ulang setiap bingkai.
+    val partikel = remember(efek.id) {
+        val acak = Random(efek.id.hashCode())
+        List(24) {
+            floatArrayOf(
+                acak.nextFloat(),             // x 0..1
+                acak.nextFloat(),             // y 0..1
+                0.8f + acak.nextFloat() * 1.9f, // kecepatan
+                1.2f + acak.nextFloat() * 2.4f, // radius
+                acak.nextFloat() * 6.28f,     // fase
+            )
+        }
+    }
+
     Box(
         Modifier
             .fillMaxWidth()
-            .height(132.dp)
+            .height(150.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -189,31 +248,74 @@ private fun Pratinjau(aksen: Aksen, latar: GayaLatar) {
                     )
                 )
             )
-            .border(1.dp, KyoraBorder.copy(alpha = 0.5f), shape),
     ) {
+        Canvas(Modifier.fillMaxSize()) {
+            if (efek.id == "mati") return@Canvas
+            val w = size.width
+            val h = size.height
+            val warna = Color(aksen.primary)
+
+            partikel.forEach { p ->
+                val kecepatan = p[2]
+                val naik = efek.id == "gelembung" || efek.id == "debu"
+                val dasar = if (naik) p[1] - waktu * kecepatan * 0.5f else p[1] + waktu * kecepatan * 0.5f
+                val y = ((dasar % 1f) + 1f) % 1f
+                val ayun = if (efek.id == "salju" || efek.id == "gelembung") {
+                    sin(waktu * 6.28f + p[4]) * 0.02f
+                } else {
+                    0f
+                }
+                val x = (((p[0] + ayun) % 1f) + 1f) % 1f
+
+                val kelip = if (efek.id == "bintang") {
+                    0.35f + 0.65f * (0.5f + 0.5f * sin(waktu * 12.56f + p[4] * 3f))
+                } else {
+                    1f
+                }
+                val alfa = 0.42f * kelip
+
+                if (efek.id == "hujan") {
+                    drawLine(
+                        color = warna.copy(alpha = alfa),
+                        start = Offset(x * w, y * h),
+                        end = Offset(x * w, y * h + h * 0.06f),
+                        strokeWidth = p[3],
+                    )
+                } else {
+                    drawCircle(
+                        color = warna.copy(alpha = alfa),
+                        radius = p[3] * (if (efek.id == "gelembung") 2.2f else 1f),
+                        center = Offset(x * w, y * h),
+                    )
+                }
+            }
+        }
+
         Column(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(16.dp),
+                .padding(14.dp),
         ) {
             Text(
                 aksen.nama,
-                color = Color.White,
-                fontSize = 15.sp,
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                latar.nama,
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.5.sp,
+                "${latar.nama} · ${efek.nama}",
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 10.sp,
             )
-            Spacer(Modifier.height(9.dp))
-            Box(
+            Spacer(Modifier.height(8.dp))
+            // Tombol contoh: bentuk pil penuh, latar tembus pandang yang masih terbaca.
+            Row(
                 Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.dp, Color(aksen.primary).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.20f))
+                    .border(1.dp, Color(aksen.primary).copy(alpha = 0.85f), RoundedCornerShape(50))
                     .padding(horizontal = 13.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "Tonton Sekarang",
@@ -226,7 +328,8 @@ private fun Pratinjau(aksen: Aksen, latar: GayaLatar) {
     }
 }
 
-/** Satu pilihan warna: bulatan gradasi + nama. */
+/* --------------------------------------------------------------------------- pilihan ---- */
+
 @Composable
 private fun BarisWarna(aksen: Aksen, aktif: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
@@ -248,11 +351,7 @@ private fun BarisWarna(aksen: Aksen, aktif: Boolean, onClick: () -> Unit) {
             Modifier
                 .size(26.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(aksen.actionFrom), Color(aksen.primary)),
-                    )
-                ),
+                .background(Brush.linearGradient(listOf(Color(aksen.actionFrom), Color(aksen.primary)))),
         )
         Spacer(Modifier.width(11.dp))
         Text(
@@ -263,37 +362,40 @@ private fun BarisWarna(aksen: Aksen, aktif: Boolean, onClick: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         if (aktif) {
-            Text(
-                "dipakai",
-                color = KyoraPrimary,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            Text("dipakai", color = KyoraPrimary, fontSize = 9.5.sp)
         }
     }
 }
 
-/** Pilihan ringkas untuk latar & animasi. */
 @Composable
-private fun PilihanKecil(teks: String, aktif: Boolean, onClick: () -> Unit) {
-    Box(
+private fun Pilihan(teks: String, keterangan: String, aktif: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
         Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (aktif) KyoraPrimary.copy(alpha = 0.16f) else KyoraCard)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (aktif) KyoraPrimary.copy(alpha = 0.10f) else KyoraCard)
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.6f) else KyoraBorder.copy(alpha = 0.6f),
-                RoundedCornerShape(10.dp),
+                if (aktif) KyoraPrimary.copy(alpha = 0.5f) else KyoraBorder.copy(alpha = 0.55f),
+                shape,
             )
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            teks,
-            color = if (aktif) KyoraPrimary else KyoraMutedForeground,
-            fontSize = 11.sp,
-            fontWeight = if (aktif) FontWeight.Medium else FontWeight.Normal,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                teks,
+                color = if (aktif) KyoraPrimary else KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+            )
+            Text(keterangan, color = KyoraMutedForeground, fontSize = 9.5.sp)
+        }
+        if (aktif) {
+            Text("dipakai", color = KyoraPrimary, fontSize = 9.5.sp)
+        }
     }
 }
 
@@ -304,6 +406,6 @@ private fun Judul(teks: String) {
         color = KyoraForeground,
         fontSize = 11.5.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 6.dp),
+        modifier = Modifier.padding(top = 8.dp),
     )
 }

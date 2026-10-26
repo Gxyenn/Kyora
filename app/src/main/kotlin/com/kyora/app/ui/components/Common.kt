@@ -456,6 +456,12 @@ fun kyoraBackdropBrush(): Brush {
         )
     }
     return when (gaya.latar.id) {
+        // Kyora: bawaan — ungu tipis yang lembut, tidak mengganggu poster.
+        "kyora" -> Brush.verticalGradient(
+            0f to warnaAtas.copy(alpha = 0.22f),
+            0.45f to Color(0xFF0B0913),
+            1f to Color(0xFF090710),
+        )
         // Rimba: hijau pekat di bawah, cahaya menyaring dari atas.
         "hutan" -> Brush.verticalGradient(
             0f to warnaAtas.copy(alpha = 0.26f),
