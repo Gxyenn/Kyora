@@ -250,7 +250,32 @@ fun ProfileSettingsScreen(
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
-        KyoraTopBar(title = "Pengaturan Profil", onBack = onBack)
+        // Tombol Simpan dipasang di bar atas supaya selalu terlihat.
+        // Sebelumnya hanya ada di paling bawah daftar, jadi pengguna harus menggulir
+        // sampai habis setiap kali ingin menyimpan perubahan.
+        KyoraTopBar(
+            title = "Pengaturan Profil",
+            onBack = onBack,
+            actions = {
+                if (adaPerubahan) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (bolehSimpan) KyoraPrimary else KyoraBorder.copy(alpha = .5f))
+                            .clickable(enabled = bolehSimpan) { simpan() }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (sibuk) "Menyimpan…" else "Simpan",
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            },
+        )
 
         LazyColumn(
             Modifier.fillMaxSize(),
