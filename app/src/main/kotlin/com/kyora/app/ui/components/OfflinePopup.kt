@@ -226,7 +226,26 @@ fun OfflinePopup(
                     Spacer(Modifier.width(9.dp))
                     Text(if (membuka) "Membuka Unduhan…" else "Buka Unduhan", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.height(10.dp))
+                // "Coba lagi" ikut di dalam popup: tombol di layar belakang tidak terjangkau
+                // karena dialog ini modal dan tidak bisa ditutup.
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !membuka) { onRetry() }
+                        .padding(vertical = 9.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Coba lagi",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "Episode yang sudah diunduh tetap bisa ditonton tanpa internet.",
                     color = KyoraMutedForeground.copy(alpha = 0.75f),

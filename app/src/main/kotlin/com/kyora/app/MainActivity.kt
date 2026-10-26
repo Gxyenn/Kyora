@@ -491,8 +491,14 @@ private fun KyoraApp() {
                 // Startup offline: selalu mode unduhan (tanpa "Coba lagi") — sesuai perilaku baru.
                 modeUnduhan = offlineSaatStartup || adaUnduhan,
                 onOpenDownloads = {
-                    // Tutup dialog dulu agar navigasi ke Unduhan tidak tertutup oleh Dialog modal.
                     offlinePopupDitutup = true
+                    // PENTING: masuk ke aplikasi dulu.
+                    //
+                    // Permintaan ke Unduhan dieksekusi oleh LaunchedEffect(dimintaUnduhan) yang
+                    // hidup di dalam grafik navigasi — grafik itu baru dibuat setelah gate == App.
+                    // Selama masih di layar pembuka, permintaan tidak punya pengeksekusi, jadi
+                    // tombolnya berputar sebentar lalu tidak terjadi apa-apa.
+                    if (gate == EntryGate.Splash) gate = EntryGate.App
                     permintaanUnduhan = true
                 },
             )
