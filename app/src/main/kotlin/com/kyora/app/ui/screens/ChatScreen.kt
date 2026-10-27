@@ -532,7 +532,10 @@ fun ChatScreen(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Percakapan masukan tidak punya kolom tulis sama sekali — bukan hanya tombol
+            // kirim yang dimatikan. Masukan bersifat satu arah, dan kolom ketik yang mati
+            // hanya membuat Developer mengira dia bisa membalas.
+            if (!hanyaBaca) Row(verticalAlignment = Alignment.CenterVertically) {
                 // Tombol lampiran: tanda plus, bukan ikon film.
                 Box(
                     Modifier
