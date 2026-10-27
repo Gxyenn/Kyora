@@ -109,6 +109,9 @@ fun ProfileScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // Formulir masukan tampil sebagai popup mengambang di atas Profil — bukan pindah halaman.
+    var tampilFeedback by remember { mutableStateOf(false) }
+
     var user by remember { mutableStateOf(repo.currentUser) }
     var quality by remember { mutableStateOf(repo.preferQuality) }
     var autoplay by remember { mutableStateOf(repo.autoplayNext) }
@@ -490,7 +493,7 @@ fun ProfileScreen(
                             // `clickable` dipasang **sebelum** `padding` supaya seluruh kartu benar-benar
                             // bisa ditekan. Sebelumnya urutannya terbalik, jadi area 15dp di tepi kartu
                             // (termasuk sebagian teksnya) tidak merespons sentuhan.
-                            .clickable { onOpenFeedback() }
+                            .clickable { tampilFeedback = true }
                             .padding(15.dp),
                     ) {
                         Row(
@@ -655,6 +658,11 @@ fun ProfileScreen(
                 }
             },
         )
+    }
+    // Popup masukan mengambang. FeedbackScreen memang berupa ModalBottomSheet, jadi
+    // memasukkannya di sini membuat formulir muncul di atas Profil tanpa berpindah halaman.
+    if (tampilFeedback) {
+        FeedbackScreen(onBack = { tampilFeedback = false })
     }
 }
 
