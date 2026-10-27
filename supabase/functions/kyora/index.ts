@@ -996,7 +996,11 @@ async function identifyAndSave(req: Request, legacy?: { sub?: string | null; ema
   // diunggah pengguna hilang begitu aplikasi dibuka ulang atau data aplikasi dihapus.
   // Sekarang foto yang tersimpan dipertahankan selama berbeda dari foto Google — artinya
   // pengguna pernah memilih fotonya sendiri.
-  const bawaanGoogle = String(legacy?.avatar || id.avatar || "").trim();
+  // Yang dianggap "foto Google" hanya foto dari ID token. `legacy.avatar` bisa berisi foto
+  // yang BARU SAJA dipilih pengguna (lewat PUT /profile), jadi tidak boleh dipakai sebagai
+  // pembanding — kalau dipakai, foto baru dianggap "bukan foto Google" dan nilai lama
+  // dipertahankan, sehingga perubahan foto seolah dibatalkan.
+  const bawaanGoogle = String(id.avatar || "").trim();
   let avatar = bawaanGoogle;
   const tersimpan = await rows(
     `users?select=avatar_url&id=eq.${enc(id.sub)}&limit=1`,
@@ -1956,8 +1960,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
       if (!me) return fail(401, "Login Google diperlukan");
       // `username` satu-satunya yang memang milik pengguna dan boleh diubah bebas.
-      const saved = payload.username
-        ? await upsertUser({ id: me.id.sub, email: me.id.email, name: payload.name ?? me.row?.name ?? "", avatar_url: payload.avatar_url ?? me.row?.avatar_url ?? "", username: payload.username })
+      // Foto profil SELALU ikut disimpan.
+      //
+      // Sebelumnya penulisan hanya terjadi bila `payload.username` ikut dikirim. Akibatnya
+      // mengganti foto saja tidak pernah tersimpan — foto kembali ke nilai lama seolah
+      // "balik ke default". Nama tetap opsional.
+      const akanSimpan = Boolean(payload.username) || Boolean(payload.avatar_url);
+      const saved = akanSimpan
+        ? await upsertUser({
+          id: me.id.sub,
+          email: me.id.email,
+          name: payload.name ?? me.row?.name ?? "",
+          avatar_url: payload.avatar_url ?? me.row?.avatar_url ?? "",
+          ...(payload.username ? { username: payload.username } : {}),
+        })
         : me.row;
       return ok(saved ? mapUser(saved) : null);
     }
