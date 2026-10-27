@@ -79,6 +79,7 @@ fun PanelAdminScreen(
     // Konfirmasi dua langkah untuk blokir permanen. Tindakan ini tidak bisa dibatalkan dari
     // aplikasi, jadi tidak boleh terjadi karena satu ketukan tidak sengaja.
     var konfirmasiBlokir by remember { mutableStateOf(false) }
+    var konfirmasiCabut by remember { mutableStateOf(false) }
     var pilihUser by remember { mutableStateOf<AppUser?>(null) }
     var emailManual by remember { mutableStateOf("") }
     var alasan by remember { mutableStateOf("") }
@@ -164,9 +165,40 @@ fun PanelAdminScreen(
                                     UserAvatar(p.avatarUrl, p.name, size = 28.dp, frameStyle = p.avatarFrame.ifBlank { null })
                                     Spacer(Modifier.width(8.dp))
                                     Text(p.displayName, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Text("batal", color = KyoraPrimary, fontSize = 10.5.sp, modifier = Modifier.clickable { pilihUser = null })
+                                    Text("batal", color = KyoraPrimary, fontSize = 10.5.sp, modifier = Modifier.clickable { pilihUser = null; konfirmasiCabut = false })
                                 }
                             }
+                            // Cabut admin: aksi ini sebelumnya TIDAK ADA di panel, padahal
+                            // server sudah menyediakan DELETE /admins. Dua langkah, karena
+                            // mengurangi akses orang lain tidak boleh terjadi karena salah tekan.
+                            Spacer(Modifier.height(11.dp))
+                            TombolUtama(
+                                teks = when {
+                                    sibuk -> "Memproses…"
+                                    konfirmasiCabut -> "Tekan lagi: cabut admin"
+                                    else -> "Cabut admin"
+                                },
+                                aktif = !sibuk && (pilihUser != null || emailManual.contains("@")),
+                                bahaya = true,
+                            ) {
+                                if (!konfirmasiCabut) {
+                                    konfirmasiCabut = true
+                                    return@TombolUtama
+                                }
+                                val email = pilihUser?.email ?: emailManual.trim()
+                                scope.launch {
+                                    sibuk = true
+                                    repo.removeAdmin(email)
+                                        .onSuccess {
+                                            sukses("Admin dicabut: $email")
+                                            pilihUser = null; emailManual = ""; konfirmasiCabut = false
+                                            muat()
+                                        }
+                                        .onFailure { galat(it.message ?: "Gagal") }
+                                    sibuk = false
+                                }
+                            }
+
                             Spacer(Modifier.height(11.dp))
                             TombolUtama(
                                 teks = if (sibuk) "Memproses…" else "Angkat jadi Admin",
