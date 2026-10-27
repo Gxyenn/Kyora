@@ -989,11 +989,26 @@ async function identify(
 async function identifyAndSave(req: Request, legacy?: { sub?: string | null; email?: string | null; name?: string | null; avatar?: string | null }): Promise<{ id: Identity; row: any } | null> {
   const id = await identify(req, legacy?.sub, legacy?.email, legacy?.name);
   if (!id) return null;
+
+  // Foto profil: jangan ditimpa foto akun Google setiap kali masuk.
+  //
+  // Dulu `avatar_url` selalu ditulis dari akun Google pada tiap login, sehingga foto yang
+  // diunggah pengguna hilang begitu aplikasi dibuka ulang atau data aplikasi dihapus.
+  // Sekarang foto yang tersimpan dipertahankan selama berbeda dari foto Google — artinya
+  // pengguna pernah memilih fotonya sendiri.
+  const bawaanGoogle = String(legacy?.avatar || id.avatar || "").trim();
+  let avatar = bawaanGoogle;
+  const tersimpan = await rows(
+    `users?select=avatar_url&id=eq.${enc(id.sub)}&limit=1`,
+  );
+  const lama = String(tersimpan[0]?.avatar_url ?? "").trim();
+  if (lama && lama !== bawaanGoogle) avatar = lama;
+
   const saved = await upsertUser({
     id: id.sub,
     email: id.email,
     name: legacy?.name || id.name || id.email.split("@")[0],
-    avatar_url: legacy?.avatar || id.avatar,
+    avatar_url: avatar,
   });
   return { id, row: saved };
 }
