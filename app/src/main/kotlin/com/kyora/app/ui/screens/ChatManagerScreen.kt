@@ -276,6 +276,27 @@ fun ChatManagerScreen(
                     }
                 }
 
+                // Bagian "Feedback User" hanya untuk **pemilik aplikasi** (Developer utama).
+                // Selalu tampil walau belum ada masukan — sama seperti room bawaan — supaya
+                // Developer tahu di mana masukan pengguna akan masuk. Pengguna lain dan admin
+                // biasa tidak melihat bagian ini.
+                val pemilik = AccountConfig.OWNER_EMAILS.any {
+                    it.equals(repo.currentUser?.email ?: "", ignoreCase = true)
+                }
+                if (pemilik) {
+                    item { SectionLabel("Feedback User") }
+                    if (threads.none { it.isFeedback }) {
+                        item {
+                            Text(
+                                "Belum ada masukan dari pengguna.",
+                                color = KyoraMutedForeground,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+
                 items(threads, key = { it.id }) { t ->
                     if (t.isFeedback) {
                         // Feedback: tampilkan khusus dengan style sistem
