@@ -600,26 +600,17 @@ private fun ChatTicker(
     onOpenChat: () -> Unit,
 ) {
     if (pesan.isEmpty()) return
-    var indeks by remember { mutableIntStateOf(0) }
-    // Pesan paling baru selalu di depan dari server; rotasi mulai dari yang terbaru.
-    LaunchedEffect(pesan) {
-        indeks = 0
-        if (pesan.size > 1) {
-            while (true) {
-                delay(3500)
-                indeks = (indeks + 1) % pesan.size
-            }
-        }
-    }
-    val current = pesan.getOrNull(indeks.coerceAtMost(pesan.lastIndex)) ?: pesan.first()
-    val transition = rememberInfiniteTransition(label = "tickerPulse")
-    val denyut by transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = EaseInOut), RepeatMode.Reverse),
-        label = "tickerAlpha",
-    )
-
+    // Hanya pesan TERBARU yang ditampilkan — bukan putar bergilir.
+    //
+    // Sebelumnya daftar pesan diputar tiap 3,5 detik dan teksnya ikut berkedip (denyut).
+    // Akibatnya isi beranda berubah-ubah sendiri: orang yang sedang membaca satu pesan
+    // tidak sempat membacanya, dan setiap pesan baru yang masuk membuat baris itu melonjak lagi.
+    // Sekarang cukup satu pesan terbaru, diam — kalau ada yang baru, baris itu tinggal
+    // berganti ke pesan yang lebih baru.
+    //
+    // Server mengirim pesan terbaru lebih dulu (`order=created_at.desc`), jadi index 0
+    // adalah yang paling baru.
+    val current = pesan.first()
     Row(
         Modifier
             .fillMaxWidth()
@@ -662,7 +653,7 @@ private fun ChatTicker(
                     current.images.isNotEmpty() -> "🖼 Mengirim foto"
                     else -> current.body
                 },
-                color = KyoraMutedForeground.copy(alpha = 0.55f + 0.45f * denyut),
+                color = KyoraMutedForeground,
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
