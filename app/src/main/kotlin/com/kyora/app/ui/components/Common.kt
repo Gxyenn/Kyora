@@ -616,17 +616,30 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
                     1f
                 }
                 val alfa = 0.26f * kedalaman * kelip
+                // Ukuran mengikuti lebar layar, bukan angka piksel tetap. Sebelumnya radius
+                // 1-3 px — di layar 1080p itu nyaris tak terlihat. Sekarang diskalakan supaya
+                // proporsinya sama di semua perangkat.
+                val skala = size.minDimension * 0.0038f
+
                 if (efek.id == "hujan") {
+                    // Garis lebih panjang dan lebih tebal: kesan hujan, bukan titik.
                     drawLine(
-                        color = warna.copy(alpha = 0.28f),
+                        color = warna.copy(alpha = 0.34f),
                         start = Offset(x * w, y * h),
-                        end = Offset(x * w, y * h + h * 0.02f),
-                        strokeWidth = p[3],
+                        end = Offset(x * w, y * h + h * 0.055f),
+                        strokeWidth = p[3] * 0.9f,
                     )
                 } else {
+                    val radius = p[3] * skala * when (efek.id) {
+                        "gelembung" -> 2.6f   // paling besar: kesan mengapung
+                        "bintang" -> 1.35f    // cukup besar untuk terlihat berkelip
+                        "salju" -> 1.15f
+                        "debu" -> 0.75f       // sengaja kecil: butiran halus
+                        else -> 1f
+                    }
                     drawCircle(
                         color = warna.copy(alpha = alfa),
-                        radius = p[3] * (if (efek.id == "gelembung") 2.2f else 1f),
+                        radius = radius,
                         center = Offset(x * w, y * h),
                     )
                 }
