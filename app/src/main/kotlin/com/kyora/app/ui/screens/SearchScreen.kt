@@ -92,17 +92,13 @@ fun SearchScreen(
         pager.refresh()
     }
 
-    // Pencarian berjalan sendiri sambil mengetik (debounce 420 ms): pengguna tidak perlu menekan
-    // apa pun. `submitted` tetap dipakai pager sebagai kata kunci yang sudah pasti.
+    // Pencarian **tidak lagi berjalan sendiri** saat mengetik. Pengguna harus menekan tombol
+    // cari di keyboard (atau ikon cari). Efek sampingnya ikut hilang: daftar tidak lagi
+    // "nyangkut" pada kata kunci lama ketika pengguna kembali dari halaman detail.
+    //
+    // Di sini hanya ada satu tugas: kalau kolom dikosongkan, hasil lama ikut dibersihkan.
     LaunchedEffect(query) {
-        val q = query.trim()
-        if (q.isBlank()) {
-            if (submitted.isNotBlank()) submitted = ""
-            return@LaunchedEffect
-        }
-        if (q.equals(submitted, ignoreCase = true)) return@LaunchedEffect
-        delay(420)
-        submitted = q
+        if (query.isBlank() && submitted.isNotBlank()) submitted = ""
     }
 
     Column(
@@ -120,6 +116,7 @@ fun SearchScreen(
             value = query,
             onValueChange = { query = it },
             onClear = { query = "" },
+            onSubmit = { submitted = query.trim() },
         )
 
         Spacer(Modifier.height(16.dp))
@@ -128,7 +125,7 @@ fun SearchScreen(
             when {
                 query.isBlank() -> StateMessage(
                     title = "Cari anime favoritmu",
-                    subtitle = "Hasil muncul sendiri sambil kamu mengetik — tidak perlu menekan apa pun.",
+                    subtitle = "Tulis judulnya, lalu tekan tombol cari di keyboard.",
                     icon = KyoraIcons.Search,
                 )
 
@@ -200,6 +197,7 @@ private fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
     onClear: () -> Unit,
+    onSubmit: () -> Unit,
 ) {
     Row(
         Modifier
@@ -245,6 +243,9 @@ private fun SearchField(
                 cursorBrush = SolidColor(KyoraPrimary),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                    onSearch = { onSubmit() },
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -79,8 +79,8 @@ android {
         // Skema ini harus SAMA dengan yang dipakai Edge Function saat membaca tag rilis
         // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
         //
-        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 25000
-        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.50"
+        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 25001
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.50.1"
     }
 
     signingConfigs {
