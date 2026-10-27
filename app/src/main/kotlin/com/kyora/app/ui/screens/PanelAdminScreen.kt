@@ -76,6 +76,9 @@ fun PanelAdminScreen(
     var noteTipe by remember { mutableStateOf("info") } // "info" | "sukses" | "galat"
 
     var mode by remember { mutableStateOf("admin") } // "admin" | "blokir"
+    // Konfirmasi dua langkah untuk blokir permanen. Tindakan ini tidak bisa dibatalkan dari
+    // aplikasi, jadi tidak boleh terjadi karena satu ketukan tidak sengaja.
+    var konfirmasiBlokir by remember { mutableStateOf(false) }
     var pilihUser by remember { mutableStateOf<AppUser?>(null) }
     var emailManual by remember { mutableStateOf("") }
     var alasan by remember { mutableStateOf("") }
@@ -204,23 +207,33 @@ fun PanelAdminScreen(
                                         Text(p.displayName, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         Text(p.email, color = KyoraMutedForeground, fontSize = 9.5.sp, maxLines = 1)
                                     }
-                                    Text("batal", color = KyoraPrimary, fontSize = 10.5.sp, modifier = Modifier.clickable { pilihUser = null; alasan = "" })
+                                    Text("batal", color = KyoraPrimary, fontSize = 10.5.sp, modifier = Modifier.clickable { pilihUser = null; alasan = ""; konfirmasiBlokir = false })
                                 }
                                 Spacer(Modifier.height(9.dp))
                                 KyoraField(alasan, { alasan = it }, "alasan blokir (wajib)")
                                 Spacer(Modifier.height(11.dp))
                                 TombolUtama(
-                                    teks = if (sibuk) "Memproses…" else "Blokir Permanen",
+                                    teks = when {
+                                        sibuk -> "Memproses…"
+                                        konfirmasiBlokir -> "Tekan lagi: blokir permanen"
+                                        else -> "Blokir Permanen"
+                                    },
                                     aktif = !sibuk && alasan.isNotBlank(),
                                     bahaya = true,
                                 ) {
                                     val target = pilihUser ?: return@TombolUtama
+                                    // Ketukan pertama hanya meminta penegasan.
+                                    if (!konfirmasiBlokir) {
+                                        konfirmasiBlokir = true
+                                        return@TombolUtama
+                                    }
                                     scope.launch {
                                         sibuk = true
                                         repo.banUser(target.id, alasan.trim(), untilMs = 0L)
                                             .onSuccess {
                                                 sukses("Diblokir: ${target.displayName}")
                                                 pilihUser = null; alasan = ""
+                                                konfirmasiBlokir = false
                                             }
                                             .onFailure { galat(it.message ?: "Gagal") }
                                         sibuk = false
