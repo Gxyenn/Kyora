@@ -233,7 +233,11 @@ fun ChatScreen(
 
     val aku = repo.currentUser
     val adaLampiran = lampiran.isNotEmpty()
-    val bisaKirim = !sending && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
+    // Percakapan masukan tidak bisa dibalas. Barisnya berjenis "feedback", dan server memang
+    // hanya mengirimkannya ke Developer. Penguncian di sini mencegah balasan terkirim —
+    // masukan bersifat satu arah.
+    val hanyaBaca = pesan.any { it.kind == "feedback" }
+    val bisaKirim = !hanyaBaca && !sending && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
 
     fun kirim() {
         if (!bisaKirim) return
