@@ -201,10 +201,20 @@ function base64urlDecode(teks: string): string {
 }
 
 /** Benar bila URL menunjuk ke layanan gambar yang kita izinkan (catbox & imgur). */
-function hostCatbox(url: string): boolean {
+/** Imgur adalah tempat semua foto aplikasi diunggah (avatar, lampiran chat, foto masukan). */
+const HOST_IMGUR = ["i.imgur.com", "imgur.com"];
+
+/**
+ * Benar bila alamat gambar berasal dari layanan yang kita kelola.
+ *
+ * Awalnya hanya catbox; sekarang Imgur ikut diizinkan karena seluruh unggahan baru menuju
+ * Imgur. Tanpa ini, proksi `/img` menolak URL Imgur dan aplikasi terpaksa memakai tautan
+ * aslinya — itulah sebabnya alamat Imgur terlihat oleh pengguna.
+ */
+function hostGambar(url: string): boolean {
   try {
     const host = new URL(url).host.toLowerCase();
-    return HOST_AVATAR.some((h) => host === h || host.endsWith(`.${h}`));
+    return [...HOST_AVATAR, ...HOST_IMGUR].some((h) => host === h || host.endsWith(`.${h}`));
   } catch {
     return false;
   }
@@ -213,7 +223,7 @@ function hostCatbox(url: string): boolean {
 /** Ubah URL avatar tersimpan menjadi tautan proksi backend (untuk catbox & imgur). */
 function proxyAvatar(url: string | null | undefined): string {
   const u = String(url ?? "").trim();
-  if (!u || !/^https?:/i.test(u) || !hostCatbox(u)) return u;
+  if (!u || !/^https?:/i.test(u) || !hostGambar(u)) return u;
   return `${BASE_FUNGSI}/img?u=${base64urlEncode(u)}`;
 }
 
@@ -3426,7 +3436,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       } catch {
         return fail(400, "Tautan gambar tidak sah");
       }
-      if (!/^https?:/i.test(asli) || !hostCatbox(asli)) {
+      if (!/^https?:/i.test(asli) || !hostGambar(asli)) {
         return fail(400, "Sumber gambar tidak diizinkan");
       }
       try {
