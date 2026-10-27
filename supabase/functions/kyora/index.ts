@@ -2750,7 +2750,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!payload.id) return fail(400, "id wajib");
       // HANYA pemilik pesan yang bisa menghapusnya — Developer sekalipun tidak bisa
       // menghapus pesan orang lain (privasi percakapan).
-      const filter = `inbox?id=eq.${enc(payload.id)}&user_id=eq.${enc(me.sub)}`;
+      // Pesan DM disimpan dengan user_id = PENERIMA dan from_id = PENGIRIM. Filter lama
+      // memakai user_id, sehingga pengirim tidak pernah bisa menghapus pesannya sendiri —
+      // permintaan selalu ditolak dan pesan tetap ada. Pemilik pesan adalah `from_id`.
+      const filter = `inbox?id=eq.${enc(payload.id)}&from_id=eq.${enc(me.sub)}`;
       const terhapus = await rows(filter, { method: "DELETE" });
       if (!terhapus.length) return fail(403, "Hanya pesanmu sendiri yang bisa dihapus");
       return ok({ ok: true });
