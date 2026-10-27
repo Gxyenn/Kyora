@@ -1311,6 +1311,43 @@ async function upsertUser(u: any) {
   return saved[0];
 }
 
+
+/**
+ * Tulis ulang URL gambar di dalam badan pesan menjadi tautan proksi.
+ *
+ * Aplikasi menandai lampiran sebagai `#imgs url|url`. Kalau URL asli (Imgur) dikirim apa
+ * adanya, alamat itu ikut terlihat pengguna. Di sini URL-nya diubah menjadi bentuk
+ * `…/img?u=<base64url>` sehingga aplikasi hanya menerima tautan milik kita.
+ *
+ * Dilakukan di server, bukan di aplikasi, karena encoder base64url sudah ada di sini —
+ * tidak ada risiko ketidakcocokan encoding yang bisa membuat semua foto gagal dimuat.
+ */
+function proksikanGambar(body: string): string {
+  if (!body || (!body.includes("#imgs") && !body.includes("#img "))) return body;
+
+  const proksi = (u: string): string => {
+    const url = u.trim();
+    if (!/^https?:/i.test(url) || !hostGambar(url)) return url;
+    if (url.includes("/kyora/img?")) return url;
+    return `${SUPABASE_URL}/functions/v1/kyora/img?u=${base64urlEncode(url)}`;
+  };
+
+  return body
+    .split("\n")
+    .map((baris) => {
+      if (baris.startsWith("#imgs ")) {
+        const isi = baris.slice("#imgs ".length);
+        const urls = isi.split("|").map(proksi);
+        return `#imgs ${urls.join("|")}`;
+      }
+      if (baris.startsWith("#img ")) {
+        return `#img ${proksi(baris.slice("#img ".length))}`;
+      }
+      return baris;
+    })
+    .join("\n");
+}
+
 /* ------------------------------------------------------------------------------ komentar ---- */
 
 // deno-lint-ignore no-explicit-any
@@ -1319,7 +1356,7 @@ const mapComment = (r: any) => ({
   episode_slug: r.episode_slug,
   anime_slug: r.anime_slug ?? "",
   parent_id: r.parent_id ?? null,
-  body: r.body,
+  body: proksikanGambar(r.body ?? ""),
   // Komentar Developer yang disematkan: komentar **nyata** milik pemilik, bukan kartu terpisah.
   pinned: !!r.pinned,
   created_at: ms(r.created_at),
@@ -2409,7 +2446,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       id: r.id,
       kind: r.kind ?? "system",
       title: r.title ?? "",
-      body: r.body ?? "",
+      body: proksikanGambar(r.body ?? ""),
       ref_id: r.ref_id ?? "",
       ref_slug: r.ref_slug ?? "",
       from_id: r.from_id ?? "",
