@@ -222,10 +222,17 @@ class KyoraRepo(context: Context) {
             // Semua field identitas yang bisa berubah dari sisi server ikut disalin \u2014 termasuk
             // `tag`, `is_developer`, gaya pita, dan bingkai foto. Kalau salah satu terlewat,
             // status Developer/admin bisa tampak "hilang" walau server sudah benar.
+            //
+            // `avatarUrl` WAJIB ikut dalam perbandingan. Sebelumnya foto tidak masuk daftar ini,
+            // jadi ketika seluruh field lain sama persis, salinan lokal tidak pernah diperbarui —
+            // dan foto profil yang benar-benar sudah tersimpan di server tidak pernah ikut
+            // tampil. Akibatnya setelah data aplikasi dihapus lalu login ulang, foto profil
+            // tampak "ter-reset" ke foto akun Google.
             if (lama.id != u.id || lama.email != u.email || lama.name != u.name ||
                 lama.role != u.role || lama.tag != u.tag || lama.isDeveloper != u.isDeveloper ||
                 lama.devTagStyle != u.devTagStyle || lama.adminTagStyle != u.adminTagStyle ||
-                lama.avatarFrame != u.avatarFrame || lama.username != u.username
+                lama.avatarFrame != u.avatarFrame || lama.username != u.username ||
+                lama.avatarUrl != u.avatarUrl
             ) {
                 currentUser = lama.copy(
                     id = u.id,

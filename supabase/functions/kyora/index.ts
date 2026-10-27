@@ -185,7 +185,24 @@ const resolveRole = (email: string | undefined, serverRole: string | undefined):
 // sendiri (`/img?u=…`), sehingga alamat penyimpanannya tidak bocor dan bisa diganti di kemudian
 // hari tanpa mengubah data yang sudah tersimpan.
 
-const HOST_AVATAR = ["catbox.moe", "files.catbox.moe", "imgur.com", "i.imgur.com"];
+const HOST_AVATAR = [
+  "catbox.moe",
+  "files.catbox.moe",
+  "litter.catbox.moe",
+  "imgur.com",
+  "i.imgur.com",
+];
+
+/**
+ * Layanan gambar yang dipakai untuk **meneruskan** unggahan (lihat `unggahKeLayananGambar`).
+ *
+ * Berkas gambar tidak pernah disimpan di server ini — hanya URL-nya yang dikembalikan dan
+ * disimpan di database. Jadi kuota storage Kyora tidak tersentuh sama sekali.
+ */
+const IMGUR_UPLOAD = "https://api.imgur.com/3/image";
+const CATBOX_UPLOAD = "https://catbox.moe/user/api.php";
+/** Client-ID publik Imgur — penanda aplikasi, bukan kredensial. */
+const IMGUR_CLIENT_ID = Deno.env.get("KYORA_IMGUR_CLIENT_ID") ?? "546c25a59c58ad7";
 const BASE_FUNGSI = `${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/${FUNCTION_SLUG}`;
 
 function base64urlEncode(teks: string): string {
@@ -225,6 +242,55 @@ function proxyAvatar(url: string | null | undefined): string {
   const u = String(url ?? "").trim();
   if (!u || !/^https?:/i.test(u) || !hostGambar(u)) return u;
   return `${BASE_FUNGSI}/img?u=${base64urlEncode(u)}`;
+}
+
+/**
+ * Teruskan berkas gambar ke layanan gambar publik, lalu kembalikan URL-nya.
+ *
+ * Dipakai endpoint `/upload` — jalur yang masih dipakai aplikasi versi lama. Berkas **tidak
+ * pernah disimpan di server ini**, jadi kuota storage Kyora tidak tersentuh.
+ *
+ * Urutan: **Imgur dulu** (permanen), lalu **catbox.moe** sebagai cadangan. Balasan `null` kalau
+ * keduanya gagal — pemanggil yang memutuskan cara menanganinya.
+ */
+async function unggahKeLayananGambar(
+  bytes: Uint8Array,
+  nama: string,
+  contentType: string,
+): Promise<string | null> {
+  // ── Imgur (anonim) ──────────────────────────────────────────────────────────────────────
+  try {
+    const form = new FormData();
+    form.append("image", new Blob([bytes], { type: contentType }), nama);
+    const res = await fetch(IMGUR_UPLOAD, {
+      method: "POST",
+      headers: { authorization: `Client-ID ${IMGUR_CLIENT_ID}` },
+      body: form,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const link = String(json?.data?.link ?? "").trim();
+      if (link) return link;
+    }
+  } catch {
+    // Lanjut ke cadangan.
+  }
+
+  // ── catbox.moe (tanpa kunci API) ────────────────────────────────────────────────────────
+  try {
+    const form = new FormData();
+    form.append("reqtype", "fileupload");
+    form.append("fileToUpload", new Blob([bytes], { type: contentType }), nama);
+    const res = await fetch(CATBOX_UPLOAD, { method: "POST", body: form });
+    if (res.ok) {
+      const teks = (await res.text()).trim();
+      if (teks.startsWith("http")) return teks;
+    }
+  } catch {
+    // Keduanya gagal.
+  }
+
+  return null;
 }
 
 /** Kebalikan [proxyAvatar]: ambil URL asli bila yang datang adalah tautan proksi. */
@@ -1265,8 +1331,15 @@ async function upsertUser(u: any) {
   // `{"role":"admin"}` lalu menjadi admin. Sekarang hanya dua sumber yang sah:
   //   1. daftar email di KYORA_OWNER_EMAILS / KYORA_ADMIN_EMAILS (diatur di server), dan
   //   2. peran yang **sudah tersimpan di database** (mis. hasil pengangkatan lewat /admins).
-  const byId = await rows(`users?select=id,role,email&id=eq.${enc(id)}`);
-  const byEmail = byId.length ? [] : await rows(`users?select=id,role,email&email=eq.${enc(email)}`);
+  // PENTING: `avatar_url` HARUS ikut di-select.
+  //
+  // Sebelumnya query ini hanya mengambil `id,role,email`, padahal baris di bawah membaca
+  // `avatar_url` dari objek yang sama. Akibatnya `avatarLama` selalu bernilai kosong —
+  // padahal di database ada foto profil yang sudah tersimpan. Efeknya: foto Google dianggap
+  // "tidak ada fotonya sendiri", lalu menimpa foto profil milik pengguna setiap kali
+  // aplikasi dibuka ulang.
+  const byId = await rows(`users?select=id,role,email,avatar_url&id=eq.${enc(id)}`);
+  const byEmail = byId.length ? [] : await rows(`users?select=id,role,email,avatar_url&email=eq.${enc(email)}`);
   // deno-lint-ignore no-explicit-any
   const previousRole = String((byId[0] ?? byEmail[0])?.role ?? "");
   const role = isPrivilegedEmail(email) ? "admin" : previousRole === "admin" ? "admin" : "member";
@@ -1290,7 +1363,14 @@ async function upsertUser(u: any) {
   // Foto unggahan sendiri SELALU dipakai. Foto Google hanya dipakai sebagai FALLBACK —
   // dipakai bila pengguna belum punya foto sendiri. Ini yang dulu membuat foto profil
   // kembali ke foto Google setiap kali pengguna login ulang.
-  if (avatarBaru && (!dariGoogle || !avatarLama)) {
+  //
+  // Pengecualian: `avatar_set` berarti pengguna **memang** memilih foto itu sendiri
+  // (tombol Simpan di Pengaturan Profil). Waktu itu pilihan pengguna harus dihormati
+  // apa pun fotonya — termasuk saat ia sengaja mengembalikan foto ke akun Google lewat
+  // tombol "hapus foto". Tanpa pengecualian ini, tombol hapus foto tidak akan pernah
+  // bekerja: server mengira foto Google itu sekadar "login sync" dan menolaknya.
+  const dipilihSendiri = u.avatar_set === true;
+  if (avatarBaru && (dipilihSendiri || !dariGoogle || !avatarLama)) {
     patch.avatar_url = avatarBaru;
     if (dariGoogle) patch.google_avatar = avatarBaru;
   }
@@ -1824,20 +1904,28 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     /* ------------------------------------------------------------------------ upload ---- */
     /**
-     * Unggah gambar ke **Supabase Storage** bucket `media` — milik sendiri, **permanen**.
+     * Unggah gambar — **diteruskan ke layanan gambar publik**, bukan disimpan di sini.
      *
-     * Sebelumnya unggahan memakai layanan pihak ketiga (catbox.moe), tetapi berkasnya sesekali
-     * hilang setelah beberapa hari. Storage Supabase itu sendiri tidak pernah menghapus objek
-     * (kecuali dihapus manual), jadi URL-nya aman dipakai selamanya.
+     * ## Kenapa tidak lagi menyimpan ke Supabase Storage
+     *
+     * Dulu endpoint ini menaruh berkas di bucket `media` milik sendiri. Itu boros: setiap
+     * foto eats kuota storage, dan kuota itu dipakai bersama dengan database — jadi foto
+     * men-upload bisa membuat aplikasi tidak bisa tumbuh.
+     *
+     * Sekarang berkas **tidak pernah menyentuh server ini**. Backend hanya meneruskannya ke
+     * layanan gambar publik (Imgur dulu, catbox.moe sebagai cadangan) dan mengembalikan
+     * **URL-nya saja**. Database pun menyimpan URL itu — tidak ada gambar, tidak ada base64.
+     *
+     * ## Kenapa endpoint ini masih ada
+     *
+     * Aplikasi versi lama (v2.48 dan sebelumnya) mengunggah lewat `POST /upload` dengan
+     * body base64. Kalau endpoint ini dihapus, unggahan foto di APK lama langsung rusak.
+     * Karena itu bentuk permintaannya (base64) dan bentuk balasannya (`{ url }`) sengaja
+     * dipertahankan — hanya tujuan akhirnya yang berubah: ke layanan gambar, bukan ke storage.
      *
      *  • Permintaan: `POST /upload` dengan body JSON `{ data: <base64>, name: "nama.jpg" }`.
-     *    Aplikasi mengompres dulu (≤ ~300 KB), jadi base64 aman untuk body JSON.
-     *  • Balasan: `{ url }` — tautan publik permanen
-     *    `…/storage/v1/object/public/media/<nama>`.
-     *  • Bucket dibuat otomatis saat pertama dipakai, bersifat **publik untuk dibaca**
-     *    (gambar harus bisa dimuat Coil tanpa header), ditulis hanya lewat service key di sini.
-     *  • Identitas tetap wajib: siapa pun yang boleh memakai backend boleh mengunggah, dan
-     *    penulisannya terbatas pada berkas gambar dengan nama acak miliknya.
+     *  • Balasan: `{ url }` — alamat gambar publik.
+     *  • Identitas tetap wajib: hanya akun yang sudah masuk boleh mengunggah.
      */
     if (path === "/upload" && method === "POST") {
       const who = await identify(req);
@@ -1857,26 +1945,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const contentType = aman === "png" ? "image/png" : aman === "webp" ? "image/webp"
         : aman === "gif" ? "image/gif" : "image/jpeg";
 
-      // Pastikan bucket-nya ada (idempoten: kalau sudah ada, biarkan).
-      await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${SERVICE_KEY}`, "content-type": "application/json" },
-        body: JSON.stringify({ id: "media", name: "media", public: true, file_size_limit: 6291456 }),
-      }).catch(() => {});
-
-      const up = await fetch(`${SUPABASE_URL}/storage/v1/object/media/${nama}`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${SERVICE_KEY}`,
-          "content-type": contentType,
-          "x-upsert": "false",
-        },
-        body: bytes,
-      });
-      if (!up.ok) {
-        return fail(502, `Unggahan gagal: ${(await up.text()).slice(0, 160)}`);
-      }
-      return ok({ url: `${SUPABASE_URL}/storage/v1/object/public/media/${nama}` });
+      const url = await unggahKeLayananGambar(bytes, nama, contentType);
+      if (!url) return fail(502, "Layanan gambar sedang tidak bisa dipakai. Coba lagi sebentar.");
+      return ok({ url });
     }
 
     /* ------------------------------------------------------------------------ health ---- */
@@ -1972,6 +2043,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           email: me.id.email,
           name: payload.name ?? me.row?.name ?? "",
           avatar_url: payload.avatar_url ?? me.row?.avatar_url ?? "",
+          // Penanda: pengguna benar-benar memilih foto ini (bukan sekadar "login sync" yang
+          // ikut mengirim foto Google). Tanpa ini, tombol "hapus foto" di Pengaturan Profil
+          // tidak akan berhasil — server menganggap foto Google itu bukan pilihan pengguna.
+          avatar_set: payload.avatar_set === true,
           ...(payload.username ? { username: payload.username } : {}),
         })
         : me.row;

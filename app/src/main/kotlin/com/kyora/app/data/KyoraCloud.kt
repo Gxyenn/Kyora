@@ -316,9 +316,16 @@ class KyoraCloud {
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user
     }
 
-    /** Ganti foto profil. URL sudah diunggah ke layanan gambar sebelum dipanggil. */
+    /**
+     * Ganti foto profil. URL sudah diunggah ke layanan gambar sebelum dipanggil.
+     *
+     * `avatar_set` memberi tahu server bahwa ini **pilihan pengguna**, bukan sekadar
+     * "login sync" yang ikut mengirim foto akun Google. Tanpa penanda itu, server akan
+     * menganggap foto Google sebagai nilai bawaan dan menolak menimpanya — sehingga
+     * tombol "hapus foto" (yang mengembalikan foto ke akun Google) tidak pernah berhasil.
+     */
     suspend fun updateAvatar(user: KyoraUser, url: String): Result<KyoraUser> = runCatching {
-        val obj = call("PUT", "/profile", user.copy(avatarUrl = url).toJson())
+        val obj = call("PUT", "/profile", user.copy(avatarUrl = url).toJson().put("avatar_set", true))
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user
     }
 

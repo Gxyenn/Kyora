@@ -400,6 +400,33 @@ const userPayload = (u, role) => [
 ];
 
 /**
+ * Foto profil: jangan ditimpa foto akun Google setiap kali masuk.
+ *
+ * Dulu `avatar_url` selalu ditulis dari akun Google pada tiap login, sehingga foto yang
+ * diunggah pengguna hilang begitu aplikasi dibuka ulang atau data aplikasi dihapus.
+ * Sekarang foto yang tersimpan dipertahankan selama berbeda dari foto Google — artinya
+ * pengguna pernah memilih fotonya sendiri.
+ *
+ * Yang dianggap "foto Google" hanya foto dari ID token. `legacy.avatar` bisa berisi foto
+ * yang BARU SAJA dipilih pengguna (lewat PUT /profile), jadi tidak boleh dipakai sebagai
+ * pembanding — kalau dipakai, foto baru dianggap "bukan foto Google" dan nilai lama
+ * dipertahankan, sehingga perubahan foto seolah dibatalkan.
+ */
+async function pilihAvatar(me, legacyAvatar, avatarSet) {
+  const bawaanGoogle = String(me.avatar || "").trim();
+  // Pilihan pengguna sendiri selalu dihormati — termasuk saat ia sengaja mengembalikan
+  // foto ke akun Google lewat tombol "hapus foto".
+  if (avatarSet) return legacyAvatar || bawaanGoogle;
+  const { rows } = await pool.query(
+    "SELECT avatar_url FROM users WHERE id = $1",
+    [me.sub],
+  );
+  const lama = String(rows[0]?.avatar_url ?? "").trim();
+  if (lama && lama !== bawaanGoogle) return lama;
+  return legacyAvatar || bawaanGoogle;
+}
+
+/**
  * Simpan / segarkan profil pengguna, tahan terhadap tiga kemungkinan keadaan:
  *
  *   1. subject sudah ada              → perbarui barisnya (jalur normal).
@@ -632,7 +659,9 @@ const server = http.createServer(async (req, res) => {
         id: me.sub,
         email: me.email,
         name: b.name || me.name,
-        avatar_url: b.avatar_url || me.avatar,
+        // Foto profil: pakai yang tersimpan di server, bukan foto Google dari token —
+        // kalau tidak, foto yang sudah diunggah pengguna hilang tiap kali login ulang.
+        avatar_url: await pilihAvatar(me, b.avatar_url, b.avatar_set === true),
         username: b.username,
       });
       return json(res, 200, { data: row });
