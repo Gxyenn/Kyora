@@ -13,25 +13,40 @@ import java.io.File
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Mengunggah gambar ke **Imgur** (anonim), lalu hanya URL publiknya yang dipakai.
+ * Mengunggah gambar ke **layanan gambar publik** (Imgur, dengan catbox.moe sebagai cadangan),
+ * lalu hanya URL publiknya yang dipakai.
  *
  * Pola ini yang paling hemat untuk Kyora:
  *
  *  • **Kuota server Kyora tidak tersentuh.** Foto 3–5 MB dari kamera dikompres di ponsel
- *    (≤ 1024 px, ~150–300 KB) lalu langsung ke CDN Imgur — storage backend tidak ikut terisi,
+ *    (≤ 1024 px, ~150–300 KB) lalu langsung ke CDN — storage backend tidak ikut terisi,
  *    jadi tetap lega meski penggunanya banyak dan rajin kirim foto.
- *  • **Permanen.** Gambar Imgur tidak kedaluwarsa dan tidak terhapus setelah diunduh —
- *    berbeda dari catbox.moe (berkas sesekali hilang) atau file.io (auto-delete).
+ *  • **Database hanya menyimpan URL.** Tidak ada berkas gambar, tidak pun base64, yang
+ *    masuk ke tabel mana pun. Semua yang tersimpan di database hanyalah alamat gambar —
+ *    misalnya `https://i.imgur.com/abc123.jpg` — sehingga tabel tetap ramping dan murah.
+ *  • **Permanen.** Gambar Imgur tidak kedaluwarsa dan tidak terhapus setelah diunduh.
  *  • **Tanpa akun.** Cukup Client-ID publik (penanda aplikasi, bukan kredensial), sama seperti
  *    ribuan aplikasi lain yang mengunggah anonim.
  *
- * Database **hanya menyimpan URL** — tidak ada berkas yang dititipkan ke backend.
+ * ## Dua layanan, bukan satu
+ *
+ * Kalau hanya satu layanan, semua unggahan mati bersama saat layanan itu sedang ada
+ * masalah (kuota, masalah jaringan, atau gangguan layanan). Karena itu ada **dua**:
+ *
+ *  1. **Imgur** — dicoba lebih dulu. Permanen dan sudah terbukti bekerja.
+ *  2. **catbox.moe** — dicoba kalau Imgur gagal. Tidak perlu kunci API, tapi berkas
+ *     di sana bisa hilang setelah lama tidak diakses, jadi hanya dipakai sebagai cadangan.
+ *
+ * Urutannya tidak pernah berubah: Imgur dulu, catbox sebagai jaring pengaman. Dengan
+ * begitu foto profil dan lampiran chat tetap punya tempat yang awet, dan tetap ada
+ * cadangan kalau satu layanan sedang tidak bisa dipakai.
  */
 object ImageUpload {
 
@@ -41,6 +56,12 @@ object ImageUpload {
      */
     private const val IMGUR_CLIENT_ID = "546c25a59c58ad7"
     private const val IMGUR_UPLOAD = "https://api.imgur.com/3/image"
+
+    /**
+     * Layanan cadangan. Catbox tidak memakai kunci API — cukup kirim berkas sebagai
+     * `multipart/form-data` dengan `reqtype=fileupload`, dan balasannya adalah URL polos.
+     */
+    private const val CATBOX_UPLOAD = "https://catbox.moe/user/api.php"
 
     /** Batas ukuran satu berkas. Diumumkan juga di antarmuka supaya pengguna tahu sebelum memilih. */
     const val MAKS_BYTE: Long = 100L * 1024 * 1024
@@ -181,7 +202,7 @@ object ImageUpload {
      * tidak perlu diubah, tetapi tidak lagi dipakai.
      */
     /**
-     * Unggah **berkas jadi** (mis. hasil potongan layar atur foto) ke Imgur. Isinya sudah JPEG
+     * Unggah **berkas jadi** (mis. hasil potongan layar atur foto). Isinya sudah JPEG
      * siap kirim, jadi tidak lewat [compress] lagi.
      */
     suspend fun uploadFile(
@@ -189,31 +210,12 @@ object ImageUpload {
         onProgress: (Float) -> Unit = {},
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            onProgress(0.2f)
-            val badan = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("image", file.name, file.asRequestBody("image/jpeg".toMediaType()))
-                .build()
-            onProgress(0.5f)
-            val permintaan = Request.Builder()
-                .url(IMGUR_UPLOAD)
-                .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
-                .post(badan)
-                .build()
-            client.newCall(permintaan).execute().use { respons ->
-                val teks = respons.body?.string().orEmpty()
-                if (!respons.isSuccessful) {
-                    val pesan = runCatching {
-                        JSONObject(teks).optJSONObject("data")?.optString("error")
-                    }.getOrNull() ?: "Unggahan ditolak (HTTP ${respons.code})"
-                    error(pesan)
-                }
-                onProgress(0.95f)
-                val link = JSONObject(teks).optJSONObject("data")?.optString("link").orEmpty()
-                if (link.isBlank()) error("Respons Imgur tidak berisi tautan gambar")
-                onProgress(1f)
-                link
-            }
+            onProgress(0.15f)
+            val body = file.asRequestBody("image/jpeg".toMediaType())
+            onProgress(0.45f)
+            val link = unggahDenganCadangan(body, file.name, onProgress)
+            onProgress(1f)
+            link
         }
     }
 
@@ -229,37 +231,107 @@ object ImageUpload {
             onProgress(0.4f)
 
             val nama = displayName(context, uri).substringBeforeLast('.') + ".jpg"
-            val badan = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart(
-                    "image",
-                    nama,
-                    bytes.toRequestBody("image/jpeg".toMediaType()),
-                )
-                .build()
+            val body = bytes.toRequestBody("image/jpeg".toMediaType())
 
             onProgress(0.6f)
-            val permintaan = Request.Builder()
-                .url(IMGUR_UPLOAD)
-                .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
-                .post(badan)
-                .build()
+            val tautan = unggahDenganCadangan(body, nama, onProgress)
+            onProgress(1f)
+            tautan
+        }
+    }
 
-            client.newCall(permintaan).execute().use { respons ->
-                val teks = respons.body?.string().orEmpty()
-                if (!respons.isSuccessful) {
-                    // Imgur menjelaskan penolakannya di `data.error` — teruskan supaya pengguna
-                    // tahu sebabnya, bukan sekadar "gagal".
-                    val pesan = runCatching {
-                        JSONObject(teks).optJSONObject("data")?.optString("error")
-                    }.getOrNull()
-                    error(pesan?.takeIf { it.isNotBlank() } ?: "Imgur menolak unggahan (${respons.code})")
-                }
-                val tautan = JSONObject(teks).optJSONObject("data")?.optString("link").orEmpty()
-                if (tautan.isBlank()) error("Imgur tidak mengembalikan tautan gambar")
-                onProgress(1f)
-                tautan
+    /**
+     * Unggah ke layanan gambar, dengan cadangan otomatis.
+     *
+     * Urutan: **Imgur dulu** (permanen), lalu **catbox.moe** kalau Imgur gagal.
+     *
+     * Kenapa bukan sebaliknya? Karena berkas catbox tanpa `userhash` bisa dihapus setelah
+     * lama tidak diakses — dan foto profil yang hilang setelah berbulan-bulan jauh lebih
+     * mengganggu daripada foto yang gagal diunggah sekali. Catbox tetap berguna sebagai
+     * jaring pengaman saat Imgur sedang bermasalah, tapi bukan tempat utama.
+     *
+     * Kalau **semua** layanan gagal, galat yang dilempar menyebut alasan kegagalan
+     *Imgur (lebih informatif) beserta catatan bahwa cadangan juga gagal.
+     */
+    private suspend fun unggahDenganCadangan(
+        body: RequestBody,
+        namaBerkas: String,
+        onProgress: (Float) -> Unit,
+    ): String {
+        val hasilImgur = runCatching { unggahKeImgur(body, namaBerkas) }
+        if (hasilImgur.isSuccess) return hasilImgur.getOrThrow()
+
+        val galatImgur = hasilImgur.exceptionOrNull()
+
+        // Sedang berpindah ke layanan cadangan — beri tahu agar progres tidak terasa macet.
+        onProgress(0.55f)
+
+        val hasilCatbox = runCatching { unggahKeCatbox(body, namaBerkas) }
+        if (hasilCatbox.isSuccess) return hasilCatbox.getOrThrow()
+
+        val galatCatbox = hasilCatbox.exceptionOrNull()
+        error(
+            "Gagal mengunggah gambar. " +
+                "Imgur: ${galatImgur?.message ?: "tidak diketahui"}. " +
+                "Cadangan catbox: ${galatCatbox?.message ?: "tidak diketahui"}."
+        )
+    }
+
+    /** Unggah ke Imgur (anonim). Balasannya JSON; tautannya ada di `data.link`. */
+    private suspend fun unggahKeImgur(body: RequestBody, namaBerkas: String): String {
+        val badan = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("image", namaBerkas, body)
+            .build()
+        val permintaan = Request.Builder()
+            .url(IMGUR_UPLOAD)
+            .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
+            .post(badan)
+            .build()
+        client.newCall(permintaan).execute().use { respons ->
+            val teks = respons.body?.string().orEmpty()
+            if (!respons.isSuccessful) {
+                // Imgur menjelaskan penolakannya di `data.error` — teruskan supaya pengguna
+                // tahu sebabnya, bukan sekadar "gagal".
+                val pesan = runCatching {
+                    JSONObject(teks).optJSONObject("data")?.optString("error")
+                }.getOrNull()
+                error(pesan?.takeIf { it.isNotBlank() } ?: "Imgur menolak unggahan (${respons.code})")
             }
+            val tautan = JSONObject(teks).optJSONObject("data")?.optString("link").orEmpty()
+            if (tautan.isBlank()) error("Imgur tidak mengembalikan tautan gambar")
+            tautan
+        }
+    }
+
+    /**
+     * Unggah ke catbox.moe (tanpa kunci API).
+     *
+     * Yang berbeda dari Imgur: catbox tidak pakai header Client-ID, dan balasannya
+     * **URL polos** — bukan JSON. Jadi responsnya dibaca apa adanya, lalu dicek apakah
+     * memang berbentuk alamat gambar.
+     */
+    private suspend fun unggahKeCatbox(body: RequestBody, namaBerkas: String): String {
+        val badan = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("reqtype", "fileupload")
+            .addFormDataPart("fileToUpload", namaBerkas, body)
+            .build()
+        val permintaan = Request.Builder()
+            .url(CATBOX_UPLOAD)
+            .post(badan)
+            .build()
+        client.newCall(permintaan).execute().use { respons ->
+            val teks = respons.body?.string().orEmpty().trim()
+            if (!respons.isSuccessful) {
+                error("Catbox menolak unggahan (${respons.code})")
+            }
+            // Catbox mengembalikan URL polos; kalau isinya pesan galat, itu tetap galat.
+            val tautan = if (teks.startsWith("http")) teks else ""
+            if (tautan.isBlank()) {
+                error("Catbox tidak mengembalikan tautan gambar${if (teks.isNotBlank()) ": $teks" else ""}")
+            }
+            tautan
         }
     }
 }
