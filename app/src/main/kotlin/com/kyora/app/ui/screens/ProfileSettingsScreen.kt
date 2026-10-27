@@ -582,24 +582,6 @@ fun ProfileSettingsScreen(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
-                    Button(
-                        onClick = { simpan() },
-                        enabled = bolehSimpan,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = KyoraPrimary,
-                            disabledContainerColor = KyoraBorder.copy(alpha = 0.4f),
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (sibuk) {
-                            Text("Menyimpan…", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(KyoraIcons.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Simpan perubahan", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
                     pesan?.let {
                         Spacer(Modifier.height(10.dp))
                         Text(
