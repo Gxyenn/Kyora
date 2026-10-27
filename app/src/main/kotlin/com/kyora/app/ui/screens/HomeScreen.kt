@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -250,6 +252,8 @@ fun HomeScreen(
     ) {
         LazyColumn(
             Modifier.fillMaxSize(),
+            // Posisi gulir beranda juga dipertahankan saat membuka detail lalu kembali.
+            state = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 108.dp),
         ) {
             item {

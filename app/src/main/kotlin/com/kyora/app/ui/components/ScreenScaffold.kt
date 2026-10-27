@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -127,7 +128,7 @@ fun PagedAnimeList(
     pager: Pager<Anime>,
     onOpen: (Anime) -> Unit,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
     header: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
     onEndReached: suspend () -> Unit,
@@ -175,7 +176,10 @@ fun PagedAnimeGrid(
     pager: Pager<Anime>,
     onOpen: (Anime) -> Unit,
     modifier: Modifier = Modifier,
-    gridState: LazyGridState = rememberLazyGridState(),
+    // rememberSaveable, bukan rememberLazyGridState: posisi gulir ikut tersimpan saat layar
+    // ditinggalkan (mis. membuka detail), lalu dipulihkan persis saat kembali. Dengan
+    // rememberLazyGridState, daftar selalu kembali ke paling atas.
+    gridState: LazyGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() },
     header: (@Composable () -> Unit)? = null,
     /** Jarak tepi kisi. Layar yang sudah punya padding sendiri bisa mengosongkan sisi kiri/kanan. */
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
