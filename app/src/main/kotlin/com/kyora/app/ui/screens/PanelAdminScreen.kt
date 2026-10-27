@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -173,30 +175,12 @@ fun PanelAdminScreen(
                             // mengurangi akses orang lain tidak boleh terjadi karena salah tekan.
                             Spacer(Modifier.height(11.dp))
                             TombolUtama(
-                                teks = when {
-                                    sibuk -> "Memproses…"
-                                    konfirmasiCabut -> "Tekan lagi: cabut admin"
-                                    else -> "Cabut admin"
-                                },
+                                teks = if (sibuk) "Memproses…" else "Cabut admin",
                                 aktif = !sibuk && (pilihUser != null || emailManual.contains("@")),
                                 bahaya = true,
                             ) {
-                                if (!konfirmasiCabut) {
-                                    konfirmasiCabut = true
-                                    return@TombolUtama
-                                }
-                                val email = pilihUser?.email ?: emailManual.trim()
-                                scope.launch {
-                                    sibuk = true
-                                    repo.removeAdmin(email)
-                                        .onSuccess {
-                                            sukses("Admin dicabut: $email")
-                                            pilihUser = null; emailManual = ""; konfirmasiCabut = false
-                                            muat()
-                                        }
-                                        .onFailure { galat(it.message ?: "Gagal") }
-                                    sibuk = false
-                                }
+                                // Membuka dialog Ya/Tidak; pencabutan dijalankan dari dialog.
+                                konfirmasiCabut = true
                             }
 
                             Spacer(Modifier.height(11.dp))
@@ -349,6 +333,56 @@ fun PanelAdminScreen(
                 }
             }
         }
+
+    // Dialog konfirmasi pencabutan admin. Diletakkan di luar LazyColumn supaya tidak ikut
+    // dibongkar saat daftar digulir — kalau diletakkan di dalam item, dialog bisa hilang
+    // tiba-tiba ketika pengguna menggulir.
+    if (konfirmasiCabut) {
+        val email = pilihUser?.email ?: emailManual.trim()
+        AlertDialog(
+            onDismissRequest = { konfirmasiCabut = false },
+            containerColor = KyoraCard,
+            title = {
+                Text(
+                    "Cabut admin $email?",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    "Akun ini tidak lagi bisa membuka panel admin.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    konfirmasiCabut = false
+                    scope.launch {
+                        sibuk = true
+                        repo.removeAdmin(email)
+                            .onSuccess {
+                                sukses("Admin dicabut: $email")
+                                pilihUser = null; emailManual = ""
+                                muat()
+                            }
+                            .onFailure { galat(it.message ?: "Gagal") }
+                        sibuk = false
+                    }
+                }) {
+                    Text("Ya, cabut", color = KyoraRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { konfirmasiCabut = false }) {
+                    Text("Tidak", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
     }
 }
 
