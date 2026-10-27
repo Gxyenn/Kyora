@@ -288,15 +288,16 @@ object ImageUpload {
             .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
             .post(badan)
             .build()
-        client.newCall(permintaan).execute().use { respons ->
-            val teks = respons.body?.string().orEmpty()
-            if (!respons.isSuccessful) {
+        val respons = client.newCall(permintaan).execute()
+        return respons.use {
+            val teks = it.body?.string().orEmpty()
+            if (!it.isSuccessful) {
                 // Imgur menjelaskan penolakannya di `data.error` — teruskan supaya pengguna
                 // tahu sebabnya, bukan sekadar "gagal".
                 val pesan = runCatching {
                     JSONObject(teks).optJSONObject("data")?.optString("error")
                 }.getOrNull()
-                error(pesan?.takeIf { it.isNotBlank() } ?: "Imgur menolak unggahan (${respons.code})")
+                error(pesan?.takeIf { p -> p.isNotBlank() } ?: "Imgur menolak unggahan (${it.code})")
             }
             val tautan = JSONObject(teks).optJSONObject("data")?.optString("link").orEmpty()
             if (tautan.isBlank()) error("Imgur tidak mengembalikan tautan gambar")
@@ -321,13 +322,14 @@ object ImageUpload {
             .url(CATBOX_UPLOAD)
             .post(badan)
             .build()
-        client.newCall(permintaan).execute().use { respons ->
-            val teks = respons.body?.string().orEmpty().trim()
-            if (!respons.isSuccessful) {
-                error("Catbox menolak unggahan (${respons.code})")
+        val respons = client.newCall(permintaan).execute()
+        return respons.use {
+            val teks = it.body?.string().orEmpty().trim()
+            if (!it.isSuccessful) {
+                error("Catbox menolak unggahan (${it.code})")
             }
             // Catbox mengembalikan URL polos; kalau isinya pesan galat, itu tetap galat.
-            val tautan = if (teks.startsWith("http")) teks else ""
+            val tautan = teks.takeIf { t -> t.startsWith("http") } ?: ""
             if (tautan.isBlank()) {
                 error("Catbox tidak mengembalikan tautan gambar${if (teks.isNotBlank()) ": $teks" else ""}")
             }
