@@ -223,6 +223,13 @@ fun OwnerPanelScreen(
     var detailBan by remember { mutableStateOf<BanEntry?>(null) }
     var cabutBan by remember { mutableStateOf<BanEntry?>(null) }
 
+    // Cabut admin: dijalankan dari DIALOG Ya/Tidak, bukan langsung saat baris ditekan.
+    //
+    // Sebelumnya mengetuk "Cabut" langsung mencabut status admin — tanpa tanya-tanya, dan
+    // tanpa jalan pintas untuk membatalkan. Mencabut akses orang lain tidak boleh terjadi
+    // terjadi diam-diam, jadi pencabutan selalu ditanyakan lebih dulu.
+    var cabutAdmin by remember { mutableStateOf<AdminEntry?>(null) }
+
     suspend fun loadBans() {
         repo.bans().onSuccess { list -> daftarBan.clear(); daftarBan.addAll(list) }
     }
@@ -458,6 +465,56 @@ fun OwnerPanelScreen(
         )
     }
 
+    // Konfirmasi sebelum mencabut status admin.
+    //
+    // Mengurangi akses orang lain adalah tindakan yang tidak bisa dibatalkan dengan sekali
+    // ketuk, jadi selalu ditanyakan dulu: "Ya, cabut" atau "Tidak".
+    cabutAdmin?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { cabutAdmin = null },
+            containerColor = KyoraCard,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    "Cabut admin ${entry.name}?",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    "${entry.email} tidak akan bisa memakai panel admin lagi. " +
+                        "Akun dan datanya tetap ada.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        cabutAdmin = null
+                        scope.launch {
+                            busy = true
+                            repo.removeAdmin(entry.email)
+                                .onSuccess { note = "${entry.email} bukan admin lagi."; loadAdmins() }
+                                .onFailure { note = it.message }
+                            busy = false
+                        }
+                    },
+                ) {
+                    Text("Ya, cabut", color = KyoraRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cabutAdmin = null }) {
+                    Text("Tidak", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
+
 
 
     // Konfirmasi hapus semua data. Dua pengaman: peringatan yang harus dibaca, dan frasa yang
@@ -679,15 +736,8 @@ fun OwnerPanelScreen(
                                         trailingDanger = true,
                                         enabled = !busy,
                                         onClick = {
-                                            if (!entry.isOwner) {
-                                                scope.launch {
-                                                    busy = true
-                                                    repo.removeAdmin(entry.email)
-                                                        .onSuccess { note = "${entry.email} bukan admin lagi."; loadAdmins() }
-                                                        .onFailure { note = it.message }
-                                                    busy = false
-                                                }
-                                            }
+                                            // Membuka dialog Ya/Tidak; pencabutan dijalankan dari sana.
+                                            if (!entry.isOwner) cabutAdmin = entry
                                         },
                                     )
                                     Separator()
