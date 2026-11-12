@@ -2519,7 +2519,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&order=created_at.desc&limit=500",
+        "users?select=id,public_id,email,name,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&order=created_at.desc&limit=500",
       );
       const daftar = (found as any[])
         // Akun sendiri tidak ikut ditampilkan: daftar ini dipakai untuk memilih akun yang akan
@@ -2580,7 +2580,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const id = [...new Set(baris.map((r) => String(r?.from_id ?? "")).filter(Boolean))];
       if (!id.length) return;
       const daftar = await rows(
-        `users?select=id,email,name,avatar_url,role,tag,avatar_frame&id=in.(${id.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame&id=in.(${id.map((v) => enc(v)).join(",")})`,
       );
       // deno-lint-ignore no-explicit-any
       const peta = new Map<string, any>((daftar as any[]).map((u) => [String(u.id), u]));
@@ -2690,7 +2690,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const profilPeta = new Map<string, any>();
       if (lawanIds.length) {
         const profil = await rows(
-          `users?select=id,email,name,username,avatar_url,role,tag,avatar_frame&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
         );
         // deno-lint-ignore no-explicit-any
         for (const u of profil as any[]) profilPeta.set(String(u.id), u);
@@ -2711,6 +2711,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (!ada) {
           peta.set(lawan, {
             id: lawan,
+            public_id: u?.public_id ?? null,
             name: u?.name || u?.email || "Pengguna",
             username: u?.username ?? "",
             avatar_url: proxyAvatar(u?.avatar_url),
@@ -2798,13 +2799,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const bolehEmail = await bolehPanel(me);
       const found = await rows(
-        "users?select=id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
+        "users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
       );
       const daftar = (found as any[])
         .filter((u) => String(u.id) !== me.sub)
         .map((u) => ({
           id: u.id,
+          public_id: u.public_id ?? null,
           email: bolehEmail ? (u.email ?? "") : "",
           name: u.name || u.username || String(u.email ?? "").split("@")[0],
           username: u.username ?? "",
@@ -2822,6 +2824,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             String(u.name).toLowerCase().includes(cari) ||
             String(u.username ?? "").toLowerCase().includes(cari) ||
             String(u.id).toLowerCase().includes(cari) ||
+            String(u.public_id ?? "").toLowerCase().includes(cari) ||
             String(u.email ?? "").toLowerCase().includes(cari)
           );
         })
@@ -2842,7 +2845,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
       const found = await rows(
-        `users?select=id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
       );
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       // deno-lint-ignore no-explicit-any
@@ -2918,7 +2921,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(`users?select=id,email,name,avatar_url,role,tag,avatar_frame&id=eq.${enc(id)}&limit=1`);
+      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
       // Email hanya untuk Developer, atau untuk dirinya sendiri.
@@ -3285,7 +3288,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const limit = Math.min(Number(q.get("limit") ?? 60) || 60, 150);
       const found = await rows(
         `global_messages?room_id=eq.${enc(roomId)}` +
-          `&select=*,author:users(id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame)` +
+          `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame)` +
           `&order=created_at.desc&limit=${limit}`,
       );
       // `created_at.desc` dipakai untuk mengambil yang TERBARU; setelah itu urutannya dibalik
@@ -3642,7 +3645,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
       const found = await rows(
-        "users?select=id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&role=eq.admin&order=created_at.asc",
+        "users?select=id,public_id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&role=eq.admin&order=created_at.asc",
       );
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map((r) => ({
