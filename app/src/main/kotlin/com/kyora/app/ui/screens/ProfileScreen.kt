@@ -56,10 +56,14 @@ import com.kyora.app.ui.components.AppInfoSheet
 import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
+import com.kyora.app.ui.components.AdminBadge
+import com.kyora.app.ui.components.DevBadge
+import com.kyora.app.ui.components.DevRoleChip
 import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
-import com.kyora.app.ui.components.UserNameWithRole
+import com.kyora.app.ui.components.gayaTagDev
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
@@ -692,40 +696,42 @@ private fun IdentityCard(
     onEditName: () -> Unit,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val sebagaiDeveloper = isDeveloper ||
+        com.kyora.app.data.AccountConfig.isOwner(email) ||
+        (role == UserRole.ADMIN && tag.equals("developer", true))
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(
-                        KyoraPrimary.copy(alpha = 0.16f),
-                        KyoraCard,
-                        KyoraCard,
-                    ),
-                ),
-            )
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.30f), RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             UserAvatar(avatarUrl, name, 58.dp, frameStyle = avatarFrame.ifBlank { null })
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                // Satu komponen yang sama dengan komentar/obrolan, jadi centang dan pita tag
-                // selalu tampil identik dengan tempat lain — termasuk untuk Developer & admin.
-                UserNameWithRole(
-                    name = name,
-                    role = role,
-                    fontSize = 16f,
-                    tag = tag,
-                    isOwner = isDeveloper ||
-                        com.kyora.app.data.AccountConfig.isOwner(email) ||
-                        (role == UserRole.ADMIN && tag.equals("developer", true)),
-                    devTagStyle = devTagStyle,
-                    adminTagStyle = adminTagStyle,
-                )
-                Spacer(Modifier.height(3.dp))
+                // Nama + satu lencana saja. Pita tag dipindah ke baris chip di bawah email
+                // supaya baris nama tetap lega dan tidak bertumpuk.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        name,
+                        color = KyoraForeground,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (sebagaiDeveloper) {
+                        Spacer(Modifier.width(5.dp))
+                        DevBadge(size = 15.dp, gayaBingkai = gayaTagDev(devTagStyle).bingkai)
+                    } else if (role == UserRole.ADMIN) {
+                        Spacer(Modifier.width(5.dp))
+                        AdminBadge(size = 15.dp)
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
                 Text(
                     email,
                     color = KyoraMutedForeground,
@@ -733,44 +739,68 @@ private fun IdentityCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary.copy(alpha = 0.14f))
-                        .border(1.dp, KyoraPrimary.copy(alpha = 0.32f), RoundedCornerShape(50))
-                        .clickable {
-                            if (publicId.isNotBlank()) {
-                                clipboard.setText(
-                                    androidx.compose.ui.text.AnnotatedString(publicId),
-                                )
-                            }
-                        }
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        KyoraIcons.Person,
-                        contentDescription = null,
-                        tint = KyoraPrimary,
-                        modifier = Modifier.size(10.dp),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        if (publicId.isBlank()) "ID belum dibuat" else "ID $publicId",
-                        color = KyoraPrimary,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.4.sp,
-                    )
-                    if (publicId.isNotBlank()) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            KyoraIcons.ContentCopy,
-                            contentDescription = "Salin ID",
-                            tint = KyoraPrimary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(10.dp),
+                    // Pita tag (jika ada) — hanya satu, tidak dobel dengan lencana di atas.
+                    if (sebagaiDeveloper) {
+                        DevRoleChip(
+                            fontSize = 8.5f,
+                            gaya = devTagStyle,
+                            denganLencana = false,
                         )
+                    } else if (role == UserRole.ADMIN && adminTagStyle.isNotBlank()) {
+                        TagDevBanner(
+                            style = gayaTagDev(adminTagStyle),
+                            teks = tag.ifBlank { "ADMIN" }.uppercase(),
+                            fontSize = 8.5f,
+                        )
+                    } else if (tag.isNotBlank()) {
+                        Text(
+                            tag.uppercase(),
+                            color = KyoraAccent,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(KyoraAccent.copy(alpha = 0.14f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                    // ID publik: nomor 1–9 digit milik akun ini. Ketuk untuk menyalin.
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraBorder.copy(alpha = 0.35f))
+                            .clickable {
+                                if (publicId.isNotBlank()) {
+                                    clipboard.setText(
+                                        androidx.compose.ui.text.AnnotatedString(publicId),
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (publicId.isBlank()) "ID belum dibuat" else "ID $publicId",
+                            color = KyoraMutedForeground,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.3.sp,
+                        )
+                        if (publicId.isNotBlank()) {
+                            Spacer(Modifier.width(5.dp))
+                            Icon(
+                                KyoraIcons.ContentCopy,
+                                contentDescription = "Salin ID",
+                                tint = KyoraMutedForeground.copy(alpha = 0.7f),
+                                modifier = Modifier.size(9.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -778,15 +808,14 @@ private fun IdentityCard(
                 Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(KyoraPrimary.copy(alpha = 0.16f))
-                    .border(1.dp, KyoraPrimary.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                    .background(KyoraBorder.copy(alpha = 0.5f))
                     .clickable { onEditName() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     KyoraIcons.Settings,
                     contentDescription = "Ubah nama",
-                    tint = KyoraPrimary,
+                    tint = KyoraForeground,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -856,26 +885,13 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(KyoraPrimary.copy(alpha = 0.07f), KyoraCard, KyoraCard),
-                ),
-            )
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
             .padding(15.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height(13.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraPrimary),
-            )
-            Spacer(Modifier.width(8.dp))
-            SectionHeader(title = title)
-        }
+        // Judul polos tanpa garis aksen — sesuai permintaan pengguna.
+        SectionHeader(title = title)
         content()
     }
 }
