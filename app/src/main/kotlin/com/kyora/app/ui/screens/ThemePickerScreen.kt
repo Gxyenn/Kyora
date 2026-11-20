@@ -164,7 +164,13 @@ fun ThemePickerScreen(onBack: () -> Unit) {
             items(KATALOG_EFEK,  key = { "e-" + it.id }) { efek ->
                 Pilihan(
                     teks = efek.nama,
-                    keterangan = if (efek.id == "mati") "Tanpa partikel" else "Partikel bergerak pelan",
+                    keterangan = when (efek.id) {
+                        "mati" -> "Tanpa partikel"
+                        "nebula" -> "Gumpalan cahaya mengalun lembut"
+                        "grid" -> "Garis sinematik bergerak perlahan"
+                        "berlian" -> "Kilau wajik berkelip"
+                        else -> "Partikel bergerak pelan"
+                    },
                     aktif = efek.id == draft.efek.id,
                     onClick = { draft = draft.copy(efek = efek) },
                 )
@@ -285,6 +291,39 @@ private fun Pratinjau(draft: GayaAktif) {
                 }
                 return@Canvas
             }
+            if (efek.id == "nebula") {
+                val besar = size.minDimension * 0.85f
+                for (i in 0 until 3) {
+                    val fase = i * 2.094f
+                    val cx = w * (0.5f + 0.34f * sin(waktu * 0.55f + fase))
+                    val cy = h * (0.42f + 0.30f * kotlin.math.cos(waktu * 0.40f + fase))
+                    val warnaGumpal = if (i == 1) Color(aksen.glowBottom) else warna
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(warnaGumpal.copy(alpha = 0.14f), Color.Transparent),
+                            center = Offset(cx, cy),
+                            radius = besar * (0.75f + 0.15f * i),
+                        ),
+                        radius = besar * (0.75f + 0.15f * i),
+                        center = Offset(cx, cy),
+                    )
+                }
+                return@Canvas
+            }
+            if (efek.id == "grid") {
+                val langkah = h / 10f
+                val geser = (waktu * langkah * 1.6f) % langkah
+                var gy = -langkah + geser
+                while (gy < h + langkah) {
+                    drawLine(warna.copy(alpha = 0.07f), Offset(0f, gy), Offset(w, gy), 1f)
+                    gy += langkah
+                }
+                val kolom = w / 8f
+                for (i in 0..8) {
+                    drawLine(warna.copy(alpha = 0.045f), Offset(kolom * i, 0f), Offset(kolom * i, h), 1f)
+                }
+                return@Canvas
+            }
 
             partikel.forEach { p ->
                 val kecepatan = p[2]
@@ -312,6 +351,13 @@ private fun Pratinjau(draft: GayaAktif) {
                         end = Offset(x * w, y * h + h * 0.06f),
                         strokeWidth = p[3],
                     )
+                } else if (efek.id == "berlian") {
+                    val cx = x * w
+                    val cy = y * h
+                    val panjang = p[3] * 3.4f
+                    drawLine(warna.copy(alpha = alfa * 1.9f), Offset(cx - panjang, cy), Offset(cx + panjang, cy), 0.9f)
+                    drawLine(warna.copy(alpha = alfa * 1.9f), Offset(cx, cy - panjang), Offset(cx, cy + panjang), 0.9f)
+                    drawCircle(Color.White.copy(alpha = (alfa * 2.2f).coerceAtMost(0.85f)), p[3] * 0.55f, Offset(cx, cy))
                 } else {
                     drawCircle(
                         color = warna.copy(alpha = alfa),
@@ -368,10 +414,18 @@ private fun BarisWarna(aksen: Aksen, aktif: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (aktif) KyoraPrimary.copy(alpha = 0.12f) else KyoraCard)
+            .background(
+                if (aktif) {
+                    Brush.horizontalGradient(
+                        listOf(KyoraPrimary.copy(alpha = 0.22f), KyoraCard),
+                    )
+                } else {
+                    Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
+                },
+            )
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder.copy(alpha = 0.6f),
+                if (aktif) KyoraPrimary.copy(alpha = 0.65f) else KyoraBorder.copy(alpha = 0.6f),
                 shape,
             )
             .clickable { onClick() }
@@ -380,20 +434,32 @@ private fun BarisWarna(aksen: Aksen, aktif: Boolean, onClick: () -> Unit) {
     ) {
         Box(
             Modifier
-                .size(26.dp)
+                .size(28.dp)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(aksen.actionFrom), Color(aksen.primary)))),
+                .background(Brush.linearGradient(listOf(Color(aksen.actionFrom), Color(aksen.primary))))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
         )
         Spacer(Modifier.width(11.dp))
-        Text(
-            aksen.nama,
-            color = if (aktif) KyoraPrimary else KyoraForeground,
-            fontSize = 12.sp,
-            fontWeight = if (aktif) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                aksen.nama,
+                color = if (aktif) KyoraPrimary else KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = if (aktif) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Text(
+                if (aksen.id == "kyora") "Violet khas Kyora" else "Aksen warna aplikasi",
+                color = KyoraMutedForeground,
+                fontSize = 9.5.sp,
+            )
+        }
         if (aktif) {
-            Text("dipakai", color = KyoraPrimary, fontSize = 9.5.sp)
+            Icon(
+                KyoraIcons.CheckCircle,
+                contentDescription = "Dipakai",
+                tint = KyoraPrimary,
+                modifier = Modifier.size(17.dp),
+            )
         }
     }
 }
@@ -405,10 +471,16 @@ private fun Pilihan(teks: String, keterangan: String, aktif: Boolean, onClick: (
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (aktif) KyoraPrimary.copy(alpha = 0.10f) else KyoraCard)
+            .background(
+                if (aktif) {
+                    Brush.horizontalGradient(listOf(KyoraPrimary.copy(alpha = 0.18f), KyoraCard))
+                } else {
+                    Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
+                },
+            )
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.5f) else KyoraBorder.copy(alpha = 0.55f),
+                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder.copy(alpha = 0.55f),
                 shape,
             )
             .clickable { onClick() }
@@ -420,12 +492,17 @@ private fun Pilihan(teks: String, keterangan: String, aktif: Boolean, onClick: (
                 teks,
                 color = if (aktif) KyoraPrimary else KyoraForeground,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = if (aktif) FontWeight.SemiBold else FontWeight.Normal,
             )
             Text(keterangan, color = KyoraMutedForeground, fontSize = 9.5.sp)
         }
         if (aktif) {
-            Text("dipakai", color = KyoraPrimary, fontSize = 9.5.sp)
+            Icon(
+                KyoraIcons.CheckCircle,
+                contentDescription = "Dipakai",
+                tint = KyoraPrimary,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
