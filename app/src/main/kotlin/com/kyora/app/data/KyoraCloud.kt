@@ -816,6 +816,8 @@ data class AppUser(
     val username: String = "",
     /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
     val avatarFrame: String = "",
+    /** ID publik (1–9 digit) yang bisa dicari orang lain. */
+    val publicId: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -836,6 +838,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             isDeveloper = o.optBoolean("is_developer", false),
             username = o.optString("username"),
             avatarFrame = o.optString("avatar_frame"),
+            publicId = o.optString("public_id"),
         )
     }
 }
