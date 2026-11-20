@@ -100,7 +100,16 @@ import kotlinx.coroutines.launch
  */
 @Composable
 private fun introBackdrop(): Brush {
-    val aksen = StyleStore.aktif.value.aksen
+    val gaya = StyleStore.aktif.value
+    val aksen = gaya.aksen
+    // Bawaan Kyora: hitam pekat tanpa gradasi ungu — sama dengan latar layar utama.
+    if (gaya.latar.id == "kyora") {
+        return Brush.verticalGradient(
+            0f to Color(0xFF0A0A0B),
+            0.55f to Color(0xFF050506),
+            1f to Color(0xFF000000),
+        )
+    }
     return Brush.verticalGradient(
         0f to lerp(KyoraBackground, Color(aksen.glowTop), 0.26f),
         0.45f to Color(0xFF06080C),
