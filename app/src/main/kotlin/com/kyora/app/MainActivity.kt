@@ -88,6 +88,7 @@ import com.kyora.app.ui.screens.ProfileSettingsScreen
 import com.kyora.app.ui.screens.FeedbackScreen
 import com.kyora.app.ui.screens.PrivacyPolicyScreen
 import com.kyora.app.ui.screens.ScheduleScreen
+import com.kyora.app.ui.screens.SystemScreen
 import com.kyora.app.ui.screens.ThemePickerScreen
 import com.kyora.app.ui.screens.SearchScreen
 import com.kyora.app.ui.screens.SplashScreen
@@ -173,6 +174,8 @@ private object Routes {
     const val CHAT_MANAGER = "chats"
     /** Chat Global. Tanpa `room`, layar memilih room pertama yang aktif. */
     const val GLOBAL_CHAT = "global?room={room}"
+    /** System: daftar masukan pengguna (khusus Developer/admin). */
+    const val SYSTEM = "system"
     /** Unduhan: episode yang tersimpan di perangkat dan bisa ditonton tanpa internet. */
     const val UNDUHAN = "unduhan"
 
@@ -821,7 +824,12 @@ private fun KyoraShell(
                     },
                     onOpenGlobal = { roomId -> nav.navigate(Routes.global(roomId)) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
+                    onOpenSystem = { nav.navigate(Routes.SYSTEM) },
                 )
+            }
+
+            composable(Routes.SYSTEM) {
+                SystemScreen(onBack = { nav.popBackStack() })
             }
 
             composable(
