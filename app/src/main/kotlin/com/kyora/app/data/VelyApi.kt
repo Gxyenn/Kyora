@@ -197,6 +197,8 @@ class VelyApi(private val context: Context) {
             // Genre dewasa tidak ditampilkan sama sekali di layar Jelajah, supaya isinya tidak
             // bisa ditelusuri lewat chip genre.
             .filterNot { it.slug.lowercase() in KyoraHiddenFilter.KATEGORI_DEWASA }
+            // Urut abjad: daftar dari API tidak berurutan, sehingga chip terasa acak.
+            .sortedBy { it.name.lowercase() }
     }
 
     suspend fun detail(slug: String): AnimeDetail = withContext(Dispatchers.IO) {
