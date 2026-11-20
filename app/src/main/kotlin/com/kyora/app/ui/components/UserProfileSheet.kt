@@ -114,6 +114,9 @@ fun UserProfileSheet(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
+                    if (profile.publicId.isNotBlank()) {
+                        ProfileFact(KyoraIcons.Person, "ID pengguna", profile.publicId)
+                    }
                     if (profile.email.isNotBlank()) {
                         ProfileFact(KyoraIcons.Notif, "Email", profile.email)
                     }
