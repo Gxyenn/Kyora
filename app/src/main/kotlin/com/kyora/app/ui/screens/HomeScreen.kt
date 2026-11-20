@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -14,6 +15,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,9 +71,12 @@ import kotlinx.coroutines.launch
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.Genre
+import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.kyoraAmbientGlow
+import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.AllGenresChip
 import com.kyora.app.ui.components.AnimeGridStatic
+import com.kyora.app.ui.components.DevBadge
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
@@ -95,6 +101,7 @@ import com.kyora.app.ui.theme.KyoraActionTo
 import com.kyora.app.ui.theme.KyoraBannerFrom
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraAccent
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -193,7 +200,9 @@ fun HomeScreen(
                 }
                 repo.cloud.globalMessages(id, limit = 8).getOrDefault(emptyList())
             }.getOrNull()?.let { chatGlobal = it.filterNot { m -> m.deleted } }
-            delay(15_000)
+            // Cukup sering supaya chat baru di Global langsung muncul (dengan animasi geser)
+            // di beranda tanpa harus membuka layar chat.
+            delay(10_000)
         }
     }
 
@@ -600,71 +609,91 @@ private fun ChatTicker(
     onOpenChat: () -> Unit,
 ) {
     if (pesan.isEmpty()) return
-    // Hanya pesan TERBARU yang ditampilkan — bukan putar bergilir.
-    //
-    // Sebelumnya daftar pesan diputar tiap 3,5 detik dan teksnya ikut berkedip (denyut).
-    // Akibatnya isi beranda berubah-ubah sendiri: orang yang sedang membaca satu pesan
-    // tidak sempat membacanya, dan setiap pesan baru yang masuk membuat baris itu melonjak lagi.
-    // Sekarang cukup satu pesan terbaru, diam — kalau ada yang baru, baris itu tinggal
-    // berganti ke pesan yang lebih baru.
-    //
-    // Server mengirim pesan terbaru lebih dulu (`order=created_at.desc`), jadi index 0
-    // adalah yang paling baru.
+    // Hanya pesan TERBARU yang ditampilkan. Server mengirim pesan terbaru lebih dulu
+    // (`order=created_at.desc`), jadi index 0 adalah yang paling baru.
     val current = pesan.first()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.045f))
-            .border(1.dp, KyoraHairline, RoundedCornerShape(14.dp))
-            .clickable { onOpenChat() }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(26.dp)) {
-            UserAvatar(current.author.avatarUrl, current.author.name, size = 26.dp, frameStyle = current.author.avatarFrame.ifBlank { null })
+
+    // Setiap kali pesan terbaru berganti, isi header bergeser halus (fade + slide) ke pesan
+    // baru — bukan melompat tiba-tiba. Border dan lencana menyesuaikan peran pengirim:
+    // Developer/admin mendapat garis aksen, member biasa tetap hairline netral.
+    AnimatedContent(
+        targetState = current,
+        transitionSpec = {
+            (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 2 }) togetherWith
+                (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 })
+        },
+        label = "tickerChatGlobal",
+    ) { chat ->
+        val author = chat.author
+        val sebagaiDeveloper = author.isDeveloper || author.isOwner ||
+            author.tag.trim().equals("developer", ignoreCase = true)
+        val sebagaiAdmin = author.role == UserRole.ADMIN
+        val warnaBorder = when {
+            sebagaiDeveloper -> KyoraPrimary.copy(alpha = 0.55f)
+            sebagaiAdmin -> KyoraAdminBadge.copy(alpha = 0.45f)
+            else -> KyoraHairline
         }
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.045f))
+                .border(1.dp, warnaBorder, RoundedCornerShape(14.dp))
+                .clickable { onOpenChat() }
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(26.dp)) {
+                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 26.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        chat.author.name,
+                        color = KyoraForeground,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (sebagaiDeveloper) {
+                        Spacer(Modifier.width(4.dp))
+                        DevBadge(size = 12.dp, gayaBingkai = com.kyora.app.ui.components.gayaTagDev(author.devTagStyle).bingkai)
+                    } else if (sebagaiAdmin) {
+                        Spacer(Modifier.width(4.dp))
+                        AdminBadge(size = 12.dp)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (sebagaiDeveloper) "DEV" else if (sebagaiAdmin) "ADMIN" else "GLOBAL",
+                        color = if (sebagaiAdmin && !sebagaiDeveloper) KyoraAdminBadge else KyoraPrimary,
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.5.sp,
+                    )
+                }
                 Text(
-                    current.author.name,
-                    color = KyoraForeground,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    // Pesan gambar tampil sebagai teks "mengirim foto"; pesan terhapus disembunyikan.
+                    when {
+                        chat.deleted -> "Pesan dihapus"
+                        chat.images.isNotEmpty() -> "🖼 Mengirim foto"
+                        else -> chat.body
+                    },
+                    color = KyoraMutedForeground,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                // Penanda room sumber pesan (mis. pengumuman vs obrolan).
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "GLOBAL",
-                    color = KyoraPrimary,
-                    fontSize = 7.5.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.5.sp,
                 )
             }
-            Text(
-                // Pesan gambar tampil sebagai teks "mengirim foto"; pesan terhapus disembunyikan.
-                when {
-                    current.deleted -> "Pesan dihapus"
-                    current.images.isNotEmpty() -> "🖼 Mengirim foto"
-                    else -> current.body
-                },
-                color = KyoraMutedForeground,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Icon(
+                KyoraIcons.ChevronRight,
+                contentDescription = null,
+                tint = KyoraMutedForeground,
+                modifier = Modifier.size(14.dp),
             )
         }
-        Icon(
-            KyoraIcons.ChevronRight,
-            contentDescription = null,
-            tint = KyoraMutedForeground,
-            modifier = Modifier.size(14.dp),
-        )
     }
 }
 
@@ -834,38 +863,16 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                     },
             )
         }
-        // Semburat ungu bercahaya dari kanan-tengah: memberi "cahaya" khas tema tanpa
-        // menutupi poster. Digambar di atas gambar, di bawah teks.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        0.55f to Color.Transparent,
-                        1f to Color(StyleStore.aktif.value.aksen.bannerFrom).copy(alpha = 0.42f),
-                    ),
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(KyoraPrimary.copy(alpha = 0.28f), Color.Transparent),
-                        center = Offset(Float.POSITIVE_INFINITY, 0f),
-                        radius = 520f,
-                    ),
-                ),
-        )
+        // Scrim netral: hanya menghitamkan sisi kiri dan kaki poster supaya teks selalu
+        // terbaca. Tidak ada lagi lapisan gradasi ungu — banner dibuat lebih bersih.
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.88f),
-                            Color.Black.copy(alpha = 0.55f),
+                            Color.Black.copy(alpha = 0.86f),
+                            Color.Black.copy(alpha = 0.45f),
                             Color.Transparent,
                         )
                     )
@@ -876,7 +883,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
                     )
                 )
         )
@@ -890,8 +897,8 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(7.dp))
-                        .background(aksiGradien())
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .background(KyoraPrimary)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         "TERBARU #$rank",
@@ -927,42 +934,62 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 // bobotnya — dan warnanya diredupkan sedikit supaya terasa seperti keterangan
                 // di kaki poster, bukan judul yang berteriak.
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.88f),
+                color = Color.White.copy(alpha = 0.90f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 lineHeight = 23.sp,
             )
-            Spacer(Modifier.height(5.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                anime.type?.let {
-                    Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
-                }
+            Spacer(Modifier.height(6.dp))
+            // Tag ringkas: jenis, kualitas, status, dan jumlah episode. Semua memakai latar
+            // putih transparan yang sama — bukan gradasi — supaya mudah dibaca di poster apa pun.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                anime.type?.takeIf { it.isNotBlank() }?.let { HeroTag(it) }
+                anime.quality?.takeIf { it.isNotBlank() }?.let { HeroTag(it) }
+                anime.status?.takeIf { it.isNotBlank() }?.let { HeroTag(it) }
+                anime.episode?.takeIf { it.isNotBlank() }?.let { HeroTag("Ep $it") }
             }
             Spacer(Modifier.height(11.dp))
             Row(
                 Modifier
-                    // Tombol kaca: latar tembus pandang + garis tepi aksen. Gradasi penuh
-                    // terlalu berat dan menutupi poster di belakangnya.
+                    // Tombol aksi utama: isian aksen penuh, tanpa gradasi.
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.20f))
-                    .border(1.dp, KyoraPrimary.copy(alpha = 0.85f), RoundedCornerShape(50))
+                    .background(KyoraPrimary)
                     .padding(horizontal = 15.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     KyoraIcons.PlayArrow,
                     contentDescription = null,
-                    tint = KyoraPrimary,
+                    tint = Color.White,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     "Tonton Sekarang",
-                    color = KyoraPrimary,
+                    color = Color.White,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
     }
+}
+
+/** Tag kecil di atas tombol hero — latar putih transparan, bukan gradasi. */
+@Composable
+private fun HeroTag(text: String) {
+    Text(
+        text,
+        color = Color.White.copy(alpha = 0.88f),
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.14f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
