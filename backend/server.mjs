@@ -391,7 +391,8 @@ async function withTx(fn) {
   }
 }
 
-const USER_COLUMNS = `id, email, name, avatar_url, username, role,
+const USER_COLUMNS = `id, email, name, avatar_url, username, role, tag, is_developer,
+                     dev_tag_style, admin_tag_style, avatar_frame, google_avatar,
                      (extract(epoch from created_at) * 1000)::int8 AS created_at,
                      (extract(epoch from name_changed_at) * 1000)::int8 AS name_change_available_at`;
 
@@ -618,18 +619,38 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* ----------------------------------------------------------------------- profil ---- */
+    /**
+     * Identitas yang sedang masuk menurut server.
+     *
+     * Aplikasi memakai ini untuk menyamakan salinan lokal dengan server — termasuk tag, status
+     * Developer, gaya pita, dan bingkai foto. Tanpa endpoint ini, status Developer/admin bisa
+     * tampak "hilang" setelah login walau database sudah benar.
+     */
+    if (path === "/me" && method === "GET") {
+      const me = await identify(req, null, null, null);
+      if (!me) return fail(res, 401, "Login Google diperlukan");
+      const { rows } = await pool.query(
+        `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
+        [me.sub],
+      );
+      const row = rows[0];
+      if (!row) return json(res, 200, { data: null });
+      row.role = resolveRole(row.email, row.role);
+      row.is_developer = isDeveloperRow(row);
+      return json(res, 200, { data: row });
+    }
+
     if (path === "/profile" && method === "GET") {
       const sub = q.get("sub") || "";
       if (!sub) return fail(res, 400, "Parameter sub wajib");
       const { rows } = await pool.query(
-        `SELECT id, email, name, avatar_url, username, role,
-                (extract(epoch from created_at) * 1000)::int8 AS created_at
-           FROM users WHERE id = $1`,
+        `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
         [sub],
       );
       if (!rows[0]) return json(res, 200, { data: null });
       const row = rows[0];
       row.role = resolveRole(row.email, row.role);
+      row.is_developer = isDeveloperRow(row);
       return json(res, 200, { data: row });
     }
 
