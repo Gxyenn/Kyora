@@ -2732,12 +2732,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.asc&limit=200`,
       );
-      // Baris `feedback` memakai `thread_key` yang sama supaya Developer bisa membukanya. Bagi
-      // pengirimnya, masukan itu bukan percakapan — jadi tidak ikut ditampilkan di sisinya.
-      // deno-lint-ignore no-explicit-any
-      const tampil = (found as any[]).filter(
-        (r) => r.kind !== "feedback" || String(r.user_id) === me.sub,
-      );
+      // Masukan (`feedback`) memakai `thread_key` yang sama dengan percakapan biasa. Sejak
+      // pengguna boleh melanjutkan masukannya sebagai chat, baris itu ditampilkan ke KEDUA
+      // pihak — bukan hanya ke Developer — supaya percakapan dengan Developer bisa dilanjutkan.
+      const tampil = found as any[];
       await lengkapiPengirim(tampil, await bolehPanel(me));
       return ok(tampil.map(mapInbox));
     }
@@ -2782,9 +2780,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const peta = new Map<string, any>();
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) {
-        // Masukan hanya boleh terlihat oleh **penerimanya** (Developer). Pengirimnya tidak pernah
-        // melihat percakapan ini, jadi barisnya dilewati saat pemanggilnya bukan penerima.
-        if (r.kind === "feedback" && String(r.user_id) !== me.sub) continue;
+        // Masukan milik Developer dipindah ke percakapan **System** (lihat /system/feedback),
+        // jadi tidak ditampilkan lagi sebagai DM di daftar percakapan staf. Bagi pengirimnya,
+        // baris ini tetap tampil supaya ia bisa melanjutkan percakapan dengan Developer.
+        if (r.kind === "feedback" && String(r.user_id) === me.sub) continue;
         const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
         if (!lawan || lawan === me.sub) continue;
         const u = profilPeta.get(lawan);
@@ -3221,6 +3220,42 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         fotoDalam(isi) > 0 ? "Mengirim foto" : teks.slice(0, 150),
         { jenis: "chat", dari: me.id.sub },
       );
+      return ok({ ok: true });
+    }
+
+    /**
+     * **System** — kumpulan masukan pengguna untuk Developer.
+     *
+     * Dibuat sebagai percakapan tersendiri supaya masukan tidak bercampur dengan DM pengguna.
+     * Setiap entri tampil sebagai pesan dari "System": isi masukan + informasi pengirimnya.
+     * Hanya Developer/admin yang boleh membacanya.
+     */
+    if (path === "/system/feedback" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanel(me))) {
+        return fail(403, "Hanya Developer yang boleh membuka System");
+      }
+      const found = await rows(
+        "inbox?kind=eq.feedback&select=*&order=created_at.desc&limit=300",
+      );
+      await lengkapiPengirim(found as any[], true);
+      // deno-lint-ignore no-explicit-any
+      return ok((found as any[]).map((r) => ({ ...mapInbox(r), sistem: "System" })));
+    }
+
+    /** Tandai semua masukan di System sudah dibaca. */
+    if (path === "/system/feedback/read" && method === "POST") {
+      const me = await identify(req, null, null);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanel(me))) {
+        return fail(403, "Hanya Developer yang boleh membuka System");
+      }
+      await rows("inbox?kind=eq.feedback&is_read=eq.false", {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ is_read: true }),
+      });
       return ok({ ok: true });
     }
 
