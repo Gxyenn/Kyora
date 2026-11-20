@@ -65,6 +65,7 @@ import coil.compose.AsyncImage
 import com.kyora.app.data.UserRole
 import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatAccent
@@ -446,8 +447,13 @@ fun ChatBubble(
                         )
                         .border(
                             1.dp,
-                            if (dariAku) Color.White.copy(alpha = 0.14f)
-                            else Color.White.copy(alpha = 0.05f),
+                            when {
+                                dariAku -> Color.White.copy(alpha = 0.14f)
+                                // Garis tepi mengikuti peran: Developer aksen, admin biru.
+                                authorIsOwner || authorIsDeveloper -> chatAksen().copy(alpha = 0.55f)
+                                authorRole == UserRole.ADMIN -> KyoraAdminBadge.copy(alpha = 0.45f)
+                                else -> Color.White.copy(alpha = 0.05f)
+                            },
                             bentuk,
                         )
                         .padding(if (adaGambar) 5.dp else 12.dp),
