@@ -315,7 +315,10 @@ private fun KyoraApp() {
             if (!Koneksi.online(context)) continue
             repo.refreshRemoteConfig()
             repo.refreshBanStatus()
-            repo.pastikanSesi()
+            // Sesi TIDAK diperiksa ulang di sini. Sesi Kyora permanen dan sudah dipastikan saat
+            // aplikasi dibuka; memeriksanya tiap 15 detik membuat server terus membuat/menyegarkan
+            // sesi — itulah keluhan "sesi login diperbarui terus" sekaligus penyebab harus login
+            // ulang. Pemeriksaan berikutnya hanya terjadi saat aplikasi dibuka kembali.
         }
     }
 
