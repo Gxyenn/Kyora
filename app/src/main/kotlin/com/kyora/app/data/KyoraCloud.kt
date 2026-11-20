@@ -590,6 +590,22 @@ class KyoraCloud {
         Unit
     }
 
+    /**
+     * **System** — daftar masukan pengguna (khusus Developer/admin).
+     *
+     * Masukan ditampilkan sebagai pesan dari "System", bukan sebagai DM pengguna, supaya
+     * percakapan pribadi tetap bersih. Isi tiap entri membawa informasi pengirimnya.
+     */
+    suspend fun systemFeedback(): Result<List<InboxItem>> = runCatching {
+        parseInboxList(call("GET", "/system/feedback").optJSONArray("data"))
+    }
+
+    /** Tandai semua masukan System sudah dibaca. */
+    suspend fun markSystemFeedbackRead(): Result<Unit> = runCatching {
+        call("POST", "/system/feedback/read", JSONObject())
+        Unit
+    }
+
     /** Profil lawan bicara (nama, foto, email) — untuk header percakapan. */
     suspend fun chatPeer(id: String): Result<ChatPeer?> = runCatching {
         parseChatPeer(call("GET", "/inbox/peer?id=${enc(id)}").optJSONObject("data"))
