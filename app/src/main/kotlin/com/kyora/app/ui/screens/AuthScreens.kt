@@ -105,9 +105,9 @@ private fun introBackdrop(): Brush {
     // Bawaan Kyora: hitam pekat tanpa gradasi ungu — sama dengan latar layar utama.
     if (gaya.latar.id == "kyora") {
         return Brush.verticalGradient(
-            0f to Color(0xFF0A0A0B),
-            0.55f to Color(0xFF050506),
-            1f to Color(0xFF000000),
+            0f to Color(0xFF0A0910),
+            0.55f to Color(0xFF07070C),
+            1f to Color(0xFF06060A),
         )
     }
     return Brush.verticalGradient(
