@@ -310,6 +310,38 @@ fun ProfileSettingsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (!user?.publicId.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(KyoraPrimary.copy(alpha = 0.14f))
+                                .border(1.dp, KyoraPrimary.copy(alpha = 0.32f), RoundedCornerShape(50))
+                                .clickable {
+                                    clipboard.setText(
+                                        androidx.compose.ui.text.AnnotatedString(user?.publicId.orEmpty()),
+                                    )
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "ID ${user?.publicId}",
+                                color = KyoraPrimary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                KyoraIcons.ContentCopy,
+                                contentDescription = "Salin ID",
+                                tint = KyoraPrimary.copy(alpha = 0.7f),
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(
