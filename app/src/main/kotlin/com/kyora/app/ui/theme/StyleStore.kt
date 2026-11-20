@@ -103,7 +103,7 @@ fun aksenById(id: String?): Aksen =
 data class GayaLatar(val id: String, val nama: String, val deskripsi: String)
 
 val KATALOG_LATAR: List<GayaLatar> = listOf(
-    GayaLatar("kyora", "Kyora", "Gradasi ungu tipis — bawaan aplikasi."),
+    GayaLatar("kyora", "Kyora (Hitam)", "Hitam pekat tanpa gradasi ungu — bawaan aplikasi."),
     GayaLatar("aurora", "Aurora", "Tiga pita cahaya bertumpuk, dramatis tapi tetap gelap."),
     GayaLatar("hutan", "Rimba", "Hijau pekat di bawah, cahaya menyaring dari atas."),
     GayaLatar("laut", "Samudra", "Biru dalam merata dengan kilau tipis di kaki layar."),
@@ -126,6 +126,10 @@ val KATALOG_EFEK: List<EfekLatar> = listOf(
     EfekLatar("hujan", "Hujan Digital"),
     EfekLatar("kilau", "Kilau Menyapu"),
     EfekLatar("ombak", "Ombak Halus"),
+    // ── Efek tambahan (v2.5x) ──────────────────────────────────────────────────────────────
+    EfekLatar("nebula", "Nebula Mengalun"),
+    EfekLatar("grid", "Grid Sinematik"),
+    EfekLatar("berlian", "Kilau Berlian"),
 )
 
 /** Gaya menyeluruh yang sedang aktif — dibaca Compose di seluruh aplikasi. */
