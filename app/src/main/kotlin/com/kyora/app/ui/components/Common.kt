@@ -484,11 +484,13 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
             0.30f to c(Color(0xFF060509)),
             1f to Color(0xFF040406),
         )
-        // kyora: bawaan — ungu lembut mengikuti aksen.
+        // kyora: **bawaan hitam**. Tidak ada gradasi ungu sama sekali di latar — hanya hitam
+        // pekat dengan transisi nyaris tak terlihat, supaya konten dan aksen yang jadi fokus.
+        // (Pengguna bisa memilih latar berwarna lain dari Pengaturan → Tema.)
         else -> Brush.verticalGradient(
-            0f to Color(0xFF140E24).lerpMenuju(atas, 0.75f),
-            0.45f to Color(0xFF0B0913),
-            1f to Color(0xFF090710),
+            0f to Color(0xFF0A0A0B),
+            0.55f to Color(0xFF050506),
+            1f to Color(0xFF000000),
         )
     }
 }
@@ -541,21 +543,26 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
         // SEMUA layar, bukan hanya yang kebetulan memakainya.
         drawRect(brush = kyoraBackdropBrush())
 
-        val lembut = size.minDimension * 0.95f
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(aksen.glowTop).copy(alpha = 0.12f), Color.Transparent),
-                center = Offset(size.width * 0.95f, -size.height * 0.04f),
-                radius = lembut,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(aksen.glowBottom).copy(alpha = 0.08f), Color.Transparent),
-                center = Offset(size.width * 0.04f, size.height * 1.03f),
-                radius = lembut * 0.9f,
-            ),
-        )
+        // Latar bawaan "Kyora" sengaja TIDAK diberi cahaya ungu: pengguna meminta latar hitam
+        // bersih tanpa gradasi ungu. Cahaya ambient hanya digambar untuk gaya latar lain,
+        // sementara EFEK partikel tetap berjalan apa pun latarnya.
+        if (gaya.latar.id != "kyora") {
+            val lembut = size.minDimension * 0.95f
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(aksen.glowTop).copy(alpha = 0.12f), Color.Transparent),
+                    center = Offset(size.width * 0.95f, -size.height * 0.04f),
+                    radius = lembut,
+                ),
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(aksen.glowBottom).copy(alpha = 0.08f), Color.Transparent),
+                    center = Offset(size.width * 0.04f, size.height * 1.03f),
+                    radius = lembut * 0.9f,
+                ),
+            )
+        }
 
         // Partikel. Sebelumnya komponen efek ini tidak pernah dipanggil di layar mana pun,
         // jadi animasi apa pun yang dipilih pengguna tidak pernah terlihat.
@@ -590,7 +597,56 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
             }
         }
 
-        if (efek.id != "mati" && efek.id != "kilau" && efek.id != "ombak") {
+        // Nebula: tiga gumpalan cahaya lembut yang mengalun perlahan. Dibedakan dari partikel
+        // karena bentuknya bidang luas — kesan "aurora di balik kaca", bukan titik.
+        if (efek.id == "nebula") {
+            val besar = size.minDimension * 0.85f
+            for (i in 0 until 3) {
+                val fase = i * 2.094f
+                val cx = size.width * (0.5f + 0.34f * kotlin.math.sin(waktu * 0.55f + fase))
+                val cy = size.height * (0.42f + 0.30f * kotlin.math.cos(waktu * 0.40f + fase))
+                val warna = if (i == 1) Color(aksen.glowBottom) else Color(aksen.primary)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(warna.copy(alpha = 0.12f), Color.Transparent),
+                        center = Offset(cx, cy),
+                        radius = besar * (0.75f + 0.15f * i),
+                    ),
+                    radius = besar * (0.75f + 0.15f * i),
+                    center = Offset(cx, cy),
+                )
+            }
+        }
+
+        // Grid sinematik: garis mendatar yang bergerak turun perlahan + garis tegak tipis.
+        if (efek.id == "grid") {
+            val warna = Color(aksen.primary)
+            val langkah = size.height / 14f
+            val geser = (waktu * langkah * 1.6f) % langkah
+            var y = -langkah + geser
+            while (y < size.height + langkah) {
+                drawLine(
+                    color = warna.copy(alpha = 0.055f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1f,
+                )
+                y += langkah
+            }
+            val kolom = size.width / 8f
+            for (i in 0..8) {
+                drawLine(
+                    color = warna.copy(alpha = 0.035f),
+                    start = Offset(kolom * i, 0f),
+                    end = Offset(kolom * i, size.height),
+                    strokeWidth = 1f,
+                )
+            }
+        }
+
+        if (efek.id != "mati" && efek.id != "kilau" && efek.id != "ombak" &&
+            efek.id != "nebula" && efek.id != "grid"
+        ) {
             val w = size.width
             val h = size.height
             val warna = Color(aksen.primary)
@@ -630,6 +686,30 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
                         end = Offset(x * w, y * h + h * 0.055f),
                         strokeWidth = p[3] * 0.9f,
                     )
+                } else if (efek.id == "berlian") {
+                    // Empat sinar tipis membentuk wajik + inti terang: kilau seperti berlian,
+                    // bukan sekadar titik bulat.
+                    val cx = x * w
+                    val cy = y * h
+                    val panjang = p[3] * skala * 3.4f
+                    val alfaKilau = alfa * 1.7f
+                    drawLine(
+                        color = warna.copy(alpha = alfaKilau),
+                        start = Offset(cx - panjang, cy),
+                        end = Offset(cx + panjang, cy),
+                        strokeWidth = 0.9f,
+                    )
+                    drawLine(
+                        color = warna.copy(alpha = alfaKilau),
+                        start = Offset(cx, cy - panjang),
+                        end = Offset(cx, cy + panjang),
+                        strokeWidth = 0.9f,
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = (alfaKilau * 1.4f).coerceAtMost(0.85f)),
+                        radius = p[3] * skala * 0.55f,
+                        center = Offset(cx, cy),
+                    )
                 } else {
                     val radius = p[3] * skala * when (efek.id) {
                         "gelembung" -> 2.6f   // paling besar: kesan mengapung
@@ -637,8 +717,7 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
                         "salju" -> 1.15f
                         "debu" -> 0.75f       // sengaja kecil: butiran halus
                         else -> 1f
-                    }
-                    drawCircle(
+                    }                    drawCircle(
                         color = warna.copy(alpha = alfa),
                         radius = radius,
                         center = Offset(x * w, y * h),
@@ -653,9 +732,10 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
 
 fun kyoraChatBackdropBrush(): Brush = Brush.verticalGradient(
     listOf(
-        chatDari().copy(alpha = 0.13f),
+        // Latar percakapan ikut hitam pekat; warna aksen hanya muncul sebagai semburat sangat tipis.
+        chatDari().copy(alpha = 0.045f),
         KyoraBackground,
-        chatKe().copy(alpha = 0.09f),
+        chatKe().copy(alpha = 0.035f),
     ),
 )
 
@@ -688,7 +768,7 @@ fun Modifier.chatBackdrop(): Modifier {
         val pusatBiru = Offset(w * (0.16f + 0.30f * denyut), h * (0.04f + 0.07f * denyut))
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(aksenChat.chatFrom).copy(alpha = 0.30f), Color.Transparent),
+                colors = listOf(Color(aksenChat.chatFrom).copy(alpha = 0.12f), Color.Transparent),
                 center = pusatBiru,
                 radius = h * 0.55f,
             ),
@@ -699,7 +779,7 @@ fun Modifier.chatBackdrop(): Modifier {
         val pusatUngu = Offset(w * (0.96f - 0.30f * denyut), h * (0.88f - 0.07f * denyut))
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(aksenChat.chatTo).copy(alpha = 0.26f), Color.Transparent),
+                colors = listOf(Color(aksenChat.chatTo).copy(alpha = 0.10f), Color.Transparent),
                 center = pusatUngu,
                 radius = h * 0.60f,
             ),
