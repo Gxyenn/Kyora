@@ -217,6 +217,7 @@ fun ChatManagerScreen(
                         unggulan = u.isDeveloper,
                         label = u.tag.ifBlank { if (u.role.wire == "admin") "ADMIN" else "" },
                         admin = u.role.wire == "admin",
+                        pesan = if (u.publicId.isNotBlank()) "ID ${u.publicId}" else null,
                         frameStyle = u.avatarFrame.ifBlank { null },
                         onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
                     )
