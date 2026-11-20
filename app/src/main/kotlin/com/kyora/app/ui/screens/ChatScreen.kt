@@ -233,11 +233,9 @@ fun ChatScreen(
 
     val aku = repo.currentUser
     val adaLampiran = lampiran.isNotEmpty()
-    // Percakapan masukan tidak bisa dibalas. Barisnya berjenis "feedback", dan server memang
-    // hanya mengirimkannya ke Developer. Penguncian di sini mencegah balasan terkirim —
-    // masukan bersifat satu arah.
-    val hanyaBaca = pesan.any { it.kind == "feedback" }
-    val bisaKirim = !hanyaBaca && !sending && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
+    // Masukan (feedback) kini bisa dilanjutkan sebagai percakapan biasa dengan Developer,
+    // jadi tidak ada lagi penguncian kolom tulis di sini.
+    val bisaKirim = !sending && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
 
     fun kirim() {
         if (!bisaKirim) return
@@ -532,10 +530,8 @@ fun ChatScreen(
                 }
             }
 
-            // Percakapan masukan tidak punya kolom tulis sama sekali — bukan hanya tombol
-            // kirim yang dimatikan. Masukan bersifat satu arah, dan kolom ketik yang mati
-            // hanya membuat Developer mengira dia bisa membalas.
-            if (!hanyaBaca) Row(verticalAlignment = Alignment.CenterVertically) {
+            // Kolom tulis selalu ada — termasuk pada percakapan yang berawal dari masukan.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 // Tombol lampiran: tanda plus, bukan ikon film.
                 Box(
                     Modifier
