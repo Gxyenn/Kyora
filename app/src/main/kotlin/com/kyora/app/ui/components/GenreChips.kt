@@ -70,21 +70,26 @@ fun GenreChip(
     onClick: () -> Unit,
     selected: Boolean = false,
 ) {
-    // Genre memakai aksen teal (hemat pemakaian) supaya berbeda dari biru tombol aksi.
-    val bg = if (selected) KyoraAccent.copy(alpha = 0.16f) else KyoraCard
-    val border = if (selected) KyoraAccent.copy(alpha = 0.55f) else KyoraBorder
-    val fg = if (selected) KyoraAccent else KyoraForeground
+    // Chip pil yang bersih: permukaan netral tipis, aksen hanya saat dipilih.
+    val shape = RoundedCornerShape(50)
     Box(
         Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(9.dp))
+            .clip(shape)
+            .background(
+                if (selected) KyoraAccent.copy(alpha = 0.16f)
+                else Color.White.copy(alpha = 0.05f),
+            )
+            .border(
+                1.dp,
+                if (selected) KyoraAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
+                shape,
+            )
             .clickable { onClick() }
-            .padding(horizontal = 13.dp, vertical = 7.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
             label,
-            color = fg,
+            color = if (selected) KyoraAccent else KyoraForeground.copy(alpha = 0.92f),
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -97,11 +102,11 @@ fun GenreChip(
 fun AllGenresChip(onClick: () -> Unit) {
     Row(
         Modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(50))
             .background(KyoraPrimary.copy(alpha = 0.14f))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(11.dp))
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
             .clickable { onClick() }
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
