@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AnimeDetail
@@ -435,19 +437,78 @@ fun WatchScreen(
                                     Text(
                                         anime?.title ?: ep.animeTitle ?: ep.title,
                                         color = KyoraForeground,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        lineHeight = 25.sp,
+                                        fontSize = 16.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = 21.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
+                                        // Lebar dibatasi supaya baris tidak terasa terlalu panjang
+                                        // di layar lebar — judul tetap jadi fokus, bukan spanduk.
+                                        modifier = Modifier.fillMaxWidth(0.92f),
                                     )
-                                    Spacer(Modifier.height(4.dp))
+                                    Spacer(Modifier.height(3.dp))
                                     Text(
                                         "Episode ${ep.episode ?: "-"}",
                                         color = KyoraMutedForeground,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
+
+                                    // Ringkasan singkat: poster kecil, deskripsi, tanggal rilis,
+                                    // status, dan skor. Sengaja diredupkan supaya tidak menyaingi
+                                    // pemutar dan judul.
+                                    val judulInfo = anime?.title ?: ep.animeTitle ?: ep.title
+                                    val posterInfo = anime?.poster
+                                    val sinopsis = anime?.synopsis?.trim().orEmpty()
+                                    val rilis = anime?.aired?.trim().orEmpty()
+                                    val statusInfo = anime?.status?.trim().orEmpty()
+                                    val skorInfo = anime?.score?.trim().orEmpty()
+                                    if (posterInfo != null || sinopsis.isNotBlank() || rilis.isNotBlank()) {
+                                        Spacer(Modifier.height(12.dp))
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(KyoraCard.copy(alpha = 0.65f))
+                                                .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                                .padding(10.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            if (!posterInfo.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = posterInfo,
+                                                    contentDescription = judulInfo,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(width = 58.dp, height = 82.dp)
+                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .background(KyoraBorder.copy(alpha = 0.3f)),
+                                                )
+                                                Spacer(Modifier.width(10.dp))
+                                            }
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    sinopsis.ifBlank { "Deskripsi belum tersedia untuk judul ini." },
+                                                    color = KyoraMutedForeground,
+                                                    fontSize = 10.8.sp,
+                                                    lineHeight = 15.sp,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Spacer(Modifier.height(7.dp))
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    if (rilis.isNotBlank()) {
+                                                        WatchInfoTag(if (rilis.length > 18) rilis.take(18) else rilis)
+                                                    }
+                                                    if (statusInfo.isNotBlank()) WatchInfoTag(statusInfo)
+                                                    if (skorInfo.isNotBlank()) WatchInfoTag("★ $skorInfo")
+                                                }
+                                            }
+                                        }
+                                    }
 
                                     // Download sekarang **satu baris saja** (ikon + judul).
                                     // Daftar kualitas & server muncul di bottom sheet setelah
@@ -857,4 +918,21 @@ private fun prevEpisodeSlug(episodes: List<Episode>, current: String): String? {
     val index = episodes.indexOfFirst { it.slug == current }
     if (index <= 0) return null
     return episodes[index - 1].slug
+}
+
+
+/** Tag kecil di kartu info Watch — netral, tidak mencolok. */
+@Composable
+private fun WatchInfoTag(text: String) {
+    Text(
+        text,
+        color = KyoraMutedForeground,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(KyoraBorder.copy(alpha = 0.28f))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
