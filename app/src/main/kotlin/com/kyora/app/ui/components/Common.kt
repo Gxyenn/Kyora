@@ -488,9 +488,11 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
         // pekat dengan transisi nyaris tak terlihat, supaya konten dan aksen yang jadi fokus.
         // (Pengguna bisa memilih latar berwarna lain dari Pengaturan → Tema.)
         else -> Brush.verticalGradient(
-            0f to Color(0xFF0A0A0B),
-            0.55f to Color(0xFF050506),
-            1f to Color(0xFF000000),
+            // Bukan hitam pekat: memakai nada dasar yang sama dengan panel Developer
+            // (#07070C) dengan transisi sangat tipis, jadi terasa dalam tanpa "bolong".
+            0f to Color(0xFF0A0910),
+            0.55f to Color(0xFF07070C),
+            1f to Color(0xFF06060A),
         )
     }
 }
@@ -857,26 +859,15 @@ fun PillTab(
     Row(
         modifier
             .clip(shape)
-            // Terpilih memakai gradien aksen supaya terlihat "menyala", bukan blok warna datar.
+            // Terpilih memakai isian aksen solid (tanpa gradasi) supaya tetap bersih.
             .background(
-                if (selected) Brush.horizontalGradient(listOf(KyoraPrimary, KyoraViolet))
-                else SolidColor(Color.White.copy(alpha = 0.055f)),
+                if (selected) KyoraPrimary.copy(alpha = 0.92f)
+                else Color.White.copy(alpha = 0.055f),
             )
             .border(
                 1.dp,
                 if (selected) KyoraPrimary.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f),
                 shape,
-            )
-            .then(
-                if (selected) {
-                    Modifier.shadow(
-                        elevation = 6.dp,
-                        shape = shape,
-                        clip = false,
-                        ambientColor = KyoraPrimary.copy(alpha = 0.55f),
-                        spotColor = KyoraPrimary.copy(alpha = 0.55f),
-                    )
-                } else Modifier
             )
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 8.dp),
