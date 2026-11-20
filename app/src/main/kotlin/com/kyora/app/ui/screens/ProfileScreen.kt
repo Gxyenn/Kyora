@@ -56,7 +56,9 @@ import com.kyora.app.ui.components.AppInfoSheet
 import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
+import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.UserNameWithRole
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraBorder
@@ -207,6 +209,11 @@ fun ProfileScreen(
                         avatarUrl = user!!.avatarUrl,
                         avatarFrame = user!!.avatarFrame,
                         role = user!!.role,
+                        tag = user!!.tag,
+                        isDeveloper = user!!.isDeveloper,
+                        devTagStyle = user!!.devTagStyle,
+                        adminTagStyle = user!!.adminTagStyle,
+                        publicId = user!!.publicId,
                         bookmarkCount = bookmarkCount,
                         historyCount = historyCount,
                         // Tombol gerigi di kartu identitas membuka **halaman pengaturan profil**
@@ -675,42 +682,49 @@ private fun IdentityCard(
     avatarUrl: String?,
     avatarFrame: String = "",
     role: UserRole,
+    tag: String = "",
+    isDeveloper: Boolean = false,
+    devTagStyle: String = "",
+    adminTagStyle: String = "",
+    publicId: String = "",
     bookmarkCount: Int,
     historyCount: Int,
     onEditName: () -> Unit,
 ) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        KyoraPrimary.copy(alpha = 0.16f),
+                        KyoraCard,
+                        KyoraCard,
+                    ),
+                ),
+            )
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.30f), RoundedCornerShape(20.dp))
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             UserAvatar(avatarUrl, name, 58.dp, frameStyle = avatarFrame.ifBlank { null })
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        name,
-                        color = KyoraForeground,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (role == UserRole.ADMIN) {
-                        Spacer(Modifier.width(5.dp))
-                        Icon(
-                            KyoraIcons.Verified,
-                            contentDescription = "Admin",
-                            tint = KyoraAdminBadge,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
+                // Satu komponen yang sama dengan komentar/obrolan, jadi centang dan pita tag
+                // selalu tampil identik dengan tempat lain — termasuk untuk Developer & admin.
+                UserNameWithRole(
+                    name = name,
+                    role = role,
+                    fontSize = 16f,
+                    tag = tag,
+                    isOwner = isDeveloper ||
+                        com.kyora.app.data.AccountConfig.isOwner(email) ||
+                        (role == UserRole.ADMIN && tag.equals("developer", true)),
+                    devTagStyle = devTagStyle,
+                    adminTagStyle = adminTagStyle,
+                )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     email,
@@ -720,22 +734,42 @@ private fun IdentityCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(7.dp))
-                if (role == UserRole.ADMIN) {
-                    // Label "ADMIN" dihapus: cukup centang biru. Labelnya terasa berlebihan dan
-                    // membuat baris identitas jadi padat.
-
-                } else {
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(KyoraBorder.copy(alpha = 0.6f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            "MEMBER",
-                            color = KyoraMutedForeground,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimary.copy(alpha = 0.14f))
+                        .border(1.dp, KyoraPrimary.copy(alpha = 0.32f), RoundedCornerShape(50))
+                        .clickable {
+                            if (publicId.isNotBlank()) {
+                                clipboard.setText(
+                                    androidx.compose.ui.text.AnnotatedString(publicId),
+                                )
+                            }
+                        }
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.Person,
+                        contentDescription = null,
+                        tint = KyoraPrimary,
+                        modifier = Modifier.size(10.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        if (publicId.isBlank()) "ID belum dibuat" else "ID $publicId",
+                        color = KyoraPrimary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp,
+                    )
+                    if (publicId.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            KyoraIcons.ContentCopy,
+                            contentDescription = "Salin ID",
+                            tint = KyoraPrimary.copy(alpha = 0.7f),
+                            modifier = Modifier.size(10.dp),
                         )
                     }
                 }
@@ -744,14 +778,15 @@ private fun IdentityCard(
                 Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(KyoraBorder.copy(alpha = 0.5f))
+                    .background(KyoraPrimary.copy(alpha = 0.16f))
+                    .border(1.dp, KyoraPrimary.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
                     .clickable { onEditName() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     KyoraIcons.Settings,
                     contentDescription = "Ubah nama",
-                    tint = KyoraForeground,
+                    tint = KyoraPrimary,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -821,12 +856,26 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(KyoraPrimary.copy(alpha = 0.07f), KyoraCard, KyoraCard),
+                ),
+            )
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
             .padding(15.dp),
     ) {
-        SectionHeader(title = title)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(13.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraPrimary),
+            )
+            Spacer(Modifier.width(8.dp))
+            SectionHeader(title = title)
+        }
         content()
     }
 }
@@ -838,7 +887,16 @@ private fun ToggleRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (checked) KyoraPrimary.copy(alpha = 0.08f) else Color.Transparent,
+            )
+            .padding(horizontal = if (checked) 10.dp else 0.dp, vertical = if (checked) 8.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(2.dp))
