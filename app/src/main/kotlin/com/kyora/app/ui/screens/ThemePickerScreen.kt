@@ -414,18 +414,10 @@ private fun BarisWarna(aksen: Aksen, aktif: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                if (aktif) {
-                    Brush.horizontalGradient(
-                        listOf(KyoraPrimary.copy(alpha = 0.22f), KyoraCard),
-                    )
-                } else {
-                    Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
-                },
-            )
+            .background(if (aktif) KyoraPrimary.copy(alpha = 0.10f) else KyoraCard)
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.65f) else KyoraBorder.copy(alpha = 0.6f),
+                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder.copy(alpha = 0.6f),
                 shape,
             )
             .clickable { onClick() }
@@ -471,16 +463,10 @@ private fun Pilihan(teks: String, keterangan: String, aktif: Boolean, onClick: (
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                if (aktif) {
-                    Brush.horizontalGradient(listOf(KyoraPrimary.copy(alpha = 0.18f), KyoraCard))
-                } else {
-                    Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
-                },
-            )
+            .background(if (aktif) KyoraPrimary.copy(alpha = 0.09f) else KyoraCard)
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder.copy(alpha = 0.55f),
+                if (aktif) KyoraPrimary.copy(alpha = 0.50f) else KyoraBorder.copy(alpha = 0.55f),
                 shape,
             )
             .clickable { onClick() }
