@@ -210,9 +210,11 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.035f))
+            .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
         // menciptakan lubang kosong besar di tengah baris.
         verticalAlignment = Alignment.Top,
