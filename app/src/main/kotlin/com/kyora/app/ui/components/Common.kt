@@ -717,7 +717,8 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
                         "salju" -> 1.15f
                         "debu" -> 0.75f       // sengaja kecil: butiran halus
                         else -> 1f
-                    }                    drawCircle(
+                    }
+                    drawCircle(
                         color = warna.copy(alpha = alfa),
                         radius = radius,
                         center = Offset(x * w, y * h),
