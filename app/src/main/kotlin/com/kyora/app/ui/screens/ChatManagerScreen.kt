@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
+import com.kyora.app.data.UserRole
 import com.kyora.app.data.AppUser
 import com.kyora.app.data.ChatDefaults
 import com.kyora.app.data.ChatPartner
@@ -88,6 +90,8 @@ fun ChatManagerScreen(
     onOpenGlobal: (roomId: String?) -> Unit,
     /** Membuka formulir masukan — dipakai entri tetap "Feedback User" di daftar. */
     onOpenFeedback: () -> Unit,
+    /** Membuka percakapan **System** (daftar masukan) — khusus Developer/admin. */
+    onOpenSystem: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val aku = repo.currentUser
@@ -104,14 +108,24 @@ fun ChatManagerScreen(
     var galat by remember { mutableStateOf<String?>(null) }
     // Kontak Developer selalu ada di paling atas, meski percakapannya belum pernah dimulai.
     var developer by remember { mutableStateOf<AppUser?>(null) }
+    // Developer/admin melihat semua masukan di percakapan System, bukan sebagai DM.
+    val staf = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
+        aku?.role == UserRole.ADMIN
+    var systemUnread by remember { mutableStateOf(0) }
 
     suspend fun muat() {
         // Room bawaan selalu ada, jadi keadaan "memuat" hanya bergantung pada daftar percakapan.
         sibuk = threads.isEmpty()
         galat = null
         repo.cloud.chatThreads()
-            .onSuccess { threads = it }
+            .onSuccess { daftar ->
+                // Di sisi staf, masukan dipindah ke System supaya daftar percakapan tetap bersih.
+                threads = if (staf) daftar.filterNot { it.isFeedback } else daftar
+            }
             .onFailure { galat = it.message }
+        if (staf) {
+            repo.cloud.systemFeedback().onSuccess { systemUnread = it.count { item -> !item.isRead } }
+        }
         repo.cloud.globalRooms()
             .onSuccess {
                 val gabung = ChatDefaults.gabung(it)
@@ -229,6 +243,17 @@ fun ChatManagerScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
+                if (staf) {
+                    item { SectionLabel("System") }
+                    item {
+                        BarisSystem(
+                            unread = systemUnread,
+                            onClick = onOpenSystem,
+                        )
+                    }
+                    item { Spacer(Modifier.height(14.dp)) }
+                }
+
                 item { SectionLabel("Chat Global") }
                 if (rooms.isEmpty()) {
                     item {
@@ -274,27 +299,6 @@ fun ChatManagerScreen(
                             fontSize = 11.sp,
                             modifier = Modifier.padding(vertical = 10.dp),
                         )
-                    }
-                }
-
-                // Bagian "Feedback User" hanya untuk **pemilik aplikasi** (Developer utama).
-                // Selalu tampil walau belum ada masukan — sama seperti room bawaan — supaya
-                // Developer tahu di mana masukan pengguna akan masuk. Pengguna lain dan admin
-                // biasa tidak melihat bagian ini.
-                val pemilik = AccountConfig.OWNER_EMAILS.any {
-                    it.equals(repo.currentUser?.email ?: "", ignoreCase = true)
-                }
-                if (pemilik) {
-                    item { SectionLabel("Feedback User") }
-                    if (threads.none { it.isFeedback }) {
-                        item {
-                            Text(
-                                "Belum ada masukan dari pengguna.",
-                                color = KyoraMutedForeground,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
                     }
                 }
 
@@ -359,6 +363,86 @@ private fun SectionLabel(text: String) {
 }
 
 /** Satu baris orang: avatar, nama (dengan centang admin), label, dan cuplikan pesan terakhir. */
+/** Baris tetap **System** di Chat Manager — pintu masuk daftar masukan pengguna. */
+@Composable
+private fun BarisSystem(unread: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(50))
+                .background(KyoraPrimary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.Campaign,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "System",
+                    color = KyoraForeground,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "FEEDBACK",
+                    color = KyoraPrimary,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimary.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+            Text(
+                "Daftar masukan pengguna",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+            )
+        }
+        if (unread > 0) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraPrimary)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    if (unread > 99) "99+" else unread.toString(),
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            KyoraIcons.ChevronRight,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
 @Composable
 private fun BarisOrang(
     id: String,
