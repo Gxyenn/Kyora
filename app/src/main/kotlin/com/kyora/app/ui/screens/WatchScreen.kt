@@ -921,7 +921,7 @@ private fun prevEpisodeSlug(episodes: List<Episode>, current: String): String? {
 }
 
 
-/** Tag kecil di kartu info Watch — netral, tidak mencolok. */
+/** Tag kecil di kartu info Watch — netral dan tidak mencolok, hanya pelengkap. */
 @Composable
 private fun WatchInfoTag(text: String) {
     Text(
