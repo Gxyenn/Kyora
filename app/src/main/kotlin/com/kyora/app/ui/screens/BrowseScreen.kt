@@ -184,7 +184,7 @@ private fun BrowseHeader(
         ) {
             Column {
                 Text(
-                    "Browse",
+                    "Jelajah",
                     color = KyoraForeground,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -192,18 +192,26 @@ private fun BrowseHeader(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Pilih kategori, lalu tonton",
+                    "Telusuri katalog anime & donghua",
                     color = KyoraMutedForeground,
                     fontSize = 11.sp,
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                "%02d / %02d".format(selectedIndex + 1, CATEGORIES.size),
-                color = KyoraMutedForeground,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    "%02d / %02d".format(selectedIndex + 1, CATEGORIES.size),
+                    color = KyoraMutedForeground,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
 
         Spacer(Modifier.height(13.dp))
@@ -229,14 +237,8 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(232.dp)
-            .shadow(
-                elevation = 16.dp,
-                shape = RoundedCornerShape(24.dp),
-                ambientColor = Color.Black.copy(alpha = 0.55f),
-                spotColor = KyoraVioletDeep.copy(alpha = 0.45f),
-            )
-            .clip(RoundedCornerShape(24.dp))
+            .height(206.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .background(KyoraCard)
     ) {
@@ -271,13 +273,20 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
             ) {
                 // Penanda seksi, bukan lagi pil "★ PILIHAN" yang ramai: teks kaca kecil
                 // huruf kapital dengan spasi huruf lebar terasa lebih tenang.
-                Text(
-                    "UNGGULAN",
-                    color = KyoraVioletSoft,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp,
-                )
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimary)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        "UNGGULAN",
+                        color = Color.White,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                    )
+                }
                 anime.type?.let { MiniGlassChip(it) }
                 com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)?.let {
                     EpisodeBadge(it, overPoster = true)
@@ -314,9 +323,8 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        // Mengikuti aksen yang dipilih. Sebelumnya warnanya dipatok
-                        // (KyoraPrimary + KyoraChatTo) sehingga tidak ikut tema.
-                        .background(aksiGradien())
+                        // Isian aksen solid, tanpa gradasi.
+                        .background(KyoraPrimary)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
