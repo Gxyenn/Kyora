@@ -1294,6 +1294,8 @@ async function refreshReleaseIfStale(): Promise<void> {
 // deno-lint-ignore no-explicit-any
 const mapUser = (r: any) => ({
   id: r.id,
+  // ID publik 1–9 digit — angka yang dipakai orang lain untuk mencari/menyebut akun ini.
+  public_id: r.public_id ?? "",
   email: r.email,
   name: r.name ?? "",
   avatar_url: proxyAvatar(r.avatar_url),
@@ -1313,6 +1315,63 @@ const mapUser = (r: any) => ({
   // Foto asli dari akun Google — dipakai tombol "hapus foto profil" untuk kembali ke bawaan.
   google_avatar: r.google_avatar ?? "",
 });
+
+/* ─────────────────────────────────────────────────── ID publik (1–9 digit) ──────────────── */
+
+/**
+ * ID publik Kyora.
+ *
+ * Aturan yang dipegang:
+ *  • **Hanya angka**, 1–9 digit, tanpa nol di depan.
+ *  • **Pemilik asli** selalu `99999`.
+ *  • **Developer** (pemilik atau admin yang diberi akses panel) mendapat nomor pendek di
+ *    rentang `9`–`99998` — mudah diingat dan disebut orang lain.
+ *  • **Pengguna biasa** mendapat nomor acak 6–9 digit, sesekali nomor "cantik" (mis. 777777).
+ *  • Tidak boleh bentrok dengan ID yang sudah dipakai siapa pun.
+ */
+async function idPublikDipakai(id: string): Promise<boolean> {
+  const found = await rows(`users?select=id&public_id=eq.${enc(id)}&limit=1`);
+  return found.length > 0;
+}
+
+async function buatIdPublik(
+  opsi: { email?: string; developer?: boolean },
+): Promise<string> {
+  const email = String(opsi.email ?? "").trim().toLowerCase();
+  const pemilik = OWNER_EMAILS.has(email);
+
+  // Pemilik asli: nomor paling mudah diingat. Kalau sudah dipakai baris lain (mis. sisa data
+  // lama), pemilik tetap mendapat nomor pendek lain supaya pendaftaran tidak pernah gagal.
+  const kandidat: string[] = [];
+  if (pemilik) kandidat.push("99999");
+
+  for (let i = 0; i < 40; i++) {
+    let angka: number;
+    if (opsi.developer) {
+      // Rentang pendek khusus Developer: 99998 turun sampai 9. `99999` disisakan untuk pemilik.
+      angka = pemilik && i === 0 ? 99999 : 9 + Math.floor(Math.random() * (99998 - 9 + 1));
+    } else {
+      const mode = Math.random();
+      if (mode < 0.07) {
+        // Nomor cantik: digit berulang 2–3 kali (77, 888, 5555).
+        const digit = String(1 + Math.floor(Math.random() * 9));
+        angka = Number(digit.repeat(2 + Math.floor(Math.random() * 3)));
+      } else {
+        // Terbanyak 6–9 digit — cukup unik untuk ratusan ribu pengguna.
+        const panjang = 6 + Math.floor(Math.random() * 4);
+        const min = 10 ** (panjang - 1);
+        angka = min + Math.floor(Math.random() * (9 * min));
+      }
+    }
+    kandidat.push(String(angka));
+  }
+
+  for (const id of kandidat) {
+    if (!(await idPublikDipakai(id))) return id;
+  }
+  // Jaring pengaman terakhir: 9 digit dari waktu + acak, hampir pasti belum dipakai.
+  return String(100000000 + (Date.now() % 800000000) + Math.floor(Math.random() * 99)).slice(-9);
+}
 
 /**
  * Simpan / segarkan profil, tahan terhadap tiga keadaan:
@@ -1338,10 +1397,18 @@ async function upsertUser(u: any) {
   // padahal di database ada foto profil yang sudah tersimpan. Efeknya: foto Google dianggap
   // "tidak ada fotonya sendiri", lalu menimpa foto profil milik pengguna setiap kali
   // aplikasi dibuka ulang.
-  const byId = await rows(`users?select=id,role,email,avatar_url&id=eq.${enc(id)}`);
-  const byEmail = byId.length ? [] : await rows(`users?select=id,role,email,avatar_url&email=eq.${enc(email)}`);
-  // deno-lint-ignore no-explicit-any
-  const previousRole = String((byId[0] ?? byEmail[0])?.role ?? "");
+  const byId = await rows(
+    `users?select=id,role,email,avatar_url,public_id,tag,is_developer&id=eq.${enc(id)}`,
+  );
+  const byEmail = byId.length
+    ? []
+    : await rows(
+      `users?select=id,role,email,avatar_url,public_id,tag,is_developer&email=eq.${enc(email)}`,
+    );
+  const sebelumnya = (byId[0] ?? byEmail[0]) as
+    | { role?: string; public_id?: string; tag?: string; is_developer?: boolean }
+    | undefined;
+  const previousRole = String(sebelumnya?.role ?? "");
   const role = isPrivilegedEmail(email) ? "admin" : previousRole === "admin" ? "admin" : "member";
 
   // `username` hanya dikirim kalau tidak kosong, supaya nilai lama tidak tertimpa string kosong.
@@ -1354,6 +1421,16 @@ async function upsertUser(u: any) {
     // untuk di-chat. Diperbarui di setiap operasi tulis ber-identitas.
     last_seen_at: new Date().toISOString(),
   };
+  // ID publik dibuat SEKALI dan tidak pernah diubah lagi. Pengguna lama yang belum punya ID
+  // mendapatkannya otomatis pada penyimpanan profil berikutnya; pengguna baru langsung dapat.
+  if (!String(sebelumnya?.public_id ?? "").trim()) {
+    patch.public_id = await buatIdPublik({
+      email,
+      developer: isPrivilegedEmail(email) ||
+        sebelumnya?.is_developer === true ||
+        String(sebelumnya?.tag ?? "").trim().toLowerCase() === "developer",
+    });
+  }
   // Foto hanya ditimpa kalau yang dikirim memang berisi. Dengan begitu, permintaan yang TIDAK
   // menyertakan foto (atau mengirim kosong) tidak akan menghapus foto yang sudah dipakai — ini
   // yang dulu membuat foto pengguna bisa kembali ke bawaan tanpa ia mengubahnya.
@@ -1971,6 +2048,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const r = me.row ?? {};
       return ok({
         id: me.id.sub,
+        // ID publik: dibaca dari baris tersimpan. Kalau baris ini belum punya (data lama),
+        // `identifyAndSave` di atas sudah membuatkannya lewat upsertUser.
+        public_id: r.public_id ?? "",
         email: me.id.email,
         name: r.name || me.id.name || "Pengguna",
         username: r.username ?? "",
@@ -2527,6 +2607,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         .filter((r) => String(r.id) !== who.sub)
         .map((r) => ({
           id: r.id,
+          public_id: r.public_id ?? "",
           email: r.email ?? "",
           name: r.name || String(r.email ?? "").split("@")[0],
           avatar_url: proxyAvatar(r.avatar_url),
@@ -2844,9 +2925,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
+      // `id` boleh berupa id internal (subjek Google) ATAU ID publik 1–9 digit. Pengguna
+      // biasanya hanya tahu ID pendeknya, jadi keduanya diterima.
+      let found = await rows(
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
       );
+      if (!found.length && /^\d{1,9}$/.test(id)) {
+        found = await rows(
+          `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,created_at,last_seen_at&public_id=eq.${enc(id)}&limit=1`,
+        );
+      }
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       // deno-lint-ignore no-explicit-any
       const u = found[0] as any;
@@ -2855,11 +2943,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // tambahan hanya untuk satu nomor ini.
       let komentar = 0;
       try {
-        const c = await rows(`episode_comments?select=id&user_id=eq.${enc(id)}&limit=1000`);
+        const c = await rows(`episode_comments?select=id&user_id=eq.${enc(String(u.id))}&limit=1000`);
         komentar = c.length;
       } catch { /* statistik bersifat tambahan */ }
       return ok({
         id: u.id,
+        public_id: u.public_id ?? "",
         email: bolehEmail ? (u.email ?? "") : "",
         name: u.name || u.username || String(u.email ?? "").split("@")[0],
         username: u.username ?? "",
@@ -2928,6 +3017,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const bolehEmail = (await bolehPanel(me)) || String(u.id) === me.sub;
       return ok({
         id: u.id,
+        public_id: u.public_id ?? "",
         email: bolehEmail ? (u.email ?? "") : "",
         name: u.name || u.email || "Pengguna",
         avatar_url: proxyAvatar(u.avatar_url),
@@ -3650,6 +3740,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map((r) => ({
         id: r.id,
+        public_id: r.public_id ?? "",
         email: r.email,
         name: r.name ?? "",
         avatar_url: proxyAvatar(r.avatar_url),
