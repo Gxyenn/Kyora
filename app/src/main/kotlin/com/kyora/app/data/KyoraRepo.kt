@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -79,27 +80,24 @@ class KyoraRepo(context: Context) {
         cloud.sessionRefresher = { segarkanSesi() }
 
         // Dipanggil hanya kalau server benar-benar menolak dan pembaruan otomatis gagal.
-        // Sebelum menandai "perlu masuk ulang", aplikasi masih mencoba memulihkan dua kali lagi
-        // dengan jeda singkat — jadi gangguan sesaat tidak langsung melempar pengguna ke layar
-        // login. Tidak ada `signOut` otomatis di jalur ini.
+        // Sejak sesi Kyora bersifat permanen, penolakan sesaat TIDAK pernah mengeluarkan pengguna:
+        // aplikasi hanya mencoba memulihkan di latar. Layar "sesi perlu diperbarui" baru muncul
+        // bila pemulihan berulang menyatakan akun Google memang sudah tidak ada di perangkat.
         cloud.onSessionInvalid = {
             syncScope.launch {
-                // Pulihkan dengan beberapa percobaan berjeda. Satu penolakan sesaat — jaringan
-                // berkedip, server sibuk, atau kredensial Google yang lambat — tidak boleh
-                // langsung memblokir aplikasi dengan layar "sesi perlu diperbarui".
                 var hasil = pulihkanSesi()
-                var jeda = 1_000L
+                var jeda = 2_000L
                 var percobaan = 0
-                while (hasil != PemulihanSesi.BERHASIL && percobaan < 4) {
+                while (hasil == PemulihanSesi.GAGAL_SEMENTARA && percobaan < 4) {
                     delay(jeda)
-                    jeda = (jeda * 2).coerceAtMost(8_000L)
+                    jeda = (jeda * 2).coerceAtMost(15_000L)
                     hasil = pulihkanSesi()
                     percobaan++
                 }
-                // Minta masuk ulang HANYA bila akun Google-nya memang sudah tidak ada lagi di
-                // perangkat. Kegagalan sementara cukup dibiarkan — pemulihan otomatis berkala
-                // akan menyelesaikannya tanpa mengganggu pengguna.
-                perluMasukUlang = hasil == PemulihanSesi.TANPA_AKUN
+                // Selama token sesi masih tersimpan, pengguna TIDAK diminta login ulang meski
+                // penyegaran Google gagal — sesi permanen akan dicoba lagi pada permintaan
+                // berikutnya. Ini yang dulu membuat pengguna terlempar ke layar login berulang.
+                perluMasukUlang = hasil == PemulihanSesi.TANPA_AKUN && sessionToken.isNullOrBlank()
             }
         }
 
@@ -150,10 +148,15 @@ class KyoraRepo(context: Context) {
      * padahal akunnya masih ada. Sekarang hanya [TANPA_AKUN] yang boleh berujung ke layar itu.
      */
     private suspend fun pulihkanSesi(): PemulihanSesi {
-        // `freshIdToken(paksa = true)` mengembalikan null HANYA bila login senyap gagal dan token
-        // lama sudah tidak bisa dipakai — penanda akun Google benar-benar tidak ada lagi.
+        // Sesi Kyora TIDAK punya masa kedaluwarsa dan disimpan di perangkat. Jadi kegagalan
+        // login senyap Google (mis. pengguna menutup pemilih akun, Play Services lambat) bukan
+        // alasan untuk menganggap pengguna "belum login" — token sesi lama tetap dipakai dan
+        // dicoba lagi pada permintaan berikutnya. Inilah perbaikan utama keluhan "disuruh login
+        // ulang terus".
         val token = freshIdToken(paksa = true)
-        if (token.isNullOrBlank()) return PemulihanSesi.TANPA_AKUN
+        if (token.isNullOrBlank()) {
+            return if (sessionToken.isNullOrBlank()) PemulihanSesi.TANPA_AKUN else PemulihanSesi.GAGAL_SEMENTARA
+        }
         val baru = cloud.createSession(token).getOrNull()
             ?: return PemulihanSesi.GAGAL_SEMENTARA
         sessionToken = baru
@@ -208,49 +211,54 @@ class KyoraRepo(context: Context) {
      */
     suspend fun sinkronkanIdentitas(): Boolean {
         if (!isSignedIn) return false
-        val hasil = cloud.me()
-        hasil.onSuccess { u ->
-            if (u == null) return@onSuccess
-            serverUserId = u.id
-            val lama = currentUser
-            if (lama == null) {
-                // Salinan lokal belum ada (mis. aplikasi baru dibuka): pakai identitas server apa
-                // adanya supaya panel yang tepat langsung terbuka.
-                currentUser = u
-                return@onSuccess
-            }
-            // Semua field identitas yang bisa berubah dari sisi server ikut disalin \u2014 termasuk
-            // `tag`, `is_developer`, gaya pita, dan bingkai foto. Kalau salah satu terlewat,
-            // status Developer/admin bisa tampak "hilang" walau server sudah benar.
-            //
-            // `avatarUrl` WAJIB ikut dalam perbandingan. Sebelumnya foto tidak masuk daftar ini,
-            // jadi ketika seluruh field lain sama persis, salinan lokal tidak pernah diperbarui —
-            // dan foto profil yang benar-benar sudah tersimpan di server tidak pernah ikut
-            // tampil. Akibatnya setelah data aplikasi dihapus lalu login ulang, foto profil
-            // tampak "ter-reset" ke foto akun Google.
-            if (lama.id != u.id || lama.email != u.email || lama.name != u.name ||
-                lama.role != u.role || lama.tag != u.tag || lama.isDeveloper != u.isDeveloper ||
-                lama.devTagStyle != u.devTagStyle || lama.adminTagStyle != u.adminTagStyle ||
-                lama.avatarFrame != u.avatarFrame || lama.username != u.username ||
-                lama.avatarUrl != u.avatarUrl
-            ) {
-                currentUser = lama.copy(
-                    id = u.id,
-                    email = u.email.ifBlank { lama.email },
-                    name = u.name.ifBlank { lama.name },
-                    avatarUrl = u.avatarUrl ?: lama.avatarUrl,
-                    googleAvatar = u.googleAvatar ?: lama.googleAvatar,
-                    username = u.username ?: lama.username,
-                    role = u.role,
-                    tag = u.tag,
-                    isDeveloper = u.isDeveloper,
-                    devTagStyle = u.devTagStyle,
-                    adminTagStyle = u.adminTagStyle,
-                    avatarFrame = u.avatarFrame,
-                )
-            }
+        // `/me` adalah sumber paling akurat (membawa tag, status Developer, gaya pita, bingkai,
+        // dan ID publik). Kalau endpoint itu tidak tersedia di backend lama, `/profile` dipakai
+        // sebagai cadangan — supaya status Developer/admin tidak pernah "hilang" hanya karena
+        // satu endpoint belum ada.
+        var u = cloud.me().getOrNull()
+        if (u == null) {
+            val sub = currentUser?.id.orEmpty()
+            if (sub.isNotBlank()) u = cloud.profile(sub).getOrNull()
         }
-        return hasil.isSuccess
+        if (u == null) return false
+
+        serverUserId = u.id
+        val lama = currentUser
+        val hasilGabung = gabungkanProfil(lama, u)
+        if (lama == null || hasilGabung != lama) currentUser = hasilGabung
+        return true
+    }
+
+    /**
+     * Gabungkan salinan lokal dengan jawaban server.
+     *
+     * Server selalu menang untuk data yang memang miliknya (peran, tag, status Developer, gaya
+     * pita, bingkai, ID publik). Nilai lokal hanya dipakai sebagai cadangan bila server
+     * mengirim kosong — misalnya saat respons dibuat oleh backend versi lama yang belum
+     * menyertakan kolom tersebut. Dengan begitu label/tag Developer atau admin yang sudah benar
+     * tidak terhapus hanya karena satu field absen dari balasan.
+     */
+    private fun gabungkanProfil(lama: KyoraUser?, baru: KyoraUser): KyoraUser {
+        // Jangan mencampur dua akun: kalau id-nya berbeda, ini login akun lain — pakai data baru.
+        val dasar = if (lama != null && lama.id == baru.id) lama else baru
+        val email = baru.email.ifBlank { dasar.email }
+        val pemilik = AccountConfig.isOwner(email)
+        return dasar.copy(
+            id = baru.id.ifBlank { dasar.id },
+            email = email,
+            name = baru.name.ifBlank { dasar.name },
+            avatarUrl = baru.avatarUrl ?: dasar.avatarUrl,
+            googleAvatar = baru.googleAvatar ?: dasar.googleAvatar,
+            username = baru.username ?: dasar.username,
+            role = if (pemilik) UserRole.ADMIN else baru.role,
+            tag = baru.tag.ifBlank { if (pemilik) "Developer" else dasar.tag },
+            isDeveloper = baru.isDeveloper || pemilik ||
+                (baru.tag.isBlank() && dasar.isDeveloper),
+            devTagStyle = baru.devTagStyle.ifBlank { dasar.devTagStyle },
+            adminTagStyle = baru.adminTagStyle.ifBlank { dasar.adminTagStyle },
+            avatarFrame = baru.avatarFrame.ifBlank { dasar.avatarFrame },
+            publicId = baru.publicId.ifBlank { dasar.publicId },
+        )
     }
 
     /** ID token Google terakhir yang kita pegang (belum tentu masih berlaku). */
@@ -335,6 +343,9 @@ class KyoraRepo(context: Context) {
     suspend fun signInWithGoogle(context: Context): GoogleSignInResult {
         val result = GoogleAuth.signIn(context)
         if (result is GoogleSignInResult.Success) {
+            // Simpan salinan akun sebelumnya: kalau server tidak sempat menjawab, tag/status
+            // Developer yang sudah benar tidak ikut hilang hanya karena login ulang.
+            val lama = currentUser
             // Simpan ID token lebih dulu supaya upsertProfile di bawah ikut terbukti identitasnya.
             idToken = result.idToken
             idTokenAt = System.currentTimeMillis()
@@ -347,15 +358,18 @@ class KyoraRepo(context: Context) {
                 .onSuccess { token ->
                     sessionToken = token
                     perluMasukUlang = false
+                    sesiTerakhirSehat = System.currentTimeMillis()
                 }
-            cloud.upsertProfile(result.user)
-            // Tarik identitas yang benar dari server SEGERA (peran, tag, status Developer) supaya
-            // panel yang tepat langsung terbuka. Tanpa ini, salinan dari Google Account Picker
-            // belum membawa `is_developer`/`tag`, dan panel Developer sempat menolak Developer asli.
-            syncScope.launch {
-                sinkronkanIdentitas()
-                pullFromCloud()
-            }
+            // Balasan upsert membawa identitas lengkap dari server (tag, status Developer,
+            // gaya pita, bingkai, ID publik). Dulu nilainya dibuang, sehingga di layar Profil
+            // tag/centang baru muncul setelah sinkronisasi latar selesai — dan kalau
+            // sinkronisasi itu gagal, tag seolah "tidak kembali" setelah login.
+            val profilServer = cloud.upsertProfile(result.user).getOrNull()
+            currentUser = gabungkanProfil(lama, profilServer ?: result.user)
+            // Samakan identitas SEKARANG (bukan hanya di latar), supaya panel Developer/admin
+            // langsung terbuka dan label/tag pasti sudah benar sebelum layar pertama digambar.
+            sinkronkanIdentitas()
+            syncScope.launch { pullFromCloud() }
         }
         return result
     }
@@ -371,63 +385,90 @@ class KyoraRepo(context: Context) {
     suspend fun pickGoogleAccount(context: Context): GoogleSignInResult {
         val result = GoogleAuth.pickAccount(context)
         if (result is GoogleSignInResult.Success) {
+            val lama = currentUser
             idToken = result.idToken
             idTokenAt = System.currentTimeMillis()
             currentUser = result.user
             cloud.createSession(result.idToken)
-                .onSuccess { token -> sessionToken = token; perluMasukUlang = false }
-            cloud.upsertProfile(result.user)
-            // Sama seperti signInWithGoogle: tarik identitas segar supaya status Developer/admin
-            // langsung benar begitu masuk.
-            syncScope.launch {
-                sinkronkanIdentitas()
-                pullFromCloud()
-            }
+                .onSuccess { token ->
+                    sessionToken = token
+                    perluMasukUlang = false
+                    sesiTerakhirSehat = System.currentTimeMillis()
+                }
+            val profilServer = cloud.upsertProfile(result.user).getOrNull()
+            currentUser = gabungkanProfil(lama, profilServer ?: result.user)
+            // Sama seperti signInWithGoogle: identitas segar ditarik langsung supaya status
+            // Developer/admin dan tag langsung benar begitu masuk.
+            sinkronkanIdentitas()
+            syncScope.launch { pullFromCloud() }
         }
         return result
     }
 
     /**
+     * Kapan sesi terakhir kali terbukti sehat. Dipakai untuk mencegah pemeriksaan berulang.
+     *
+     * Dulu `pastikanSesi()` dipanggil setiap 15 detik dari layar utama; setiap panggilan
+     * menghubungi server dan bisa memicu pembuatan sesi baru. Efeknya terasa seperti "sesi
+     * diperbarui terus" dan membuat pengguna harus login ulang. Sekarang pemeriksaan dibatasi
+     * (maksimal sekali per 10 menit) dan dipakai bersama oleh semua layar.
+     */
+    @Volatile
+    private var sesiTerakhirSehat: Long = 0L
+
+    private val kunciSesi = kotlinx.coroutines.sync.Mutex()
+
+    /**
      * Pastikan sesi masih bisa dipakai saat aplikasi dibuka.
      *
-     * Kalau token sesi belum ada (mis. setelah pembaruan aplikasi) atau sudah ditolak server,
-     * aplikasi mencoba login senyap lewat Google lalu menukarnya sekali lagi. Bila tetap gagal,
-     * [perluMasukUlang] ditandai supaya antarmuka meminta pengguna masuk ulang dengan jelas —
-     * bukan menampilkan galat "Login Google diperlukan" di tengah panel.
+     * Sesi Kyora **permanen** sampai pengguna menekan Keluar. Karena itu fungsi ini bersifat
+     * sangat konservatif: satu kegagalan jaringan atau sesi sementara tidak pernah mengeluarkan
+     * pengguna. Token sesi lama tetap dipakai, dan pemeriksaan berikutnya dijadwalkan otomatis.
      */
-    suspend fun pastikanSesi(): Boolean {
+    suspend fun pastikanSesi(paksa: Boolean = false): Boolean {
         if (!isSignedIn) return false
+        val sekarang = System.currentTimeMillis()
+        if (!paksa && sekarang - sesiTerakhirSehat < JEDA_PERIKSA_SESI_MS) return true
 
-        // Sesi permanen belum ada (mis. setelah pembaruan aplikasi): buat sekarang, senyap.
-        if (sessionToken.isNullOrBlank()) pulihkanSesi()
+        return kunciSesi.withLock {
+            if (!isSignedIn) return@withLock false
+            val kini = System.currentTimeMillis()
+            if (!paksa && kini - sesiTerakhirSehat < JEDA_PERIKSA_SESI_MS) return@withLock true
 
-        // Uji ringan beridentitas, dengan beberapa percobaan. Satu kegagalan sesaat tidak boleh
-        // langsung berujung pada layar "sesi perlu diperbarui".
-        var tanpaAkun = 0
-        repeat(3) { usaha ->
+            // Sesi permanen belum ada (mis. setelah pembaruan aplikasi): buat sekali, senyap.
+            if (sessionToken.isNullOrBlank()) {
+                runCatching { pulihkanSesi() }
+            }
+
+            // Uji ringan beridentitas — hanya sekali. Kegagalan apa pun selain penolakan
+            // identitas diperlakukan sebagai gangguan sementara dan TIDAK mengeluarkan pengguna.
             val uji = cloud.banStatus()
             if (uji.isSuccess) {
                 perluMasukUlang = false
-                // Samakan id kita dengan server; ini juga memperbaiki arah pesan di percakapan.
-                sinkronkanIdentitas()
-                return true
+                sesiTerakhirSehat = System.currentTimeMillis()
+                // Samakan id kita dengan server (arah pesan di percakapan) tapi jangan menahan UI.
+                syncScope.launch { runCatching { sinkronkanIdentitas() } }
+                return@withLock true
             }
+
             val pesan = uji.exceptionOrNull()?.message.orEmpty()
-            // Bukan masalah identitas (jaringan/server): jangan menghukum pengguna.
-            if (!pesan.contains("Login Google", ignoreCase = true)) return true
-
-            when (pulihkanSesi()) {
-                PemulihanSesi.BERHASIL -> Unit
-                PemulihanSesi.TANPA_AKUN -> tanpaAkun++
-                PemulihanSesi.GAGAL_SEMENTARA -> Unit
+            val ditolak = pesan.contains("Login Google", ignoreCase = true) ||
+                pesan.contains("sesi", ignoreCase = true) ||
+                pesan.contains("401", ignoreCase = true)
+            if (!ditolak) {
+                // Jaringan/server bermasalah — sesi lokal tetap dianggap sah.
+                return@withLock true
             }
-            if (usaha < 2) delay(1_500L * (usaha + 1))
-        }
 
-        // Baru setelah gagal berulang DAN akun Google memang tidak ada lagi di perangkat,
-        // pengguna diminta masuk ulang.
-        perluMasukUlang = tanpaAkun >= 2
-        return !perluMasukUlang
+            // Coba buat ulang sesi dari akun Google di perangkat, sekali. Kalau gagal, jangan
+            // mengeluarkan pengguna: token sesi permanen masih tersimpan dan akan dicoba lagi
+            // pada permintaan berikutnya.
+            if (runCatching { pulihkanSesi() }.getOrNull() == PemulihanSesi.BERHASIL) {
+                sesiTerakhirSehat = System.currentTimeMillis()
+                perluMasukUlang = false
+            }
+            true
+        }
     }
 
     /* -------------------------------------------------------------- notifikasi anime ---- */
@@ -1185,5 +1226,8 @@ class KyoraRepo(context: Context) {
 
         /** Harus sama dengan JEDA_CHAT_DETIK di backend (5 detik). */
         const val CHAT_COOLDOWN_DETIK = 5L
+
+        /** Jarak minimal antar pemeriksaan sesi — supaya sesi tidak "diperbarui terus". */
+        const val JEDA_PERIKSA_SESI_MS = 10L * 60L * 1000L
     }
 }
