@@ -247,6 +247,41 @@ fun KyoraVideoPlayer(
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     var showPipCoach by remember { mutableStateOf(false) }
     var pipPending by remember { mutableStateOf(false) }
+    // Ditampilkan saat perangkat benar-benar tidak mendukung PiP, atau sistem menolak masuk.
+    var pipFallback by remember { mutableStateOf(false) }
+    val pipDidukung = activity != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        runCatching {
+            activity.packageManager.hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE,
+            )
+        }.getOrDefault(false)
+
+    // Alternatif untuk HP yang tidak mendukung popup: serahkan video ke aplikasi pemutar lain
+    // lewat "Open with". Beberapa server meminta header khusus, jadi ini cadangan, bukan
+    // pengganti pemutar bawaan.
+    val bukaDiAplikasiLain: () -> Unit = {
+        if (streamUrl.isBlank()) {
+            Toast.makeText(context, "Alamat video belum siap", Toast.LENGTH_SHORT).show()
+        } else {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(Uri.parse(streamUrl), "video/*")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(
+                    Intent.createChooser(intent, "Putar di aplikasi lain")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: Throwable) {
+                Toast.makeText(
+                    context,
+                    "Tidak ada aplikasi pemutar lain yang bisa membuka video ini",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     val enterPipNow: () -> Unit = {
         val act = activity
@@ -291,11 +326,8 @@ fun KyoraVideoPlayer(
             }
 
             if (!entered) {
-                Toast.makeText(
-                    context,
-                    "Mode popup tidak didukung di perangkat ini",
-                    Toast.LENGTH_SHORT,
-                ).show()
+                // Jangan hanya memberi pesan buntu: tawarkan jalan lain (buka di app lain).
+                pipFallback = true
             }
         }
     }
@@ -313,7 +345,14 @@ fun KyoraVideoPlayer(
     // Sekali pertama, jelaskan dulu apa yang akan terjadi sebelum masuk mode popup.
     val onPipClick: () -> Unit = {
         val repo = com.kyora.app.KyoraApplication.repo
-        if (repo.pipCoachSeen) pipPending = true else showPipCoach = true
+        if (!pipDidukung) {
+            // HP tanpa dukungan PiP langsung diarahkan ke opsi "buka di aplikasi lain".
+            pipFallback = true
+        } else if (repo.pipCoachSeen) {
+            pipPending = true
+        } else {
+            showPipCoach = true
+        }
     }
 
     // Aksi "Sebelumnya/Berikutnya" dari jendela popup dikirim lewat broadcast.
@@ -1342,6 +1381,34 @@ fun KyoraVideoPlayer(
         )
     }
 
+    // Perangkat tanpa dukungan popup: tawarkan memutar di aplikasi lain, bukan pesan buntu.
+    if (pipFallback) {
+        AlertDialog(
+            onDismissRequest = { pipFallback = false },
+            containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
+            titleContentColor = Color.White,
+            textContentColor = Color.White.copy(alpha = 0.78f),
+            title = { Text("Popup tidak didukung") },
+            text = {
+                Text(
+                    "HP ini tidak bisa menampilkan video sebagai jendela popup. " +
+                        "Kamu tetap bisa menonton lewat aplikasi pemutar lain."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pipFallback = false
+                        bukaDiAplikasiLain()
+                    }
+                ) { Text("Buka di aplikasi lain") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pipFallback = false }) { Text("Tutup") }
+            },
+        )
+    }
+
     LaunchedEffect(speed) { com.kyora.app.KyoraApplication.repo.playbackSpeed = speed }
 }
 
@@ -2029,6 +2096,8 @@ private fun SettingsPopup(
     /** Tombol Lewati Intro/Outro aktif atau tidak. */
     skipAktif: Boolean = true,
     onToggleSkip: (Boolean) -> Unit = {},
+    /** Membuka video di aplikasi pemutar lain — cadangan saat popup tidak didukung. */
+    onOpenExternal: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -2143,6 +2212,20 @@ private fun SettingsPopup(
                     PopupNote(
                         "Kalau aktif, tombol muncul saat intro/outro berjalan memakai data yang " +
                             "tersedia. Kalau episode itu belum punya data, tombolnya tidak muncul."
+                    )
+                }
+
+                PopupSection("Putar di aplikasi lain") {
+                    PopupRow(
+                        label = "Buka dengan pemutar lain",
+                        trailing = "Video",
+                        selected = false,
+                        onClick = onOpenExternal,
+                    )
+                    PopupNote(
+                        "Berguna kalau popup (Picture-in-Picture) tidak didukung HP ini. " +
+                            "Beberapa server meminta header khusus, jadi kalau gagal, tetap " +
+                            "pakai pemutar Kyora."
                     )
                 }
 
