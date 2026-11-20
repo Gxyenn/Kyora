@@ -67,6 +67,14 @@ data class KyoraUser(
     val adminTagStyle: String = "",
     /** Bingkai foto profil (khusus Developer & admin), mis. `"ring.aurora"`. */
     val avatarFrame: String = "",
+    /**
+     * **ID publik** — angka 1–9 digit yang ditampilkan ke pengguna lain.
+     *
+     * Berbeda dari [id] (subjek Google yang panjang dan teknis): ID ini yang dipakai orang
+     * untuk mencari akun, menyebut pemilik di obrolan, atau membagikan profil. Dibuat dan
+     * dijaga unik oleh server. Kosong hanya bila server belum sempat membuatnya.
+     */
+    val publicId: String = "",
 ) {
     /** Sisa jeda ganti nama dalam milidetik; `0` berarti sudah boleh diubah. */
     fun renameCooldownLeft(now: Long = System.currentTimeMillis()): Long =
@@ -157,6 +165,7 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("dev_tag_style", devTagStyle)
     .put("admin_tag_style", adminTagStyle)
     .put("avatar_frame", avatarFrame)
+    .put("public_id", publicId)
 
 internal fun parseUser(o: JSONObject): KyoraUser {
     val email = o.optString("email")
@@ -175,6 +184,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         devTagStyle = o.optString("dev_tag_style"),
         adminTagStyle = o.optString("admin_tag_style"),
         avatarFrame = o.optString("avatar_frame"),
+        publicId = o.optString("public_id").takeIf { it.isNotBlank() }.orEmpty(),
     )
 }
 
