@@ -180,6 +180,13 @@ class KyoraCloud {
             if (!res.isSuccessful) {
                 val msg = obj?.optString("error").orEmpty()
 
+                // "Token tidak valid" adalah masalah token aplikasi↔server, BUKAN sesi pengguna.
+                // Jangan pernah memperlakukan ini sebagai sesi kedaluwarsa — dulu inilah yang
+                // membuat pengguna terlihat "belum login" padahal akunnya masih aktif.
+                if (res.code == 401 && msg.contains("Token tidak valid", ignoreCase = true)) {
+                    throw ApiException(msg)
+                }
+
                 // 401 pada permintaan beridentitas. Diperbaiki berlapis, dari yang paling tidak
                 // mengganggu pengguna:
                 //   1) buat ulang token sesi dari akun Google di perangkat (senyap),
