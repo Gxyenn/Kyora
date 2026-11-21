@@ -120,7 +120,7 @@ fun ScheduleScreen(
                 }
                 Hairline()
                 Spacer(Modifier.height(4.dp))
-                com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
+                com.kyora.app.ui.components.AnimeListSkeleton(count = 8, denganNomor = true)
             }
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { load() } })
             days.isEmpty() -> com.kyora.app.ui.components.StateMessage(
@@ -142,16 +142,13 @@ fun ScheduleScreen(
                         )
                     }
                 }
-                Hairline()
 
                 val current = days.getOrNull(selected)
-                // Jarak antar kartu sama dengan daftar di Browse/Cari (10dp, tanpa garis pemisah).
-                // Dulu baris-barisnya dempet + garis rambut di sela-selanya, sehingga tepi membulat
-                // dua kartu bertabrakan dan daftarnya terlihat berantakan.
+                // Gaya tabel: header kolom di atas, lalu baris rata dengan kolom nomor tetap.
+                // Pemisah antarbaris adalah garis tipis di tiap baris (lihat AnimeListRow).
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 0.dp, bottom = 108.dp),
                 ) {
                     if (current == null || current.items.isEmpty()) {
                         item {
@@ -161,6 +158,7 @@ fun ScheduleScreen(
                             )
                         }
                     } else {
+                        item { ScheduleTableHeader(current.day, current.items.size) }
                         itemsIndexed(
                             current.items,
                             key = { _, a -> a.slug + a.title },
@@ -178,6 +176,42 @@ fun ScheduleScreen(
     }
 }
 
+/** Baris judul kolom tabel jadwal: nama hari di kiri, jumlah judul di kanan. */
+@Composable
+private fun ScheduleTableHeader(day: String, count: Int) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "NO",
+            color = KyoraMutedForeground,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+            modifier = Modifier.width(26.dp),
+        )
+        Text(
+            "JUDUL · ${day.uppercase()}",
+            color = KyoraMutedForeground,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+            modifier = Modifier.weight(1f).padding(start = 68.dp),
+        )
+        Text(
+            "$count JUDUL",
+            color = KyoraMutedForeground,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+    }
+    Hairline()
+}
+
 @Composable
 private fun ScheduleHeader(
     dayCount: Int,
@@ -188,7 +222,7 @@ private fun ScheduleHeader(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 14.dp, bottom = 14.dp)
+            .padding(top = 14.dp, bottom = 12.dp)
     ) {
         if (onBack != null) {
             Box(
@@ -208,34 +242,18 @@ private fun ScheduleHeader(
             }
             Spacer(Modifier.height(12.dp))
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column {
-                Text(
-                    "Jadwal Rilis",
-                    color = KyoraForeground,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Rilis mingguan",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.4.sp,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (currentCount > 0) "$currentCount judul" else "$dayCount hari",
-                color = KyoraMutedForeground,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Hairline()
-        Spacer(Modifier.height(12.dp))
+        Text(
+            "Jadwal Rilis",
+            color = KyoraForeground,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.4).sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            if (dayCount > 0) "$dayCount hari dalam seminggu" else "Rilis mingguan",
+            color = KyoraMutedForeground,
+            fontSize = 12.sp,
+        )
     }
 }

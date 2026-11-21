@@ -180,7 +180,9 @@ object GoogleAuth {
                 .setAutoSelectEnabled(true)
                 .build()
             val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-            val credential = CredentialManager.create(context).getCredential(context, request).credential
+            // Pakai Activity yang sedang tampil bila ada; konteks aplikasi saja sering ditolak.
+            val konteks: Context = com.kyora.app.KyoraApplication.aktif?.get() ?: context
+            val credential = CredentialManager.create(konteks).getCredential(konteks, request).credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {

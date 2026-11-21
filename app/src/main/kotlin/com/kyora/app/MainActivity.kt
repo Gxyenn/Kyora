@@ -1115,7 +1115,10 @@ private fun MainPagerScreen(
                 onOpenGlobalChat = onOpenGlobalChat,
             )
 
-            KyoraTab.BROWSE.ordinal -> BrowseScreen(onOpen = onOpenAnime)
+            KyoraTab.BROWSE.ordinal -> BrowseScreen(
+                onOpen = onOpenAnime,
+                aktif = pagerState.currentPage == KyoraTab.BROWSE.ordinal,
+            )
 
             KyoraTab.SCHEDULE.ordinal -> ScheduleScreen(onOpen = onOpenAnime, onBack = null)
 

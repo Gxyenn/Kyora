@@ -155,9 +155,9 @@ enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) 
 
 /**
  * Faktor pembesaran kotak video pada mode Fill (potret). Nilai < 1 membuat rasio kotak lebih
- * "tinggi": 16:9 (1,78) × 0,92 ≈ 1,64 — sama dengan pemutar referensi.
+ * "tinggi": 16:9 (1,78) × 0,905 ≈ 1,61 — tinggi kotak naik ±9,5%.
  */
-private const val FILL_PEMBESAR = 0.92f
+private const val FILL_PEMBESAR = 0.905f
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
@@ -778,7 +778,7 @@ fun KyoraVideoPlayer(
 
     // Fill di mode biasa (potret): kotak video DIBESARKAN — lebih tinggi dari bentuk aslinya —
     // dan gambar diregangkan mengisinya, sehingga video terlihat lebih besar seperti pada
-    // pemutar referensi (16:9 → ±1,64:1, tinggi naik ±8%). Perubahan dianimasikan supaya terasa.
+    // pemutar referensi (16:9 → ±1,61:1, tinggi naik ±9,5%). Perubahan dianimasikan supaya terasa.
     // Di Fit, kotak kembali mengikuti bentuk asli video.
     val aspekKotakTarget =
         if (aspect == AspectMode.FILL) (kotakAspect * FILL_PEMBESAR).coerceAtLeast(1f)
@@ -1464,8 +1464,10 @@ private fun TopControls(
             Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        // Hitam agak pekat — bukan putih transparan — supaya senada dengan pil judul
+                        // dan tombol bulat di sebelahnya, dan label tetap terbaca di atas video terang.
+                        .background(Color.Black.copy(alpha = 0.58f))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
                         .clickable { onCycleAspect() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2438,12 +2440,12 @@ private fun PopupRow(
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.20f)
-                else Color.White.copy(alpha = 0.05f)
+                else Color.Black.copy(alpha = 0.32f)
             )
             .border(
                 1.dp,
                 if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.65f)
-                else Color.White.copy(alpha = 0.09f),
+                else Color.White.copy(alpha = 0.08f),
                 RoundedCornerShape(12.dp),
             )
             .clickable { onClick() }
