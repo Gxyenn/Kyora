@@ -306,6 +306,11 @@ fun KyoraVideoPlayer(
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             setSeamlessResizeEnabled(true)
                         }
+                        // Android 13+: izinkan sistem masuk popup otomatis saat aplikasi
+                        // ditinggalkan (mis. menekan Home) tanpa memanggil manual.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            setAutoEnterEnabled(true)
+                        }
                     }
                     .build()
                 entered = act.enterPictureInPictureMode(params)
@@ -1492,12 +1497,14 @@ private fun TopControls(
                     )
                 }
             }
-            // Ukuran layar (Fit / Full) hanya relevan di layar penuh — di portrait tombolnya
-            // disembunyikan supaya deretan ikon tidak penuh dan tidak membingungkan.
-            if (isFullscreen) {
+            // Ukuran layar (Fit / Fill) tampil di layar penuh DAN di orientasi landscape,
+            // walaupun pengguna belum menekan tombol layar penuh.
+            val lanskap = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            if (isFullscreen || lanskap) {
                 CircleIconButton(
                     icon = KyoraIcons.AspectRatio,
-                    label = "Ukuran layar",
+                    label = "Ukuran layar (Fit/Fill)",
                     onClick = onCycleAspect,
                 )
             }
@@ -2141,10 +2148,13 @@ private fun SettingsPopup(
                     if (streams.isEmpty()) {
                         PopupNote("Episode ini tidak menyediakan pilihan resolusi.")
                     } else {
+                        // Urut kualitas tertinggi → terendah. Daftar dari server bisa acak,
+                        // dan itu yang membuat pilihan resolusi terasa "ngaco".
+                        val urut = streams.sortedByDescending { angkaKualitas(it.quality) }
                         ChipWrap(
-                            options = streams.map { it.quality },
-                            selectedIndex = streams.indexOfFirst { it.url == currentStreamUrl },
-                            onSelect = { onQuality(streams[it]) },
+                            options = urut.map { it.quality },
+                            selectedIndex = urut.indexOfFirst { it.url == currentStreamUrl },
+                            onSelect = { onQuality(urut[it]) },
                         )
                     }
                 }
@@ -2197,22 +2207,6 @@ private fun SettingsPopup(
                             }
                         }
                     }
-                }
-
-                // Sesederhana mungkin: satu sakelar aktif/mati. Kalau aktif, tombol Lewati
-                // Intro/Outro memakai data yang tersedia; kalau episode itu tidak punya data,
-                // tombolnya memang tidak muncul. Tidak ada penandaan manual di sini.
-                PopupSection("Lewati Intro") {
-                    PopupRow(
-                        label = "Tampilkan tombol Lewati Intro/Outro",
-                        trailing = if (skipAktif) "Aktif" else "Mati",
-                        selected = skipAktif,
-                        onClick = { onToggleSkip(!skipAktif) },
-                    )
-                    PopupNote(
-                        "Kalau aktif, tombol muncul saat intro/outro berjalan memakai data yang " +
-                            "tersedia. Kalau episode itu belum punya data, tombolnya tidak muncul."
-                    )
                 }
 
                 PopupSection("Putar di aplikasi lain") {
@@ -2592,3 +2586,15 @@ private fun volumeIcon(fraction: Float) =
     if (fraction <= 0.01f) KyoraIcons.VolumeOff else KyoraIcons.VolumeUp
 
 
+
+
+/** Peringkat kualitas untuk mengurutkan pilihan resolusi (tertinggi lebih dulu). */
+private fun angkaKualitas(q: String): Int = when {
+    q.contains("2160") || q.contains("4k", true) -> 2160
+    q.contains("1440") -> 1440
+    q.contains("1080") -> 1080
+    q.contains("720") -> 720
+    q.contains("480") -> 480
+    q.contains("360") -> 360
+    else -> 0
+}
