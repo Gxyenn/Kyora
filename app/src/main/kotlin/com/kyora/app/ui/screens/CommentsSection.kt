@@ -298,11 +298,40 @@ fun CommentsSection(
                 subtitle = error!!,
             )
 
-            loading && comments.isEmpty() -> Box(
-                Modifier.fillMaxWidth().padding(vertical = 22.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp))
+            // Skeleton berbentuk komentar (avatar bulat + nama + dua baris isi) — bukan spinner —
+            // supaya tinggi bagian ini sudah mirip saat komentar asli tiba.
+            loading && comments.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                repeat(3) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(KyoraCard.copy(alpha = 0.5f))
+                            .padding(12.dp),
+                    ) {
+                        com.kyora.app.ui.components.KyoraSkeleton(
+                            Modifier.size(34.dp),
+                            radius = 50.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            com.kyora.app.ui.components.KyoraSkeleton(
+                                Modifier.size(width = 90.dp, height = 11.dp),
+                                radius = 5.dp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            com.kyora.app.ui.components.KyoraSkeleton(
+                                Modifier.fillMaxWidth().height(10.dp),
+                                radius = 5.dp,
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            com.kyora.app.ui.components.KyoraSkeleton(
+                                Modifier.fillMaxWidth(0.6f).height(10.dp),
+                                radius = 5.dp,
+                            )
+                        }
+                    }
+                }
             }
 
             comments.isEmpty() -> CommentNote(

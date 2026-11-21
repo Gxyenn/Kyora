@@ -759,23 +759,25 @@ fun KyoraVideoPlayer(
     // Dulu mode biasa dipaksa Fit, sehingga tombolnya mati rasa di sana.
     val resizeMode = aspect.resizeMode
 
-    // Kotak = bentuk asli video (dengan batas aman untuk nilai aneh) sehingga tidak ada bilah
-    // hitam maupun bagian yang terpotong. Pengecualian: saat **Fill** dipilih dan perangkat
-    // sedang melandscape (belum layar penuh), kotaknya memenuhi seluruh layar — jadi bilah
-    // hitam di atas-bawah ikut hilang, bukan hanya di sisi kiri-kanan. Kombinasi Fill + kotak
-    // sebesar video membuat mode Fill tidak terasa (tidak ada perubahan yang terlihat).
-    // Kotak mengikuti bentuk asli video, dengan batas aman untuk nilai aneh.
+    // Kotak mengikuti bentuk asli video (dengan batas aman untuk nilai aneh).
     val kotakAspect = videoAspect.coerceIn(0.75f, 2.6f)
 
-    // Kotak selalu mengikuti bentuk asli video (kecuali layar penuh/popup yang memenuhi layar).
-    // Dengan Fill = regangkan, gambar tetap utuh di kotak mana pun — tidak perlu kotak khusus.
-    val frameModifier = if (isFullscreen || inPip) {
-        Modifier.fillMaxSize()
-    } else {
-        Modifier
-            .statusBarsPadding()
-            .fillMaxWidth()
-            .aspectRatio(kotakAspect)
+    // Saat HP melandscape, kotak "mengikuti bentuk video" tidak cukup tinggi/lebar untuk layar:
+    // video 16:9 di layar yang lebih lebar menyisakan bilah hitam, dan Fill tidak punya ruang
+    // untuk meregangkan gambar karena kotaknya sendiri sudah sebesar video. Jadi pada Fill +
+    // landscape (belum layar penuh), kotak memenuhi SELURUH layar — tanpa padding status bar —
+    // dan gambar diregangkan mengisinya. Di Fit, kotak tetap mengikuti bentuk video.
+    val orientasiLanskap = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    val frameModifier = when {
+        isFullscreen || inPip -> Modifier.fillMaxSize()
+        aspect == AspectMode.FILL && orientasiLanskap -> Modifier.fillMaxSize()
+        else ->
+            Modifier
+                .statusBarsPadding()
+                .fillMaxWidth()
+                .aspectRatio(kotakAspect)
     }
 
     val showLoading = playerError == null &&

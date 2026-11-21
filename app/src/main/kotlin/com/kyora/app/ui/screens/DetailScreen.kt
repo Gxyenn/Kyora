@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -103,6 +105,10 @@ fun DetailScreen(
     val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<AnimeDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
+    // Riwayat tonton (episode lanjutan + penanda ditonton) diambil terpisah dari detail anime.
+    // Selama belum siap, tombol "Tonton/Lanjutkan" berupa skeleton — bukan "Tonton Sekarang" yang
+    // mendadak berubah jadi "Lanjutkan • EP x".
+    var riwayatSiap by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var synopsisExpanded by remember { mutableStateOf(false) }
     var isFavourite by remember { mutableStateOf(repo.isFavourite(slug)) }
@@ -158,6 +164,7 @@ fun DetailScreen(
 
     suspend fun load() {
         loading = true
+        riwayatSiap = false
         error = null
         runCatching { repo.detailAnime(slug) }
             .onSuccess {
@@ -167,7 +174,9 @@ fun DetailScreen(
                     loading = false
                     return@onSuccess
                 }
+                // Detail ditampilkan lebih dulu (loading = false di bawah); riwayat menyusul.
                 detail = it
+                loading = false
                 resumeEpisode = repo.historyFor(slug)?.let { h ->
                     it.episodes.firstOrNull { e -> e.slug == h.episodeSlug }
                 }
@@ -175,6 +184,7 @@ fun DetailScreen(
             }
             .onFailure { error = it.message }
         loading = false
+        riwayatSiap = true
     }
 
     LaunchedEffect(slug) { load() }
@@ -256,7 +266,9 @@ fun DetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (target != null) {
+                            if (!riwayatSiap) {
+                                Sk(Modifier.weight(1f).height(44.dp), radius = 14.dp)
+                            } else if (target != null) {
                                 Box(Modifier.weight(1f)) {
                                     PlayButton(
                                         label = if (resumeEpisode != null)
@@ -1162,47 +1174,153 @@ private fun CreditFooter() {
 }
 
 
-/** Skeleton halaman detail — bentuk akhir halaman, bukan layar "memuat" besar. */
+/**
+ * Skeleton halaman detail — **kerangka yang ukurannya sama persis dengan halaman asli**.
+ *
+ * Bagian yang isinya sudah pasti (judul seksi "Genre", "Sinopsis", "Daftar Episode", tombol urutan,
+ * kolom cari) ditampilkan ASLI sejak awal; hanya bagian yang menunggu data (poster, judul, chip,
+ * genre, tombol tonton, teks sinopsis, baris episode) yang berupa blok shimmer. Jarak, tinggi, dan
+ * radius dibuat mengikuti [DetailHeader], [GenreSection], [PlayButton], [EpisodeSection], dan
+ * [EpisodeRow] supaya tidak ada lompatan tata letak ketika data tiba.
+ */
 @Composable
 private fun DetailSkeleton() {
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(start = 16.dp, end = 16.dp)
+            .verticalScroll(rememberScrollState(), enabled = false),
     ) {
-        com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.size(width = 152.dp, height = 216.dp),
-            radius = 16.dp,
-        )
-        Spacer(Modifier.height(16.dp))
-        com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.fillMaxWidth(0.72f).height(20.dp),
-        )
-        Spacer(Modifier.height(8.dp))
-        com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.fillMaxWidth(0.42f).height(12.dp),
-        )
-        Spacer(Modifier.height(20.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        // ── Header: poster, judul, judul Jepang, 2 baris chip ─────────────────────────────────
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 18.dp)
+                .padding(horizontal = 18.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            repeat(4) {
-                com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.weight(1f).height(28.dp),
-                    radius = 50.dp,
-                )
+            Sk(Modifier.size(width = 152.dp, height = 216.dp), radius = 16.dp)
+            Spacer(Modifier.height(16.dp))
+            Sk(Modifier.fillMaxWidth(0.7f).height(22.dp), radius = 8.dp)
+            Spacer(Modifier.height(4.dp))
+            Sk(Modifier.fillMaxWidth(0.4f).height(13.dp), radius = 6.dp)
+            Spacer(Modifier.height(12.dp))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Sk(Modifier.size(width = 58.dp, height = 23.dp), radius = 10.dp)
+                    Sk(Modifier.size(width = 66.dp, height = 23.dp), radius = 10.dp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Sk(Modifier.size(width = 84.dp, height = 23.dp), radius = 10.dp)
+                    Sk(Modifier.size(width = 52.dp, height = 23.dp), radius = 10.dp)
+                }
             }
         }
-        Spacer(Modifier.height(22.dp))
-        repeat(4) {
-            com.kyora.app.ui.components.KyoraSkeleton(
-                Modifier
-                    .fillMaxWidth(if (it == 3) 0.6f else 1f)
-                    .height(11.dp),
+
+        // ── Genre: judul seksi asli, jumlah & chip menunggu ───────────────────────────────────
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = KyoraIcons.Apps,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(16.dp),
             )
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Genre",
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Sk(Modifier.size(width = 14.dp, height = 11.dp), radius = 4.dp)
+        }
+        Spacer(Modifier.height(11.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(66, 82, 60, 74).forEach { w ->
+                Sk(Modifier.size(width = w.dp, height = 32.dp), radius = 50.dp)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+
+        // ── Tombol Tonton + Unduh ─────────────────────────────────────────────────────────────
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Sk(Modifier.weight(1f).height(44.dp), radius = 14.dp)
+            Sk(Modifier.size(46.dp), radius = 14.dp)
+        }
+        Spacer(Modifier.height(18.dp))
+
+        // ── Sinopsis: judul asli, 4 baris teks (tinggi baris 18dp seperti aslinya) ───────────
+        Text(
+            "Sinopsis",
+            color = KyoraForeground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(6.dp))
+        repeat(4) { i ->
+            Sk(
+                Modifier
+                    .fillMaxWidth(if (i == 3) 0.55f else 1f)
+                    .height(11.dp),
+                radius = 5.dp,
+            )
+            if (i < 3) Spacer(Modifier.height(7.dp))
+        }
+        Spacer(Modifier.height(22.dp))
+
+        // ── Daftar episode: header, pemilih urutan, kolom cari, baris episode ─────────────────
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(KyoraPrimary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = KyoraIcons.LiveTv,
+                    contentDescription = null,
+                    tint = KyoraPrimary,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Spacer(Modifier.width(9.dp))
+            Text(
+                "Daftar Episode",
+                color = KyoraForeground,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.2).sp,
+            )
+            Spacer(Modifier.weight(1f))
+            Sk(Modifier.size(width = 56.dp, height = 11.dp), radius = 5.dp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Sk(Modifier.size(width = 74.dp, height = 34.dp), radius = 50.dp)
+            Sk(Modifier.size(width = 76.dp, height = 34.dp), radius = 50.dp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Sk(Modifier.fillMaxWidth().height(42.dp), radius = 12.dp)
+        Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(6) {
+                Sk(Modifier.fillMaxWidth().height(74.dp), radius = 14.dp)
+            }
         }
     }
+}
+
+/** Pembungkus singkat blok shimmer, supaya skeleton di atas mudah dibaca. */
+@Composable
+private fun Sk(modifier: Modifier, radius: androidx.compose.ui.unit.Dp = 10.dp) {
+    com.kyora.app.ui.components.KyoraSkeleton(modifier, radius = radius)
 }

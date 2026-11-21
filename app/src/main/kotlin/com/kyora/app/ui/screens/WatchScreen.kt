@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -121,6 +125,10 @@ fun WatchScreen(
 
     var episode by remember { mutableStateOf<EpisodeDetail?>(null) }
     var anime by remember { mutableStateOf<AnimeDetail?>(null) }
+    // Detail anime (sinopsis, poster, daftar episode) datang lewat permintaan kedua, setelah data
+    // episode. Selama itu, kartu info & daftar episode tampil sebagai skeleton berukuran sama —
+    // bukan menghilang lalu muncul mendadak dan menggeser halaman.
+    var animeMemuat by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedStream by remember { mutableStateOf<Stream?>(null) }
@@ -205,6 +213,7 @@ fun WatchScreen(
                     error = err.message
                 }
             }
+        animeMemuat = false
         if (showSpinner) loading = false
     }
 
@@ -247,6 +256,7 @@ fun WatchScreen(
             duration = 0L
             switching = null
             loading = false
+            animeMemuat = false
             error = null
             ditonton = (anime?.slug ?: epTerakhir.animeSlug)
                 ?.let { repo.watchedEpisodes(it) } ?: emptyMap()
@@ -254,6 +264,7 @@ fun WatchScreen(
         }
 
         anime = null
+        animeMemuat = true
         ditonton = emptyMap()
         currentPosition = 0L
         duration = 0L
@@ -440,7 +451,10 @@ fun WatchScreen(
                                     val rilis = anime?.aired?.trim().orEmpty()
                                     val statusInfo = anime?.status?.trim().orEmpty()
                                     val skorInfo = anime?.score?.trim().orEmpty()
-                                    if (posterInfo != null || sinopsis.isNotBlank() || rilis.isNotBlank()) {
+                                    if (animeMemuat && anime == null) {
+                                        Spacer(Modifier.height(12.dp))
+                                        WatchInfoCardSkeleton()
+                                    } else if (posterInfo != null || sinopsis.isNotBlank() || rilis.isNotBlank()) {
                                         Spacer(Modifier.height(12.dp))
                                         Row(
                                             Modifier
@@ -492,7 +506,10 @@ fun WatchScreen(
                                     // baris ini diketuk — lihat DownloadSheet.
                                     // Unduhan memakai URL **stream** (berkas yang benar-benar
                                     // diputar), bukan tautan pihak ketiga dari API.
-                                    if (episodes.isNotEmpty()) {
+                                    if (animeMemuat && episodes.isEmpty()) {
+                                        Spacer(Modifier.height(24.dp))
+                                        WatchEpisodeListSkeleton()
+                                    } else if (episodes.isNotEmpty()) {
                                         Spacer(Modifier.height(24.dp))
                                         Row(
                                             Modifier.fillMaxWidth(),
@@ -898,38 +915,180 @@ private fun prevEpisodeSlug(episodes: List<Episode>, current: String): String? {
 }
 
 
-/** Skeleton halaman Watch saat data episode masih diambil. */
+/**
+ * Skeleton seluruh halaman Watch saat data episode belum tiba.
+ *
+ * Mengikuti tata letak asli: kotak pemutar 16:9 di bawah status bar (sama dengan
+ * [com.kyora.app.player.KyoraVideoPlayer]), judul 2 baris + label episode, kartu info, lalu
+ * daftar episode dan komentar.
+ */
 @Composable
 private fun WatchSkeleton() {
     Column(Modifier.fillMaxSize()) {
-        com.kyora.app.ui.components.KyoraSkeleton(
+        // Kotak pemutar: hitam seperti pemutar sungguhan, dengan kilau di atasnya.
+        Box(
             Modifier
+                .statusBarsPadding()
                 .fillMaxWidth()
-                .height(220.dp),
-            radius = 0.dp,
-        )
-        Column(Modifier.padding(16.dp)) {
-            com.kyora.app.ui.components.KyoraSkeleton(
-                Modifier.fillMaxWidth(0.72f).height(18.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            com.kyora.app.ui.components.KyoraSkeleton(
-                Modifier.fillMaxWidth(0.35f).height(12.dp),
-            )
+                .aspectRatio(16f / 9f)
+                .background(Color.Black),
+        ) {
+            com.kyora.app.ui.components.KyoraSkeleton(Modifier.fillMaxSize(), radius = 0.dp)
+        }
+        Column(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState(), enabled = false),
+        ) {
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier.fillMaxWidth(0.8f).height(17.dp),
+                radius = 6.dp,
+            )
+            Spacer(Modifier.height(4.dp))
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier.fillMaxWidth(0.5f).height(17.dp),
+                radius = 6.dp,
+            )
+            Spacer(Modifier.height(3.dp))
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier.size(width = 70.dp, height = 14.dp),
+                radius = 5.dp,
+            )
+            Spacer(Modifier.height(12.dp))
+            WatchInfoCardSkeleton()
+            Spacer(Modifier.height(24.dp))
+            WatchEpisodeListSkeleton()
+            Spacer(Modifier.height(28.dp))
+            WatchCommentsHeaderSkeleton()
+        }
+    }
+}
+
+/** Kartu ringkasan (poster 58×82 + deskripsi + tag) — ukuran sama dengan kartu aslinya. */
+@Composable
+private fun WatchInfoCardSkeleton() {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(KyoraCard.copy(alpha = 0.65f))
+            .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .padding(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier.size(width = 58.dp, height = 82.dp),
+            radius = 9.dp,
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            // 4 baris deskripsi (tinggi baris 15dp seperti aslinya).
+            repeat(4) { i ->
                 com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.size(width = 58.dp, height = 82.dp),
+                    Modifier.fillMaxWidth(if (i == 3) 0.55f else 1f).height(10.dp),
+                    radius = 5.dp,
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    repeat(3) {
-                        com.kyora.app.ui.components.KyoraSkeleton(
-                            Modifier.fillMaxWidth(if (it == 2) 0.6f else 1f).height(10.dp),
-                        )
-                    }
+                if (i < 3) Spacer(Modifier.height(5.dp))
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(56, 44, 34).forEach { w ->
+                    com.kyora.app.ui.components.KyoraSkeleton(
+                        Modifier.size(width = w.dp, height = 15.dp),
+                        radius = 50.dp,
+                    )
                 }
             }
         }
+    }
+}
+
+/**
+ * Header "Daftar Episode" (asli) + baris ubin episode (skeleton), ukuran sama dengan [EpisodeRow]:
+ * ubin unduh 52dp, lalu ubin nomor 48dp yang bisa digeser.
+ */
+@Composable
+private fun WatchEpisodeListSkeleton() {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            KyoraIcons.PlaylistPlay,
+            contentDescription = null,
+            tint = KyoraPrimary,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Daftar Episode",
+            color = KyoraForeground,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.weight(1f))
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier.size(width = 56.dp, height = 11.dp),
+            radius = 5.dp,
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(
+        Modifier.padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.kyora.app.ui.components.KyoraSkeleton(Modifier.size(52.dp), radius = 12.dp)
+        Spacer(Modifier.width(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            repeat(6) {
+                com.kyora.app.ui.components.KyoraSkeleton(Modifier.size(48.dp), radius = 15.dp)
+            }
+        }
+    }
+}
+
+/** Judul seksi komentar (asli) dengan jumlah berupa skeleton — dipakai di skeleton penuh. */
+@Composable
+private fun WatchCommentsHeaderSkeleton() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(KyoraPrimary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.ChatBubble,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                "Komentar",
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.2).sp,
+            )
+            Text(
+                "Bahas episode ini bersama yang lain",
+                color = KyoraMutedForeground,
+                fontSize = 9.5.sp,
+            )
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    repeat(2) {
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier.fillMaxWidth().height(64.dp),
+            radius = 14.dp,
+        )
+        Spacer(Modifier.height(10.dp))
     }
 }
 
