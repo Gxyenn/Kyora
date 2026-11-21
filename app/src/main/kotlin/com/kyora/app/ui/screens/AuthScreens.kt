@@ -104,11 +104,7 @@ private fun introBackdrop(): Brush {
     val aksen = gaya.aksen
     // Bawaan Kyora: hitam pekat tanpa gradasi ungu — sama dengan latar layar utama.
     if (gaya.latar.id == "kyora") {
-        return Brush.verticalGradient(
-            0f to Color(0xFF0A0910),
-            0.55f to Color(0xFF07070C),
-            1f to Color(0xFF06060A),
-        )
+        return androidx.compose.ui.graphics.SolidColor(Color(0xFF07070C))
     }
     return Brush.verticalGradient(
         0f to lerp(KyoraBackground, Color(aksen.glowTop), 0.26f),
