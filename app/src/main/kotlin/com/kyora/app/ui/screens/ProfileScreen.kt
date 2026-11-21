@@ -348,29 +348,8 @@ fun ProfileScreen(
                 }
             }
 
-            // Tema: warna, latar, dan animasi untuk SELURUH aplikasi — satu tempat.
-            //
-            // Dulu terpisah jadi "Gaya Aplikasi" dan "Tema Obrolan", sehingga pengguna harus
-            // menebak mana yang mengubah apa, dan dua-duanya bisa saling menimpa. Sekarang satu
-            // baris, satu layar.
-            item {
-                SettingsGroup("Tema") {
-                    ActionRow(
-                        label = "Warna, latar & animasi",
-                        icon = KyoraIcons.Whatshot,
-                        trailing = com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.nama,
-                        onClick = onOpenThemePicker,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Mengubah warna aksen, latar belakang, dan animasi untuk seluruh aplikasi, " +
-                            "termasuk obrolan. Perubahan baru berlaku setelah ditekan Simpan.",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-            }
+            // Fitur pengaturan tema penuh (warna, latar & animasi) sudah DIHAPUS dari Profil.
+            // Gaya aplikasi kini tetap memakai bawaan Kyora — satu identitas visual untuk semua.
 
             item {
                 SettingsGroup("Penyimpanan") {

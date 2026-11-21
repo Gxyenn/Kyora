@@ -318,10 +318,13 @@ private fun KyoraApp() {
             if (!Koneksi.online(context)) continue
             repo.refreshRemoteConfig()
             repo.refreshBanStatus()
-            // Sesi TIDAK diperiksa ulang di sini. Sesi Kyora permanen dan sudah dipastikan saat
-            // aplikasi dibuka; memeriksanya tiap 15 detik membuat server terus membuat/menyegarkan
-            // sesi — itulah keluhan "sesi login diperbarui terus" sekaligus penyebab harus login
-            // ulang. Pemeriksaan berikutnya hanya terjadi saat aplikasi dibuka kembali.
+            // Sesi hanya diperiksa ulang sekali per 10 menit (bukan tiap 15 detik). Kalau token
+            // sesinya hilang/kedaluwarsa, ia dibuat ulang secara senyap di sini — pengguna tidak
+            // pernah diminta login ulang hanya karena internet sempat terputus.
+            if (System.currentTimeMillis() - sesiTerakhirDiperiksa > 10 * 60_000L) {
+                sesiTerakhirDiperiksa = System.currentTimeMillis()
+                runCatching { repo.pastikanSesi() }
+            }
         }
     }
 
@@ -347,6 +350,9 @@ private fun KyoraApp() {
         delay(popup.delaySeconds * 1000L)
         broadcast = popup
     }
+
+    // Stempel pemeriksaan sesi terakhir di loop berkala di bawah (maks. sekali per 10 menit).
+    var sesiTerakhirDiperiksa by remember { mutableStateOf(0L) }
 
     val gayaSekarang = com.kyora.app.ui.theme.StyleStore.aktif.value
     val temaLatarApp = com.kyora.app.ui.theme.temaChat(gayaSekarang.idTemaLatar)

@@ -139,15 +139,17 @@ import kotlin.math.roundToInt
  * Cara video dipaskan ke kotak pemutarnya.
  *
  * Dua mode, keduanya benar-benar bekerja:
- *  - [FIT]  — seluruh gambar terlihat, ada bilah hitam di sisi yang kosong (aman, default).
- *  - [FILL] — gambar dipaksa memenuhi layar.
+ *  - [FIT]  — seluruh gambar terlihat, ada bilah hitam di sisi ATAU atas-bawah yang kosong (aman, default).
+ *  - [FILL] — gambar diskalakan seragam sampai **memenuhi seluruh kotak** (RESIZE_MODE_ZOOM):
+ *    bilah hitam hilang di semua arah — sisi kiri-kanan MAUPUN atas-bawah — dengan mengorbankan
+ *    bagian gambar yang terpotong. Dulu mode ini memakai RESIZE_MODE_FILL (regangkan), sehingga
+ *    ketika bilah hitam ada di atas-bawah perubahannya tidak terasa benar.
  *
- * Mode zoom (potong sisi) tidak dipakai, jadi subtitle di dasar video tidak terpotong.
  * Penaikan resolusi saat masuk layar penuh ditangani terpisah, bukan oleh mode ini.
  */
 enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) {
     FIT("Fit", "Gambar utuh, mengikuti bentuk video", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    FILL("Fill", "Penuhi layar penuh", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+    FILL("Fill", "Penuhi layar, potong sisi berlebih", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
 }
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -756,17 +758,25 @@ fun KyoraVideoPlayer(
     // Dulu mode biasa dipaksa Fit, sehingga tombolnya mati rasa di sana.
     val resizeMode = aspect.resizeMode
 
-    // Kotak = bentuk asli video (dengan batas aman untuk nilai aneh), sehingga tidak ada bilah
-    // hitam maupun bagian yang terpotong.
+    // Kotak = bentuk asli video (dengan batas aman untuk nilai aneh) sehingga tidak ada bilah
+    // hitam maupun bagian yang terpotong. Pengecualian: saat **Fill** dipilih dan perangkat
+    // sedang melandscape (belum layar penuh), kotaknya memenuhi seluruh layar — jadi bilah
+    // hitam di atas-bawah ikut hilang, bukan hanya di sisi kiri-kanan. Kombinasi Fill + kotak
+    // sebesar video membuat mode Fill tidak terasa (tidak ada perubahan yang terlihat).
+    val orientasiLanskap = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    // Kotak mengikuti bentuk asli video, dengan batas aman untuk nilai aneh.
     val kotakAspect = videoAspect.coerceIn(0.75f, 2.6f)
 
-    val frameModifier = if (isFullscreen || inPip) {
-        Modifier.fillMaxSize()
-    } else {
-        Modifier
-            .statusBarsPadding()
-            .fillMaxWidth()
-            .aspectRatio(kotakAspect)
+    val frameModifier = when {
+        isFullscreen || inPip -> Modifier.fillMaxSize()
+        aspect == AspectMode.FILL && orientasiLanskap -> Modifier.fillMaxSize()
+        else ->
+            Modifier
+                .statusBarsPadding()
+                .fillMaxWidth()
+                .aspectRatio(kotakAspect)
     }
 
     val showLoading = playerError == null &&
@@ -2108,19 +2118,17 @@ private fun SettingsPopup(
                     )
                 }
 
-                // Ukuran layar hanya ditawarkan di layar penuh, sejalan dengan tombolnya yang
-                // juga disembunyikan di portrait.
-                if (isFullscreen) {
-                    PopupSection("Ukuran layar") {
-                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            AspectMode.entries.forEach { mode ->
-                                PopupRow(
-                                    label = mode.label,
-                                    trailing = mode.hint,
-                                    selected = mode == aspect,
-                                    onClick = { onAspect(mode) },
-                                )
-                            }
+                // Ukuran layar (Fit/Fill) berlaku di semua mode sekarang, jadi seksi ini
+                // selalu tampil — bukan hanya di layar penuh.
+                PopupSection("Ukuran layar") {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        AspectMode.entries.forEach { mode ->
+                            PopupRow(
+                                label = mode.label,
+                                trailing = mode.hint,
+                                selected = mode == aspect,
+                                onClick = { onAspect(mode) },
+                            )
                         }
                     }
                 }
@@ -2267,25 +2275,34 @@ private fun EpisodeSheet(
                         Box(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.26f)
-                                    else Color.White.copy(alpha = 0.05f)
+                                    when {
+                                        // Episode aktif: gradien aksi penuh — paling menonjol,
+                                        // sama dengan tombol utama aplikasi.
+                                        selected -> com.kyora.app.ui.theme.aksiGradien()
+                                        else -> Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.07f),
+                                                Color.White.copy(alpha = 0.04f),
+                                            )
+                                        )
+                                    }
                                 )
                                 .border(
                                     1.dp,
-                                    if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.7f)
-                                    else Color.White.copy(alpha = 0.09f),
-                                    RoundedCornerShape(12.dp),
+                                    if (selected) Color.Transparent
+                                    else Color.White.copy(alpha = 0.10f),
+                                    RoundedCornerShape(14.dp),
                                 )
                                 .clickable { onSelect(ep) }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = 13.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 ep.number ?: "?",
-                                color = if (selected) Color.White else Color.White.copy(alpha = 0.82f),
-                                fontSize = 12.sp,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.5.sp,
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                             )
                         }
@@ -2300,15 +2317,37 @@ private fun EpisodeSheet(
 
 @Composable
 private fun PopupSection(title: String, content: @Composable () -> Unit) {
-    Spacer(Modifier.height(20.dp))
-    Text(
-        title,
-        color = Color.White.copy(alpha = 0.55f),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-    )
-    Spacer(Modifier.height(10.dp))
-    content()
+    Spacer(Modifier.height(14.dp))
+    // Setiap seksi dibungkus kartu berpermukaan lembut: judul diberi garis aksen kecil di kiri,
+    // isi diberi napas lebih banyak. Dulu judul hanya teks abu polos menggantung — seksi saling
+    // menempel dan sulit dibedakan satu dari yang lain.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.045f))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(width = 3.dp, height = 13.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(com.kyora.app.ui.theme.warnaAksen()),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                title.uppercase(),
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+            )
+        }
+        Spacer(Modifier.height(11.dp))
+        content()
+    }
 }
 
 @Composable
@@ -2379,19 +2418,19 @@ private fun PopupRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(
                 if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.20f)
                 else Color.White.copy(alpha = 0.05f)
             )
             .border(
                 1.dp,
-                if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.60f)
-                else Color.White.copy(alpha = 0.10f),
-                RoundedCornerShape(14.dp),
+                if (selected) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.65f)
+                else Color.White.copy(alpha = 0.09f),
+                RoundedCornerShape(12.dp),
             )
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

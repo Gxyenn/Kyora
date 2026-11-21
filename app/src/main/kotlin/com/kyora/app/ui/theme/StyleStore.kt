@@ -34,10 +34,14 @@ data class Aksen(
 val KATALOG_AKSEN: List<Aksen> = listOf(
     Aksen(
         "kyora", "Kyora (bawaan)",
-        primary = 0xFFA78BFA.toInt(), glowTop = 0xFF7C3AED.toInt(), glowBottom = 0xFFC4B5FD.toInt(),
-        actionFrom = 0xFF8B5CF6.toInt(), actionTo = 0xFFDDD6FE.toInt(),
-        bannerFrom = 0xFF7C3AED.toInt(), bannerTo = 0xFFE9D5FF.toInt(),
-        chatFrom = 0xFFA78BFA.toInt(), chatTo = 0xFFC4B5FD.toInt(),
+        // Ungu tetap ungu — TIDAK dicampur putih ataupun hitam. Ujung gradien memakai
+        // **putih transparan** (alpha rendah), bukan ungu pucat hasil campuran putih: begitu
+        // digambar di atas latar gelap, gradiennya menyatu lembut dan ungunya tetap murni.
+        primary = 0xFFA78BFA.toInt(),
+        glowTop = 0xFF7C3AED.toInt(), glowBottom = 0xFF8B5CF6.toInt(),
+        actionFrom = 0xFF8B5CF6.toInt(), actionTo = 0x59FFFFFF.toInt(),
+        bannerFrom = 0xFF7C3AED.toInt(), bannerTo = 0x40FFFFFF.toInt(),
+        chatFrom = 0xFF8B5CF6.toInt(), chatTo = 0x59FFFFFF.toInt(),
     ),
     Aksen(
         "hutan", "Hutan Pinus",
