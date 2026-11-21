@@ -141,22 +141,12 @@ fun WatchScreen(
     // Jendela intro/outro episode ini. Diambil di latar belakang, TIDAK menghalangi pemutaran:
     // tombol lewati muncul begitu datanya tiba, dan kalau tidak ada data sama sekali tidak ada
     // yang ditampilkan. Banyak judul - terutama donghua - memang belum punya datanya.
-    var skipTimes by remember(currentSlug) { mutableStateOf(SkipTimes()) }
-    // Aktif/matinya tombol Lewati Intro/Outro. Pilihan ini tersimpan di perangkat.
-    var skipAktif by remember { mutableStateOf(repo.skipIntroAktif) }
+    // Fitur lewati intro dihapus: datanya kerap tidak akurat (hanya memotong ±80 detik),
+    // jadi tombolnya tidak ditampilkan sama sekali.
+    val skipTimes = SkipTimes()
 
-    // Durasi asli baru diketahui setelah pemutaran berjalan. Begitu diketahui, jendela intro
-    // diambil ulang dengan panjang yang benar — inilah yang membuat anime 12 menit (yang dulu
-    // selalu gagal karena panjang bawaan 24 menit) ikut punya tombol. Sebelum durasi diketahui,
-    // backend memakai durasi resmi AniList sebagai petunjuk.
+    // Durasi asli baru diketahui setelah pemutaran berjalan.
     val panjangDetik = if (duration > 0) (duration / 1000L).toInt() else 0
-
-    LaunchedEffect(currentSlug, anime?.slug, episode?.episode, panjangDetik > 0) {
-        val slug = anime?.slug ?: episode?.animeSlug ?: return@LaunchedEffect
-        val judul = anime?.title ?: episode?.animeTitle ?: return@LaunchedEffect
-        val nomor = episode?.episode.orEmpty()
-        skipTimes = repo.skipTimes(slug, nomor, judul, panjangDetik)
-    }
 
     suspend fun load(showSpinner: Boolean) {
         // Episode yang sudah diunduh tidak menunggu server sama sekali: berkasnya dipakai apa
@@ -283,19 +273,9 @@ fun WatchScreen(
                 onRetry = { scope.launch { load(showSpinner = true) } },
             )
 
-            // Memuat episode: memakai penanda yang sama dengan halaman detail, jadi bahasa
-            // "sedang memuat" aplikasi ini seragam.
-            episode == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 92.dp)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Menyiapkan stream…",
-                        color = KyoraMutedForeground,
-                        fontSize = 11.5.sp,
-                    )
-                }
-            }
+            // Data episode belum tiba: tampilkan bentuk halaman versi skeleton, bukan
+            // layar "Menyiapkan stream…" yang menahan seluruh layar.
+            episode == null -> WatchSkeleton()
 
             else -> {
                 val ep = episode!!
@@ -404,11 +384,8 @@ fun WatchScreen(
                                 if (next != null && repo.autoplayNext) switchEpisode(next)
                             },
                             skipTimes = skipTimes,
-                            skipAktif = skipAktif,
-                            onToggleSkip = { aktif ->
-                                skipAktif = aktif
-                                repo.skipIntroAktif = aktif
-                            },
+                            // Tombol lewati intro dimatikan permanen.
+                            skipAktif = false,
                             onSeekSample = { dari, ke ->
                                 val slug = anime?.slug ?: ep.animeSlug ?: ""
                                 val nomor = ep.episode.orEmpty()
@@ -920,6 +897,41 @@ private fun prevEpisodeSlug(episodes: List<Episode>, current: String): String? {
     return episodes[index - 1].slug
 }
 
+
+/** Skeleton halaman Watch saat data episode masih diambil. */
+@Composable
+private fun WatchSkeleton() {
+    Column(Modifier.fillMaxSize()) {
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier
+                .fillMaxWidth()
+                .height(220.dp),
+            radius = 0.dp,
+        )
+        Column(Modifier.padding(16.dp)) {
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier.fillMaxWidth(0.72f).height(18.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier.fillMaxWidth(0.35f).height(12.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.kyora.app.ui.components.KyoraSkeleton(
+                    Modifier.size(width = 58.dp, height = 82.dp),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    repeat(3) {
+                        com.kyora.app.ui.components.KyoraSkeleton(
+                            Modifier.fillMaxWidth(if (it == 2) 0.6f else 1f).height(10.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Tag kecil di kartu info Watch — netral dan tidak mencolok, hanya pelengkap. */
 @Composable
