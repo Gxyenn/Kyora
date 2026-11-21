@@ -239,8 +239,9 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            // Kartu transparan, tanpa gradasi — sama seperti kartu riwayat & list lain.
+            .background(Color.White.copy(alpha = 0.035f))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .padding(10.dp),
     ) {
