@@ -55,6 +55,7 @@ import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraForeground
@@ -231,120 +232,119 @@ private fun BrowseHeader(
     }
 }
 
-/** Kartu unggulan: poster besar dengan info dan tombol tonton di bagian bawah. */
+/** Kartu unggulan Jelajah: poster di kiri, informasi & aksi di kanan. */
 @Composable
 private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
-    Box(
+    Row(
         Modifier
             .fillMaxWidth()
-            .height(206.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable { onClick() }
+            .clip(RoundedCornerShape(16.dp))
             .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(10.dp),
     ) {
-        anime.poster?.let {
-            AsyncImage(
-                model = it,
-                contentDescription = anime.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
         Box(
             Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.2f),
-                        0.4f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.9f),
-                    )
-                )
-        )
-
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(18.dp)
+                .size(width = 104.dp, height = 150.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                // Penanda seksi, bukan lagi pil "★ PILIHAN" yang ramai: teks kaca kecil
-                // huruf kapital dengan spasi huruf lebar terasa lebih tenang.
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        "UNGGULAN",
-                        color = Color.White,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
-                    )
-                }
-                anime.type?.let { MiniGlassChip(it) }
-                com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)?.let {
-                    EpisodeBadge(it, overPoster = true)
-                }
+            anime.poster?.let {
+                AsyncImage(
+                    model = it,
+                    contentDescription = anime.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-            Spacer(Modifier.height(9.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "UNGGULAN",
+                color = KyoraPrimary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.4.sp,
+            )
+            Spacer(Modifier.height(5.dp))
             Text(
                 anime.title,
-                color = Color.White,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 27.sp,
+                color = KyoraForeground,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(11.dp))
+            Spacer(Modifier.height(7.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                anime.type?.takeIf { it.isNotBlank() }?.let { BrowseTag(it) }
+                anime.status?.takeIf { it.isNotBlank() }?.let { BrowseTag(it) }
+                anime.episode?.takeIf { it.isNotBlank() }?.let { BrowseTag("Ep $it") }
+            }
+            Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 anime.score?.let { s ->
                     Icon(
                         KyoraIcons.Star,
                         contentDescription = null,
                         tint = KyoraGold,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(12.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(3.dp))
                     Text(
                         com.kyora.app.ui.components.formatScore(s),
-                        color = Color.White,
-                        fontSize = 11.5.sp,
+                        color = KyoraForeground,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                    Spacer(Modifier.width(10.dp))
                 }
-                Spacer(Modifier.weight(1f))
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        // Isian aksen solid, tanpa gradasi.
                         .background(KyoraPrimary)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         KyoraIcons.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(13.dp),
                     )
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         "Tonton",
                         color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
         }
     }
+}
+
+/** Tag kecil netral untuk kartu unggulan. */
+@Composable
+private fun BrowseTag(text: String) {
+    Text(
+        text,
+        color = KyoraMutedForeground,
+        fontSize = 8.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.055f))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
 
 /** Chip kaca kecil untuk tipe/kualitas di atas poster. */
