@@ -437,9 +437,9 @@ fun ChatBubble(
                         .background(
                             when {
                                 dariAku -> Brush.linearGradient(
-                                    // Pesan sendiri: gradien mengikuti aksen global yang dipilih pengguna
-                                    // (Pengaturan → Gaya Aplikasi) — hidup tapi tidak menyala.
-                                    listOf(chatDari(), chatKe())
+                                    // Pesan sendiri: **warna aksen solid** — identitas Kyora
+                                    // satu warna ungu, tanpa gradien.
+                                    listOf(chatAksen(), chatAksen())
                                 )
                                 else -> Brush.verticalGradient(
                                     // Pesan lawan: permukaan gelap dengan pantulan aksen tema sangat tipis

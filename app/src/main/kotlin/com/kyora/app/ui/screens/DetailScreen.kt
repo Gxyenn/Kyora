@@ -948,15 +948,9 @@ private fun EpisodeRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(
-                Brush.linearGradient(
-                    if (tersentuh || sedangLanjut) listOf(
-                        KyoraPrimary.copy(alpha = 0.16f),
-                        KyoraPrimary.copy(alpha = 0.07f),
-                    ) else listOf(
-                        Color.White.copy(alpha = 0.055f),
-                        Color.White.copy(alpha = 0.025f),
-                    )
-                )
+                // Warna solid tanpa gradien — identitas Kyora satu aksen.
+                if (tersentuh || sedangLanjut) SolidColor(KyoraPrimary.copy(alpha = 0.12f))
+                else SolidColor(Color.White.copy(alpha = 0.04f))
             )
             .border(
                 1.dp,
@@ -980,9 +974,9 @@ private fun EpisodeRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         when {
-                            sudah -> Brush.linearGradient(listOf(KyoraPrimary, KyoraPrimary.copy(alpha = 0.72f)))
-                            sedangLanjut -> Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.30f), KyoraPrimary.copy(alpha = 0.14f)))
-                            else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f)))
+                            sudah -> SolidColor(KyoraPrimary)
+                            sedangLanjut -> SolidColor(KyoraPrimary.copy(alpha = 0.24f))
+                            else -> SolidColor(Color.White.copy(alpha = 0.08f))
                         }
                     ),
                 contentAlignment = Alignment.Center,

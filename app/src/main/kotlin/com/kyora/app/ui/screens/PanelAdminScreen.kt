@@ -404,9 +404,7 @@ private fun AksiUtama(
                 // `Color as Brush` selalu melempar ClassCastException saat runtime (kompilator
                 // hanya memberi peringatan) -> panel admin force-close begitu dibuka. Bungkus
                 // warnanya dengan SolidColor agar tetap sebuah Brush yang sah.
-                if (aktif) Brush.horizontalGradient(
-                    listOf(KyoraPrimary.copy(alpha = 0.30f), KyoraPrimary.copy(alpha = 0.14f)),
-                ) else SolidColor(KyoraCard)
+                if (aktif) SolidColor(KyoraPrimary.copy(alpha = 0.22f)) else SolidColor(KyoraCard)
             )
             .border(
                 1.dp,

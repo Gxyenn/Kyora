@@ -215,21 +215,13 @@ object StyleStore {
     }
 }
 
-/** Gradien tombol aksi utama — mengikuti aksen aktif. */
-fun aksiGradien(): androidx.compose.ui.graphics.Brush {
-    val aksen = StyleStore.aktif.value.aksen
-    return androidx.compose.ui.graphics.Brush.horizontalGradient(
-        listOf(androidx.compose.ui.graphics.Color(aksen.actionFrom), androidx.compose.ui.graphics.Color(aksen.actionTo)),
-    )
-}
+/** Warna aksi utama — **solid**, satu warna ungu tanpa gradien (identitas Kyora). */
+fun aksiGradien(): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.SolidColor(warnaAksen())
 
-/** Gradien banner/hero — mengikuti aksen aktif. */
-fun bannerGradien(): androidx.compose.ui.graphics.Brush {
-    val aksen = StyleStore.aktif.value.aksen
-    return androidx.compose.ui.graphics.Brush.horizontalGradient(
-        listOf(androidx.compose.ui.graphics.Color(aksen.bannerFrom), androidx.compose.ui.graphics.Color(aksen.bannerTo)),
-    )
-}
+/** Latar banner/hero — **solid**, mengikuti aksen aktif tanpa gradien. */
+fun bannerGradien(): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.SolidColor(warnaAksen())
 
 /** Warna aksen utama dinamis — pemakaian satu baris di layar mana pun. */
 fun warnaAksen(): androidx.compose.ui.graphics.Color =

@@ -88,6 +88,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -139,17 +140,17 @@ import kotlin.math.roundToInt
  * Cara video dipaskan ke kotak pemutarnya.
  *
  * Dua mode, keduanya benar-benar bekerja:
- *  - [FIT]  — seluruh gambar terlihat, ada bilah hitam di sisi ATAU atas-bawah yang kosong (aman, default).
- *  - [FILL] — gambar diskalakan seragam sampai **memenuhi seluruh kotak** (RESIZE_MODE_ZOOM):
- *    bilah hitam hilang di semua arah — sisi kiri-kanan MAUPUN atas-bawah — dengan mengorbankan
- *    bagian gambar yang terpotong. Dulu mode ini memakai RESIZE_MODE_FILL (regangkan), sehingga
- *    ketika bilah hitam ada di atas-bawah perubahannya tidak terasa benar.
+ *  - [FIT]  — gambar utuh mengikuti bentuk video; sisa ruangnya bilah hitam (aman, default).
+ *  - [FILL] — video **diregangkan** memenuhi seluruh kotak (RESIZE_MODE_FILL): bilah hitam
+ *    hilang di semua arah dan **seluruh konten video tetap terlihat** — tidak ada yang
+ *    terpotong. Bedanya dengan zoom: zoom menjaga rasio lalu MEMOTONG sisi berlebih;
+ *    Fill menjaga seluruh gambar dengan penyesuaian rasio tampilan.
  *
  * Penaikan resolusi saat masuk layar penuh ditangani terpisah, bukan oleh mode ini.
  */
 enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) {
     FIT("Fit", "Gambar utuh, mengikuti bentuk video", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    FILL("Fill", "Penuhi layar, potong sisi berlebih", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    FILL("Fill", "Penuhi layar, tanpa memotong gambar", AspectRatioFrameLayout.RESIZE_MODE_FILL),
 }
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -763,20 +764,18 @@ fun KyoraVideoPlayer(
     // sedang melandscape (belum layar penuh), kotaknya memenuhi seluruh layar — jadi bilah
     // hitam di atas-bawah ikut hilang, bukan hanya di sisi kiri-kanan. Kombinasi Fill + kotak
     // sebesar video membuat mode Fill tidak terasa (tidak ada perubahan yang terlihat).
-    val orientasiLanskap = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
-        android.content.res.Configuration.ORIENTATION_LANDSCAPE
-
     // Kotak mengikuti bentuk asli video, dengan batas aman untuk nilai aneh.
     val kotakAspect = videoAspect.coerceIn(0.75f, 2.6f)
 
-    val frameModifier = when {
-        isFullscreen || inPip -> Modifier.fillMaxSize()
-        aspect == AspectMode.FILL && orientasiLanskap -> Modifier.fillMaxSize()
-        else ->
-            Modifier
-                .statusBarsPadding()
-                .fillMaxWidth()
-                .aspectRatio(kotakAspect)
+    // Kotak selalu mengikuti bentuk asli video (kecuali layar penuh/popup yang memenuhi layar).
+    // Dengan Fill = regangkan, gambar tetap utuh di kotak mana pun — tidak perlu kotak khusus.
+    val frameModifier = if (isFullscreen || inPip) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier
+            .statusBarsPadding()
+            .fillMaxWidth()
+            .aspectRatio(kotakAspect)
     }
 
     val showLoading = playerError == null &&
@@ -1523,12 +1522,7 @@ private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> 
             .size(56.dp)
             .clip(RoundedCornerShape(50))
             .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.09f),
-                    )
-                )
+                SolidColor(Color.White.copy(alpha = 0.14f))
             )
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
@@ -1950,9 +1944,7 @@ private fun SeekBar(
                 .height(tebal)
                 .clip(RoundedCornerShape(3.dp))
                 .background(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(aksenPlayer.copy(alpha = 0.85f), aksenPlayer),
-                    ),
+                    androidx.compose.ui.graphics.SolidColor(aksenPlayer),
                 ),
         )
         Box(
@@ -2054,8 +2046,6 @@ private fun SettingsPopup(
     /** Tombol Lewati Intro/Outro aktif atau tidak. */
     skipAktif: Boolean = true,
     onToggleSkip: (Boolean) -> Unit = {},
-    /** Membuka video di aplikasi pemutar lain — cadangan saat popup tidak didukung. */
-    onOpenExternal: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -2079,14 +2069,23 @@ private fun SettingsPopup(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 28.dp)
         ) {
+                // Header: judul + subjudul kecil, bukan hanya satu kata — memberi konteks
+                // tanpa perlu membaca seluruh isi sheet.
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Pengaturan",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Pengaturan Pemutar",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Resolusi · kecepatan · ukuran layar · subtitle",
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 10.5.sp,
+                        )
+                    }
                     CircleIconButton(
                         icon = KyoraIcons.Close,
                         label = "Tutup",
@@ -2158,20 +2157,6 @@ private fun SettingsPopup(
                     }
                 }
 
-                PopupSection("Putar di aplikasi lain") {
-                    PopupRow(
-                        label = "Buka dengan pemutar lain",
-                        trailing = "Video",
-                        selected = false,
-                        onClick = onOpenExternal,
-                    )
-                    PopupNote(
-                        "Berguna kalau popup (Picture-in-Picture) tidak didukung HP ini. " +
-                            "Beberapa server meminta header khusus, jadi kalau gagal, tetap " +
-                            "pakai pemutar Kyora."
-                    )
-                }
-
                 Spacer(Modifier.height(6.dp))
         }
     }
@@ -2210,17 +2195,16 @@ private fun EpisodeSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onDownload != null) {
-                    // Tombol unduh: bentuk sama dengan kartu episode, ikon download.
-                    // Sengaja di luar area scroll — selalu terlihat meski daftar digeser.
+                    // Tombol unduh: tetap di header, selalu terlihat meski daftar digeser.
                     Box(
                         Modifier
                             .size(width = 46.dp, height = 41.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.26f))
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.20f))
                             .border(
                                 1.dp,
-                                com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.7f),
-                                RoundedCornerShape(12.dp),
+                                com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.55f),
+                                RoundedCornerShape(13.dp),
                             )
                             .clickable { onDownload() },
                         contentAlignment = Alignment.Center,
@@ -2232,19 +2216,31 @@ private fun EpisodeSheet(
                             modifier = Modifier.size(17.dp),
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(10.dp))
                 }
-                Text(
-                    "Daftar Episode",
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Daftar Episode",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Ketuk nomor untuk berpindah episode",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 10.5.sp,
+                    )
+                }
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.18f))
+                        .border(
+                            1.dp,
+                            com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.45f),
+                            RoundedCornerShape(50),
+                        )
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
                     Text(

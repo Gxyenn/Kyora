@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,9 +78,7 @@ fun OfflineBanner(
             }
             .clip(RoundedCornerShape(16.dp))
             .background(
-                Brush.verticalGradient(
-                    listOf(KyoraCard.copy(alpha = 0.96f), KyoraCard.copy(alpha = 0.88f)),
-                )
+                SolidColor(KyoraCard.copy(alpha = 0.92f)),
             )
             .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
             .clickable(interactionSource = interaksi, indication = null) { onOpenDownloads() }

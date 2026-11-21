@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -205,7 +206,8 @@ fun warnaTeksTag(warna: Color): Color = lerp(warna, Color.White, 0.68f)
  *  Dengan [TemaTagDev], isian menjadi gradien dua warna (dasar → warna tema). */
 fun isianTag(warna: Color, tema: TemaTagDev? = null): Brush =
     if (tema == null || tema.id == "klasik") {
-        Brush.horizontalGradient(listOf(warna.copy(alpha = 0.34f), warna.copy(alpha = 0.16f)))
+        // Solid — tanpa gradien, sesuai identitas warna Kyora yang satu aksen.
+        SolidColor(warna.copy(alpha = 0.26f))
     } else {
         Brush.horizontalGradient(
             listOf(
