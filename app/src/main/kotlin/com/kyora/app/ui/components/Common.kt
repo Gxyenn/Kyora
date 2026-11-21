@@ -487,13 +487,8 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
         // kyora: **bawaan hitam**. Tidak ada gradasi ungu sama sekali di latar — hanya hitam
         // pekat dengan transisi nyaris tak terlihat, supaya konten dan aksen yang jadi fokus.
         // (Pengguna bisa memilih latar berwarna lain dari Pengaturan → Tema.)
-        else -> Brush.verticalGradient(
-            // Bukan hitam pekat: memakai nada dasar yang sama dengan panel Developer
-            // (#07070C) dengan transisi sangat tipis, jadi terasa dalam tanpa "bolong".
-            0f to Color(0xFF0A0910),
-            0.55f to Color(0xFF07070C),
-            1f to Color(0xFF06060A),
-        )
+        // Persis warna latar Panel Developer: satu warna datar, bukan gradasi.
+        else -> SolidColor(Color(0xFF07070C))
     }
 }
 
@@ -941,4 +936,32 @@ fun EditorialTab(
             )
         }
     }
+}
+
+
+/**
+ * Blok skeleton dengan denyut halus.
+ *
+ * Dipakai saat data dari API belum tiba (detail anime, info watch) supaya halaman tidak
+ * menampilkan layar "memuat" besar, melainkan bentuk akhir halaman yang perlahan terisi.
+ */
+@Composable
+fun KyoraSkeleton(
+    modifier: Modifier = Modifier,
+    radius: Dp = 10.dp,
+) {
+    val denyut by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = EaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeletonAlpha",
+    )
+    Box(
+        modifier
+            .clip(RoundedCornerShape(radius))
+            .background(Color.White.copy(alpha = denyut)),
+    )
 }
