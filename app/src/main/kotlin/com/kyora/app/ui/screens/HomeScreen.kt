@@ -637,7 +637,7 @@ private fun ChatTicker(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.045f))
+                .background(Color.White.copy(alpha = 0.035f))
                 .border(1.dp, warnaBorder, RoundedCornerShape(14.dp))
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
