@@ -42,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.UserRole
@@ -54,7 +53,6 @@ import com.kyora.app.data.GlobalRoom
 import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.UserAvatar
-import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.components.waktuRingkas
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
