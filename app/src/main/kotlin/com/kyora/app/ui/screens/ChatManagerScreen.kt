@@ -58,6 +58,7 @@ import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.components.waktuRingkas
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
+import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
@@ -158,7 +159,7 @@ fun ChatManagerScreen(
         Modifier
             .fillMaxSize()
             // Latar tema, sama seperti layar lain. Sebelumnya layar ini datar.
-            .kyoraAmbientGlow(),
+            .background(KyoraBackground),
     ) {
         KyoraTopBar(
             title = "Chat",
