@@ -283,7 +283,10 @@ fun ChatBubble(
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (dariAku) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom,
+        // Sejajar KE ATAS: foto profil berada di baris yang sama dengan nama pengirim dan
+        // pangkal gelembung. Dulu `Alignment.Bottom` membuat foto turun sampai sejajar dengan
+        // stempel waktu di bawah — terlihat "tidak sejajar" dengan pesannya.
+        verticalAlignment = Alignment.Top,
     ) {
         if (!dariAku) {
             if (tampilkanIdentitas) {

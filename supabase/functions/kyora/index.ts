@@ -2732,10 +2732,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.asc&limit=200`,
       );
-      // Masukan (`feedback`) memakai `thread_key` yang sama dengan percakapan biasa. Sejak
-      // pengguna boleh melanjutkan masukannya sebagai chat, baris itu ditampilkan ke KEDUA
-      // pihak — bukan hanya ke Developer — supaya percakapan dengan Developer bisa dilanjutkan.
-      const tampil = found as any[];
+      // Masukan (`feedback`) memakai `thread_key` yang sama dengan percakapan biasa, tetapi
+      // TIDAK pernah ditampilkan di percakapan: bagi pengguna, masukan mereka tidak boleh
+      // muncul di chat dengan Developer — masukan hanya terbaca di daftar **System**
+      // (lihat /system/feedback). Balasan lanjutan (kind = "chat") tetap tampil normal di
+      // kedua sisi, jadi percakapan setelah masukan tetap bisa berlanjut.
+      const tampil = (found as any[]).filter((r) => r.kind !== "feedback");
       await lengkapiPengirim(tampil, await bolehPanel(me));
       return ok(tampil.map(mapInbox));
     }
@@ -2780,10 +2782,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const peta = new Map<string, any>();
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) {
-        // Masukan milik Developer dipindah ke percakapan **System** (lihat /system/feedback),
-        // jadi tidak ditampilkan lagi sebagai DM di daftar percakapan staf. Bagi pengirimnya,
-        // baris ini tetap tampil supaya ia bisa melanjutkan percakapan dengan Developer.
-        if (r.kind === "feedback" && String(r.user_id) === me.sub) continue;
+        // Masukan (`feedback`) TIDAK pernah tampil di daftar percakapan — siapa pun pemanggilnya.
+        // Bagi Developer, masukan terkumpul di percakapan **System** (lihat /system/feedback);
+        // bagi pengirim, masukannya tidak boleh terlihat sebagai "chat dengan Developer".
+        if (r.kind === "feedback") continue;
         const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
         if (!lawan || lawan === me.sub) continue;
         const u = profilPeta.get(lawan);
@@ -3133,8 +3135,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * **Kenapa `thread_key` tetap diisi.** Rute `/inbox/thread` mencari pesan lewat kunci itu.
      * Dengan memakai pasangan id yang sama seperti chat biasa, Developer bisa **membuka dan
      * membaca** masukan tersebut memakai jalur yang sudah ada — tanpa rute baca terpisah.
-     * Sisi pengguna dilindungi dengan menyaring baris `feedback` di `/inbox/thread` dan
-     * `ringkasPercakapan` selama pemanggilnya bukan penerima (Developer).
+     * Baris `feedback` sendiri disaring keluar dari `/inbox/thread` dan `ringkasPercakapan`:
+     * masukan hanya terbaca lewat **System** (`/system/feedback`), tidak pernah tampil di
+     * percakapan biasa.
      *
      * **Kenapa metadata ditulis di sini.** Kategori, versi aplikasi, dan tipe perangkat
      * ditempel server, bukan oleh aplikasi. Isi masukan jadi tetap bersih — sebelumnya aplikasi

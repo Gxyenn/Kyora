@@ -609,9 +609,10 @@ private fun ChatTicker(
     onOpenChat: () -> Unit,
 ) {
     if (pesan.isEmpty()) return
-    // Hanya pesan TERBARU yang ditampilkan. Server mengirim pesan terbaru lebih dulu
-    // (`order=created_at.desc`), jadi index 0 adalah yang paling baru.
-    val current = pesan.first()
+    // Hanya pesan TERBARU yang ditampilkan. Urutan kiriman server tidak diandalkan (ada versi
+    // yang mengirim menaik, ada yang menurun), jadi yang terbaru dicari langsung dari
+    // stempel waktunya — bukan sekadar mengambil elemen pertama.
+    val current = pesan.maxByOrNull { it.createdAt } ?: pesan.first()
 
     // Setiap kali pesan terbaru berganti, isi header bergeser halus (fade + slide) ke pesan
     // baru — bukan melompat tiba-tiba. Border dan lencana menyesuaikan peran pengirim:
@@ -643,8 +644,10 @@ private fun ChatTicker(
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(26.dp)) {
-                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 26.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
+            // Ukuran & bingkai sama seperti baris pesan di chat (30.dp), supaya tampilan
+            // identitas pengirim tidak berbeda antara beranda dan layar chat.
+            Box(Modifier.size(30.dp)) {
+                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 30.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
@@ -660,19 +663,37 @@ private fun ChatTicker(
                     )
                     if (sebagaiDeveloper) {
                         Spacer(Modifier.width(4.dp))
-                        DevBadge(size = 12.dp, gayaBingkai = com.kyora.app.ui.components.gayaTagDev(author.devTagStyle).bingkai)
+                        DevBadge(size = 13.dp, gayaBingkai = com.kyora.app.ui.components.gayaTagDev(author.devTagStyle).bingkai)
+                        Spacer(Modifier.width(5.dp))
+                        // Pita DEVELOPER bergaya sama seperti di chat — bukan teks "DEV" polos.
+                        com.kyora.app.ui.components.DevRoleChip(
+                            fontSize = 7.5f,
+                            gaya = author.devTagStyle,
+                            denganLencana = false,
+                        )
                     } else if (sebagaiAdmin) {
                         Spacer(Modifier.width(4.dp))
-                        AdminBadge(size = 12.dp)
+                        AdminBadge(size = 13.dp)
+                        // Admin dengan pita khusus tampil seperti di chat; tanpa pita, tetap
+                        // memakai label teks kecil.
+                        if (author.adminTagStyle.isNotBlank()) {
+                            Spacer(Modifier.width(5.dp))
+                            com.kyora.app.ui.components.TagDevBanner(
+                                style = com.kyora.app.ui.components.gayaTagDev(author.adminTagStyle),
+                                teks = author.tag.ifBlank { "ADMIN" }.uppercase(),
+                                fontSize = 7.5f,
+                            )
+                        } else {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "ADMIN",
+                                color = KyoraAdminBadge,
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.5.sp,
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (sebagaiDeveloper) "DEV" else if (sebagaiAdmin) "ADMIN" else "GLOBAL",
-                        color = if (sebagaiAdmin && !sebagaiDeveloper) KyoraAdminBadge else KyoraPrimary,
-                        fontSize = 7.5.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.5.sp,
-                    )
                 }
                 Text(
                     // Pesan gambar tampil sebagai teks "mengirim foto"; pesan terhapus disembunyikan.

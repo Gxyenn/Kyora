@@ -660,12 +660,11 @@ fun KyoraVideoPlayer(
         }
     }
 
-    // Saat masuk/keluar layar penuh: tampilkan kontrol lagi, kembalikan mode ukuran ke bawaan
-    // ("Fit" — gambar utuh mengikuti bentuk video), dan naikkan resolusi ke yang tertinggi supaya
-    // gambar tetap tajam.
+    // Saat masuk/keluar layar penuh: tampilkan kontrol lagi (mode Fit/Fill TIDAK di-reset —
+    // pilihan pengguna dipertahankan antara mode biasa dan layar penuh), dan naikkan resolusi
+    // ke yang tertinggi saat masuk layar penuh supaya gambar tetap tajam.
     LaunchedEffect(isFullscreen) {
         controlsVisible = true
-        aspect = AspectMode.FIT
         if (!isFullscreen) return@LaunchedEffect
         val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
         val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
@@ -753,17 +752,9 @@ fun KyoraVideoPlayer(
     // Compose: AndroidView tidak pernah dikomposisi ulang saat mode ukuran berubah dan resizeMode
     // tidak pernah diperbarui. Itulah sebabnya Fit / Penuhi layar / Regangkan sebelumnya tidak
     // berpengaruh sama sekali.
-    // Layar penuh & popup: tetap seperti sekarang (kotak penuh, mode ukuran dari menu).
-    // Mode biasa: kotak **mengikuti bentuk video** (dengan batas crop ringan) dan memakai mode
-    // "cover" supaya video mengisi area Watch sebesar mungkin tanpa stretch — bukan dipaku 16:9
-    // yang membuat video 4:3/ultrawide tampil kecil atau terpotong.
-    // Mode biasa: **tanpa pemangkasan**. Kotak mengikuti bentuk asli video lalu videonya di-“fit”,
-    // jadi tampil sebesar mungkin untuk lebar layar yang tersedia dan tidak ada bagian yang hilang.
-    val resizeMode = if (isFullscreen || inPip) {
-        aspect.resizeMode
-    } else {
-        AspectRatioFrameLayout.RESIZE_MODE_FIT
-    }
+    // Fit/Fill berlaku di SEMUA mode — layar penuh, landscape, maupun mode biasa di Watch.
+    // Dulu mode biasa dipaksa Fit, sehingga tombolnya mati rasa di sana.
+    val resizeMode = aspect.resizeMode
 
     // Kotak = bentuk asli video (dengan batas aman untuk nilai aneh), sehingga tidak ada bilah
     // hitam maupun bagian yang terpotong.
@@ -1438,12 +1429,9 @@ private fun TopControls(
                     )
                 }
             }
-            // Fit/Fill: di layar penuh dan landscape, tampil sebagai pil teks yang jelas
-            // (bukan hanya ikon), supaya pengguna langsung tahu mode yang aktif.
-            val lanskap = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
-                android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            if (isFullscreen || lanskap) {
-                Row(
+            // Fit/Fill: tampil di semua mode sebagai pil teks yang jelas (bukan hanya ikon),
+            // supaya pengguna langsung tahu mode yang aktif — termasuk di Watch mode biasa.
+            Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.12f))
@@ -1467,7 +1455,6 @@ private fun TopControls(
                         letterSpacing = 0.4.sp,
                     )
                 }
-            }
             CircleIconButton(
                 icon = KyoraIcons.Settings,
                 label = "Pengaturan streaming",

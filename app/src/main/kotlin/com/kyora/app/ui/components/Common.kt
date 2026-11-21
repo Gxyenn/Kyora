@@ -950,18 +950,37 @@ fun KyoraSkeleton(
     modifier: Modifier = Modifier,
     radius: Dp = 10.dp,
 ) {
-    val denyut by rememberInfiniteTransition(label = "skeleton").animateFloat(
-        initialValue = 0.05f,
-        targetValue = 0.12f,
+    // Kilau menyapu (shimmer) dengan warna tema — bukan denyut putih polos yang terlihat
+    // "mati" dan tidak menyatu dengan tema gelap Kyora. Lapisan dasar memakai warna kartu,
+    // lalu pita miring berwarna aksen tema disapukan dari kiri ke kanan.
+    val sapu by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = EaseInOut),
-            repeatMode = RepeatMode.Reverse,
+            animation = tween(1150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
         ),
-        label = "skeletonAlpha",
+        label = "skeletonSweep",
     )
+    val dasar = KyoraCard.copy(alpha = 0.75f)
+    val kilau = KyoraAccent.copy(alpha = 0.14f)
+    val tepi = Color.White.copy(alpha = 0.05f)
     Box(
         modifier
             .clip(RoundedCornerShape(radius))
-            .background(Color.White.copy(alpha = denyut)),
+            .background(dasar)
+            .drawWithContent {
+                drawContent()
+                val lebar = size.width
+                val x = sapu * lebar
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, kilau, tepi, kilau, Color.Transparent),
+                        // Titik awal/akhir digeser mengikuti posisi sapu supaya pita bergerak.
+                        start = Offset(x - lebar * 0.4f, 0f),
+                        end = Offset(x + lebar * 0.4f, size.height),
+                    ),
+                )
+            },
     )
 }
