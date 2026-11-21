@@ -288,14 +288,14 @@ fun AnimeListRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                metaBaris(anime),
-                color = KyoraMutedForeground.copy(alpha = 0.85f),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                anime.type?.takeIf { it.isNotBlank() }?.let { CardInfoTag(it.uppercase()) }
+                anime.status?.takeIf { it.isNotBlank() }?.let { CardInfoTag(statusRingkas(it)) }
+                anime.score?.takeIf { it.isNotBlank() }?.let { CardInfoTag("★ ${formatScore(it)}") }
+            }
             // Badge EP menempel di area kosong bawah baris — bukan menutupi poster. Di sinilah
             // tempat paling lega: selalu terlihat, tidak pernah menabrak teks poster, dan
             // membuat poster tetap utuh.
@@ -305,6 +305,22 @@ fun AnimeListRow(
             }
         }
     }
+}
+
+/** Tag kecil di baris daftar — netral, tidak mengotori poster. */
+@Composable
+private fun CardInfoTag(text: String) {
+    Text(
+        text,
+        color = KyoraMutedForeground,
+        fontSize = 8.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 /** Baris meta ringkas: `TIPE · status · ★ skor`, hanya bagian yang terisi. */
