@@ -247,7 +247,7 @@ fun DownloadPickerSheet(
             Spacer(Modifier.width(9.dp))
             Text(
                 if (terpilih.isEmpty()) "Belum ada episode dipilih"
-                else "${terpilih.size} episode · ± ${perkiraanUkuran(terpilih.size, kualitas)} · $kualitas",
+                else "${terpilih.size} episode · $kualitas",
                 color = KyoraForeground,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
