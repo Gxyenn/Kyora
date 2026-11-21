@@ -225,15 +225,7 @@ fun DetailScreen(
         }
 
         when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                // Potret bulat maskot dengan cincin kemajuan **tepat di sisinya** — halaman detail
-                // paling sering ditunggu, jadi penandanya dibuat lebih besar (96 dp) dan diberi
-                // keterangan di bawahnya supaya jelas sedang menunggu apa, bukan sekadar berputar.
-                com.kyora.app.ui.components.KyoraFaceLoadingRing(
-                    size = 96.dp,
-                    label = "Memuat detail anime…",
-                )
-            }
+            loading -> DetailSkeleton()
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { load() } })
             detail != null -> {
                 val d = detail!!
@@ -1172,5 +1164,51 @@ private fun CreditFooter() {
             fontSize = 10.sp,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+
+/** Skeleton halaman detail — bentuk akhir halaman, bukan layar "memuat" besar. */
+@Composable
+private fun DetailSkeleton() {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier.size(width = 152.dp, height = 216.dp),
+            radius = 16.dp,
+        )
+        Spacer(Modifier.height(16.dp))
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier.fillMaxWidth(0.72f).height(20.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier.fillMaxWidth(0.42f).height(12.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            repeat(4) {
+                com.kyora.app.ui.components.KyoraSkeleton(
+                    Modifier.weight(1f).height(28.dp),
+                    radius = 50.dp,
+                )
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        repeat(4) {
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier
+                    .fillMaxWidth(if (it == 3) 0.6f else 1f)
+                    .height(11.dp),
+            )
+            Spacer(Modifier.height(9.dp))
+        }
     }
 }
