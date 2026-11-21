@@ -595,7 +595,7 @@ fun OwnerPanelScreen(
     Column(
         Modifier
             .fillMaxSize()
-            
+            .background(KyoraBackground)
             // Saat keyboard muncul, isi panel naik — kolom yang sedang diisi (di bagian bawah
             // tab) tetap terlihat, bukan tertutup keyboard.
             .imePadding(),
