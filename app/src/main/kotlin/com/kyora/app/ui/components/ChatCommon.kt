@@ -321,7 +321,7 @@ fun ChatBubble(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (authorIsOwner) {
+                    if (authorIsOwner || authorIsDeveloper) {
                         Spacer(Modifier.width(4.dp))
                         DevBadge(size = 13.dp)
                         Spacer(Modifier.width(5.dp))
