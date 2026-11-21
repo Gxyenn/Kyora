@@ -46,7 +46,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.HistoryEntry
 import com.kyora.app.ui.components.kyoraAmbientGlow
-import com.kyora.app.ui.components.AnimeCard
+import com.kyora.app.ui.components.AnimeListRow
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.PillTab
 import com.kyora.app.ui.components.SectionHeader
@@ -173,21 +173,11 @@ fun LibraryScreen(
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 128.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(favourites.chunked(3), key = { row -> row.joinToString("|") { it.slug } }) { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                            row.forEach { anime ->
-                                AnimeCard(
-                                    anime = anime,
-                                    onClick = { onOpenAnime(anime) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
+                    items(favourites, key = { it.slug }) { anime ->
+                        AnimeListRow(anime = anime, onClick = { onOpenAnime(anime) })
                     }
-
                 }
             }
         } else {
