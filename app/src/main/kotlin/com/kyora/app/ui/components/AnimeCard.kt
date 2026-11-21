@@ -181,6 +181,10 @@ fun AnimeCard(
     }
 }
 
+/** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
+internal val LIST_POSTER_W = 64.dp
+internal val LIST_POSTER_H = 96.dp
+
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
 
@@ -210,25 +214,28 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.035f))
-            .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(14.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(12.dp))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
         // menciptakan lubang kosong besar di tengah baris.
         verticalAlignment = Alignment.Top,
     ) {
         Box(
             Modifier
-                .size(width = 86.dp, height = 127.dp)
+                // Diperkecil dari 86×127 ke 64×96 (tetap 2:3) — daftar lebih padat, lebih banyak
+                // judul terlihat sekaligus. Ukuran ini dipakai juga oleh skeleton-nya
+                // ([AnimeListRowSkeleton]); ubah keduanya bersama.
+                .size(width = LIST_POSTER_W, height = LIST_POSTER_H)
                 .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(14.dp),
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(11.dp),
                     ambientColor = Color.Black.copy(alpha = 0.5f),
                     spotColor = KyoraVioletDeep.copy(alpha = 0.3f),
                 )
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(11.dp))
                 .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = anime.poster
@@ -270,21 +277,21 @@ fun AnimeListRow(
             }
         }
 
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(11.dp))
 
         // Tinggi mengikuti isi (bukan dipatok 127dp) dan tanpa `Spacer(weight)`, jadi judul,
         // keterangan, dan episode menempel rapat dari atas. Sisa ruang — kalau ada — jatuh di
         // bawah baris, bukan menganga di tengah.
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 15.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
-                lineHeight = 20.sp,
+                lineHeight = 18.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -300,7 +307,7 @@ fun AnimeListRow(
             // tempat paling lega: selalu terlihat, tidak pernah menabrak teks poster, dan
             // membuat poster tetap utuh.
             EpisodeBadgeText(anime.episode)?.let { ep ->
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(3.dp))
                 EpisodeBadge(ep, overPoster = false)
             }
         }

@@ -68,7 +68,7 @@ private fun BrowseScaffold(
         Hairline()
         Box(Modifier.weight(1f).padding(top = 14.dp)) {
             when {
-                pager.loading -> SkeletonGrid(count = 8)
+                pager.loading -> com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
                 pager.error != null -> ErrorState(pager.error!!, onRetry)
                 pager.items.isEmpty() -> com.kyora.app.ui.components.StateMessage(title = emptyText)
                 else -> PagedAnimeList(

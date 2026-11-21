@@ -98,7 +98,30 @@ fun ScheduleScreen(
         )
 
         when {
-            loading -> SkeletonGrid(count = 8)
+            // Skeleton jadwal: deret tab hari + garis + daftar baris, sama dengan hasil aslinya.
+            loading -> {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    modifier = Modifier.padding(bottom = 12.dp),
+                ) {
+                    repeat(4) {
+                        Column(Modifier.padding(top = 2.dp, bottom = 7.dp)) {
+                            com.kyora.app.ui.components.KyoraSkeleton(
+                                Modifier.size(width = 46.dp, height = 15.dp),
+                                radius = 5.dp,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            com.kyora.app.ui.components.KyoraSkeleton(
+                                Modifier.size(width = 38.dp, height = 11.dp),
+                                radius = 4.dp,
+                            )
+                        }
+                    }
+                }
+                Hairline()
+                Spacer(Modifier.height(4.dp))
+                com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
+            }
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { load() } })
             days.isEmpty() -> com.kyora.app.ui.components.StateMessage(
                 title = "Jadwal kosong",

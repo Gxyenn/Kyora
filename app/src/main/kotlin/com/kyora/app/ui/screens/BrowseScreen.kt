@@ -137,8 +137,11 @@ private fun BrowseCategoryList(
     LaunchedEffect(action) { pager.refresh() }
 
     when {
-        pager.loading -> Box(Modifier.padding(horizontal = 20.dp)) {
-            SkeletonGrid(count = 8)
+        // Skeleton = kartu unggulan + daftar baris, persis susunan hasil aslinya.
+        pager.loading -> Column(Modifier.padding(horizontal = 20.dp)) {
+            FeaturedBrowseSkeleton()
+            Spacer(Modifier.height(16.dp))
+            com.kyora.app.ui.components.AnimeListSkeleton(count = 6)
         }
 
         pager.error != null -> ErrorState(
@@ -365,5 +368,67 @@ private fun MiniGlassChip(label: String) {
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * Skeleton kartu unggulan — ukuran sama dengan [FeaturedBrowseCard]: poster 104×150, label
+ * "UNGGULAN" (asli), judul dua baris, tag, dan baris skor/aksi di bawah.
+ */
+@Composable
+private fun FeaturedBrowseSkeleton() {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.035f))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+            .padding(10.dp),
+    ) {
+        com.kyora.app.ui.components.KyoraSkeleton(
+            Modifier.size(width = 104.dp, height = 150.dp),
+            radius = 12.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).height(150.dp)) {
+            Text(
+                "UNGGULAN",
+                color = KyoraPrimary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.4.sp,
+            )
+            Spacer(Modifier.height(5.dp))
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier.fillMaxWidth(0.95f).height(16.dp),
+                radius = 6.dp,
+            )
+            Spacer(Modifier.height(4.dp))
+            com.kyora.app.ui.components.KyoraSkeleton(
+                Modifier.fillMaxWidth(0.6f).height(16.dp),
+                radius = 6.dp,
+            )
+            Spacer(Modifier.height(7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(38, 50, 40).forEach { w ->
+                    com.kyora.app.ui.components.KyoraSkeleton(
+                        Modifier.size(width = w.dp, height = 16.dp),
+                        radius = 50.dp,
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.kyora.app.ui.components.KyoraSkeleton(
+                    Modifier.size(width = 34.dp, height = 14.dp),
+                    radius = 5.dp,
+                )
+                Spacer(Modifier.weight(1f))
+                com.kyora.app.ui.components.KyoraSkeleton(
+                    Modifier.size(width = 70.dp, height = 24.dp),
+                    radius = 50.dp,
+                )
+            }
+        }
     }
 }

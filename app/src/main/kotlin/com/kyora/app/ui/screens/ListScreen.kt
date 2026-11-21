@@ -61,7 +61,7 @@ fun ListScreen(
         KyoraTopBar(title = title, onBack = onBack)
         Box(Modifier.fillMaxSize()) {
             when {
-                pager.loading -> SkeletonGrid(count = 18)
+                pager.loading -> com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
                 pager.error != null -> ErrorState(
                     message = pager.error!!,
                     onRetry = { scope.launch { pager.refresh() } },

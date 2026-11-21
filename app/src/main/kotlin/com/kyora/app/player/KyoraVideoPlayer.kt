@@ -153,6 +153,12 @@ enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) 
     FILL("Fill", "Penuhi layar, tanpa memotong gambar", AspectRatioFrameLayout.RESIZE_MODE_FILL),
 }
 
+/**
+ * Faktor pembesaran kotak video pada mode Fill (potret). Nilai < 1 membuat rasio kotak lebih
+ * "tinggi": 16:9 (1,78) × 0,92 ≈ 1,64 — sama dengan pemutar referensi.
+ */
+private const val FILL_PEMBESAR = 0.92f
+
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 private const val TICK_MS = 120L
@@ -770,6 +776,19 @@ fun KyoraVideoPlayer(
     val orientasiLanskap = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
+    // Fill di mode biasa (potret): kotak video DIBESARKAN — lebih tinggi dari bentuk aslinya —
+    // dan gambar diregangkan mengisinya, sehingga video terlihat lebih besar seperti pada
+    // pemutar referensi (16:9 → ±1,64:1, tinggi naik ±8%). Perubahan dianimasikan supaya terasa.
+    // Di Fit, kotak kembali mengikuti bentuk asli video.
+    val aspekKotakTarget =
+        if (aspect == AspectMode.FILL) (kotakAspect * FILL_PEMBESAR).coerceAtLeast(1f)
+        else kotakAspect
+    val aspekKotak by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = aspekKotakTarget,
+        animationSpec = androidx.compose.animation.core.tween(260),
+        label = "aspekKotak",
+    )
+
     val frameModifier = when {
         isFullscreen || inPip -> Modifier.fillMaxSize()
         aspect == AspectMode.FILL && orientasiLanskap -> Modifier.fillMaxSize()
@@ -777,7 +796,7 @@ fun KyoraVideoPlayer(
             Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .aspectRatio(kotakAspect)
+                .aspectRatio(aspekKotak)
     }
 
     val showLoading = playerError == null &&

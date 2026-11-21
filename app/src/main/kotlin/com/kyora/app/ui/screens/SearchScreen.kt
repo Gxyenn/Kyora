@@ -129,22 +129,27 @@ fun SearchScreen(
                     icon = KyoraIcons.Search,
                 )
 
-                // Memuat: memakai penanda yang sama dengan halaman detail (potret bulat + cincin
-                // kemajuan) supaya bahasa "sedang memuat" aplikasi ini konsisten. Skeleton tetap
-                // dipakai di tempat yang isinya sudah pasti berbentuk kartu (beranda & jelajah).
-                pager.loading && pager.items.isEmpty() -> Box(
-                    Modifier.fillMaxSize().padding(top = 40.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        KyoraFaceLoadingRing(size = 92.dp)
-                        Spacer(Modifier.height(14.dp))
+                // Memuat: skeleton daftar hasil — kartu-kartu berbentuk sama dengan hasil asli
+                // (poster kecil + judul + tag). Judul "Hasil untuk …" sudah pasti, jadi tampil asli.
+                pager.loading && pager.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            "Mencari judul…",
-                            color = KyoraMutedForeground,
-                            fontSize = 11.5.sp,
+                            "Hasil untuk \"$submitted\"",
+                            color = KyoraForeground,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        com.kyora.app.ui.components.KyoraSkeleton(
+                            Modifier.size(width = 44.dp, height = 11.dp),
+                            radius = 5.dp,
                         )
                     }
+                    com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
                 }
 
                 pager.error != null -> ErrorState(

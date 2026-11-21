@@ -300,48 +300,13 @@ fun ShimmerBox(
     )
 }
 
-/** Grid skeleton 3 kolom yang dipakai saat daftar masih dimuat. */
+/**
+ * Grid skeleton 3 kolom untuk kartu poster ([AnimeCard]) — dipakai di beranda.
+ * Bentuknya kini meniru kartu aslinya; lihat [AnimeGridSkeleton].
+ */
 @Composable
 fun SkeletonGrid(count: Int = 9, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        var remaining = count
-        while (remaining > 0) {
-            val inRow = minOf(3, remaining)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                repeat(inRow) {
-                    Column(Modifier.weight(1f)) {
-                        ShimmerBox(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(150.dp),
-                            RoundedCornerShape(14.dp),
-                        )
-                        Spacer(Modifier.height(7.dp))
-                        ShimmerBox(
-                            Modifier
-                                .fillMaxWidth(0.9f)
-                                .height(10.dp),
-                            RoundedCornerShape(4.dp),
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        ShimmerBox(
-                            Modifier
-                                .fillMaxWidth(0.5f)
-                                .height(8.dp),
-                            RoundedCornerShape(4.dp),
-                        )
-                    }
-                }
-                repeat(3 - inRow) { Spacer(Modifier.weight(1f)) }
-            }
-            remaining -= inRow
-        }
-    }
+    AnimeGridSkeleton(count = count, modifier = modifier)
 }
 
 /** Placeholder untuk daftar kosong / error, dengan tombol coba lagi. */
