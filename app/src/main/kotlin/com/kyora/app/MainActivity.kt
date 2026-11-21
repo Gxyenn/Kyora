@@ -291,6 +291,9 @@ private fun KyoraApp() {
         }
     }
 
+    // Stempel pemeriksaan sesi terakhir (dipakai loop berkala di bawah: maks. sekali per 10 menit).
+    var sesiTerakhirDiperiksa by remember { mutableStateOf(0L) }
+
     // Saat masuk ke aplikasi: pastikan sesi masih sah. Kalau token sesi belum ada (mis. setelah
     // pembaruan aplikasi) atau sudah ditolak server, diperbaiki otomatis di sini — sehingga
     // pengguna tidak lagi melihat "Login Google diperlukan" di tengah pemakaian.
@@ -350,9 +353,6 @@ private fun KyoraApp() {
         delay(popup.delaySeconds * 1000L)
         broadcast = popup
     }
-
-    // Stempel pemeriksaan sesi terakhir di loop berkala di bawah (maks. sekali per 10 menit).
-    var sesiTerakhirDiperiksa by remember { mutableStateOf(0L) }
 
     val gayaSekarang = com.kyora.app.ui.theme.StyleStore.aktif.value
     val temaLatarApp = com.kyora.app.ui.theme.temaChat(gayaSekarang.idTemaLatar)
