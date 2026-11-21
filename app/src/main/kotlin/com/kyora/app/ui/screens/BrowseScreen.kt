@@ -3,6 +3,8 @@ package com.kyora.app.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,7 +44,6 @@ import com.kyora.app.data.Genre
 import com.kyora.app.ui.Pager
 import com.kyora.app.ui.components.AnimeListSkeleton
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.KyoraSkeleton
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.PagedAnimeList
@@ -47,7 +51,7 @@ import com.kyora.app.ui.components.StateMessage
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraForeground
-import com.kyora.app.ui.theme.KyoraHairlineSoft
+import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import kotlinx.coroutines.launch
 
@@ -149,56 +153,72 @@ private fun BrowseMenu(onPick: (String) -> Unit) {
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        Text(
-            "Jelajah",
-            color = KyoraForeground,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.4).sp,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp),
-        )
-        Hairline(color = KyoraHairlineSoft)
-        LazyColumn(contentPadding = PaddingValues(bottom = 108.dp)) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 16.dp)) {
+            Text(
+                "Jelajah",
+                color = KyoraForeground,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text("Pilih kategori untuk melihat judulnya", color = KyoraMutedForeground, fontSize = 12.sp)
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             items(ENTRIES, key = { it.key }) { entry ->
                 MenuRow(
                     label = entry.label,
                     hint = entry.hint,
                     onClick = { onPick(entry.key) },
                 )
-                Hairline(color = KyoraHairlineSoft)
             }
         }
     }
 }
 
-/** Satu baris menu: judul, keterangan satu baris, dan penanda panah di kanan. */
+/** Satu kartu menu: gaya kartu yang sama dengan daftar anime (latar kaca tipis + bingkai). */
 @Composable
 private fun MenuRow(label: String, hint: String?, onClick: () -> Unit) {
+    val bentuk = RoundedCornerShape(14.dp)
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(bentuk)
+            .background(Color.White.copy(alpha = 0.035f))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), bentuk)
             .clickable { onClick() }
-            .padding(horizontal = 20.dp, vertical = 17.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 label,
                 color = KyoraForeground,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             if (hint != null) {
                 Spacer(Modifier.height(3.dp))
-                Text(hint, color = KyoraMutedForeground, fontSize = 12.sp)
+                Text(hint, color = KyoraMutedForeground, fontSize = 11.5.sp)
             }
         }
-        Icon(
-            KyoraIcons.ChevronRight,
-            contentDescription = null,
-            tint = KyoraMutedForeground,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(KyoraPrimary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.ChevronRight,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -227,24 +247,24 @@ private fun GenreList(
 
     Column(Modifier.fillMaxSize()) {
         KyoraTopBar(title = "Genre", subtitle = "Pilih satu genre", onBack = onBack)
-        Hairline(color = KyoraHairlineSoft)
         when {
-            loading -> Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                repeat(10) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 15.dp)) {
-                        KyoraSkeleton(Modifier.fillMaxWidth(0.4f).height(14.dp), radius = 5.dp)
-                    }
-                }
+            loading -> Column(
+                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeat(10) { KyoraSkeleton(Modifier.fillMaxWidth().height(48.dp), radius = 14.dp) }
             }
 
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { muat() } })
 
             genres.isEmpty() -> StateMessage(title = "Belum ada genre")
 
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 108.dp)) {
+            else -> LazyColumn(
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(genres, key = { it.slug }) { genre ->
                     MenuRow(label = genre.name, hint = null, onClick = { onPick(genre) })
-                    Hairline(color = KyoraHairlineSoft)
                 }
             }
         }
@@ -270,12 +290,10 @@ private fun TitleList(
 
     Column(Modifier.fillMaxSize()) {
         KyoraTopBar(title = title, subtitle = subtitle, onBack = onBack)
-        Hairline(color = KyoraHairlineSoft)
         when {
             pager.loading -> AnimeListSkeleton(
                 count = 8,
                 modifier = Modifier.padding(horizontal = 20.dp),
-                denganNomor = numbered,
             )
 
             pager.error != null -> ErrorState(

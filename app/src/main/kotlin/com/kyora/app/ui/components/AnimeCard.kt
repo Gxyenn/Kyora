@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -182,9 +181,9 @@ fun AnimeCard(
     }
 }
 
-/** Ukuran poster di [AnimeListRow] (±2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 56.dp
-internal val LIST_POSTER_H = 80.dp
+/** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
+internal val LIST_POSTER_W = 64.dp
+internal val LIST_POSTER_H = 96.dp
 
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
@@ -204,46 +203,39 @@ fun AnimeListRow(
     modifier: Modifier = Modifier,
     index: Int? = null,
 ) {
-    // Judul dewasa tidak pernah digambar. Pemeriksaan di sini — bukan hanya saat daftar dimuat —
-    // membuat baris langsung hilang begitu penyaring menandai judulnya dewasa.
+    // Judul dewasa tidak pernah digambar.
+    //
+    // Pemeriksaan di sini — bukan hanya saat daftar dimuat — membuat kartu **langsung hilang**
+    // begitu penyaring menandai judulnya dewasa. Penilaian judul baru berjalan di latar karena
+    // halaman detailnya butuh sekitar dua detik; `tertutup` membaca versi penyaring, sehingga
+    // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
     if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
 
-    val garis = com.kyora.app.ui.theme.KyoraHairlineSoft
     Row(
         modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.035f))
+            .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(12.dp))
             .clickable { onClick() }
-            // Pemisah antarbaris berupa satu garis tipis di bawah baris, bukan kotak berbingkai.
-            .drawBehind {
-                val tebal = 1.dp.toPx()
-                drawRect(
-                    color = garis,
-                    topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - tebal),
-                    size = androidx.compose.ui.geometry.Size(size.width, tebal),
-                )
-            }
-            .padding(vertical = 11.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
+        // menciptakan lubang kosong besar di tengah baris.
         verticalAlignment = Alignment.Top,
     ) {
-        // Kolom nomor ala tabel: lebar tetap, angka rata kanan, supaya poster dan judul
-        // selalu sejajar vertikal di semua baris.
-        if (index != null) {
-            Text(
-                "%02d".format(index + 1),
-                color = KyoraMutedForeground.copy(alpha = 0.8f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .width(26.dp)
-                    .padding(top = 2.dp),
-            )
-        }
-
         Box(
             Modifier
-                // 56×80 (2:3, dibulatkan). Dipakai juga oleh skeleton-nya ([AnimeListRowSkeleton]).
+                // Diperkecil dari 86×127 ke 64×96 (tetap 2:3) — daftar lebih padat, lebih banyak
+                // judul terlihat sekaligus. Ukuran ini dipakai juga oleh skeleton-nya
+                // ([AnimeListRowSkeleton]); ubah keduanya bersama.
                 .size(width = LIST_POSTER_W, height = LIST_POSTER_H)
-                .clip(RoundedCornerShape(6.dp))
+                .shadow(
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(11.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.5f),
+                    spotColor = KyoraVioletDeep.copy(alpha = 0.3f),
+                )
+                .clip(RoundedCornerShape(11.dp))
                 .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = anime.poster
@@ -264,45 +256,78 @@ fun AnimeListRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            // Nomor urut ditaruh di pojok poster: kecil, tembus pandang, tidak memakan
+            // lebar baris seperti versi sebelumnya (kolom 32dp di kiri).
+            if (index != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        "%02d".format(index + 1),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
         }
 
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(11.dp))
 
+        // Tinggi mengikuti isi (bukan dipatok 127dp) dan tanpa `Spacer(weight)`, jadi judul,
+        // keterangan, dan episode menempel rapat dari atas. Sisa ruang — kalau ada — jatuh di
+        // bawah baris, bukan menganga di tengah.
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(
                 anime.title,
                 color = KyoraForeground,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 18.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = metaBaris(anime)
-            if (meta.isNotBlank()) {
-                Text(
-                    meta,
-                    color = KyoraMutedForeground,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                anime.type?.takeIf { it.isNotBlank() }?.let { CardInfoTag(it.uppercase()) }
+                anime.status?.takeIf { it.isNotBlank() }?.let { CardInfoTag(statusRingkas(it)) }
+                anime.score?.takeIf { it.isNotBlank() }?.let { CardInfoTag("★ ${formatScore(it)}") }
             }
-            // Episode berupa teks beraksen biasa, bukan pil — lebih tenang dan tetap terbaca.
+            // Badge EP menempel di area kosong bawah baris — bukan menutupi poster. Di sinilah
+            // tempat paling lega: selalu terlihat, tidak pernah menabrak teks poster, dan
+            // membuat poster tetap utuh.
             EpisodeBadgeText(anime.episode)?.let { ep ->
-                Text(
-                    "Episode $ep",
-                    color = KyoraPrimary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
+                Spacer(Modifier.height(3.dp))
+                EpisodeBadge(ep, overPoster = false)
             }
         }
     }
+}
+
+/** Tag kecil di baris daftar — netral, tidak mengotori poster. */
+@Composable
+private fun CardInfoTag(text: String) {
+    Text(
+        text,
+        color = KyoraMutedForeground,
+        fontSize = 8.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 /** Baris meta ringkas: `TIPE · status · ★ skor`, hanya bagian yang terisi. */

@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -30,55 +29,59 @@ import androidx.compose.ui.unit.dp
  */
 
 /**
- * Daftar skeleton untuk [AnimeListRow] (poster kecil di kiri, judul + meta di kanan).
- * Tanpa jarak antarbaris — pemisahnya garis tipis di bawah tiap baris, sama dengan baris aslinya.
+ * Daftar skeleton untuk [AnimeListRow] (poster kecil di kiri, judul + tag di kanan).
+ * Jarak antar baris 10dp, sama dengan `PagedAnimeList`.
  */
 @Composable
 fun AnimeListSkeleton(
     count: Int = 8,
     modifier: Modifier = Modifier,
-    /** `true` bila baris aslinya memakai kolom nomor (Jadwal), supaya lebarnya tidak melompat. */
-    denganNomor: Boolean = false,
 ) {
     Column(
         modifier
             .fillMaxWidth()
             .clipToBounds(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        repeat(count) { AnimeListRowSkeleton(denganNomor = denganNomor) }
+        repeat(count) { AnimeListRowSkeleton() }
     }
 }
 
 /** Satu baris skeleton: bentuk dan ukuran sama dengan [AnimeListRow]. */
 @Composable
-fun AnimeListRowSkeleton(modifier: Modifier = Modifier, denganNomor: Boolean = false) {
-    val garis = com.kyora.app.ui.theme.KyoraHairlineSoft
+fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .drawBehind {
-                val tebal = 1.dp.toPx()
-                drawRect(
-                    color = garis,
-                    topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - tebal),
-                    size = androidx.compose.ui.geometry.Size(size.width, tebal),
-                )
-            }
-            .padding(vertical = 11.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.035f))
+            .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
-        if (denganNomor) Spacer(Modifier.width(26.dp))
         KyoraSkeleton(
             Modifier.size(width = LIST_POSTER_W, height = LIST_POSTER_H),
-            radius = 6.dp,
+            radius = 11.dp,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(11.dp))
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            KyoraSkeleton(Modifier.fillMaxWidth(0.85f).height(14.dp), radius = 5.dp)
-            KyoraSkeleton(Modifier.fillMaxWidth(0.5f).height(11.dp), radius = 4.dp)
-            KyoraSkeleton(Modifier.fillMaxWidth(0.3f).height(11.dp), radius = 4.dp)
+            // Judul 2 baris (tinggi baris asli 18dp → total 36dp).
+            Column {
+                KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(13.dp), radius = 5.dp)
+                Spacer(Modifier.height(10.dp))
+                KyoraSkeleton(Modifier.fillMaxWidth(0.6f).height(13.dp), radius = 5.dp)
+            }
+            // Tag: tipe · status · skor.
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(36, 48, 40).forEach { w ->
+                    KyoraSkeleton(Modifier.size(width = w.dp, height = 13.dp), radius = 50.dp)
+                }
+            }
+            // Lencana episode.
+            Spacer(Modifier.height(3.dp))
+            KyoraSkeleton(Modifier.size(width = 64.dp, height = 18.dp), radius = 50.dp)
         }
     }
 }

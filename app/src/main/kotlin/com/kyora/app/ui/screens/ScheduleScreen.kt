@@ -120,7 +120,7 @@ fun ScheduleScreen(
                 }
                 Hairline()
                 Spacer(Modifier.height(4.dp))
-                com.kyora.app.ui.components.AnimeListSkeleton(count = 8, denganNomor = true)
+                com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
             }
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { load() } })
             days.isEmpty() -> com.kyora.app.ui.components.StateMessage(
@@ -144,11 +144,11 @@ fun ScheduleScreen(
                 }
 
                 val current = days.getOrNull(selected)
-                // Gaya tabel: header kolom di atas, lalu baris rata dengan kolom nomor tetap.
-                // Pemisah antarbaris adalah garis tipis di tiap baris (lihat AnimeListRow).
+                // Kartu anime tetap langsung tampil di bawah tab hari, dengan jarak antarkartu 10dp.
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 0.dp, bottom = 108.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (current == null || current.items.isEmpty()) {
                         item {
@@ -176,40 +176,29 @@ fun ScheduleScreen(
     }
 }
 
-/** Baris judul kolom tabel jadwal: nama hari di kiri, jumlah judul di kanan. */
+/** Judul bagian di atas kartu: nama hari di kiri, jumlah judul di kanan. */
 @Composable
 private fun ScheduleTableHeader(day: String, count: Int) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 8.dp),
+            .padding(top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "NO",
-            color = KyoraMutedForeground,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.width(26.dp),
+            day,
+            color = KyoraForeground,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
         )
         Text(
-            "JUDUL · ${day.uppercase()}",
+            "$count judul",
             color = KyoraMutedForeground,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.weight(1f).padding(start = 68.dp),
-        )
-        Text(
-            "$count JUDUL",
-            color = KyoraMutedForeground,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
         )
     }
-    Hairline()
 }
 
 @Composable
