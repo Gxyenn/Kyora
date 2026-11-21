@@ -11,9 +11,9 @@ on:
       - 'feat/**'
       - 'fix/**'
 
-# actions: write diperlukan untuk menghapus workflow run lama.
+# contents: write untuk GitHub Release; actions: write untuk menghapus workflow run lama.
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 jobs:
@@ -94,43 +94,37 @@ jobs:
             -exec ls -lh {} \;
 
       # ============================================================
-      # ARTIFACT HANYA DISIMPAN 1 HARI
+      # APK DIPUBLIKASIKAN KE GITHUB RELEASE (pre-release per branch)
+      #
+      # Tidak memakai actions/upload-artifact, jadi tidak kena kuota
+      # Artifact Storage. Rilis lama untuk branch yang sama diganti
+      # setiap build supaya tidak menumpuk.
+      # Dilewati untuk pull_request (token PR hanya read-only).
       # ============================================================
 
-      # Build sudah sukses di titik ini. Kegagalan upload (mis. kuota Artifact Storage
-      # penuh) TIDAK boleh membuat seluruh run merah, jadi upload memakai
-      # continue-on-error dan hasilnya dilaporkan lewat warning di langkah berikutnya.
-      - name: Upload APK Debug
-        id: upload_debug
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: kyora-debug-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Upload APK Release
-        id: upload_release
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: kyora-release-${{ github.run_number }}
-          path: app/build/outputs/apk/release/*.apk
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Laporkan status upload
-        if: always()
+      - name: Publikasikan APK ke GitHub Release
+        if: github.event_name != 'pull_request'
         env:
-          DEBUG_OUTCOME: ${{ steps.upload_debug.outcome }}
-          RELEASE_OUTCOME: ${{ steps.upload_release.outcome }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          if [ "$DEBUG_OUTCOME" = "failure" ] || [ "$RELEASE_OUTCOME" = "failure" ]; then
-            echo "::warning title=Upload artifact gagal::Build SUKSES, tetapi APK tidak terunggah (debug=$DEBUG_OUTCOME, release=$RELEASE_OUTCOME). Biasanya karena kuota Artifact Storage penuh; GitHub menghitung ulang tiap 6-12 jam. Jalankan ulang workflow setelah itu."
-          else
-            echo "Upload artifact: debug=$DEBUG_OUTCOME, release=$RELEASE_OUTCOME"
-          fi
+          SAFE_BRANCH="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')"
+          TAG="apk-${SAFE_BRANCH}"
+
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk "dist/kyora-debug-${RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/release/*.apk "dist/kyora-release-${RUN_NUMBER}.apk"
+
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+
+          gh release create "$TAG" dist/*.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "APK ${BRANCH} #${RUN_NUMBER}" \
+            --notes "Build otomatis #${RUN_NUMBER} dari branch ${BRANCH} (commit ${GITHUB_SHA::7})."
+
+          echo "APK tersedia di tab Releases, tag: $TAG"
 
       # Jangan simpan kredensial signing di workspace lebih lama
       # daripada yang diperlukan.
@@ -147,8 +141,8 @@ jobs:
       # Run yang sedang berjalan TIDAK dihapus.
       # ============================================================
 
-      - name: Bersihkan workflow run lama jika gagal / kuota penuh
-        if: failure() || steps.upload_debug.outcome == 'failure' || steps.upload_release.outcome == 'failure'
+      - name: Bersihkan workflow run lama jika gagal
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           CURRENT_RUN_ID: ${{ github.run_id }}
