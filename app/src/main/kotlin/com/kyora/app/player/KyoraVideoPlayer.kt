@@ -1137,7 +1137,7 @@ fun KyoraVideoPlayer(
                         onSettings = { showSettings = true },
                         onCycleAspect = cycleAspect,
                         onFullscreen = { onFullscreenChange(!isFullscreen) },
-                        onPip = onPipClick,
+                        aspect = aspect,
                     )
 
                     Box(
@@ -1355,65 +1355,6 @@ fun KyoraVideoPlayer(
         )
     }
 
-    // Penjelasan sekali saja sebelum masuk mode popup.
-    if (showPipCoach) {
-        AlertDialog(
-            onDismissRequest = { showPipCoach = false },
-            containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
-            titleContentColor = Color.White,
-            textContentColor = Color.White.copy(alpha = 0.78f),
-            title = { Text("Putar sebagai popup") },
-            text = {
-                Text(
-                    "Video akan keluar dari aplikasi dan tetap berjalan sebagai jendela kecil di " +
-                        "atas layar. Jendela itu bisa dipindah dan diubah ukurannya, dan ada tombol " +
-                        "episode sebelumnya/berikutnya saat diputar.\n\nKetuk tombol ini kapan saja " +
-                        "untuk mengaktifkannya."
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showPipCoach = false
-                        com.kyora.app.KyoraApplication.repo.pipCoachSeen = true
-                        pipPending = true
-                    }
-                ) { Text("Coba sekarang") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPipCoach = false }) { Text("Nanti") }
-            },
-        )
-    }
-
-    // Perangkat tanpa dukungan popup: tawarkan memutar di aplikasi lain, bukan pesan buntu.
-    if (pipFallback) {
-        AlertDialog(
-            onDismissRequest = { pipFallback = false },
-            containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
-            titleContentColor = Color.White,
-            textContentColor = Color.White.copy(alpha = 0.78f),
-            title = { Text("Popup tidak didukung") },
-            text = {
-                Text(
-                    "HP ini tidak bisa menampilkan video sebagai jendela popup. " +
-                        "Kamu tetap bisa menonton lewat aplikasi pemutar lain."
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pipFallback = false
-                        bukaDiAplikasiLain()
-                    }
-                ) { Text("Buka di aplikasi lain") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pipFallback = false }) { Text("Tutup") }
-            },
-        )
-    }
-
     LaunchedEffect(speed) { com.kyora.app.KyoraApplication.repo.playbackSpeed = speed }
 }
 
@@ -1432,7 +1373,7 @@ private fun TopControls(
     onSettings: () -> Unit,
     onCycleAspect: () -> Unit,
     onFullscreen: () -> Unit,
-    onPip: () -> Unit,
+    aspect: AspectMode,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -1497,23 +1438,36 @@ private fun TopControls(
                     )
                 }
             }
-            // Ukuran layar (Fit / Fill) tampil di layar penuh DAN di orientasi landscape,
-            // walaupun pengguna belum menekan tombol layar penuh.
+            // Fit/Fill: di layar penuh dan landscape, tampil sebagai pil teks yang jelas
+            // (bukan hanya ikon), supaya pengguna langsung tahu mode yang aktif.
             val lanskap = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
             if (isFullscreen || lanskap) {
-                CircleIconButton(
-                    icon = KyoraIcons.AspectRatio,
-                    label = "Ukuran layar (Fit/Fill)",
-                    onClick = onCycleAspect,
-                )
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .clickable { onCycleAspect() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.AspectRatio,
+                        contentDescription = "Ukuran layar",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        aspect.label.uppercase(),
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.4.sp,
+                    )
+                }
             }
-            // Popup (Picture-in-Picture) tampil di portrait maupun layar penuh.
-            CircleIconButton(
-                icon = KyoraIcons.PictureInPictureAlt,
-                label = "Putar sebagai popup",
-                onClick = onPip,
-            )
             CircleIconButton(
                 icon = KyoraIcons.Settings,
                 label = "Pengaturan streaming",
