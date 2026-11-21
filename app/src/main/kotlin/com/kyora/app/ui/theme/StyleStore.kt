@@ -156,6 +156,9 @@ object StyleStore {
     private const val PREFS = "kyora_gaya"
     private const val KEY_AKUN = "gaya_"
     private const val KEY_TERAKHIR = "akun_terakhir"
+    // Versi skema latar. Dinaikkan saat latar bawaan berubah, supaya pengguna yang pernah
+    // menyimpan latar lama ikut melihat latar bawaan yang baru satu kali.
+    private const val KEY_VERSI_LATAR = "versi_latar"
 
     val aktif: MutableState<GayaAktif> = mutableStateOf(GayaAktif())
 
@@ -167,7 +170,12 @@ object StyleStore {
         val kunci = KEY_AKUN + (akunId ?: "tamu")
         val p = prefs(context)
         val aksen = aksenById(p.getString("$kunci.aksen", "") ?: "")
-        val latar = KATALOG_LATAR.firstOrNull { it.id == p.getString("$kunci.latar", "") } ?: KATALOG_LATAR.first()
+        // Versi 1: latar bawaan Kyora berubah menjadi hitam solid seperti Panel Developer.
+        // Sekali migrasi, latar yang tersimpan lama direset ke bawaan agar perubahannya terlihat.
+        val versi = p.getInt(KEY_VERSI_LATAR, 0)
+        val idLatar = if (versi < 1) "kyora" else (p.getString("$kunci.latar", "") ?: "")
+        val latar = KATALOG_LATAR.firstOrNull { it.id == idLatar } ?: KATALOG_LATAR.first()
+        if (versi < 1) p.edit().putInt(KEY_VERSI_LATAR, 1).apply()
         val efek = KATALOG_EFEK.firstOrNull { it.id == p.getString("$kunci.efek", "") } ?: KATALOG_EFEK.first()
         // Tema latar obrolan sudah dihapus; nilainya selalu "kyora" supaya sisa
         // pengaturan lama tidak lagi menimpa latar aplikasi.
