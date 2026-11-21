@@ -94,10 +94,10 @@ class KyoraRepo(context: Context) {
                     hasil = pulihkanSesi()
                     percobaan++
                 }
-                // Selama token sesi masih tersimpan, pengguna TIDAK diminta login ulang meski
-                // penyegaran Google gagal — sesi permanen akan dicoba lagi pada permintaan
-                // berikutnya. Ini yang dulu membuat pengguna terlempar ke layar login berulang.
-                perluMasukUlang = hasil == PemulihanSesi.TANPA_AKUN && sessionToken.isNullOrBlank()
+                // Tidak pernah mengeluarkan pengguna secara otomatis. Satu penolakan sesaat —
+                // termasuk salah token aplikasi — tidak boleh mengubah akun menjadi "belum login".
+                // Pengguna hanya keluar kalau ia sendiri menekan Keluar.
+                perluMasukUlang = false
             }
         }
 
