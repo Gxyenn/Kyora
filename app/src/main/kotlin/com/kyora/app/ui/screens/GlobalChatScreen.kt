@@ -209,9 +209,17 @@ fun GlobalChatScreen(
         }
     }
 
-    // Selalu turun ke pesan terbaru saat daftar bertambah.
+    // Selalu turun ke pesan terbaru. Pemuatan pertama memakai scroll langsung (bukan animasi)
+    // supaya layar tidak sempat menampilkan pesan paling lama.
+    var sudahKeBawah by remember(roomId) { mutableStateOf(false) }
     LaunchedEffect(pesan.size, lampiran.size, roomId) {
-        if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
+        if (pesan.isEmpty()) return@LaunchedEffect
+        if (!sudahKeBawah) {
+            listState.scrollToItem(pesan.lastIndex)
+            sudahKeBawah = true
+        } else {
+            listState.animateScrollToItem(pesan.lastIndex)
+        }
     }
 
     LaunchedEffect(cooldown) {
