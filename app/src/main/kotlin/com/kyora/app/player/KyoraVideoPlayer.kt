@@ -161,7 +161,7 @@ private const val FILL_PEMBESAR = 0.905f
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
-private const val TICK_MS = 120L
+private const val TICK_MS = 250L
 private const val AUTO_HIDE_MS = 4200L
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
