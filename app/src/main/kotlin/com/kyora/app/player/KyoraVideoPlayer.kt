@@ -432,7 +432,7 @@ fun KyoraVideoPlayer(
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var playerError by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableIntStateOf(0) }
-    val urlDicoba = remember(mediaId) { mutableSetOf<String>() }
+    val resolusiDicoba = remember(mediaId) { mutableSetOf<String>() }
     var diagnosa by remember { mutableStateOf<String?>(null) }
     var sudahMuatUlang by remember(mediaId) { mutableStateOf(false) }
     val scopeMuat = rememberCoroutineScope()
@@ -596,6 +596,27 @@ fun KyoraVideoPlayer(
                     PlayerHub.invalidateLoadedMedia()
                     retryToken++
                     return
+                }
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+                    // 2) Ambil data episode segar sekali (link bertanda tangan bisa sudah mati).
+                    if (!sudahMuatUlang) {
+                        sudahMuatUlang = true
+                        playerError = null
+                        muatUlangSegar()
+                        return
+                    }
+                    // 3) Coba resolusi lain satu per satu. Dicatat per NAMA resolusi (bukan URL),
+                    //    karena URL berubah setiap data segar diambil.
+                    val sekarang = streams.firstOrNull { it.url == streamUrl }
+                    resolusiDicoba.add(sekarang?.quality ?: streamUrl)
+                    val lain = streams.firstOrNull {
+                        it.quality !in resolusiDicoba && it.url != streamUrl
+                    }
+                    if (lain != null) {
+                        playerError = null
+                        onSelectQuality(lain)
+                        return
+                    }
                 }
 
                 diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
@@ -1520,12 +1541,11 @@ private fun TopControls(
             }
             // Fit/Fill: tampil di semua mode sebagai pil teks yang jelas (bukan hanya ikon),
             // supaya pengguna langsung tahu mode yang aktif — termasuk di Watch mode biasa.
-            val aksenFit = com.kyora.app.ui.theme.warnaAksen()
             Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(aksenFit.copy(alpha = 0.26f))
-                        .border(1.dp, aksenFit.copy(alpha = 0.60f), RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                         .clickable { onCycleAspect() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1598,13 +1618,12 @@ private fun TransportRow(
  */
 @Composable
 private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> Unit) {
-    val aksen = com.kyora.app.ui.theme.warnaAksen()
     Box(
         Modifier
-            .size(62.dp)
+            .size(60.dp)
             .clip(RoundedCornerShape(50))
-            .background(SolidColor(aksen.copy(alpha = 0.92f)))
-            .border(1.5.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+            .background(SolidColor(Color.Black.copy(alpha = 0.45f)))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

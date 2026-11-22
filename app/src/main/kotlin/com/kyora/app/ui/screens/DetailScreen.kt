@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.verticalScroll
@@ -267,12 +268,6 @@ fun DetailScreen(
                         }
                     }
 
-                    item(key = "info") {
-                        Body {
-                            InfoPanel(d)
-                        }
-                    }
-
                     if (!d.synopsis.isNullOrBlank()) {
                         item(key = "sinopsis") {
                             Body {
@@ -441,7 +436,7 @@ private fun UnduhButton(
 }
 
 /** Tinggi hero (poster penuh) dan seberapa banyak sheet isi menimpa bagian bawahnya. */
-private val HERO_H = 380.dp
+private val HERO_H = 400.dp
 private val SHEET_OVERLAP = 28.dp
 
 /** Pembungkus isi di bawah hero: latar solid (menutupi poster) + margin kiri-kanan. */
@@ -451,6 +446,9 @@ private fun Body(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(KyoraBackground)
+            // Penangkap sentuhan kosong: ketukan di area isi tidak tembus ke chip genre di
+            // poster yang ada di belakangnya.
+            .pointerInput(Unit) {}
             .padding(horizontal = 16.dp),
         content = content,
     )
@@ -463,6 +461,7 @@ private fun SheetHandle() {
         Modifier
             .fillMaxWidth()
             .height(SHEET_OVERLAP)
+            .pointerInput(Unit) {}
             .background(
                 KyoraBackground,
                 RoundedCornerShape(topStart = SHEET_OVERLAP, topEnd = SHEET_OVERLAP),
@@ -500,6 +499,14 @@ private fun DetailHero(
                 val p = m.measure(c)
                 layout(p.width, p.height - overlapPx) { p.place(0, 0) }
             }
+            .graphicsLayer {
+                // Seluruh hero (poster, judul, genre) DIAM di layar: digeser balik sejauh gulir.
+                // Yang bergerak naik hanya isi halaman yang menutupinya dari bawah.
+                translationY =
+                    if (listState.firstVisibleItemIndex == 0)
+                        listState.firstVisibleItemScrollOffset.toFloat()
+                    else 0f
+            }
             .background(KyoraCard),
     ) {
         d.poster?.let {
@@ -510,14 +517,6 @@ private fun DetailHero(
                 alignment = BiasAlignment(0f, -0.55f),
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        // Poster DIAM di tempat saat digulir: dikembalikan sejauh gulir, sehingga
-                        // yang bergerak naik hanya isi halaman yang menutupinya dari bawah.
-                        translationY =
-                            if (listState.firstVisibleItemIndex == 0)
-                                listState.firstVisibleItemScrollOffset.toFloat()
-                            else 0f
-                    },
             )
         }
         // Gelap tipis di atas supaya tombol bilah atas terbaca di poster terang.
@@ -559,7 +558,7 @@ private fun DetailHero(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
                 lineHeight = 25.sp,
-                maxLines = 3,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!d.japaneseTitle.isNullOrBlank()) {
@@ -583,8 +582,16 @@ private fun DetailHero(
                 d.type?.let { InfoPill(it, KyoraIcons.MovieCreation) }
                 d.status?.let { InfoPill(it, KyoraIcons.CalendarMonth) }
                 d.quality?.let { InfoPill(it, null) }
-                // Genre ikut di baris yang sama dengan status, dengan gaya chip yang sama.
-                d.genres.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
+            }
+            if (d.genres.isNotEmpty()) {
+                // Genre menempel di bawah baris status, ikut diam bersama poster.
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    d.genres.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
+                }
             }
         }
     }
@@ -1399,19 +1406,6 @@ private fun DetailSkeleton() {
             ) {
                 Sk(Modifier.weight(1f).height(41.dp), radius = 14.dp)
                 Sk(Modifier.size(42.dp), radius = 14.dp)
-            }
-            Spacer(Modifier.height(20.dp))
-
-            // Informasi (chip)
-            Text("Informasi", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(110, 96, 88, 120, 92, 104).forEach { w ->
-                    Sk(Modifier.size(width = w.dp, height = 31.dp), radius = 50.dp)
-                }
             }
             Spacer(Modifier.height(20.dp))
 

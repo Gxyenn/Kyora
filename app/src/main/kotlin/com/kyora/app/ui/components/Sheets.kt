@@ -123,6 +123,7 @@ fun SheetHeader(
  * sama (studio, season, durasi, …), hanya sekarang ada di balik satu ketukan sehingga halaman
  * detail jadi lebih lega dan fokus ke episode + rekomendasi.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
     val rows = buildList {
@@ -154,27 +155,52 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
             Text("Data informasi belum tersedia.", color = KyoraMutedForeground, fontSize = 12.sp)
             return@KyoraSheet
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            rows.forEach { (label, value) ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(KyoraCard)
-                        .padding(horizontal = 13.dp, vertical = 11.dp),
-                ) {
+        // Tanpa tabel/kartu: ringkasan berupa chip transparan (gaya genre), sisanya daftar
+        // ke bawah — label kecil redup di atas, nilai putih di bawahnya.
+        val ringkas = rows.filter { it.first in setOf("Tipe", "Status", "Skor", "Kualitas") }
+        val sisa = rows.filter { it.first !in setOf("Tipe", "Status", "Skor", "Kualitas") }
+        if (ringkas.isNotEmpty()) {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ringkas.forEach { (label, value) ->
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Text(label, color = Color.White.copy(alpha = 0.55f), fontSize = 11.5.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            value,
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            sisa.forEach { (label, value) ->
+                Column(Modifier.fillMaxWidth()) {
                     Text(
                         label,
-                        color = KyoraMutedForeground,
-                        fontSize = 11.5.sp,
-                        modifier = Modifier.width(116.dp),
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
                     )
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         value,
-                        color = KyoraForeground,
-                        fontSize = 11.5.sp,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
