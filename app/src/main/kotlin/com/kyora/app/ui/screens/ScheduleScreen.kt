@@ -1,7 +1,6 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,13 +42,14 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.ScheduleDay
 import com.kyora.app.ui.components.kyoraAmbientGlow
+import com.kyora.app.ui.components.AnimeListRow
+import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraCard
-import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -134,17 +134,20 @@ fun ScheduleScreen(
                     modifier = Modifier.padding(bottom = 12.dp),
                 ) {
                     itemsIndexed(days) { index, day ->
-                        ScheduleDayCard(
+                        EditorialTab(
                             label = day.day,
-                            count = day.count,
+                            supporting = "${day.count} anime",
                             selected = index == selected,
                             onClick = { selected = index },
                         )
                     }
                 }
+                Hairline()
 
                 val current = days.getOrNull(selected)
-                // Kartu anime tetap langsung tampil di bawah tab hari, dengan jarak antarkartu 10dp.
+                // Jarak antar kartu sama dengan daftar di Browse/Cari (10dp, tanpa garis pemisah).
+                // Dulu baris-barisnya dempet + garis rambut di sela-selanya, sehingga tepi membulat
+                // dua kartu bertabrakan dan daftarnya terlihat berantakan.
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
@@ -158,12 +161,11 @@ fun ScheduleScreen(
                             )
                         }
                     } else {
-                        item { ScheduleTableHeader(current.day, current.items.size) }
                         itemsIndexed(
                             current.items,
                             key = { _, a -> a.slug + a.title },
                         ) { index, anime ->
-                            ScheduleAnimeCard(
+                            AnimeListRow(
                                 anime = anime,
                                 index = index,
                                 onClick = { onOpen(anime) },
@@ -173,150 +175,6 @@ fun ScheduleScreen(
                 }
             }
         }
-    }
-}
-
-/** Judul bagian di atas kartu: nama hari di kiri, jumlah judul di kanan. */
-@Composable
-private fun ScheduleDayCard(
-    label: String,
-    count: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier
-            .width(94.dp)
-            .clip(shape)
-            .background(if (selected) KyoraPrimary.copy(alpha = 0.17f) else KyoraCard)
-            .border(
-                1.dp,
-                if (selected) KyoraPrimary.copy(alpha = 0.75f) else KyoraBorder.copy(alpha = 0.65f),
-                shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            label,
-            color = if (selected) KyoraPrimary else KyoraForeground,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            "$count anime",
-            color = KyoraMutedForeground,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
-
-@Composable
-private fun ScheduleAnimeCard(
-    anime: Anime,
-    index: Int,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.65f), shape)
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
-    ) {
-        Box(
-            Modifier
-                .size(width = 78.dp, height = 112.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(KyoraBorder.copy(alpha = 0.25f)),
-        ) {
-            if (!anime.poster.isNullOrBlank()) {
-                AsyncImage(
-                    model = anime.poster,
-                    contentDescription = anime.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(KyoraPrimary.copy(alpha = 0.9f))
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-            ) {
-                Text(
-                    "#${index + 1}",
-                    color = KyoraForeground,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        Column(
-            Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Text(
-                anime.title,
-                color = KyoraForeground,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 18.sp,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "EP ${anime.episode ?: "-"}",
-                color = KyoraPrimary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Jadwal tayang mingguan",
-                color = KyoraMutedForeground,
-                fontSize = 10.sp,
-            )
-        }
-        androidx.compose.material3.Icon(
-            KyoraIcons.ChevronRight,
-            contentDescription = "Buka anime",
-            tint = KyoraMutedForeground,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun ScheduleTableHeader(day: String, count: Int) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            day,
-            color = KyoraForeground,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "$count judul",
-            color = KyoraMutedForeground,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-        )
     }
 }
 
@@ -330,7 +188,7 @@ private fun ScheduleHeader(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 14.dp, bottom = 12.dp)
+            .padding(top = 14.dp, bottom = 14.dp)
     ) {
         if (onBack != null) {
             Box(
@@ -350,18 +208,34 @@ private fun ScheduleHeader(
             }
             Spacer(Modifier.height(12.dp))
         }
-        Text(
-            "Jadwal Rilis",
-            color = KyoraForeground,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.4).sp,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            if (dayCount > 0) "$dayCount hari tersedia · $currentCount anime hari ini" else "Rilis mingguan",
-            color = KyoraMutedForeground,
-            fontSize = 12.sp,
-        )
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column {
+                Text(
+                    "Jadwal Rilis",
+                    color = KyoraForeground,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Rilis mingguan",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.4.sp,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (currentCount > 0) "$currentCount judul" else "$dayCount hari",
+                color = KyoraMutedForeground,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Hairline()
+        Spacer(Modifier.height(12.dp))
     }
 }

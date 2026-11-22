@@ -281,8 +281,8 @@ const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
 /** Jeda antar pesan chat (detik). */
 const JEDA_CHAT_DETIK = 2;
 
-/** Sesi permanen: tidak kedaluwarsa sendiri, hanya berakhir saat pengguna Keluar (sama dengan Edge Function). */
-const SESI_TAK_KEDALUWARSA = new Date('2099-01-01T00:00:00Z');
+/** Umur token sesi aplikasi: 30 hari (ID token Google hanya ±1 jam). */
+const SESI_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Cache token sesi (1 menit) supaya tidak menambah query tiap permintaan. */
 const sesiCache = new Map();
@@ -338,7 +338,7 @@ async function verifyGoogleIdToken(idToken) {
  * jalur yang lebih lemah.
  */
 async function identify(req, legacySub, legacyEmail, legacyName) {
-  // 1. Token sesi Kyora (permanen) — jalur utama.
+  // 1. Token sesi Kyora (30 hari) — jalur utama.
   const sesi = req.headers["x-kyora-session"] || "";
   if (sesi) {
     const dariSesi = await identityFromSession(sesi);
@@ -962,10 +962,15 @@ const server = http.createServer(async (req, res) => {
       if (!dariToken) return fail(res, 401, "ID token Google tidak sah atau sudah kedaluwarsa");
 
       const token = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
-      const expires = SESI_TAK_KEDALUWARSA;
+      const expires = new Date(Date.now() + SESI_MS);
       await pool.query(
         "INSERT INTO sessions (token, user_id, email, expires_at) VALUES ($1,$2,$3,$4)",
         [token, dariToken.sub, String(dariToken.email).toLowerCase(), expires],
+      );
+      await pool.query(
+        `DELETE FROM sessions WHERE user_id = $1 AND token <> $2
+           AND token NOT IN (SELECT token FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1)`,
+        [dariToken.sub, token],
       );
       return json(res, 200, { data: { token, expires_at: expires.getTime() } });
     }

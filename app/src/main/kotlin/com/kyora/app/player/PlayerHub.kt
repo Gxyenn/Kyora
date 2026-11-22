@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.kyora.app.data.AnimeDetail
@@ -135,19 +134,7 @@ object PlayerHub {
             // Konteks disimpan lebih dulu: pabrik sumber data membutuhkannya untuk membuka
             // berkas lokal (`file://`) episode yang sudah diunduh.
             appContext = context.applicationContext
-            // Buffer awal lebih singkat agar playback cepat dimulai; buffer maksimum tetap
-            // cukup besar untuk mengurangi rebuffer pada jaringan yang tidak stabil.
-            val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    20_000,
-                    60_000,
-                    1_500,
-                    3_000,
-                )
-                .setPrioritizeTimeOverSizeThresholds(true)
-                .build()
             val created = ExoPlayer.Builder(context.applicationContext)
-                .setLoadControl(loadControl)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .build()
                 .apply { playWhenReady = true }
