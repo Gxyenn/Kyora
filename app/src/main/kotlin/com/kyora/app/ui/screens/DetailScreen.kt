@@ -205,7 +205,7 @@ fun DetailScreen(
 
     val listState = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val heroPx = with(density) { HERO_H.toPx() }
+    val heroPx = with(density) { POSTER_H.toPx() }
     // 0 → hero penuh terlihat, 1 → hero sudah hampir habis tergulir (bilah atas jadi solid).
     val progres by remember {
         derivedStateOf {
@@ -436,7 +436,7 @@ private fun UnduhButton(
 }
 
 /** Tinggi hero (poster penuh) dan seberapa banyak sheet isi menimpa bagian bawahnya. */
-private val HERO_H = 400.dp
+private val POSTER_H = 330.dp
 private val SHEET_OVERLAP = 28.dp
 
 /** Pembungkus isi di bawah hero: latar solid (menutupi poster) + margin kiri-kanan. */
@@ -491,88 +491,84 @@ private fun DetailHero(
     onOpenGenre: (com.kyora.app.data.Genre) -> Unit,
 ) {
     val overlapPx = with(androidx.compose.ui.platform.LocalDensity.current) { SHEET_OVERLAP.roundToPx() }
-    Box(
+    // Susunan: poster di atas, lalu judul + chip + genre DI BAWAH poster (bukan menimpa gambar).
+    // Tinggi mengikuti isi (jumlah genre berubah-ubah), dan seluruhnya diam saat digulir.
+    Column(
         Modifier
             .fillMaxWidth()
-            .height(HERO_H)
             .layout { m, c ->
                 val p = m.measure(c)
                 layout(p.width, p.height - overlapPx) { p.place(0, 0) }
             }
             .graphicsLayer {
-                // Seluruh hero (poster, judul, genre) DIAM di layar: digeser balik sejauh gulir.
-                // Yang bergerak naik hanya isi halaman yang menutupinya dari bawah.
                 translationY =
                     if (listState.firstVisibleItemIndex == 0)
                         listState.firstVisibleItemScrollOffset.toFloat()
                     else 0f
             }
-            .background(KyoraCard),
+            .background(KyoraBackground),
     ) {
-        d.poster?.let {
-            AsyncImage(
-                model = it,
-                contentDescription = d.title,
-                contentScale = ContentScale.Crop,
-                alignment = BiasAlignment(0f, -0.55f),
-                modifier = Modifier
-                    .fillMaxSize()
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(POSTER_H)
+                .background(KyoraCard),
+        ) {
+            d.poster?.let {
+                AsyncImage(
+                    model = it,
+                    contentDescription = d.title,
+                    contentScale = ContentScale.Crop,
+                    alignment = BiasAlignment(0f, -0.55f),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            // Gelap tipis di atas supaya tombol bilah atas terbaca di poster terang.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)
+                        )
+                    ),
+            )
+            // Tepi bawah poster larut ke warna latar, tempat blok judul dimulai.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(90.dp)
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, KyoraBackground))
+                    ),
             )
         }
-        // Gelap tipis di atas supaya tombol bilah atas terbaca di poster terang.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent)
-                    )
-                ),
-        )
-        // Gradien bawah: poster larut ke warna latar tempat judul berada.
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(HERO_H * 0.62f)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            KyoraBackground.copy(alpha = 0.78f),
-                            KyoraBackground,
-                        )
-                    )
-                ),
-        )
         Column(
             Modifier
-                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, bottom = SHEET_OVERLAP + 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = SHEET_OVERLAP + 14.dp),
         ) {
             Text(
                 d.title,
                 color = Color.White,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 25.sp,
+                lineHeight = 24.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!d.japaneseTitle.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     d.japaneseTitle!!,
-                    color = Color.White.copy(alpha = 0.66f),
+                    color = Color.White.copy(alpha = 0.6f),
                     fontSize = 10.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Chip info (skor, tipe, status, kualitas): gaya sama dengan chip genre —
-            // transparan, ujung membulat — dan diletakkan di bawah judul.
             Spacer(Modifier.height(10.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -582,16 +578,7 @@ private fun DetailHero(
                 d.type?.let { InfoPill(it, KyoraIcons.MovieCreation) }
                 d.status?.let { InfoPill(it, KyoraIcons.CalendarMonth) }
                 d.quality?.let { InfoPill(it, null) }
-            }
-            if (d.genres.isNotEmpty()) {
-                // Genre menempel di bawah baris status, ikut diam bersama poster.
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    d.genres.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
-                }
+                d.genres.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
             }
         }
     }
@@ -1365,30 +1352,24 @@ private fun DetailSkeleton() {
             .fillMaxSize()
             .verticalScroll(rememberScrollState(), enabled = false),
     ) {
-        // ── Hero: poster penuh + chip + judul (tinggi = HERO_H − tumpang-tindih sheet) ─────────
-        Box(
+        // ── Hero: poster, lalu judul + chip + genre di bawahnya ───────────────────────────────
+        Sk(Modifier.fillMaxWidth().height(POSTER_H), radius = 0.dp)
+        Column(
             Modifier
                 .fillMaxWidth()
-                .height(HERO_H - SHEET_OVERLAP),
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
         ) {
-            Sk(Modifier.fillMaxSize(), radius = 0.dp)
-            Column(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+            Sk(Modifier.fillMaxWidth(0.8f).height(22.dp), radius = 8.dp)
+            Spacer(Modifier.height(5.dp))
+            Sk(Modifier.fillMaxWidth(0.45f).height(12.dp), radius = 6.dp)
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(54, 62, 84, 48, 66, 58, 74, 52).forEach { w ->
-                        Sk(Modifier.size(width = w.dp, height = 26.dp), radius = 50.dp)
-                    }
+                listOf(54, 62, 84, 48, 66, 58, 74, 52).forEach { w ->
+                    Sk(Modifier.size(width = w.dp, height = 26.dp), radius = 50.dp)
                 }
-                Spacer(Modifier.height(10.dp))
-                Sk(Modifier.fillMaxWidth(0.78f).height(24.dp), radius = 8.dp)
-                Spacer(Modifier.height(4.dp))
-                Sk(Modifier.fillMaxWidth(0.5f).height(14.dp), radius = 6.dp)
             }
         }
         SheetHandle()

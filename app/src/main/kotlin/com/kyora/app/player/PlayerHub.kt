@@ -70,9 +70,8 @@ object PlayerHub {
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 
@@ -121,6 +120,13 @@ object PlayerHub {
 
     /** Header yang benar-benar dikirim ke server video (untuk diagnosis di layar error). */
     fun headerAktif(): Map<String, String> = requestProperties(streamHeaders)
+
+    /** Lepas header paksa (episode baru memakai header dari API lagi). */
+    fun lepasHeaderPaksa() {
+        if (!headerPaksa) return
+        headerPaksa = false
+        okHttpFactory.setDefaultRequestProperties(requestProperties(streamHeaders))
+    }
 
     /** Paksa Referer/Origin/User-Agent cadangan; dipakai sekali saat server video menjawab 403. */
     fun paksaHeaderCadangan() {

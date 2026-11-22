@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -185,23 +186,49 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            sisa.forEach { (label, value) ->
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        label,
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+        // Daftar ke bawah bergaya kutipan markdown: garis tipis di kiri, label kecil redup,
+        // nilai putih. Urutannya tetap supaya selalu rapi.
+        val urutan = listOf(
+            "Studio", "Season", "Rilis", "Total Episode", "Durasi", "Negara",
+            "Adaptasi", "Demographic", "Theme", "Rating Usia", "Fans", "Credit",
+        )
+        val tersusun = sisa.sortedBy { r -> urutan.indexOf(r.first).let { if (it < 0) 99 else it } }
+        if (tersusun.isNotEmpty()) {
+            Text(
+                "Detail",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            tersusun.forEach { (label, value) ->
+                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                    Box(
+                        Modifier
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
                     )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        value,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            label,
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            value,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }

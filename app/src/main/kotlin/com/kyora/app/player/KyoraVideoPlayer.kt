@@ -545,6 +545,9 @@ fun KyoraVideoPlayer(
             return@LaunchedEffect
         }
         val sameMedia = lastMediaId == mediaId
+        // Header paksa hanya berlaku untuk episode yang sedang bermasalah. Dulu ia menempel ke
+        // semua episode berikutnya dan menimpa header dari API — video lain jadi ikut macet.
+        if (!sameMedia) PlayerHub.lepasHeaderPaksa()
         pendingResumeAt = if (sameMedia && position > 0) position else startPositionMs
         pemulihanLanjutan = false
         lastMediaId = mediaId
@@ -556,12 +559,14 @@ fun KyoraVideoPlayer(
         player.playWhenReady = true
     }
 
-    // Pengaman: kalau setelah 25 dtk video belum siap dan tidak ada galat, jangan diam saja.
+    // Pengaman: jangan diam selamanya. Hanya menyerah kalau 60 dtk berlalu TANPA kemajuan sama
+    // sekali (belum ada satu byte pun yang terbuffer), supaya koneksi seluler lambat tidak
+    // salah dianggap gagal.
     LaunchedEffect(streamUrl, retryToken) {
         if (streamUrl.isBlank()) return@LaunchedEffect
-        delay(25_000)
+        delay(60_000)
         if (playerError == null && player.playbackState != Player.STATE_READY &&
-            !player.isPlaying
+            !player.isPlaying && player.bufferedPosition <= 0L
         ) {
             playerError = "Server video tidak merespons. Coba lagi atau ganti resolusi."
         }
