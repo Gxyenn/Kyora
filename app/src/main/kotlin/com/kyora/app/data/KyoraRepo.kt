@@ -370,18 +370,15 @@ class KyoraRepo(context: Context) {
      * senyap yang baru sebelum menyerah.
      */
     private suspend fun buatSesiDenganPemulihan(idTokenAwal: String): String? {
-        var token = idTokenAwal
+        val token = idTokenAwal
         repeat(5) { percobaan ->
             val sesi = cloud.createSession(token).getOrNull()
             if (!sesi.isNullOrBlank()) return sesi
             if (percobaan < 4) {
+                // Token dari login baru masih berlaku ±1 jam, jadi cukup dipakai ulang untuk
+                // percobaan berikutnya. TIDAK memanggil login Google lagi di sini: itu bisa
+                // memunculkan pemilih akun berulang kali dan mengganggu login yang sedang berjalan.
                 delay(700L * (percobaan + 1))
-                // Token dari login baru masih berlaku ±1 jam, jadi tetap dipakai untuk percobaan
-                // berikutnya. Login senyap hanya tambahan — kalau gagal, token awal TIDAK dibuang.
-                // (Dulu fungsi ini langsung menyerah di sini, sehingga sesi tidak pernah terbentuk
-                // dan aplikasi hanya bergantung pada token Google 1 jam.)
-                token = runCatching { GoogleAuth.silentIdToken(appContext) }.getOrNull()
-                    ?.takeIf { it.isNotBlank() } ?: token
             }
         }
         return null

@@ -14,22 +14,6 @@ class KyoraApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // Credential Manager butuh konteks Activity untuk login senyap; konteks aplikasi saja sering
-        // ditolak sehingga token Google tidak bisa diperbarui di latar. Activity terakhir yang aktif
-        // dicatat (referensi lemah, tidak menahan memori) supaya GoogleAuth bisa memakainya.
-        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: android.app.Activity) {
-                aktif = java.lang.ref.WeakReference(activity)
-            }
-            override fun onActivityDestroyed(activity: android.app.Activity) {
-                if (aktif?.get() === activity) aktif = null
-            }
-            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
-            override fun onActivityStarted(a: android.app.Activity) {}
-            override fun onActivityPaused(a: android.app.Activity) {}
-            override fun onActivityStopped(a: android.app.Activity) {}
-            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
-        })
         repo = KyoraRepo(this)
         // Unduhan dan riwayat tontonan lokal disiapkan sedini mungkin. Keduanya adalah state
         // Compose, jadi kalau tidak dimuat di sini layar pertama akan sempat menggambar keadaan
@@ -47,11 +31,6 @@ class KyoraApplication : Application() {
     }
 
     companion object {
-        /** Activity yang sedang tampil, atau `null` bila aplikasi di latar belakang. */
-        @Volatile
-        var aktif: java.lang.ref.WeakReference<android.app.Activity>? = null
-            private set
-
         lateinit var instance: KyoraApplication
             private set
 
