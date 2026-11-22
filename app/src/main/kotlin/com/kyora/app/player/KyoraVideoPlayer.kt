@@ -154,10 +154,10 @@ enum class AspectMode(val label: String, val hint: String, val resizeMode: Int) 
 }
 
 /**
- * Faktor pembesaran kotak video pada mode Fill (potret). Nilai < 1 membuat rasio kotak lebih
- * "tinggi": 16:9 (1,78) × 0,92 ≈ 1,64 — sama dengan pemutar referensi.
+ * Faktor pembesaran kotak video pada mode Fill (potret). Kotak dibuat **9,5% lebih tinggi** dari
+ * bentuk aslinya: rasio dibagi 1,095 (16:9 → ±1,62:1).
  */
-private const val FILL_PEMBESAR = 0.92f
+private const val FILL_PEMBESAR = 1f / 1.095f
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
@@ -778,7 +778,7 @@ fun KyoraVideoPlayer(
 
     // Fill di mode biasa (potret): kotak video DIBESARKAN — lebih tinggi dari bentuk aslinya —
     // dan gambar diregangkan mengisinya, sehingga video terlihat lebih besar seperti pada
-    // pemutar referensi (16:9 → ±1,64:1, tinggi naik ±8%). Perubahan dianimasikan supaya terasa.
+    // pemutar referensi (16:9 → ±1,62:1, tinggi naik 9,5%). Perubahan dianimasikan supaya terasa.
     // Di Fit, kotak kembali mengikuti bentuk asli video.
     val aspekKotakTarget =
         if (aspect == AspectMode.FILL) (kotakAspect * FILL_PEMBESAR).coerceAtLeast(1f)

@@ -278,6 +278,12 @@ class KyoraRepo(context: Context) {
      * menerima 401 dan aplikasi meminta pengguna masuk ulang.
      */
     suspend fun freshIdToken(paksa: Boolean = false): String? {
+        // Sesi Kyora yang tersimpan adalah autentikasi utama untuk permintaan normal. Jangan
+        // memanggil Credential Manager tiap kali ID token Google melewati TTL: sesi tidak bergantung
+        // pada token Google. Token Google hanya diminta paksa ketika server benar-benar menolak
+        // sesi dan proses pemulihan dijalankan.
+        if (!paksa && !sessionToken.isNullOrBlank()) return null
+
         val now = System.currentTimeMillis()
         val current = idToken
         val masihSegar = !current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS
@@ -329,6 +335,22 @@ class KyoraRepo(context: Context) {
 
     val isSignedIn: Boolean get() = currentUser != null
 
+    /**
+     * Pulihkan profil lokal dari sesi Kyora yang masih tersimpan.
+     * Server menjadi sumber identitas bila cache profil di perangkat hilang atau gagal diparse.
+     */
+    suspend fun pulihkanAkunDariSesi(): Boolean {
+        if (isSignedIn) return true
+        if (sessionToken.isNullOrBlank() || !cloud.configured) return false
+
+        val user = cloud.me().getOrNull() ?: return false
+        currentUser = user
+        serverUserId = user.id
+        perluMasukUlang = false
+        sesiTerakhirSehat = System.currentTimeMillis()
+        return true
+    }
+
     /** Syarat & ketentuan sudah dicentang dan onboarding sudah dilewati. */
     var termsAccepted: Boolean
         get() = prefs.getBoolean(KEY_TERMS, false)
@@ -349,15 +371,46 @@ class KyoraRepo(context: Context) {
      */
     private suspend fun buatSesiDenganPemulihan(idTokenAwal: String): String? {
         var token = idTokenAwal
-        repeat(3) { percobaan ->
+        repeat(5) { percobaan ->
             val sesi = cloud.createSession(token).getOrNull()
             if (!sesi.isNullOrBlank()) return sesi
-            if (percobaan < 2) {
-                delay(500L * (percobaan + 1))
-                token = freshIdToken(paksa = true) ?: return null
+            if (percobaan < 4) {
+                delay(700L * (percobaan + 1))
+                // Token dari login baru masih berlaku ±1 jam, jadi tetap dipakai untuk percobaan
+                // berikutnya. Login senyap hanya tambahan — kalau gagal, token awal TIDAK dibuang.
+                // (Dulu fungsi ini langsung menyerah di sini, sehingga sesi tidak pernah terbentuk
+                // dan aplikasi hanya bergantung pada token Google 1 jam.)
+                token = runCatching { GoogleAuth.silentIdToken(appContext) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: token
             }
         }
         return null
+    }
+
+    /**
+     * Pastikan token sesi benar-benar terbentuk setelah login.
+     *
+     * Bila pembuatan sesi saat login gagal (jaringan lemah, server baru bangun), percobaan diulang
+     * di latar dengan jeda bertahap selama token Google dari login masih berlaku. Tanpa ini sesi
+     * tidak ada dan semua permintaan beridentitas mulai ditolak sekitar satu jam kemudian.
+     */
+    private fun pastikanSesiPermanen(idTokenLogin: String) {
+        if (!sessionToken.isNullOrBlank()) return
+        syncScope.launch {
+            var jeda = 3_000L
+            repeat(8) {
+                if (!sessionToken.isNullOrBlank() || !isSignedIn) return@launch
+                val sesi = cloud.createSession(idToken ?: idTokenLogin).getOrNull()
+                if (!sesi.isNullOrBlank()) {
+                    sessionToken = sesi
+                    perluMasukUlang = false
+                    sesiTerakhirSehat = System.currentTimeMillis()
+                    return@launch
+                }
+                delay(jeda)
+                jeda = (jeda * 2).coerceAtMost(240_000L)
+            }
+        }
     }
 
     /** Login Google lewat Account Picker, lalu simpan sesi + dorong profil ke Supabase. */
@@ -384,6 +437,7 @@ class KyoraRepo(context: Context) {
             // gaya pita, bingkai, ID publik). Dulu nilainya dibuang, sehingga di layar Profil
             // tag/centang baru muncul setelah sinkronisasi latar selesai — dan kalau
             // sinkronisasi itu gagal, tag seolah "tidak kembali" setelah login.
+            pastikanSesiPermanen(result.idToken)
             val profilServer = cloud.upsertProfile(result.user).getOrNull()
             currentUser = gabungkanProfil(lama, profilServer ?: result.user)
             // Samakan identitas SEKARANG (bukan hanya di latar), supaya panel Developer/admin
@@ -414,6 +468,7 @@ class KyoraRepo(context: Context) {
                 perluMasukUlang = false
                 sesiTerakhirSehat = System.currentTimeMillis()
             }
+            pastikanSesiPermanen(result.idToken)
             val profilServer = cloud.upsertProfile(result.user).getOrNull()
             currentUser = gabungkanProfil(lama, profilServer ?: result.user)
             // Sama seperti signInWithGoogle: identitas segar ditarik langsung supaya status
