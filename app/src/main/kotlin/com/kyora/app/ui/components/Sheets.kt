@@ -3,6 +3,7 @@ package com.kyora.app.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -147,6 +148,10 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
     }
 
     KyoraSheet(onDismiss = onDismiss) {
+      // Bisa digulir: daftar detail bisa lebih tinggi dari sheet.
+      androidx.compose.foundation.layout.Column(
+        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+      ) {
         SheetHeader(
             title = "Informasi",
             subtitle = detail.title,
@@ -232,6 +237,7 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
                 }
             }
         }
+      }
     }
 }
 

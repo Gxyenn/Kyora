@@ -559,16 +559,50 @@ fun KyoraVideoPlayer(
         player.playWhenReady = true
     }
 
-    // Pengaman: jangan diam selamanya. Hanya menyerah kalau 60 dtk berlalu TANPA kemajuan sama
-    // sekali (belum ada satu byte pun yang terbuffer), supaya koneksi seluler lambat tidak
-    // salah dianggap gagal.
+    // Nilai TERBARU untuk dipakai listener. Listener dibuat sekali (DisposableEffect(player)),
+    // jadi tanpa ini ia terus membaca `streamUrl`/`streams` milik komposisi pertama. Itulah
+    // penyebab alur "coba resolusi lain" macet diam-diam: ia memilih resolusi yang sama berulang
+    // kali, dan pemilihan itu diabaikan karena URL-nya sudah terpilih.
+    val streamUrlNow by rememberUpdatedState(streamUrl)
+    val streamsNow by rememberUpdatedState(streams)
+    val onSelectQualityNow by rememberUpdatedState(onSelectQuality)
+
+    // Pemulihan bertahap saat sumber bermasalah: (2) ambil data episode segar sekali, lalu
+    // (3) coba resolusi lain satu per satu. Mengembalikan false kalau tidak ada lagi yang bisa
+    // dicoba. Dicatat per NAMA resolusi karena URL berubah setiap data segar diambil.
+    val cobaPulihkan: () -> Boolean = {
+        if (!sudahMuatUlang) {
+            sudahMuatUlang = true
+            playerError = null
+            muatUlangSegar()
+            true
+        } else {
+            val sekarang = streamsNow.firstOrNull { it.url == streamUrlNow }
+            resolusiDicoba.add(sekarang?.quality ?: streamUrlNow)
+            val lain = streamsNow.firstOrNull {
+                it.quality !in resolusiDicoba && it.url != streamUrlNow
+            }
+            if (lain != null) {
+                playerError = null
+                onSelectQualityNow(lain)
+                true
+            } else false
+        }
+    }
+    val cobaPulihkanNow by rememberUpdatedState(cobaPulihkan)
+
+    // Pengaman: jangan diam selamanya. Kalau 40 dtk berlalu TANPA kemajuan sama sekali (belum
+    // ada satu byte pun yang terbuffer), jalankan pemulihan yang sama dengan galat 403; baru
+    // menyerah kalau semuanya sudah dicoba.
     LaunchedEffect(streamUrl, retryToken) {
         if (streamUrl.isBlank()) return@LaunchedEffect
-        delay(60_000)
+        delay(40_000)
         if (playerError == null && player.playbackState != Player.STATE_READY &&
             !player.isPlaying && player.bufferedPosition <= 0L
         ) {
-            playerError = "Server video tidak merespons. Coba lagi atau ganti resolusi."
+            if (!cobaPulihkanNow()) {
+                playerError = "Server video tidak merespons. Coba lagi atau ganti resolusi."
+            }
         }
     }
 
@@ -602,30 +636,12 @@ fun KyoraVideoPlayer(
                     retryToken++
                     return
                 }
-                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
-                    // 2) Ambil data episode segar sekali (link bertanda tangan bisa sudah mati).
-                    if (!sudahMuatUlang) {
-                        sudahMuatUlang = true
-                        playerError = null
-                        muatUlangSegar()
-                        return
-                    }
-                    // 3) Coba resolusi lain satu per satu. Dicatat per NAMA resolusi (bukan URL),
-                    //    karena URL berubah setiap data segar diambil.
-                    val sekarang = streams.firstOrNull { it.url == streamUrl }
-                    resolusiDicoba.add(sekarang?.quality ?: streamUrl)
-                    val lain = streams.firstOrNull {
-                        it.quality !in resolusiDicoba && it.url != streamUrl
-                    }
-                    if (lain != null) {
-                        playerError = null
-                        onSelectQuality(lain)
-                        return
-                    }
-                }
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    cobaPulihkanNow()
+                ) return
 
                 diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
-                    buatDiagnosa(error, streamUrl) else null
+                    buatDiagnosa(error, streamUrlNow) else null
                 val badan = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
                     ?.responseBody?.let { String(it) }.orEmpty()
                 playerError = if (badan.contains("Expired", ignoreCase = true))

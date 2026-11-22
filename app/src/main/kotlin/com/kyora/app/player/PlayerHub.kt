@@ -164,19 +164,7 @@ object PlayerHub {
             // Konteks disimpan lebih dulu: pabrik sumber data membutuhkannya untuk membuka
             // berkas lokal (`file://`) episode yang sudah diunduh.
             appContext = context.applicationContext
-            // Buffer lebih lapang dari bawaan (15-50 dtk): MP4 progresif dari CDN datang
-            // bergelombang, jadi tanpa cadangan yang cukup video tersendat walau sinyal bagus.
-            // Mulai putar setelah 2 dtk terisi; setelah macet tunggu 5 dtk supaya tidak
-            // macet-lanjut-macet berulang.
-            val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                .setBufferDurationsMs(30_000, 120_000, 2_000, 5_000)
-                .setBackBuffer(20_000, false)
-                .setPrioritizeTimeOverSizeThresholds(true)
-                .build()
-            val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(context.applicationContext)
-                .setEnableDecoderFallback(true)
-            val created = ExoPlayer.Builder(context.applicationContext, renderers)
-                .setLoadControl(loadControl)
+            val created = ExoPlayer.Builder(context.applicationContext)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .build()
                 .apply { playWhenReady = true }
