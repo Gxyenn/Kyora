@@ -1013,20 +1013,11 @@ class KyoraRepo(context: Context) {
             .filter { it.animeSlug == animeSlug }
             .maxWithOrNull(compareBy({ episodeNumberFrom(it.episodeSlug) }, { it.updatedAt }))
 
-    @Volatile
-    private var syncAwanTerakhir = 0L
-
-    @Synchronized
     fun saveProgress(entry: HistoryEntry) {
         val list = history(200).filterNot { it.episodeSlug == entry.episodeSlug }.toMutableList()
         list.add(0, entry)
         writeHistory(list.take(200))
 
-        // Ke server paling sering tiap 20 dtk (lokal tetap tiap simpan): menghemat jaringan
-        // dan baterai selama menonton.
-        val sekarang = System.currentTimeMillis()
-        if (sekarang - syncAwanTerakhir < 20_000L) return
-        syncAwanTerakhir = sekarang
         currentUser?.let { user ->
             if (cloud.configured) {
                 syncScope.launch { cloud.putHistory(user.id, entry) }

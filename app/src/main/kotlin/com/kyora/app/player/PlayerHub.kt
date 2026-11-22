@@ -121,13 +121,6 @@ object PlayerHub {
     /** Header yang benar-benar dikirim ke server video (untuk diagnosis di layar error). */
     fun headerAktif(): Map<String, String> = requestProperties(streamHeaders)
 
-    /** Lepas header paksa (episode baru memakai header dari API lagi). */
-    fun lepasHeaderPaksa() {
-        if (!headerPaksa) return
-        headerPaksa = false
-        okHttpFactory.setDefaultRequestProperties(requestProperties(streamHeaders))
-    }
-
     /** Paksa Referer/Origin/User-Agent cadangan; dipakai sekali saat server video menjawab 403. */
     fun paksaHeaderCadangan() {
         headerPaksa = true

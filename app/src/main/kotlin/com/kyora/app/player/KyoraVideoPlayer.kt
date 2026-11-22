@@ -161,7 +161,7 @@ private const val FILL_PEMBESAR = 1f / 1.095f
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
-private const val TICK_MS = 200L
+private const val TICK_MS = 120L
 private const val AUTO_HIDE_MS = 4200L
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -432,7 +432,7 @@ fun KyoraVideoPlayer(
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var playerError by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableIntStateOf(0) }
-    val resolusiDicoba = remember(mediaId) { mutableSetOf<String>() }
+    val urlDicoba = remember(mediaId) { mutableSetOf<String>() }
     var diagnosa by remember { mutableStateOf<String?>(null) }
     var sudahMuatUlang by remember(mediaId) { mutableStateOf(false) }
     val scopeMuat = rememberCoroutineScope()
@@ -528,14 +528,10 @@ fun KyoraVideoPlayer(
         // Kalau media yang sama sudah termuat (mis. kembali dari Mini Player ke layar Tonton),
         // jangan muat ulang — cukup lanjutkan pemutaran yang sedang berjalan. Kecuali headernya
         // baru berubah: saat itu media memang harus diambil ulang dengan header yang benar.
-        // Pemutar yang IDLE / berstatus galat (mis. gagal saat pengguna meninggalkan layar) TIDAK
-        // dianggap termuat: dulu kembali ke layar ini meninggalkan video beku di 00:00 tanpa pesan.
         val alreadyLoaded = !headersChanged &&
             PlayerHub.loadedUrl == streamUrl &&
             PlayerHub.loadedMediaId == mediaId &&
-            player.mediaItemCount > 0 &&
-            player.playbackState != Player.STATE_IDLE &&
-            player.playerError == null
+            player.mediaItemCount > 0
         if (alreadyLoaded) {
             lastMediaId = mediaId
             // Pemutar sudah berjalan; jangan tinggalkan penanda "memuat", karena tidak akan ada
@@ -545,9 +541,6 @@ fun KyoraVideoPlayer(
             return@LaunchedEffect
         }
         val sameMedia = lastMediaId == mediaId
-        // Header paksa hanya berlaku untuk episode yang sedang bermasalah. Dulu ia menempel ke
-        // semua episode berikutnya dan menimpa header dari API — video lain jadi ikut macet.
-        if (!sameMedia) PlayerHub.lepasHeaderPaksa()
         pendingResumeAt = if (sameMedia && position > 0) position else startPositionMs
         pemulihanLanjutan = false
         lastMediaId = mediaId
@@ -557,53 +550,6 @@ fun KyoraVideoPlayer(
         player.setPlaybackSpeed(speed)
         player.prepare()
         player.playWhenReady = true
-    }
-
-    // Nilai TERBARU untuk dipakai listener. Listener dibuat sekali (DisposableEffect(player)),
-    // jadi tanpa ini ia terus membaca `streamUrl`/`streams` milik komposisi pertama. Itulah
-    // penyebab alur "coba resolusi lain" macet diam-diam: ia memilih resolusi yang sama berulang
-    // kali, dan pemilihan itu diabaikan karena URL-nya sudah terpilih.
-    val streamUrlNow by rememberUpdatedState(streamUrl)
-    val streamsNow by rememberUpdatedState(streams)
-    val onSelectQualityNow by rememberUpdatedState(onSelectQuality)
-
-    // Pemulihan bertahap saat sumber bermasalah: (2) ambil data episode segar sekali, lalu
-    // (3) coba resolusi lain satu per satu. Mengembalikan false kalau tidak ada lagi yang bisa
-    // dicoba. Dicatat per NAMA resolusi karena URL berubah setiap data segar diambil.
-    val cobaPulihkan: () -> Boolean = {
-        if (!sudahMuatUlang) {
-            sudahMuatUlang = true
-            playerError = null
-            muatUlangSegar()
-            true
-        } else {
-            val sekarang = streamsNow.firstOrNull { it.url == streamUrlNow }
-            resolusiDicoba.add(sekarang?.quality ?: streamUrlNow)
-            val lain = streamsNow.firstOrNull {
-                it.quality !in resolusiDicoba && it.url != streamUrlNow
-            }
-            if (lain != null) {
-                playerError = null
-                onSelectQualityNow(lain)
-                true
-            } else false
-        }
-    }
-    val cobaPulihkanNow by rememberUpdatedState(cobaPulihkan)
-
-    // Pengaman: jangan diam selamanya. Kalau 40 dtk berlalu TANPA kemajuan sama sekali (belum
-    // ada satu byte pun yang terbuffer), jalankan pemulihan yang sama dengan galat 403; baru
-    // menyerah kalau semuanya sudah dicoba.
-    LaunchedEffect(streamUrl, retryToken) {
-        if (streamUrl.isBlank()) return@LaunchedEffect
-        delay(40_000)
-        if (playerError == null && player.playbackState != Player.STATE_READY &&
-            !player.isPlaying && player.bufferedPosition <= 0L
-        ) {
-            if (!cobaPulihkanNow()) {
-                playerError = "Server video tidak merespons. Coba lagi atau ganti resolusi."
-            }
-        }
     }
 
     DisposableEffect(player) {
@@ -625,8 +571,8 @@ fun KyoraVideoPlayer(
                     return
                 }
 
-                // Server video menolak (mis. 403 karena Referer): coba SEKALI dengan header
-                // cadangan, lalu tampilkan galatnya apa adanya (lengkap dengan diagnosis).
+                // Server video menolak (mis. 403 karena Referer): coba sekali otomatis dengan
+                // header cadangan (Referer situs asli) sebelum menyerah ke layar error.
                 if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
                     !PlayerHub.headerPaksa
                 ) {
@@ -636,17 +582,31 @@ fun KyoraVideoPlayer(
                     retryToken++
                     return
                 }
+                // Masih ditolak: token URL mungkin sudah mati → ambil episode segar sekali.
                 if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                    cobaPulihkanNow()
-                ) return
+                    !sudahMuatUlang
+                ) {
+                    sudahMuatUlang = true
+                    playerError = null
+                    muatUlangSegar()
+                    return
+                }
+
+                // Masih ditolak: coba resolusi lain yang belum dicoba (tiap sumber punya URL
+                // bertandatangan sendiri) sebelum menyerah.
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+                    urlDicoba.add(streamUrl)
+                    val lain = streams.firstOrNull { it.url !in urlDicoba }
+                    if (lain != null) {
+                        playerError = null
+                        onSelectQuality(lain)
+                        return
+                    }
+                }
 
                 diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
-                    buatDiagnosa(error, streamUrlNow) else null
-                val badan = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
-                    ?.responseBody?.let { String(it) }.orEmpty()
-                playerError = if (badan.contains("Expired", ignoreCase = true))
-                    "Link video dari sumber sudah kedaluwarsa (ExpiredRequest) — link itu sudah mati sebelum sampai ke aplikasi."
-                else describePlayerError(error)
+                    buatDiagnosa(error, streamUrl) else null
+                playerError = describePlayerError(error)
             }
 
             // Bentuk video yang sebenarnya. Dipakai untuk menentukan tinggi kotak di mode biasa
@@ -1220,21 +1180,21 @@ fun KyoraVideoPlayer(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
+                        .height(104.dp)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
+                                listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)
                             )
                         )
                 )
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(140.dp)
+                        .height(104.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))
                             )
                         )
                 )
@@ -1509,8 +1469,8 @@ private fun TopControls(
                 // tidak terpotong di perangkat berlayar sempit.
                 .widthIn(max = 152.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.55f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.42f))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
                 .clickable { if (isFullscreen) onFullscreen() else onBack() }
                 .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1533,8 +1493,8 @@ private fun TopControls(
             Text(
                 text = episodeLabel?.let { "$it · $title" } ?: title,
                 color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1565,7 +1525,7 @@ private fun TopControls(
             Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .background(Color.White.copy(alpha = 0.12f))
                         .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                         .clickable { onCycleAspect() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1641,9 +1601,11 @@ private fun TransportRow(
 private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(60.dp)
+            .size(56.dp)
             .clip(RoundedCornerShape(50))
-            .background(SolidColor(Color.Black.copy(alpha = 0.45f)))
+            .background(
+                SolidColor(Color.White.copy(alpha = 0.14f))
+            )
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -1656,7 +1618,7 @@ private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> 
                 imageVector = if (isPlaying) KyoraIcons.Pause else KyoraIcons.PlayArrow,
                 contentDescription = if (isPlaying) "Jeda" else "Putar",
                 tint = Color.White,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(27.dp),
             )
         }
     }
@@ -1675,11 +1637,8 @@ private fun SideButton(
     )
     Box(
         Modifier
-            .size(46.dp)
+            .size(52.dp)
             .alpha(alpha)
-            .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.40f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
             .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1687,7 +1646,7 @@ private fun SideButton(
             imageVector = icon,
             contentDescription = label,
             tint = Color.White,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(28.dp),
         )
     }
 }
@@ -1697,14 +1656,14 @@ private fun CircleIconButton(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    size: Int = 34,
+    size: Int = 32,
 ) {
     Box(
         Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.55f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.40f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1865,16 +1824,16 @@ private fun TimeBar(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.55f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-                .padding(horizontal = 14.dp, vertical = 5.dp),
+                .background(Color.Black.copy(alpha = 0.42f))
+                .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 13.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 formatTime(position),
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
             )
             Spacer(Modifier.width(11.dp))
             Box(
@@ -2046,20 +2005,20 @@ private fun SeekBar(
         contentAlignment = Alignment.CenterStart,
     ) {
         val aksenPlayer = com.kyora.app.ui.theme.warnaAksen()
-        val tebal = if (dragFraction >= 0f) 8.dp else 5.dp
+        val tebal = if (dragFraction >= 0f) 6.dp else 4.dp
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(tebal)
                 .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.24f))
+                .background(Color.White.copy(alpha = 0.20f))
         )
         Box(
             Modifier
                 .fillMaxWidth(bufferedFraction)
                 .height(tebal)
                 .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.38f))
+                .background(Color.White.copy(alpha = 0.30f))
         )
         Box(
             Modifier
@@ -2637,20 +2596,7 @@ private fun buatDiagnosa(error: PlaybackException, url: String): String {
     val server = e?.headerFields?.entries
         ?.firstOrNull { it.key.equals("Server", true) }?.value?.firstOrNull().orEmpty()
     val badan = e?.responseBody?.let { String(it).replace(Regex("\\s+"), " ").take(60) }.orEmpty()
-    // Umur link: untuk URL bertandatangan, bandingkan waktu pembuatan (X-Amz-Date) dengan sekarang.
-    val umur = runCatching {
-        val u = Uri.parse(url)
-        val tgl = u.getQueryParameter("X-Amz-Date")
-        val berlaku = u.getQueryParameter("X-Amz-Expires")?.toLongOrNull()
-        if (tgl == null) "" else {
-            val fmt = java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", java.util.Locale.US)
-                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-            val dibuat = fmt.parse(tgl)?.time ?: 0L
-            val umurDtk = (System.currentTimeMillis() - dibuat) / 1000
-            " · umur=${umurDtk}s/berlaku=${berlaku ?: "?"}s"
-        }
-    }.getOrDefault("")
-    return "host=${host.take(14)}… · ref=$ref · server=$server$umur" + (if (badan.isNotBlank()) " · $badan" else "")
+    return "host=$host · ref=$ref · server=$server" + (if (badan.isNotBlank()) " · $badan" else "")
 }
 
 private fun describePlayerError(error: PlaybackException): String = when (error.errorCode) {
