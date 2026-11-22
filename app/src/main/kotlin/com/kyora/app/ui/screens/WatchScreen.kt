@@ -380,16 +380,20 @@ fun WatchScreen(
                                 // Dicatat di dua tempat, bukan salah satu: server untuk sinkronisasi
                                 // antarperangkat, sedangkan catatan lokal inilah yang membuat
                                 // tontonan bisa dilanjutkan tanpa internet sama sekali.
-                                repo.saveProgress(catatan)
-                                KyoraWatchHistory.simpan(
-                                    episodeSlug = catatan.episodeSlug,
-                                    animeSlug = catatan.animeSlug,
-                                    animeTitle = catatan.animeTitle,
-                                    episodeTitle = catatan.episodeTitle,
-                                    poster = catatan.poster,
-                                    positionMs = pos,
-                                    durationMs = dur,
-                                )
+                                // Penulisan riwayat (parse + tulis JSON) dilakukan di thread IO:
+                                // di thread utama inilah penyebab video tersendat tiap beberapa detik.
+                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    repo.saveProgress(catatan)
+                                    KyoraWatchHistory.simpan(
+                                        episodeSlug = catatan.episodeSlug,
+                                        animeSlug = catatan.animeSlug,
+                                        animeTitle = catatan.animeTitle,
+                                        episodeTitle = catatan.episodeTitle,
+                                        poster = catatan.poster,
+                                        positionMs = pos,
+                                        durationMs = dur,
+                                    )
+                                }
                             },
                             onEnded = {
                                 val next = nextEpisodeSlug(episodes, currentSlug)

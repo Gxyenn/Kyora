@@ -161,7 +161,7 @@ private const val FILL_PEMBESAR = 1f / 1.095f
 
 private val SPEED_OPTIONS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
-private const val TICK_MS = 120L
+private const val TICK_MS = 200L
 private const val AUTO_HIDE_MS = 4200L
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -1180,21 +1180,21 @@ fun KyoraVideoPlayer(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
+                        .height(120.dp)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)
+                                listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
                             )
                         )
                 )
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
+                        .height(140.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))
                             )
                         )
                 )
@@ -2005,20 +2005,20 @@ private fun SeekBar(
         contentAlignment = Alignment.CenterStart,
     ) {
         val aksenPlayer = com.kyora.app.ui.theme.warnaAksen()
-        val tebal = if (dragFraction >= 0f) 6.dp else 4.dp
+        val tebal = if (dragFraction >= 0f) 8.dp else 5.dp
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(tebal)
                 .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.20f))
+                .background(Color.White.copy(alpha = 0.24f))
         )
         Box(
             Modifier
                 .fillMaxWidth(bufferedFraction)
                 .height(tebal)
                 .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.30f))
+                .background(Color.White.copy(alpha = 0.38f))
         )
         Box(
             Modifier
