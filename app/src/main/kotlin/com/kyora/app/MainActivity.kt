@@ -371,15 +371,26 @@ private fun KyoraApp() {
                 EntryGate.Splash -> SplashScreen(
                     onFinished = {
                         repo.splashSeen = true
-                        gate = when {
-                            // Keluar dari akun → kembali ke layar penyambut, seperti saat pertama
-                            // kali aplikasi dibuka.
-                            masukLagi -> EntryGate.Onboarding
-                            !repo.termsAccepted -> EntryGate.Onboarding
-                            !repo.isSignedIn -> EntryGate.Login
-                            else -> EntryGate.App
+                        gateScope.launch {
+                            // Jika cache profil lokal tidak terbaca tetapi sesi Kyora masih ada,
+                            // pulihkan identitas dari server sebelum menampilkan layar Login.
+                            if (!masukLagi && !repo.isSignedIn && !repo.sessionToken.isNullOrBlank()) {
+                                runCatching {
+                                    kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                                        repo.pulihkanAkunDariSesi()
+                                    }
+                                }
+                            }
+                            gate = when {
+                                // Keluar dari akun → kembali ke layar penyambut, seperti saat pertama
+                                // kali aplikasi dibuka.
+                                masukLagi -> EntryGate.Onboarding
+                                !repo.termsAccepted -> EntryGate.Onboarding
+                                !repo.isSignedIn -> EntryGate.Login
+                                else -> EntryGate.App
+                            }
+                            masukLagi = false
                         }
-                        masukLagi = false
                     }
                 )
 
