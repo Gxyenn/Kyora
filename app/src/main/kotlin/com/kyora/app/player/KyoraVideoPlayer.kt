@@ -2637,7 +2637,20 @@ private fun buatDiagnosa(error: PlaybackException, url: String): String {
     val server = e?.headerFields?.entries
         ?.firstOrNull { it.key.equals("Server", true) }?.value?.firstOrNull().orEmpty()
     val badan = e?.responseBody?.let { String(it).replace(Regex("\\s+"), " ").take(60) }.orEmpty()
-    return "host=$host · ref=$ref · server=$server" + (if (badan.isNotBlank()) " · $badan" else "")
+    // Umur link: untuk URL bertandatangan, bandingkan waktu pembuatan (X-Amz-Date) dengan sekarang.
+    val umur = runCatching {
+        val u = Uri.parse(url)
+        val tgl = u.getQueryParameter("X-Amz-Date")
+        val berlaku = u.getQueryParameter("X-Amz-Expires")?.toLongOrNull()
+        if (tgl == null) "" else {
+            val fmt = java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            val dibuat = fmt.parse(tgl)?.time ?: 0L
+            val umurDtk = (System.currentTimeMillis() - dibuat) / 1000
+            " · umur=${umurDtk}s/berlaku=${berlaku ?: "?"}s"
+        }
+    }.getOrDefault("")
+    return "host=${host.take(14)}… · ref=$ref · server=$server$umur" + (if (badan.isNotBlank()) " · $badan" else "")
 }
 
 private fun describePlayerError(error: PlaybackException): String = when (error.errorCode) {
