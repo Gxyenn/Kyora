@@ -432,6 +432,7 @@ fun KyoraVideoPlayer(
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var playerError by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableIntStateOf(0) }
+    val urlDicoba = remember(mediaId) { mutableSetOf<String>() }
     var diagnosa by remember { mutableStateOf<String?>(null) }
     var sudahMuatUlang by remember(mediaId) { mutableStateOf(false) }
     val scopeMuat = rememberCoroutineScope()
@@ -589,6 +590,18 @@ fun KyoraVideoPlayer(
                     playerError = null
                     muatUlangSegar()
                     return
+                }
+
+                // Masih ditolak: coba resolusi lain yang belum dicoba (tiap sumber punya URL
+                // bertandatangan sendiri) sebelum menyerah.
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+                    urlDicoba.add(streamUrl)
+                    val lain = streams.firstOrNull { it.url !in urlDicoba }
+                    if (lain != null) {
+                        playerError = null
+                        onSelectQuality(lain)
+                        return
+                    }
                 }
 
                 diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)

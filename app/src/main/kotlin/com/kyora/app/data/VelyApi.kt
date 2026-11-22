@@ -53,7 +53,7 @@ class VelyApi(private val context: Context) {
         return sb.append('?').append(q.joinToString("&")).toString()
     }
 
-    private suspend fun raw(url: String, forceRefresh: Boolean = false): JSONObject =
+    private suspend fun raw(url: String, forceRefresh: Boolean = false, simpan: Boolean = true): JSONObject =
         withContext(Dispatchers.IO) {
             if (!forceRefresh) {
                 mem.get(url)?.let { return@withContext JSONObject(it) }
@@ -66,6 +66,7 @@ class VelyApi(private val context: Context) {
                 .url(url)
                 .header("Accept", "application/json")
                 .header("User-Agent", ApiConfig.API_USER_AGENT)
+                .apply { if (!simpan) header("Cache-Control", "no-cache") }
                 .apply {
                     if (ApiConfig.CATALOG_KEY.isNotBlank()) header("X-API-Key", ApiConfig.CATALOG_KEY)
                 }
@@ -84,8 +85,10 @@ class VelyApi(private val context: Context) {
                 if (!obj.optBoolean("success", true)) {
                     throw ApiException(obj.optString("error").ifBlank { "Permintaan gagal" })
                 }
-                writeDisk(url, body)
-                mem.put(url, body)
+                if (simpan) {
+                    writeDisk(url, body)
+                    mem.put(url, body)
+                }
                 obj
             }
         }
@@ -212,8 +215,13 @@ class VelyApi(private val context: Context) {
      */
     suspend fun episode(slug: String): EpisodeDetail = withContext(Dispatchers.IO) {
         parseEpisodeDetail(
-            raw(buildUrl("/episode/$slug", emptyMap()), forceRefresh = true)
-                .getJSONObject("data")
+            // `_t` unik + no-cache: penyedia/CDN kadang mengembalikan respons lama yang URL
+            // bertandatangannya sudah kedaluwarsa (server video membalas "ExpiredRequest").
+            raw(
+                buildUrl("/episode/$slug", emptyMap()) + "&_t=${System.currentTimeMillis()}",
+                forceRefresh = true,
+                simpan = false,
+            ).getJSONObject("data")
         )
     }
 
