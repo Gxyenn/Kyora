@@ -528,10 +528,14 @@ fun KyoraVideoPlayer(
         // Kalau media yang sama sudah termuat (mis. kembali dari Mini Player ke layar Tonton),
         // jangan muat ulang — cukup lanjutkan pemutaran yang sedang berjalan. Kecuali headernya
         // baru berubah: saat itu media memang harus diambil ulang dengan header yang benar.
+        // Pemutar yang IDLE / berstatus galat (mis. gagal saat pengguna meninggalkan layar) TIDAK
+        // dianggap termuat: dulu kembali ke layar ini meninggalkan video beku di 00:00 tanpa pesan.
         val alreadyLoaded = !headersChanged &&
             PlayerHub.loadedUrl == streamUrl &&
             PlayerHub.loadedMediaId == mediaId &&
-            player.mediaItemCount > 0
+            player.mediaItemCount > 0 &&
+            player.playbackState != Player.STATE_IDLE &&
+            player.playerError == null
         if (alreadyLoaded) {
             lastMediaId = mediaId
             // Pemutar sudah berjalan; jangan tinggalkan penanda "memuat", karena tidak akan ada
