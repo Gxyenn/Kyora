@@ -558,16 +558,6 @@ private fun DetailHero(d: AnimeDetail, listState: LazyListState) {
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 18.dp, bottom = SHEET_OVERLAP + 12.dp),
         ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                d.score?.let { InfoChip(label = it, icon = KyoraIcons.Star, accent = true) }
-                d.type?.let { InfoChip(label = it, icon = KyoraIcons.MovieCreation) }
-                d.status?.let { InfoChip(label = it, icon = KyoraIcons.CalendarMonth) }
-                d.quality?.let { InfoChip(label = it) }
-            }
-            Spacer(Modifier.height(10.dp))
             Text(
                 d.title,
                 color = Color.White,
@@ -587,7 +577,46 @@ private fun DetailHero(d: AnimeDetail, listState: LazyListState) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // Chip info (skor, tipe, status, kualitas): gaya sama dengan chip genre —
+            // transparan, ujung membulat — dan diletakkan di bawah judul.
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                d.score?.let { InfoPill(it, KyoraIcons.Star, accent = true) }
+                d.type?.let { InfoPill(it, KyoraIcons.MovieCreation) }
+                d.status?.let { InfoPill(it, KyoraIcons.CalendarMonth) }
+                d.quality?.let { InfoPill(it, null) }
+            }
         }
+    }
+}
+
+@Composable
+private fun InfoPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    accent: Boolean = false,
+) {
+    val warna = if (accent) KyoraGold else Color.White.copy(alpha = 0.85f)
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(
+                1.dp,
+                if (accent) KyoraGold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
+                RoundedCornerShape(50),
+            )
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = warna, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(label, color = warna, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -688,14 +717,13 @@ private fun CollapsibleRail(
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth()) {
+        // Judul seksi polos (tanpa kotak/tombol berbingkai): teks + jumlah + "Tampilkan".
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(KyoraCard)
-                .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .clickable { expanded = !expanded }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -704,15 +732,8 @@ private fun CollapsibleRail(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .background(KyoraBorder.copy(alpha = 0.6f))
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-            ) {
-                Text("$count", color = KyoraMutedForeground, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
+            Spacer(Modifier.width(6.dp))
+            Text("$count", color = KyoraMutedForeground, fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
             Text(
                 if (expanded) "Sembunyikan" else "Tampilkan",
@@ -720,7 +741,7 @@ private fun CollapsibleRail(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
             Icon(
                 KyoraIcons.ChevronRight,
                 contentDescription = null,
@@ -737,7 +758,7 @@ private fun CollapsibleRail(
             exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
         ) {
             Column {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(6.dp))
                 RelatedRail(list = items, onOpen = onOpen)
             }
         }
@@ -851,23 +872,32 @@ private fun InfoPanel(d: AnimeDetail) {
     }.filter { it.second.isNotBlank() }
     if (rows.isEmpty()) return
 
-    // Teks mengalir biasa (label redup + nilai), tanpa kartu atau kolom — ringkas dan tidak
-    // terlihat seperti tabel.
-    val teks = androidx.compose.ui.text.buildAnnotatedString {
-        rows.forEachIndexed { i, (label, value) ->
-            if (i > 0) withStyle(androidx.compose.ui.text.SpanStyle(color = KyoraMutedForeground.copy(alpha = 0.5f))) {
-                append("   •   ")
+    // Daftar ke bawah bergaya markdown: "• **Label** nilai", satu baris per butir, tanpa kartu,
+    // garis, atau kolom.
+    Text(
+        "Informasi",
+        color = KyoraForeground,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+    )
+    Spacer(Modifier.height(6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        rows.forEach { (label, value) ->
+            val teks = androidx.compose.ui.text.buildAnnotatedString {
+                withStyle(androidx.compose.ui.text.SpanStyle(color = KyoraPrimary)) { append("•  ") }
+                withStyle(
+                    androidx.compose.ui.text.SpanStyle(
+                        color = KyoraForeground,
+                        fontWeight = FontWeight.Bold,
+                    )
+                ) { append("$label: ") }
+                withStyle(androidx.compose.ui.text.SpanStyle(color = KyoraMutedForeground)) {
+                    append(value)
+                }
             }
-            withStyle(androidx.compose.ui.text.SpanStyle(color = KyoraMutedForeground)) { append("$label ") }
-            withStyle(
-                androidx.compose.ui.text.SpanStyle(
-                    color = KyoraForeground.copy(alpha = 0.92f),
-                    fontWeight = FontWeight.Medium,
-                )
-            ) { append(value) }
+            Text(teks, fontSize = 11.5.sp, lineHeight = 17.sp)
         }
     }
-    Text(teks, fontSize = 11.sp, lineHeight = 19.sp)
 }
 
 /** Berapa episode yang ditampilkan sebelum tombol "Lihat semua" muncul. */
@@ -1385,10 +1415,13 @@ private fun DetailSkeleton() {
                 if (i < 3) Spacer(Modifier.height(7.dp))
             }
             Spacer(Modifier.height(20.dp))
-            // Informasi (teks mengalir)
-            Sk(Modifier.fillMaxWidth().height(11.dp), radius = 5.dp)
-            Spacer(Modifier.height(8.dp))
-            Sk(Modifier.fillMaxWidth(0.7f).height(11.dp), radius = 5.dp)
+            // Informasi (daftar ke bawah)
+            Text("Informasi", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            listOf(0.5f, 0.42f, 0.6f, 0.36f).forEachIndexed { i, w ->
+                Sk(Modifier.fillMaxWidth(w).height(11.dp), radius = 5.dp)
+                if (i < 3) Spacer(Modifier.height(10.dp))
+            }
             Spacer(Modifier.height(24.dp))
 
             // Daftar episode

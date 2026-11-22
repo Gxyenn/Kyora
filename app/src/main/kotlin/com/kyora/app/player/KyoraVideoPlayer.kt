@@ -556,6 +556,17 @@ fun KyoraVideoPlayer(
         player.playWhenReady = true
     }
 
+    // Pengaman: kalau setelah 25 dtk video belum siap dan tidak ada galat, jangan diam saja.
+    LaunchedEffect(streamUrl, retryToken) {
+        if (streamUrl.isBlank()) return@LaunchedEffect
+        delay(25_000)
+        if (playerError == null && player.playbackState != Player.STATE_READY &&
+            !player.isPlaying
+        ) {
+            playerError = "Server video tidak merespons. Coba lagi atau ganti resolusi."
+        }
+    }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -575,8 +586,8 @@ fun KyoraVideoPlayer(
                     return
                 }
 
-                // Server video menolak (mis. 403 karena Referer): coba sekali otomatis dengan
-                // header cadangan (Referer situs asli) sebelum menyerah ke layar error.
+                // Server video menolak (mis. 403 karena Referer): coba SEKALI dengan header
+                // cadangan, lalu tampilkan galatnya apa adanya (lengkap dengan diagnosis).
                 if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
                     !PlayerHub.headerPaksa
                 ) {
@@ -585,27 +596,6 @@ fun KyoraVideoPlayer(
                     PlayerHub.invalidateLoadedMedia()
                     retryToken++
                     return
-                }
-                // Masih ditolak: token URL mungkin sudah mati → ambil episode segar sekali.
-                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                    !sudahMuatUlang
-                ) {
-                    sudahMuatUlang = true
-                    playerError = null
-                    muatUlangSegar()
-                    return
-                }
-
-                // Masih ditolak: coba resolusi lain yang belum dicoba (tiap sumber punya URL
-                // bertandatangan sendiri) sebelum menyerah.
-                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
-                    urlDicoba.add(streamUrl)
-                    val lain = streams.firstOrNull { it.url !in urlDicoba }
-                    if (lain != null) {
-                        playerError = null
-                        onSelectQuality(lain)
-                        return
-                    }
                 }
 
                 diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
@@ -1473,8 +1463,8 @@ private fun TopControls(
                 // tidak terpotong di perangkat berlayar sempit.
                 .widthIn(max = 152.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                 .clickable { if (isFullscreen) onFullscreen() else onBack() }
                 .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1497,8 +1487,8 @@ private fun TopControls(
             Text(
                 text = episodeLabel?.let { "$it · $title" } ?: title,
                 color = Color.White,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1526,11 +1516,12 @@ private fun TopControls(
             }
             // Fit/Fill: tampil di semua mode sebagai pil teks yang jelas (bukan hanya ikon),
             // supaya pengguna langsung tahu mode yang aktif — termasuk di Watch mode biasa.
+            val aksenFit = com.kyora.app.ui.theme.warnaAksen()
             Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .background(aksenFit.copy(alpha = 0.26f))
+                        .border(1.dp, aksenFit.copy(alpha = 0.60f), RoundedCornerShape(50))
                         .clickable { onCycleAspect() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1603,14 +1594,13 @@ private fun TransportRow(
  */
 @Composable
 private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> Unit) {
+    val aksen = com.kyora.app.ui.theme.warnaAksen()
     Box(
         Modifier
-            .size(56.dp)
+            .size(62.dp)
             .clip(RoundedCornerShape(50))
-            .background(
-                SolidColor(Color.White.copy(alpha = 0.14f))
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+            .background(SolidColor(aksen.copy(alpha = 0.92f)))
+            .border(1.5.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1622,7 +1612,7 @@ private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> 
                 imageVector = if (isPlaying) KyoraIcons.Pause else KyoraIcons.PlayArrow,
                 contentDescription = if (isPlaying) "Jeda" else "Putar",
                 tint = Color.White,
-                modifier = Modifier.size(27.dp),
+                modifier = Modifier.size(30.dp),
             )
         }
     }
@@ -1641,8 +1631,11 @@ private fun SideButton(
     )
     Box(
         Modifier
-            .size(52.dp)
+            .size(46.dp)
             .alpha(alpha)
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.40f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
             .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1650,7 +1643,7 @@ private fun SideButton(
             imageVector = icon,
             contentDescription = label,
             tint = Color.White,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(24.dp),
         )
     }
 }
@@ -1660,14 +1653,14 @@ private fun CircleIconButton(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    size: Int = 32,
+    size: Int = 34,
 ) {
     Box(
         Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.40f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1828,16 +1821,16 @@ private fun TimeBar(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                .padding(horizontal = 13.dp, vertical = 4.dp),
+                .background(Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 14.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 formatTime(position),
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.width(11.dp))
             Box(
