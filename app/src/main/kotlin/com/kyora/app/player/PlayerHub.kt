@@ -118,6 +118,9 @@ object PlayerHub {
     var headerPaksa: Boolean = false
         private set
 
+    /** Header yang benar-benar dikirim ke server video (untuk diagnosis di layar error). */
+    fun headerAktif(): Map<String, String> = requestProperties(streamHeaders)
+
     /** Paksa Referer/Origin/User-Agent cadangan; dipakai sekali saat server video menjawab 403. */
     fun paksaHeaderCadangan() {
         headerPaksa = true

@@ -328,6 +328,7 @@ fun WatchScreen(
                             // dari konstanta di aplikasi. Berkas lokal tidak butuh header apa pun.
                             streamHeaders = if (uriLokal != null) emptyMap()
                             else stream?.headers?.ifEmpty { ep.streamHeaders }.orEmpty(),
+                            onMuatUlangStream = { load(showSpinner = false) },
                             title = anime?.title ?: ep.animeTitle ?: "Kyora",
                             episodeLabel = "Ep ${ep.episode ?: "-"}",
                             switchingLabel = switching,

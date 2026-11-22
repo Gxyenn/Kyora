@@ -200,6 +200,11 @@ fun KyoraVideoPlayer(
      * `User-Agent` tidak pernah ditulis di kode, jadi tidak ikut tertanam di APK.
      */
     streamHeaders: Map<String, String> = emptyMap(),
+    /**
+     * Ambil ulang data episode dari API (URL stream membawa token yang bisa kedaluwarsa).
+     * Dipanggil otomatis sekali saat server video menolak (403) dan oleh tombol "Coba Lagi".
+     */
+    onMuatUlangStream: suspend () -> Unit = {},
     title: String,
     episodeLabel: String?,
     /**
@@ -426,6 +431,16 @@ fun KyoraVideoPlayer(
     var isBuffering by remember { mutableStateOf(true) }
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var playerError by remember { mutableStateOf<String?>(null) }
+    var diagnosa by remember { mutableStateOf<String?>(null) }
+    var sudahMuatUlang by remember(mediaId) { mutableStateOf(false) }
+    val scopeMuat = rememberCoroutineScope()
+    val muatUlangSegar: () -> Unit = {
+        scopeMuat.launch {
+            runCatching { onMuatUlangStream() }
+            PlayerHub.invalidateLoadedMedia()
+            retryToken++
+        }
+    }
     // Sekali per media: kalau pemutaran gagal saat melanjutkan dari posisi tersimpan, berkas
     // dimuat ulang dari awal. Ini pemulihan untuk galat "posisi baca di luar rentang", yang
     // terjadi ketika posisi tersimpan berasal dari berkas/berkas-kualitas lain yang durasinya
@@ -566,7 +581,18 @@ fun KyoraVideoPlayer(
                     retryToken++
                     return
                 }
+                // Masih ditolak: token URL mungkin sudah mati → ambil episode segar sekali.
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    !sudahMuatUlang
+                ) {
+                    sudahMuatUlang = true
+                    playerError = null
+                    muatUlangSegar()
+                    return
+                }
 
+                diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+                    buatDiagnosa(error, streamUrl) else null
                 playerError = describePlayerError(error)
             }
 
@@ -1037,11 +1063,21 @@ fun KyoraVideoPlayer(
                             textAlign = TextAlign.Center,
                         )
                     }
+                    diagnosa?.let { d ->
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            d,
+                            color = Color.White.copy(alpha = 0.45f),
+                            fontSize = 9.sp,
+                            lineHeight = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton(label = "Coba Lagi") {
-                            PlayerHub.invalidateLoadedMedia()
-                            retryToken++
+                            // Ambil data episode segar dulu (token URL bisa sudah kedaluwarsa).
+                            muatUlangSegar()
                         }
                         // Hanya muncul kalau memang ada pilihan lain.
                         if (streams.size > 1) {
@@ -2537,6 +2573,18 @@ fun formatSpeed(speed: Float): String =
     else "%.2f".format(speed).trimEnd('0').trimEnd('.')
 
 fun formatSpeedLabel(speed: Float): String = "%.1fx".format(speed)
+
+/** Ringkasan teknis penolakan server video (host, header terkirim, jawaban server). */
+private fun buatDiagnosa(error: PlaybackException, url: String): String {
+    val e = error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+    val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
+    val kirim = PlayerHub.headerAktif()
+    val ref = kirim.entries.firstOrNull { it.key.equals("Referer", true) }?.value.orEmpty()
+    val server = e?.headerFields?.entries
+        ?.firstOrNull { it.key.equals("Server", true) }?.value?.firstOrNull().orEmpty()
+    val badan = e?.responseBody?.let { String(it).replace(Regex("\\s+"), " ").take(60) }.orEmpty()
+    return "host=$host · ref=$ref · server=$server" + (if (badan.isNotBlank()) " · $badan" else "")
+}
 
 private fun describePlayerError(error: PlaybackException): String = when (error.errorCode) {
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
