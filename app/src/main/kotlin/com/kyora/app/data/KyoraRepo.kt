@@ -278,6 +278,12 @@ class KyoraRepo(context: Context) {
      * menerima 401 dan aplikasi meminta pengguna masuk ulang.
      */
     suspend fun freshIdToken(paksa: Boolean = false): String? {
+        // Sesi Kyora yang tersimpan adalah autentikasi utama untuk permintaan normal.
+        // Jangan memanggil Credential Manager setiap kali ID token Google melewati TTL:
+        // sesi permanen tidak bergantung pada token Google. Token Google hanya diminta paksa
+        // ketika server benar-benar menolak sesi dan proses pemulihan dijalankan.
+        if (!paksa && !sessionToken.isNullOrBlank()) return null
+
         val now = System.currentTimeMillis()
         val current = idToken
         val masihSegar = !current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS
@@ -328,6 +334,22 @@ class KyoraRepo(context: Context) {
         }
 
     val isSignedIn: Boolean get() = currentUser != null
+
+    /**
+     * Pulihkan profil lokal dari sesi Kyora yang masih tersimpan.
+     * Server menjadi sumber identitas bila cache profil di perangkat hilang atau gagal diparse.
+     */
+    suspend fun pulihkanAkunDariSesi(): Boolean {
+        if (isSignedIn) return true
+        if (sessionToken.isNullOrBlank() || !cloud.configured) return false
+
+        val user = cloud.me().getOrNull() ?: return false
+        currentUser = user
+        serverUserId = user.id
+        perluMasukUlang = false
+        sesiTerakhirSehat = System.currentTimeMillis()
+        return true
+    }
 
     /** Syarat & ketentuan sudah dicentang dan onboarding sudah dilewati. */
     var termsAccepted: Boolean
@@ -994,14 +1016,23 @@ class KyoraRepo(context: Context) {
             .filter { it.animeSlug == animeSlug }
             .maxWithOrNull(compareBy({ episodeNumberFrom(it.episodeSlug) }, { it.updatedAt }))
 
+    private val lastHistorySyncAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     fun saveProgress(entry: HistoryEntry) {
+        // Progres lokal tetap disimpan setiap pembaruan agar resume tetap akurat dan offline-first.
         val list = history(200).filterNot { it.episodeSlug == entry.episodeSlug }.toMutableList()
         list.add(0, entry)
         writeHistory(list.take(200))
 
+        // Sinkronisasi jaringan dibatasi per episode; tidak perlu mengirim riwayat tiap 5 detik.
         currentUser?.let { user ->
             if (cloud.configured) {
-                syncScope.launch { cloud.putHistory(user.id, entry) }
+                val now = System.currentTimeMillis()
+                val last = lastHistorySyncAt[entry.episodeSlug] ?: 0L
+                if (now - last >= 20_000L) {
+                    lastHistorySyncAt[entry.episodeSlug] = now
+                    syncScope.launch { cloud.putHistory(user.id, entry) }
+                }
             }
         }
     }
