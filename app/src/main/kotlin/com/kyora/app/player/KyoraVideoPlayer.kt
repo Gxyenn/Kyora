@@ -555,6 +555,18 @@ fun KyoraVideoPlayer(
                     return
                 }
 
+                // Server video menolak (mis. 403 karena Referer): coba sekali otomatis dengan
+                // header cadangan (Referer situs asli) sebelum menyerah ke layar error.
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    !PlayerHub.headerPaksa
+                ) {
+                    PlayerHub.paksaHeaderCadangan()
+                    playerError = null
+                    PlayerHub.invalidateLoadedMedia()
+                    retryToken++
+                    return
+                }
+
                 playerError = describePlayerError(error)
             }
 
@@ -2535,7 +2547,11 @@ private fun describePlayerError(error: PlaybackException): String = when (error.
     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
     PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
     PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
-    -> "Server video menolak permintaan berkas ini."
+    -> {
+        val kode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
+            ?.responseCode
+        "Server video menolak permintaan berkas ini" + (kode?.let { " (HTTP $it)." } ?: ".")
+    }
 
     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
     PlaybackException.ERROR_CODE_DECODING_FAILED,

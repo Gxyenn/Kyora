@@ -113,6 +113,17 @@ object PlayerHub {
         )
     }
 
+    /** True setelah satu percobaan ulang otomatis memaksa header cadangan (lihat onPlayerError). */
+    @Volatile
+    var headerPaksa: Boolean = false
+        private set
+
+    /** Paksa Referer/Origin/User-Agent cadangan; dipakai sekali saat server video menjawab 403. */
+    fun paksaHeaderCadangan() {
+        headerPaksa = true
+        okHttpFactory.setDefaultRequestProperties(requestProperties(streamHeaders))
+    }
+
     /** Susun properti permintaan dari header yang diberikan API. */
     private fun requestProperties(headers: Map<String, String>): Map<String, String> {
         val props = LinkedHashMap<String, String>()
@@ -124,6 +135,15 @@ object PlayerHub {
         if (props.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
             props["User-Agent"] = ApiConfig.STREAM_FALLBACK_USER_AGENT
         }
+        // Tanpa Referer situs aslinya, server video menjawab 403. Lengkapi bila API lupa
+        // mengirimnya; bila headerPaksa aktif (percobaan ulang setelah 403), timpa semuanya.
+        fun set(nama: String, nilai: String, timpa: Boolean) {
+            val ada = props.keys.firstOrNull { it.equals(nama, ignoreCase = true) }
+            if (ada == null) props[nama] = nilai else if (timpa) props[ada] = nilai
+        }
+        set("Referer", ApiConfig.STREAM_FALLBACK_REFERER, headerPaksa)
+        set("Origin", ApiConfig.STREAM_FALLBACK_REFERER.trimEnd('/'), headerPaksa)
+        if (headerPaksa) set("User-Agent", ApiConfig.STREAM_FALLBACK_USER_AGENT, true)
         return props
     }
 
@@ -158,6 +178,7 @@ object PlayerHub {
             .filterValues { it.isNotBlank() }
         if (normalized == streamHeaders) return false
         streamHeaders = normalized
+        headerPaksa = false
         // Sumber data jaringan yang akan dibuat untuk pemuatan berikutnya membaca properti ini.
         // (Berkas lokal tidak terpengaruh — `DefaultDataSource` membacanya langsung dari disk.)
         okHttpFactory.setDefaultRequestProperties(requestProperties(normalized))

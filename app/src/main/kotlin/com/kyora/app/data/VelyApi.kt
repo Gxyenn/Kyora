@@ -302,6 +302,13 @@ object ApiConfig {
      * menolak User-Agent bawaan pemutar mobile, sehingga berkas video gagal dimuat. Tidak memuat
      * nama server video mana pun — hanya penanda browser standar.
      */
+    /**
+     * Referer cadangan untuk berkas video: dipakai kalau `stream_headers` dari API kosong atau
+     * tidak memuat `Referer`. Server video Kurama menolak (HTTP 403) permintaan tanpa Referer
+     * situs aslinya — inilah penyebab "Video tidak bisa diputar" pada sebagian judul/episode.
+     */
+    const val STREAM_FALLBACK_REFERER = "https://v20.kuramanime.ing/"
+
     const val STREAM_FALLBACK_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/124.0.0.0 Mobile Safari/537.36"
