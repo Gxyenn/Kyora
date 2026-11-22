@@ -214,15 +214,25 @@ class VelyApi(private val context: Context) {
      * Kalau di-cache, episode bisa terus memutar URL mati sampai cache dibersihkan.
      */
     suspend fun episode(slug: String): EpisodeDetail = withContext(Dispatchers.IO) {
-        parseEpisodeDetail(
-            // `_t` unik + no-cache: penyedia/CDN kadang mengembalikan respons lama yang URL
-            // bertandatangannya sudah kedaluwarsa (server video membalas "ExpiredRequest").
+        // `refresh=true` membuat VelyDocs mengambil link stream BARU dari sumber (respons
+        // `cached:false`). Tanpa ini API menyajikan cache yang bisa berumur berhari-hari, padahal
+        // link bertandatangan di dalamnya hanya berlaku 1–8 jam → server video membalas
+        // "ExpiredRequest" (HTTP 403). Parameter `_t`/no-cache saja TIDAK menembus cache itu.
+        // Kalau jalur segar gagal (kuota/timeout), jatuh ke jalur biasa supaya tetap ada hasil.
+        val segar = runCatching {
             raw(
-                buildUrl("/episode/$slug", emptyMap()) + "&_t=${System.currentTimeMillis()}",
+                buildUrl("/episode/$slug", mapOf("refresh" to "true")) +
+                    "&_t=${System.currentTimeMillis()}",
                 forceRefresh = true,
                 simpan = false,
             ).getJSONObject("data")
-        )
+        }
+        val data = segar.getOrNull() ?: raw(
+            buildUrl("/episode/$slug", emptyMap()) + "&_t=${System.currentTimeMillis()}",
+            forceRefresh = true,
+            simpan = false,
+        ).getJSONObject("data")
+        parseEpisodeDetail(data)
     }
 
     suspend fun schedule(): List<ScheduleDay> = withContext(Dispatchers.IO) {
