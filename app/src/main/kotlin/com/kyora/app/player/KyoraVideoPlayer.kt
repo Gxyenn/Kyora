@@ -431,6 +431,7 @@ fun KyoraVideoPlayer(
     var isBuffering by remember { mutableStateOf(true) }
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var playerError by remember { mutableStateOf<String?>(null) }
+    var retryToken by remember { mutableIntStateOf(0) }
     var diagnosa by remember { mutableStateOf<String?>(null) }
     var sudahMuatUlang by remember(mediaId) { mutableStateOf(false) }
     val scopeMuat = rememberCoroutineScope()
@@ -448,7 +449,6 @@ fun KyoraVideoPlayer(
     var pemulihanLanjutan by remember { mutableStateOf(false) }
     // Pemberitahuan singkat bahwa lanjutan dibuang dan video mulai dari awal.
     var catatanPemulihan by remember { mutableStateOf<String?>(null) }
-    var retryToken by remember { mutableIntStateOf(0) }
     var pendingResumeAt by remember { mutableStateOf<Long?>(null) }
     var lastSavedAt by remember { mutableLongStateOf(0L) }
     var lastMediaId by remember { mutableStateOf<String?>(null) }
