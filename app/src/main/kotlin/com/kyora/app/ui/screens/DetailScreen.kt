@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -233,7 +234,7 @@ fun DetailScreen(
                     // Poster sebagai latar penuh; judul & chip ada di atas poster. Posternya
                     // bergeser separuh kecepatan (parallax) sehingga isi halaman naik dari bawah
                     // dan menutupi sebagian poster saat digulir.
-                    item(key = "hero") { DetailHero(d, listState) }
+                    item(key = "hero") { DetailHero(d, listState, onOpenGenre) }
                     item(key = "sheet") { SheetHandle() }
 
                     item(key = "aksi") {
@@ -266,12 +267,9 @@ fun DetailScreen(
                         }
                     }
 
-                    if (d.genres.isNotEmpty()) {
-                        item(key = "genre") {
-                            Body {
-                                GenreSection(genres = d.genres, onOpenGenre = onOpenGenre)
-                                Spacer(Modifier.height(20.dp))
-                            }
+                    item(key = "info") {
+                        Body {
+                            InfoPanel(d)
                         }
                     }
 
@@ -288,8 +286,8 @@ fun DetailScreen(
                                 Text(
                                     text = d.synopsis!!,
                                     color = KyoraMutedForeground,
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 18.sp,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 20.sp,
                                     maxLines = if (synopsisExpanded) Int.MAX_VALUE else 4,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -297,8 +295,8 @@ fun DetailScreen(
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         if (synopsisExpanded) "Sembunyikan" else "Baca Selengkapnya",
-                                        color = KyoraPrimary,
-                                        fontSize = 11.5.sp,
+                                        color = Color.White,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
@@ -308,13 +306,6 @@ fun DetailScreen(
                                 }
                                 Spacer(Modifier.height(20.dp))
                             }
-                        }
-                    }
-
-                    item(key = "info") {
-                        Body {
-                            InfoPanel(d)
-                            Spacer(Modifier.height(18.dp))
                         }
                     }
 
@@ -495,7 +486,11 @@ private fun SheetHandle() {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailHero(d: AnimeDetail, listState: LazyListState) {
+private fun DetailHero(
+    d: AnimeDetail,
+    listState: LazyListState,
+    onOpenGenre: (com.kyora.app.data.Genre) -> Unit,
+) {
     val overlapPx = with(androidx.compose.ui.platform.LocalDensity.current) { SHEET_OVERLAP.roundToPx() }
     Box(
         Modifier
@@ -505,7 +500,6 @@ private fun DetailHero(d: AnimeDetail, listState: LazyListState) {
                 val p = m.measure(c)
                 layout(p.width, p.height - overlapPx) { p.place(0, 0) }
             }
-            .clipToBounds()
             .background(KyoraCard),
     ) {
         d.poster?.let {
@@ -517,10 +511,11 @@ private fun DetailHero(d: AnimeDetail, listState: LazyListState) {
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        // Parallax: poster bergerak separuh kecepatan gulir.
+                        // Poster DIAM di tempat saat digulir: dikembalikan sejauh gulir, sehingga
+                        // yang bergerak naik hanya isi halaman yang menutupinya dari bawah.
                         translationY =
                             if (listState.firstVisibleItemIndex == 0)
-                                listState.firstVisibleItemScrollOffset * 0.5f
+                                listState.firstVisibleItemScrollOffset.toFloat()
                             else 0f
                     },
             )
@@ -588,6 +583,8 @@ private fun DetailHero(d: AnimeDetail, listState: LazyListState) {
                 d.type?.let { InfoPill(it, KyoraIcons.MovieCreation) }
                 d.status?.let { InfoPill(it, KyoraIcons.CalendarMonth) }
                 d.quality?.let { InfoPill(it, null) }
+                // Genre ikut di baris yang sama dengan status, dengan gaya chip yang sama.
+                d.genres.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
             }
         }
     }
@@ -598,6 +595,7 @@ private fun InfoPill(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector?,
     accent: Boolean = false,
+    onClick: (() -> Unit)? = null,
 ) {
     val warna = if (accent) KyoraGold else Color.White.copy(alpha = 0.85f)
     Row(
@@ -609,6 +607,7 @@ private fun InfoPill(
                 if (accent) KyoraGold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
                 RoundedCornerShape(50),
             )
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -856,6 +855,7 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InfoPanel(d: AnimeDetail) {
     val rows = buildList {
@@ -872,32 +872,46 @@ private fun InfoPanel(d: AnimeDetail) {
     }.filter { it.second.isNotBlank() }
     if (rows.isEmpty()) return
 
-    // Daftar ke bawah bergaya markdown: "• **Label** nilai", satu baris per butir, tanpa kartu,
-    // garis, atau kolom.
+    // Informasi sebagai chip bergaya genre: transparan, ujung membulat — "Label  nilai".
     Text(
         "Informasi",
         color = KyoraForeground,
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
     )
-    Spacer(Modifier.height(6.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Spacer(Modifier.height(8.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         rows.forEach { (label, value) ->
-            val teks = androidx.compose.ui.text.buildAnnotatedString {
-                withStyle(androidx.compose.ui.text.SpanStyle(color = KyoraPrimary)) { append("•  ") }
-                withStyle(
-                    androidx.compose.ui.text.SpanStyle(
-                        color = KyoraForeground,
-                        fontWeight = FontWeight.Bold,
-                    )
-                ) { append("$label: ") }
-                withStyle(androidx.compose.ui.text.SpanStyle(color = KyoraMutedForeground)) {
-                    append(value)
-                }
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label,
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 11.5.sp,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    value,
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 220.dp),
+                )
             }
-            Text(teks, fontSize = 11.5.sp, lineHeight = 17.sp)
         }
     }
+    Spacer(Modifier.height(20.dp))
 }
 
 /** Berapa episode yang ditampilkan sebelum tombol "Lihat semua" muncul. */
@@ -1356,9 +1370,12 @@ private fun DetailSkeleton() {
                     .align(Alignment.BottomStart)
                     .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(54, 62, 78, 48).forEach { w ->
-                        Sk(Modifier.size(width = w.dp, height = 23.dp), radius = 10.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(54, 62, 84, 48, 66, 58, 74, 52).forEach { w ->
+                        Sk(Modifier.size(width = w.dp, height = 26.dp), radius = 50.dp)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1385,24 +1402,15 @@ private fun DetailSkeleton() {
             }
             Spacer(Modifier.height(20.dp))
 
-            // Genre: judul seksi asli, chip menunggu
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = KyoraIcons.Apps,
-                    contentDescription = null,
-                    tint = KyoraPrimary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("Genre", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(9.dp))
+            // Informasi (chip)
+            Text("Informasi", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf(66, 82, 60, 74, 70, 90, 58).forEach { w ->
-                    Sk(Modifier.size(width = w.dp, height = 32.dp), radius = 50.dp)
+                listOf(110, 96, 88, 120, 92, 104).forEach { w ->
+                    Sk(Modifier.size(width = w.dp, height = 31.dp), radius = 50.dp)
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -1415,13 +1423,6 @@ private fun DetailSkeleton() {
                 if (i < 3) Spacer(Modifier.height(7.dp))
             }
             Spacer(Modifier.height(20.dp))
-            // Informasi (daftar ke bawah)
-            Text("Informasi", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            listOf(0.5f, 0.42f, 0.6f, 0.36f).forEachIndexed { i, w ->
-                Sk(Modifier.fillMaxWidth(w).height(11.dp), radius = 5.dp)
-                if (i < 3) Spacer(Modifier.height(10.dp))
-            }
             Spacer(Modifier.height(24.dp))
 
             // Daftar episode

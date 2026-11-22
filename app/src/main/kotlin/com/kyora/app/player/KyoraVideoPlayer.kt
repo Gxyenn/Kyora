@@ -600,7 +600,11 @@ fun KyoraVideoPlayer(
 
                 diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
                     buatDiagnosa(error, streamUrl) else null
-                playerError = describePlayerError(error)
+                val badan = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
+                    ?.responseBody?.let { String(it) }.orEmpty()
+                playerError = if (badan.contains("Expired", ignoreCase = true))
+                    "Link video dari sumber sudah kedaluwarsa (ExpiredRequest) — link itu sudah mati sebelum sampai ke aplikasi."
+                else describePlayerError(error)
             }
 
             // Bentuk video yang sebenarnya. Dipakai untuk menentukan tinggi kotak di mode biasa
