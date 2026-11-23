@@ -362,7 +362,8 @@ fun CommentsSection(
     confirmDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            containerColor = KyoraCard,
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             title = {
                 Text(
                     "Hapus komentar ini?",

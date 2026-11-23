@@ -727,8 +727,8 @@ fun GlobalChatScreen(
     hapus?.let { target ->
         AlertDialog(
             onDismissRequest = { hapus = null },
-            containerColor = KyoraCard,
-            shape = RoundedCornerShape(20.dp),
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("Hapus pesan ini?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(

@@ -65,6 +65,7 @@ fun KyoraSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = KyoraSheetSurface,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         scrimColor = Color.Black.copy(alpha = 0.66f),
         dragHandle = {
             Box(
@@ -100,11 +101,11 @@ fun SheetHeader(
         Box(
             Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(KyoraPrimary.copy(alpha = 0.16f)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari(title))),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(17.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
         }
         Spacer(Modifier.width(11.dp))
         Column {

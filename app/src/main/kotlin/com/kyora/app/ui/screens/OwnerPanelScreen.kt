@@ -383,7 +383,8 @@ fun OwnerPanelScreen(
     detailBan?.let { entry ->
         AlertDialog(
             onDismissRequest = { detailBan = null },
-            containerColor = KyoraCard,
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             title = {
                 Text(
                     entry.name,
@@ -435,7 +436,8 @@ fun OwnerPanelScreen(
     cabutBan?.let { entry ->
         AlertDialog(
             onDismissRequest = { cabutBan = null },
-            containerColor = KyoraCard,
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             title = { Text("Cabut blokir ${entry.name}?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -472,8 +474,8 @@ fun OwnerPanelScreen(
     cabutAdmin?.let { entry ->
         AlertDialog(
             onDismissRequest = { cabutAdmin = null },
-            containerColor = KyoraCard,
-            shape = RoundedCornerShape(20.dp),
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = RoundedCornerShape(28.dp),
             title = {
                 Text(
                     "Cabut admin ${entry.name}?",
@@ -523,8 +525,8 @@ fun OwnerPanelScreen(
         val frasaBenar = konfirmasiHapus.trim().uppercase() == "HAPUS DATA"
         AlertDialog(
             onDismissRequest = { hapusDialog = false },
-            containerColor = KyoraCard,
-            shape = RoundedCornerShape(20.dp),
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = RoundedCornerShape(28.dp),
             title = {
                 Text(
                     "Hapus semua data?",

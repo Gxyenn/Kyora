@@ -236,7 +236,7 @@ fun ActionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(com.kyora.app.ui.theme.KacaIsi)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -244,15 +244,20 @@ fun ActionRow(
     ) {
         Box(
             Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(accent.copy(alpha = 0.14f)),
+                .size(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        if (danger) listOf(Color(0xFFFF6B6B), Color(0xFFC92A2A))
+                        else com.kyora.app.ui.theme.gradienDari(label),
+                    ),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = accent,
+                tint = Color.White,
                 modifier = Modifier.size(15.dp),
             )
         }

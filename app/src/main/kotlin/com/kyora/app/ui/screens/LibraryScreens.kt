@@ -210,7 +210,8 @@ fun LibraryScreen(
         if (konfirmasiHapus) {
             AlertDialog(
                 onDismissRequest = { konfirmasiHapus = false },
-                containerColor = KyoraCard,
+                containerColor = com.kyora.app.ui.theme.KacaDialog,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                 title = {
                     Text(
                         if (tab == 0) "Hapus semua bookmark?" else "Bersihkan seluruh riwayat?",

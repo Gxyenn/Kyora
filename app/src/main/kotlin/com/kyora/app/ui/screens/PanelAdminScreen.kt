@@ -341,7 +341,8 @@ fun PanelAdminScreen(
         val email = pilihUser?.email ?: emailManual.trim()
         AlertDialog(
             onDismissRequest = { konfirmasiCabut = false },
-            containerColor = KyoraCard,
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             title = {
                 Text(
                     "Cabut admin $email?",

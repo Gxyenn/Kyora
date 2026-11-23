@@ -111,7 +111,9 @@ fun KyoraNavBar(
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF8E7BFF), Color(0xFF5B3FE0)),
+                                com.kyora.app.ui.theme.PaletGradien[
+                                    intArrayOf(0, 1, 2, 3, 4)[safeIndex]
+                                ],
                             ),
                         )
                 )

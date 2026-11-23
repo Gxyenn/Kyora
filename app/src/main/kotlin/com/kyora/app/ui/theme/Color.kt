@@ -159,5 +159,22 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
 }
 
 /** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
-val KacaIsi = Color(0x0FFFFFFF)
-val KacaGaris = Color(0x1AFFFFFF)
+val KacaIsi = Color(0x1AFFFFFF)
+val KacaGaris = Color(0x33FFFFFF)
+
+/** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
+val KacaDialog = Color(0xFF1B1826)
+
+/** Palet gradien ikon — aneka warna, dipilih stabil dari teks supaya satu fitur selalu sewarna. */
+val PaletGradien: List<List<Color>> = listOf(
+    listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)),
+    listOf(Color(0xFF5EE7F0), Color(0xFF2B8CF0)),
+    listOf(Color(0xFF5DE2C0), Color(0xFF14A38B)),
+    listOf(Color(0xFFFFB86B), Color(0xFFF2761E)),
+    listOf(Color(0xFFB69CFF), Color(0xFF6C4DF0)),
+    listOf(Color(0xFF7FA8FF), Color(0xFF3B5BDB)),
+    listOf(Color(0xFF8BE28B), Color(0xFF2EA043)),
+    listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)),
+)
+fun gradienDari(seed: String): List<Color> =
+    PaletGradien[(seed.hashCode() and 0x7fffffff) % PaletGradien.size]

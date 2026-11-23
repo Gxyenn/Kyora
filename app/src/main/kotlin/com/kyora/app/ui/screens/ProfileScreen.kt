@@ -405,7 +405,8 @@ fun ProfileScreen(
     if (showSignOut) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showSignOut = false },
-            containerColor = KyoraCard,
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             title = {
                 Text(
                     "Keluar dari akun?",
@@ -460,7 +461,8 @@ fun ProfileScreen(
     if (renameNotice > 0L) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renameNotice = 0L },
-            containerColor = KyoraCard,
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             title = {
                 Text("Nama belum bisa diubah", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             },
@@ -484,7 +486,8 @@ fun ProfileScreen(
     renameError?.let { pesan ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renameError = null },
-            containerColor = KyoraCard,
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             title = { Text("Gagal menyimpan nama", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = { Text(pesan, color = KyoraMutedForeground, fontSize = 12.sp, lineHeight = 18.sp) },
             confirmButton = {
@@ -823,7 +826,8 @@ private fun UsernameDialog(
     var value by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = KyoraCard,
+        containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         title = {
             Text("Ubah nama tampilan", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         },

@@ -58,8 +58,8 @@ fun KyoraBadgeStyleSheet(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = KyoraCard,
-        shape = RoundedCornerShape(20.dp),
+        containerColor = com.kyora.app.ui.theme.KacaDialog,
+        shape = RoundedCornerShape(28.dp),
         title = { Text("Gaya Badge Admin", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(
