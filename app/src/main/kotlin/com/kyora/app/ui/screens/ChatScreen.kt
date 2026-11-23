@@ -329,7 +329,7 @@ fun ChatScreen(
                     Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(KyoraCard)
+                        .background(com.kyora.app.ui.theme.KacaIsi)
                         .clickable { onOpenProfile(peerId) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -537,8 +537,8 @@ fun ChatScreen(
                     Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .background(KyoraCard)
-                        .border(1.dp, KyoraBorder, RoundedCornerShape(15.dp))
+                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(15.dp))
                         .clickable(enabled = !sending && lampiran.size < ImageUpload.MAKS_GAMBAR) {
                             pilihGambar.launch("image/*")
                         },
@@ -558,7 +558,7 @@ fun ChatScreen(
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(KyoraInput)
-                        .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                 ) {
                     if (draft.isBlank()) {
@@ -587,8 +587,8 @@ fun ChatScreen(
                     Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .background(if (bisaKirim) KyoraChatAccent else KyoraCard)
-                        .border(1.dp, if (bisaKirim) KyoraChatAccent else KyoraBorder, RoundedCornerShape(15.dp))
+                        .background(if (bisaKirim) KyoraChatAccent else com.kyora.app.ui.theme.KacaIsi)
+                        .border(1.dp, if (bisaKirim) KyoraChatAccent else com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(15.dp))
                         .clickable(enabled = bisaKirim) { kirim() },
                     contentAlignment = Alignment.Center,
                 ) {

@@ -367,7 +367,7 @@ private fun ActionPill(
             .background(if (danger) KyoraCard else KyoraPrimary.copy(alpha = 0.14f))
             .border(
                 1.dp,
-                if (danger) KyoraBorder else KyoraPrimary.copy(alpha = 0.35f),
+                if (danger) com.kyora.app.ui.theme.KacaGaris else KyoraPrimary.copy(alpha = 0.35f),
                 RoundedCornerShape(12.dp),
             )
             .clickable { onClick() }

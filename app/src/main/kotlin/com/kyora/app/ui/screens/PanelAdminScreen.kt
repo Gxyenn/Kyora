@@ -147,8 +147,8 @@ fun PanelAdminScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(KyoraCard)
-                        .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
                         .padding(14.dp),
                 ) {
                     when (mode) {
@@ -277,7 +277,7 @@ fun PanelAdminScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(KyoraCard.copy(alpha = 0.6f))
-                        .border(1.dp, KyoraBorder.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -409,7 +409,7 @@ private fun AksiUtama(
             )
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.65f) else KyoraBorder.copy(alpha = 0.5f),
+                if (aktif) KyoraPrimary.copy(alpha = 0.65f) else com.kyora.app.ui.theme.KacaGaris,
                 RoundedCornerShape(16.dp),
             )
             .clickable { onClick() }
@@ -447,7 +447,7 @@ private fun KyoraField(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(KyoraBackground.copy(alpha = 0.55f))
-            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 11.dp),
         decorationBox = { inner ->
             if (nilai.isBlank()) Text(hint, color = KyoraMutedForeground, fontSize = 11.sp)
@@ -492,10 +492,10 @@ private fun BarisPengguna(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(13.dp))
-            .background(if (dipilih) KyoraPrimary.copy(alpha = 0.14f) else KyoraCard)
+            .background(if (dipilih) KyoraPrimary.copy(alpha = 0.14f) else com.kyora.app.ui.theme.KacaIsi)
             .border(
                 1.dp,
-                if (dipilih) KyoraPrimary.copy(alpha = 0.6f) else KyoraBorder.copy(alpha = 0.45f),
+                if (dipilih) KyoraPrimary.copy(alpha = 0.6f) else com.kyora.app.ui.theme.KacaGaris,
                 RoundedCornerShape(13.dp),
             )
             .clickable { onTap() }

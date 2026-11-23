@@ -732,7 +732,7 @@ private fun SignedOutCard(onLogin: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(KyoraCard)
+            .background(com.kyora.app.ui.theme.KacaIsi)
             .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
             .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

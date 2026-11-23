@@ -109,8 +109,8 @@ fun UserProfileSheet(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(KyoraCard)
-                        .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
@@ -140,8 +140,8 @@ fun UserProfileSheet(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(KyoraCard)
-                            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center,
                     ) {

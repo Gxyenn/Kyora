@@ -275,7 +275,7 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(KyoraCard)
+                        .background(com.kyora.app.ui.theme.KacaIsi)
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                 ) {
                     Text(label, color = KyoraMutedForeground, fontSize = 11.5.sp, modifier = Modifier.width(110.dp))
@@ -307,7 +307,7 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(KyoraCard)
+                        .background(com.kyora.app.ui.theme.KacaIsi)
                         .clickable { runCatching { uriHandler.openUri(url) } }
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

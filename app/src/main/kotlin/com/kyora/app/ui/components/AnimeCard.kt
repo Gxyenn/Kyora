@@ -437,7 +437,7 @@ fun EditorialAnimeCard(
                 .aspectRatio(3f / 4f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(KyoraCard)
-                .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(10.dp))
         ) {
             val poster = anime.poster
             if (!poster.isNullOrBlank()) {

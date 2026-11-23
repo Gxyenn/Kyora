@@ -414,10 +414,10 @@ private fun BarisWarna(aksen: Aksen, aktif: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (aktif) KyoraPrimary.copy(alpha = 0.10f) else KyoraCard)
+            .background(if (aktif) KyoraPrimary.copy(alpha = 0.10f) else com.kyora.app.ui.theme.KacaIsi)
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder.copy(alpha = 0.6f),
+                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else com.kyora.app.ui.theme.KacaGaris,
                 shape,
             )
             .clickable { onClick() }
@@ -463,10 +463,10 @@ private fun Pilihan(teks: String, keterangan: String, aktif: Boolean, onClick: (
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (aktif) KyoraPrimary.copy(alpha = 0.09f) else KyoraCard)
+            .background(if (aktif) KyoraPrimary.copy(alpha = 0.09f) else com.kyora.app.ui.theme.KacaIsi)
             .border(
                 1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.50f) else KyoraBorder.copy(alpha = 0.55f),
+                if (aktif) KyoraPrimary.copy(alpha = 0.50f) else com.kyora.app.ui.theme.KacaGaris,
                 shape,
             )
             .clickable { onClick() }

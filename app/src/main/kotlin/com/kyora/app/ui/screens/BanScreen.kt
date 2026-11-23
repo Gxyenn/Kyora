@@ -140,7 +140,7 @@ fun BanScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(KyoraCard)
+                    .background(com.kyora.app.ui.theme.KacaIsi)
                     .border(1.dp, KyoraRose.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                     .padding(15.dp),
             ) {
@@ -166,8 +166,8 @@ fun BanScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(KyoraCard)
-                    .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+                    .background(com.kyora.app.ui.theme.KacaIsi)
+                    .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
                     .padding(13.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

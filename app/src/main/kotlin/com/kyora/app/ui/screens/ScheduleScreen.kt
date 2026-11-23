@@ -195,7 +195,7 @@ private fun ScheduleHeader(
                 Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(KyoraCard)
+                    .background(com.kyora.app.ui.theme.KacaIsi)
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) {

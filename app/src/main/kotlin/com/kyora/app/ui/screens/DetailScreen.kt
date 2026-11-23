@@ -1040,18 +1040,17 @@ private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) KyoraPrimary.copy(alpha = 0.18f) else com.kyora.app.ui.theme.KacaIsi)
-            .border(
-                1.dp,
-                if (selected) KyoraPrimary.copy(alpha = 0.45f) else KyoraBorder,
-                RoundedCornerShape(50),
+            .background(
+                if (selected) androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari("order"))
+                else androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.kyora.app.ui.theme.KacaIsi, com.kyora.app.ui.theme.KacaIsi)),
             )
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(50))
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 8.dp)
     ) {
         Text(
             label,
-            color = if (selected) KyoraPrimary else KyoraForeground,
+            color = if (selected) Color.White else KyoraForeground,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -1305,9 +1304,9 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1326,12 +1325,15 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
                 Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
             }
         }
-        Icon(
-            KyoraIcons.PlayArrow,
-            contentDescription = null,
-            tint = KyoraPrimary,
-            modifier = Modifier.size(18.dp),
-        )
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari(anime.title))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(KyoraIcons.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
     }
 }
 

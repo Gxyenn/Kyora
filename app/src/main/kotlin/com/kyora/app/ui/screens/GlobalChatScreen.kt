@@ -365,10 +365,10 @@ fun GlobalChatScreen(
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(11.dp))
-                            .background(if (aktif) KyoraChatAccent.copy(alpha = 0.20f) else KyoraCard)
+                            .background(if (aktif) KyoraChatAccent.copy(alpha = 0.20f) else com.kyora.app.ui.theme.KacaIsi)
                             .border(
                                 1.dp,
-                                if (aktif) KyoraChatAccent.copy(alpha = 0.55f) else KyoraBorder,
+                                if (aktif) KyoraChatAccent.copy(alpha = 0.55f) else com.kyora.app.ui.theme.KacaGaris,
                                 RoundedCornerShape(11.dp),
                             )
                             .clickable {
@@ -512,8 +512,8 @@ fun GlobalChatScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(13.dp))
-                        .background(KyoraCard)
-                        .border(1.dp, KyoraBorder, RoundedCornerShape(13.dp))
+                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(13.dp))
                         .padding(horizontal = 13.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -611,7 +611,7 @@ fun GlobalChatScreen(
                         .size(46.dp)
                         .clip(RoundedCornerShape(15.dp))
                         .background(if (fotoCooldown > 0) KyoraCard else KyoraInput)
-                        .border(1.dp, KyoraBorder, RoundedCornerShape(15.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(15.dp))
                         .clickable(enabled = fotoCooldown <= 0) { pilihGambar.launch("image/*") },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -629,7 +629,7 @@ fun GlobalChatScreen(
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(KyoraInput)
-                        .border(1.dp, KyoraBorder, RoundedCornerShape(16.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
                         .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
@@ -658,8 +658,8 @@ fun GlobalChatScreen(
                         Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (bisaKirim) KyoraChatAccent else KyoraCard)
-                            .border(1.dp, if (bisaKirim) KyoraChatAccent else KyoraBorder, RoundedCornerShape(12.dp))
+                            .background(if (bisaKirim) KyoraChatAccent else com.kyora.app.ui.theme.KacaIsi)
+                            .border(1.dp, if (bisaKirim) KyoraChatAccent else com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
                             .clickable(enabled = bisaKirim) { kirim() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -786,7 +786,7 @@ private fun PengumumanItem(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(KyoraCard)
+                .background(com.kyora.app.ui.theme.KacaIsi)
                 .border(1.dp, KyoraAccent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
                 .padding(horizontal = 15.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

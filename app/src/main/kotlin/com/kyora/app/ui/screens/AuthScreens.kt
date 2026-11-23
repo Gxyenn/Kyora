@@ -663,8 +663,8 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), shape)
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, shape)
             .padding(16.dp),
     ) {
         Text(
@@ -750,7 +750,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
                     .background(if (accepted) KyoraPrimary else Color.Transparent)
                     .border(
                         1.5.dp,
-                        if (accepted) KyoraPrimary else KyoraBorder,
+                        if (accepted) KyoraPrimary else com.kyora.app.ui.theme.KacaGaris,
                         RoundedCornerShape(8.dp),
                     ),
                 contentAlignment = Alignment.Center,
@@ -1007,8 +1007,8 @@ private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) 
             .fillMaxWidth()
             .height(54.dp)
             .clip(shape)
-            .background(if (enabled) KyoraPrimary else KyoraCard)
-            .border(1.dp, if (enabled) Color.Transparent else KyoraBorder, shape)
+            .background(if (enabled) KyoraPrimary else com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, if (enabled) Color.Transparent else com.kyora.app.ui.theme.KacaGaris, shape)
             .clickable(enabled = enabled) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

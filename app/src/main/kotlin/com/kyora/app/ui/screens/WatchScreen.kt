@@ -462,7 +462,7 @@ fun WatchScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .background(KyoraCard.copy(alpha = 0.65f))
-                                                .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
                                                 .padding(10.dp),
                                             verticalAlignment = Alignment.Top,
                                         ) {
@@ -974,7 +974,7 @@ private fun WatchInfoCardSkeleton() {
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard.copy(alpha = 0.65f))
-            .border(1.dp, KyoraBorder.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {

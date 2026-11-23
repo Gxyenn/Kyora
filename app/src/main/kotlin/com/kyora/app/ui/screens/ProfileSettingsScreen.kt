@@ -287,8 +287,8 @@ fun ProfileSettingsScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(KyoraCard)
-                        .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
                         .padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -377,8 +377,8 @@ fun ProfileSettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(KyoraCard)
-                            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
                             .padding(14.dp),
                     ) {
                         Text("Pilihan ikon", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -412,8 +412,8 @@ fun ProfileSettingsScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(KyoraCard)
-                        .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
                         .padding(14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,7 +440,7 @@ fun ProfileSettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(KyoraBorder.copy(alpha = 0.25f))
-                            .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                     ) {
                         if (namaBaru.isEmpty()) {
@@ -473,8 +473,8 @@ fun ProfileSettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(KyoraCard)
-                            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
                             .padding(14.dp),
                     ) {
                         Text("Tag Developer", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -533,8 +533,8 @@ fun ProfileSettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(KyoraCard)
-                            .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
                             .padding(14.dp),
                     ) {
                         Text("Bingkai Foto", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -657,7 +657,7 @@ private fun PilihanWarna(
             .background(if (terpilih) warna.warna.copy(alpha = 0.22f) else Color.Transparent)
             .border(
                 width = if (terpilih) 2.dp else 1.dp,
-                color = if (terpilih) warna.warna.copy(alpha = 0.9f) else KyoraBorder,
+                color = if (terpilih) warna.warna.copy(alpha = 0.9f) else com.kyora.app.ui.theme.KacaGaris,
                 shape = CircleShape,
             )
             .clickable { onClick() },
@@ -717,7 +717,7 @@ private fun PilihanIkon(
             .background(if (terpilih) warna.copy(alpha = 0.22f) else KyoraBorder.copy(alpha = 0.22f))
             .border(
                 width = if (terpilih) 1.5.dp else 1.dp,
-                color = if (terpilih) warna.copy(alpha = 0.85f) else KyoraBorder.copy(alpha = 0.6f),
+                color = if (terpilih) warna.copy(alpha = 0.85f) else com.kyora.app.ui.theme.KacaGaris,
                 shape = RoundedCornerShape(11.dp),
             )
             .clickable { onClick() },
@@ -758,7 +758,7 @@ private fun IkonPilihan(
                 .background(KyoraBorder.copy(alpha = 0.4f))
                 .border(
                     if (terpilih) 2.5.dp else 1.dp,
-                    if (terpilih) KyoraPrimary else KyoraBorder,
+                    if (terpilih) KyoraPrimary else com.kyora.app.ui.theme.KacaGaris,
                     CircleShape,
                 )
                 .clickable(enabled = aktif) { onClick() },

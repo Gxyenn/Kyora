@@ -139,8 +139,8 @@ private fun SystemCard(item: InboxItem) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .padding(12.dp),
     ) {
         // Kepala pesan: selalu "System", bukan nama pengirim.

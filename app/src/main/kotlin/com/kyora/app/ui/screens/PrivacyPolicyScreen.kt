@@ -89,7 +89,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
                         Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(KyoraCard)
+                            .background(com.kyora.app.ui.theme.KacaIsi)
                             .clickable { bukaDiPeramban() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -192,8 +192,8 @@ private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(KyoraCard)
-                .border(1.dp, KyoraBorder.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                .background(com.kyora.app.ui.theme.KacaIsi)
+                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(20.dp))
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -234,7 +234,7 @@ private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.Transparent)
-                        .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
                         .clickable { onBrowser() }
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                 ) {

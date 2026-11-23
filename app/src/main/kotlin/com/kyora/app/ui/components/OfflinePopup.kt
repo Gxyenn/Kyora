@@ -74,8 +74,8 @@ fun OfflinePopup(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(KyoraCard)
-                .border(1.dp, KyoraBorder, RoundedCornerShape(22.dp))
+                .background(com.kyora.app.ui.theme.KacaDialog)
+                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(22.dp))
                 .padding(horizontal = 22.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

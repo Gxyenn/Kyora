@@ -169,8 +169,8 @@ private fun ChatManagerEntry(unread: Int, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -226,8 +226,8 @@ private fun ChatRow(item: InboxItem, unread: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (unread) KyoraPrimary.copy(alpha = 0.10f) else KyoraCard)
-            .border(1.dp, if (unread) KyoraPrimary.copy(alpha = 0.45f) else KyoraBorder, RoundedCornerShape(14.dp))
+            .background(if (unread) KyoraPrimary.copy(alpha = 0.10f) else com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, if (unread) KyoraPrimary.copy(alpha = 0.45f) else com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(11.dp)
             .then(Modifier.scale(1f)),
@@ -280,8 +280,8 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,

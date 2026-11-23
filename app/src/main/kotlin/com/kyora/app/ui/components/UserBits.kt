@@ -76,7 +76,7 @@ fun UserAvatar(
                 .size(size)
                 .clip(CircleShape)
                 .background(KyoraCard)
-                .border(1.dp, KyoraBorder.copy(alpha = 0.8f), CircleShape),
+                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (!avatarUrl.isNullOrBlank()) {

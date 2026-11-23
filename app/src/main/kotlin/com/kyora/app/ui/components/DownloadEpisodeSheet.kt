@@ -112,7 +112,7 @@ fun DownloadEpisodeSheet(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(KyoraCard)
+                .background(com.kyora.app.ui.theme.KacaIsi)
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

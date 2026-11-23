@@ -125,7 +125,7 @@ fun DownloadsScreen(
                             Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(KyoraCard)
+                                .background(com.kyora.app.ui.theme.KacaIsi)
                                 .clickable { KyoraDownloads.cobaLagiSemua() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -280,8 +280,8 @@ private fun KartuUnduhan(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
             .padding(13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

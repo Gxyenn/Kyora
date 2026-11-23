@@ -165,10 +165,10 @@ fun DownloadPickerSheet(
                             Modifier
                                 .size(50.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (aktif) KyoraPrimary else KyoraCard)
+                                .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KacaIsi)
                                 .border(
                                     1.5.dp,
-                                    if (aktif) KyoraPrimary else KyoraBorder,
+                                    if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KacaGaris,
                                     RoundedCornerShape(14.dp),
                                 )
                                 .clickable {
@@ -234,7 +234,7 @@ fun DownloadPickerSheet(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(KyoraCard)
+                .background(com.kyora.app.ui.theme.KacaIsi)
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
