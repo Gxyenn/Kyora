@@ -189,8 +189,8 @@ fun UpdateScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(com.kyora.app.ui.theme.KacaIsi)
-                    .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+                    .background(com.kyora.app.ui.theme.KacaBrush)
+                    .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
                     .padding(14.dp),
             ) {
                 Column {
@@ -336,8 +336,8 @@ fun UpdateStatusCard(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
             .padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

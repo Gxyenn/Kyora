@@ -75,7 +75,7 @@ fun OfflinePopup(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(com.kyora.app.ui.theme.KacaDialog)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(22.dp))
+                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(22.dp))
                 .padding(horizontal = 22.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -137,7 +137,7 @@ fun OfflinePopup(
                         alpha = if (sibuk) 0.88f else 1f
                     }
                     .clip(RoundedCornerShape(13.dp))
-                    .background(KyoraPrimary)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                     .clickable(
                         interactionSource = interaksi,
                         indication = null,
@@ -202,7 +202,7 @@ fun OfflinePopup(
                         .fillMaxWidth()
                         .graphicsLayer { scaleX = skala; scaleY = skala; alpha = if (membuka) .88f else 1f }
                         .clip(RoundedCornerShape(14.dp))
-                        .background(KyoraPrimary)
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                         .clickable(
                             interactionSource = interaksi,
                             indication = null,

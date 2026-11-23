@@ -76,7 +76,7 @@ fun KyoraTopBar(
                 Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(com.kyora.app.ui.theme.KacaIsi)
+                    .background(com.kyora.app.ui.theme.KacaBrush)
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -261,7 +261,7 @@ fun IconAction(
         Modifier
             .size(36.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {

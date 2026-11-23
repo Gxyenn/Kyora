@@ -234,7 +234,7 @@ fun DownloadPickerSheet(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(com.kyora.app.ui.theme.KacaIsi)
+                .background(com.kyora.app.ui.theme.KacaBrush)
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -512,8 +512,8 @@ fun GlobalChatScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(13.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(13.dp))
+                        .background(com.kyora.app.ui.theme.KacaBrush)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(13.dp))
                         .padding(horizontal = 13.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -611,7 +611,7 @@ fun GlobalChatScreen(
                         .size(46.dp)
                         .clip(RoundedCornerShape(15.dp))
                         .background(if (fotoCooldown > 0) KyoraCard else KyoraInput)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(15.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(15.dp))
                         .clickable(enabled = fotoCooldown <= 0) { pilihGambar.launch("image/*") },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -629,7 +629,7 @@ fun GlobalChatScreen(
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(KyoraInput)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
                         .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
@@ -786,7 +786,7 @@ private fun PengumumanItem(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(com.kyora.app.ui.theme.KacaIsi)
+                .background(com.kyora.app.ui.theme.KacaBrush)
                 .border(1.dp, KyoraAccent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
                 .padding(horizontal = 15.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

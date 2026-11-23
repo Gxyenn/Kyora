@@ -112,7 +112,7 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit) {
         Modifier
             .size(72.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(
                 1.dp,
                 when {

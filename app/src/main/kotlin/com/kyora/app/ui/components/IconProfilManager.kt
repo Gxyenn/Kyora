@@ -158,8 +158,8 @@ fun IconProfilManager() {
                             Modifier
                                 .size(54.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(com.kyora.app.ui.theme.KacaIsi)
-                                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp)),
+                                .background(com.kyora.app.ui.theme.KacaBrush)
+                                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp)),
                         ) {
                             AsyncImage(
                                 model = item.url,

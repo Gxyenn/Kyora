@@ -205,8 +205,8 @@ private fun BrowseHeader(
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KacaIsi)
-                    .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(50))
+                    .background(com.kyora.app.ui.theme.KacaBrush)
+                    .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(50))
                     .padding(horizontal = 9.dp, vertical = 4.dp),
             ) {
                 Text(
@@ -243,8 +243,8 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             // Kartu transparan, tanpa gradasi — sama seperti kartu riwayat & list lain.
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .padding(10.dp),
     ) {
@@ -312,7 +312,7 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary)
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -346,7 +346,7 @@ private fun BrowseTag(text: String) {
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
@@ -381,8 +381,8 @@ private fun FeaturedBrowseSkeleton() {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
             .padding(10.dp),
     ) {
         com.kyora.app.ui.components.KyoraSkeleton(

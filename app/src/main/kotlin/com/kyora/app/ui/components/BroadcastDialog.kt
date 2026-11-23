@@ -179,7 +179,7 @@ private fun BroadcastMark(popup: BroadcastPopup) {
             Modifier
                 .size(72.dp)
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KacaIsi)
+                .background(com.kyora.app.ui.theme.KacaBrush)
                 .border(1.5.dp, KyoraPrimary.copy(alpha = 0.55f), RoundedCornerShape(50)),
             contentAlignment = Alignment.Center,
         ) {

@@ -209,8 +209,8 @@ private fun SearchField(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(26.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(26.dp))
             .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -218,7 +218,7 @@ private fun SearchField(
             Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.PaletGradien[1])),
+                .background(com.kyora.app.ui.theme.kilapBrush(com.kyora.app.ui.theme.PaletGradien[1])),
             contentAlignment = Alignment.Center,
         ) {
             Icon(KyoraIcons.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))

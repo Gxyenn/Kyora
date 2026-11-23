@@ -269,8 +269,8 @@ private fun HistoryRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             // Kartu transparan: mengikuti latar, bukan blok warna dengan gradasi.
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
             .clickable { onResume() }
             .padding(9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +319,7 @@ private fun HistoryRow(
                         .fillMaxWidth(entry.progress)
                         .height(3.5.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(KyoraPrimary)
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 )
             }
             Spacer(Modifier.height(4.dp))

@@ -112,7 +112,7 @@ fun DownloadEpisodeSheet(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(com.kyora.app.ui.theme.KacaIsi)
+                .background(com.kyora.app.ui.theme.KacaBrush)
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -141,7 +141,7 @@ fun DownloadEpisodeSheet(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(KyoraPrimary)
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 .clickable { onConfirm(kualitas) }
                 .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center,

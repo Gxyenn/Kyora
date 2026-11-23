@@ -147,8 +147,8 @@ fun PanelAdminScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+                        .background(com.kyora.app.ui.theme.KacaBrush)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
                         .padding(14.dp),
                 ) {
                     when (mode) {
@@ -277,7 +277,7 @@ fun PanelAdminScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(KyoraCard.copy(alpha = 0.6f))
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -447,7 +447,7 @@ private fun KyoraField(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(KyoraBackground.copy(alpha = 0.55f))
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 11.dp),
         decorationBox = { inner ->
             if (nilai.isBlank()) Text(hint, color = KyoraMutedForeground, fontSize = 11.sp)

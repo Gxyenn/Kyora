@@ -1015,7 +1015,7 @@ fun OwnerPanelScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(KyoraInput.copy(alpha = 0.5f))
-                                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+                                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -1403,8 +1403,8 @@ private fun IdentityCard(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1506,8 +1506,8 @@ private fun PanelSection(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
@@ -1642,7 +1642,7 @@ private fun QuickAction(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(KyoraInput)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
             .clickable(enabled = !busy) { onClick() }
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1813,7 +1813,7 @@ private fun PanelNote(text: String) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(1.dp, warna.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {

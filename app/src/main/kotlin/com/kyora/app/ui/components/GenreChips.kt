@@ -76,10 +76,10 @@ fun GenreChip(
         Modifier
             .clip(shape)
             .background(
-                if (selected) androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari(label))
-                else androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.kyora.app.ui.theme.KacaIsi, com.kyora.app.ui.theme.KacaIsi)),
+                if (selected) com.kyora.app.ui.theme.KyoraPrimaryBrush
+                else com.kyora.app.ui.theme.KacaBrush,
             )
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, shape)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -196,8 +196,8 @@ fun GenreBottomSheet(
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(com.kyora.app.ui.theme.KacaIsi)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
+                            .background(com.kyora.app.ui.theme.KacaBrush)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
                             .clickable { onGenre(g) }
                             .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

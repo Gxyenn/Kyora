@@ -580,8 +580,8 @@ private fun IdentityCard(
         Modifier
             .fillMaxWidth()
             .clip(bentukKartu)
-            .background(GlassFill)
-            .border(1.dp, GlassLine, bentukKartu)
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, bentukKartu)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -620,9 +620,7 @@ private fun IdentityCard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFF8E7BFF), Color(0xFF5B3FE0)),
-                        ),
+                        com.kyora.app.ui.theme.KyoraPrimaryBrush,
                     )
                     .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -683,8 +681,8 @@ private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
         modifier
             .height(132.dp)
             .clip(bentuk)
-            .background(GlassFill)
-            .border(1.dp, GlassLine, bentuk)
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, bentuk)
             .clickable { tile.onClick() }
             .padding(14.dp),
     ) {
@@ -692,7 +690,7 @@ private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
             Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(tile.gradient)),
+                .background(com.kyora.app.ui.theme.kilapBrush(tile.gradient)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -732,7 +730,7 @@ private fun SignedOutCard(onLogin: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
             .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -752,7 +750,7 @@ private fun SignedOutCard(onLogin: () -> Unit) {
         Row(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .background(KyoraPrimary)
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 .clickable { onLogin() }
                 .padding(horizontal = 20.dp, vertical = 10.dp),
         ) {
@@ -769,7 +767,7 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(GlassFill)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(1.dp, GlassLine, RoundedCornerShape(22.dp))
             .padding(15.dp),
     ) {

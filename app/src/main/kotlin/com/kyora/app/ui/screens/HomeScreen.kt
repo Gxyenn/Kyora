@@ -466,8 +466,8 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -638,7 +638,7 @@ private fun ChatTicker(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(com.kyora.app.ui.theme.KacaIsi)
+                .background(com.kyora.app.ui.theme.KacaBrush)
                 .border(1.dp, warnaBorder, RoundedCornerShape(14.dp))
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -731,7 +731,7 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
         Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -763,7 +763,7 @@ private fun HeaderIcon(
         Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -918,7 +918,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(7.dp))
-                        .background(KyoraPrimary)
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
@@ -977,7 +977,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 Modifier
                     // Tombol aksi utama: isian aksen penuh, tanpa gradasi.
                     .clip(RoundedCornerShape(50))
-                    .background(KyoraPrimary)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                     .padding(horizontal = 15.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

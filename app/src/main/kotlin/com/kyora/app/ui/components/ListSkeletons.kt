@@ -54,8 +54,8 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(20.dp))
             .padding(horizontal = 9.dp, vertical = 9.dp),
     ) {
         KyoraSkeleton(
@@ -111,8 +111,8 @@ fun AnimeGridSkeleton(
                         Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(com.kyora.app.ui.theme.KacaIsi)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(22.dp))
+                            .background(com.kyora.app.ui.theme.KacaBrush)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(22.dp))
                             .padding(6.dp),
                     ) {
                         KyoraSkeleton(

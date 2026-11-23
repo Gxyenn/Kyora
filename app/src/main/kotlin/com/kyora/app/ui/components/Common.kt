@@ -91,7 +91,7 @@ fun GlassPanel(
         modifier
             .clip(shape)
             .background(color)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, shape)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape)
     ) { content() }
 }
 
@@ -237,7 +237,7 @@ fun ActionRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -334,8 +334,8 @@ fun StateMessage(
             Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(com.kyora.app.ui.theme.KacaIsi)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp)),
+                .background(com.kyora.app.ui.theme.KacaBrush)
+                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -366,7 +366,7 @@ fun StateMessage(
             Box(
                 Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(KyoraPrimary)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                     .clickable { onAction() }
                     .padding(horizontal = 18.dp, vertical = 9.dp),
             ) {

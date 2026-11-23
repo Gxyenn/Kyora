@@ -172,7 +172,7 @@ fun ChatManagerScreen(
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(KyoraInput)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
                 .padding(horizontal = 13.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -370,7 +370,7 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -421,7 +421,7 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(KyoraPrimary)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
                 Text(
@@ -461,7 +461,7 @@ private fun BarisOrang(
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(
                 1.dp,
                 if (unggulan) KyoraAccent.copy(alpha = 0.30f) else com.kyora.app.ui.theme.KacaGaris,
@@ -637,8 +637,8 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

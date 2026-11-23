@@ -287,8 +287,8 @@ fun ProfileSettingsScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+                        .background(com.kyora.app.ui.theme.KacaBrush)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
                         .padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -377,8 +377,8 @@ fun ProfileSettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(com.kyora.app.ui.theme.KacaIsi)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+                            .background(com.kyora.app.ui.theme.KacaBrush)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
                             .padding(14.dp),
                     ) {
                         Text("Pilihan ikon", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -412,8 +412,8 @@ fun ProfileSettingsScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+                        .background(com.kyora.app.ui.theme.KacaBrush)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
                         .padding(14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,7 +440,7 @@ fun ProfileSettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(KyoraBorder.copy(alpha = 0.25f))
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                     ) {
                         if (namaBaru.isEmpty()) {
@@ -473,8 +473,8 @@ fun ProfileSettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(com.kyora.app.ui.theme.KacaIsi)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+                            .background(com.kyora.app.ui.theme.KacaBrush)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
                             .padding(14.dp),
                     ) {
                         Text("Tag Developer", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -533,8 +533,8 @@ fun ProfileSettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(com.kyora.app.ui.theme.KacaIsi)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+                            .background(com.kyora.app.ui.theme.KacaBrush)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
                             .padding(14.dp),
                     ) {
                         Text("Bingkai Foto", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -776,7 +776,7 @@ private fun IkonPilihan(
                     .align(Alignment.BottomEnd)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(KyoraPrimary)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                     .border(2.dp, KyoraCard, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {

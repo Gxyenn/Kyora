@@ -101,7 +101,7 @@ fun UserPickerSheet(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(KyoraInput)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

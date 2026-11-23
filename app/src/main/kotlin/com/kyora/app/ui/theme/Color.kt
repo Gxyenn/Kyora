@@ -178,3 +178,23 @@ val PaletGradien: List<List<Color>> = listOf(
 )
 fun gradienDari(seed: String): List<Color> =
     PaletGradien[(seed.hashCode() and 0x7fffffff) % PaletGradien.size]
+
+/** Kilau putih tipis di bagian atas permukaan kaca, memudar ke bawah. */
+val KacaBrush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+    listOf(Color(0x2EFFFFFF), Color(0x0DFFFFFF)),
+)
+val KacaGarisBrush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+    listOf(Color(0x59FFFFFF), Color(0x14FFFFFF)),
+)
+
+/** Ungu aksen dengan kilau putih di atas — untuk tombol, chip aktif, dan tab aktif. */
+val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
+    get() = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(androidx.compose.ui.graphics.lerp(KyoraPrimary, Color.White, 0.30f), KyoraPrimary),
+    )
+
+/** Gradien ikon dengan kilau putih di atas. */
+fun kilapBrush(c: List<Color>): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(androidx.compose.ui.graphics.lerp(c.first(), Color.White, 0.38f), c.first(), c.last()),
+    )

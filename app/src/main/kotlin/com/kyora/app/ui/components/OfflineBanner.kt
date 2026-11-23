@@ -80,7 +80,7 @@ fun OfflineBanner(
             .background(
                 SolidColor(KyoraCard.copy(alpha = 0.92f)),
             )
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
             .clickable(interactionSource = interaksi, indication = null) { onOpenDownloads() }
             .padding(start = 11.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

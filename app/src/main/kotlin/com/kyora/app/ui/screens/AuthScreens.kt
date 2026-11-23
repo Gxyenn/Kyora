@@ -310,7 +310,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                     .navigationBarsPadding()
                     .padding(bottom = 66.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(KyoraPrimary)
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                     .clickable(enabled = !memeriksa) { cobaLagi++ }
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +357,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                         .fillMaxHeight()
                         .fillMaxWidth(bar)
                         .clip(CircleShape)
-                        .background(KyoraPrimary),
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                 )
             }
         }
@@ -663,8 +663,8 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, shape)
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape)
             .padding(16.dp),
     ) {
         Text(

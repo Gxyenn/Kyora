@@ -89,7 +89,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
                         Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .background(com.kyora.app.ui.theme.KacaBrush)
                             .clickable { bukaDiPeramban() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -192,8 +192,8 @@ private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(com.kyora.app.ui.theme.KacaIsi)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(20.dp))
+                .background(com.kyora.app.ui.theme.KacaBrush)
+                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(20.dp))
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -224,7 +224,7 @@ private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(KyoraPrimary)
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                         .clickable { onRetry() }
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                 ) {
@@ -234,7 +234,7 @@ private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.Transparent)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
                         .clickable { onBrowser() }
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                 ) {

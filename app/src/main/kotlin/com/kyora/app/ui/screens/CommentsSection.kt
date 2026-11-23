@@ -868,7 +868,7 @@ private fun Composer(
             // keyboard sehingga yang sedang diketik tidak terlihat.
             .imePadding()
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(
                 1.dp,
                 if (replyToName != null) KyoraPrimary.copy(alpha = 0.5f) else com.kyora.app.ui.theme.KacaGaris,
@@ -1002,7 +1002,7 @@ private fun LoginPrompt(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(14.dp),
@@ -1031,8 +1031,8 @@ private fun CommentNote(title: String, subtitle: String) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
             .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

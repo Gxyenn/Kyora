@@ -125,7 +125,7 @@ fun DownloadsScreen(
                             Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(com.kyora.app.ui.theme.KacaIsi)
+                                .background(com.kyora.app.ui.theme.KacaBrush)
                                 .clickable { KyoraDownloads.cobaLagiSemua() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -280,8 +280,8 @@ private fun KartuUnduhan(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
             .padding(13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -652,7 +652,7 @@ private fun GarisProgres(progres: Float) {
                 .fillMaxWidth(progres.coerceIn(0.02f, 1f))
                 .height(3.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(KyoraPrimary)
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
         )
     }
 }

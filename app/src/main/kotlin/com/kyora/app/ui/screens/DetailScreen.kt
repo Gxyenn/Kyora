@@ -409,8 +409,8 @@ private fun UnduhButton(
         Modifier
             .size(42.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
             .clickable(enabled = tersedia) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -595,7 +595,7 @@ private fun InfoPill(
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .border(
                 1.dp,
                 if (accent) KyoraGold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
@@ -827,7 +827,7 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(KyoraPrimary)
+            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
             .clickable { onClick() }
             .padding(vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,
@@ -882,7 +882,7 @@ private fun InfoPanel(d: AnimeDetail) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KacaIsi)
+                    .background(com.kyora.app.ui.theme.KacaBrush)
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1041,10 +1041,10 @@ private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (selected) androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari("order"))
-                else androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.kyora.app.ui.theme.KacaIsi, com.kyora.app.ui.theme.KacaIsi)),
+                if (selected) com.kyora.app.ui.theme.KyoraPrimaryBrush
+                else com.kyora.app.ui.theme.KacaBrush,
             )
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(50))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(50))
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 8.dp)
     ) {
@@ -1063,8 +1063,8 @@ private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1184,7 +1184,7 @@ private fun EpisodeRow(
                         .padding(5.dp)
                         .size(18.dp)
                         .clip(CircleShape)
-                        .background(KyoraPrimary),
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1216,7 +1216,7 @@ private fun EpisodeRow(
                         Modifier
                             .fillMaxWidth(entry.progress.coerceIn(0.03f, 0.98f))
                             .height(3.dp)
-                            .background(KyoraPrimary),
+                            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                     )
                 }
             }
@@ -1305,8 +1305,8 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1329,7 +1329,7 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
             Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari(anime.title))),
+                .background(com.kyora.app.ui.theme.kilapBrush(com.kyora.app.ui.theme.gradienDari(anime.title))),
             contentAlignment = Alignment.Center,
         ) {
             Icon(KyoraIcons.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))

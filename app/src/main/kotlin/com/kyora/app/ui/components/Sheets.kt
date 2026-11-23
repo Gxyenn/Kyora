@@ -102,7 +102,7 @@ fun SheetHeader(
             Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari(title))),
+                .background(com.kyora.app.ui.theme.kilapBrush(com.kyora.app.ui.theme.gradienDari(title))),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
@@ -175,7 +175,7 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .background(com.kyora.app.ui.theme.KacaBrush)
                             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     ) {
@@ -275,7 +275,7 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .background(com.kyora.app.ui.theme.KacaBrush)
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                 ) {
                     Text(label, color = KyoraMutedForeground, fontSize = 11.5.sp, modifier = Modifier.width(110.dp))
@@ -307,7 +307,7 @@ fun AppInfoSheet(appVersion: String, onDismiss: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .background(com.kyora.app.ui.theme.KacaBrush)
                         .clickable { runCatching { uriHandler.openUri(url) } }
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

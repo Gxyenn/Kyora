@@ -67,7 +67,7 @@ fun KyoraMascotCard(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, shape),
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape),
     )
 }
 
@@ -86,7 +86,7 @@ fun KyoraFaceAvatar(
             .size(size)
             .clip(CircleShape)
             .then(
-                if (border) Modifier.border(1.dp, com.kyora.app.ui.theme.KacaGaris, CircleShape)
+                if (border) Modifier.border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, CircleShape)
                 else Modifier
             ),
     )

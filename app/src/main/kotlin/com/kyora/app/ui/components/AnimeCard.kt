@@ -73,8 +73,8 @@ fun AnimeCard(
     Column(
         modifier
             .clip(RoundedCornerShape(22.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(22.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(22.dp))
             .kyoraClickable(onClick = onClick)
             .padding(6.dp)
     ) {
@@ -218,8 +218,8 @@ fun AnimeListRow(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(20.dp))
             .clickable { onClick() }
             .padding(horizontal = 9.dp, vertical = 9.dp),
         // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
@@ -328,7 +328,7 @@ private fun CardInfoTag(text: String) {
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaBrush)
             .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
@@ -440,7 +440,7 @@ fun EditorialAnimeCard(
                 .aspectRatio(3f / 4f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(KyoraCard)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(10.dp))
+                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(10.dp))
         ) {
             val poster = anime.poster
             if (!poster.isNullOrBlank()) {

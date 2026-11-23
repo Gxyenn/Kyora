@@ -329,7 +329,7 @@ fun ChatScreen(
                     Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
+                        .background(com.kyora.app.ui.theme.KacaBrush)
                         .clickable { onOpenProfile(peerId) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -537,8 +537,8 @@ fun ChatScreen(
                     Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .background(com.kyora.app.ui.theme.KacaIsi)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(15.dp))
+                        .background(com.kyora.app.ui.theme.KacaBrush)
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(15.dp))
                         .clickable(enabled = !sending && lampiran.size < ImageUpload.MAKS_GAMBAR) {
                             pilihGambar.launch("image/*")
                         },
@@ -558,7 +558,7 @@ fun ChatScreen(
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(KyoraInput)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
                         .padding(horizontal = 13.dp, vertical = 11.dp),
                 ) {
                     if (draft.isBlank()) {

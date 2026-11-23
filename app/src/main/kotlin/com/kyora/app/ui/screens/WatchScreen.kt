@@ -462,7 +462,7 @@ fun WatchScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .background(KyoraCard.copy(alpha = 0.65f))
-                                                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+                                                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
                                                 .padding(10.dp),
                                             verticalAlignment = Alignment.Top,
                                         ) {
@@ -634,8 +634,8 @@ private fun DownloadEntryRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaBrush)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(horizontal = 13.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -974,7 +974,7 @@ private fun WatchInfoCardSkeleton() {
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(KyoraCard.copy(alpha = 0.65f))
-            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
