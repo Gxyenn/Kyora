@@ -83,15 +83,15 @@ fun Modifier.softBlur(radius: Dp): Modifier =
 fun GlassPanel(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(20.dp),
-    color: Color = GlassSurface,
-    borderColor: Color = GlassBorder,
+    color: Color = com.kyora.app.ui.theme.KacaIsi,
+    borderColor: Color = com.kyora.app.ui.theme.KacaGaris,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier
             .clip(shape)
             .background(color)
-            .border(1.dp, KyoraHairline, shape)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, shape)
     ) { content() }
 }
 

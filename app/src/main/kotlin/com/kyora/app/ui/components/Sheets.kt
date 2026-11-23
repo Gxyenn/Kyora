@@ -175,7 +175,7 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.06f))
+                            .background(com.kyora.app.ui.theme.KacaIsi)
                             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     ) {

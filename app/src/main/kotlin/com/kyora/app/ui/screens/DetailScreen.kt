@@ -595,7 +595,7 @@ private fun InfoPill(
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.06f))
+            .background(com.kyora.app.ui.theme.KacaIsi)
             .border(
                 1.dp,
                 if (accent) KyoraGold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
@@ -882,7 +882,7 @@ private fun InfoPanel(d: AnimeDetail) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.05f))
+                    .background(com.kyora.app.ui.theme.KacaIsi)
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,

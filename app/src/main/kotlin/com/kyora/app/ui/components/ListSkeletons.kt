@@ -53,10 +53,10 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.035f))
-            .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(20.dp))
+            .padding(horizontal = 9.dp, vertical = 9.dp),
     ) {
         KyoraSkeleton(
             Modifier.size(width = LIST_POSTER_W, height = LIST_POSTER_H),
@@ -107,7 +107,14 @@ fun AnimeGridSkeleton(
                 horizontalArrangement = Arrangement.spacedBy(13.dp),
             ) {
                 repeat(diBaris) {
-                    Column(Modifier.weight(1f)) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(22.dp))
+                            .padding(6.dp),
+                    ) {
                         KyoraSkeleton(
                             Modifier
                                 .fillMaxWidth()
@@ -115,7 +122,7 @@ fun AnimeGridSkeleton(
                             radius = 16.dp,
                         )
                         // Judul (2 baris × 16dp) + keterangan, sama dengan AnimeCard.
-                        Column(Modifier.padding(horizontal = 3.dp, vertical = 8.dp)) {
+                        Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
                             KyoraSkeleton(Modifier.fillMaxWidth(0.9f).height(11.dp), radius = 5.dp)
                             Spacer(Modifier.height(5.dp))
                             KyoraSkeleton(Modifier.fillMaxWidth(0.6f).height(11.dp), radius = 5.dp)

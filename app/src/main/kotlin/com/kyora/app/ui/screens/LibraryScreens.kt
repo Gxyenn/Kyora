@@ -269,8 +269,8 @@ private fun HistoryRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             // Kartu transparan: mengikuti latar, bukan blok warna dengan gradasi.
-            .background(Color.White.copy(alpha = 0.035f))
-            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .clickable { onResume() }
             .padding(9.dp),
         verticalAlignment = Alignment.CenterVertically,

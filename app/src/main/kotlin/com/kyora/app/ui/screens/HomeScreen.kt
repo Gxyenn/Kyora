@@ -466,8 +466,8 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(GlassSurface)
-            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -638,7 +638,7 @@ private fun ChatTicker(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.035f))
+                .background(com.kyora.app.ui.theme.KacaIsi)
                 .border(1.dp, warnaBorder, RoundedCornerShape(14.dp))
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 9.dp),

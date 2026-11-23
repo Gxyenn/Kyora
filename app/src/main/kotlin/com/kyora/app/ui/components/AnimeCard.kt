@@ -72,8 +72,11 @@ fun AnimeCard(
 
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(22.dp))
             .kyoraClickable(onClick = onClick)
+            .padding(6.dp)
     ) {
         Box(
             Modifier
@@ -154,7 +157,7 @@ fun AnimeCard(
         }
 
         if (showTitle) {
-            Column(Modifier.padding(horizontal = 3.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
                 Text(
                     text = anime.title,
                     color = KyoraForeground,
@@ -214,11 +217,11 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.035f))
-            .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(20.dp))
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 9.dp, vertical = 9.dp),
         // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
         // menciptakan lubang kosong besar di tengah baris.
         verticalAlignment = Alignment.Top,
@@ -325,7 +328,7 @@ private fun CardInfoTag(text: String) {
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.05f))
+            .background(com.kyora.app.ui.theme.KacaIsi)
             .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }

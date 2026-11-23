@@ -73,7 +73,7 @@ fun KyoraBadgeStyleSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFF0B0913))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                        .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(16.dp))
                         .padding(vertical = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {

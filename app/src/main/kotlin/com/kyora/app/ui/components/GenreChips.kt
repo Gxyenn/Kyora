@@ -76,20 +76,16 @@ fun GenreChip(
         Modifier
             .clip(shape)
             .background(
-                if (selected) KyoraAccent.copy(alpha = 0.16f)
-                else Color.White.copy(alpha = 0.05f),
+                if (selected) androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.gradienDari(label))
+                else androidx.compose.ui.graphics.Brush.linearGradient(listOf(com.kyora.app.ui.theme.KacaIsi, com.kyora.app.ui.theme.KacaIsi)),
             )
-            .border(
-                1.dp,
-                if (selected) KyoraAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
-                shape,
-            )
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, shape)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
             label,
-            color = if (selected) KyoraAccent else KyoraForeground.copy(alpha = 0.92f),
+            color = if (selected) Color.White else KyoraForeground.copy(alpha = 0.92f),
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

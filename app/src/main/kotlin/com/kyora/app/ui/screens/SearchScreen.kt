@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -207,18 +208,21 @@ private fun SearchField(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(GlassSurface)
-            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .clip(RoundedCornerShape(26.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(26.dp))
+            .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            KyoraIcons.Search,
-            contentDescription = null,
-            tint = KyoraPrimary,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(com.kyora.app.ui.theme.PaletGradien[1])),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(KyoraIcons.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
         Spacer(Modifier.width(12.dp))
         // Gaya teks dipakai bersama oleh placeholder dan input, sehingga kursor (blink) duduk
         // rapi di garis yang sama dan tidak melewati batas bawah kolom pencarian.
