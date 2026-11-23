@@ -28,9 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,9 +39,6 @@ import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.GlassBorder
 import com.kyora.app.ui.theme.GlassNavSurface
 import com.kyora.app.ui.theme.KyoraMutedForeground
-import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.StyleStore
-import com.kyora.app.ui.theme.warnaAksen
 
 /**
  * Tujuan navigasi utama Kyora.
@@ -90,15 +85,16 @@ fun KyoraNavBar(
         GlassPanel(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp),
-            shape = RoundedCornerShape(20.dp),
+                .height(68.dp),
+            shape = RoundedCornerShape(34.dp),
             color = GlassNavSurface,
             borderColor = GlassBorder,
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val itemWidth = maxWidth / tabs.size
+                val kotak = 48.dp
                 val indicatorOffset by animateDpAsState(
-                    targetValue = itemWidth * safeIndex,
+                    targetValue = itemWidth * safeIndex + (itemWidth - kotak) / 2,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow,
@@ -106,30 +102,18 @@ fun KyoraNavBar(
                     label = "navIndicator",
                 )
 
+                // Tab aktif: kotak membulat berisi gradien penuh yang meluncur antar tab.
                 Box(
                     Modifier
                         .offset(x = indicatorOffset)
-                        .width(itemWidth)
-                        .fillMaxHeight()
-                        // Dengan lima tab, jarak dalam penanda dikecilkan supaya bentuknya tetap
-                        // seimbang dan tidak bertabrakan dengan ikon tetangga.
-                        .padding(horizontal = 8.dp, vertical = 11.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(warnaAksen().copy(alpha = 0.16f))
-                        // Cahaya lembut di bawah ikon aktif — satu-satunya glow di navbar,
-                        // sesuai prinsip: cahaya hanya untuk elemen yang sedang dipilih.
-                        .drawBehind {
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        warnaAksen().copy(alpha = 0.22f),
-                                        Color.Transparent,
-                                    ),
-                                    center = Offset(size.width / 2f, size.height * 0.75f),
-                                    radius = size.width * 0.9f,
-                                ),
-                            )
-                        }
+                        .align(Alignment.CenterStart)
+                        .size(kotak)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF8E7BFF), Color(0xFF5B3FE0)),
+                            ),
+                        )
                 )
 
                 Row(Modifier.fillMaxSize()) {
@@ -159,7 +143,7 @@ private fun NavBarItem(
 ) {
     val haptic = LocalHapticFeedback.current
     val tint by animateColorAsState(
-        targetValue = if (selected) warnaAksen() else KyoraMutedForeground,
+        targetValue = if (selected) Color.White else KyoraMutedForeground,
         label = "navTint",
     )
     val iconScale by animateFloatAsState(
@@ -185,7 +169,7 @@ private fun NavBarItem(
             contentDescription = tab.title,
             tint = tint,
             modifier = Modifier
-                .size(21.dp)
+                .size(23.dp)
                 .scale(iconScale),
         )
     }

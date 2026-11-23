@@ -222,8 +222,70 @@ fun ProfileScreen(
                         historyCount = historyCount,
                         // Tombol gerigi di kartu identitas membuka **halaman pengaturan profil**
                         // (foto/ikon + nama), bukan lagi langsung dialog ganti nama.
-                        onEditName = onOpenProfileSettings,
+                        onEditName = { editingName = true },
+                        onOpenSettings = onOpenProfileSettings,
                     )
+                }
+            }
+
+            run {
+                val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
+                val tiles = buildList {
+                    add(BentoTile(KyoraIcons.Download, "Unduhan",
+                        if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
+                        listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)), onOpenDownloads))
+                    add(BentoTile(KyoraIcons.ChatBubble, "Tema Obrolan",
+                        "Ganti tampilan percakapan pribadimu",
+                        listOf(Color(0xFF5EE7F0), Color(0xFF2B8CF0)), onOpenThemePicker))
+                    add(BentoTile(KyoraIcons.Star, "Gaya Aplikasi",
+                        "Warna aksen dan gaya tampilan Kyora",
+                        listOf(Color(0xFF5DE2C0), Color(0xFF14A38B)), onOpenStylePicker))
+                    add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
+                        "Hapus cache API untuk melegakan penyimpanan",
+                        listOf(Color(0xFFFFB86B), Color(0xFFF2761E))) {
+                        repo.api.clearCache(); cacheCleared = true
+                    })
+                    add(BentoTile(KyoraIcons.History, "Sinkron Akun",
+                        if (repo.cloud.configured) "Tarik ulang koleksi & riwayat dari akun" else "Data tersimpan di perangkat ini",
+                        listOf(Color(0xFFB69CFF), Color(0xFF6C4DF0))) {
+                        if (repo.cloud.configured) {
+                            scope.launch {
+                                repo.pullFromCloud()
+                                bookmarkCount = repo.favourites().size
+                                historyCount = repo.history().size
+                            }
+                        }
+                    })
+                    if (pemilikDev) {
+                        add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Developer",
+                            "Admin, pengumuman, perawatan, dan rilis",
+                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenOwnerPanel))
+                    } else if (user?.role == UserRole.ADMIN) {
+                        add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Admin",
+                            "Lihat daftar pengguna Kyora",
+                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenAdminPanel))
+                    }
+                    add(BentoTile(KyoraIcons.Send, "Kirim Masukan",
+                        "Lapor bug atau saran fitur, rahasia ke Developer",
+                        listOf(Color(0xFF7FA8FF), Color(0xFF3B5BDB))) { tampilFeedback = true })
+                    add(BentoTile(KyoraIcons.Lock, "Kebijakan Privasi",
+                        "Cara Kyora menjaga datamu",
+                        listOf(Color(0xFF8BE28B), Color(0xFF2EA043)), onOpenPrivacy))
+                    add(BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
+                        "Versi dan info Kyora",
+                        listOf(Color(0xFFC2A3FF), Color(0xFF8E5BF2))) { showAppInfo = true })
+                    if (user != null) {
+                        add(BentoTile(KyoraIcons.Logout, "Keluar",
+                            "Keluar dari akun Google ini",
+                            listOf(Color(0xFFFF6B6B), Color(0xFFC92A2A))) { showSignOut = true })
+                    }
+                }
+                val baris = tiles.chunked(2)
+                items(baris.size) { i ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        baris[i].forEach { BentoCard(it, Modifier.weight(1f)) }
+                        if (baris[i].size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -327,203 +389,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Unduhan: pintu masuk ke episode yang sudah tersimpan di perangkat. Ditaruh
-            // sebelum Penyimpanan karena ini yang paling sering dicari orang.
-            item {
-                SettingsGroup("Unduhan") {
-                    ActionRow(
-                        label = "Unduhan saya",
-                        icon = KyoraIcons.Download,
-                        trailing = if (unduhanSiap > 0) "$unduhanSiap episode" else "Belum ada",
-                        onClick = onOpenDownloads,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Episode yang sudah tersimpan bisa ditonton tanpa internet — termasuk saat " +
-                            "aplikasi dibuka dalam keadaan koneksi putus.",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-            }
-
-            // Fitur pengaturan tema penuh (warna, latar & animasi) sudah DIHAPUS dari Profil.
-            // Gaya aplikasi kini tetap memakai bawaan Kyora — satu identitas visual untuk semua.
-
-            item {
-                SettingsGroup("Penyimpanan") {
-                    ActionRow(
-                        label = if (cacheCleared) "Cache dibersihkan" else "Bersihkan cache",
-                        icon = KyoraIcons.DeleteSweep,
-                        trailing = if (cacheCleared) "Selesai" else null,
-                        onClick = {
-                            repo.api.clearCache()
-                            cacheCleared = true
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    ActionRow(
-                        label = "Sinkronkan ulang data akun",
-                        icon = KyoraIcons.History,
-                        // Tidak menyebut nama layanan tempat data disimpan — cukup keadaannya.
-                        trailing = if (repo.cloud.configured) "Tersinkron" else "Lokal",
-                        onClick = {
-                            // Hanya berguna kalau backend sudah disiapkan; kalau belum,
-                            // tarikan akan gagal diam-diam dan itu membingungkan.
-                            if (repo.cloud.configured) {
-                                scope.launch {
-                                    repo.pullFromCloud()
-                                    bookmarkCount = repo.favourites().size
-                                    historyCount = repo.history().size
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-
-            // DUA panel terpisah: Panel Developer (hanya Developer/pemilik) dan Panel Admin
-            // (hanya admin biasa — isinya pengguna saja). Masing-masing tidak bisa dibuka dari
-            // menu yang bukan haknya.
-            val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
-            if (pemilikDev) {
-                item {
-                    SettingsGroup("Developer") {
-                        ActionRow(
-                            label = "Panel Developer",
-                            icon = KyoraIcons.AdminPanelSettings,
-                            trailing = "Kelola",
-                            onClick = onOpenOwnerPanel,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Kelola admin, pemblokiran, popup pengumuman, tautan sosial, mode perawatan, dan rilis.",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                            lineHeight = 15.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                }
-            } else if (user?.role == com.kyora.app.data.UserRole.ADMIN) {
-                item {
-                    SettingsGroup("Admin") {
-                        ActionRow(
-                            label = "Panel Admin",
-                            icon = KyoraIcons.AdminPanelSettings,
-                            trailing = "Buka",
-                            onClick = onOpenAdminPanel,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Lihat daftar pengguna Kyora.",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                            lineHeight = 15.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                }
-            }
-
-            item {
-                SettingsGroup("Lainnya") {
-                    ActionRow(
-                        label = "Tentang Aplikasi",
-                        icon = KyoraIcons.Info,
-                        onClick = { showAppInfo = true },
-                    )
-                    if (user != null) {
-                        Spacer(Modifier.height(8.dp))
-                        ActionRow(
-                            label = "Keluar dari akun",
-                            icon = KyoraIcons.Logout,
-                            danger = true,
-                            onClick = { showSignOut = true },
-                        )
-                    }
-                    // Kebijakan privasi — dipindah ke sini dari layar Settings foto.
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(KyoraCard)
-                            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                            .clickable { onOpenPrivacy() }
-                            .padding(horizontal = 15.dp, vertical = 13.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                KyoraIcons.Info,
-                                contentDescription = null,
-                                tint = KyoraMutedForeground,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                "Kebijakan Privasi",
-                                color = KyoraForeground,
-                                fontSize = 12.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text("Buka", color = KyoraMutedForeground, fontSize = 10.5.sp)
-                        }
-                    }
-
-                    // Feedback: paling bawah, terpisah visual - SELURUH KARTU CLICKABLE
-                    Spacer(Modifier.height(16.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(KyoraPrimary.copy(alpha = 0.12f))
-                            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                            // `clickable` dipasang **sebelum** `padding` supaya seluruh kartu benar-benar
-                            // bisa ditekan. Sebelumnya urutannya terbalik, jadi area 15dp di tepi kartu
-                            // (termasuk sebagian teksnya) tidak merespons sentuhan.
-                            .clickable { tampilFeedback = true }
-                            .padding(15.dp),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Kirim Masukan",
-                                    color = KyoraPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "Lapor bug, saran fitur, atau keluhan. Dikirim rahasia ke Developer.",
-                                    color = KyoraMutedForeground,
-                                    fontSize = 10.5.sp,
-                                    lineHeight = 14.sp,
-                                )
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Box(
-                                Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(KyoraPrimary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    KyoraIcons.Send,
-                                    contentDescription = "Kirim feedback",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
             item {
                 Text(
@@ -658,6 +523,28 @@ fun ProfileScreen(
 
 /* --------------------------------------------------------------------------------- kartu akun ---- */
 
+private val GlassFill = Color.White.copy(alpha = 0.06f)
+private val GlassLine = Color.White.copy(alpha = 0.10f)
+
+@Composable
+private fun GlassPill(label: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, GlassLine, RoundedCornerShape(50))
+            .clickable { onClick() }
+            .padding(horizontal = if (label != null) 14.dp else 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = label ?: "Pengaturan", tint = KyoraForeground, modifier = Modifier.size(16.dp))
+        if (label != null) {
+            Spacer(Modifier.width(7.dp))
+            Text(label, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 @Composable
 private fun IdentityCard(
     name: String,
@@ -673,144 +560,158 @@ private fun IdentityCard(
     bookmarkCount: Int,
     historyCount: Int,
     onEditName: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val sebagaiDeveloper = isDeveloper ||
         com.kyora.app.data.AccountConfig.isOwner(email) ||
         (role == UserRole.ADMIN && tag.equals("developer", true))
+    val pangkat = when {
+        sebagaiDeveloper -> "DEVELOPER"
+        role == UserRole.ADMIN -> "ADMIN"
+        tag.isNotBlank() -> tag.uppercase()
+        else -> "MEMBER"
+    }
+    val bentukKartu = RoundedCornerShape(28.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+            .clip(bentukKartu)
+            .background(GlassFill)
+            .border(1.dp, GlassLine, bentukKartu)
             .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            UserAvatar(avatarUrl, name, 58.dp, frameStyle = avatarFrame.ifBlank { null })
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                // Nama + satu lencana saja. Pita tag dipindah ke baris chip di bawah email
-                // supaya baris nama tetap lega dan tidak bertumpuk.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        name,
-                        color = KyoraForeground,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (sebagaiDeveloper) {
-                        Spacer(Modifier.width(5.dp))
-                        DevBadge(size = 15.dp, gayaBingkai = gayaTagDev(devTagStyle).bingkai)
-                    } else if (role == UserRole.ADMIN) {
-                        Spacer(Modifier.width(5.dp))
-                        AdminBadge(size = 15.dp)
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    email,
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Pita tag (jika ada) — hanya satu, tidak dobel dengan lencana di atas.
-                    if (sebagaiDeveloper) {
-                        DevRoleChip(
-                            fontSize = 8.5f,
-                            gaya = devTagStyle,
-                            denganLencana = false,
-                        )
-                    } else if (role == UserRole.ADMIN && adminTagStyle.isNotBlank()) {
-                        TagDevBanner(
-                            style = gayaTagDev(adminTagStyle),
-                            teks = tag.ifBlank { "ADMIN" }.uppercase(),
-                            fontSize = 8.5f,
-                        )
-                    } else if (tag.isNotBlank()) {
-                        Text(
-                            tag.uppercase(),
-                            color = KyoraAccent,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Black,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(KyoraAccent.copy(alpha = 0.14f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                    // ID publik: nomor 1–9 digit milik akun ini. Ketuk untuk menyalin.
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(KyoraBorder.copy(alpha = 0.35f))
-                            .clickable {
-                                if (publicId.isNotBlank()) {
-                                    clipboard.setText(
-                                        androidx.compose.ui.text.AnnotatedString(publicId),
-                                    )
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (publicId.isBlank()) "ID belum dibuat" else "ID $publicId",
-                            color = KyoraMutedForeground,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.3.sp,
-                        )
-                        if (publicId.isNotBlank()) {
-                            Spacer(Modifier.width(5.dp))
-                            Icon(
-                                KyoraIcons.ContentCopy,
-                                contentDescription = "Salin ID",
-                                tint = KyoraMutedForeground.copy(alpha = 0.7f),
-                                modifier = Modifier.size(9.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(KyoraBorder.copy(alpha = 0.5f))
-                    .clickable { onEditName() },
-                contentAlignment = Alignment.Center,
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Pil kiri: ID publik, ketuk untuk menyalin.
+            GlassPill(
+                label = if (publicId.isBlank()) "Profil" else "ID $publicId",
+                icon = KyoraIcons.Person,
             ) {
-                Icon(
-                    KyoraIcons.Settings,
-                    contentDescription = "Ubah nama",
-                    tint = KyoraForeground,
-                    modifier = Modifier.size(16.dp),
-                )
+                if (publicId.isNotBlank()) {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(publicId))
+                }
             }
+            Spacer(Modifier.weight(1f))
+            GlassPill("Edit", KyoraIcons.Edit, onEditName)
+            Spacer(Modifier.width(8.dp))
+            GlassPill(null, KyoraIcons.Settings, onOpenSettings)
         }
 
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth()) {
-            MiniStat("Bookmark", bookmarkCount.toString(), Modifier.weight(1f))
+        Spacer(Modifier.height(18.dp))
+        Box(contentAlignment = Alignment.BottomCenter) {
             Box(
                 Modifier
-                    .width(1.dp)
-                    .height(30.dp)
-                    .background(KyoraBorder)
+                    .padding(bottom = 10.dp)
+                    .border(2.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(5.dp),
+            ) {
+                UserAvatar(avatarUrl, name, 104.dp, frameStyle = avatarFrame.ifBlank { null })
+            }
+            Text(
+                pangkat,
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(Color(0xFF8E7BFF), Color(0xFF5B3FE0)),
+                        ),
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                name,
+                color = KyoraForeground,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (sebagaiDeveloper) {
+                Spacer(Modifier.width(6.dp))
+                DevBadge(size = 18.dp, gayaBingkai = gayaTagDev(devTagStyle).bingkai)
+            } else if (role == UserRole.ADMIN) {
+                Spacer(Modifier.width(6.dp))
+                AdminBadge(size = 18.dp)
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            email,
+            color = KyoraMutedForeground,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth()) {
+            MiniStat("Bookmark", bookmarkCount.toString(), Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(30.dp).background(GlassLine))
             MiniStat("Riwayat", historyCount.toString(), Modifier.weight(1f))
         }
+    }
+}
+
+private class BentoTile(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val subtitle: String,
+    val gradient: List<Color>,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
+    val bentuk = RoundedCornerShape(22.dp)
+    Column(
+        modifier
+            .height(132.dp)
+            .clip(bentuk)
+            .background(GlassFill)
+            .border(1.dp, GlassLine, bentuk)
+            .clickable { tile.onClick() }
+            .padding(14.dp),
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(tile.gradient)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            tile.title,
+            color = KyoraForeground,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            tile.subtitle,
+            color = KyoraMutedForeground,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -864,9 +765,9 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(GlassFill)
+            .border(1.dp, GlassLine, RoundedCornerShape(22.dp))
             .padding(15.dp),
     ) {
         // Judul polos tanpa garis aksen — sesuai permintaan pengguna.
