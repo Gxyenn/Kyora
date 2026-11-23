@@ -163,10 +163,10 @@ fun InfoChip(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (accent) KyoraPrimary.copy(alpha = 0.15f) else KyoraCard)
+            .background(if (accent) KyoraPrimary.copy(alpha = 0.15f) else com.kyora.app.ui.theme.KacaIsi)
             .border(
                 1.dp,
-                if (accent) KyoraPrimary.copy(alpha = 0.35f) else KyoraBorder,
+                if (accent) KyoraPrimary.copy(alpha = 0.35f) else com.kyora.app.ui.theme.KacaGaris,
                 RoundedCornerShape(10.dp),
             )
             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -237,7 +237,7 @@ fun ActionRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (danger) KyoraCard else KyoraBorder.copy(alpha = 0.25f))
+            .background(com.kyora.app.ui.theme.KacaIsi)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -329,8 +329,8 @@ fun StateMessage(
             Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(KyoraCard)
-                .border(1.dp, KyoraBorder, RoundedCornerShape(18.dp)),
+                .background(com.kyora.app.ui.theme.KacaIsi)
+                .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

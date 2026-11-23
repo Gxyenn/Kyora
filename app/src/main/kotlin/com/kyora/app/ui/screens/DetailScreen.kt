@@ -409,8 +409,8 @@ private fun UnduhButton(
         Modifier
             .size(42.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .clickable(enabled = tersedia) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -1040,7 +1040,7 @@ private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) KyoraPrimary.copy(alpha = 0.18f) else KyoraCard)
+            .background(if (selected) KyoraPrimary.copy(alpha = 0.18f) else com.kyora.app.ui.theme.KacaIsi)
             .border(
                 1.dp,
                 if (selected) KyoraPrimary.copy(alpha = 0.45f) else KyoraBorder,
@@ -1064,8 +1064,8 @@ private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1306,8 +1306,8 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -157,3 +157,7 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
     KyoraBorder = campur(Color(0xFF2B2738), dasar, 0.22f)
     KyoraMutedForeground = campur(Color(0xFF9C97AC), dasar, 0.14f)
 }
+
+/** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
+val KacaIsi = Color(0x0FFFFFFF)
+val KacaGaris = Color(0x1AFFFFFF)

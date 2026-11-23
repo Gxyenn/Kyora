@@ -634,8 +634,8 @@ private fun DownloadEntryRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(horizontal = 13.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -710,7 +710,7 @@ private fun EpisodeRow(
                     .size(52.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (unduhanSiap) KyoraViolet.copy(alpha = 0.22f) else KyoraCard
+                        if (unduhanSiap) KyoraViolet.copy(alpha = 0.22f) else com.kyora.app.ui.theme.KacaIsi
                     )
                     .border(
                         1.dp,
@@ -750,7 +750,7 @@ private fun EpisodeRow(
                 targetValue = when {
                     isCurrent -> KyoraViolet
                     sudah -> KyoraViolet.copy(alpha = 0.22f)
-                    else -> KyoraCard
+                    else -> com.kyora.app.ui.theme.KacaIsi
                 },
                 label = "epBg",
             )

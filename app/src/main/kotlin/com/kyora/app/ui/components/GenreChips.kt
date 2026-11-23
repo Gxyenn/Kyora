@@ -200,8 +200,8 @@ fun GenreBottomSheet(
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(KyoraCard)
-                            .border(1.dp, KyoraBorder, RoundedCornerShape(12.dp))
+                            .background(com.kyora.app.ui.theme.KacaIsi)
+                            .border(1.dp, com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(12.dp))
                             .clickable { onGenre(g) }
                             .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

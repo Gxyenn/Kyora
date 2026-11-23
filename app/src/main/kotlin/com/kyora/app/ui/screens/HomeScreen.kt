@@ -731,7 +731,7 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
         Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(KyoraCard)
+            .background(com.kyora.app.ui.theme.KacaIsi)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -763,7 +763,7 @@ private fun HeaderIcon(
         Modifier
             .size(38.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(KyoraCard)
+            .background(com.kyora.app.ui.theme.KacaIsi)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
