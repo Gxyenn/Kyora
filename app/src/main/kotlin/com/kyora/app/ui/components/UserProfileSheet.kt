@@ -34,6 +34,7 @@ import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSuccess
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Kartu profil pengguna.
@@ -108,9 +109,7 @@ fun UserProfileSheet(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(com.kyora.app.ui.theme.KacaBrush)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+                        .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
@@ -139,9 +138,7 @@ fun UserProfileSheet(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(com.kyora.app.ui.theme.KacaBrush)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+                            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center,
                     ) {

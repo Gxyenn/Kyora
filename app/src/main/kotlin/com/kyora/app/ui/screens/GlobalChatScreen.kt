@@ -93,6 +93,7 @@ import com.kyora.app.ui.theme.latarTema
 import com.kyora.app.data.ThemeStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * **Chat Global** — room bersama semua pengguna.
@@ -511,9 +512,7 @@ fun GlobalChatScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(com.kyora.app.ui.theme.KacaBrush)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(13.dp))
+                        .kacaCair(RoundedCornerShape(13.dp), elevasi = 14.dp)
                         .padding(horizontal = 13.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

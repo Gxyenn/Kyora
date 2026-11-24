@@ -49,6 +49,7 @@ import com.kyora.app.ui.theme.KyoraRose
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * **System** — pusat masukan pengguna.
@@ -138,9 +139,7 @@ private fun SystemCard(item: InboxItem) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
             .padding(12.dp),
     ) {
         // Kepala pesan: selalu "System", bukan nama pengirim.

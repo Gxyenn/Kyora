@@ -87,6 +87,7 @@ import com.kyora.app.ui.theme.latarTema
 import com.kyora.app.ui.theme.temaChat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kyora.app.ui.theme.kacaCair
 
 /* ---------------------------------------------------------------------------------- tata warna ---- */
 
@@ -662,9 +663,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape)
+            .kacaCair(shape, elevasi = 14.dp)
             .padding(16.dp),
     ) {
         Text(

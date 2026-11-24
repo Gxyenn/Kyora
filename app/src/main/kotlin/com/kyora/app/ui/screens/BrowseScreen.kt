@@ -66,6 +66,9 @@ import com.kyora.app.ui.theme.aksiGradien
 import com.kyora.app.ui.theme.KyoraVioletDeep
 import com.kyora.app.ui.theme.KyoraVioletSoft
 import kotlinx.coroutines.launch
+import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.theme.kacaCairDatar
+import com.kyora.app.ui.components.kyoraClickable
 
 /** Satu kategori di layar Browse. `action` adalah nama endpoint katalog. */
 private data class BrowseCategory(val action: String, val label: String)
@@ -204,9 +207,7 @@ private fun BrowseHeader(
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KacaBrush)
-                    .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(50))
+                    .kacaCair(RoundedCornerShape(50), elevasi = 14.dp)
                     .padding(horizontal = 9.dp, vertical = 4.dp),
             ) {
                 Text(
@@ -241,11 +242,9 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            // Kartu transparan, tanpa gradasi — sama seperti kartu riwayat & list lain.
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            // Kartu unggulan: kaca cair penuh — bayangan aksen membuatnya mengapung.
+            .kacaCair(RoundedCornerShape(16.dp), elevasi = 16.dp)
+            .kyoraClickable(onClick = onClick)
             .padding(10.dp),
     ) {
         Box(
@@ -345,9 +344,8 @@ private fun BrowseTag(text: String) {
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .kacaCairDatar(RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
 
@@ -380,9 +378,7 @@ private fun FeaturedBrowseSkeleton() {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
+            .kacaCair(RoundedCornerShape(16.dp), elevasi = 14.dp)
             .padding(10.dp),
     ) {
         com.kyora.app.ui.components.KyoraSkeleton(

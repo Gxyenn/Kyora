@@ -47,6 +47,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.delay
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Layar **pemblokiran akun**.
@@ -165,9 +166,7 @@ fun BanScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(com.kyora.app.ui.theme.KacaBrush)
-                    .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+                    .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
                     .padding(13.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

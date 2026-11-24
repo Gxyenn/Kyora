@@ -26,7 +26,7 @@ import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.PillTab
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.Hairline
-import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
@@ -63,7 +63,7 @@ private fun BrowseScaffold(
             .kyoraAmbientGlow()
             .padding(horizontal = 20.dp)
     ) {
-        KyoraTopBar(title = title, subtitle = subtitle, onBack = onBack)
+        KyoraPageTitle(title = title, subtitle = subtitle, onBack = onBack)
         Box(Modifier.padding(bottom = 12.dp)) { chips() }
         Hairline()
         Box(Modifier.weight(1f).padding(top = 14.dp)) {

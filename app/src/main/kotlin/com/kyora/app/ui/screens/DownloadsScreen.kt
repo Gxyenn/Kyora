@@ -71,6 +71,8 @@ import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.KyoraSuccess
 import com.kyora.app.ui.theme.KyoraViolet
 import com.kyora.app.ui.theme.KyoraVioletSoft
+import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.theme.kacaCairTipis
 
 /**
  * Halaman **Unduhan**.
@@ -112,20 +114,20 @@ fun DownloadsScreen(
             .fillMaxSize()
             .kyoraAmbientGlow()
     ) {
-        Box(Modifier.padding(horizontal = 16.dp)) {
-            com.kyora.app.ui.components.KyoraTopBar(
+        // Judul halaman besar bergaya Profil; tombol kembali disembunyikan saat terkunci.
+        com.kyora.app.ui.components.KyoraPageTitle(
                 title = "Unduhan",
                 // Saat terkunci tidak ada tujuan yang boleh dibuka, jadi tombol kembalinya pun
                 // tidak ditampilkan \u2014 bukan hanya tidak berfungsi.
                 onBack = if (terkunci) null else onBack,
-                subtitle = if (terkunci) "Terunci selama tanpa internet" else null,
+                subtitle = if (terkunci) "Terunci selama tanpa internet" else "Episode tersimpan di perangkat",
+                modifier = Modifier.padding(horizontal = 16.dp),
                 actions = {
                     if (adaGagal) {
                         Box(
                             Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(com.kyora.app.ui.theme.KacaBrush)
+                                .kacaCairTipis(RoundedCornerShape(12.dp))
                                 .clickable { KyoraDownloads.cobaLagiSemua() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -138,8 +140,7 @@ fun DownloadsScreen(
                         }
                     }
                 },
-            )
-        }
+        )
 
         if (grup.isEmpty()) {
             StateMessage(
@@ -279,9 +280,7 @@ private fun KartuUnduhan(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
+            .kacaCair(RoundedCornerShape(16.dp), elevasi = 14.dp)
             .padding(13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

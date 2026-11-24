@@ -46,6 +46,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Panel notifikasi.
@@ -168,9 +169,7 @@ private fun ChatManagerEntry(unread: Int, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -279,9 +278,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -47,7 +47,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.PagedAnimeGrid
 import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.KyoraFaceLoadingRing
@@ -65,6 +65,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Pencarian anime.
@@ -111,7 +112,11 @@ fun SearchScreen(
             .imePadding()
             .padding(horizontal = 16.dp)
     ) {
-        KyoraTopBar(title = "Cari Anime", onBack = onBack)
+        KyoraPageTitle(
+            title = "Cari Anime",
+            subtitle = "Temukan judul, genre, atau tipe anime",
+            onBack = onBack,
+        )
 
         SearchField(
             value = query,
@@ -208,9 +213,7 @@ private fun SearchField(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(26.dp))
+            .kacaCair(RoundedCornerShape(26.dp), elevasi = 14.dp)
             .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

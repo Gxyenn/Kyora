@@ -44,6 +44,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import kotlinx.coroutines.delay
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Layar **mode perawatan** — menggantikan seluruh aplikasi, tanpa tombol tutup.
@@ -137,9 +138,7 @@ fun MaintenanceScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(com.kyora.app.ui.theme.KacaBrush)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+                        .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
                         .padding(vertical = 13.dp),
                     contentAlignment = Alignment.Center,
                 ) {

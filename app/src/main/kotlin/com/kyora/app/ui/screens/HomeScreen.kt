@@ -105,6 +105,8 @@ import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraAccent
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.theme.kacaCairTipis
 
 private class SectionState {
     var items by mutableStateOf<List<Anime>>(emptyList())
@@ -465,9 +467,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
+            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -639,6 +639,7 @@ private fun ChatTicker(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(com.kyora.app.ui.theme.KacaBrush)
+                .background(com.kyora.app.ui.theme.KacaCairKilau)
                 .border(1.dp, warnaBorder, RoundedCornerShape(14.dp))
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -730,8 +731,8 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
     Box(
         Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
+            // Ubin aksi header memakai kaca cair ringan — sama dengan ubin di Profil.
+            .kacaCairTipis(RoundedCornerShape(13.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -762,8 +763,7 @@ private fun HeaderIcon(
     Box(
         Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
+            .kacaCairTipis(RoundedCornerShape(13.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -866,8 +866,17 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(226.dp)
+            // Hero tetap gelap (poster menutupi isinya), tetapi diberi bayangan + garis kaca
+            // supaya tepinya menyatu dengan kartu kaca lain di halaman ini.
+            .shadow(
+                elevation = 20.dp,
+                shape = RoundedCornerShape(20.dp),
+                ambientColor = Color.Black.copy(alpha = 0.5f),
+                spotColor = KyoraPrimary.copy(alpha = 0.20f),
+            )
             .clip(RoundedCornerShape(20.dp))
             .background(KyoraCard)
+            .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, RoundedCornerShape(20.dp))
             .clickable { onClick() }
     ) {
         val poster = anime.poster

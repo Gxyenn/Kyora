@@ -82,6 +82,7 @@ import com.kyora.app.ui.theme.latarTema
 import com.kyora.app.data.ThemeStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Percakapan pribadi antara pengguna dan pemilik aplikasi.
@@ -536,9 +537,7 @@ fun ChatScreen(
                 Box(
                     Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(com.kyora.app.ui.theme.KacaBrush)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(15.dp))
+                        .kacaCair(RoundedCornerShape(15.dp), elevasi = 14.dp)
                         .clickable(enabled = !sending && lampiran.size < ImageUpload.MAKS_GAMBAR) {
                             pilihGambar.launch("image/*")
                         },

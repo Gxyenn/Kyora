@@ -44,6 +44,8 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSheetSurface
+import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.theme.kacaCairTipis
 
 /** Deretan chip genre yang bisa di-scroll horizontal. */
 @Composable
@@ -70,17 +72,17 @@ fun GenreChip(
     onClick: () -> Unit,
     selected: Boolean = false,
 ) {
-    // Chip pil yang bersih: permukaan netral tipis, aksen hanya saat dipilih.
+    // Chip pil kaca cair: gradien aksen hanya saat dipilih, dan sentuhan berpegas halus.
     val shape = RoundedCornerShape(50)
     Box(
         Modifier
-            .clip(shape)
-            .background(
-                if (selected) com.kyora.app.ui.theme.KyoraPrimaryBrush
-                else com.kyora.app.ui.theme.KacaBrush,
+            .kacaCairTipis(shape, elevasi = if (selected) 10.dp else 4.dp)
+            .then(
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                else Modifier
             )
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape)
-            .clickable { onClick() }
+            .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, shape)
+            .kyoraClickableTight(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
@@ -195,9 +197,7 @@ fun GenreBottomSheet(
                 genres.forEach { g ->
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(com.kyora.app.ui.theme.KacaBrush)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
+                            .kacaCair(RoundedCornerShape(12.dp), elevasi = 14.dp)
                             .clickable { onGenre(g) }
                             .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

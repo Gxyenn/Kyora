@@ -77,6 +77,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.components.kyoraClickable
 
 /**
  * Tab **Profil**.
@@ -579,9 +581,7 @@ private fun IdentityCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(bentukKartu)
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, bentukKartu)
+            .kacaCair(bentukKartu, elevasi = 14.dp)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -680,10 +680,8 @@ private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
     Column(
         modifier
             .height(132.dp)
-            .clip(bentuk)
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, bentuk)
-            .clickable { tile.onClick() }
+            .kacaCair(bentuk, elevasi = 14.dp)
+            .kyoraClickable(onClick = tile.onClick)
             .padding(14.dp),
     ) {
         Box(

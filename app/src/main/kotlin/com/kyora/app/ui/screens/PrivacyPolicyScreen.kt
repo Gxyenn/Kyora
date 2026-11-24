@@ -50,6 +50,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Kebijakan Privasi — dibaca langsung dari situs resmi Kyora.
@@ -191,9 +192,7 @@ private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(20.dp))
+                .kacaCair(RoundedCornerShape(20.dp), elevasi = 14.dp)
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

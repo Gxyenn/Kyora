@@ -159,8 +159,8 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
 }
 
 /** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
-val KacaIsi = Color(0x1AFFFFFF)
-val KacaGaris = Color(0x33FFFFFF)
+val KacaIsi = Color(0x24FFFFFF)
+val KacaGaris = Color(0x3DFFFFFF)
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
 val KacaDialog = Color(0xFF1B1826)
@@ -179,13 +179,16 @@ val PaletGradien: List<List<Color>> = listOf(
 fun gradienDari(seed: String): List<Color> =
     PaletGradien[(seed.hashCode() and 0x7fffffff) % PaletGradien.size]
 
-/** Permukaan kaca polos (tanpa kilau): isi dan garis tepi satu warna, sama seperti kartu Pengaturan. */
-val KacaBrush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.SolidColor(KacaIsi)
-val KacaGarisBrush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.SolidColor(KacaGaris)
+/** Permukaan kaca cair: isi bergradien dan garis tepi berefraksi (lihat `Kaca.kt`). */
+val KacaBrush: androidx.compose.ui.graphics.Brush = KacaCairIsi
+val KacaGarisBrush: androidx.compose.ui.graphics.Brush = KacaCairGaris
 
-/** Ungu aksen polos — untuk tombol, chip aktif, dan tab aktif. */
+/** Ungu aksen bergradien halus — untuk tombol, chip aktif, dan tab aktif. */
 val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
-    get() = androidx.compose.ui.graphics.SolidColor(KyoraPrimary)
+    get() = androidx.compose.ui.graphics.Brush.linearGradient(
+        0f to KyoraPrimary,
+        1f to androidx.compose.ui.graphics.lerp(KyoraPrimary, Color.White, 0.26f),
+    )
 
 /** Gradien ikon diagonal dua warna, tanpa kilau putih. */
 fun kilapBrush(c: List<Color>): androidx.compose.ui.graphics.Brush =

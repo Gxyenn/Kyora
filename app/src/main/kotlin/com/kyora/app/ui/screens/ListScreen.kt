@@ -18,7 +18,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.ui.Pager
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.PagedAnimeList
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
@@ -58,7 +58,7 @@ fun ListScreen(
             .kyoraAmbientGlow()
             .padding(horizontal = 16.dp)
     ) {
-        KyoraTopBar(title = title, onBack = onBack)
+        KyoraPageTitle(title = title, subtitle = "Katalog pilihan Kyora", onBack = onBack)
         Box(Modifier.fillMaxSize()) {
             when {
                 pager.loading -> com.kyora.app.ui.components.AnimeListSkeleton(count = 8)

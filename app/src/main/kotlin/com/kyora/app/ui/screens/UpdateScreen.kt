@@ -58,6 +58,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import com.kyora.app.update.ApkUpdater
 import kotlinx.coroutines.delay
 import java.io.File
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Layar **pembaruan wajib**.
@@ -188,9 +189,7 @@ fun UpdateScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(com.kyora.app.ui.theme.KacaBrush)
-                    .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
+                    .kacaCair(RoundedCornerShape(16.dp), elevasi = 14.dp)
                     .padding(14.dp),
             ) {
                 Column {
@@ -335,9 +334,7 @@ fun UpdateStatusCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
             .padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

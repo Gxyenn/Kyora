@@ -85,6 +85,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import com.kyora.app.ui.theme.kacaCair
 
 /** Pilihan label cepat saat mengangkat admin. */
 private val TAG_ADMIN = listOf("Moderator", "Admin", "Kurator", "Editor", "Panel", "Developer")
@@ -1402,9 +1403,7 @@ private fun IdentityCard(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
+            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1505,9 +1504,7 @@ private fun PanelSection(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
+            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {

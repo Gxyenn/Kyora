@@ -71,6 +71,8 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraViolet
 import com.kyora.app.ui.theme.KyoraPrimaryForeground
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.theme.kacaCairTipis
 
 /** True bila perangkat mendukung blur GPU asli (RenderEffect, API 31+). */
 val supportsBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -91,7 +93,10 @@ fun GlassPanel(
         modifier
             .clip(shape)
             .background(color)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape)
+            // Kilau + garis refraksi: panel mengambang (navbar, sheet, kontrol pemutar) juga
+            // ikut bahasa kaca cair, bukan hanya kartu di dalam layar.
+            .background(com.kyora.app.ui.theme.KacaCairKilau)
+            .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, shape)
     ) { content() }
 }
 
@@ -238,7 +243,7 @@ fun ActionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .clickable { onClick() }
+            .kyoraClickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -333,9 +338,7 @@ fun StateMessage(
         Box(
             Modifier
                 .size(56.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp)),
+                .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -823,18 +826,20 @@ fun PillTab(
     val shape = RoundedCornerShape(50)
     Row(
         modifier
-            .clip(shape)
-            // Terpilih memakai isian aksen solid (tanpa gradasi) supaya tetap bersih.
-            .background(
-                if (selected) KyoraPrimary.copy(alpha = 0.92f)
-                else Color.White.copy(alpha = 0.055f),
+            // Tak-terpilih: kaca cair tipis. Terpilih: gradien aksen lembut + bayangan aksen,
+            // jadi tab aktif terlihat "menyala" dan sedikit mengapung.
+            .kacaCairTipis(shape, elevasi = if (selected) 10.dp else 4.dp)
+            .then(
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                else Modifier
             )
             .border(
                 1.dp,
-                if (selected) KyoraPrimary.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f),
+                if (selected) Color.White.copy(alpha = 0.20f)
+                else com.kyora.app.ui.theme.KacaCairGaris,
                 shape,
             )
-            .clickable { onClick() }
+            .kyoraClickableTight(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

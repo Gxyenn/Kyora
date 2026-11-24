@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.kyora.app.ui.theme.kacaCair
 
 /*
  * Skeleton untuk daftar kartu (Cari, Jelajah, Jadwal, Lihat Semua, Beranda).
@@ -53,9 +54,7 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(20.dp))
+            .kacaCair(RoundedCornerShape(20.dp), elevasi = 14.dp)
             .padding(horizontal = 9.dp, vertical = 9.dp),
     ) {
         KyoraSkeleton(
@@ -110,9 +109,7 @@ fun AnimeGridSkeleton(
                     Column(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(com.kyora.app.ui.theme.KacaBrush)
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(22.dp))
+                            .kacaCair(RoundedCornerShape(22.dp), elevasi = 14.dp)
                             .padding(6.dp),
                     ) {
                         KyoraSkeleton(

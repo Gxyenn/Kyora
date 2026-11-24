@@ -67,6 +67,7 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Chat Manager — daftar percakapan, pencarian orang, dan pintu masuk Chat Global.
@@ -636,9 +637,7 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

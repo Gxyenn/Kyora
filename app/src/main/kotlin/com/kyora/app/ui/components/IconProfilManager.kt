@@ -58,6 +58,7 @@ import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Pengelola **ikon profil pilihan** untuk Developer.
@@ -157,9 +158,7 @@ fun IconProfilManager() {
                         Box(
                             Modifier
                                 .size(54.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(com.kyora.app.ui.theme.KacaBrush)
-                                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp)),
+                                .kacaCair(RoundedCornerShape(16.dp), elevasi = 14.dp),
                         ) {
                             AsyncImage(
                                 model = item.url,

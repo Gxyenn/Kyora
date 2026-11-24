@@ -105,6 +105,7 @@ import com.kyora.app.ui.theme.KyoraVioletDeep
 import com.kyora.app.ui.theme.KyoraVioletSoft
 import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.launch
+import com.kyora.app.ui.theme.kacaCair
 
 /** Halaman detail anime. */
 @Composable
@@ -408,9 +409,7 @@ private fun UnduhButton(
     Box(
         Modifier
             .size(42.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
             .clickable(enabled = tersedia) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -1062,9 +1061,7 @@ private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
+            .kacaCair(RoundedCornerShape(12.dp), elevasi = 14.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1304,9 +1301,7 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
+            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
             .clickable { onClick() }
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,

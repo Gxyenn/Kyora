@@ -36,6 +36,8 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.GlassSurfaceSoft
+import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.theme.kacaCairTipis
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
@@ -72,9 +74,8 @@ fun AnimeCard(
 
     Column(
         modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(22.dp))
+            // Kaca cair: bayangan aksen + isi bergradien + kilau + garis refraksi.
+            .kacaCair(RoundedCornerShape(22.dp), elevasi = 14.dp)
             .kyoraClickable(onClick = onClick)
             .padding(6.dp)
     ) {
@@ -217,10 +218,10 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(20.dp))
-            .clickable { onClick() }
+            // Baris daftar memakai kaca cair ringan: tetap mengapung, tanpa terlihat berat.
+            .kacaCairTipis(RoundedCornerShape(20.dp))
+            // Umpan balik tekan berpegas — sama seperti kartu grid dan bento Profil.
+            .kyoraClickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 9.dp),
         // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
         // menciptakan lubang kosong besar di tengah baris.
