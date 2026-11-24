@@ -107,6 +107,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import com.kyora.app.ui.theme.kacaCair
 import com.kyora.app.ui.theme.kacaCairTipis
+import androidx.compose.ui.draw.shadow
 
 private class SectionState {
     var items by mutableStateOf<List<Anime>>(emptyList())
