@@ -835,7 +835,9 @@ fun PillTab(
             )
             .border(
                 1.dp,
-                if (selected) Color.White.copy(alpha = 0.20f)
+                // Kedua cabang harus berupa Brush: kalau satu cabang Color, Kotlin menyimpulkan
+                // tipe gabungan yang tidak cocok dengan overload `border` mana pun.
+                if (selected) androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.20f))
                 else com.kyora.app.ui.theme.KacaCairGaris,
                 shape,
             )
