@@ -64,7 +64,7 @@ fun ThemeBackdrop(
 }
 
 /** Warna dasar latar obrolan — tetap gelap pekat supaya teks selalu terbaca. */
-internal val AmbientBawah = Color(0xFF0B0913)
+internal val AmbientBawah = Color(0xFF000000)
 
 /**
  * Menggambar latar bertema penuh: gradasi dasar lalu animasi sesuai [tema].

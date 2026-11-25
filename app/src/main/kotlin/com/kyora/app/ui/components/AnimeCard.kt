@@ -83,12 +83,6 @@ fun AnimeCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(16.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.5f),
-                    spotColor = KyoraVioletDeep.copy(alpha = 0.35f),
-                )
                 .clip(RoundedCornerShape(16.dp))
                 .background(KyoraCard)
         ) {
@@ -233,12 +227,6 @@ fun AnimeListRow(
                 // judul terlihat sekaligus. Ukuran ini dipakai juga oleh skeleton-nya
                 // ([AnimeListRowSkeleton]); ubah keduanya bersama.
                 .size(width = LIST_POSTER_W, height = LIST_POSTER_H)
-                .shadow(
-                    elevation = 6.dp,
-                    shape = RoundedCornerShape(11.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.5f),
-                    spotColor = KyoraVioletDeep.copy(alpha = 0.3f),
-                )
                 .clip(RoundedCornerShape(11.dp))
                 .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {

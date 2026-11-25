@@ -869,12 +869,6 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
             .height(226.dp)
             // Hero tetap gelap (poster menutupi isinya), tetapi diberi bayangan + garis kaca
             // supaya tepinya menyatu dengan kartu kaca lain di halaman ini.
-            .shadow(
-                elevation = 20.dp,
-                shape = RoundedCornerShape(20.dp),
-                ambientColor = Color.Black.copy(alpha = 0.5f),
-                spotColor = KyoraPrimary.copy(alpha = 0.20f),
-            )
             .clip(RoundedCornerShape(20.dp))
             .background(KyoraCard)
             .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, RoundedCornerShape(20.dp))

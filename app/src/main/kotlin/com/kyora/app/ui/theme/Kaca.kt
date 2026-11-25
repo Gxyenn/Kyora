@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -33,33 +32,16 @@ import androidx.compose.ui.unit.dp
  * ══════════════════════════════════════════════════════════════════════════════════════════ */
 
 /** Lapisan 1 — isi kaca: kilau di atas, memudar, lalu sedikit menyala di kaki. */
-val KacaCairIsi: Brush = Brush.verticalGradient(
-    0.00f to Color(0x26FFFFFF),
-    0.22f to Color(0x14FFFFFF),
-    0.58f to Color(0x0AFFFFFF),
-    1.00f to Color(0x12FFFFFF),
-)
+val KacaCairIsi: Brush = Brush.verticalGradient(0f to Color(0xFF161618), 1f to Color(0xFF161618))
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
-val KacaCairKilau: Brush = Brush.linearGradient(
-    0.00f to Color(0x12FFFFFF),
-    0.28f to Color(0x04FFFFFF),
-    0.55f to Color(0x00FFFFFF),
-)
+val KacaCairKilau: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Transparent)
 
 /** Lapisan 3 — garis tepi: terang di sisi cahaya, gelap-tipis di tengah, menyala di ujung. */
-val KacaCairGaris: Brush = Brush.linearGradient(
-    0.00f to Color(0x52FFFFFF),
-    0.30f to Color(0x16FFFFFF),
-    0.68f to Color(0x0FFFFFFF),
-    1.00f to Color(0x3AFFFFFF),
-)
+val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color(0x1FFFFFFF), 1f to Color(0x1FFFFFFF))
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
-val KacaCairIsiTipis: Brush = Brush.verticalGradient(
-    0.00f to Color(0x1FFFFFFF),
-    1.00f to Color(0x0AFFFFFF),
-)
+val KacaCairIsiTipis: Brush = Brush.verticalGradient(0f to Color(0xFF131315), 1f to Color(0xFF131315))
 
 /**
  * Permukaan kaca cair lengkap: bayangan lembut berwarna aksen, isi bergradien, kilau, dan garis
@@ -75,14 +57,8 @@ fun Modifier.kacaCair(
     kilau: Boolean = true,
     garis: Boolean = true,
 ): Modifier {
+    // AMOLED: tanpa bayangan; kedalaman datang dari permukaan solid + garis tipis.
     var m = this
-        .shadow(
-            elevation = elevasi,
-            shape = shape,
-            clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.55f),
-            spotColor = aksen.copy(alpha = 0.22f),
-        )
         .clip(shape)
         .background(KacaCairIsi)
     if (kilau) m = m.background(KacaCairKilau)

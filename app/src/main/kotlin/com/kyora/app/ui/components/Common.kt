@@ -461,7 +461,7 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
         // pekat dengan transisi nyaris tak terlihat, supaya konten dan aksen yang jadi fokus.
         // (Pengguna bisa memilih latar berwarna lain dari Pengaturan → Tema.)
         // Persis warna latar Panel Developer: satu warna datar, bukan gradasi.
-        else -> SolidColor(Color(0xFF07070C))
+        else -> SolidColor(Color(0xFF000000))
     }
 }
 

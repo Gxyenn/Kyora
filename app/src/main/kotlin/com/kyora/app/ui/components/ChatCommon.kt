@@ -423,12 +423,6 @@ fun ChatBubble(
                         // Bayangan lembut ditempatkan SEBELUM clip: kalau sesudahnya, bayangannya
                         // ikut terpotong dan tidak terlihat. Urutan ini yang membuat gelembung
                         // benar-benar tampak mengapung di atas latar hitam.
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = bentuk,
-                            ambientColor = Color.Black.copy(alpha = 0.5f),
-                            spotColor = chatKe().copy(alpha = 0.22f),
-                        )
                         .clip(bentuk)
                         .combinedClickable(
                             onClick = { },
@@ -444,7 +438,7 @@ fun ChatBubble(
                                 else -> Brush.verticalGradient(
                                     // Pesan lawan: permukaan gelap dengan pantulan aksen tema sangat tipis
                                     // di kaki gelembung — tenang tapi tidak datar.
-                                    listOf(Color(0xFF1B1826), Color(0xFF171420))
+                                    listOf(Color(0xFF161618), Color(0xFF161618))
                                 )
                             },
                         )
