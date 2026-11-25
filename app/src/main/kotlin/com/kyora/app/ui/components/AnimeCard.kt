@@ -74,10 +74,8 @@ fun AnimeCard(
 
     Column(
         modifier
-            // Kaca cair: bayangan aksen + isi bergradien + kilau + garis refraksi.
-            .kacaCair(RoundedCornerShape(22.dp), elevasi = 14.dp)
+            // Tanpa kotak/kaca: poster langsung di atas latar hitam.
             .kyoraClickable(onClick = onClick)
-            .padding(6.dp)
     ) {
         Box(
             Modifier
@@ -105,19 +103,6 @@ fun AnimeCard(
                 }
             }
 
-            // Gradien bawah supaya badge tetap terbaca di atas poster terang; pantulan ungu tipis
-            // di kaki poster memberi kesan "mengapung" tanpa bingkai.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.5f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.72f),
-                        )
-                    )
-            )
-
             EpisodeBadgeText(anime.episode)?.let { ep ->
                 Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                     EpisodeBadge(ep, overPoster = true)
@@ -134,8 +119,7 @@ fun AnimeCard(
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
                         .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(7.dp))
+                        .background(KyoraCard)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -375,7 +359,7 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
     // keluarga penanda di poster, bukan dua tempelan berbeda gaya.
     val shape = RoundedCornerShape(7.dp)
     // Di daftar, badge memakai warna aksen (bukan abu) supaya ikut tema.
-    val bg = if (overPoster) Color.Black.copy(alpha = 0.38f) else KyoraPrimary.copy(alpha = 0.12f)
+    val bg = if (overPoster) KyoraCard else KyoraPrimary.copy(alpha = 0.12f)
     val fg = if (overPoster) Color.White else KyoraPrimary
     Box(
         Modifier
