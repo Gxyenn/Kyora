@@ -93,7 +93,7 @@ async function main(): Promise<void> {
       "printf '\\n/.codex/\\n' >> .git/info/exclude",
     ].join(' && ')
 
-    const cloneResult = await sandbox.process.executeCommand(cloneCommand)
+    const cloneResult = await sandbox.process.executeCommand(cloneCommand, undefined, undefined, 600)
     if (cloneResult.exitCode !== 0) {
       throw new Error(cloneResult.result || 'Could not clone the configured repository branch.')
     }
@@ -131,6 +131,9 @@ async function main(): Promise<void> {
 
     const install = await sandbox.process.executeCommand(
       `npm install --prefix ${AGENT_DIR} --no-audit --no-fund`,
+      undefined,
+      undefined,
+      600,
     )
     if (install.exitCode !== 0) throw new Error(install.result || 'Codex agent dependency installation failed.')
 
