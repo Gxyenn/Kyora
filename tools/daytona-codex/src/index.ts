@@ -114,7 +114,7 @@ async function main(): Promise<void> {
 
     await sandbox.fs.createFolder(`${PROJECT_DIR}/.codex`, '755')
     await sandbox.fs.uploadFile(
-      Buffer.from(`developer_instructions = ${JSON.stringify(systemPrompt)}\\n`, 'utf8'),
+      Buffer.from(`developer_instructions = ${JSON.stringify(systemPrompt)}\n`, 'utf8'),
       `${PROJECT_DIR}/.codex/config.toml`,
     )
 
