@@ -32,16 +32,16 @@ import androidx.compose.ui.unit.dp
  * ══════════════════════════════════════════════════════════════════════════════════════════ */
 
 /** Lapisan 1 — isi kaca: kilau di atas, memudar, lalu sedikit menyala di kaki. */
-val KacaCairIsi: Brush = Brush.verticalGradient(0f to Color(0xFF161618), 1f to Color(0xFF161618))
+val KacaCairIsi: Brush = Brush.verticalGradient(0f to Color(0xFF1C1630), 1f to Color(0xFF171226))
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
 val KacaCairKilau: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Transparent)
 
 /** Lapisan 3 — garis tepi: terang di sisi cahaya, gelap-tipis di tengah, menyala di ujung. */
-val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color(0x1FFFFFFF), 1f to Color(0x1FFFFFFF))
+val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color(0x33C4B5FD), 1f to Color(0x14C4B5FD))
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
-val KacaCairIsiTipis: Brush = Brush.verticalGradient(0f to Color(0xFF131315), 1f to Color(0xFF131315))
+val KacaCairIsiTipis: Brush = Brush.verticalGradient(0f to Color(0xFF171226), 1f to Color(0xFF171226))
 
 /**
  * Permukaan kaca cair lengkap: bayangan lembut berwarna aksen, isi bergradien, kilau, dan garis

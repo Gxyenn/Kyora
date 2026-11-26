@@ -1,5 +1,8 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraPrimary
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,8 +56,8 @@ fun KyoraPageTitle(
         if (onBack != null) {
             Box(
                 Modifier
-                    .size(38.dp)
-                    .kacaCairTipis(RoundedCornerShape(13.dp))
+                    .size(44.dp)
+                    .kacaCairTipis(RoundedCornerShape(14.dp))
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -69,21 +72,29 @@ fun KyoraPageTitle(
         }
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
+                // Garis pendek ungu: tanda pengenal Kyora di setiap judul halaman.
+                Box(
+                    Modifier
+                        .size(width = 28.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimary),
+                )
+                Spacer(Modifier.size(8.dp))
                 Text(
                     title,
                     color = KyoraForeground,
-                    fontSize = 25.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp,
+                    letterSpacing = (-0.6).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
-                    Spacer(Modifier.size(2.dp))
+                    Spacer(Modifier.size(1.dp))
                     Text(
                         subtitle,
                         color = KyoraMutedForeground,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

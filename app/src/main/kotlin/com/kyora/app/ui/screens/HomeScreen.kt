@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -468,34 +469,35 @@ fun KyoraSearchBar(onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
+            .kacaCair(RoundedCornerShape(50))
             .clickable { onClick() }
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .heightIn(min = 52.dp)
+            .padding(start = 18.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = KyoraIcons.Search,
             contentDescription = null,
-            tint = KyoraMutedForeground,
-            modifier = Modifier.size(18.dp),
+            tint = KyoraPrimary,
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(11.dp))
         Text(
             text = "Cari anime, genre, atau judul…",
             color = KyoraMutedForeground,
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
         Box(
             Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(KyoraPrimary.copy(alpha = 0.16f))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
                 "Cari",
-                color = KyoraPrimary,
-                fontSize = 10.sp,
+                color = Color.White,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -731,7 +733,7 @@ private fun ChatTicker(
 private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(38.dp)
+            .size(42.dp)
             // Ubin aksi header memakai kaca cair ringan — sama dengan ubin di Profil.
             .kacaCairTipis(RoundedCornerShape(13.dp))
             .clickable { onClick() },
@@ -763,8 +765,8 @@ private fun HeaderIcon(
 ) {
     Box(
         Modifier
-            .size(38.dp)
-            .kacaCairTipis(RoundedCornerShape(13.dp))
+            .size(42.dp)
+            .kacaCairTipis(RoundedCornerShape(14.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -866,12 +868,12 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(226.dp)
+            .height(264.dp)
             // Hero tetap gelap (poster menutupi isinya), tetapi diberi bayangan + garis kaca
             // supaya tepinya menyatu dengan kartu kaca lain di halaman ini.
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, RoundedCornerShape(20.dp))
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
             .clickable { onClick() }
     ) {
         val poster = anime.poster
@@ -908,7 +910,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                        listOf(Color.Transparent, Color(0xF20B0912))
                     )
                 )
         )
@@ -954,15 +956,12 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
             Spacer(Modifier.height(7.dp))
             Text(
                 anime.title,
-                fontSize = 19.sp,
-                // Tidak tebal **bukan** berarti dikecilkan: ukurannya tetap, yang dikurangi
-                // bobotnya — dan warnanya diredupkan sedikit supaya terasa seperti keterangan
-                // di kaki poster, bukan judul yang berteriak.
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.90f),
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 23.sp,
+                lineHeight = 26.sp,
             )
             Spacer(Modifier.height(6.dp))
             // Tag ringkas: jenis, kualitas, status, dan jumlah episode. Semua memakai latar
@@ -982,7 +981,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                     // Tombol aksi utama: isian aksen penuh, tanpa gradasi.
                     .clip(RoundedCornerShape(50))
                     .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                    .padding(horizontal = 15.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(

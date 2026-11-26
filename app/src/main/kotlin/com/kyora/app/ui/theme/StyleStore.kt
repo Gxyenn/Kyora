@@ -39,7 +39,7 @@ val KATALOG_AKSEN: List<Aksen> = listOf(
         // digambar di atas latar gelap, gradiennya menyatu lembut dan ungunya tetap murni.
         primary = 0xFFA78BFA.toInt(),
         glowTop = 0xFF7C3AED.toInt(), glowBottom = 0xFF8B5CF6.toInt(),
-        actionFrom = 0xFF8B5CF6.toInt(), actionTo = 0x59FFFFFF.toInt(),
+        actionFrom = 0xFF7C3AED.toInt(), actionTo = 0x59FFFFFF.toInt(),
         bannerFrom = 0xFF7C3AED.toInt(), bannerTo = 0x40FFFFFF.toInt(),
         chatFrom = 0xFF8B5CF6.toInt(), chatTo = 0x59FFFFFF.toInt(),
     ),
@@ -107,7 +107,7 @@ fun aksenById(id: String?): Aksen =
 data class GayaLatar(val id: String, val nama: String, val deskripsi: String)
 
 val KATALOG_LATAR: List<GayaLatar> = listOf(
-    GayaLatar("kyora", "Kyora (Hitam)", "Hitam pekat tanpa gradasi ungu — bawaan aplikasi."),
+    GayaLatar("kyora", "Kyora (Malam Ungu)", "Gelap bersemburat ungu — bawaan aplikasi."),
     GayaLatar("aurora", "Aurora", "Tiga pita cahaya bertumpuk, dramatis tapi tetap gelap."),
     GayaLatar("hutan", "Rimba", "Hijau pekat di bawah, cahaya menyaring dari atas."),
     GayaLatar("laut", "Samudra", "Biru dalam merata dengan kilau tipis di kaki layar."),

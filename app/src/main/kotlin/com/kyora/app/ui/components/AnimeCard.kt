@@ -81,8 +81,9 @@ fun AnimeCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(KyoraCard)
+                .border(1.dp, com.kyora.app.ui.theme.KyoraHairlineSoft, RoundedCornerShape(14.dp))
         ) {
             val poster = anime.poster
             if (!poster.isNullOrBlank()) {
@@ -103,8 +104,20 @@ fun AnimeCard(
                 }
             }
 
+            // Scrim di kaki poster supaya penanda episode terbaca di gambar apa pun.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.62f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.7f),
+                        )
+                    )
+            )
+
             EpisodeBadgeText(anime.episode)?.let { ep ->
-                Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                Box(Modifier.align(Alignment.BottomStart).padding(7.dp)) {
                     EpisodeBadge(ep, overPoster = true)
                 }
             }
@@ -116,10 +129,10 @@ fun AnimeCard(
             if (!score.isNullOrBlank()) {
                 Row(
                     Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(KyoraCard)
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.68f))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -197,7 +210,7 @@ fun AnimeListRow(
         modifier
             .fillMaxWidth()
             // Baris daftar memakai kaca cair ringan: tetap mengapung, tanpa terlihat berat.
-            .kacaCairTipis(RoundedCornerShape(20.dp))
+            .kacaCairTipis(RoundedCornerShape(18.dp))
             // Umpan balik tekan berpegas — sama seperti kartu grid dan bento Profil.
             .kyoraClickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 9.dp),
@@ -357,9 +370,10 @@ fun EpisodeBadgeText(raw: String?): String? {
 fun EpisodeBadge(number: String, overPoster: Boolean = false) {
     // Bentuk & warna disamakan dengan badge skor supaya keduanya terbaca sebagai satu
     // keluarga penanda di poster, bukan dua tempelan berbeda gaya.
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(8.dp)
     // Di daftar, badge memakai warna aksen (bukan abu) supaya ikut tema.
-    val bg = if (overPoster) KyoraCard else KyoraPrimary.copy(alpha = 0.12f)
+    val bg: Brush = if (overPoster) com.kyora.app.ui.theme.KyoraPrimaryBrush
+    else androidx.compose.ui.graphics.SolidColor(KyoraPrimary.copy(alpha = 0.14f))
     val fg = if (overPoster) Color.White else KyoraPrimary
     Box(
         Modifier
@@ -371,9 +385,9 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
             // Di daftar (bukan di atas poster) ditulis lengkap supaya jelas; di poster tetap
             // singkat karena ruangnya sempit.
             text = if (overPoster) "EP $number" else "Episode $number",
-            color = fg.copy(alpha = 0.92f),
+            color = fg,
             fontSize = 10.sp,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.3.sp,
             maxLines = 1,
         )

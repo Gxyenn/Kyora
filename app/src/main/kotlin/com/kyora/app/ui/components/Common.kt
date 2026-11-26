@@ -43,7 +43,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,42 +114,64 @@ fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = KyoraPrimary,
-                    modifier = Modifier.size(16.dp),
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = KyoraPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else {
+                Box(
+                    Modifier
+                        .size(width = 4.dp, height = 18.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimary),
                 )
-                Spacer(Modifier.width(8.dp))
             }
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = title,
                 color = KyoraForeground,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (onSeeAll != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(50))
                     .clickable { onSeeAll() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .heightIn(min = 40.dp)
+                    .padding(start = 12.dp, end = 4.dp),
             ) {
                 Text(
                     "Lihat Semua",
                     color = KyoraPrimary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Icon(
                     imageVector = KyoraIcons.ChevronRight,
                     contentDescription = null,
                     tint = KyoraPrimary,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -457,11 +478,12 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
             0.30f to c(Color(0xFF060509)),
             1f to Color(0xFF040406),
         )
-        // kyora: **bawaan hitam**. Tidak ada gradasi ungu sama sekali di latar — hanya hitam
-        // pekat dengan transisi nyaris tak terlihat, supaya konten dan aksen yang jadi fokus.
-        // (Pengguna bisa memilih latar berwarna lain dari Pengaturan → Tema.)
-        // Persis warna latar Panel Developer: satu warna datar, bukan gradasi.
-        else -> SolidColor(Color(0xFF000000))
+        // kyora: semburat ungu hanya di bagian atas, lalu rata di warna latar.
+        else -> Brush.verticalGradient(
+            0f to KyoraBackground.lerpMenuju(atas, 0.20f),
+            0.32f to KyoraBackground,
+            1f to KyoraBackground,
+        )
     }
 }
 

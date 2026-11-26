@@ -1,12 +1,20 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraForeground
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,8 +51,8 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 /**
  * Tujuan navigasi utama Kyora.
  *
- * Hanya tiga, dan tanpa label teks: "Ongoing" dan "Populer" pindah ke dalam layar Browse, jadi
- * navbar tidak berdesakan dan ikonnya tidak bertabrakan dengan tulisan.
+ * Lima tujuan, masing-masing ikon dengan label pendek. "Ongoing" dan "Populer" ada di dalam
+ * layar Browse.
  */
 enum class KyoraTab(val route: String, val title: String, val icon: ImageVector) {
     HOME("home", "Home", KyoraIcons.Home),
@@ -85,16 +93,16 @@ fun KyoraNavBar(
         GlassPanel(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp),
-            shape = RoundedCornerShape(34.dp),
+                .height(70.dp),
+            shape = RoundedCornerShape(24.dp),
             color = GlassNavSurface,
             borderColor = GlassBorder,
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val itemWidth = maxWidth / tabs.size
-                val kotak = 48.dp
+                val lebarPenanda = 52.dp
                 val indicatorOffset by animateDpAsState(
-                    targetValue = itemWidth * safeIndex + (itemWidth - kotak) / 2,
+                    targetValue = itemWidth * safeIndex + (itemWidth - lebarPenanda) / 2,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow,
@@ -102,16 +110,13 @@ fun KyoraNavBar(
                     label = "navIndicator",
                 )
 
-                // Tab aktif: kotak membulat berisi gradien penuh yang meluncur antar tab.
+                // Tab aktif: pil ungu lembut di belakang ikon yang meluncur antar tab.
                 Box(
                     Modifier
-                        .offset(x = indicatorOffset)
-                        .align(Alignment.CenterStart)
-                        .size(kotak)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            com.kyora.app.ui.theme.KyoraPrimaryBrush,
-                        )
+                        .offset(x = indicatorOffset, y = 9.dp)
+                        .size(width = lebarPenanda, height = 30.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimary.copy(alpha = 0.22f))
                 )
 
                 Row(Modifier.fillMaxSize()) {
@@ -141,7 +146,7 @@ private fun NavBarItem(
 ) {
     val haptic = LocalHapticFeedback.current
     val tint by animateColorAsState(
-        targetValue = if (selected) Color.White else KyoraMutedForeground,
+        targetValue = if (selected) KyoraPrimary else KyoraMutedForeground,
         label = "navTint",
     )
     val iconScale by animateFloatAsState(
@@ -151,24 +156,39 @@ private fun NavBarItem(
     )
     val interaction = remember { MutableInteractionSource() }
 
-    Box(
-        modifier.clickable(
-            interactionSource = interaction,
-            indication = null,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        ),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            )
+            .padding(top = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = tab.icon,
-            contentDescription = tab.title,
-            tint = tint,
-            modifier = Modifier
-                .size(23.dp)
-                .scale(iconScale),
+        Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = tab.icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .size(21.dp)
+                    .scale(iconScale),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            tab.title,
+            color = if (selected) KyoraForeground else KyoraMutedForeground,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }
