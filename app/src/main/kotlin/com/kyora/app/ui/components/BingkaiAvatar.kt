@@ -98,7 +98,7 @@ private fun DrawScope.gambarBingkai(g: GayaBingkaiAvatar, r: Float, fase: Float)
         return Offset(c.x + radius * cos(a), c.y + radius * sin(a))
     }
 
-    fun bentuk(vararg p: Offset): Path = Path().apply {
+    fun bentuk(p: List<Offset>): Path = Path().apply {
         moveTo(p[0].x, p[0].y)
         for (i in 1 until p.size) lineTo(p[i].x, p[i].y)
         close()
@@ -188,7 +188,7 @@ private fun DrawScope.gambarBingkai(g: GayaBingkaiAvatar, r: Float, fase: Float)
             val sudut = i * (360f / 14f) + putar * 0.5f
             val tinggi = 1.16f + 0.13f * ((sin(fase * 12f * PI.toFloat() + i * 2.1f) + 1f) / 2f)
             drawPath(
-                bentuk(titik(sudut - 11f, rc), titik(sudut + 7f, r * tinggi), titik(sudut + 11f, rc)),
+                bentuk(listOf(titik(sudut - 11f, rc), titik(sudut + 7f, r * tinggi), titik(sudut + 11f, rc))),
                 warna[i % warna.size],
             )
         }
@@ -196,22 +196,22 @@ private fun DrawScope.gambarBingkai(g: GayaBingkaiAvatar, r: Float, fase: Float)
             val p = titik(i * (360f / 7f) + putar, r * 1.19f)
             val s = tebal * (0.5f + 0.7f * ((sin(fase * 8f * PI.toFloat() + i * 1.7f) + 1f) / 2f))
             drawPath(
-                bentuk(
+                bentuk(listOf(
                     Offset(p.x, p.y - s), Offset(p.x + s * 0.25f, p.y - s * 0.25f), Offset(p.x + s, p.y),
                     Offset(p.x + s * 0.25f, p.y + s * 0.25f), Offset(p.x, p.y + s), Offset(p.x - s * 0.25f, p.y + s * 0.25f),
                     Offset(p.x - s, p.y), Offset(p.x - s * 0.25f, p.y - s * 0.25f),
-                ),
+                )),
                 Color.White,
             )
         }
         HiasanBingkai.MAHKOTA -> {
             val y = c.y - r * 0.98f
             val l = r * 0.46f
-            val mahkota = bentuk(
+            val mahkota = bentuk(listOf(
                 Offset(c.x - l, y), Offset(c.x - l * 1.15f, y - r * 0.30f), Offset(c.x - l * 0.45f, y - r * 0.14f),
                 Offset(c.x, y - r * 0.32f), Offset(c.x + l * 0.45f, y - r * 0.14f), Offset(c.x + l * 1.15f, y - r * 0.30f),
                 Offset(c.x + l, y),
-            )
+            ))
             drawPath(mahkota, Brush.verticalGradient(warna, y - r * 0.32f, y))
             drawPath(mahkota, Color.White.copy(alpha = 0.8f), style = Stroke(tebal * 0.2f))
             drawCircle(Color(0xFFEF4444), tebal * 0.4f, Offset(c.x, y - r * 0.08f))
@@ -222,7 +222,7 @@ private fun DrawScope.gambarBingkai(g: GayaBingkaiAvatar, r: Float, fase: Float)
                 val sudut = i * 20f
                 val ujung = if (i % 2 == 0) 1.29f else 1.19f
                 drawPath(
-                    bentuk(titik(sudut - 7f, rc), titik(sudut, r * ujung), titik(sudut + 7f, rc)),
+                    bentuk(listOf(titik(sudut - 7f, rc), titik(sudut, r * ujung), titik(sudut + 7f, rc))),
                     warna[i % warna.size],
                 )
             }
@@ -244,7 +244,7 @@ private fun DrawScope.gambarBingkai(g: GayaBingkaiAvatar, r: Float, fase: Float)
                 val a = dasar - sisi * (42f - i * 24f)
                 val panjang = 1.30f - i * 0.04f + 0.01f * napas
                 drawPath(
-                    bentuk(titik(a - sisi * 10f, rc), titik(a - sisi * 16f, r * panjang), titik(a + sisi * 12f, rc)),
+                    bentuk(listOf(titik(a - sisi * 10f, rc), titik(a - sisi * 16f, r * panjang), titik(a + sisi * 12f, rc))),
                     warna[i % warna.size],
                 )
             }
