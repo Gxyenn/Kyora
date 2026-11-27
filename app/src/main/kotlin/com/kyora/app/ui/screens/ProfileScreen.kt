@@ -51,14 +51,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.UserRole
+import com.kyora.app.ui.components.LencanaPeran
 import com.kyora.app.ui.components.ActionRow
 import com.kyora.app.ui.components.AppInfoSheet
 import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
-import com.kyora.app.ui.components.AdminBadge
-import com.kyora.app.ui.components.DevBadge
-import com.kyora.app.ui.components.DevRoleChip
 import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.gayaTagDev
@@ -568,15 +566,7 @@ private fun IdentityCard(
     onOpenSettings: () -> Unit,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val sebagaiDeveloper = isDeveloper ||
-        com.kyora.app.data.AccountConfig.isOwner(email) ||
-        (role == UserRole.ADMIN && tag.equals("developer", true))
-    val pangkat = when {
-        sebagaiDeveloper -> "DEVELOPER"
-        role == UserRole.ADMIN -> "ADMIN"
-        tag.isNotBlank() -> tag.uppercase()
-        else -> "MEMBER"
-    }
+    val pemilik = com.kyora.app.data.AccountConfig.isOwner(email)
     val bentukKartu = RoundedCornerShape(28.dp)
     Column(
         Modifier
@@ -611,20 +601,16 @@ private fun IdentityCard(
             ) {
                 UserAvatar(avatarUrl, name, 104.dp, frameStyle = avatarFrame.ifBlank { null })
             }
-            Text(
-                pangkat,
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.8.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        com.kyora.app.ui.theme.KyoraPrimaryBrush,
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            )
+            if (pemilik || role == UserRole.ADMIN || tag.isNotBlank()) {
+                LencanaPeran(
+                    isOwner = pemilik,
+                    role = role,
+                    tag = tag,
+                    devTagStyle = devTagStyle,
+                    adminTagStyle = adminTagStyle,
+                    fontSize = 10f,
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -638,13 +624,6 @@ private fun IdentityCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (sebagaiDeveloper) {
-                Spacer(Modifier.width(6.dp))
-                DevBadge(size = 18.dp, gayaBingkai = gayaTagDev(devTagStyle).bingkai)
-            } else if (role == UserRole.ADMIN) {
-                Spacer(Modifier.width(6.dp))
-                AdminBadge(size = 18.dp)
-            }
         }
         Spacer(Modifier.height(2.dp))
         Text(

@@ -210,7 +210,7 @@ private fun SystemCard(item: InboxItem) {
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            UserAvatar(item.fromAvatar, item.fromName, size = 26.dp)
+            UserAvatar(item.fromAvatar, item.fromName, size = 26.dp, frameStyle = item.fromAvatarFrame.ifBlank { null })
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

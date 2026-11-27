@@ -50,8 +50,8 @@ import com.kyora.app.data.ChatDefaults
 import com.kyora.app.data.ChatPartner
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.GlobalRoom
-import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.LencanaPeran
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.waktuRingkas
 import com.kyora.app.ui.icons.KyoraIcons
@@ -233,6 +233,9 @@ fun ChatManagerScreen(
                         admin = u.role.wire == "admin",
                         pesan = if (u.publicId.isNotBlank()) "ID ${u.publicId}" else null,
                         frameStyle = u.avatarFrame.ifBlank { null },
+                        pemilik = u.isOwner,
+                        devTagStyle = u.devTagStyle,
+                        adminTagStyle = u.adminTagStyle,
                         onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
                     )
                 }
@@ -284,6 +287,9 @@ fun ChatManagerScreen(
                             label = "DEVELOPER",
                             admin = true,
                             frameStyle = developer!!.avatarFrame.ifBlank { null },
+                            pemilik = true,
+                            devTagStyle = developer!!.devTagStyle,
+                            adminTagStyle = developer!!.adminTagStyle,
                             onClick = {
                                 onOpenChat(developer!!.id, developer!!.displayName, developer!!.avatarUrl)
                             },
@@ -322,6 +328,9 @@ fun ChatManagerScreen(
                             label = t.tag.ifBlank { if (t.isAdmin) "ADMIN" else "" },
                             admin = t.isAdmin,
                             frameStyle = t.avatarFrame.ifBlank { null },
+                            pemilik = t.isOwner,
+                            devTagStyle = t.devTagStyle,
+                            adminTagStyle = t.adminTagStyle,
                             // Pesan bergambar **tidak pernah** menampilkan URL-nya di daftar —
                             // cukup penanda "Foto" (atau jumlahnya). URL mentah di daftar percakapan
                             // bukan hanya jelek, tetapi juga membocorkan alamat penyimpanan.
@@ -455,6 +464,9 @@ private fun BarisOrang(
     waktu: String = "",
     unread: Int = 0,
     frameStyle: String? = null,
+    pemilik: Boolean = false,
+    devTagStyle: String = "",
+    adminTagStyle: String = "",
     onClick: () -> Unit,
 ) {
     Row(
@@ -483,24 +495,17 @@ private fun BarisOrang(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                if (admin) {
-                    Spacer(Modifier.width(2.dp))
-                    AdminBadge(size = 13.dp)
-                }
-                if (label.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        label.uppercase(),
-                        color = KyoraGold,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Black,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(KyoraGold.copy(alpha = 0.14f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
+                Spacer(Modifier.width(5.dp))
+                LencanaPeran(
+                    isOwner = pemilik,
+                    role = if (admin) com.kyora.app.data.UserRole.ADMIN else com.kyora.app.data.UserRole.MEMBER,
+                    tag = label,
+                    devTagStyle = devTagStyle,
+                    adminTagStyle = adminTagStyle,
+                    fontSize = 7.5f,
+                )
             }
             if (pesan != null) {
                 Spacer(Modifier.height(2.dp))

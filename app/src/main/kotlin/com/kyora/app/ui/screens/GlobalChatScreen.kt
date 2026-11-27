@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.kyora.app.ui.components.LencanaPeran
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
@@ -68,9 +69,6 @@ import com.kyora.app.data.InboxItem
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
 import com.kyora.app.data.censorImageBody
-import com.kyora.app.ui.components.AdminBadge
-import com.kyora.app.ui.components.DevBadge
-import com.kyora.app.ui.components.DevRoleChip
 import com.kyora.app.ui.components.ChatBubble
 import com.kyora.app.ui.components.KyoraTopBar
 import com.kyora.app.ui.components.Lampiran
@@ -867,17 +865,19 @@ private fun PengumumanItem(
                     color = KyoraMutedForeground,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onOpenProfile() },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).clickable { onOpenProfile() },
                 )
-                if (pesan.author.isOwner) {
-                    Spacer(Modifier.width(3.dp))
-                    DevBadge(size = 11.dp)
-                    Spacer(Modifier.width(5.dp))
-                    DevRoleChip(fontSize = 7f, gaya = pesan.author.devTagStyle, denganLencana = false)
-                } else if (pesan.author.role == UserRole.ADMIN) {
-                    Spacer(Modifier.width(3.dp))
-                    AdminBadge(size = 11.dp)
-                }
+                Spacer(Modifier.width(5.dp))
+                LencanaPeran(
+                    isOwner = pesan.author.isOwner,
+                    role = pesan.author.role,
+                    tag = pesan.author.tag,
+                    devTagStyle = pesan.author.devTagStyle,
+                    adminTagStyle = pesan.author.adminTagStyle,
+                    fontSize = 7f,
+                )
                 if (pesan.createdAt > 0) {
                     Spacer(Modifier.width(7.dp))
                     Text(

@@ -841,6 +841,8 @@ data class AppUser(
     val avatarFrame: String = "",
     /** ID publik (1–9 digit) yang bisa dicari orang lain. */
     val publicId: String = "",
+    val devTagStyle: String = "",
+    val adminTagStyle: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -862,6 +864,8 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             username = o.optString("username"),
             avatarFrame = o.optString("avatar_frame"),
             publicId = o.optString("public_id"),
+            devTagStyle = o.optString("dev_tag_style"),
+            adminTagStyle = o.optString("admin_tag_style"),
         )
     }
 }
@@ -897,7 +901,7 @@ internal fun parseAdminList(a: JSONArray?): List<AdminEntry> {
             isOwner = o.optBoolean("isOwner", false),
             tag = o.optString("tag"),
             isDeveloper = o.optBoolean("is_developer", false),
-            adminTagStyle = o.optString("admin_tag_style"),
+            adminTagStyle = o.optString("adminTagStyle").ifBlank { o.optString("admin_tag_style") },
             avatarFrame = o.optString("avatar_frame"),
         )
     }

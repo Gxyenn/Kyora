@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -50,11 +51,12 @@ fun KyoraBadgeStyleSheet(
     onDismiss: () -> Unit,
     onSimpan: (String) -> Unit,
 ) {
-    val awal = gayaTagDev(gayaAwal)
+    val awal = gayaTagAdmin(gayaAwal)
     var warna by remember { mutableStateOf(awal.warna) }
     var bentuk by remember { mutableStateOf(awal.bentuk) }
     var ikon by remember { mutableStateOf(awal.ikon) }
-    val gaya = GayaTagDev(warna, bentuk, ikon)
+    var tema by remember { mutableStateOf(awal.tema) }
+    val gaya = GayaTagDev(warna, bentuk, ikon, tema)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -81,6 +83,22 @@ fun KyoraBadgeStyleSheet(
                 }
 
                 Spacer(Modifier.height(14.dp))
+                LabelKecil("Tema")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(TEMA_TAG_DEV) { t ->
+                        val pilihan = t.takeIf { it.warna.isNotEmpty() }
+                        TagDevBanner(
+                            style = gaya.copy(tema = pilihan),
+                            teks = t.nama.uppercase(),
+                            animasi = false,
+                            modifier = Modifier
+                                .alpha(if (pilihan == tema) 1f else 0.55f)
+                                .clickable { tema = pilihan },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
                 LabelKecil("Warna")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(WARNA_TAG_DEV) { w ->
@@ -95,7 +113,7 @@ fun KyoraBadgeStyleSheet(
                                     if (terpilih) Color.White else Color.Transparent,
                                     RoundedCornerShape(50),
                                 )
-                                .clickable { warna = w },
+                                .clickable { warna = w; tema = null },
                         )
                     }
                 }

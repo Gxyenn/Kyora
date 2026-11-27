@@ -172,31 +172,16 @@ fun UserPickerSheet(
                             // nama yang panjang tidak menghimpit label sampai vertikal.
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        val label = when {
-                            u.isOwner -> "DEVELOPER"
-                            u.tag.isNotBlank() -> u.tag.uppercase()
-                            u.role == UserRole.ADMIN -> "ADMIN"
-                            u.isDeveloper -> "PANEL"
-                            else -> null
-                        }
-                        label?.let {
+                        if (u.isOwner || u.isDeveloper || u.role == UserRole.ADMIN || u.tag.isNotBlank()) {
                             Spacer(Modifier.height(3.dp))
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (u.isOwner || u.isDeveloper) KyoraAccent.copy(alpha = 0.16f)
-                                        else KyoraPrimary.copy(alpha = 0.16f),
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 1.dp),
-                            ) {
-                                Text(
-                                    it,
-                                    color = if (u.isOwner || u.isDeveloper) KyoraAccent else KyoraPrimary,
-                                    fontSize = 7.5.sp,
-                                    fontWeight = FontWeight.Black,
-                                )
-                            }
+                            LencanaPeran(
+                                isOwner = u.isOwner,
+                                role = u.role,
+                                tag = u.tag.ifBlank { if (u.role != UserRole.ADMIN && !u.isOwner) "PANEL" else "" },
+                                devTagStyle = u.devTagStyle,
+                                adminTagStyle = u.adminTagStyle,
+                                fontSize = 7.5f,
+                            )
                         }
                         Spacer(Modifier.height(3.dp))
                         Text(u.email, color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

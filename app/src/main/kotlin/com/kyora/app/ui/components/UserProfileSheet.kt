@@ -88,13 +88,6 @@ fun UserProfileSheet(
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                             )
-                            if (profile.isOwner) {
-                                Spacer(Modifier.width(2.dp))
-                                DevBadge(size = 15.dp)
-                            } else if (profile.isAdmin) {
-                                Spacer(Modifier.width(2.dp))
-                                AdminBadge(size = 15.dp)
-                            }
                         }
                         if (profile.username.isNotBlank()) {
                             Text("@${profile.username}", color = KyoraMutedForeground, fontSize = 11.sp)
@@ -170,30 +163,21 @@ fun UserProfileSheet(
     }
 }
 
-/**
- * **Satu** label peran saja.
- *
- * Sebelumnya bisa tampil dua label sekaligus (mis. "DEVELOPER" dan "MODERATOR"), padahal yang
- * dimaksudkan hanya satu: label yang diberikan Developer saat mengangkat admin. Sekarang label itu
- * yang dipakai; kalau kosong, baru peran umum.
- */
+/** Satu label peran saja: lencana yang sama dengan di chat; member biasa berlabel MEMBER. */
 @Composable
 private fun RoleChips(profile: PublicProfile) {
-    // Hanya pemilik asli yang memakai lencana DEVELOPER. Admin yang diberi akses panel tampil
-    // sebagai ADMIN (atau label kustomnya), dan member biasa selalu tampil MEMBER - tidak pernah
-    // diberi label "Developer".
-    if (profile.isOwner) {
-        // denganLencana = false: centang biru sudah tampil di samping nama di atas —
-        // tanpa ini centangnya dobel (bug lama yang dilaporkan pengguna).
-        DevRoleChip(gaya = profile.devTagStyle, denganLencana = false)
+    if (!profile.isOwner && !profile.isAdmin && profile.tag.isBlank()) {
+        Chip("MEMBER", KyoraMutedForeground)
         return
     }
-    val (warna, teks) = when {
-        profile.isAdmin && profile.tag.isNotBlank() -> KyoraGold to profile.tag
-        profile.isAdmin -> KyoraAdminBadge to "ADMIN"
-        else -> KyoraMutedForeground to "MEMBER"
-    }
-    Chip(teks, warna)
+    LencanaPeran(
+        isOwner = profile.isOwner,
+        role = profile.role,
+        tag = profile.tag,
+        devTagStyle = profile.devTagStyle,
+        adminTagStyle = profile.adminTagStyle,
+        fontSize = 9f,
+    )
 }
 
 @Composable

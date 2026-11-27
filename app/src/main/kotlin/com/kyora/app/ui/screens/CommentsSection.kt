@@ -251,6 +251,10 @@ fun CommentsSection(
                 name = me.displayName,
                 role = me.role,
                 frameStyle = me.avatarFrame.ifBlank { null },
+                tag = me.tag,
+                devTagStyle = me.devTagStyle,
+                adminTagStyle = me.adminTagStyle,
+                isOwner = com.kyora.app.data.AccountConfig.isOwner(me.email),
                 value = draft,
                 onValueChange = { draft = it },
                 hint = when {
@@ -860,6 +864,10 @@ private fun Composer(
     replyToName: String? = null,
     onCancelReply: (() -> Unit)? = null,
     frameStyle: String? = null,
+    tag: String = "",
+    devTagStyle: String = "",
+    adminTagStyle: String = "",
+    isOwner: Boolean = false,
     onSend: () -> Unit,
 ) {
     Row(
@@ -882,7 +890,10 @@ private fun Composer(
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                UserNameWithRole(name, role, fontSize = 11f)
+                UserNameWithRole(
+                    name, role, fontSize = 11f, tag = tag, isOwner = isOwner,
+                    devTagStyle = devTagStyle, adminTagStyle = adminTagStyle,
+                )
             }
 
             // Penanda balasan: kecil, jelas, dan bisa ditutup.

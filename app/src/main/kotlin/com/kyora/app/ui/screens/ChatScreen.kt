@@ -55,13 +55,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.ChatPeer
+import com.kyora.app.ui.components.LencanaPeran
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
-import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.ChatBubble
 import com.kyora.app.ui.components.Lampiran
 import com.kyora.app.ui.components.LampiranPreview
@@ -363,25 +363,15 @@ fun ChatScreen(
                 color = KyoraMutedForeground,
                 fontSize = 10.5.sp,
             )
-            if (lawan?.role == com.kyora.app.data.UserRole.ADMIN) {
+            lawan?.let {
                 Spacer(Modifier.width(6.dp))
-                AdminBadge(size = 13.dp)
-            }
-            lawan?.tag?.takeIf { it.isNotBlank() }?.let { label ->
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraAccent.copy(alpha = 0.16f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        label.uppercase(),
-                        color = KyoraAccent,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                }
+                LencanaPeran(
+                    isOwner = it.isOwner,
+                    role = it.role,
+                    tag = it.tag,
+                    devTagStyle = it.devTagStyle,
+                    adminTagStyle = it.adminTagStyle,
+                )
             }
         }
 

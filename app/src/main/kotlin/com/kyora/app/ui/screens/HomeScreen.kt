@@ -73,10 +73,8 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.Genre
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.kyoraAmbientGlow
-import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.AllGenresChip
 import com.kyora.app.ui.components.AnimeGridStatic
-import com.kyora.app.ui.components.DevBadge
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
@@ -648,7 +646,7 @@ private fun ChatTicker(
         ) {
             // Ukuran & bingkai sama seperti baris pesan di chat (30.dp), supaya tampilan
             // identitas pengirim tidak berbeda antara beranda dan layar chat.
-            Box(Modifier.size(30.dp)) {
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 UserAvatar(chat.author.avatarUrl, chat.author.name, size = 30.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
             }
             Spacer(Modifier.width(9.dp))
@@ -663,39 +661,15 @@ private fun ChatTicker(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (sebagaiDeveloper) {
-                        Spacer(Modifier.width(4.dp))
-                        DevBadge(size = 13.dp, gayaBingkai = com.kyora.app.ui.components.gayaTagDev(author.devTagStyle).bingkai)
-                        Spacer(Modifier.width(5.dp))
-                        // Pita DEVELOPER bergaya sama seperti di chat — bukan teks "DEV" polos.
-                        com.kyora.app.ui.components.DevRoleChip(
-                            fontSize = 7.5f,
-                            gaya = author.devTagStyle,
-                            denganLencana = false,
-                        )
-                    } else if (sebagaiAdmin) {
-                        Spacer(Modifier.width(4.dp))
-                        AdminBadge(size = 13.dp)
-                        // Admin dengan pita khusus tampil seperti di chat; tanpa pita, tetap
-                        // memakai label teks kecil.
-                        if (author.adminTagStyle.isNotBlank()) {
-                            Spacer(Modifier.width(5.dp))
-                            com.kyora.app.ui.components.TagDevBanner(
-                                style = com.kyora.app.ui.components.gayaTagDev(author.adminTagStyle),
-                                teks = author.tag.ifBlank { "ADMIN" }.uppercase(),
-                                fontSize = 7.5f,
-                            )
-                        } else {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "ADMIN",
-                                color = KyoraAdminBadge,
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp,
-                            )
-                        }
-                    }
+                    Spacer(Modifier.width(5.dp))
+                    com.kyora.app.ui.components.LencanaPeran(
+                        isOwner = author.isOwner,
+                        role = author.role,
+                        tag = author.tag,
+                        devTagStyle = author.devTagStyle,
+                        adminTagStyle = author.adminTagStyle,
+                        fontSize = 7.5f,
+                    )
                 }
                 Text(
                     // Pesan gambar tampil sebagai teks "mengirim foto"; pesan terhapus disembunyikan.

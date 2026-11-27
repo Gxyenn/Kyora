@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,12 +32,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +43,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyora.app.data.UserRole
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraAccent
 
 /**
  * Tag **DEVELOPER** yang bisa diatur Developer sendiri.
@@ -48,54 +54,52 @@ import com.kyora.app.ui.icons.KyoraIcons
  * [BentukTagDev] (ujung/pinggiran), dan [IkonTagDev] (ikon, boleh kosong). Ketiganya bisa
  * dikombinasikan bebas, jadi jumlah gayanya 14 × 6 × 12 tanpa perlu mendaftarkan satu per satu.
  *
- * Semuanya diwarnai lembut: warna dasar disimpan di [WarnaTagDev], lalu diterangkan dan dibuat
- * sedikit tembus pandang saat digambar (lihat [TagDevBanner]). Dengan begitu tag menyatu dengan
- * latar gelap Kyora, bukan tampak seperti stiker yang menempel.
+ * Warnanya pekat dan bergradien (lihat [TagDevBanner]).
  */
 data class GayaTagDev(
     val warna: WarnaTagDev = WARNA_TAG_DEV.first(),
-    val bentuk: BentukTagDev = BENTUK_TAG_DEV.first(),
+    val bentuk: BentukTagDev = BentukTagDev.KAPSUL,
     val ikon: IkonTagDev = IKON_BAWAAN,
-    /** Tema tampilan pita (gradien + glow). `null` = gaya klasik. */
+    /** Paduan warna siap pakai. `null` = gradien dari [warna]. */
     val tema: TemaTagDev? = null,
-    /** Gaya bingkai di sekeliling centang Developer. `null` = bingkai bawaan. */
-    val bingkai: BingkaiTagDev? = null,
 ) {
-    /** Bentuk tersimpan di server: `warna.bentuk.ikon[.tema][.bingkai]`, mis. `violet.pita.star.aurora.glow`. */
+    /** Bentuk tersimpan di server: `warna.bentuk.ikon[.tema]`, mis. `violet.pita.mahkota.aurora`. */
     val kode: String get() = buildString {
         append(warna.id); append('.'); append(bentuk.id); append('.'); append(ikon.id)
-        tema?.let { append('.'); append(it.id) }
-        bingkai?.let { append('.'); append(it.id) }
+        tema?.takeIf { it.id != "klasik" }?.let { append('.'); append(it.id) }
     }
+
+    /** Tiga warna gradien yang benar-benar digambar. */
+    val paduan: List<Color>
+        get() = tema?.warna?.takeIf { it.isNotEmpty() } ?: listOf(
+            lerp(warna.warna, Color.White, 0.22f),
+            warna.warna,
+            lerp(warna.warna, Color(0xFF1E0B4B), 0.42f),
+        )
 }
 
-/**
- * **Tema** pita — paket tampilan siap-pakai di atas warna dasar: masing-masing punya gradien
- * dua warna dan intensitas cahaya (glow) sendiri, jadi pita terlihat jauh lebih hidup daripada
- * isian rata, tanpa perlu mengubah warna yang dipilih pengguna.
- */
-data class TemaTagDev(val id: String, val nama: String, val warnaKedua: Color, val glow: Float)
+/** **Tema** pita — paduan tiga warna. Daftar kosong berarti mengikuti warna dasar. */
+data class TemaTagDev(val id: String, val nama: String, val warna: List<Color>)
+
+private fun tema(id: String, nama: String, a: Long, b: Long, c: Long) =
+    TemaTagDev(id, nama, listOf(Color(a), Color(b), Color(c)))
 
 val TEMA_TAG_DEV: List<TemaTagDev> = listOf(
-    TemaTagDev("klasik", "Klasik", Color.Transparent, 0f),          // isian rata versi lama
-    TemaTagDev("aurora", "Aurora", Color(0xFF22D3EE), 0.30f),       // utara: ungu→cyan
-    TemaTagDev("galaksi", "Galaksi", Color(0xFF6366F1), 0.34f),     // ungu dalam→indigo
-    TemaTagDev("neon", "Neon", Color(0xFFEC4899), 0.42f),           // menyala kontras
-    TemaTagDev("emas", "Emas", Color(0xFFFBBF24), 0.36f),           // mewah hangat
-    TemaTagDev("es", "Es", Color(0xFF7DD3FC), 0.26f),               // dingin jernih
-    TemaTagDev("sakura", "Sakura", Color(0xFFF9A8D4), 0.28f),       // lembut pucat
-    TemaTagDev("hutan", "Hutan", Color(0xFF34D399), 0.26f),         // hijau segar
+    TemaTagDev("klasik", "Ikut warna", emptyList()),
+    tema("aurora", "Aurora", 0xFF06B6D4, 0xFF6366F1, 0xFFA855F7),
+    tema("galaksi", "Galaksi", 0xFF1E1B4B, 0xFF6D28D9, 0xFFDB2777),
+    tema("neon", "Neon", 0xFFF000B8, 0xFF7C3AED, 0xFF00D4FF),
+    tema("emas", "Emas", 0xFF92400E, 0xFFF59E0B, 0xFFB45309),
+    tema("es", "Es", 0xFF0369A1, 0xFF38BDF8, 0xFF2563EB),
+    tema("sakura", "Sakura", 0xFFDB2777, 0xFFF472B6, 0xFFA855F7),
+    tema("hutan", "Hutan", 0xFF065F46, 0xFF10B981, 0xFF0F766E),
+    tema("pelangi", "Pelangi", 0xFFEF4444, 0xFF16A34A, 0xFF7C3AED),
+    tema("magma", "Magma", 0xFF7F1D1D, 0xFFEF4444, 0xFFF97316),
+    tema("laut", "Laut", 0xFF1E3A8A, 0xFF0EA5E9, 0xFF0D9488),
+    tema("senja", "Senja", 0xFF7C3AED, 0xFFE11D48, 0xFFF97316),
+    tema("permen", "Permen", 0xFFEC4899, 0xFF8B5CF6, 0xFF0EA5E9),
+    tema("obsidian", "Obsidian", 0xFF020617, 0xFF475569, 0xFF0F172A),
 )
-
-/** **Bingkai** di sekeliling centang Developer — masing-masing gaya gambar efeknya sendiri. */
-enum class BingkaiTagDev(val id: String, val nama: String) {
-    BAWAAN("bawaan", "Bawaan"),
-    GLOW("glow", "Glow"),
-    CINCIN("cincin", "Cincin Ganda"),
-    ORBIT("orbit", "Orbit Berputar"),
-    BERLIAN("berlian", "BerliAN"),
-    API("api", "Nyala"),
-}
 
 /**
  * Warna dasar tag. Hanya **satu** warna yang disimpan; versi terang, tembus pandang, dan garis
@@ -152,21 +156,26 @@ val BENTUK_TAG_DEV: List<BentukTagDev> = BentukTagDev.entries.toList()
 /** Urutan di sini adalah urutan di pemilih; "Tanpa ikon" sengaja paling depan. */
 val IKON_TAG_DEV: List<IkonTagDev> = listOf(
     IkonTagDev("none", "Tanpa ikon", null),
-    IkonTagDev("star", "Bintang", KyoraIcons.Star),
-    IkonTagDev("verified", "Centang", KyoraIcons.Verified),
-    IkonTagDev("api", "Api", KyoraIcons.Whatshot),
-    IkonTagDev("kilau", "Kilau", KyoraIcons.NewReleases),
-    IkonTagDev("kode", "Kode", KyoraIcons.Apps),
-    IkonTagDev("perisai", "Perisai", KyoraIcons.AdminPanelSettings),
-    IkonTagDev("hati", "Hati", KyoraIcons.Favorite),
-    IkonTagDev("film", "Film", KyoraIcons.MovieCreation),
-    IkonTagDev("kunci", "Kunci", KyoraIcons.Lock),
+    IkonTagDev("mahkota", "Mahkota", IkonLencana.Mahkota),
+    IkonTagDev("permata", "Permata", IkonLencana.Permata),
+    IkonTagDev("petir", "Petir", IkonLencana.Petir),
+    IkonTagDev("roket", "Roket", IkonLencana.Roket),
+    IkonTagDev("star", "Bintang", IkonLencana.Bintang),
+    IkonTagDev("kilau", "Kilau", IkonLencana.Kilau),
+    IkonTagDev("verified", "Centang", IkonLencana.Centang),
+    IkonTagDev("perisai", "Perisai", IkonLencana.Perisai),
+    IkonTagDev("api", "Api", IkonLencana.Api),
+    IkonTagDev("kode", "Kode", IkonLencana.Kode),
+    IkonTagDev("hati", "Hati", IkonLencana.Hati),
+    IkonTagDev("bulan", "Bulan", IkonLencana.Bulan),
+    IkonTagDev("film", "Play", IkonLencana.Play),
+    IkonTagDev("kunci", "Kunci", IkonLencana.Kunci),
     IkonTagDev("pengumuman", "Pengumuman", KyoraIcons.Campaign),
     IkonTagDev("orang", "Orang", KyoraIcons.Person),
 )
 
-/** Ikon bawaan saat Developer belum memilih apa pun. */
-private val IKON_BAWAAN: IkonTagDev = IKON_TAG_DEV.first { it.id == "star" }
+/** Ikon bawaan saat belum memilih apa pun. */
+private val IKON_BAWAAN: IkonTagDev = IKON_TAG_DEV.first { it.id == "mahkota" }
 
 /** Id gaya versi lama (sebelum ada pilihan terpisah) → warna yang paling dekat sekarang. */
 private val ALIAS_WARNA = mapOf(
@@ -186,42 +195,17 @@ private val ALIAS_WARNA = mapOf(
 fun gayaTagDev(kode: String?): GayaTagDev {
     val bagian = (kode ?: "").trim().lowercase().split(".")
     val idWarna = ALIAS_WARNA[bagian.getOrNull(0)] ?: bagian.getOrNull(0)
-    val tema = bagian.getOrNull(3)?.takeIf { it.isNotBlank() && it != "klasik" }
-        ?.let { id -> TEMA_TAG_DEV.firstOrNull { it.id == id } }
-    val bingkai = bagian.getOrNull(4)?.takeIf { it.isNotBlank() && it != "bawaan" }
-        ?.let { id -> BingkaiTagDev.entries.firstOrNull { it.id == id } }
     return GayaTagDev(
         warna = WARNA_TAG_DEV.firstOrNull { it.id == idWarna } ?: WARNA_TAG_DEV.first(),
-        bentuk = BENTUK_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(1) } ?: BENTUK_TAG_DEV.first(),
+        bentuk = BENTUK_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(1) } ?: BentukTagDev.KAPSUL,
         ikon = IKON_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(2) } ?: IKON_BAWAAN,
-        tema = tema,
-        bingkai = bingkai,
+        tema = TEMA_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(3) && it.warna.isNotEmpty() },
     )
 }
 
-/** Warna teks/ikon: warna dasar yang diterangkan, supaya terbaca tanpa terlalu menyala. */
-fun warnaTeksTag(warna: Color): Color = lerp(warna, Color.White, 0.68f)
-
-/** Isian tag: warna dasar yang dibuat tembus pandang, dari sedikit lebih pekat ke lebih pudar.
- *  Dengan [TemaTagDev], isian menjadi gradien dua warna (dasar → warna tema). */
-fun isianTag(warna: Color, tema: TemaTagDev? = null): Brush =
-    if (tema == null || tema.id == "klasik") {
-        // Solid — tanpa gradien, sesuai identitas warna Kyora yang satu aksen.
-        SolidColor(warna.copy(alpha = 0.26f))
-    } else {
-        Brush.horizontalGradient(
-            listOf(
-                warna.copy(alpha = 0.52f),
-                tema.warnaKedua.copy(alpha = 0.30f),
-                warna.copy(alpha = 0.38f),
-            )
-        )
-    }
-
-/** Garis tepi tag — tipis dan lembut; dengan tema sedikit lebih terang. */
-fun tepiTag(warna: Color, tema: TemaTagDev? = null): Color =
-    if (tema == null || tema.id == "klasik") warna.copy(alpha = 0.42f)
-    else lerp(warna, tema.warnaKedua, 0.4f).copy(alpha = 0.55f)
+/** Gaya admin; kode kosong memakai bawaan biru berperisai (beda dari bawaan Developer). */
+fun gayaTagAdmin(kode: String?): GayaTagDev =
+    gayaTagDev(kode?.takeIf { it.isNotBlank() } ?: "azure.kapsul.perisai")
 
 /** Bentuk tag sesuai [BentukTagDev]. */
 class BentukTag(private val jenis: BentukTagDev) : Shape {
@@ -351,11 +335,8 @@ class BentukTag(private val jenis: BentukTagDev) : Shape {
 }
 
 /**
- * Pita tag DEVELOPER: ikon (opsional) + teks di dalam [BentukTag], dengan kilau tipis yang menyapu.
- *
- * Ukurannya sengaja ramping — jarak tepi mengikuti [BentukTagDev.padUjung] supaya pada bentuk
- * lancip/berlekuk teksnya tetap punya ruang, dan pada bentuk kotak/kapsul pitanya tidak kebesaran.
- * [animasi] dimatikan di daftar pemilih gaya supaya tidak ada puluhan animasi berjalan sekaligus.
+ * Pita lencana: gradien pekat, garis tepi mengilap, ikon dalam bulatan, teks putih berbayang,
+ * dan kilau yang menyapu. [animasi] dimatikan bila tidak diperlukan.
  */
 @Composable
 fun TagDevBanner(
@@ -365,88 +346,108 @@ fun TagDevBanner(
     fontSize: Float = 8.5f,
     animasi: Boolean = true,
 ) {
-    val transisi = rememberInfiniteTransition(label = "tagDev")
-    val kilau by transisi.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "kilauTag",
-    )
-
     val bentuk = remember(style.bentuk) { BentukTag(style.bentuk) }
-    val warna = style.warna.warna
-    val teksWarna = warnaTeksTag(warna)
-    val temaAktif = style.tema?.takeIf { it.id != "klasik" }
+    val paduan = style.paduan
+    val kilau = if (animasi) {
+        val transisi = rememberInfiniteTransition(label = "tagDev")
+        transisi.animateFloat(
+            initialValue = -0.6f,
+            targetValue = 2.2f,
+            animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
+            label = "kilauTag",
+        )
+    } else {
+        null
+    }
+    val tinggi = fontSize.dp + 6.dp
+    val padUjung = tinggi * style.bentuk.padUjung * 0.8f
 
-    // Tinggi pita diperkirakan dari ukuran teksnya; dipakai untuk menghitung ruang ujung.
-    val tinggi = fontSize.dp + 3.dp
-    val padUjung = tinggi * style.bentuk.padUjung
-
-    Box(
+    Row(
         modifier
+            .height(tinggi)
             .clip(bentuk)
-            .background(isianTag(warna, temaAktif))
-            .border(1.dp, tepiTag(warna, temaAktif), bentuk),
-    ) {
-        // Glow lembut di belakang pita — hanya untuk bertema (intensitas mengikuti tema).
-        if (temaAktif != null) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = temaAktif.glow }
-                    .background(
-                        Brush.radialGradient(
-                            listOf(lerp(warna, temaAktif.warnaKedua, 0.5f).copy(alpha = 0.55f), Color.Transparent)
-                        ),
-                        shape = bentuk,
+            .background(Brush.horizontalGradient(paduan))
+            .drawWithContent {
+                // Separuh atas lebih terang supaya terlihat timbul.
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), Color.Transparent, Color.Black.copy(alpha = 0.18f)),
                     ),
-            )
-        }
-        if (animasi) {
-            // Kilau tipis yang menyapu — sengaja pudar supaya tidak menambah kontras.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        alpha = 0.14f * (1f - kotlin.math.abs(kilau - 0.5f)).coerceIn(0f, 1f)
-                    }
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White, Color.Transparent),
-                            start = Offset(x = kilau * 110f, y = 0f),
-                            end = Offset(x = kilau * 110f + 55f, y = 16f),
-                        ),
-                    ),
-            )
-        }
-        Row(
-            Modifier.padding(
-                start = 7.dp + padUjung,
-                end = 7.dp + padUjung,
-                top = 1.5.dp,
-                bottom = 1.5.dp,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            style.ikon.ikon?.let { vektor ->
-                Icon(
-                    imageVector = vektor,
-                    contentDescription = null,
-                    tint = teksWarna,
-                    modifier = Modifier.size((fontSize + 1.5f).dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                kilau?.value?.let { k ->
+                    val x = k * size.width
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent),
+                            start = Offset(x, 0f),
+                            end = Offset(x + size.height * 1.6f, size.height),
+                        ),
+                    )
+                }
+                drawContent()
             }
-            Text(
-                text = teks,
-                color = teksWarna,
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), paduan.last())), bentuk)
+            .padding(start = 4.dp + padUjung, end = 7.dp + padUjung),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        style.ikon.ikon?.let { vektor ->
+            Box(
+                Modifier
+                    .size(tinggi - 3.dp)
+                    .background(Color.Black.copy(alpha = 0.24f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(vektor, contentDescription = null, tint = Color.White, modifier = Modifier.size(tinggi - 5.5.dp))
+            }
+            Spacer(Modifier.width(3.5.dp))
+        } ?: Spacer(Modifier.width(3.dp))
+        Text(
+            text = teks,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
                 fontSize = fontSize.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp,
-            )
+                lineHeight = fontSize.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp,
+                shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 3f),
+            ),
+        )
+    }
+}
+
+/** Developer = pemilik asli, atau akun yang diberi label "Developer". */
+fun sebagaiDeveloper(isOwner: Boolean, tag: String): Boolean =
+    isOwner || tag.trim().equals("developer", ignoreCase = true)
+
+/**
+ * **Satu-satunya** lencana peran. Dipakai di chat, komentar, beranda, daftar, dan profil, jadi
+ * gaya yang dipilih tampil sama persis di semua tempat. Member tanpa label tidak menggambar apa pun.
+ */
+@Composable
+fun LencanaPeran(
+    isOwner: Boolean,
+    role: UserRole,
+    modifier: Modifier = Modifier,
+    tag: String = "",
+    devTagStyle: String = "",
+    adminTagStyle: String = "",
+    fontSize: Float = 8f,
+) {
+    val dev = sebagaiDeveloper(isOwner, tag)
+    when {
+        dev -> TagDevBanner(gayaTagDev(devTagStyle), modifier, "DEVELOPER", fontSize)
+        role == UserRole.ADMIN -> TagDevBanner(
+            gayaTagAdmin(adminTagStyle), modifier, tag.ifBlank { "ADMIN" }.uppercase(), fontSize,
+        )
+        tag.isNotBlank() -> Box(
+            modifier
+                .clip(RoundedCornerShape(50))
+                .background(KyoraAccent.copy(alpha = 0.18f))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        ) {
+            Text(tag.uppercase(), color = KyoraAccent, fontSize = fontSize.sp, fontWeight = FontWeight.Black, maxLines = 1)
         }
     }
 }

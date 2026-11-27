@@ -776,7 +776,11 @@ class KyoraRepo(context: Context) {
      */
     suspend fun simpanGayaTagDev(style: String): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
-        return cloud.simpanGayaTagDev(style).map { currentUser = user.copy(devTagStyle = style) }
+        return cloud.simpanGayaTagDev(style).map {
+            // Server menyimpan gaya Developer dan admin di kolom yang berbeda.
+            currentUser = if (AccountConfig.isOwner(user.email)) user.copy(devTagStyle = style)
+            else user.copy(adminTagStyle = style)
+        }
     }
 
     /** Simpan bingkai foto profil (khusus Developer & admin). */

@@ -2771,7 +2771,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const profilPeta = new Map<string, any>();
       if (lawanIds.length) {
         const profil = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,dev_tag_style,admin_tag_style&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
         );
         // deno-lint-ignore no-explicit-any
         for (const u of profil as any[]) profilPeta.set(String(u.id), u);
@@ -2800,6 +2800,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             email: bolehEmail ? (u?.email ?? "") : "",
             role: resolveRole(u?.email, u?.role),
             tag: u?.tag ?? "",
+            avatar_frame: u?.avatar_frame ?? "",
+            dev_tag_style: u?.dev_tag_style ?? "",
+            admin_tag_style: u?.admin_tag_style ?? "",
+            is_owner: OWNER_EMAILS.has(String(u?.email ?? "").trim().toLowerCase()),
             kind: r.kind === "feedback" ? "feedback" : "chat",
             last: r.body ?? "",
             last_at: ms(r.created_at),
@@ -2881,7 +2885,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const bolehEmail = await bolehPanel(me);
       const found = await rows(
-        "users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
+        "users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
       );
       const daftar = (found as any[])
@@ -2896,6 +2900,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           role: resolveRole(u.email, u.role),
           tag: u.tag ?? "",
           is_developer: isDeveloperRow(u),
+          is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
           dev_tag_style: u.dev_tag_style ?? "",
           admin_tag_style: u.admin_tag_style ?? "",
           avatar_frame: u.avatar_frame ?? "",
@@ -2958,6 +2963,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: u.tag ?? "",
         is_developer: isDeveloperRow(u),
         dev_tag_style: u.dev_tag_style ?? "",
+        admin_tag_style: u.admin_tag_style ?? "",
         avatar_frame: u.avatar_frame ?? "",
         is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
         created_at: ms(u.created_at),
@@ -3011,7 +3017,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame&id=eq.${enc(id)}&limit=1`);
+      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame,dev_tag_style,admin_tag_style&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
       // Email hanya untuk Developer, atau untuk dirinya sendiri.
@@ -3025,6 +3031,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
         avatar_frame: u.avatar_frame ?? "",
+        dev_tag_style: u.dev_tag_style ?? "",
+        admin_tag_style: u.admin_tag_style ?? "",
+        is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
       });
     }
 
@@ -3291,6 +3300,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: r.author?.tag ?? "",
         is_developer: isDeveloperRow(r.author),
         dev_tag_style: r.author?.dev_tag_style ?? "",
+        admin_tag_style: r.author?.admin_tag_style ?? "",
         avatar_frame: r.author?.avatar_frame ?? "",
         is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
       },
@@ -3819,7 +3829,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const patch: any = { role: "admin", added_by: who.email };
       const tag = String(payload.tag ?? "").trim().slice(0, 24);
       patch.tag = tag;
-      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 24);
+      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 64);
       if (badgeStyle) patch.admin_tag_style = badgeStyle;
       // Akses panel Developer hanya boleh DIUBAH pemilik asli. Admin biasa yang mengangkat
       // admin baru tidak perlu mengirim `is_developer` sama sekali; kalau ia tetap mengirim
@@ -3851,7 +3861,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "user_id wajib");
-      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 24);
+      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 64);
       await rows(`users?id=eq.${enc(userId)}`, {
         method: "PATCH",
         headers: REPR,
@@ -3891,11 +3901,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!(await bolehPanelAdmin(who))) {
         return fail(403, "Hanya Developer atau admin yang boleh mengubah gaya tag");
       }
-      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 40);
+      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 64);
       const baris = await rows(`users?id=eq.${enc(who.sub)}`, {
         method: "PATCH",
         headers: REPR,
-        body: JSON.stringify({ dev_tag_style: gaya }),
+        // Pemilik memakai kolom tag Developer; admin memakai kolom tag admin yang memang
+        // dibaca saat lencananya ditampilkan.
+        body: JSON.stringify(
+          OWNER_EMAILS.has(who.email.trim().toLowerCase())
+            ? { dev_tag_style: gaya }
+            : { admin_tag_style: gaya },
+        ),
       });
       if (!baris.length) return fail(404, "Profil tidak ditemukan");
       return ok({ ok: true, style: gaya });
