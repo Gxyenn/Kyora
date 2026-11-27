@@ -834,7 +834,7 @@ fun Hairline(
  * jadi deretan tab terlihat seperti gumpalan gelap tanpa bentuk yang jelas. Sekarang:
  *  - pil punya ruang napas kiri-kanan dan tinggi yang konsisten;
  *  - tak-terpilih = kaca putih tipis dengan tepi yang terbaca, jadi bentuk pilnya jelas;
- *  - terpilih = gradien ungu + bayangan lembut sewarna aksen, jadi tab aktif menyala.
+ *  - terpilih = gradien aksen penuh dengan teks putih.
  */
 @Composable
 fun PillTab(
@@ -845,26 +845,21 @@ fun PillTab(
     /** Ikon kecil di samping label — dipakai saat tab dibagi rata selebar layar. */
     icon: ImageVector? = null,
 ) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
-            // Tak-terpilih: kaca cair tipis. Terpilih: gradien aksen lembut + bayangan aksen,
-            // jadi tab aktif terlihat "menyala" dan sedikit mengapung.
-            .kacaCairTipis(shape, elevasi = if (selected) 10.dp else 4.dp)
+            .clip(shape)
             .then(
-                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPilihanBrush)
-                else Modifier
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                else Modifier.background(com.kyora.app.ui.theme.KyoraSecondary)
             )
             .border(
                 1.dp,
-                // Kedua cabang harus berupa Brush: kalau satu cabang Color, Kotlin menyimpulkan
-                // tipe gabungan yang tidak cocok dengan overload `border` mana pun.
-                if (selected) androidx.compose.ui.graphics.SolidColor(KyoraPrimary.copy(alpha = 0.60f))
-                else com.kyora.app.ui.theme.KacaCairGaris,
+                if (selected) Color.White.copy(alpha = 0.22f) else KyoraPrimary.copy(alpha = 0.16f),
                 shape,
             )
             .kyoraClickableTight(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 8.dp),
+            .padding(horizontal = 17.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -872,15 +867,15 @@ fun PillTab(
             Icon(
                 it,
                 contentDescription = null,
-                tint = if (selected) KyoraPrimary else KyoraMutedForeground,
-                modifier = Modifier.size(15.dp),
+                tint = if (selected) Color.White else KyoraMutedForeground,
+                modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(7.dp))
         }
         Text(
             label,
-            color = if (selected) KyoraForeground else KyoraMutedForeground,
-            fontSize = 12.sp,
+            color = if (selected) Color.White else KyoraMutedForeground,
+            fontSize = 12.5.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
         )

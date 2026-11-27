@@ -1,5 +1,6 @@
 package com.kyora.app.data
 
+import com.kyora.app.KyoraApplication
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -270,6 +271,11 @@ class KyoraRepo(context: Context) {
         get() = prefs.getLong(KEY_ID_TOKEN_AT, 0L)
         set(v) = prefs.edit().putLong(KEY_ID_TOKEN_AT, v).apply()
 
+    @Volatile
+    private var gagalSenyapAt = 0L
+
+    private val JEDA_GAGAL_SENYAP_MS = 60_000L
+
     /**
      * ID token yang siap dipakai: dipakai ulang selama belum mendekati kedaluwarsa (±1 jam),
      * dan disegarkan secara senyap lewat Credential Manager bila sudah waktunya.
@@ -289,7 +295,13 @@ class KyoraRepo(context: Context) {
         val masihSegar = !current.isNullOrBlank() && now - idTokenAt < AccountConfig.GOOGLE_TOKEN_TTL_MS
         if (!paksa && masihSegar) return current
 
-        val refreshed = GoogleAuth.silentIdToken(appContext)
+        // Setelah gagal, jangan langsung memanggil Credential Manager lagi: obrolan memeriksa
+        // server berkala dan pemilih akun bisa muncul berulang-ulang.
+        if (now - gagalSenyapAt < JEDA_GAGAL_SENYAP_MS) return if (masihSegar) current else null
+
+        // Credential Manager butuh Activity context; application context membuat penyegaran gagal.
+        val refreshed = GoogleAuth.silentIdToken(KyoraApplication.activityAktif ?: appContext)
+        gagalSenyapAt = if (refreshed.isNullOrBlank()) System.currentTimeMillis() else 0L
         if (!refreshed.isNullOrBlank()) {
             if (refreshed != current) {
                 idToken = refreshed

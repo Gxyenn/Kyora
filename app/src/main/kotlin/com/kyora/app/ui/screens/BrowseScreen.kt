@@ -50,7 +50,6 @@ import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.EpisodeBadge
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.PagedAnimeList
-import com.kyora.app.ui.components.PillTab
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
@@ -187,113 +186,171 @@ private fun BrowseHeader(
             subtitle = "Telusuri katalog anime & donghua",
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-        ) {
-            items(CATEGORIES, key = { it.action }) { category ->
-                PillTab(
-                    label = category.label,
-                    selected = category.action == selectedAction,
-                    onClick = { onSelect(category.action) },
-                )
-            }
-        }
+        CategoryBar(selectedAction = selectedAction, onSelect = onSelect)
         Spacer(Modifier.height(14.dp))
     }
 }
 
-/** Kartu unggulan Jelajah: poster di kiri, informasi & aksi di kanan. */
+/** Bar kategori selebar layar: empat segmen berikon, yang terpilih terisi warna aksen. */
 @Composable
-private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
+private fun CategoryBar(selectedAction: String, onSelect: (String) -> Unit) {
+    val bar = RoundedCornerShape(20.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            // Kartu unggulan: kaca cair penuh — bayangan aksen membuatnya mengapung.
-            .kacaCair(RoundedCornerShape(22.dp))
-            .kyoraClickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(horizontal = 16.dp)
+            .clip(bar)
+            .background(KyoraCard)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.16f), bar)
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            Modifier
-                .size(width = 104.dp, height = 150.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(KyoraBorder.copy(alpha = 0.25f)),
-        ) {
-            anime.poster?.let {
-                AsyncImage(
-                    model = it,
-                    contentDescription = anime.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+        CATEGORIES.forEach { category ->
+            val aktif = category.action == selectedAction
+            val warna = if (aktif) Color.White else KyoraMutedForeground
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(
+                        if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                        else Modifier
+                    )
+                    .kyoraClickable { onSelect(category.action) }
+                    .padding(vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    when (category.action) {
+                        "popular" -> KyoraIcons.Whatshot
+                        "ongoing" -> KyoraIcons.LiveTv
+                        "completed" -> KyoraIcons.CheckCircle
+                        else -> KyoraIcons.Star
+                    },
+                    contentDescription = null,
+                    tint = warna,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    category.label,
+                    color = warna,
+                    fontSize = 10.5.sp,
+                    fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "UNGGULAN",
-                color = KyoraPrimary,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.4.sp,
+    }
+}
+
+private val FEATURED_H = 212.dp
+
+/** Kartu unggulan Jelajah: spanduk berlatar poster, dengan poster tajam dan tombol tonton. */
+@Composable
+private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(FEATURED_H)
+            .kyoraClickable(onClick = onClick)
+            .clip(shape)
+            .background(KyoraCard)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), shape),
+    ) {
+        anime.poster?.let {
+            AsyncImage(
+                model = it,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.40f,
+                modifier = Modifier.fillMaxSize(),
             )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                anime.title,
-                color = KyoraForeground,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 20.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(7.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(KyoraCard.copy(alpha = 0.35f), KyoraCard.copy(alpha = 0.92f)),
+                    )
+                )
+        )
+        Row(Modifier.fillMaxSize().padding(14.dp)) {
+            Box(
+                Modifier
+                    .size(width = 126.dp, height = 184.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(KyoraBorder.copy(alpha = 0.25f)),
             ) {
-                anime.type?.takeIf { it.isNotBlank() }?.let { BrowseTag(it) }
-                anime.status?.takeIf { it.isNotBlank() }?.let { BrowseTag(it) }
-                anime.episode?.takeIf { it.isNotBlank() }?.let { BrowseTag("Ep $it") }
-            }
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                anime.score?.let { s ->
-                    Icon(
-                        KyoraIcons.Star,
-                        contentDescription = null,
-                        tint = KyoraGold,
-                        modifier = Modifier.size(12.dp),
+                anime.poster?.let {
+                    AsyncImage(
+                        model = it,
+                        contentDescription = anime.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        com.kyora.app.ui.components.formatScore(s),
-                        color = KyoraForeground,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.width(10.dp))
                 }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f).height(184.dp)) {
+                Text(
+                    "#1 UNGGULAN",
+                    color = KyoraGold,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(KyoraGold.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    anime.title,
+                    color = KyoraForeground,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 22.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.weight(1f))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    anime.score?.takeIf { it.isNotBlank() }?.let {
+                        BrowseTag("★ ${com.kyora.app.ui.components.formatScore(it)}")
+                    }
+                    anime.type?.takeIf { it.isNotBlank() }?.let { BrowseTag(it) }
+                    com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)
+                        ?.let { BrowseTag("Ep $it") }
+                }
+                Spacer(Modifier.height(9.dp))
                 Row(
                     Modifier
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         KyoraIcons.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(17.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         "Tonton",
                         color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -307,8 +364,8 @@ private fun BrowseTag(text: String) {
     Text(
         text,
         color = KyoraMutedForeground,
-        fontSize = 8.5.sp,
-        fontWeight = FontWeight.Medium,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
             .kacaCairDatar(RoundedCornerShape(50))
@@ -336,62 +393,11 @@ private fun MiniGlassChip(label: String) {
     }
 }
 
-/**
- * Skeleton kartu unggulan — ukuran sama dengan [FeaturedBrowseCard]: poster 104×150, label
- * "UNGGULAN" (asli), judul dua baris, tag, dan baris skor/aksi di bawah.
- */
+/** Skeleton kartu unggulan, setinggi [FeaturedBrowseCard]. */
 @Composable
 private fun FeaturedBrowseSkeleton() {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(22.dp))
-            .padding(10.dp),
-    ) {
-        com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.size(width = 104.dp, height = 150.dp),
-            radius = 12.dp,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).height(150.dp)) {
-            Text(
-                "UNGGULAN",
-                color = KyoraPrimary,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.4.sp,
-            )
-            Spacer(Modifier.height(5.dp))
-            com.kyora.app.ui.components.KyoraSkeleton(
-                Modifier.fillMaxWidth(0.95f).height(16.dp),
-                radius = 6.dp,
-            )
-            Spacer(Modifier.height(4.dp))
-            com.kyora.app.ui.components.KyoraSkeleton(
-                Modifier.fillMaxWidth(0.6f).height(16.dp),
-                radius = 6.dp,
-            )
-            Spacer(Modifier.height(7.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(38, 50, 40).forEach { w ->
-                    com.kyora.app.ui.components.KyoraSkeleton(
-                        Modifier.size(width = w.dp, height = 16.dp),
-                        radius = 50.dp,
-                    )
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.size(width = 34.dp, height = 14.dp),
-                    radius = 5.dp,
-                )
-                Spacer(Modifier.weight(1f))
-                com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.size(width = 70.dp, height = 24.dp),
-                    radius = 50.dp,
-                )
-            }
-        }
-    }
+    com.kyora.app.ui.components.KyoraSkeleton(
+        Modifier.fillMaxWidth().height(FEATURED_H),
+        radius = 24.dp,
+    )
 }

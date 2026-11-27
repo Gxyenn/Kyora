@@ -1,5 +1,7 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraSecondary
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -177,8 +179,8 @@ fun AnimeCard(
 }
 
 /** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 64.dp
-internal val LIST_POSTER_H = 96.dp
+internal val LIST_POSTER_W = 92.dp
+internal val LIST_POSTER_H = 132.dp
 
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
@@ -206,25 +208,22 @@ fun AnimeListRow(
     // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
     if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
 
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
             .fillMaxWidth()
-            // Baris daftar memakai kaca cair ringan: tetap mengapung, tanpa terlihat berat.
-            .kacaCairTipis(RoundedCornerShape(18.dp))
-            // Umpan balik tekan berpegas — sama seperti kartu grid dan bento Profil.
             .kyoraClickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 9.dp),
-        // Isi baris rata atas. Sebelumnya rata tengah ditambah tinggi paksa, dan itu yang
-        // menciptakan lubang kosong besar di tengah baris.
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)))
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.16f), shape)
+            .padding(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
             Modifier
-                // Diperkecil dari 86×127 ke 64×96 (tetap 2:3) — daftar lebih padat, lebih banyak
-                // judul terlihat sekaligus. Ukuran ini dipakai juga oleh skeleton-nya
-                // ([AnimeListRowSkeleton]); ubah keduanya bersama.
+                // Ukuran ini dipakai juga oleh [AnimeListRowSkeleton]; ubah keduanya bersama.
                 .size(width = LIST_POSTER_W, height = LIST_POSTER_H)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = anime.poster
@@ -234,7 +233,7 @@ fun AnimeListRow(
                         KyoraIcons.BrokenImage,
                         contentDescription = null,
                         tint = KyoraMutedForeground,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             } else {
@@ -245,59 +244,91 @@ fun AnimeListRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            // Nomor urut ditaruh di pojok poster: kecil, tembus pandang, tidak memakan
-            // lebar baris seperti versi sebelumnya (kolom 32dp di kiri).
             if (index != null) {
                 Box(
                     Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                        .clip(RoundedCornerShape(bottomEnd = 12.dp))
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        "%02d".format(index + 1),
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        "${index + 1}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
         }
 
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(13.dp))
 
-        // Tinggi mengikuti isi (bukan dipatok 127dp) dan tanpa `Spacer(weight)`, jadi judul,
-        // keterangan, dan episode menempel rapat dari atas. Sisa ruang — kalau ada — jatuh di
-        // bawah baris, bukan menganga di tengah.
+        // Tinggi minimal setinggi poster: judul di atas, skor & tombol putar di bawah.
         Column(
-            Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            Modifier
+                .weight(1f)
+                .heightIn(min = LIST_POSTER_H)
+                .padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                anime.title,
-                color = KyoraForeground,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 18.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    anime.title,
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 20.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    anime.type?.takeIf { it.isNotBlank() }?.let { CardInfoTag(it.uppercase()) }
+                    anime.status?.takeIf { it.isNotBlank() }?.let { CardInfoTag(statusRingkas(it)) }
+                }
+            }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                anime.type?.takeIf { it.isNotBlank() }?.let { CardInfoTag(it.uppercase()) }
-                anime.status?.takeIf { it.isNotBlank() }?.let { CardInfoTag(statusRingkas(it)) }
-                anime.score?.takeIf { it.isNotBlank() }?.let { CardInfoTag("★ ${formatScore(it)}") }
-            }
-            // Badge EP menempel di area kosong bawah baris — bukan menutupi poster. Di sinilah
-            // tempat paling lega: selalu terlihat, tidak pernah menabrak teks poster, dan
-            // membuat poster tetap utuh.
-            EpisodeBadgeText(anime.episode)?.let { ep ->
-                Spacer(Modifier.height(3.dp))
-                EpisodeBadge(ep, overPoster = false)
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    anime.score?.takeIf { it.isNotBlank() }?.let { skor ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                KyoraIcons.Star,
+                                contentDescription = "Skor",
+                                tint = KyoraGold,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                formatScore(skor),
+                                color = KyoraForeground,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    EpisodeBadgeText(anime.episode)?.let { EpisodeBadge(it, overPoster = false) }
+                }
+                // Penanda visual saja; seluruh kartu yang bisa diketuk.
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
@@ -309,13 +340,13 @@ private fun CardInfoTag(text: String) {
     Text(
         text,
         color = KyoraMutedForeground,
-        fontSize = 8.5.sp,
-        fontWeight = FontWeight.Medium,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
 

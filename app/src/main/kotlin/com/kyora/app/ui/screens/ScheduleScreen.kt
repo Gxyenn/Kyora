@@ -1,5 +1,10 @@
 package com.kyora.app.ui.screens
 
+import java.util.Calendar
+import com.kyora.app.ui.components.kyoraClickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,9 +48,7 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.ScheduleDay
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.AnimeListRow
-import com.kyora.app.ui.components.EditorialTab
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.kyoraBackdropBrush
 import com.kyora.app.ui.icons.KyoraIcons
@@ -59,8 +62,8 @@ import kotlinx.coroutines.launch
  * Jadwal rilis mingguan — direnovasi dengan gaya **editorial**.
  *
  * Sebelumnya hari dipilih lewat chip kartu dan tiap anime duduk di kartu berbingkai sendiri.
- * Sekarang: judul besar, hari sebagai tab bergaris bawah, dan baris-baris anime dipisah garis
- * rambut dengan nomor urut — lebih tenang, lebih lapang, dan lebih mudah dipindai mata.
+ * Sekarang: judul besar, hari sebagai kartu yang bisa digeser (otomatis memilih hari ini),
+ * lalu daftar kartu anime.
  */
 @Composable
 fun ScheduleScreen(
@@ -78,7 +81,7 @@ fun ScheduleScreen(
         loading = true
         error = null
         runCatching { repo.api.schedule() }
-            .onSuccess { days = it; selected = 0 }
+            .onSuccess { days = it; selected = indeksHariIni(it).coerceAtLeast(0) }
             .onFailure { error = it.message }
         loading = false
     }
@@ -101,25 +104,16 @@ fun ScheduleScreen(
             // Skeleton jadwal: deret tab hari + garis + daftar baris, sama dengan hasil aslinya.
             loading -> {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = 16.dp),
                 ) {
-                    repeat(4) {
-                        Column(Modifier.padding(top = 2.dp, bottom = 7.dp)) {
-                            com.kyora.app.ui.components.KyoraSkeleton(
-                                Modifier.size(width = 46.dp, height = 15.dp),
-                                radius = 5.dp,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            com.kyora.app.ui.components.KyoraSkeleton(
-                                Modifier.size(width = 38.dp, height = 11.dp),
-                                radius = 4.dp,
-                            )
-                        }
+                    repeat(5) {
+                        com.kyora.app.ui.components.KyoraSkeleton(
+                            Modifier.size(width = 62.dp, height = 84.dp),
+                            radius = 18.dp,
+                        )
                     }
                 }
-                Hairline()
-                Spacer(Modifier.height(4.dp))
                 com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
             }
             error != null -> ErrorState(message = error!!, onRetry = { scope.launch { load() } })
@@ -129,22 +123,53 @@ fun ScheduleScreen(
                 icon = KyoraIcons.CalendarMonth,
             )
             else -> {
+                val hariIni = indeksHariIni(days)
+                val daftarHari = rememberLazyListState(
+                    initialFirstVisibleItemIndex = (selected - 2).coerceAtLeast(0),
+                )
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    state = daftarHari,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = 16.dp),
                 ) {
                     itemsIndexed(days) { index, day ->
-                        EditorialTab(
-                            label = day.day,
-                            supporting = "${day.count} anime",
+                        DayCard(
+                            day = day,
                             selected = index == selected,
+                            today = index == hariIni,
                             onClick = { selected = index },
                         )
                     }
                 }
-                Hairline()
 
                 val current = days.getOrNull(selected)
+                if (current != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(width = 4.dp, height = 20.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(KyoraPrimary)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            if (selected == hariIni) "${current.day} · Hari ini" else current.day,
+                            color = KyoraForeground,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${current.items.size} judul",
+                            color = KyoraMutedForeground,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+
                 // Jarak antar kartu sama dengan daftar di Browse/Cari (10dp, tanpa garis pemisah).
                 // Dulu baris-barisnya dempet + garis rambut di sela-selanya, sehingga tepi membulat
                 // dua kartu bertabrakan dan daftarnya terlihat berantakan.
@@ -167,7 +192,6 @@ fun ScheduleScreen(
                         ) { index, anime ->
                             AnimeListRow(
                                 anime = anime,
-                                index = index,
                                 onClick = { onOpen(anime) },
                             )
                         }
@@ -175,6 +199,77 @@ fun ScheduleScreen(
                 }
             }
         }
+    }
+}
+
+/** Posisi hari ini di daftar jadwal, atau -1 bila namanya tidak dikenali. */
+private fun indeksHariIni(days: List<ScheduleDay>): Int {
+    val nama = when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
+        Calendar.MONDAY -> listOf("senin", "monday")
+        Calendar.TUESDAY -> listOf("selasa", "tuesday")
+        Calendar.WEDNESDAY -> listOf("rabu", "wednesday")
+        Calendar.THURSDAY -> listOf("kamis", "thursday")
+        Calendar.FRIDAY -> listOf("jumat", "friday")
+        Calendar.SATURDAY -> listOf("sabtu", "saturday")
+        else -> listOf("minggu", "ahad", "sunday")
+    }
+    fun rapikan(t: String) = t.lowercase().filter { it.isLetter() }
+    return days.indexOfFirst { rapikan(it.day) in nama || rapikan(it.slug) in nama }
+}
+
+/** Kartu pemilih hari: singkatan hari, jumlah judul, dan titik penanda hari ini. */
+@Composable
+private fun DayCard(
+    day: ScheduleDay,
+    selected: Boolean,
+    today: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier
+            .width(62.dp)
+            .clip(shape)
+            .then(
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                else Modifier.background(KyoraCard)
+            )
+            .border(
+                1.dp,
+                KyoraPrimary.copy(alpha = if (selected || today) 0.60f else 0.16f),
+                shape,
+            )
+            .kyoraClickable(onClick = onClick)
+            .padding(vertical = 11.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            day.day.take(3),
+            color = if (selected) Color.White else KyoraMutedForeground,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "${day.count}",
+            color = if (selected) Color.White else KyoraForeground,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(5.dp))
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    when {
+                        !today -> Color.Transparent
+                        selected -> Color.White
+                        else -> KyoraPrimary
+                    }
+                )
+        )
     }
 }
 

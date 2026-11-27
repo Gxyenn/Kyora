@@ -150,9 +150,10 @@ class KyoraCloud {
         path: String,
         body: JSONObject? = null,
         sudahDicobaUlang: Boolean = false,
+        tokenPaksa: String? = null,
     ): JSONObject = withContext(Dispatchers.IO) {
         check(configured) { "Backend belum dikonfigurasi" }
-        val idToken = runCatching { idTokenProvider?.invoke(false) }.getOrNull()
+        val idToken = tokenPaksa ?: runCatching { idTokenProvider?.invoke(false) }.getOrNull()
         val builder = Request.Builder()
             .url(url(path))
             .header("Accept", "application/json")
@@ -195,15 +196,21 @@ class KyoraCloud {
                 // Panggilan ke `/session` sendiri dilewati supaya tidak berputar-putar.
                 val bolehSegarkan = path != "/session"
                 if (res.code == 401 && !sudahDicobaUlang && bolehSegarkan) {
-                    if (!sessionToken.isNullOrBlank()) {
-                        val baru = runCatching { sessionRefresher?.invoke() }.getOrNull()
-                        if (!baru.isNullOrBlank()) {
-                            return@withContext call(method, path, body, sudahDicobaUlang = true)
-                        }
+                    // Juga dijalankan saat belum punya sesi sama sekali (pembuatan sesi gagal
+                    // waktu login), supaya akun tidak bergantung pada token Google ±1 jam.
+                    val baru = runCatching { sessionRefresher?.invoke() }.getOrNull()
+                    if (!baru.isNullOrBlank()) {
+                        return@withContext call(method, path, body, sudahDicobaUlang = true)
                     }
+                    // Token Google segar harus benar-benar dikirim: tanpa `tokenPaksa`, penyedia
+                    // mengembalikan null selama token sesi lama masih tersimpan.
                     val tokenBaru = runCatching { idTokenProvider?.invoke(true) }.getOrNull()
                     if (!tokenBaru.isNullOrBlank()) {
-                        return@withContext call(method, path, body, sudahDicobaUlang = true)
+                        return@withContext call(
+                            method, path, body,
+                            sudahDicobaUlang = true,
+                            tokenPaksa = tokenBaru,
+                        )
                     }
                     onSessionInvalid?.invoke()
                 }

@@ -1,5 +1,7 @@
 package com.kyora.app
 
+import android.os.Bundle
+import android.app.Activity
 import android.app.Application
 import com.kyora.app.data.KyoraRepo
 
@@ -14,6 +16,7 @@ class KyoraApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        pantauActivity()
         repo = KyoraRepo(this)
         // Unduhan dan riwayat tontonan lokal disiapkan sedini mungkin. Keduanya adalah state
         // Compose, jadi kalau tidak dimuat di sini layar pertama akan sempat menggambar keadaan
@@ -30,7 +33,27 @@ class KyoraApplication : Application() {
         com.kyora.app.ui.theme.StyleStore.muatTerakhir(this)
     }
 
+    /** Ingat Activity yang sedang hidup; Credential Manager membutuhkannya. */
+    private fun pantauActivity() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, b: Bundle?) { activityAktif = a }
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) { activityAktif = a }
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {
+                if (activityAktif === a) activityAktif = null
+            }
+        })
+    }
+
     companion object {
+        /** Activity yang sedang hidup, atau `null` saat aplikasi hanya berjalan di latar. */
+        @Volatile
+        var activityAktif: Activity? = null
+            private set
+
         lateinit var instance: KyoraApplication
             private set
 

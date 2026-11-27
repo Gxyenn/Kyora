@@ -1,5 +1,6 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -54,33 +55,32 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(20.dp), elevasi = 14.dp)
-            .padding(horizontal = 9.dp, vertical = 9.dp),
+            .kacaCair(RoundedCornerShape(20.dp), elevasi = 6.dp)
+            .padding(8.dp),
     ) {
         KyoraSkeleton(
             Modifier.size(width = LIST_POSTER_W, height = LIST_POSTER_H),
-            radius = 11.dp,
+            radius = 14.dp,
         )
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(13.dp))
         Column(
-            Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            Modifier.weight(1f).height(LIST_POSTER_H).padding(vertical = 2.dp),
         ) {
-            // Judul 2 baris (tinggi baris asli 18dp → total 36dp).
-            Column {
-                KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(13.dp), radius = 5.dp)
-                Spacer(Modifier.height(10.dp))
-                KyoraSkeleton(Modifier.fillMaxWidth(0.6f).height(13.dp), radius = 5.dp)
-            }
-            // Tag: tipe · status · skor.
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(36, 48, 40).forEach { w ->
-                    KyoraSkeleton(Modifier.size(width = w.dp, height = 13.dp), radius = 50.dp)
+            KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(15.dp), radius = 5.dp)
+            Spacer(Modifier.height(6.dp))
+            KyoraSkeleton(Modifier.fillMaxWidth(0.6f).height(15.dp), radius = 5.dp)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(38, 56).forEach { w ->
+                    KyoraSkeleton(Modifier.size(width = w.dp, height = 18.dp), radius = 8.dp)
                 }
             }
-            // Lencana episode.
-            Spacer(Modifier.height(3.dp))
-            KyoraSkeleton(Modifier.size(width = 64.dp, height = 18.dp), radius = 50.dp)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                KyoraSkeleton(Modifier.size(width = 72.dp, height = 20.dp), radius = 8.dp)
+                Spacer(Modifier.weight(1f))
+                KyoraSkeleton(Modifier.size(40.dp), radius = 50.dp)
+            }
         }
     }
 }
