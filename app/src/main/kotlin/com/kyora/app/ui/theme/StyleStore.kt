@@ -37,11 +37,11 @@ val KATALOG_AKSEN: List<Aksen> = listOf(
         // Ungu tetap ungu — TIDAK dicampur putih ataupun hitam. Ujung gradien memakai
         // **putih transparan** (alpha rendah), bukan ungu pucat hasil campuran putih: begitu
         // digambar di atas latar gelap, gradiennya menyatu lembut dan ungunya tetap murni.
-        primary = 0xFFA78BFA.toInt(),
-        glowTop = 0xFF7C3AED.toInt(), glowBottom = 0xFF8B5CF6.toInt(),
-        actionFrom = 0xFF7C3AED.toInt(), actionTo = 0x59FFFFFF.toInt(),
-        bannerFrom = 0xFF7C3AED.toInt(), bannerTo = 0x40FFFFFF.toInt(),
-        chatFrom = 0xFF8B5CF6.toInt(), chatTo = 0x59FFFFFF.toInt(),
+        primary = 0xFF60A5FA.toInt(),
+        glowTop = 0xFF2563EB.toInt(), glowBottom = 0xFF3B82F6.toInt(),
+        actionFrom = 0xFF2563EB.toInt(), actionTo = 0x59FFFFFF.toInt(),
+        bannerFrom = 0xFF2563EB.toInt(), bannerTo = 0x40FFFFFF.toInt(),
+        chatFrom = 0xFF3B82F6.toInt(), chatTo = 0x59FFFFFF.toInt(),
     ),
     Aksen(
         "hutan", "Hutan Pinus",
@@ -107,7 +107,7 @@ fun aksenById(id: String?): Aksen =
 data class GayaLatar(val id: String, val nama: String, val deskripsi: String)
 
 val KATALOG_LATAR: List<GayaLatar> = listOf(
-    GayaLatar("kyora", "Kyora (Malam Ungu)", "Gelap bersemburat ungu — bawaan aplikasi."),
+    GayaLatar("kyora", "Kyora (Malam Biru)", "Gelap bersemburat biru — bawaan aplikasi."),
     GayaLatar("aurora", "Aurora", "Tiga pita cahaya bertumpuk, dramatis tapi tetap gelap."),
     GayaLatar("hutan", "Rimba", "Hijau pekat di bawah, cahaya menyaring dari atas."),
     GayaLatar("laut", "Samudra", "Biru dalam merata dengan kilau tipis di kaki layar."),

@@ -284,7 +284,7 @@ class DownloadService : Service() {
         private const val REQ_BATAL = 4402
         private const val REQ_JEDA = 4404
         private const val REQ_APP = 4403
-        private val ACCENT = Color.parseColor("#8B5CF6")
+        private val ACCENT = Color.parseColor("#3B82F6")
 
         /**
          * Nyalakan layanan unduhan.

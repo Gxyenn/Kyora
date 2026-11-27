@@ -61,12 +61,13 @@ private fun BrowseScaffold(
         Modifier
             .fillMaxSize()
             .kyoraAmbientGlow()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        KyoraPageTitle(title = title, subtitle = subtitle, onBack = onBack)
-        Box(Modifier.padding(bottom = 12.dp)) { chips() }
-        Hairline()
-        Box(Modifier.weight(1f).padding(top = 14.dp)) {
+        com.kyora.app.ui.components.KyoraCompactHeader(onBack = onBack) {
+            com.kyora.app.ui.components.KyoraCompactTitle(title, subtitle)
+        }
+        Box(Modifier.padding(bottom = 10.dp)) { chips() }
+        Box(Modifier.weight(1f)) {
             when {
                 pager.loading -> com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
                 pager.error != null -> ErrorState(pager.error!!, onRetry)
@@ -118,7 +119,7 @@ fun GenreBrowseScreen(
         title = "Genre",
         subtitle = genres.firstOrNull { it.slug == selected }?.name,
         chips = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(genres, key = { it.slug }) { g ->
                     PillTab(
                         label = g.name,
@@ -155,7 +156,7 @@ fun TypeBrowseScreen(
         title = "Tipe",
         subtitle = TYPE_OPTIONS.firstOrNull { it.first == selected }?.second,
         chips = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(TYPE_OPTIONS) { (slug, label) ->
                     PillTab(
                         label = label,
@@ -192,7 +193,7 @@ fun AzBrowseScreen(
         title = "A — Z",
         subtitle = "Awalan \"$selected\"",
         chips = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(LETTERS) { letter ->
                     PillTab(
                         label = letter,

@@ -477,6 +477,9 @@ private fun SheetHandle() {
     }
 }
 
+/** Jumlah genre yang tampil sebelum "Lihat semua" diketuk. */
+private const val GENRE_RINGKAS = 3
+
 /**
  * Hero: poster penuh selebar layar dengan gradien ke warna latar di bawahnya; judul, judul Jepang,
  * dan chip info diletakkan di atas poster. Tingginya yang dilaporkan ke daftar dikurangi
@@ -490,6 +493,8 @@ private fun DetailHero(
     onOpenGenre: (com.kyora.app.data.Genre) -> Unit,
 ) {
     val overlapPx = with(androidx.compose.ui.platform.LocalDensity.current) { SHEET_OVERLAP.roundToPx() }
+    // Genre diringkas dulu supaya blok judul tidak mendesak poster.
+    var semuaGenre by androidx.compose.runtime.saveable.rememberSaveable(d.slug) { mutableStateOf(false) }
     // Susunan: poster di atas, lalu judul + chip + genre DI BAWAH poster (bukan menimpa gambar).
     // Tinggi mengikuti isi (jumlah genre berubah-ubah), dan seluruhnya diam saat digulir.
     Column(
@@ -577,7 +582,17 @@ private fun DetailHero(
                 d.type?.let { InfoPill(it, KyoraIcons.MovieCreation) }
                 d.status?.let { InfoPill(it, KyoraIcons.CalendarMonth) }
                 d.quality?.let { InfoPill(it, null) }
-                d.genres.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
+                val tampil = if (semuaGenre) d.genres else d.genres.take(GENRE_RINGKAS)
+                tampil.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
+                if (d.genres.size > GENRE_RINGKAS) {
+                    InfoPill(
+                        if (semuaGenre) "Sembunyikan"
+                        else "+${d.genres.size - GENRE_RINGKAS} Lihat semua",
+                        null,
+                        accent = true,
+                        onClick = { semuaGenre = !semuaGenre },
+                    )
+                }
             }
         }
     }

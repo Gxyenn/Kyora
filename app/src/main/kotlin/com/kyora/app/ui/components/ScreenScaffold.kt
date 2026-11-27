@@ -51,6 +51,66 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 
+/** Kepala ringkas: tombol kembali sejajar dengan isinya, supaya daftar mendapat ruang lega. */
+@Composable
+fun KyoraCompactHeader(
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(com.kyora.app.ui.theme.KacaBrush)
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = KyoraForeground,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** Judul satu-dua baris untuk [KyoraCompactHeader]. */
+@Composable
+fun KyoraCompactTitle(title: String, subtitle: String? = null) {
+    Column {
+        Text(
+            title,
+            color = KyoraForeground,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                color = com.kyora.app.ui.theme.KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /** Top bar ringkas dengan tombol kembali opsional. */
 @Composable
 fun KyoraTopBar(

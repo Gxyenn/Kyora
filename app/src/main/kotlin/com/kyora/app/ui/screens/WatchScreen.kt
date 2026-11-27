@@ -424,24 +424,27 @@ fun WatchScreen(
                                 Column(Modifier.padding(horizontal = 16.dp)) {
                                     Spacer(Modifier.height(16.dp))
 
+                                    // Penanda episode yang sedang diputar, lalu judulnya.
+                                    Text(
+                                        "▶  EPISODE ${ep.episode ?: "-"}",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.6.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                    Spacer(Modifier.height(10.dp))
                                     Text(
                                         anime?.title ?: ep.animeTitle ?: ep.title,
                                         color = KyoraForeground,
-                                        fontSize = 19.sp,
+                                        fontSize = 21.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        lineHeight = 25.sp,
+                                        lineHeight = 27.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        // Lebar dibatasi supaya baris tidak terasa terlalu panjang
-                                        // di layar lebar — judul tetap jadi fokus, bukan spanduk.
-                                        modifier = Modifier.fillMaxWidth(0.92f),
-                                    )
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        "Episode ${ep.episode ?: "-"}",
-                                        color = KyoraMutedForeground,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
                                     )
 
                                     // Ringkasan singkat: poster kecil, deskripsi, tanggal rilis,
@@ -473,7 +476,7 @@ fun WatchScreen(
                                                     contentDescription = judulInfo,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier
-                                                        .size(width = 58.dp, height = 82.dp)
+                                                        .size(width = 76.dp, height = 108.dp)
                                                         .clip(RoundedCornerShape(9.dp))
                                                         .background(KyoraBorder.copy(alpha = 0.3f)),
                                                 )
@@ -513,21 +516,23 @@ fun WatchScreen(
                                         WatchEpisodeListSkeleton()
                                     } else if (episodes.isNotEmpty()) {
                                         Spacer(Modifier.height(24.dp))
-                                        com.kyora.app.ui.components.SectionHeader(
-                                            title = "Daftar Episode (${episodes.size})",
-                                            icon = KyoraIcons.PlaylistPlay,
-                                        )
-                                        EpisodeRow(
-                                            episodes = episodes,
-                                            currentSlug = currentSlug,
-                                            ditonton = ditonton,
-                                            onSelect = { switchEpisode(it.slug) },
-                                            onDownload = if (ep.streams.isNotEmpty()) {
-                                                { showDownload = true }
-                                            } else null,
-                                            unduhanSiap = KyoraDownloads.siap &&
-                                                KyoraDownloads.store.berkasLokal(currentSlug) != null,
-                                        )
+                                        Column(Modifier.kartuTonton()) {
+                                            com.kyora.app.ui.components.SectionHeader(
+                                                title = "Daftar Episode (${episodes.size})",
+                                                icon = KyoraIcons.PlaylistPlay,
+                                            )
+                                            EpisodeRow(
+                                                episodes = episodes,
+                                                currentSlug = currentSlug,
+                                                ditonton = ditonton,
+                                                onSelect = { switchEpisode(it.slug) },
+                                                onDownload = if (ep.streams.isNotEmpty()) {
+                                                    { showDownload = true }
+                                                } else null,
+                                                unduhanSiap = KyoraDownloads.siap &&
+                                                    KyoraDownloads.store.berkasLokal(currentSlug) != null,
+                                            )
+                                        }
                                     }
 
                                     // Komentar per episode, tepat di bawah daftar episode.
@@ -957,7 +962,7 @@ private fun WatchInfoCardSkeleton() {
         verticalAlignment = Alignment.Top,
     ) {
         com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.size(width = 58.dp, height = 82.dp),
+            Modifier.size(width = 76.dp, height = 108.dp),
             radius = 9.dp,
         )
         Spacer(Modifier.width(10.dp))
@@ -989,19 +994,21 @@ private fun WatchInfoCardSkeleton() {
  */
 @Composable
 private fun WatchEpisodeListSkeleton() {
-    com.kyora.app.ui.components.SectionHeader(
-        title = "Daftar Episode",
-        icon = KyoraIcons.PlaylistPlay,
-    )
-    Row(
-        Modifier.padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        com.kyora.app.ui.components.KyoraSkeleton(Modifier.size(52.dp), radius = 12.dp)
-        Spacer(Modifier.width(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            repeat(6) {
-                com.kyora.app.ui.components.KyoraSkeleton(Modifier.size(48.dp), radius = 15.dp)
+    Column(Modifier.kartuTonton()) {
+        com.kyora.app.ui.components.SectionHeader(
+            title = "Daftar Episode",
+            icon = KyoraIcons.PlaylistPlay,
+        )
+        Row(
+            Modifier.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            com.kyora.app.ui.components.KyoraSkeleton(Modifier.size(52.dp), radius = 12.dp)
+            Spacer(Modifier.width(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                repeat(6) {
+                    com.kyora.app.ui.components.KyoraSkeleton(Modifier.size(48.dp), radius = 15.dp)
+                }
             }
         }
     }
@@ -1066,3 +1073,11 @@ private fun WatchInfoTag(text: String) {
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
+
+/** Kartu seksi halaman Tonton: permukaan malam membulat dengan garis tipis. */
+private fun Modifier.kartuTonton(): Modifier = this
+    .fillMaxWidth()
+    .clip(RoundedCornerShape(22.dp))
+    .background(KyoraCard)
+    .border(1.dp, com.kyora.app.ui.theme.KyoraHairlineSoft, RoundedCornerShape(22.dp))
+    .padding(14.dp)

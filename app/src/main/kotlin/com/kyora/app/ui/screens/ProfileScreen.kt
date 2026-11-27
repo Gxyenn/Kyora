@@ -249,7 +249,7 @@ fun ProfileScreen(
                     })
                     add(BentoTile(KyoraIcons.History, "Sinkron Akun",
                         if (repo.cloud.configured) "Tarik ulang koleksi & riwayat dari akun" else "Data tersimpan di perangkat ini",
-                        listOf(Color(0xFFB69CFF), Color(0xFF6C4DF0))) {
+                        listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8))) {
                         if (repo.cloud.configured) {
                             scope.launch {
                                 repo.pullFromCloud()
@@ -275,7 +275,7 @@ fun ProfileScreen(
                         listOf(Color(0xFF8BE28B), Color(0xFF2EA043)), onOpenPrivacy))
                     add(BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
                         "Versi dan info Kyora",
-                        listOf(Color(0xFFC2A3FF), Color(0xFF8E5BF2))) { showAppInfo = true })
+                        listOf(Color(0xFF93C5FD), Color(0xFF2563EB))) { showAppInfo = true })
                     if (user != null) {
                         add(BentoTile(KyoraIcons.Logout, "Keluar",
                             "Keluar dari akun Google ini",

@@ -58,7 +58,9 @@ fun ListScreen(
             .kyoraAmbientGlow()
             .padding(horizontal = 16.dp)
     ) {
-        KyoraPageTitle(title = title, subtitle = "Katalog pilihan Kyora", onBack = onBack)
+        com.kyora.app.ui.components.KyoraCompactHeader(onBack = onBack) {
+            com.kyora.app.ui.components.KyoraCompactTitle(title)
+        }
         Box(Modifier.fillMaxSize()) {
             when {
                 pager.loading -> com.kyora.app.ui.components.AnimeListSkeleton(count = 8)

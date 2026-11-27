@@ -112,20 +112,14 @@ fun SearchScreen(
             .imePadding()
             .padding(horizontal = 16.dp)
     ) {
-        KyoraPageTitle(
-            title = "Cari Anime",
-            subtitle = "Temukan judul, genre, atau tipe anime",
-            onBack = onBack,
-        )
-
-        SearchField(
-            value = query,
-            onValueChange = { query = it },
-            onClear = { query = "" },
-            onSubmit = { submitted = query.trim() },
-        )
-
-        Spacer(Modifier.height(16.dp))
+        com.kyora.app.ui.components.KyoraCompactHeader(onBack = onBack) {
+            SearchField(
+                value = query,
+                onValueChange = { query = it },
+                onClear = { query = "" },
+                onSubmit = { submitted = query.trim() },
+            )
+        }
 
         Box(Modifier.fillMaxSize()) {
             when {
@@ -242,7 +236,8 @@ private fun SearchField(
         ) {
             if (value.isEmpty()) {
                 Text(
-                    text = "Cari judul anime, genre, atau tipe…",
+                    text = "Cari judul anime…",
+                    maxLines = 1,
                     color = KyoraMutedForeground,
                     style = inputStyle,
                 )

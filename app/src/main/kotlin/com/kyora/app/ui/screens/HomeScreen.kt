@@ -910,7 +910,7 @@ private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xF20B0912))
+                        listOf(Color.Transparent, Color(0xF2090D16))
                     )
                 )
         )
