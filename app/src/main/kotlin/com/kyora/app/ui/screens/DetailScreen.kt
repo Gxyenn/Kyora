@@ -825,10 +825,10 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(50))
             .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
             .clickable { onClick() }
-            .padding(vertical = 11.dp),
+            .padding(vertical = 15.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1040,7 +1040,7 @@ private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (selected) com.kyora.app.ui.theme.KyoraPrimaryBrush
+                if (selected) com.kyora.app.ui.theme.KyoraPilihanBrush
                 else com.kyora.app.ui.theme.KacaBrush,
             )
             .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(50))
@@ -1049,7 +1049,7 @@ private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             label,
-            color = if (selected) Color.White else KyoraForeground,
+            color = if (selected) KyoraPrimary else KyoraForeground,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -1126,7 +1126,7 @@ private fun EpisodeRow(
     val sebagian = entry != null && !sudah && entry.positionMs > 0
     val tersentuh = sudah || sebagian
     val nomor = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" }
-    val bentuk = RoundedCornerShape(13.dp)
+    val bentuk = RoundedCornerShape(18.dp)
 
     Row(
         Modifier
@@ -1134,14 +1134,14 @@ private fun EpisodeRow(
             .clip(bentuk)
             .background(
                 if (tersentuh || sedangLanjut) KyoraPrimary.copy(alpha = 0.10f)
-                else Color.White.copy(alpha = 0.03f)
+                else KyoraCard
             )
             .border(
                 1.dp,
                 when {
                     sudah || sedangLanjut -> KyoraPrimary.copy(alpha = 0.50f)
                     sebagian -> KyoraPrimary.copy(alpha = 0.32f)
-                    else -> Color.White.copy(alpha = 0.10f)
+                    else -> com.kyora.app.ui.theme.KyoraHairlineSoft
                 },
                 bentuk,
             )
@@ -1153,7 +1153,7 @@ private fun EpisodeRow(
         Box(
             Modifier
                 .size(width = 88.dp, height = 52.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(KyoraCard),
         ) {
             if (poster != null) {

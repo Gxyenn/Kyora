@@ -427,9 +427,9 @@ fun WatchScreen(
                                     Text(
                                         anime?.title ?: ep.animeTitle ?: ep.title,
                                         color = KyoraForeground,
-                                        fontSize = 16.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        lineHeight = 21.sp,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        lineHeight = 25.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         // Lebar dibatasi supaya baris tidak terasa terlalu panjang
@@ -461,9 +461,9 @@ fun WatchScreen(
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(KyoraCard.copy(alpha = 0.65f))
-                                                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(KyoraCard)
+                                                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
                                                 .padding(10.dp),
                                             verticalAlignment = Alignment.Top,
                                         ) {
@@ -513,31 +513,10 @@ fun WatchScreen(
                                         WatchEpisodeListSkeleton()
                                     } else if (episodes.isNotEmpty()) {
                                         Spacer(Modifier.height(24.dp))
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Icon(
-                                                KyoraIcons.PlaylistPlay,
-                                                contentDescription = null,
-                                                tint = KyoraPrimary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                "Daftar Episode",
-                                                color = KyoraForeground,
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                            Spacer(Modifier.weight(1f))
-                                            Text(
-                                                "${episodes.size} episode",
-                                                color = KyoraMutedForeground,
-                                                fontSize = 10.5.sp,
-                                            )
-                                        }
-                                        Spacer(Modifier.height(12.dp))
+                                        com.kyora.app.ui.components.SectionHeader(
+                                            title = "Daftar Episode (${episodes.size})",
+                                            icon = KyoraIcons.PlaylistPlay,
+                                        )
                                         EpisodeRow(
                                             episodes = episodes,
                                             currentSlug = currentSlug,
@@ -747,7 +726,7 @@ private fun EpisodeRow(
             // sekilas mata langsung menangkap: ungu = sudah kulewati, abu = belum.
             val latar by animateColorAsState(
                 targetValue = when {
-                    isCurrent -> KyoraViolet
+                    isCurrent -> KyoraViolet.copy(alpha = 0.38f)
                     sudah -> KyoraViolet.copy(alpha = 0.22f)
                     else -> com.kyora.app.ui.theme.KacaIsi
                 },
@@ -772,7 +751,7 @@ private fun EpisodeRow(
                         .border(
                             1.5.dp,
                             when {
-                                isCurrent -> KyoraVioletSoft
+                                isCurrent -> KyoraViolet
                                 sudah -> KyoraViolet.copy(alpha = 0.6f)
                                 else -> KyoraBorder
                             },
@@ -971,9 +950,9 @@ private fun WatchInfoCardSkeleton() {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraCard.copy(alpha = 0.65f))
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraCard)
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -1010,30 +989,10 @@ private fun WatchInfoCardSkeleton() {
  */
 @Composable
 private fun WatchEpisodeListSkeleton() {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            KyoraIcons.PlaylistPlay,
-            contentDescription = null,
-            tint = KyoraPrimary,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "Daftar Episode",
-            color = KyoraForeground,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.weight(1f))
-        com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.size(width = 56.dp, height = 11.dp),
-            radius = 5.dp,
-        )
-    }
-    Spacer(Modifier.height(12.dp))
+    com.kyora.app.ui.components.SectionHeader(
+        title = "Daftar Episode",
+        icon = KyoraIcons.PlaylistPlay,
+    )
     Row(
         Modifier.padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

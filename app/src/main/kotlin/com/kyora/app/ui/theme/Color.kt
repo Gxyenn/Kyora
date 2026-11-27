@@ -187,9 +187,13 @@ val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
         val pekat = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
         return androidx.compose.ui.graphics.Brush.linearGradient(
             0f to pekat,
-            1f to androidx.compose.ui.graphics.lerp(pekat, Color.Black, 0.08f),
+            1f to androidx.compose.ui.graphics.lerp(pekat, Color(0xFF2563EB), 0.55f),
         )
     }
+
+/** Isian keadaan **terpilih** (tab, chip): ungu tipis di atas warna malam, bukan blok ungu penuh. */
+val KyoraPilihanBrush: androidx.compose.ui.graphics.Brush
+    get() = androidx.compose.ui.graphics.SolidColor(KyoraPrimary.copy(alpha = 0.22f))
 
 /** Gradien ikon diagonal dua warna, tanpa kilau putih. */
 fun kilapBrush(c: List<Color>): androidx.compose.ui.graphics.Brush =

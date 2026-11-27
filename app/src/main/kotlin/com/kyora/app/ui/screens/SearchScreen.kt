@@ -213,15 +213,15 @@ private fun SearchField(
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(26.dp), elevasi = 14.dp)
+            .kacaCair(RoundedCornerShape(50))
             .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(com.kyora.app.ui.theme.kilapBrush(com.kyora.app.ui.theme.PaletGradien[1])),
+                .size(40.dp)
+                .clip(RoundedCornerShape(50))
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
             Icon(KyoraIcons.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))

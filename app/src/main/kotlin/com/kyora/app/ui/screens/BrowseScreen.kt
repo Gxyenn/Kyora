@@ -141,7 +141,7 @@ private fun BrowseCategoryList(
 
     when {
         // Skeleton = kartu unggulan + daftar baris, persis susunan hasil aslinya.
-        pager.loading -> Column(Modifier.padding(horizontal = 20.dp)) {
+        pager.loading -> Column(Modifier.padding(horizontal = 16.dp)) {
             FeaturedBrowseSkeleton()
             Spacer(Modifier.height(16.dp))
             com.kyora.app.ui.components.AnimeListSkeleton(count = 6)
@@ -155,7 +155,7 @@ private fun BrowseCategoryList(
         else -> PagedAnimeList(
             pager = pager,
             onOpen = onOpen,
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
             numbered = true,
             skipFirst = true,
             header = {
@@ -180,49 +180,16 @@ private fun BrowseHeader(
     Column(
         Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(top = 14.dp, bottom = 8.dp)
+            .padding(bottom = 8.dp)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column {
-                Text(
-                    "Jelajah",
-                    color = KyoraForeground,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Telusuri katalog anime & donghua",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .kacaCair(RoundedCornerShape(50), elevasi = 14.dp)
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    "%02d / %02d".format(selectedIndex + 1, CATEGORIES.size),
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(13.dp))
+        com.kyora.app.ui.components.KyoraPageTitle(
+            title = "Jelajah",
+            subtitle = "Telusuri katalog anime & donghua",
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
             items(CATEGORIES, key = { it.action }) { category ->
                 PillTab(
@@ -243,7 +210,7 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             // Kartu unggulan: kaca cair penuh — bayangan aksen membuatnya mengapung.
-            .kacaCair(RoundedCornerShape(16.dp), elevasi = 16.dp)
+            .kacaCair(RoundedCornerShape(22.dp))
             .kyoraClickable(onClick = onClick)
             .padding(10.dp),
     ) {
@@ -378,7 +345,7 @@ private fun FeaturedBrowseSkeleton() {
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(16.dp), elevasi = 14.dp)
+            .kacaCair(RoundedCornerShape(22.dp))
             .padding(10.dp),
     ) {
         com.kyora.app.ui.components.KyoraSkeleton(

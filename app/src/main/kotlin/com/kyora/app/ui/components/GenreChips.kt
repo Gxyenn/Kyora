@@ -78,7 +78,7 @@ fun GenreChip(
         Modifier
             .kacaCairTipis(shape, elevasi = if (selected) 10.dp else 4.dp)
             .then(
-                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPilihanBrush)
                 else Modifier
             )
             .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, shape)

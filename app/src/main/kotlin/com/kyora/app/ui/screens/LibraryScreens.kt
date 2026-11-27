@@ -98,38 +98,20 @@ fun LibraryScreen(
             .kyoraAmbientGlow()
             .padding(horizontal = 16.dp)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(top = 14.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        com.kyora.app.ui.components.KyoraPageTitle(
+            title = "Koleksi",
+            subtitle = if (tab == 0) "${favourites.size} bookmark" else "${history.size} riwayat",
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Koleksi",
-                    color = KyoraForeground,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (tab == 0) "${favourites.size} bookmark" else "${history.size} riwayat",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                )
-            }
             // Aksi bersih-bersih pindah ke kanan atas dalam bentuk ikon — dulu berupa pil kecil
             // di dasar daftar sehingga harus digulir dulu untuk ditemukan.
             val adaIsi = if (tab == 0) favourites.isNotEmpty() else history.isNotEmpty()
             if (adaIsi) {
                 Box(
                     Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(KyoraRose.copy(alpha = 0.12f))
-                        .border(1.dp, KyoraRose.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
+                        .border(1.dp, KyoraRose.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                         .clickable { konfirmasiHapus = true },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -267,10 +249,10 @@ private fun HistoryRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
             // Kartu transparan: mengikuti latar, bukan blok warna dengan gradasi.
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .clickable { onResume() }
             .padding(9.dp),
         verticalAlignment = Alignment.CenterVertically,

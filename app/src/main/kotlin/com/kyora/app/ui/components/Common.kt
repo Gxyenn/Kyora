@@ -852,14 +852,14 @@ fun PillTab(
             // jadi tab aktif terlihat "menyala" dan sedikit mengapung.
             .kacaCairTipis(shape, elevasi = if (selected) 10.dp else 4.dp)
             .then(
-                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPilihanBrush)
                 else Modifier
             )
             .border(
                 1.dp,
                 // Kedua cabang harus berupa Brush: kalau satu cabang Color, Kotlin menyimpulkan
                 // tipe gabungan yang tidak cocok dengan overload `border` mana pun.
-                if (selected) androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.20f))
+                if (selected) androidx.compose.ui.graphics.SolidColor(KyoraPrimary.copy(alpha = 0.60f))
                 else com.kyora.app.ui.theme.KacaCairGaris,
                 shape,
             )
@@ -872,14 +872,14 @@ fun PillTab(
             Icon(
                 it,
                 contentDescription = null,
-                tint = if (selected) KyoraPrimaryForeground else KyoraMutedForeground,
+                tint = if (selected) KyoraPrimary else KyoraMutedForeground,
                 modifier = Modifier.size(15.dp),
             )
             Spacer(Modifier.width(7.dp))
         }
         Text(
             label,
-            color = if (selected) KyoraPrimaryForeground else KyoraMutedForeground,
+            color = if (selected) KyoraForeground else KyoraMutedForeground,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,

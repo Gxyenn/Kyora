@@ -74,8 +74,8 @@ fun KyoraTopBar(
             // supaya tidak bentrok dengan gestur tepi sistem (swipe dari kiri/kanan layar).
             Box(
                 Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(com.kyora.app.ui.theme.KacaBrush)
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center,
@@ -93,7 +93,8 @@ fun KyoraTopBar(
             Text(
                 text = title,
                 color = KyoraForeground,
-                fontSize = 17.sp,
+                fontSize = 19.sp,
+                letterSpacing = (-0.3).sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -102,7 +103,7 @@ fun KyoraTopBar(
                 Text(
                     text = subtitle,
                     color = com.kyora.app.ui.theme.KyoraMutedForeground,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
