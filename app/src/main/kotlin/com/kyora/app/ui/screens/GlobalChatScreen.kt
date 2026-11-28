@@ -869,15 +869,14 @@ private fun PengumumanItem(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { onOpenProfile() },
                 )
-                if (pesan.author.isOwner) {
-                    Spacer(Modifier.width(3.dp))
-                    DevBadge(size = 11.dp)
-                    Spacer(Modifier.width(5.dp))
-                    DevRoleChip(fontSize = 7f, gaya = pesan.author.devTagStyle, denganLencana = false)
-                } else if (pesan.author.role == UserRole.ADMIN) {
-                    Spacer(Modifier.width(3.dp))
-                    AdminBadge(size = 11.dp)
-                }
+                com.kyora.app.ui.components.LencanaPeran(
+                    isOwner = pesan.author.isOwner,
+                    role = pesan.author.role,
+                    tag = pesan.author.tag,
+                    devTagStyle = pesan.author.devTagStyle,
+                    adminTagStyle = pesan.author.adminTagStyle,
+                    fontSize = 7f,
+                )
                 if (pesan.createdAt > 0) {
                     Spacer(Modifier.width(7.dp))
                     Text(

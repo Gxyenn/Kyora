@@ -290,16 +290,19 @@ fun ChatBubble(
     ) {
         if (!dariAku) {
             if (tampilkanIdentitas) {
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .clickable { onOpenAuthor() },
-                ) {
-                    UserAvatar(authorAvatar, authorName, size = 30.dp, frameStyle = authorFrameStyle.ifBlank { null })
+                // Lebar tetap selebar avatar berbingkai supaya semua gelembung sejajar.
+                Box(Modifier.width(40.dp), contentAlignment = Alignment.TopCenter) {
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable { onOpenAuthor() },
+                    ) {
+                        UserAvatar(authorAvatar, authorName, size = 30.dp, frameStyle = authorFrameStyle.ifBlank { null })
+                    }
                 }
             } else {
                 // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.
-                Spacer(Modifier.width(38.dp))
+                Spacer(Modifier.width(40.dp))
             }
             Spacer(Modifier.width(4.dp))
         }
@@ -323,56 +326,15 @@ fun ChatBubble(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (authorIsOwner || authorIsDeveloper) {
-                        Spacer(Modifier.width(4.dp))
-                        DevBadge(size = 13.dp)
-                        Spacer(Modifier.width(5.dp))
-                        // Pita DEVELOPER memakai gaya pilihan Developer.
-                        DevRoleChip(fontSize = 7.5f, gaya = authorDevTagStyle, denganLencana = false)
-                    } else if (authorRole == UserRole.ADMIN) {
-                        Spacer(Modifier.width(4.dp))
-                        AdminBadge(size = 13.dp)
-                        // Admin dengan gaya pita khusus (diatur pemilik): pita bergaya seperti tag Dev.
-                        if (authorAdminTagStyle.isNotBlank()) {
-                            Spacer(Modifier.width(5.dp))
-                            TagDevBanner(
-                                style = gayaTagDev(authorAdminTagStyle),
-                                teks = authorTag.ifBlank { "ADMIN" }.uppercase(),
-                                fontSize = 7.5f,
-                            )
-                        } else if (authorTag.isNotBlank()) {
-                            Spacer(Modifier.width(5.dp))
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(chatAksen().copy(alpha = 0.18f))
-                                    .padding(horizontal = 6.dp, vertical = 1.dp),
-                            ) {
-                                Text(
-                                    authorTag.uppercase(),
-                                    color = chatAksen(),
-                                    fontSize = 7.5.sp,
-                                    fontWeight = FontWeight.Black,
-                                )
-                            }
-                        }
-                    } else if (authorTag.isNotBlank()) {
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(chatAksen().copy(alpha = 0.18f))
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        ) {
-                            Text(
-                                authorTag.uppercase(),
-                                color = chatAksen(),
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.Black,
-                            )
-                        }
-                    }
+                    LencanaPeran(
+                        isOwner = authorIsOwner,
+                        role = authorRole,
+                        tag = authorTag,
+                        devTagStyle = authorDevTagStyle,
+                        adminTagStyle = authorAdminTagStyle,
+                    )
                 }
                 Spacer(Modifier.height(4.dp))
             }

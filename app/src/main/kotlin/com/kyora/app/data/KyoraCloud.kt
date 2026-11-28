@@ -848,6 +848,8 @@ data class AppUser(
     val avatarFrame: String = "",
     /** ID publik (1–9 digit) yang bisa dicari orang lain. */
     val publicId: String = "",
+    val devTagStyle: String = "",
+    val adminTagStyle: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -865,6 +867,8 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             role = UserRole.fromWire(o.optString("role")),
             isOwner = o.optBoolean("is_owner", false),
             tag = o.optString("tag"),
+            devTagStyle = o.optString("dev_tag_style"),
+            adminTagStyle = o.optString("admin_tag_style"),
             isDeveloper = o.optBoolean("is_developer", false),
             username = o.optString("username"),
             avatarFrame = o.optString("avatar_frame"),

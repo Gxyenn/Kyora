@@ -61,7 +61,6 @@ import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
-import com.kyora.app.ui.components.AdminBadge
 import com.kyora.app.ui.components.ChatBubble
 import com.kyora.app.ui.components.Lampiran
 import com.kyora.app.ui.components.LampiranPreview
@@ -363,26 +362,13 @@ fun ChatScreen(
                 color = KyoraMutedForeground,
                 fontSize = 10.5.sp,
             )
-            if (lawan?.role == com.kyora.app.data.UserRole.ADMIN) {
-                Spacer(Modifier.width(6.dp))
-                AdminBadge(size = 13.dp)
-            }
-            lawan?.tag?.takeIf { it.isNotBlank() }?.let { label ->
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraAccent.copy(alpha = 0.16f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        label.uppercase(),
-                        color = KyoraAccent,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                }
-            }
+            com.kyora.app.ui.components.LencanaPeran(
+                isOwner = com.kyora.app.data.AccountConfig.isOwner(lawan?.email),
+                role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,
+                tag = lawan?.tag.orEmpty(),
+                devTagStyle = lawan?.devTagStyle.orEmpty(),
+                adminTagStyle = lawan?.adminTagStyle.orEmpty(),
+            )
         }
 
         LazyColumn(
@@ -426,6 +412,10 @@ fun ChatScreen(
                     authorAvatar = item.fromAvatar,
                     authorRole = UserRole.fromWire(item.fromRole),
                     authorTag = item.fromTag,
+                    authorIsOwner = com.kyora.app.data.AccountConfig.isOwner(item.fromEmail),
+                    authorDevTagStyle = lawan?.takeIf { it.id == item.fromId }?.devTagStyle.orEmpty(),
+                    authorAdminTagStyle = lawan?.takeIf { it.id == item.fromId }?.adminTagStyle.orEmpty(),
+                    authorFrameStyle = item.fromAvatarFrame,
                     tema = ThemeStore.aktif.value,
                     images = item.images,
                     caption = item.caption,

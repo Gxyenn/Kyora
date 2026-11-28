@@ -640,11 +640,25 @@ private fun IdentityCard(
             )
             if (sebagaiDeveloper) {
                 Spacer(Modifier.width(6.dp))
-                DevBadge(size = 18.dp, gayaBingkai = gayaTagDev(devTagStyle).bingkai)
+                DevBadge(size = 18.dp, gaya = devTagStyle)
             } else if (role == UserRole.ADMIN) {
                 Spacer(Modifier.width(6.dp))
                 AdminBadge(size = 18.dp)
             }
+        }
+        if (sebagaiDeveloper || role == UserRole.ADMIN) {
+            Spacer(Modifier.height(6.dp))
+            val akun = com.kyora.app.KyoraApplication.repo.currentUser
+            // Pita yang sama seperti di chat; medalinya sudah ada di samping nama.
+            com.kyora.app.ui.components.LencanaPeran(
+                isOwner = sebagaiDeveloper,
+                role = role,
+                tag = akun?.tag.orEmpty(),
+                devTagStyle = devTagStyle,
+                adminTagStyle = akun?.adminTagStyle.orEmpty(),
+                fontSize = 9f,
+                denganMedali = false,
+            )
         }
         Spacer(Modifier.height(2.dp))
         Text(

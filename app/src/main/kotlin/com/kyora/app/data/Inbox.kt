@@ -125,6 +125,8 @@ data class ChatPartner(
     val username: String = "",
     /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
     val avatarFrame: String = "",
+    val devTagStyle: String = "",
+    val adminTagStyle: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google, seperti di seluruh aplikasi. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -182,6 +184,8 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     tag = o.optString("tag"),
                     username = o.optString("username"),
                     avatarFrame = o.optString("avatar_frame"),
+                    devTagStyle = o.optString("dev_tag_style"),
+                    adminTagStyle = o.optString("admin_tag_style"),
                 )
             }
         }
@@ -426,6 +430,8 @@ data class ChatPeer(
     val tag: String = "",
     /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
     val avatarFrame: String = "",
+    val devTagStyle: String = "",
+    val adminTagStyle: String = "",
 )
 
 internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
@@ -440,6 +446,8 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
         role = UserRole.fromWire(o.optString("role")),
         tag = o.optString("tag"),
         avatarFrame = o.optString("avatar_frame"),
+        devTagStyle = o.optString("dev_tag_style"),
+        adminTagStyle = o.optString("admin_tag_style"),
     )
 }
 
@@ -468,6 +476,7 @@ data class PublicProfile(
     /** `true` hanya untuk pemilik asli; member dengan akses panel tetap `false`. */
     val isOwner: Boolean = false,
     /** Gaya pita tag DEVELOPER milik pengguna ini. */
+    val adminTagStyle: String = "",
     val devTagStyle: String = "",
     /** Bingkai foto profil (khusus Developer & admin). */
     val avatarFrame: String = "",
@@ -582,6 +591,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
         isOwner = o.optBoolean("is_owner", false),
+        adminTagStyle = o.optString("admin_tag_style"),
         devTagStyle = o.optString("dev_tag_style"),
         avatarFrame = o.optString("avatar_frame"),
         createdAt = o.optLong("created_at", 0L),

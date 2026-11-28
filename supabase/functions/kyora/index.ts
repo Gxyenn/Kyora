@@ -2771,7 +2771,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const profilPeta = new Map<string, any>();
       if (lawanIds.length) {
         const profil = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,dev_tag_style,admin_tag_style&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
         );
         // deno-lint-ignore no-explicit-any
         for (const u of profil as any[]) profilPeta.set(String(u.id), u);
@@ -3011,7 +3011,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame&id=eq.${enc(id)}&limit=1`);
+      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame,dev_tag_style,admin_tag_style&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
       // Email hanya untuk Developer, atau untuk dirinya sendiri.
@@ -3819,7 +3819,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const patch: any = { role: "admin", added_by: who.email };
       const tag = String(payload.tag ?? "").trim().slice(0, 24);
       patch.tag = tag;
-      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 24);
+      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 48);
       if (badgeStyle) patch.admin_tag_style = badgeStyle;
       // Akses panel Developer hanya boleh DIUBAH pemilik asli. Admin biasa yang mengangkat
       // admin baru tidak perlu mengirim `is_developer` sama sekali; kalau ia tetap mengirim
@@ -3851,7 +3851,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "user_id wajib");
-      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 24);
+      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 48);
       await rows(`users?id=eq.${enc(userId)}`, {
         method: "PATCH",
         headers: REPR,

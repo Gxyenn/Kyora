@@ -505,6 +505,34 @@ fun ProfileSettingsScreen(
                         }
 
                         Spacer(Modifier.height(16.dp))
+                        Text("Gradien", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(9.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(TEMA_TAG_DEV, key = { it.id }) { t ->
+                                val terpilih = (tagDipilih.tema?.id ?: "klasik") == t.id
+                                val bentukChip = RoundedCornerShape(12.dp)
+                                Text(
+                                    if (t.id == "klasik") "Otomatis" else t.nama,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(bentukChip)
+                                        .background(isianTag(tagDipilih.warna.warna, t))
+                                        .border(
+                                            if (terpilih) 2.dp else 1.dp,
+                                            if (terpilih) Color.White else Color.White.copy(alpha = 0.18f),
+                                            bentukChip,
+                                        )
+                                        .clickable {
+                                            tagDipilih = tagDipilih.copy(tema = t.takeIf { it.id != "klasik" })
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
                         Text("Ikon", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(9.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -531,66 +559,77 @@ fun ProfileSettingsScreen(
                         Text("Bingkai Foto", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Khusus Developer & Admin. Hiasan beranimasi di sekeliling foto profilmu. " +
-                                "Bisa pilih beberapa sekaligus.",
+                            "Khusus Developer & Admin. Pilih satu gaya bingkai untuk foto profilmu.",
                             color = KyoraMutedForeground,
                             fontSize = 10.5.sp,
                         )
                         Spacer(Modifier.height(14.dp))
                         // Pratinjau: foto sendiri dengan bingkai yang sedang dipilih.
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            BingkaiAvatar(frameStyle = bingkaiDipilih, size = 64.dp) {
-                                UserAvatar(user?.avatarUrl, user?.displayName ?: "Kamu", size = 64.dp)
-                            }
+                            UserAvatar(
+                                user?.avatarUrl,
+                                user?.displayName ?: "Kamu",
+                                size = 96.dp,
+                                frameStyle = bingkaiDipilih.ifBlank { null },
+                            )
                         }
                         Spacer(Modifier.height(16.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                            items(GayaBingkaiAvatar.entries, key = { it.id }) { b ->
-                                val terpilih = b.id in bingkaiDipilih.split(",").map { it.trim() }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(
-                                        Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(
-                                                if (terpilih) KyoraPrimary.copy(alpha = 0.18f)
-                                                else Color.White.copy(alpha = 0.05f)
-                                            )
-                                            .border(
-                                                1.dp,
-                                                if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.10f),
-                                                RoundedCornerShape(12.dp),
-                                            )
-                                            .clickable {
-                                                val aktif = bingkaiDipilih.split(",").map { it.trim() }
-                                                    .filter { it.isNotBlank() }.toMutableList()
-                                                if (terpilih) aktif.remove(b.id) else {
-                                                    if (aktif.size >= 3) aktif.removeAt(0)
-                                                    aktif.add(b.id)
+                        val aktif = com.kyora.app.ui.components.bingkaiAvatarAktif(bingkaiDipilih)
+                        // `null` = tanpa bingkai.
+                        (listOf<GayaBingkaiAvatar?>(null) + GayaBingkaiAvatar.entries)
+                            .chunked(4)
+                            .forEach { baris ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    baris.forEach { b ->
+                                        val terpilih = b == aktif
+                                        val bentukKotak = RoundedCornerShape(16.dp)
+                                        Column(
+                                            Modifier
+                                                .weight(1f)
+                                                .clip(bentukKotak)
+                                                .background(
+                                                    if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
+                                                    else Color.White.copy(alpha = 0.05f)
+                                                )
+                                                .border(
+                                                    if (terpilih) 2.dp else 1.dp,
+                                                    if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.10f),
+                                                    bentukKotak,
+                                                )
+                                                .clickable { bingkaiDipilih = b?.id.orEmpty() }
+                                                .padding(vertical = 9.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                                                BingkaiAvatar(
+                                                    frameStyle = b?.id,
+                                                    size = 40.dp,
+                                                    animasi = terpilih,
+                                                ) {
+                                                    Box(
+                                                        Modifier
+                                                            .size(40.dp)
+                                                            .clip(CircleShape)
+                                                            .background(KyoraForeground.copy(alpha = 0.16f)),
+                                                    )
                                                 }
-                                                bingkaiDipilih = aktif.joinToString(",")
                                             }
-                                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        BingkaiAvatar(frameStyle = b.id, size = 26.dp) {
-                                            Box(
-                                                Modifier
-                                                    .size(26.dp)
-                                                    .clip(CircleShape)
-                                                    .background(KyoraForeground.copy(alpha = 0.18f)),
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(
+                                                b?.nama ?: "Tanpa",
+                                                color = if (terpilih) KyoraForeground else KyoraMutedForeground,
+                                                fontSize = 10.sp,
+                                                fontWeight = if (terpilih) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
                                             )
                                         }
                                     }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        b.nama,
-                                        color = if (terpilih) KyoraPrimary else KyoraMutedForeground,
-                                        fontSize = 9.sp,
-                                        fontWeight = if (terpilih) FontWeight.Bold else FontWeight.Medium,
-                                    )
+                                    repeat(4 - baris.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
-                        }
                     }
                 }
             }
