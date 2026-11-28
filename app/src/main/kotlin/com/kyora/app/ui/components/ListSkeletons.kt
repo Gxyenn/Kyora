@@ -44,7 +44,7 @@ fun AnimeListSkeleton(
             .fillMaxWidth()
             .lebarkan(16.dp)
             .clipToBounds(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         repeat(count) { AnimeListRowSkeleton() }
     }
@@ -56,8 +56,9 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .background(com.kyora.app.ui.theme.KyoraCard)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp)
+            .kacaCair(RoundedCornerShape(20.dp), elevasi = 6.dp)
+            .padding(8.dp),
     ) {
         KyoraSkeleton(
             Modifier.size(width = LIST_POSTER_W, height = LIST_POSTER_H),

@@ -211,7 +211,7 @@ fun PagedAnimeList(
         state = listState,
         modifier = modifier.fillMaxSize().lebarkan(16.dp),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (header != null) item { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
 
@@ -367,7 +367,7 @@ fun PagedAnimeList(
         contentPadding = PaddingValues(bottom = 108.dp),
         // Jarak antar kartu; garis pemisah lama dihapus karena tiap baris kini punya kartunya
         // sendiri — daftar jadi terlihat rapi dan setiap judul mudah dibedakan.
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (header != null) {
             item { Box(Modifier.padding(horizontal = 16.dp)) { header() } }

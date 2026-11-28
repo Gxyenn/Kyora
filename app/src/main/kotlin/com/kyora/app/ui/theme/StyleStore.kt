@@ -169,23 +169,14 @@ object StyleStore {
     private fun prefs(context: android.content.Context) =
         context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
-    /** Muat gaya tersimpan untuk satu akun. Dipanggil saat aplikasi dibuka / akun berganti. */
+    /**
+     * Pemilih tema sudah dihapus, jadi semua akun memakai gaya bawaan Kyora — pilihan lama yang
+     * tersimpan diabaikan supaya tidak ada yang tertahan di tema yang tak bisa diganti lagi.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun muat(context: android.content.Context, akunId: String?) {
-        val kunci = KEY_AKUN + (akunId ?: "tamu")
-        val p = prefs(context)
-        val aksen = aksenById(p.getString("$kunci.aksen", "") ?: "")
-        // Versi 1: latar bawaan Kyora berubah menjadi hitam solid seperti Panel Developer.
-        // Sekali migrasi, latar yang tersimpan lama direset ke bawaan agar perubahannya terlihat.
-        val versi = p.getInt(KEY_VERSI_LATAR, 0)
-        val idLatar = if (versi < 1) "kyora" else (p.getString("$kunci.latar", "") ?: "")
-        val latar = KATALOG_LATAR.firstOrNull { it.id == idLatar } ?: KATALOG_LATAR.first()
-        if (versi < 1) p.edit().putInt(KEY_VERSI_LATAR, 1).apply()
-        val efek = KATALOG_EFEK.firstOrNull { it.id == p.getString("$kunci.efek", "") } ?: KATALOG_EFEK.first()
-        // Tema latar obrolan sudah dihapus; nilainya selalu "kyora" supaya sisa
-        // pengaturan lama tidak lagi menimpa latar aplikasi.
-        val temaLatar = "kyora"
-        aktif.value = GayaAktif(aksen, latar, efek, temaLatar)
-        turunkanWarnaPermukaan(aksen)
+        aktif.value = GayaAktif()
+        turunkanWarnaPermukaan(AKSEN_BAWAAN)
     }
 
     /**

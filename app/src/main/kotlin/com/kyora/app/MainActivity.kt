@@ -89,7 +89,6 @@ import com.kyora.app.ui.screens.FeedbackScreen
 import com.kyora.app.ui.screens.PrivacyPolicyScreen
 import com.kyora.app.ui.screens.ScheduleScreen
 import com.kyora.app.ui.screens.SystemScreen
-import com.kyora.app.ui.screens.ThemePickerScreen
 import com.kyora.app.ui.screens.SearchScreen
 import com.kyora.app.ui.screens.SplashScreen
 import com.kyora.app.ui.screens.TypeBrowseScreen
@@ -165,10 +164,6 @@ private object Routes {
     const val SETTINGS = "pengaturan"
     const val FEEDBACK = "profile/feedback"
     const val PRIVACY = "profile/privacy"
-    /** Pilih tema obrolan — latar & warna gelembung untuk chat pribadi dan Chat Global. */
-    const val THEME_PICKER = "profile/tema"
-    /** Pilih gaya aplikasi — aksen, latar, dan efek untuk seluruh app. */
-    const val STYLE_PICKER = "profile/gaya"
     /** Percakapan pribadi antara dua pengguna. */
     const val CHAT = "chat/{peer}?name={name}&avatar={avatar}"
     /** Chat Manager: daftar percakapan, Chat Global, dan pencarian orang. Untuk semua pengguna. */
@@ -786,8 +781,6 @@ private fun KyoraShell(
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
                     onOpenAdminPanel = { nav.navigate(Routes.ADMIN_PANEL) },
                     onOpenProfileSettings = { nav.navigate(Routes.SETTINGS) },
-                    onOpenThemePicker = { nav.navigate(Routes.THEME_PICKER) },
-                    onOpenStylePicker = { nav.navigate(Routes.STYLE_PICKER) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenPrivacy = { nav.navigate(Routes.PRIVACY) },
                     onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) },
@@ -998,16 +991,6 @@ private fun KyoraShell(
                 PrivacyPolicyScreen(onBack = { nav.popBackStack() })
             }
 
-            // Pilih tema obrolan: katalog tema dengan pratinjau animasi langsung.
-            composable(Routes.THEME_PICKER) {
-                ThemePickerScreen(onBack = { nav.popBackStack() })
-            }
-
-            // Pilih gaya aplikasi: aksen warna + latar + efek, berlaku di semua layar.
-            composable(Routes.STYLE_PICKER) {
-                ThemePickerScreen(onBack = { nav.popBackStack() })
-            }
-
             // Halaman Unduhan: semua episode yang ada di perangkat. Saat tanpa internet halaman
             // ini sekaligus menjadi tempat yang terisolasi — lihat [terkunci].
             composable(Routes.UNDUHAN) {
@@ -1093,9 +1076,6 @@ private fun MainPagerScreen(
     /** Membuka Panel Admin (khusus jenis akun admin; hanya berisi pengguna). */
     onOpenAdminPanel: () -> Unit,
     onOpenProfileSettings: () -> Unit,
-    /** Membuka katalog tema obrolan (latar & warna chat). */
-    onOpenThemePicker: () -> Unit,
-    onOpenStylePicker: () -> Unit,
     /** Membuka formulir masukan — dipakai kartu "Kirim Masukan" di Profil. */
     onOpenFeedback: () -> Unit,
     onOpenPrivacy: () -> Unit,
@@ -1155,8 +1135,6 @@ private fun MainPagerScreen(
                 onOpenOwnerPanel = onOpenOwnerPanel,
                 onOpenAdminPanel = onOpenAdminPanel,
                 onOpenProfileSettings = onOpenProfileSettings,
-                onOpenThemePicker = onOpenThemePicker,
-                onOpenStylePicker = onOpenStylePicker,
                 onOpenFeedback = onOpenFeedback,
                 onOpenPrivacy = onOpenPrivacy,
                 onOpenDownloads = onOpenDownloads,

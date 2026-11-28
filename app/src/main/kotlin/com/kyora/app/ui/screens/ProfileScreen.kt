@@ -99,9 +99,6 @@ fun ProfileScreen(
     onOpenAdminPanel: () -> Unit = {},
     /** Membuka halaman Pengaturan. */
     onOpenProfileSettings: () -> Unit = {},
-    /** Membuka katalog tema obrolan. */
-    onOpenThemePicker: () -> Unit = {},
-    onOpenStylePicker: () -> Unit = {},
     /** Membuka halaman Unduhan (episode yang tersimpan di perangkat). */
     onOpenDownloads: () -> Unit = {},
     /** Membuka halaman Feedback. */
@@ -205,12 +202,6 @@ fun ProfileScreen(
                     add(BentoTile(KyoraIcons.Download, "Unduhan",
                         if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
                         listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)), onOpenDownloads))
-                    add(BentoTile(KyoraIcons.ChatBubble, "Tema Obrolan",
-                        "Ganti tampilan percakapan pribadimu",
-                        listOf(Color(0xFF5EE7F0), Color(0xFF2B8CF0)), onOpenThemePicker))
-                    add(BentoTile(KyoraIcons.Star, "Gaya Aplikasi",
-                        "Warna aksen dan gaya tampilan Kyora",
-                        listOf(Color(0xFF5DE2C0), Color(0xFF14A38B)), onOpenStylePicker))
                     add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
                         "Hapus cache API untuk melegakan penyimpanan",
                         listOf(Color(0xFFFFB86B), Color(0xFFF2761E))) {

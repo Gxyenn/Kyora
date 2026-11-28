@@ -177,7 +177,7 @@ fun ScheduleScreen(
                 LazyColumn(
                     Modifier.fillMaxSize().lebarkan(16.dp),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (current == null || current.items.isEmpty()) {
                         item {

@@ -1525,8 +1525,8 @@ private fun TopControls(
             Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.46f))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
                         .clickable { onCycleAspect() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1603,8 +1603,8 @@ private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> 
         Modifier
             .size(62.dp)
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-            .border(3.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.48f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1663,7 +1663,7 @@ private fun CircleIconButton(
             .size(size.dp)
             .clip(RoundedCornerShape(50))
             .background(Color.Black.copy(alpha = 0.46f))
-            .border(1.dp, com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.45f), RoundedCornerShape(50))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1825,7 +1825,7 @@ private fun TimeBar(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Black.copy(alpha = 0.42f))
-                .border(1.dp, com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.40f), RoundedCornerShape(18.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
                 .padding(horizontal = 13.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

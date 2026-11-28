@@ -156,7 +156,7 @@ fun LibraryScreen(
                 LazyColumn(
                     Modifier.fillMaxSize().lebarkan(16.dp),
                     contentPadding = PaddingValues(bottom = 128.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(favourites, key = { it.slug }) { anime ->
                         AnimeListRow(anime = anime, onClick = { onOpenAnime(anime) })
