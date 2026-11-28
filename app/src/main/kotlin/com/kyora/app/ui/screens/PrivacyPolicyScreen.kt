@@ -83,7 +83,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             KyoraTopBar(
                 title = "Kebijakan Privasi",
-                subtitle = "kyorastream.vercel.app/privasi",
+                subtitle = "KyoraStream.vercel.app/privasi",
                 onBack = onBack,
                 actions = {
                     Box(
