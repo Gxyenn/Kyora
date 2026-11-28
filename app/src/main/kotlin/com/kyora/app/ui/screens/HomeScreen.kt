@@ -786,9 +786,15 @@ private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Uni
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth(),
+            pageSpacing = 12.dp,
         ) { page ->
             val anime = slides.getOrNull(page) ?: slides.first()
-            HeroCard(anime = anime, rank = page + 1) { onOpenAnime(anime) }
+            // Bentuk banner sama dengan kartu unggulan di Jelajah.
+            FeaturedBrowseCard(
+                anime = anime,
+                onClick = { onOpenAnime(anime) },
+                label = "TERBARU #${page + 1}",
+            )
         }
 
         if (slides.size > 1) {
@@ -822,173 +828,4 @@ private fun PopularHeroCarousel(slides: List<Anime>, onOpenAnime: (Anime) -> Uni
             }
         }
     }
-}
-
-/** Satu kartu di dalam hero: poster, badge peringkat, judul, dan tombol tonton. */
-@Composable
-private fun HeroCard(anime: Anime, rank: Int, onClick: () -> Unit) {
-    // "Ken Burns" pelan: poster membesar-mengecil sangat halus (± 9 detik sekali ayun) supaya
-    // hero terasa hidup dan tidak seperti gambar diam. Hanya skala lewat graphicsLayer, jadi
-    // tidak ada perhitungan ulang tata letak dan biayanya ringan.
-    val zoom by rememberInfiniteTransition(label = "heroZoom").animateFloat(
-        initialValue = 1f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(9000, easing = EaseInOut),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "heroZoomValue",
-    )
-
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(264.dp)
-            // Hero tetap gelap (poster menutupi isinya), tetapi diberi bayangan + garis kaca
-            // supaya tepinya menyatu dengan kartu kaca lain di halaman ini.
-            .clip(RoundedCornerShape(24.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-            .clickable { onClick() }
-    ) {
-        val poster = anime.poster
-        if (!poster.isNullOrBlank()) {
-            AsyncImage(
-                model = poster,
-                contentDescription = anime.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = zoom
-                        scaleY = zoom
-                    },
-            )
-        }
-        // Scrim netral: hanya menghitamkan sisi kiri dan kaki poster supaya teks selalu
-        // terbaca. Tidak ada lagi lapisan gradasi ungu — banner dibuat lebih bersih.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.86f),
-                            Color.Black.copy(alpha = 0.45f),
-                            Color.Transparent,
-                        )
-                    )
-                )
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xF2090D16))
-                    )
-                )
-        )
-
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        "TERBARU #$rank",
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                anime.score?.let { s ->
-                    Spacer(Modifier.width(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            KyoraIcons.Star,
-                            contentDescription = null,
-                            tint = KyoraGold,
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            formatScore(s),
-                            color = KyoraGold,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(7.dp))
-            Text(
-                anime.title,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 26.sp,
-            )
-            Spacer(Modifier.height(6.dp))
-            // Tag ringkas: jenis, kualitas, status, dan jumlah episode. Semua memakai latar
-            // putih transparan yang sama — bukan gradasi — supaya mudah dibaca di poster apa pun.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                anime.type?.takeIf { it.isNotBlank() }?.let { HeroTag(it) }
-                anime.quality?.takeIf { it.isNotBlank() }?.let { HeroTag(it) }
-                anime.status?.takeIf { it.isNotBlank() }?.let { HeroTag(it) }
-                anime.episode?.takeIf { it.isNotBlank() }?.let { HeroTag("Ep $it") }
-            }
-            Spacer(Modifier.height(11.dp))
-            Row(
-                Modifier
-                    // Tombol aksi utama: isian aksen penuh, tanpa gradasi.
-                    .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                    .padding(horizontal = 20.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    KyoraIcons.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp),
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    "Tonton Sekarang",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
-}
-
-/** Tag kecil di atas tombol hero — latar putih transparan, bukan gradasi. */
-@Composable
-private fun HeroTag(text: String) {
-    Text(
-        text,
-        color = Color.White.copy(alpha = 0.88f),
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.14f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
 }

@@ -255,13 +255,13 @@ private fun HistoryRow(
             .background(com.kyora.app.ui.theme.KacaBrush)
             .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .clickable { onResume() }
-            .padding(9.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(width = 52.dp, height = 70.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(width = 76.dp, height = 106.dp)
+                .clip(RoundedCornerShape(13.dp))
                 .background(KyoraBorder)
         ) {
             entry.poster?.let {
@@ -273,50 +273,51 @@ private fun HistoryRow(
                 )
             }
         }
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 entry.animeTitle,
                 color = KyoraForeground,
-                fontSize = 12.5.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                lineHeight = 19.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 entry.episodeTitle,
                 color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
             )
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(10.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(3.5.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50))
                     .background(KyoraBorder)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(entry.progress)
-                        .height(3.5.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 "${(entry.progress * 100).toInt()}% ditonton",
                 color = KyoraMutedForeground,
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(KyoraPrimary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -324,7 +325,7 @@ private fun HistoryRow(
                 KyoraIcons.PlayArrow,
                 contentDescription = "Lanjutkan",
                 tint = KyoraPrimary,
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
     }

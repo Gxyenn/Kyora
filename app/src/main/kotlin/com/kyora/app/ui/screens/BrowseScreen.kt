@@ -160,7 +160,7 @@ private fun BrowseCategoryList(
             header = {
                 pager.items.firstOrNull()?.let { featured ->
                     Column {
-                        FeaturedBrowseCard(featured) { onOpen(featured) }
+                        FeaturedBrowseCard(featured, onClick = { onOpen(featured) })
                         Spacer(Modifier.height(16.dp))
                     }
                 }
@@ -249,7 +249,11 @@ private val FEATURED_H = 212.dp
 
 /** Kartu unggulan Jelajah: spanduk berlatar poster, dengan poster tajam dan tombol tonton. */
 @Composable
-private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
+internal fun FeaturedBrowseCard(
+    anime: Anime,
+    onClick: () -> Unit,
+    label: String = "#1 UNGGULAN",
+) {
     val shape = RoundedCornerShape(24.dp)
     Box(
         Modifier
@@ -297,7 +301,7 @@ private fun FeaturedBrowseCard(anime: Anime, onClick: () -> Unit) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).height(184.dp)) {
                 Text(
-                    "#1 UNGGULAN",
+                    label,
                     color = KyoraGold,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,

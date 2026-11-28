@@ -56,7 +56,7 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 13.dp)
             .kacaCair(RoundedCornerShape(20.dp), elevasi = 6.dp)
             .padding(8.dp),
     ) {

@@ -213,7 +213,7 @@ fun AnimeListRow(
         modifier
             .fillMaxWidth()
             // Jarak tipis ke tepi layar: kartu tetap membulat tanpa terlihat menyempit.
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 13.dp)
             .kyoraClickable(onClick = onClick)
             .clip(shape)
             .background(Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)))
