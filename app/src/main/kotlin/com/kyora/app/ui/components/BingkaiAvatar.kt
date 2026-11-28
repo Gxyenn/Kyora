@@ -105,9 +105,19 @@ private fun DrawScope.gambarBingkai(
         return Offset(c.x + r * jarak * cos(rad), c.y + r * jarak * sin(rad))
     }
 
-    fun bentuk(warnaIsi: Color, vararg p: Offset) {
+    fun bentuk(
+        warnaIsi: Color,
+        p1: Offset,
+        p2: Offset,
+        p3: Offset,
+        p4: Offset? = null,
+        p5: Offset? = null,
+        p6: Offset? = null,
+        p7: Offset? = null,
+        p8: Offset? = null,
+    ) {
         val path = Path()
-        p.forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
+        listOfNotNull(p1, p2, p3, p4, p5, p6, p7, p8).forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
         path.close()
         drawPath(path, warnaIsi)
     }
