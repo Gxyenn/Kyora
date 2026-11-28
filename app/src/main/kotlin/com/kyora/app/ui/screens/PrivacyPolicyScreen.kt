@@ -59,7 +59,7 @@ import com.kyora.app.ui.theme.kacaCair
  * kalau kebijakannya diperbarui, pengguna tidak perlu menunggu rilis aplikasi baru.
  *
  * Alamatnya berasal dari [KyoraLinks.PRIVACY] (`/privasi`), yang dipetakan ke `privasi.html` baik
- * di Netlify maupun Vercel. Kalau halaman gagal dimuat — misalnya perangkat sedang luring — yang
+ * di Vercel. Kalau halaman gagal dimuat — misalnya perangkat sedang luring — yang
  * tampil bukan layar kosong, melainkan penjelasan singkat plus tombol **Coba lagi** dan
  * **Buka di peramban**, jadi pengguna selalu punya jalan keluar.
  */
@@ -83,7 +83,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             KyoraTopBar(
                 title = "Kebijakan Privasi",
-                subtitle = "kyorastream.netlify.app/privasi",
+                subtitle = "kyorastream.vercel.app/privasi",
                 onBack = onBack,
                 actions = {
                     Box(

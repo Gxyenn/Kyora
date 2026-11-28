@@ -10,13 +10,13 @@ package com.kyora.app.data
  * aplikasi: teksnya jadi selalu versi terbaru tanpa perlu menerbitkan pembaruan APK, dan
  * pengguna bisa membukanya di peramban untuk disimpan atau dibagikan.
  *
- * Alamat ini bekerja di Netlify **dan** Vercel — lihat `netlify.toml` dan `vercel.json` di repo
- * `Kyora-webs`, yang sama-sama memetakan `/privasi` ke berkas `privasi.html`.
+ * Situsnya di Vercel — `vercel.json` (`cleanUrls`) di repo `kyora-webs` membuat `/privasi`
+ * membuka berkas `privasi.html`.
  */
 object KyoraLinks {
 
     /** Situs resmi Kyora. */
-    const val SITE: String = "https://kyorastream.netlify.app"
+    const val SITE: String = "https://kyorastream.vercel.app"
 
     /** Halaman kebijakan privasi (dipanggil dari onboarding, layar login, dan Pengaturan). */
     const val PRIVACY: String = "$SITE/privasi"
