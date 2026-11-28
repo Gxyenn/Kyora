@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
@@ -261,10 +262,13 @@ fun ProfileSettingsScreen(
                 if (adaPerubahan) {
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (bolehSimpan) KyoraPrimary else KyoraBorder.copy(alpha = .5f))
+                            .clip(RoundedCornerShape(50))
+                            .then(
+                                if (bolehSimpan) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                                else Modifier.background(KyoraBorder.copy(alpha = .5f))
+                            )
                             .clickable(enabled = bolehSimpan) { simpan() }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 18.dp, vertical = 11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -284,19 +288,62 @@ fun ProfileSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
+                val bentukKartu = RoundedCornerShape(26.dp)
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
-                        .padding(18.dp),
+                        .clip(bentukKartu)
+                        .background(KyoraCard)
+                        .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), bentukKartu)
+                        .padding(bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    UserAvatar(avatarDipilih, user?.displayName ?: "", size = 96.dp, frameStyle = bingkaiDipilih.ifBlank { null })
+                    // Sampul bergradien dengan foto yang menindih tepi bawahnya.
+                    Box(Modifier.fillMaxWidth().height(158.dp)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(104.dp)
+                                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                        ) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 30.dp, y = (-34).dp)
+                                    .size(120.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.10f)),
+                            )
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .offset(x = (-24).dp, y = 36.dp)
+                                    .size(88.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f)),
+                            )
+                        }
+                        Box(Modifier.align(Alignment.BottomCenter)) {
+                            UserAvatar(avatarDipilih, user?.displayName ?: "", size = 104.dp, frameStyle = bingkaiDipilih.ifBlank { null })
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                                    .border(3.dp, KyoraCard, CircleShape)
+                                    .clickable(enabled = !sibuk) { pilihGambar.launch("image/*") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(KyoraIcons.Edit, contentDescription = "Ganti foto", tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         user?.displayName ?: "Pengguna",
                         color = KyoraForeground,
-                        fontSize = 16.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -342,29 +389,25 @@ fun ProfileSettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(
-                            onClick = { pilihGambar.launch("image/*") },
-                            enabled = !sibuk,
-                            colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Icon(KyoraIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(7.dp))
-                            Text("Unggah foto", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        TextButton(onClick = { hapusFoto() }, enabled = !sibuk) {
-                            Icon(KyoraIcons.DeleteSweep, contentDescription = null, tint = KyoraRose, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Hapus foto", color = KyoraRose, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TombolFoto(
+                            "Unggah foto", KyoraIcons.Image, utama = true, aktif = !sibuk,
+                            modifier = Modifier.weight(1f),
+                        ) { pilihGambar.launch("image/*") }
+                        TombolFoto(
+                            "Hapus foto", KyoraIcons.DeleteSweep, utama = false, aktif = !sibuk,
+                            modifier = Modifier.weight(1f),
+                        ) { hapusFoto() }
                     }
                     if (sibuk && progres in 0.01f..0.99f) {
                         Spacer(Modifier.height(10.dp))
                         LinearProgressIndicator(
                             progress = { progres.coerceIn(0f, 1f) },
                             color = KyoraPrimary,
-                            modifier = Modifier.fillMaxWidth().height(3.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(4.dp),
                         )
                     }
                 }
@@ -408,10 +451,10 @@ fun ProfileSettingsScreen(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(KyoraBorder.copy(alpha = 0.25f))
-                            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(com.kyora.app.ui.theme.KyoraSecondary)
+                            .border(1.5.dp, KyoraPrimary.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 15.dp),
                     ) {
                         if (namaBaru.isEmpty()) {
                             Text("Nama tampilan", color = KyoraMutedForeground, fontSize = 13.sp)
@@ -621,6 +664,38 @@ fun ProfileSettingsScreen(
     }
 }
 
+
+/** Tombol aksi foto: [utama] terisi gradien, selain itu bergaris merah. */
+@Composable
+private fun TombolFoto(
+    label: String,
+    ikon: androidx.compose.ui.graphics.vector.ImageVector,
+    utama: Boolean,
+    aktif: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val bentuk = RoundedCornerShape(16.dp)
+    val warna = if (utama) Color.White else KyoraRose
+    Row(
+        modifier
+            .clip(bentuk)
+            .then(
+                if (utama) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                else Modifier
+                    .background(KyoraRose.copy(alpha = 0.10f))
+                    .border(1.dp, KyoraRose.copy(alpha = 0.40f), bentuk)
+            )
+            .clickable(enabled = aktif, onClick = onClick)
+            .padding(vertical = 13.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(ikon, contentDescription = null, tint = warna, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, color = warna, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+    }
+}
 
 /** Satu bulatan warna pada deretan pilihan warna tag. */
 @Composable

@@ -147,8 +147,10 @@ fun PanelAdminScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .kacaCair(RoundedCornerShape(16.dp), elevasi = 14.dp)
-                        .padding(14.dp),
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(KyoraCard)
+                        .border(1.dp, KyoraPrimary.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
+                        .padding(16.dp),
                 ) {
                     when (mode) {
                         "admin" -> {
@@ -274,10 +276,10 @@ fun PanelAdminScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(KyoraCard.copy(alpha = 0.6f))
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraCard)
+                        .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(KyoraIcons.Person, null, tint = KyoraMutedForeground, modifier = Modifier.size(14.dp))
@@ -398,32 +400,32 @@ private fun AksiUtama(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(
                 // PENTING: kedua cabang HARUS bertipe Brush. `KyoraCard` bertipe Color, dan
                 // `Color as Brush` selalu melempar ClassCastException saat runtime (kompilator
                 // hanya memberi peringatan) -> panel admin force-close begitu dibuka. Bungkus
                 // warnanya dengan SolidColor agar tetap sebuah Brush yang sah.
-                if (aktif) SolidColor(KyoraPrimary.copy(alpha = 0.22f)) else SolidColor(KyoraCard)
+                if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else SolidColor(KyoraCard)
             )
             .border(
                 1.dp,
                 if (aktif) KyoraPrimary.copy(alpha = 0.65f) else com.kyora.app.ui.theme.KacaGaris,
-                RoundedCornerShape(16.dp),
+                RoundedCornerShape(20.dp),
             )
             .clickable { onClick() }
-            .padding(vertical = 13.dp),
+            .padding(vertical = 17.dp),
     ) {
         Icon(
             ikon, null,
-            tint = if (aktif) KyoraPrimary else KyoraMutedForeground,
-            modifier = Modifier.size(20.dp),
+            tint = if (aktif) Color.White else KyoraPrimary,
+            modifier = Modifier.size(26.dp),
         )
         Spacer(Modifier.height(6.dp))
         Text(
             judul,
-            color = if (aktif) KyoraPrimary else KyoraMutedForeground,
-            fontSize = 11.sp,
+            color = if (aktif) Color.White else KyoraMutedForeground,
+            fontSize = 12.sp,
             fontWeight = if (aktif) FontWeight.Bold else FontWeight.SemiBold,
         )
     }
@@ -444,10 +446,10 @@ private fun KyoraField(
         cursorBrush = SolidColor(KyoraPrimary),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(KyoraBackground.copy(alpha = 0.55f))
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         decorationBox = { inner ->
             if (nilai.isBlank()) Text(hint, color = KyoraMutedForeground, fontSize = 11.sp)
             inner()
@@ -467,10 +469,10 @@ private fun TombolUtama(
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(if (aktif) warna else warna.copy(alpha = 0.3f))
             .clickable(enabled = aktif) { onClick() }
-            .padding(vertical = 11.5.dp),
+            .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(teks, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -490,24 +492,24 @@ private fun BarisPengguna(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(13.dp))
-            .background(if (dipilih) KyoraPrimary.copy(alpha = 0.14f) else com.kyora.app.ui.theme.KacaIsi)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (dipilih) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard)
             .border(
                 1.dp,
-                if (dipilih) KyoraPrimary.copy(alpha = 0.6f) else com.kyora.app.ui.theme.KacaGaris,
-                RoundedCornerShape(13.dp),
+                KyoraPrimary.copy(alpha = if (dipilih) 0.8f else 0.16f),
+                RoundedCornerShape(18.dp),
             )
             .clickable { onTap() }
-            .padding(horizontal = 11.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
-        UserAvatar(u.avatarUrl, u.name, size = 36.dp, frameStyle = u.avatarFrame.ifBlank { null })
+        UserAvatar(u.avatarUrl, u.name, size = 44.dp, frameStyle = u.avatarFrame.ifBlank { null })
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     u.displayName,
                     color = KyoraForeground,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier.weight(1f, fill = false),
@@ -520,15 +522,21 @@ private fun BarisPengguna(
                     PillKecil("ADMIN", KyoraPrimary.copy(alpha = 0.75f))
                 }
             }
-            Text(u.email, color = KyoraMutedForeground, fontSize = 9.5.sp, maxLines = 1)
+            Text(u.email, color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 1)
         }
         if (bolehDisentuh) {
             Spacer(Modifier.width(8.dp))
+            val warnaAksi = if (mode == "blokir") KyoraRose else KyoraPrimary
             Text(
                 if (mode == "blokir") "Blokir" else "Jadikan Admin",
-                color = if (mode == "blokir") KyoraRose else KyoraPrimary,
-                fontSize = 10.sp,
+                color = warnaAksi,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(warnaAksi.copy(alpha = 0.14f))
+                    .border(1.dp, warnaAksi.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
             )
         }
     }

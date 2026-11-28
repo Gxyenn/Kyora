@@ -1,5 +1,6 @@
 package com.kyora.app.player
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,8 +37,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.GlassBorder
-import com.kyora.app.ui.theme.GlassNavSurface
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraPrimaryBrush
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import kotlinx.coroutines.delay
@@ -59,29 +61,42 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
+    var kemajuan by remember { mutableStateOf(0f) }
     LaunchedEffect(player) {
         while (true) {
             val playing = player.isPlaying
             if (isPlaying != playing) isPlaying = playing
+            val durasi = player.duration
+            kemajuan = if (durasi > 0) {
+                (player.currentPosition.toFloat() / durasi).coerceIn(0f, 1f)
+            } else 0f
             delay(400)
         }
     }
 
-    val shape = RoundedCornerShape(18.dp)
-    Row(
+    val shape = RoundedCornerShape(22.dp)
+    Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(GlassNavSurface)
-            .border(1.dp, GlassBorder, shape)
-            .clickable { onExpand() }
-            .padding(8.dp),
+            // Dasar pekat supaya isi daftar di belakangnya tidak tembus.
+            .background(KyoraCard)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(KyoraPrimary.copy(alpha = 0.30f), Color.Transparent)
+                )
+            )
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.45f), shape)
+            .clickable { onExpand() },
+    ) {
+    Row(
+        Modifier.fillMaxWidth().padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(width = 104.dp, height = 58.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(width = 100.dp, height = 58.dp)
+                .clip(RoundedCornerShape(15.dp))
                 .background(Color.Black)
         ) {
             AndroidView(
@@ -118,33 +133,62 @@ fun MiniPlayer(
             )
         }
 
+        Spacer(Modifier.width(6.dp))
         MiniButton(
             icon = if (isPlaying) KyoraIcons.Pause else KyoraIcons.PlayArrow,
             label = if (isPlaying) "Jeda" else "Putar",
+            utama = true,
             onClick = { if (player.isPlaying) player.pause() else player.play() },
         )
+        Spacer(Modifier.width(4.dp))
         MiniButton(
             icon = KyoraIcons.Close,
             label = "Tutup",
             onClick = onClose,
         )
     }
+    // Garis kemajuan pemutaran.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 7.dp)
+            .height(3.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.12f)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(kemajuan)
+                .height(3.dp)
+                .background(KyoraPrimaryBrush),
+        )
+    }
+    }
 }
 
 @Composable
-private fun MiniButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MiniButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    utama: Boolean = false,
+) {
     Box(
         Modifier
-            .size(38.dp)
+            .size(if (utama) 44.dp else 40.dp)
             .clip(RoundedCornerShape(50))
+            .then(
+                if (utama) Modifier.background(KyoraPrimaryBrush)
+                else Modifier.background(Color.White.copy(alpha = 0.07f))
+            )
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = label,
-            tint = KyoraForeground,
-            modifier = Modifier.size(18.dp),
+            tint = if (utama) Color.White else KyoraMutedForeground,
+            modifier = Modifier.size(if (utama) 22.dp else 18.dp),
         )
     }
 }

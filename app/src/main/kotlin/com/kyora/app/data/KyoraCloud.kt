@@ -490,7 +490,28 @@ class KyoraCloud {
 
     suspend fun chatThreads(): Result<List<ChatPartner>> = runCatching {
         parseChatPartners(call("GET", "/chat/threads").optJSONArray("data"))
+            .mapNotNull { if (it.isFeedback) pisahkanMasukan(it) else it }
+            .sortedByDescending { it.lastAt }
             .also { cacheThreads = it }
+    }
+
+    /**
+     * Server lama menandai **seluruh** percakapan sebagai masukan begitu ada satu masukan di
+     * dalamnya, padahal bisa saja sudah ada obrolan biasa. Isi percakapannya diperiksa: yang
+     * punya pesan biasa tetap tampil (dengan pesan biasa terakhir), yang isinya hanya masukan
+     * disembunyikan.
+     */
+    private suspend fun pisahkanMasukan(t: ChatPartner): ChatPartner? {
+        val isi = chatThread(t.id).getOrNull()
+            ?: return cacheThreads?.firstOrNull { it.id == t.id }
+        val obrolan = isi.filterNot { it.kind == "feedback" }
+        val terakhir = obrolan.maxByOrNull { it.createdAt } ?: return null
+        return t.copy(
+            kind = "chat",
+            last = terakhir.body,
+            lastAt = terakhir.createdAt,
+            unread = obrolan.count { !it.isRead && it.fromId == t.id },
+        )
     }
 
     /** Cari orang untuk diajak chat — nama, username, email, atau id. */

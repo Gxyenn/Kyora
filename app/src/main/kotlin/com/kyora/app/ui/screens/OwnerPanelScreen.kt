@@ -743,8 +743,6 @@ fun OwnerPanelScreen(
                                             if (!entry.isOwner) cabutAdmin = entry
                                         },
                                     )
-                                    Separator()
-                                    Separator()
                                     if (ownerAsli) {
                                         Row(
                                             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
@@ -900,7 +898,6 @@ fun OwnerPanelScreen(
                                         // Tap membuka detail; pencabutan dilakukan dari sana.
                                         onClick = { detailBan = entry },
                                     )
-                                    Separator()
                                 }
                             }
 
@@ -1403,36 +1400,43 @@ private fun IdentityCard(
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
-            .padding(14.dp),
+            .clip(RoundedCornerShape(24.dp))
+            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatarUrl, nama, size = 46.dp, frameStyle = frameStyle)
-        Spacer(Modifier.width(12.dp))
+        UserAvatar(avatarUrl, nama, size = 60.dp, frameStyle = frameStyle)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(nama, color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraAccent.copy(alpha = 0.16f))
-                        .border(1.dp, KyoraAccent.copy(alpha = 0.45f), RoundedCornerShape(50))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        if (aksesPanel && tag.isBlank()) "DEVELOPER" else tag.uppercase().ifBlank { "DEVELOPER" },
-                        color = KyoraAccent,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                }
+            Text(nama, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(email, color = Color.White.copy(alpha = 0.82f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(7.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    if (aksesPanel && tag.isBlank()) "DEVELOPER" else tag.uppercase().ifBlank { "DEVELOPER" },
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.8.sp,
+                )
             }
-            Spacer(Modifier.height(3.dp))
-            Text(email, color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (perawatanAktif) {
-                Spacer(Modifier.height(4.dp))
-                Text("Mode perawatan sedang aktif", color = KyoraRose, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    "Mode perawatan sedang aktif",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraRose)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
             }
         }
     }
@@ -1461,29 +1465,32 @@ private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit, penuh: Bool
                 val aktif = t == selected
                 Row(
                     Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (aktif) KyoraPrimary.copy(alpha = 0.20f) else com.kyora.app.ui.theme.KacaIsi)
+                        .clip(RoundedCornerShape(50))
+                        .then(
+                            if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                            else Modifier.background(KyoraCard)
+                        )
                         .border(
                             1.dp,
-                            if (aktif) KyoraPrimary.copy(alpha = 0.55f) else com.kyora.app.ui.theme.KacaGaris,
-                            RoundedCornerShape(12.dp),
+                            KyoraPrimary.copy(alpha = if (aktif) 0.7f else 0.18f),
+                            RoundedCornerShape(50),
                         )
                         .clickable { onSelect(t) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 18.dp, vertical = 13.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         t.icon,
                         contentDescription = null,
-                        tint = if (aktif) KyoraPrimary else KyoraMutedForeground,
+                        tint = if (aktif) Color.White else KyoraMutedForeground,
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         t.label,
-                        color = if (aktif) KyoraPrimary else KyoraMutedForeground,
-                        fontSize = 11.5.sp,
+                        color = if (aktif) Color.White else KyoraMutedForeground,
+                        fontSize = 12.sp,
                         fontWeight = if (aktif) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                     )
@@ -1501,20 +1508,32 @@ private fun PanelSection(
     subtitle: String,
     content: @Composable () -> Unit,
 ) {
+    val bentuk = RoundedCornerShape(22.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
+            .clip(bentuk)
+            .background(KyoraCard)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.18f), bentuk)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = KyoraAccent, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(9.dp))
-            Text(title, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = KyoraMutedForeground, fontSize = 11.sp, lineHeight = 15.sp)
+            }
         }
-        Text(subtitle, color = KyoraMutedForeground, fontSize = 10.5.sp, lineHeight = 16.sp)
-        Spacer(Modifier.height(2.dp))
         content()
     }
 }
@@ -1535,18 +1554,19 @@ private fun ListRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
             .clickable(enabled = enabled) { onClick() }
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 11.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatarUrl, title, size = 34.dp, frameStyle = frameStyle)
+        UserAvatar(avatarUrl, title, size = 42.dp, frameStyle = frameStyle)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 color = KyoraForeground,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1577,14 +1597,14 @@ private fun ListRow(
             Spacer(Modifier.width(8.dp))
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(if (trailingDanger) KyoraRose.copy(alpha = 0.14f) else KyoraPrimary.copy(alpha = 0.16f))
                     .border(
                         1.dp,
                         if (trailingDanger) KyoraRose.copy(alpha = 0.5f) else KyoraPrimary.copy(alpha = 0.45f),
-                        RoundedCornerShape(9.dp),
+                        RoundedCornerShape(50),
                     )
-                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
                 Text(
                     trailingLabel,
@@ -1598,21 +1618,17 @@ private fun ListRow(
 }
 
 @Composable
-private fun Separator() {
-    Box(
+private fun StatRow(label: String, value: String) {
+    Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 44.dp)
-            .height(1.dp)
-            .background(KyoraBorder.copy(alpha = 0.5f)),
-    )
-}
-
-@Composable
-private fun StatRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        Text(value, color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            .clip(RoundedCornerShape(14.dp))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
+            .padding(horizontal = 13.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = KyoraMutedForeground, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+        Text(value, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Black)
     }
 }
 
@@ -1637,17 +1653,24 @@ private fun QuickAction(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(KyoraInput)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
             .clickable(enabled = !busy) { onClick() }
-            .padding(11.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(KyoraPrimary.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(2.dp))
             Text(desc, color = KyoraMutedForeground, fontSize = 10.sp)
         }
@@ -1756,17 +1779,19 @@ private fun PanelChips(
                 val active = key == selected
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (active) KyoraPrimary.copy(alpha = 0.22f) else KyoraInput)
-                        .border(1.dp, if (active) KyoraPrimary else com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(50))
+                        .then(
+                            if (active) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                            else Modifier.background(com.kyora.app.ui.theme.KyoraSecondary)
+                        )
                         .clickable { onSelect(key) }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text,
-                        color = if (active) KyoraPrimary else KyoraMutedForeground,
-                        fontSize = 10.sp,
+                        color = if (active) Color.White else KyoraMutedForeground,
+                        fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                         softWrap = false,
@@ -1783,11 +1808,11 @@ private fun SaveButton(busy: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         enabled = !busy,
         colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
     ) {
         if (busy) {
-            CircularProgressIndicator(color = KyoraBackground, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(8.dp))
         }
         Text("Simpan", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)

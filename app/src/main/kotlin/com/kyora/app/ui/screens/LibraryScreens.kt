@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.lebarkan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -153,9 +154,9 @@ fun LibraryScreen(
                 )
             } else {
                 LazyColumn(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize().lebarkan(16.dp),
                     contentPadding = PaddingValues(bottom = 128.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(favourites, key = { it.slug }) { anime ->
                         AnimeListRow(anime = anime, onClick = { onOpenAnime(anime) })

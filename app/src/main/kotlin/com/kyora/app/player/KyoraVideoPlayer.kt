@@ -1601,12 +1601,10 @@ private fun TransportRow(
 private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(56.dp)
+            .size(62.dp)
             .clip(RoundedCornerShape(50))
-            .background(
-                SolidColor(Color.White.copy(alpha = 0.14f))
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+            .border(3.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1637,8 +1635,10 @@ private fun SideButton(
     )
     Box(
         Modifier
-            .size(52.dp)
+            .size(48.dp)
             .alpha(alpha)
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.42f))
             .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1662,8 +1662,8 @@ private fun CircleIconButton(
         Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.40f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.46f))
+            .border(1.dp, com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.45f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1825,7 +1825,7 @@ private fun TimeBar(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Black.copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                .border(1.dp, com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.40f), RoundedCornerShape(18.dp))
                 .padding(horizontal = 13.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2026,7 +2026,9 @@ private fun SeekBar(
                 .height(tebal)
                 .clip(RoundedCornerShape(3.dp))
                 .background(
-                    androidx.compose.ui.graphics.SolidColor(aksenPlayer),
+                    Brush.horizontalGradient(
+                        listOf(aksenPlayer, androidx.compose.ui.graphics.lerp(aksenPlayer, Color.White, 0.35f))
+                    ),
                 ),
         )
         Box(

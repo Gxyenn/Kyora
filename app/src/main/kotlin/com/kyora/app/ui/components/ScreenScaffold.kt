@@ -1,5 +1,6 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -191,7 +192,7 @@ fun PagedAnimeList(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
     header: (@Composable () -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
+    contentPadding: PaddingValues = PaddingValues(bottom = 108.dp),
     onEndReached: suspend () -> Unit,
 ) {
     val shouldLoadMore by remember {
@@ -208,11 +209,11 @@ fun PagedAnimeList(
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().lebarkan(16.dp),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (header != null) item { header() }
+        if (header != null) item { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
 
         itemsIndexed(
             items = pager.items,
@@ -362,14 +363,14 @@ fun PagedAnimeList(
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().lebarkan(16.dp),
         contentPadding = PaddingValues(bottom = 108.dp),
         // Jarak antar kartu; garis pemisah lama dihapus karena tiap baris kini punya kartunya
         // sendiri — daftar jadi terlihat rapi dan setiap judul mudah dibedakan.
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (header != null) {
-            item { header() }
+            item { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
         }
 
         itemsIndexed(
@@ -408,4 +409,15 @@ fun PagedAnimeList(
             Spacer(Modifier.height(1.dp))
         }
     }
+}
+
+/**
+ * Melebarkan elemen sebesar [sisi] ke kiri dan kanan, menembus padding induknya — dipakai daftar
+ * kartu supaya kartunya menyentuh tepi layar sementara judul di atasnya tetap berjarak.
+ */
+fun Modifier.lebarkan(sisi: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+    val tambah = sisi.roundToPx()
+    val lebar = constraints.maxWidth + tambah * 2
+    val isi = measurable.measure(constraints.copy(minWidth = lebar, maxWidth = lebar))
+    layout(constraints.maxWidth, isi.height) { isi.place(-tambah, 0) }
 }

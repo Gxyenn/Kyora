@@ -208,15 +208,12 @@ fun AnimeListRow(
     // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
     if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
 
-    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .kyoraClickable(onClick = onClick)
-            .clip(shape)
+            .kyoraClickable(scaleTo = 0.98f, onClick = onClick)
             .background(Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.16f), shape)
-            .padding(8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(

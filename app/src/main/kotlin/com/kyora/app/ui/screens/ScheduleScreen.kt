@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.lebarkan
 import java.util.Calendar
 import com.kyora.app.ui.components.kyoraClickable
 import androidx.compose.ui.graphics.Color
@@ -174,9 +175,9 @@ fun ScheduleScreen(
                 // Dulu baris-barisnya dempet + garis rambut di sela-selanya, sehingga tepi membulat
                 // dua kartu bertabrakan dan daftarnya terlihat berantakan.
                 LazyColumn(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize().lebarkan(16.dp),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (current == null || current.items.isEmpty()) {
                         item {
