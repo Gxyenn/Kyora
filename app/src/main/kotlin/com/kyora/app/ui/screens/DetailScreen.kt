@@ -181,10 +181,16 @@ fun DetailScreen(
         loading = true
         riwayatSiap = false
         error = null
+        // Simpanan perangkat tampil dulu supaya halaman terasa instan; versi terbaru menyusul.
+        runCatching { repo.detailTersimpan(slug) }.getOrNull()?.let {
+            detail = it
+            loading = false
+        }
         runCatching { repo.detailAnime(slug) }
             .onSuccess {
                 if (it == null) {
                     // Judul dewasa: ditolak dengan pesan, bukan dibuka.
+                    detail = null
                     error = "Anime ini tidak tersedia di Kyora."
                     loading = false
                     return@onSuccess
@@ -197,7 +203,15 @@ fun DetailScreen(
                 }
                 ditonton = repo.watchedEpisodes(slug)
             }
-            .onFailure { error = it.message }
+            .onFailure {
+                if (detail == null) error = it.message
+                else {
+                    resumeEpisode = repo.historyFor(slug)?.let { h ->
+                        detail?.episodes?.firstOrNull { e -> e.slug == h.episodeSlug }
+                    }
+                    ditonton = repo.watchedEpisodes(slug)
+                }
+            }
         loading = false
         riwayatSiap = true
     }

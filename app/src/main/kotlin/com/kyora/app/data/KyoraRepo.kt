@@ -120,11 +120,19 @@ class KyoraRepo(context: Context) {
      * memakai ini supaya judul tersembunyi tidak bisa dibuka lewat tautan dalam aplikasi.
      */
     suspend fun detailAnime(slug: String): AnimeDetail? {
-        val d = api.detail(slug)
+        val d = api.detailTerbaru(slug)
         if (filterDewasa.tersembunyiDetail(d)) return null
         // Daftar "Terkait" & "Rekomendasi" dikirim di dalam respons yang sama dan **tidak** lewat
         // `VelyApi.penyaring`, jadi keduanya harus disaring di sini — kalau tidak, judul dewasa
         // masih bisa muncul di halaman anime yang sepenuhnya aman.
+        filterDewasa.siapkan()
+        return filterDewasa.saringDetail(d)
+    }
+
+    /** Detail dari simpanan perangkat (sudah disaring), untuk ditampilkan sambil menunggu. */
+    suspend fun detailTersimpan(slug: String): AnimeDetail? {
+        val d = api.detailTersimpan(slug) ?: return null
+        if (filterDewasa.tersembunyiDetail(d)) return null
         filterDewasa.siapkan()
         return filterDewasa.saringDetail(d)
     }

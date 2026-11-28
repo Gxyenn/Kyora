@@ -27,6 +27,8 @@ class VelyApi(private val context: Context) {
         .followRedirects(true)
         .build()
 
+    private val DETAIL_SEGAR_MS = 3 * 60_000L
+
     private val mem = LruCache<String, String>(120)
     private val diskDir: File = File(context.cacheDir, "kyora_api").apply { mkdirs() }
 
@@ -38,6 +40,7 @@ class VelyApi(private val context: Context) {
      * dan sisa data akun lama tetap terlihat.
      */
     fun bersihkanCache() {
+        detailSegarPada.clear()
         runCatching { mem.evictAll() }
         runCatching { diskDir.deleteRecursively() }
     }
@@ -208,6 +211,48 @@ class VelyApi(private val context: Context) {
         parseDetail(raw(buildUrl("/detail/$slug", emptyMap())).getJSONObject("data"))
     }
 
+    /** Detail yang tersimpan di perangkat, tanpa menyentuh jaringan. Bisa saja sudah usang. */
+    suspend fun detailTersimpan(slug: String): AnimeDetail? = withContext(Dispatchers.IO) {
+        val url = buildUrl("/detail/$slug", emptyMap())
+        val body = mem.get(url) ?: readDisk(url) ?: return@withContext null
+        runCatching { parseDetail(JSONObject(body).getJSONObject("data")) }.getOrNull()
+    }
+
+    /** Kapan detail tiap judul terakhir berhasil diambil segar (selama aplikasi hidup). */
+    private val detailSegarPada = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Detail **terbaru** untuk halaman anime: daftar episodenya bertambah, jadi cache tidak boleh
+     * dipakai selamanya. Urutannya: `refresh=true` (menembus cache server katalog), lalu jalur
+     * biasa, dan terakhir simpanan di perangkat bila sedang tidak bisa terhubung. Hasil segar
+     * dipakai ulang selama [DETAIL_SEGAR_MS] supaya kuota tidak habis saat bolak-balik halaman.
+     */
+    suspend fun detailTerbaru(slug: String): AnimeDetail = withContext(Dispatchers.IO) {
+        val url = buildUrl("/detail/$slug", emptyMap())
+        val terakhir = detailSegarPada[slug]
+        if (terakhir != null && System.currentTimeMillis() - terakhir < DETAIL_SEGAR_MS) {
+            detailTersimpan(slug)?.let { return@withContext it }
+        }
+        val baru = runCatching {
+            raw(
+                buildUrl("/detail/$slug", mapOf("refresh" to "true")) +
+                    "&_t=${System.currentTimeMillis()}",
+                forceRefresh = true,
+                simpan = false,
+            )
+        }.recoverCatching {
+            raw(url + "&_t=${System.currentTimeMillis()}", forceRefresh = true, simpan = false)
+        }
+        val obj = baru.getOrNull()
+            ?: return@withContext detailTersimpan(slug) ?: throw baru.exceptionOrNull()!!
+        val hasil = parseDetail(obj.getJSONObject("data"))
+        // Disimpan di bawah alamat biasa supaya pembacaan berikutnya mendapat versi terbaru.
+        writeDisk(url, obj.toString())
+        mem.put(url, obj.toString())
+        detailSegarPada[slug] = System.currentTimeMillis()
+        hasil
+    }
+
     /**
      * URL stream di dalam respons ini membawa token (`lud`, `pid`, `sid`, …). Token bisa
      * kedaluwarsa, jadi responsnya **tidak pernah di-cache** — selalu diambil segar dari API.
@@ -257,6 +302,7 @@ class VelyApi(private val context: Context) {
     }
 
     fun clearCache() {
+        detailSegarPada.clear()
         mem.evictAll()
         runCatching { diskDir.listFiles()?.forEach { it.delete() } }
     }
