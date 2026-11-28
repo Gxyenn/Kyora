@@ -247,7 +247,7 @@ fun ProfileSettingsScreen(
         Modifier
             .fillMaxSize()
             .kyoraAmbientGlow()
-            // Tanpa ini judul "Pengaturan Profil" tergambar di bawah jam status bar.
+            // Tanpa ini judul "Edit Profil" tergambar di bawah jam status bar.
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
@@ -255,7 +255,7 @@ fun ProfileSettingsScreen(
         // Sebelumnya hanya ada di paling bawah daftar, jadi pengguna harus menggulir
         // sampai habis setiap kali ingin menyimpan perubahan.
         KyoraTopBar(
-            title = "Pengaturan Profil",
+            title = "Edit Profil",
             onBack = onBack,
             actions = {
                 if (adaPerubahan) {
@@ -372,20 +372,7 @@ fun ProfileSettingsScreen(
 
             if (ikonPilihan.isNotEmpty()) {
                 item {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
-                            .padding(14.dp),
-                    ) {
-                        Text("Pilihan ikon", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Ketuk salah satu, lalu tekan Simpan untuk memakainya.",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                        )
-                        Spacer(Modifier.height(12.dp))
+                    KartuBagian(KyoraIcons.AccountCircle, "Pilihan ikon", "Ketuk salah satu, lalu tekan Simpan.") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(ikonPilihan, key = { it.id }) { ikon ->
                                 IkonPilihan(
@@ -405,31 +392,19 @@ fun ProfileSettingsScreen(
             }
 
             item {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
-                        .padding(14.dp),
+                KartuBagian(
+                    KyoraIcons.Edit,
+                    "Nama tampilan",
+                    if (sisaGantiNama > 0L) "Bisa diubah lagi dalam ${menitTersisa(sisaGantiNama)} menit."
+                    else "Sekali per jam, maksimal $MAKS_NAMA karakter.",
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Nama tampilan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(
-                            "${namaBaru.length}/$MAKS_NAMA",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.sp,
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
                     Text(
-                        if (sisaGantiNama > 0L) {
-                            "Bisa diubah lagi dalam ${menitTersisa(sisaGantiNama)} menit."
-                        } else {
-                            "Nama hanya bisa diubah sekali per jam, maksimal $MAKS_NAMA karakter."
-                        },
-                        color = if (sisaGantiNama > 0L) KyoraRose else KyoraMutedForeground,
-                        fontSize = 10.5.sp,
+                        "${namaBaru.length}/$MAKS_NAMA",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -464,20 +439,7 @@ fun ProfileSettingsScreen(
             // Tag Developer - khusus Developer & admin, sejajar dengan ganti foto dan nama.
             if (bolehAturTag) {
                 item {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
-                            .padding(14.dp),
-                    ) {
-                        Text("Tag Developer", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Khusus Developer & Admin. Pilih warna, bentuk ujung, dan ikon pitanya. Gaya ini tampil di komentar dan obrolan.",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                        )
-                        Spacer(Modifier.height(14.dp))
+                    KartuBagian(KyoraIcons.Verified, "Tag Developer", "Warna, gradien, bentuk, dan ikon pita namamu.") {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             TagDevBanner(style = tagDipilih, fontSize = 10f)
                         }
@@ -550,20 +512,7 @@ fun ProfileSettingsScreen(
             // Bingkai foto - khusus Developer & admin. Banyak bingkai bisa dipakai sekaligus.
             if (bolehAturTag) {
                 item {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
-                            .padding(14.dp),
-                    ) {
-                        Text("Bingkai Foto", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Khusus Developer & Admin. Pilih satu gaya bingkai untuk foto profilmu.",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                        )
-                        Spacer(Modifier.height(14.dp))
+                    KartuBagian(KyoraIcons.Image, "Bingkai Foto", "Pilih satu gaya bingkai untuk foto profilmu.") {
                         // Pratinjau: foto sendiri dengan bingkai yang sedang dipilih.
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             UserAvatar(

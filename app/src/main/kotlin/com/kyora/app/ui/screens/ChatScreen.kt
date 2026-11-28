@@ -163,13 +163,16 @@ fun ChatScreen(
         // Tampilkan dulu salinan cache bila ada — kembali ke percakapan yang sama tidak lagi
         // memunculkan keadaan "memuat". Hasil terbaru dari server menggantikannya setelah itu.
         if (pesan.isEmpty()) {
-            repo.cloud.cachePesanDm(peerId)?.let { pesan = it.sortedBy { it.createdAt } }
+            repo.cloud.cachePesanDm(peerId)?.let { tersimpan ->
+                pesan = tersimpan.filterNot { it.kind == "feedback" }.sortedBy { it.createdAt }
+            }
         }
         repo.cloud.chatThread(peerId)
             .onSuccess { daftar ->
                 // Selalu urutkan dari terlama ke terbaru, apa pun urutan dari server — supaya
                 // pesan terbaru pasti berada di paling bawah.
-                val urut = daftar.sortedBy { it.createdAt }
+                // Masukan bukan bagian percakapan (server lama masih mengirimkannya).
+                val urut = daftar.filterNot { it.kind == "feedback" }.sortedBy { it.createdAt }
                 pesan = urut
                 repo.cloud.simpanCachePesanDm(peerId, urut)
             }

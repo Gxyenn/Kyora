@@ -119,8 +119,9 @@ fun ChatManagerScreen(
         galat = null
         repo.cloud.chatThreads()
             .onSuccess { daftar ->
-                // Di sisi staf, masukan dipindah ke System supaya daftar percakapan tetap bersih.
-                threads = if (staf) daftar.filterNot { it.isFeedback } else daftar
+                // Masukan tidak pernah tampil sebagai percakapan, termasuk bagi pengirimnya.
+                // Developer/admin membacanya di System.
+                threads = daftar.filterNot { it.isFeedback }
             }
             .onFailure { galat = it.message }
         if (staf) {
@@ -308,37 +309,25 @@ fun ChatManagerScreen(
                 }
 
                 items(threads, key = { it.id }) { t ->
-                    if (t.isFeedback) {
-                        // Feedback: tampilkan khusus dengan style sistem
-                        FeedbackRow(
-                            nama = t.displayName,
-                            avatar = t.avatarUrl,
-                            pesan = ringkasPesan(t.last),
-                            waktu = waktuRingkas(t.lastAt),
-                            unread = t.unread,
-                            onClick = { onOpenChat(t.id, t.displayName, t.avatarUrl) },
-                        )
-                    } else {
-                        BarisOrang(
-                            id = t.id,
-                            nama = t.displayName,
-                            avatar = t.avatarUrl,
-                            unggulan = t.isAdmin,
-                            label = t.tag,
-                            pemilik = com.kyora.app.data.AccountConfig.isOwner(t.email),
-                            devTagStyle = t.devTagStyle,
-                            adminTagStyle = t.adminTagStyle,
-                            admin = t.isAdmin,
-                            frameStyle = t.avatarFrame.ifBlank { null },
-                            // Pesan bergambar **tidak pernah** menampilkan URL-nya di daftar —
-                            // cukup penanda "Foto" (atau jumlahnya). URL mentah di daftar percakapan
-                            // bukan hanya jelek, tetapi juga membocorkan alamat penyimpanan.
-                            pesan = ringkasPesan(t.last),
-                            waktu = waktuRingkas(t.lastAt),
-                            unread = t.unread,
-                            onClick = { onOpenChat(t.id, t.displayName, t.avatarUrl) },
-                        )
-                    }
+                    BarisOrang(
+                        id = t.id,
+                        nama = t.displayName,
+                        avatar = t.avatarUrl,
+                        unggulan = t.isAdmin,
+                        label = t.tag,
+                        pemilik = com.kyora.app.data.AccountConfig.isOwner(t.email),
+                        devTagStyle = t.devTagStyle,
+                        adminTagStyle = t.adminTagStyle,
+                        admin = t.isAdmin,
+                        frameStyle = t.avatarFrame.ifBlank { null },
+                        // Pesan bergambar **tidak pernah** menampilkan URL-nya di daftar —
+                        // cukup penanda "Foto" (atau jumlahnya). URL mentah di daftar percakapan
+                        // bukan hanya jelek, tetapi juga membocorkan alamat penyimpanan.
+                        pesan = ringkasPesan(t.last),
+                        waktu = waktuRingkas(t.lastAt),
+                        unread = t.unread,
+                        onClick = { onOpenChat(t.id, t.displayName, t.avatarUrl) },
+                    )
                 }
 
                 galat?.let {
@@ -504,99 +493,6 @@ private fun BarisOrang(
                     devTagStyle = devTagStyle,
                     adminTagStyle = adminTagStyle,
                     fontSize = 7f,
-                )
-            }
-            if (pesan != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    pesan,
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (waktu.isNotBlank()) {
-            Text(waktu, color = KyoraMutedForeground, fontSize = 9.5.sp)
-        }
-        if (unread > 0) {
-            Spacer(Modifier.width(7.dp))
-            Box(
-                Modifier
-                    .size(19.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraRose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (unread > 9) "9+" else "$unread",
-                    color = androidx.compose.ui.graphics.Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
-}
-
-/** Baris khusus untuk Feedback (masukan sistem) — beda style dengan chat biasa. */
-@Composable
-private fun FeedbackRow(
-    nama: String,
-    avatar: String?,
-    pesan: String?,
-    waktu: String,
-    unread: Int,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(KyoraPrimary.copy(alpha = 0.1f))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Ikon feedback (bukan avatar user)
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(KyoraPrimary.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                KyoraIcons.Forum,
-                contentDescription = null,
-                tint = KyoraPrimary,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    nama,
-                    color = KyoraForeground,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "MASUKAN",
-                    color = KyoraPrimary,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary.copy(alpha = 0.14f))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
             if (pesan != null) {

@@ -162,6 +162,7 @@ private object Routes {
     const val ADMIN_PANEL = "admin-panel"
     /** Pengaturan profil: ganti foto/ikon dan nama tampilan. */
     const val PROFILE_SETTINGS = "profile/settings"
+    const val SETTINGS = "pengaturan"
     const val FEEDBACK = "profile/feedback"
     const val PRIVACY = "profile/privacy"
     /** Pilih tema obrolan — latar & warna gelembung untuk chat pribadi dan Chat Global. */
@@ -784,7 +785,7 @@ private fun KyoraShell(
                     onSignedOut = onSignedOut,
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
                     onOpenAdminPanel = { nav.navigate(Routes.ADMIN_PANEL) },
-                    onOpenProfileSettings = { nav.navigate(Routes.PROFILE_SETTINGS) },
+                    onOpenProfileSettings = { nav.navigate(Routes.SETTINGS) },
                     onOpenThemePicker = { nav.navigate(Routes.THEME_PICKER) },
                     onOpenStylePicker = { nav.navigate(Routes.STYLE_PICKER) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
@@ -972,6 +973,13 @@ private fun KyoraShell(
 
             composable(Routes.LOGIN) {
                 LoginScreen(onSignedIn = { nav.popBackStack() })
+            }
+
+            composable(Routes.SETTINGS) {
+                com.kyora.app.ui.screens.SettingsScreen(
+                    onBack = { nav.popBackStack() },
+                    onEditProfile = { nav.navigate(Routes.PROFILE_SETTINGS) },
+                )
             }
 
             composable(Routes.PROFILE_SETTINGS) {

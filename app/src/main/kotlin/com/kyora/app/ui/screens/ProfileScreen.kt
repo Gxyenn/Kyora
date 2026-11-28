@@ -1,10 +1,7 @@
 package com.kyora.app.ui.screens
 
-import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,8 +85,7 @@ import com.kyora.app.ui.components.kyoraClickable
  *
  *  1. **Identitas**: foto profil, nama (bisa diubah), email, dan peran. Admin mendapat centang
  *     biru + label ADMIN; member biasa tidak mendapat tanda apa pun.
- *  2. **Pengaturan tontonan**: kualitas default, autoplay, gestur.
- *  3. **Komentar**: notifikasi balasan.
+ *  2. Tombol **Pengaturan**: edit profil, notifikasi, kualitas default, dan gestur.
  *  4. **Penyimpanan**: bersihkan cache API.
  *  5. **Tentang Aplikasi** (membuka popup) dan **Keluar**.
  */
@@ -101,7 +97,7 @@ fun ProfileScreen(
     onOpenOwnerPanel: () -> Unit = {},
     /** Membuka Panel Admin — khusus admin (tanpa akses Developer), isinya pengguna saja. */
     onOpenAdminPanel: () -> Unit = {},
-    /** Membuka halaman pengaturan profil (ganti foto/ikon & nama). */
+    /** Membuka halaman Pengaturan. */
     onOpenProfileSettings: () -> Unit = {},
     /** Membuka katalog tema obrolan. */
     onOpenThemePicker: () -> Unit = {},
@@ -121,41 +117,11 @@ fun ProfileScreen(
     var tampilFeedback by remember { mutableStateOf(false) }
 
     var user by remember { mutableStateOf(repo.currentUser) }
-    var quality by remember { mutableStateOf(repo.preferQuality) }
-    var autoplay by remember { mutableStateOf(repo.autoplayNext) }
-    var gestures by remember { mutableStateOf(repo.gestures) }
-    // SATU sakelar untuk semua kabar Kyora: episode/rilis baru, balasan komentar, dan balasan
-    // percakapan pribadi. Dulu ada dua sakelar terpisah; sekarang disatukan.
-    var notif by remember { mutableStateOf(repo.notif) }
-    // Izin notifikasi disimpan sebagai state supaya keterangan di bawah sakelar ikut berubah
-    // begitu izinnya diberikan atau ditolak.
-    var izinNotifDiberikan by remember { mutableStateOf(repo.izinNotifikasiDiberikan()) }
-    var ujiNotifSedang by remember { mutableStateOf(false) }
-    var ujiNotifHasil by remember { mutableStateOf<String?>(null) }
-    // Android 13+ meminta izin notifikasi. Diminta tepat saat sakelar dinyalakan.
-    val izinNotifikasi = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { diberikan ->
-        izinNotifDiberikan = diberikan
-        if (diberikan) {
-            notif = true
-            scope.launch { repo.aturNotifikasi(true) }
-        } else {
-            // Izin ditolak: sakelar dikembalikan mati supaya tidak tampak aktif padahal tidak.
-            notif = false
-            scope.launch { repo.aturNotifikasi(false) }
-        }
-    }
     var cacheCleared by remember { mutableStateOf(false) }
-    var editingName by remember { mutableStateOf(false) }
     var showAppInfo by remember { mutableStateOf(false) }
     // Konfirmasi keluar akun: keluar itu tindakan yang tidak bisa dibatalkan (harus login ulang),
     // jadi wajar ditanya sekali.
     var showSignOut by remember { mutableStateOf(false) }
-
-    // Sisa jeda ganti nama (ms) yang perlu diberitahukan; > 0 berarti pemberitahuan tampil.
-    var renameNotice by remember { mutableStateOf(0L) }
-    var renameError by remember { mutableStateOf<String?>(null) }
 
     var bookmarkCount by remember { mutableStateOf(repo.favourites().size) }
     var historyCount by remember { mutableStateOf(repo.history().size) }
@@ -222,9 +188,6 @@ fun ProfileScreen(
                         publicId = user!!.publicId,
                         bookmarkCount = bookmarkCount,
                         historyCount = historyCount,
-                        // Tombol gerigi di kartu identitas membuka **halaman pengaturan profil**
-                        // (foto/ikon + nama), bukan lagi langsung dialog ganti nama.
-                        onEditName = { editingName = true },
                         onOpenSettings = onOpenProfileSettings,
                     )
                 }
@@ -233,6 +196,12 @@ fun ProfileScreen(
             run {
                 val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
                 val tiles = buildList {
+                    // Saat belum masuk tidak ada kartu identitas, jadi pintunya ada di sini.
+                    if (user == null) {
+                        add(BentoTile(KyoraIcons.Settings, "Pengaturan",
+                            "Notifikasi, kualitas video, dan gestur",
+                            listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8)), onOpenProfileSettings))
+                    }
                     add(BentoTile(KyoraIcons.Download, "Unduhan",
                         if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
                         listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)), onOpenDownloads))
@@ -290,107 +259,6 @@ fun ProfileScreen(
                     }
                 }
             }
-
-            item {
-                SettingsGroup("Kualitas Default") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf("360p", "480p", "720p", "1080p")) { q ->
-                            GenreChip(
-                                label = q,
-                                selected = q == quality,
-                                onClick = { quality = q; repo.preferQuality = q },
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                SettingsGroup("Streaming") {
-                    ToggleRow(
-                        title = "Putar episode berikutnya otomatis",
-                        subtitle = "Lanjut ke episode selanjutnya saat video habis",
-                        checked = autoplay,
-                        onChange = { autoplay = it; repo.autoplayNext = it },
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    ToggleRow(
-                        title = "Gestur layar",
-                        subtitle = "Geser untuk kecerahan & volume, ketuk dua kali untuk lompat 10 detik",
-                        checked = gestures,
-                        onChange = { gestures = it; repo.gestures = it },
-                    )
-                }
-            }
-
-            item {
-                SettingsGroup("Notifikasi") {
-                    ToggleRow(
-                        title = "Notifikasi",
-                        subtitle = "Beri tahu saat ada episode/anime baru, komentarmu dibalas, atau " +
-                            "ada balasan di obrolan pribadimu. Chat Global tidak termasuk",
-                        checked = notif,
-                        onChange = { aktif ->
-                            notif = aktif
-                            val perluIzin = aktif && !izinNotifDiberikan
-                            if (perluIzin) {
-                                izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                scope.launch { repo.aturNotifikasi(aktif) }
-                            }
-                        },
-                    )
-                    // Kalau izin Android-nya belum diberikan, jelaskan supaya tidak bingung kenapa
-                    // tidak ada notifikasi yang masuk.
-                    if (!izinNotifDiberikan) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Izin notifikasi belum diberikan. Nyalakan sakelar di atas untuk " +
-                                "memintanya — tanpa izin itu, kabar episode baru tidak bisa masuk.",
-                            color = KyoraRose,
-                            fontSize = 10.5.sp,
-                            lineHeight = 15.sp,
-                        )
-                    }
-
-                    // Uji notifikasi hanya untuk admin dan Developer — alat pemeriksaan internal.
-                    val bolehUjiNotif = user?.role == UserRole.ADMIN || user?.isDeveloper == true
-                    if (bolehUjiNotif && izinNotifDiberikan) {
-                        Spacer(Modifier.height(12.dp))
-                        ActionRow(
-                            label = "Kirim notifikasi uji",
-                            icon = KyoraIcons.Notif,
-                            trailing = if (ujiNotifSedang) "Mengirim…" else null,
-                            onClick = {
-                                ujiNotifSedang = true
-                                scope.launch {
-                                    val jumlah = repo.ujiNotifikasi()
-                                    ujiNotifHasil = when {
-                                        jumlah == null -> "Gagal menghubungi server. Coba lagi nanti."
-                                        jumlah > 0 -> "Terkirim — cek panel notifikasi HP-mu."
-                                        else -> "Belum terkirim. Buka ulang aplikasi (biar perangkat terdaftar) lalu coba lagi."
-                                    }
-                                    ujiNotifSedang = false
-                                }
-                            },
-                        )
-                        ujiNotifHasil?.let {
-                            Spacer(Modifier.height(6.dp))
-                            Text(it, color = KyoraMutedForeground, fontSize = 10.5.sp)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Semua kabar Kyora muncul di panel notifikasi HP, bukan hanya di lonceng " +
-                            "dalam aplikasi. Mengetuknya langsung membuka episode, komentar, atau " +
-                            "percakapan yang dimaksud.",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-            }
-
 
             item {
                 Text(
@@ -460,65 +328,6 @@ fun ProfileScreen(
         )
     }
 
-    if (renameNotice > 0L) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { renameNotice = 0L },
-            containerColor = com.kyora.app.ui.theme.KacaDialog,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            title = {
-                Text("Nama belum bisa diubah", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text(
-                    "Nama tampilan hanya bisa diubah sekali per jam. Coba lagi dalam " +
-                        sisaWaktu(renameNotice) + ".",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { renameNotice = 0L }) {
-                    Text("Mengerti", color = KyoraPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-        )
-    }
-
-    renameError?.let { pesan ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { renameError = null },
-            containerColor = com.kyora.app.ui.theme.KacaDialog,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            title = { Text("Gagal menyimpan nama", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
-            text = { Text(pesan, color = KyoraMutedForeground, fontSize = 12.sp, lineHeight = 18.sp) },
-            confirmButton = {
-                TextButton(onClick = { renameError = null }) {
-                    Text("Tutup", color = KyoraPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-        )
-    }
-
-    if (editingName) {
-        UsernameDialog(
-            initial = user?.displayName.orEmpty(),
-            onDismiss = { editingName = false },
-            onConfirm = { nama ->
-                scope.launch {
-                    repo.updateUsername(nama)
-                        .onSuccess {
-                            user = repo.currentUser
-                            editingName = false
-                        }
-                        .onFailure { err ->
-                            editingName = false
-                            renameError = err.message ?: "Tidak bisa menyimpan nama sekarang."
-                        }
-                }
-            },
-        )
-    }
     // Popup masukan mengambang. FeedbackScreen memang berupa ModalBottomSheet, jadi
     // memasukkannya di sini membuat formulir muncul di atas Profil tanpa berpindah halaman.
     if (tampilFeedback) {
@@ -564,7 +373,6 @@ private fun IdentityCard(
     publicId: String = "",
     bookmarkCount: Int,
     historyCount: Int,
-    onEditName: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -596,9 +404,7 @@ private fun IdentityCard(
                 }
             }
             Spacer(Modifier.weight(1f))
-            GlassPill("Edit", KyoraIcons.Edit, onEditName)
-            Spacer(Modifier.width(8.dp))
-            GlassPill(null, KyoraIcons.Settings, onOpenSettings)
+            GlassPill("Pengaturan", KyoraIcons.Settings, onOpenSettings)
         }
 
         Spacer(Modifier.height(18.dp))
@@ -768,129 +574,5 @@ private fun SignedOutCard(onLogin: () -> Unit) {
         ) {
             Text("Masuk dengan Google", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
         }
-    }
-}
-
-/* ------------------------------------------------------------------------------- pengaturan ---- */
-
-@Composable
-private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, GlassLine, RoundedCornerShape(22.dp))
-            .padding(15.dp),
-    ) {
-        // Judul polos tanpa garis aksen — sesuai permintaan pengguna.
-        SectionHeader(title = title)
-        content()
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (checked) KyoraPrimary.copy(alpha = 0.08f) else Color.Transparent,
-            )
-            .padding(horizontal = if (checked) 10.dp else 0.dp, vertical = if (checked) 8.dp else 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(subtitle, color = KyoraMutedForeground, fontSize = 10.5.sp, lineHeight = 14.sp)
-        }
-        Spacer(Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = KyoraPrimary,
-                uncheckedThumbColor = KyoraMutedForeground,
-                uncheckedTrackColor = KyoraBorder,
-            ),
-        )
-    }
-}
-
-/* ---------------------------------------------------------------------------------- dialog ---- */
-
-@Composable
-private fun UsernameDialog(
-    initial: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var value by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = com.kyora.app.ui.theme.KacaDialog,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        title = {
-            Text("Ubah nama tampilan", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(KyoraBorder.copy(alpha = 0.4f))
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
-                ) {
-                    if (value.isEmpty()) {
-                        Text("Nama baru…", color = KyoraMutedForeground, fontSize = 12.5.sp)
-                    }
-                    BasicTextField(
-                        value = value,
-                        onValueChange = { value = it.take(28) },
-                        singleLine = true,
-                        textStyle = kyoraFieldStyle(KyoraForeground, 12.5.sp),
-                        cursorBrush = SolidColor(KyoraPrimary),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Nama ini tampil di komentar dan halaman profil.",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(value) }) {
-                Text("Simpan", color = KyoraPrimary, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Batal", color = KyoraMutedForeground)
-            }
-        },
-    )
-}
-
-
-/** Sisa waktu dalam bahasa manusia: "43 menit", "1 jam 5 menit". */
-private fun sisaWaktu(ms: Long): String {
-    val menit = (ms / 60_000L).coerceAtLeast(1L)
-    return if (menit < 60) "$menit menit"
-    else {
-        val jam = menit / 60
-        val sisa = menit % 60
-        if (sisa == 0L) "$jam jam" else "$jam jam $sisa menit"
     }
 }
