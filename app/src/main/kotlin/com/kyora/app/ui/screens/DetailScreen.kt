@@ -798,7 +798,7 @@ private fun CollapsibleRail(
 @Composable
 private fun RelatedRail(list: List<Anime>, onOpen: (Anime) -> Unit) {
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(end = 4.dp),
     ) {
         items(list, key = { it.slug }) { anime ->
@@ -810,16 +810,16 @@ private fun RelatedRail(list: List<Anime>, onOpen: (Anime) -> Unit) {
 /** Poster dengan hubungan/tipe di atasnya, skor di pojok bawah, dan judul di bawah poster. */
 @Composable
 private fun RelatedCard(anime: Anime, onClick: () -> Unit) {
-    val bentuk = RoundedCornerShape(18.dp)
+    val bentuk = RoundedCornerShape(14.dp)
     Column(
         Modifier
-            .width(136.dp)
+            .width(106.dp)
             .clip(bentuk)
             .background(KyoraCard)
             .border(1.dp, KyoraPrimary.copy(alpha = 0.25f), bentuk)
             .clickable { onClick() },
     ) {
-        Box(Modifier.fillMaxWidth().height(188.dp)) {
+        Box(Modifier.fillMaxWidth().height(146.dp)) {
             anime.poster?.let {
                 AsyncImage(
                     model = it,
@@ -842,40 +842,40 @@ private fun RelatedCard(anime: Anime, onClick: () -> Unit) {
                 Text(
                     it,
                     color = Color.White,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(7.dp)
+                        .padding(6.dp)
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
             anime.score?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     "★ ${com.kyora.app.ui.components.formatScore(it)}",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(9.dp),
+                        .padding(7.dp),
                 )
             }
         }
         Text(
             anime.title,
             color = KyoraForeground,
-            fontSize = 12.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = 16.sp,
+            lineHeight = 14.sp,
             minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
         )
     }
 }

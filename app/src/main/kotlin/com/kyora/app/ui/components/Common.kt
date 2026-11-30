@@ -336,8 +336,8 @@ fun ShimmerBox(
  * Bentuknya kini meniru kartu aslinya; lihat [AnimeGridSkeleton].
  */
 @Composable
-fun SkeletonGrid(count: Int = 9, modifier: Modifier = Modifier) {
-    AnimeGridSkeleton(count = count, modifier = modifier)
+fun SkeletonGrid(count: Int = 9, modifier: Modifier = Modifier, columns: Int = 3) {
+    AnimeGridSkeleton(count = count, columns = columns, modifier = modifier)
 }
 
 /** Placeholder untuk daftar kosong / error, dengan tombol coba lagi. */
