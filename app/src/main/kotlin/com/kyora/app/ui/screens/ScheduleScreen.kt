@@ -1,5 +1,7 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import com.kyora.app.ui.components.rememberHeaderLipat
 import com.kyora.app.ui.components.KerangkaHeaderLipat
 import androidx.compose.ui.semantics.contentDescription
@@ -83,13 +85,15 @@ fun ScheduleScreen(
     var days by remember { mutableStateOf<List<ScheduleDay>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var selected by rememberSaveable { mutableStateOf(0) }
+    // Geser kiri/kanan untuk pindah hari, sama seperti tab di Jelajah.
+    val tabs = rememberPagerState(initialPage = 0) { days.size }
+    val selected = tabs.currentPage
 
     suspend fun load() {
         loading = true
         error = null
         runCatching { repo.api.schedule() }
-            .onSuccess { days = it; selected = indeksHariIni(it).coerceAtLeast(0) }
+            .onSuccess { days = it }
             .onFailure { error = it.message }
         loading = false
     }
@@ -101,6 +105,10 @@ fun ScheduleScreen(
     val hariIni = indeksHariIni(days)
     val current = days.getOrNull(selected)
     val siap = !loading && error == null && days.isNotEmpty()
+    // Begitu data siap, langsung buka hari ini.
+    LaunchedEffect(siap) {
+        if (siap) tabs.scrollToPage(indeksHariIni(days).coerceAtLeast(0))
+    }
 
     KerangkaHeaderLipat(
         keadaan = lipat,
@@ -115,7 +123,7 @@ fun ScheduleScreen(
                         days = days,
                         selected = selected,
                         today = hariIni,
-                        onSelect = { selected = it },
+                        onSelect = { scope.launch { tabs.animateScrollToPage(it) } },
                     )
                     if (current != null) {
                         Row(
@@ -145,10 +153,9 @@ fun ScheduleScreen(
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         when {
             // Skeleton jadwal: deret tab hari + daftar baris, sama dengan hasil aslinya.
-            loading -> {
+            loading -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 com.kyora.app.ui.components.KyoraSkeleton(
                     Modifier.fillMaxWidth().padding(bottom = 12.dp).height(96.dp),
                     radius = 24.dp,
@@ -161,27 +168,29 @@ fun ScheduleScreen(
                 subtitle = "Belum ada anime yang dijadwalkan.",
                 icon = KyoraIcons.CalendarMonth,
             )
-            else -> {
+            else -> HorizontalPager(
+                state = tabs,
+                modifier = Modifier.fillMaxSize(),
+            ) { halaman ->
+                val hari = days.getOrNull(halaman)
                 // Jarak antar kartu sama dengan daftar di Browse/Cari (10dp, tanpa garis pemisah).
-                // Dulu baris-barisnya dempet + garis rambut di sela-selanya, sehingga tepi membulat
-                // dua kartu bertabrakan dan daftarnya terlihat berantakan.
                 LazyColumn(
-                    Modifier.fillMaxSize().lebarkan(16.dp),
+                    Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (current == null || current.items.isEmpty()) {
+                    if (hari == null || hari.items.isEmpty()) {
                         item {
                             com.kyora.app.ui.components.StateMessage(
-                                title = "Tidak ada anime yang rilis di hari ${days.getOrNull(selected)?.day ?: ""}",
+                                title = "Tidak ada anime yang rilis di hari ${hari?.day ?: ""}",
                                 icon = KyoraIcons.CalendarMonth,
                             )
                         }
                     } else {
-                        itemsIndexed(
-                            current.items,
-                            key = { _, a -> a.slug + a.title },
-                        ) { index, anime ->
+                        items(
+                            hari.items,
+                            key = { a -> a.slug + a.title },
+                        ) { anime ->
                             AnimeListRow(
                                 anime = anime,
                                 onClick = { onOpen(anime) },
@@ -190,7 +199,6 @@ fun ScheduleScreen(
                     }
                 }
             }
-        }
         }
     }
 }

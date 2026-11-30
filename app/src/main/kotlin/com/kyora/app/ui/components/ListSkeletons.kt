@@ -96,6 +96,7 @@ fun AnimeGridSkeleton(
     count: Int = 6,
     columns: Int = 3,
     modifier: Modifier = Modifier,
+    jarak: androidx.compose.ui.unit.Dp = 13.dp,
 ) {
     Column(modifier.fillMaxWidth()) {
         var sisa = count
@@ -105,7 +106,7 @@ fun AnimeGridSkeleton(
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(13.dp),
+                horizontalArrangement = Arrangement.spacedBy(jarak),
             ) {
                 repeat(diBaris) {
                     // Tanpa kotak kaca: sama seperti AnimeCard, poster langsung di atas latar.

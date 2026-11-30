@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.lebarkan
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -336,7 +337,7 @@ fun HomeScreen(
             sectionBlock(
                 state = recent,
                 title = "Update Terbaru",
-                columns = 2,
+                besar = true,
                 icon = KyoraIcons.NewReleases,
                 delayMs = 300,
                 onSeeAll = { onSeeAll("recent-updates") },
@@ -355,7 +356,7 @@ fun HomeScreen(
             sectionBlock(
                 state = recommended,
                 title = "Rekomendasi",
-                columns = 2,
+                besar = true,
                 icon = KyoraIcons.Star,
                 delayMs = 420,
                 onSeeAll = { onSeeAll("recommended") },
@@ -435,7 +436,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
     title: String,
     icon: ImageVector,
     delayMs: Int = 0,
-    columns: Int = 3,
+    /** Kartu sedikit lebih besar: grid melebar ke sisi layar dan jaraknya dirapatkan. */
+    besar: Boolean = false,
     onSeeAll: () -> Unit,
     onRetry: () -> Unit,
     onOpenAnime: (Anime) -> Unit,
@@ -445,7 +447,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
             Column {
                 SectionHeader(title = title, icon = icon, onSeeAll = onSeeAll)
                 when {
-                    state.loading -> SkeletonGrid(count = if (columns == 2) 4 else 6, columns = columns)
+                    state.loading -> SkeletonGrid(
+                        count = 6,
+                        modifier = if (besar) Modifier.lebarkan(8.dp) else Modifier,
+                        jarak = if (besar) 8.dp else 13.dp,
+                    )
                     state.error != null -> ErrorState(state.error!!, onRetry)
                     state.items.isEmpty() -> Text(
                         "Belum ada data",
@@ -453,7 +459,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 18.dp),
                     )
-                    else -> AnimeGridStatic(state.items, columns = columns, onOpen = onOpenAnime)
+                    else -> AnimeGridStatic(
+                        state.items,
+                        onOpen = onOpenAnime,
+                        modifier = if (besar) Modifier.lebarkan(8.dp) else Modifier,
+                        jarak = if (besar) 8.dp else 13.dp,
+                    )
                 }
                 Spacer(Modifier.height(22.dp))
             }

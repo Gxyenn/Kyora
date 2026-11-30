@@ -65,8 +65,6 @@ fun AnimeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
-    /** Kartu besar (grid dua kolom): sudut lebih membulat dan judul lebih besar. */
-    besar: Boolean = false,
 ) {
     // Judul dewasa tidak pernah digambar.
     //
@@ -75,8 +73,6 @@ fun AnimeCard(
     // halaman detailnya butuh sekitar dua detik; `tertutup` membaca versi penyaring, sehingga
     // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
     if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
-
-    val sudut = RoundedCornerShape(if (besar) 18.dp else 14.dp)
 
     Column(
         modifier
@@ -87,9 +83,9 @@ fun AnimeCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(sudut)
+                .clip(RoundedCornerShape(14.dp))
                 .background(KyoraCard)
-                .border(1.dp, com.kyora.app.ui.theme.KyoraHairlineSoft, sudut)
+                .border(1.dp, com.kyora.app.ui.theme.KyoraHairlineSoft, RoundedCornerShape(14.dp))
         ) {
             val poster = anime.poster
             if (!poster.isNullOrBlank()) {
@@ -159,12 +155,12 @@ fun AnimeCard(
                 Text(
                     text = anime.title,
                     color = KyoraForeground,
-                    fontSize = if (besar) 14.sp else 12.5.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     minLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = if (besar) 18.sp else 16.sp,
+                    lineHeight = 16.sp,
                 )
                 val sub = listOfNotNull(anime.type, anime.status).firstOrNull()
                 if (sub != null) {
@@ -172,7 +168,7 @@ fun AnimeCard(
                     Text(
                         text = sub,
                         color = KyoraMutedForeground,
-                        fontSize = if (besar) 11.sp else 10.sp,
+                        fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -541,6 +537,7 @@ fun AnimeGridStatic(
     onOpen: (Anime) -> Unit,
     modifier: Modifier = Modifier,
     limit: Int = 12,
+    jarak: androidx.compose.ui.unit.Dp = 13.dp,
 ) {
     val shown = items.take(limit)
     Column(modifier.fillMaxWidth()) {
@@ -549,14 +546,13 @@ fun AnimeGridStatic(
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(13.dp),
+                horizontalArrangement = Arrangement.spacedBy(jarak),
             ) {
                 row.forEach { anime ->
                     AnimeCard(
                         anime = anime,
                         onClick = { onOpen(anime) },
                         modifier = Modifier.weight(1f),
-                        besar = columns <= 2,
                     )
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
