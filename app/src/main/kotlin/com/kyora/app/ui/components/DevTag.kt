@@ -1,5 +1,17 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.TextStyle
+import kotlin.math.PI
+import kotlin.math.hypot
+import kotlin.math.sin
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -357,11 +369,45 @@ class BentukTag(private val jenis: BentukTagDev) : Shape {
     }
 }
 
+/** Waktu animasi lencana 0..1 yang berulang mulus; diam di satu pose bila [animasi] mati. */
+@Composable
+internal fun waktuLencana(animasi: Boolean = true): State<Float> =
+    if (animasi) {
+        rememberInfiniteTransition(label = "lencana").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing)),
+            label = "waktuLencana",
+        )
+    } else {
+        rememberUpdatedState(0.08f)
+    }
+
+/** Bulu/kerlip: dua lengkung dari pangkal ke ujung. */
+internal fun jalurBulu(dari: Offset, ke: Offset, lebar: Float): Path {
+    val tengah = Offset((dari.x + ke.x) / 2f, (dari.y + ke.y) / 2f)
+    val panjang = hypot(ke.x - dari.x, ke.y - dari.y).coerceAtLeast(1f)
+    val n = Offset(-(ke.y - dari.y) / panjang * lebar, (ke.x - dari.x) / panjang * lebar)
+    return Path().apply {
+        moveTo(dari.x, dari.y)
+        quadraticBezierTo(tengah.x + n.x, tengah.y + n.y, ke.x, ke.y)
+        quadraticBezierTo(tengah.x - n.x, tengah.y - n.y, dari.x, dari.y)
+        close()
+    }
+}
+
+/** Kerlip empat sudut. */
+internal fun DrawScope.kerlipLencana(p: Offset, besar: Float, warna: Color = Color.White) {
+    if (besar <= 0.5f) return
+    drawCircle(warna.copy(alpha = 0.28f), besar * 0.75f, p)
+    drawPath(jalurBulu(Offset(p.x - besar, p.y), Offset(p.x + besar, p.y), besar * 0.28f), warna)
+    drawPath(jalurBulu(Offset(p.x, p.y - besar), Offset(p.x, p.y + besar), besar * 0.28f), warna)
+}
+
 /**
- * Pita tag DEVELOPER: ikon (opsional) + teks di dalam [BentukTag], dengan kilau tipis yang menyapu.
+ * Pita tag DEVELOPER/ADMIN: sayap kecil yang mengepak di kedua ujung, pendar berdenyut, isian
+ * gradien yang mengalir, kilau menyapu, garis tepi bercahaya, dan kerlip.
  *
- * Ukurannya sengaja ramping — jarak tepi mengikuti [BentukTagDev.padUjung] supaya pada bentuk
- * lancip/berlekuk teksnya tetap punya ruang, dan pada bentuk kotak/kapsul pitanya tidak kebesaran.
  * [animasi] dimatikan di daftar pemilih gaya supaya tidak ada puluhan animasi berjalan sekaligus.
  */
 @Composable
@@ -372,69 +418,117 @@ fun TagDevBanner(
     fontSize: Float = 8.5f,
     animasi: Boolean = true,
 ) {
-    val transisi = rememberInfiniteTransition(label = "tagDev")
-    val kilau by transisi.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "kilauTag",
-    )
+    // Dibaca hanya saat menggambar, jadi animasinya tidak memicu recompose.
+    val waktu = waktuLencana(animasi)
 
     val bentuk = remember(style.bentuk) { BentukTag(style.bentuk) }
-    val warna = style.warna.warna
-    val teksWarna = Color.White
     val temaAktif = style.tema?.takeIf { it.id != "klasik" }
+    val warna = style.warna.warna
+    val kedua = warnaPasangan(warna, temaAktif)
+    val kuatPendar = 0.7f + (temaAktif?.glow ?: 0.2f)
 
     // Tinggi pita diperkirakan dari ukuran teksnya; dipakai untuk menghitung ruang ujung.
-    val tinggi = fontSize.dp + 6.dp
+    val tinggi = fontSize.dp + 7.dp
     val padUjung = tinggi * style.bentuk.padUjung
 
     Box(
         modifier
-            .clip(bentuk)
-            .background(isianTag(warna, temaAktif))
-            .border(1.dp, tepiTag(warna, temaAktif), bentuk),
-    ) {
-        // Glow lembut di belakang pita — hanya untuk bertema (intensitas mengikuti tema).
-        if (temaAktif != null) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = temaAktif.glow }
-                    .background(
-                        Brush.radialGradient(
-                            listOf(lerp(warna, temaAktif.warnaKedua, 0.5f).copy(alpha = 0.55f), Color.Transparent)
-                        ),
-                        shape = bentuk,
-                    ),
-            )
-        }
-        if (animasi) {
-            // Kilau tipis yang menyapu — sengaja pudar supaya tidak menambah kontras.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        alpha = 0.40f * (1f - kotlin.math.abs(kilau - 0.5f)).coerceIn(0f, 1f)
+            // Ruang untuk sayap di kiri dan kanan.
+            .padding(horizontal = tinggi * 0.45f)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val path = (bentuk.createOutline(size, layoutDirection, this) as Outline.Generic).path
+                val gelapA = lerp(warna, Color.Black, 0.12f)
+                val gelapB = lerp(kedua, Color.Black, 0.18f)
+                val terang = lerp(warna, Color.White, 0.45f)
+                onDrawWithContent {
+                    val t = waktu.value
+                    val dua = 2f * PI.toFloat()
+                    val napas = 0.5f + 0.5f * sin(dua * t * 3f)
+                    val kepak = sin(dua * t * 5f) * h * 0.10f
+
+                    // Sayap tiga helai di tiap ujung.
+                    listOf(-1f, 1f).forEach { sisi ->
+                        val tepi = if (sisi < 0f) h * 0.22f else w - h * 0.22f
+                        repeat(3) { i ->
+                            val pangkal = Offset(tepi, h * (0.45f + i * 0.16f))
+                            val ujung = Offset(
+                                tepi + sisi * h * (0.86f - i * 0.15f),
+                                h * (-0.12f + i * 0.34f) + kepak * (1f - i * 0.3f),
+                            )
+                            val isi = when (i) {
+                                0 -> Color.White
+                                1 -> terang
+                                else -> kedua
+                            }
+                            drawPath(jalurBulu(pangkal, ujung, h * 0.17f), isi.copy(alpha = 0.95f))
+                        }
                     }
-                    .background(
+
+                    // Pendar berlapis yang berdenyut.
+                    listOf(6.dp to 0.10f, 3.5.dp to 0.20f, 1.8.dp to 0.38f).forEach { (tebal, a) ->
+                        drawPath(
+                            path,
+                            lerp(warna, kedua, napas).copy(alpha = (a * kuatPendar * (0.55f + 0.45f * napas)).coerceIn(0f, 1f)),
+                            style = Stroke(tebal.toPx()),
+                        )
+                    }
+
+                    // Isian gradien mengalir (periode cermin 2w, jadi sambungannya mulus).
+                    val geser = t * 4f * w
+                    drawPath(
+                        path,
                         Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White, Color.Transparent),
-                            start = Offset(x = kilau * 110f, y = 0f),
-                            end = Offset(x = kilau * 110f + 55f, y = 16f),
+                            listOf(gelapA, gelapB, lerp(warna, kedua, 0.5f)),
+                            start = Offset(geser, 0f),
+                            end = Offset(geser + w, 0f),
+                            tileMode = TileMode.Mirror,
                         ),
-                    ),
-            )
-        }
+                    )
+                    clipPath(path) {
+                        // Pantulan kaca di separuh atas.
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = 0.42f),
+                                0.5f to Color.White.copy(alpha = 0.08f),
+                                0.51f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.18f),
+                            ),
+                        )
+                        // Kilau miring yang menyapu dua kali per siklus.
+                        val x = ((t * 2f) % 1f) * (w * 2.4f) - w * 0.7f
+                        drawLine(Color.White.copy(alpha = 0.50f), Offset(x + h * 0.5f, -2f), Offset(x - h * 0.5f, h + 2f), h * 0.38f)
+                        drawLine(Color.White.copy(alpha = 0.30f), Offset(x + h * 1.1f, -2f), Offset(x + h * 0.1f, h + 2f), h * 0.12f)
+                    }
+                    // Garis tepi dengan cahaya yang berlari.
+                    drawPath(
+                        path,
+                        Brush.linearGradient(
+                            listOf(Color.White, terang.copy(alpha = 0.75f), kedua),
+                            start = Offset(-geser, 0f),
+                            end = Offset(-geser + w * 0.5f, h),
+                            tileMode = TileMode.Mirror,
+                        ),
+                        style = Stroke(1.2.dp.toPx()),
+                    )
+
+                    drawContent()
+
+                    // Kerlip bergantian di sekitar pita.
+                    listOf(Offset(w * 0.14f, 0f), Offset(w * 0.86f, h * 0.06f), Offset(w * 0.64f, h)).forEachIndexed { i, o ->
+                        val nyala = sin(dua * (t * 4f + i / 3f)).coerceAtLeast(0f)
+                        kerlipLencana(o, h * 0.30f * nyala)
+                    }
+                }
+            },
+    ) {
         Row(
             Modifier.padding(
                 start = 7.dp + padUjung,
                 end = 7.dp + padUjung,
-                top = 2.5.dp,
-                bottom = 2.5.dp,
+                top = 3.dp,
+                bottom = 3.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -442,17 +536,26 @@ fun TagDevBanner(
                 Icon(
                     imageVector = vektor,
                     contentDescription = null,
-                    tint = teksWarna,
-                    modifier = Modifier.size((fontSize + 1.5f).dp),
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size((fontSize + 1.5f).dp)
+                        .graphicsLayer {
+                            val skala = 1f + 0.14f * sin(2f * PI.toFloat() * waktu.value * 6f)
+                            scaleX = skala
+                            scaleY = skala
+                        },
                 )
                 Spacer(Modifier.width(4.dp))
             }
             Text(
                 text = teks,
-                color = teksWarna,
+                color = Color.White,
                 fontSize = fontSize.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 0.6.sp,
+                letterSpacing = 0.7.sp,
+                style = TextStyle(
+                    shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
+                ),
                 maxLines = 1,
             )
         }

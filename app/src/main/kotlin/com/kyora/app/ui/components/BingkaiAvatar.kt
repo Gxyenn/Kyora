@@ -1,8 +1,6 @@
 package com.kyora.app.ui.components
 
-import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -11,21 +9,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -38,45 +37,58 @@ import kotlin.math.sin
  * Hanya **satu** bingkai yang dipakai; tiap gaya sudah lengkap (cincin gradien + ornamennya).
  * Nilai lama berupa daftar dipisah koma tetap dibaca: yang pertama dikenali yang dipakai.
  */
-enum class MotifBingkai {
-    POLOS, HALO, BINTANG, SEGMEN, MAHKOTA, DURI, BUNGA, API, ORBIT, DENYUT, CYBER, PERMATA,
-    SAYAP, TANDUK, KUCING, HATI, DAUN, PETIR, GELEMBUNG, KAISAR,
-}
+/** Sayap di kiri dan kanan foto. */
+enum class Sayap { TANPA, BULU, NAGA, BILAH }
+
+/** Hiasan di puncak bingkai. */
+enum class Atas { TANPA, HALO, MAHKOTA, TANDUK, KUCING }
+
+/** Partikel yang bergerak di sekitar bingkai. */
+enum class Partikel { KERLIP, KOMET, BARA, GELEMBUNG, KELOPAK, HATI, DAUN, PETIR, KRISTAL }
+
+/** Ornamen yang menempel pada cincin. */
+enum class Cincin { POLOS, GANDA, SEGMEN, GELOMBANG, API, DURI, BUNGA, LAUREL }
 
 enum class GayaBingkaiAvatar(
     val id: String,
     val nama: String,
-    val motif: MotifBingkai,
     val warna: List<Color>,
+    val sayap: Sayap = Sayap.TANPA,
+    val atas: Atas = Atas.TANPA,
+    val partikel: Partikel = Partikel.KERLIP,
+    val cincin: Cincin = Cincin.POLOS,
 ) {
-    CINCIN("ring", "Royal", MotifBingkai.POLOS, listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFFA5B4FC))),
-    GLOW("glow", "Plasma", MotifBingkai.HALO, listOf(Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFFE879F9))),
-    AURORA("aurora", "Aurora", MotifBingkai.BINTANG, listOf(Color(0xFF22D3EE), Color(0xFFA78BFA), Color(0xFF34D399))),
-    NEON("neon", "Neon", MotifBingkai.SEGMEN, listOf(Color(0xFFF472B6), Color(0xFF22D3EE), Color(0xFFA3E635))),
-    EMAS("emas", "Mahkota", MotifBingkai.MAHKOTA, listOf(Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFB45309))),
-    ES("es", "Kristal Es", MotifBingkai.DURI, listOf(Color(0xFFE0F2FE), Color(0xFF38BDF8), Color(0xFF6366F1))),
-    SAKURA("sakura", "Sakura", MotifBingkai.BUNGA, listOf(Color(0xFFFBCFE8), Color(0xFFF472B6), Color(0xFFFDA4AF))),
-    NYALA("nyala", "Api", MotifBingkai.API, listOf(Color(0xFFFDE047), Color(0xFFF97316), Color(0xFFDC2626))),
-    KILAU("kilau", "Bintang", MotifBingkai.BINTANG, listOf(Color(0xFFFEF9C3), Color(0xFFC4B5FD), Color(0xFF60A5FA))),
-    ORBIT("orbit", "Galaksi", MotifBingkai.ORBIT, listOf(Color(0xFF818CF8), Color(0xFF312E81), Color(0xFF22D3EE))),
-    GRADIEN("gradien", "Pelangi", MotifBingkai.POLOS, listOf(Color(0xFFF87171), Color(0xFFFBBF24), Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFA78BFA))),
-    DENYUT("denyut", "Pulsar", MotifBingkai.DENYUT, listOf(Color(0xFF2DD4BF), Color(0xFF34D399), Color(0xFFBEF264))),
-    SEGMEN("segmen", "Cyber", MotifBingkai.CYBER, listOf(Color(0xFF38BDF8), Color(0xFF6366F1), Color(0xFF22D3EE))),
-    PERAK("perak", "Permata", MotifBingkai.PERMATA, listOf(Color(0xFFF8FAFC), Color(0xFF94A3B8), Color(0xFF67E8F9))),
-    MALAIKAT("malaikat", "Malaikat", MotifBingkai.SAYAP, listOf(Color(0xFFFFFFFF), Color(0xFFBAE6FD), Color(0xFFFDE68A))),
-    IBLIS("iblis", "Iblis", MotifBingkai.TANDUK, listOf(Color(0xFFF87171), Color(0xFF991B1B), Color(0xFFF97316))),
-    NAGA("naga", "Naga", MotifBingkai.SAYAP, listOf(Color(0xFFFCA5A5), Color(0xFFDC2626), Color(0xFFFBBF24))),
-    KUCING("kucing", "Kucing", MotifBingkai.KUCING, listOf(Color(0xFFFDA4AF), Color(0xFFC084FC), Color(0xFFF9A8D4))),
-    CINTA("cinta", "Cinta", MotifBingkai.HATI, listOf(Color(0xFFFB7185), Color(0xFFE11D48), Color(0xFFF9A8D4))),
-    DAUN("daun", "Laurel", MotifBingkai.DAUN, listOf(Color(0xFFBBF7D0), Color(0xFF22C55E), Color(0xFFFDE047))),
-    PETIR("petir", "Petir", MotifBingkai.PETIR, listOf(Color(0xFFFEF08A), Color(0xFF38BDF8), Color(0xFF4F46E5))),
-    SAMUDRA("samudra", "Samudra", MotifBingkai.GELEMBUNG, listOf(Color(0xFFA5F3FC), Color(0xFF0EA5E9), Color(0xFF1D4ED8))),
-    KAISAR("kaisar", "Kaisar", MotifBingkai.KAISAR, listOf(Color(0xFFFEF3C7), Color(0xFFFBBF24), Color(0xFF7C3AED))),
-    VOID("void", "Void", MotifBingkai.DURI, listOf(Color(0xFFC084FC), Color(0xFF4C1D95), Color(0xFFF472B6))),
+    CINCIN("ring", "Royal", listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFFA5B4FC)), atas = Atas.MAHKOTA, cincin = Cincin.GANDA),
+    GLOW("glow", "Plasma", listOf(Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFFE879F9)), partikel = Partikel.KOMET, cincin = Cincin.GELOMBANG),
+    AURORA("aurora", "Aurora", listOf(Color(0xFF22D3EE), Color(0xFFA78BFA), Color(0xFF34D399)), sayap = Sayap.BULU),
+    NEON("neon", "Neon", listOf(Color(0xFFF472B6), Color(0xFF22D3EE), Color(0xFFA3E635)), partikel = Partikel.KOMET, cincin = Cincin.SEGMEN),
+    EMAS("emas", "Mahkota", listOf(Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFB45309)), atas = Atas.MAHKOTA, cincin = Cincin.LAUREL),
+    ES("es", "Kristal Es", listOf(Color(0xFFE0F2FE), Color(0xFF38BDF8), Color(0xFF6366F1)), sayap = Sayap.BILAH, partikel = Partikel.KRISTAL, cincin = Cincin.DURI),
+    SAKURA("sakura", "Sakura", listOf(Color(0xFFFBCFE8), Color(0xFFF472B6), Color(0xFFFDA4AF)), partikel = Partikel.KELOPAK, cincin = Cincin.BUNGA),
+    NYALA("nyala", "Api", listOf(Color(0xFFFDE047), Color(0xFFF97316), Color(0xFFDC2626)), sayap = Sayap.BILAH, partikel = Partikel.BARA, cincin = Cincin.API),
+    KILAU("kilau", "Bintang", listOf(Color(0xFFFEF9C3), Color(0xFFC4B5FD), Color(0xFF60A5FA)), atas = Atas.HALO),
+    ORBIT("orbit", "Galaksi", listOf(Color(0xFF818CF8), Color(0xFF312E81), Color(0xFF22D3EE)), partikel = Partikel.KOMET, cincin = Cincin.GANDA),
+    GRADIEN("gradien", "Pelangi", listOf(Color(0xFFF87171), Color(0xFFFBBF24), Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFA78BFA)), cincin = Cincin.SEGMEN),
+    DENYUT("denyut", "Pulsar", listOf(Color(0xFF2DD4BF), Color(0xFF34D399), Color(0xFFBEF264)), partikel = Partikel.KOMET, cincin = Cincin.GELOMBANG),
+    SEGMEN("segmen", "Cyber", listOf(Color(0xFF38BDF8), Color(0xFF6366F1), Color(0xFF22D3EE)), sayap = Sayap.BILAH, cincin = Cincin.SEGMEN),
+    PERAK("perak", "Permata", listOf(Color(0xFFF8FAFC), Color(0xFF94A3B8), Color(0xFF67E8F9)), atas = Atas.MAHKOTA, partikel = Partikel.KRISTAL, cincin = Cincin.DURI),
+    MALAIKAT("malaikat", "Malaikat", listOf(Color(0xFFFFFFFF), Color(0xFFBAE6FD), Color(0xFFFDE68A)), sayap = Sayap.BULU, atas = Atas.HALO),
+    IBLIS("iblis", "Iblis", listOf(Color(0xFFF87171), Color(0xFF991B1B), Color(0xFFF97316)), sayap = Sayap.NAGA, atas = Atas.TANDUK, partikel = Partikel.BARA),
+    NAGA("naga", "Naga", listOf(Color(0xFFFCA5A5), Color(0xFFDC2626), Color(0xFFFBBF24)), sayap = Sayap.NAGA, atas = Atas.TANDUK, partikel = Partikel.BARA, cincin = Cincin.DURI),
+    KUCING("kucing", "Kucing", listOf(Color(0xFFFDA4AF), Color(0xFFC084FC), Color(0xFFF9A8D4)), atas = Atas.KUCING, partikel = Partikel.HATI),
+    CINTA("cinta", "Cinta", listOf(Color(0xFFFB7185), Color(0xFFE11D48), Color(0xFFF9A8D4)), sayap = Sayap.BULU, partikel = Partikel.HATI),
+    DAUN("daun", "Laurel", listOf(Color(0xFFBBF7D0), Color(0xFF22C55E), Color(0xFFFDE047)), partikel = Partikel.DAUN, cincin = Cincin.LAUREL),
+    PETIR("petir", "Petir", listOf(Color(0xFFFEF08A), Color(0xFF38BDF8), Color(0xFF4F46E5)), sayap = Sayap.BILAH, partikel = Partikel.PETIR),
+    SAMUDRA("samudra", "Samudra", listOf(Color(0xFFA5F3FC), Color(0xFF0EA5E9), Color(0xFF1D4ED8)), partikel = Partikel.GELEMBUNG, cincin = Cincin.GELOMBANG),
+    KAISAR("kaisar", "Kaisar", listOf(Color(0xFFFEF3C7), Color(0xFFFBBF24), Color(0xFF7C3AED)), sayap = Sayap.BULU, atas = Atas.MAHKOTA, cincin = Cincin.LAUREL),
+    VOID("void", "Void", listOf(Color(0xFFC084FC), Color(0xFF4C1D95), Color(0xFFF472B6)), sayap = Sayap.BILAH, partikel = Partikel.BARA, cincin = Cincin.DURI),
 }
 
 /** Perbandingan kotak bingkai terhadap foto; sisa ruangnya dipakai ornamen (mahkota, sayap). */
-private const val FAKTOR_BINGKAI = 1.34f
+private const val FAKTOR_BINGKAI = 1.44f
+
+/** Lama satu putaran animasi. Semua gerak memakai kelipatan bulatnya, jadi tidak pernah meloncat. */
+private const val SIKLUS_MS = 8000
 
 /** Bingkai yang aktif dari sebuah kode tersimpan (`""`/tidak dikenal → tidak ada). */
 fun bingkaiAvatarAktif(kode: String?): GayaBingkaiAvatar? =
@@ -84,226 +96,409 @@ fun bingkaiAvatarAktif(kode: String?): GayaBingkaiAvatar? =
         .split(",")
         .firstNotNullOfOrNull { id -> GayaBingkaiAvatar.entries.firstOrNull { it.id == id.trim() } }
 
-/** Menggambar satu bingkai utuh. [r] adalah radius foto; semua ukuran diturunkan darinya. */
-private fun DrawScope.gambarBingkai(
-    gaya: GayaBingkaiAvatar,
-    r: Float,
-    putar: Float,
-    denyut: Float,
+/** Alat gambar satu bingkai. [r] radius foto, [t] waktu 0..1; semua ukuran diturunkan dari [r]. */
+private class Pelukis(
+    private val d: DrawScope,
+    private val gaya: GayaBingkaiAvatar,
+    private val r: Float,
+    private val t: Float,
 ) {
-    val c = center
-    val w = gaya.warna
-    val a = w[0]
-    val b = w[1]
-    val d = w[2]
-    val cincin = r * 1.07f
-    val tebal = r * 0.11f
+    private val c = d.center
+    private val a = gaya.warna[0]
+    private val b = gaya.warna[1]
+    private val e = gaya.warna[2]
+
+    /** Gelombang -1..1 yang berulang [kali] kali per siklus. */
+    private fun ayun(kali: Int, geser: Float = 0f): Float =
+        sin(2f * PI.toFloat() * (t * kali + geser))
+
+    /** Pecahan 0..1 yang berulang [kali] kali per siklus. */
+    private fun fase(kali: Int, geser: Float = 0f): Float = (t * kali + geser) % 1f
 
     /** Titik pada jarak [jarak]×r dari pusat; 0° = kanan, -90° = atas. */
-    fun titik(derajat: Float, jarak: Float): Offset {
+    private fun titik(derajat: Float, jarak: Float): Offset {
         val rad = derajat * PI.toFloat() / 180f
         return Offset(c.x + r * jarak * cos(rad), c.y + r * jarak * sin(rad))
     }
 
-    fun bentuk(
-        warnaIsi: Color,
-        p1: Offset,
-        p2: Offset,
-        p3: Offset,
-        p4: Offset? = null,
-        p5: Offset? = null,
-        p6: Offset? = null,
-        p7: Offset? = null,
-        p8: Offset? = null,
-    ) {
+    private fun xy(x: Float, y: Float): Offset = Offset(c.x + r * x, c.y + r * y)
+
+    private fun poligon(isi: Color, vararg p: Offset) {
         val path = Path()
-        listOfNotNull(p1, p2, p3, p4, p5, p6, p7, p8).forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
+        p.forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
         path.close()
-        drawPath(path, warnaIsi)
+        d.drawPath(path, isi)
     }
 
-    /** Daun/kelopak/bulu/lidah api: dua lengkung dari pangkal ke ujung. */
-    fun kelopak(dari: Offset, ke: Offset, lebar: Float, warnaIsi: Color) {
+    private fun jalurKelopak(dari: Offset, ke: Offset, lebar: Float): Path {
         val tengah = Offset((dari.x + ke.x) / 2f, (dari.y + ke.y) / 2f)
         val panjang = hypot(ke.x - dari.x, ke.y - dari.y).coerceAtLeast(1f)
         val n = Offset(-(ke.y - dari.y) / panjang * lebar, (ke.x - dari.x) / panjang * lebar)
-        val path = Path()
-        path.moveTo(dari.x, dari.y)
-        path.quadraticBezierTo(tengah.x + n.x, tengah.y + n.y, ke.x, ke.y)
-        path.quadraticBezierTo(tengah.x - n.x, tengah.y - n.y, dari.x, dari.y)
-        path.close()
-        drawPath(path, warnaIsi)
+        return Path().apply {
+            moveTo(dari.x, dari.y)
+            quadraticBezierTo(tengah.x + n.x, tengah.y + n.y, ke.x, ke.y)
+            quadraticBezierTo(tengah.x - n.x, tengah.y - n.y, dari.x, dari.y)
+            close()
+        }
     }
 
-    /** Kerlip empat sudut. */
-    fun kerlip(p: Offset, besar: Float, warnaIsi: Color) {
-        kelopak(Offset(p.x - besar, p.y), Offset(p.x + besar, p.y), besar * 0.36f, warnaIsi)
-        kelopak(Offset(p.x, p.y - besar), Offset(p.x, p.y + besar), besar * 0.36f, warnaIsi)
+    /** Daun/kelopak/bulu/lidah api: dua lengkung dari pangkal ke ujung. */
+    private fun kelopak(dari: Offset, ke: Offset, lebar: Float, isi: Color) {
+        d.drawPath(jalurKelopak(dari, ke, lebar), isi)
     }
 
-    fun mahkota(isi: Color, permata: Color) {
-        bentuk(
+    /** Kerlip empat sudut dengan pendar. */
+    private fun kerlip(p: Offset, besar: Float, isi: Color) {
+        if (besar <= 0.5f) return
+        d.drawCircle(isi.copy(alpha = 0.25f), besar * 0.8f, p)
+        kelopak(Offset(p.x - besar, p.y), Offset(p.x + besar, p.y), besar * 0.28f, isi)
+        kelopak(Offset(p.x, p.y - besar), Offset(p.x, p.y + besar), besar * 0.28f, isi)
+        d.drawCircle(Color.White, besar * 0.2f, p)
+    }
+
+    private fun hati(p: Offset, h: Float, isi: Color) {
+        d.drawCircle(isi, h * 0.62f, Offset(p.x - h * 0.5f, p.y - h * 0.3f))
+        d.drawCircle(isi, h * 0.62f, Offset(p.x + h * 0.5f, p.y - h * 0.3f))
+        poligon(
             isi,
-            titik(-122f, 1.05f), titik(-120f, 1.30f), titik(-103f, 1.17f), titik(-90f, 1.34f),
-            titik(-77f, 1.17f), titik(-60f, 1.30f), titik(-58f, 1.05f), titik(-90f, 1.08f),
+            Offset(p.x - h * 1.08f, p.y - h * 0.08f),
+            Offset(p.x + h * 1.08f, p.y - h * 0.08f),
+            Offset(p.x, p.y + h * 1.1f),
         )
-        drawCircle(permata, r * 0.055f, titik(-90f, 1.17f))
     }
 
-    // Ornamen di belakang cincin.
-    when (gaya.motif) {
-        MotifBingkai.SAYAP -> listOf(-1f, 1f).forEach { sisi ->
-            repeat(4) { i ->
-                val sudut = -38f + i * 22f + (denyut - 0.5f) * 6f
-                val s = if (sisi > 0) sudut else 180f - sudut
-                kelopak(titik(s + sisi * 14f, 0.98f), titik(s, 1.34f - i * 0.04f), r * 0.13f, w[i % 3])
-            }
-        }
-        MotifBingkai.API -> repeat(12) { i ->
-            val s = i * 30f + putar * 0.5f
-            val tinggi = if (i % 2 == 0) 1.22f + 0.11f * denyut else 1.32f - 0.12f * denyut
-            kelopak(titik(s - 12f, 1.02f), titik(s + 8f, tinggi), r * 0.12f, w[i % 3].copy(alpha = 0.92f))
-        }
-        MotifBingkai.DURI -> repeat(10) { i ->
-            val s = i * 36f + putar * 0.35f
-            val ujung = if (i % 2 == 0) 1.33f else 1.23f
-            bentuk(w[i % 2], titik(s - 8f, 1.07f), titik(s, ujung), titik(s + 8f, 1.07f))
-        }
-        MotifBingkai.KUCING -> listOf(-128f, -52f).forEach { s ->
-            bentuk(a, titik(s - 20f, 1.03f), titik(s, 1.34f), titik(s + 20f, 1.03f))
-            bentuk(b, titik(s - 10f, 1.07f), titik(s, 1.24f), titik(s + 10f, 1.07f))
-        }
-        MotifBingkai.TANDUK -> listOf(-1f, 1f).forEach { sisi ->
-            kelopak(titik(-90f + sisi * 38f, 1.0f), titik(-90f + sisi * 22f, 1.34f), r * 0.16f, a)
-            kelopak(titik(-90f + sisi * 38f, 1.0f), titik(-90f + sisi * 24f, 1.27f), r * 0.07f, b)
-        }
-        else -> Unit
+    fun gambar() {
+        aura()
+        sayap()
+        cincinBelakang()
+        cincinUtama()
+        cincinDepan()
+        atas()
+        partikel()
     }
 
-    // Pendar + cincin gradien berputar + garis kilap: dasar yang sama untuk semua gaya.
-    drawCircle(a.copy(alpha = 0.14f + 0.20f * denyut), cincin, c, style = Stroke(tebal * 2.1f))
-    rotate(putar, c) {
-        drawCircle(Brush.sweepGradient(w + w.first(), c), cincin, c, style = Stroke(tebal))
-    }
-    drawCircle(Color.White.copy(alpha = 0.55f), r * 1.015f, c, style = Stroke(r * 0.018f))
-
-    // Ornamen di depan cincin.
-    when (gaya.motif) {
-        MotifBingkai.POLOS -> {
-            drawCircle(d.copy(alpha = 0.75f), r * 1.21f, c, style = Stroke(r * 0.025f))
-            rotate(putar * 1.5f, c) { kerlip(titik(-45f, 1.21f), r * 0.11f, Color.White) }
-        }
-        MotifBingkai.HALO -> {
-            drawCircle(b.copy(alpha = 0.55f * denyut), r * 1.19f, c, style = Stroke(r * 0.07f))
-            drawCircle(d.copy(alpha = 0.40f * (1f - denyut) + 0.15f), r * 1.28f, c, style = Stroke(r * 0.03f))
-        }
-        MotifBingkai.BINTANG -> rotate(putar * 0.6f, c) {
-            repeat(6) { i ->
-                val skala = if (i % 2 == 0) 0.07f + 0.07f * denyut else 0.14f - 0.07f * denyut
-                kerlip(titik(i * 60f, 1.18f), r * skala, w[i % 3])
-            }
-        }
-        MotifBingkai.SEGMEN -> rotate(-putar, c) {
-            repeat(6) { i ->
-                drawArc(
-                    w[i % 3], i * 60f, 34f, false,
-                    topLeft = Offset(c.x - r * 1.23f, c.y - r * 1.23f),
-                    size = Size(r * 2.46f, r * 2.46f),
-                    style = Stroke(r * 0.07f, cap = StrokeCap.Round),
+    private fun aura() {
+        val napas = 0.5f + 0.5f * ayun(4)
+        val jari = r * (1.42f + 0.08f * napas)
+        d.drawCircle(
+            Brush.radialGradient(
+                0.55f to b.copy(alpha = 0.34f + 0.20f * napas),
+                0.80f to a.copy(alpha = 0.12f + 0.08f * napas),
+                1f to Color.Transparent,
+                center = c,
+                radius = jari,
+            ),
+            jari,
+            c,
+        )
+        // Sinar halus yang berputar pelan.
+        d.rotate(t * 360f, c) {
+            repeat(8) { i ->
+                val s = i * 45f
+                poligon(
+                    a.copy(alpha = 0.10f + 0.12f * napas),
+                    titik(s - 5f, 1.05f), titik(s, 1.46f), titik(s + 5f, 1.05f),
                 )
             }
         }
-        MotifBingkai.MAHKOTA -> {
-            mahkota(b, Color.White)
-            listOf(35f, 90f, 145f).forEach { drawCircle(a, r * 0.055f, titik(it, 1.20f)) }
+    }
+
+    private fun sayap() {
+        if (gaya.sayap == Sayap.TANPA) return
+        val kepak = ayun(3) * 7f
+        listOf(1f, -1f).forEach { sisi ->
+            fun sudut(s: Float) = if (sisi > 0f) s else 180f - s
+            when (gaya.sayap) {
+                Sayap.BULU -> repeat(3) { lapis ->
+                    val jumlah = 7 - lapis
+                    val warna = when (lapis) {
+                        0 -> b
+                        1 -> lerp(a, b, 0.35f)
+                        else -> lerp(a, Color.White, 0.5f)
+                    }
+                    repeat(jumlah) { i ->
+                        val s = -46f + i * 13f + kepak * (1f - i * 0.1f) + lapis * 4f
+                        val ujung = 1.66f - i * 0.075f - lapis * 0.14f
+                        val pangkal = titik(sudut(14f + i * 5f), 0.86f)
+                        val puncak = titik(sudut(s), ujung)
+                        kelopak(pangkal, puncak, r * (0.13f - lapis * 0.015f), warna.copy(alpha = 0.95f))
+                        d.drawLine(Color.White.copy(alpha = 0.45f), pangkal, puncak, r * 0.012f)
+                    }
+                }
+                Sayap.NAGA -> {
+                    val akar = titik(sudut(-12f), 0.9f)
+                    val siku = titik(sudut(-50f + kepak), 1.36f)
+                    val ujung = titik(sudut(-24f + kepak), 1.70f)
+                    val gigi = listOf(
+                        titik(sudut(0f + kepak * 0.7f), 1.56f),
+                        titik(sudut(22f + kepak * 0.5f), 1.42f),
+                        titik(sudut(42f), 1.18f),
+                    )
+                    val path = Path()
+                    path.moveTo(akar.x, akar.y)
+                    path.lineTo(siku.x, siku.y)
+                    path.lineTo(ujung.x, ujung.y)
+                    var dari = ujung
+                    gigi.forEach { ke ->
+                        // Selaput melengkung ke dalam di antara dua tulang.
+                        val tengah = Offset((dari.x + ke.x) / 2f, (dari.y + ke.y) / 2f)
+                        val dalam = Offset(
+                            tengah.x + (c.x - tengah.x) * 0.28f,
+                            tengah.y + (c.y - tengah.y) * 0.28f,
+                        )
+                        path.quadraticBezierTo(dalam.x, dalam.y, ke.x, ke.y)
+                        dari = ke
+                    }
+                    path.close()
+                    d.drawPath(path, Brush.radialGradient(listOf(b, lerp(b, Color.Black, 0.45f)), c, r * 1.7f))
+                    d.drawPath(path, a, style = Stroke(r * 0.028f))
+                    (gigi + ujung).forEach { d.drawLine(a.copy(alpha = 0.85f), siku, it, r * 0.022f) }
+                    poligon(e, siku, titik(sudut(-60f + kepak), 1.50f), titik(sudut(-45f + kepak), 1.40f))
+                }
+                Sayap.BILAH -> repeat(4) { i ->
+                    val s = -40f + i * 25f + ayun(4, i * 0.12f) * 5f
+                    val ujung = 1.66f - i * 0.1f
+                    val warna = gaya.warna[i % 3]
+                    poligon(
+                        warna.copy(alpha = 0.9f),
+                        titik(sudut(s + 13f), 0.98f), titik(sudut(s - 6f), 1.24f),
+                        titik(sudut(s - 10f), ujung), titik(sudut(s + 5f), 1.20f),
+                    )
+                    d.drawLine(
+                        Color.White.copy(alpha = 0.7f),
+                        titik(sudut(s + 8f), 1.02f),
+                        titik(sudut(s - 9f), ujung - 0.05f),
+                        r * 0.016f,
+                    )
+                }
+                Sayap.TANPA -> Unit
+            }
         }
-        MotifBingkai.KAISAR -> {
-            mahkota(b, d)
-            listOf(-1f, 1f).forEach { sisi ->
-                repeat(5) { i ->
-                    val s = 90f - sisi * (18f + i * 22f)
-                    kelopak(titik(s, 1.09f), titik(s - sisi * 17f, 1.30f), r * 0.08f, b)
+    }
+
+    private fun cincinBelakang() {
+        when (gaya.cincin) {
+            Cincin.API -> repeat(18) { i ->
+                val s = i * 20f + t * 360f
+                val tinggi = 1.30f + 0.14f * ayun(6, i * 0.37f)
+                kelopak(titik(s - 10f, 1.02f), titik(s + 12f, tinggi), r * 0.11f, gaya.warna[i % 3].copy(alpha = 0.9f))
+            }
+            Cincin.DURI -> d.rotate(t * 360f, c) {
+                repeat(14) { i ->
+                    val s = i * (360f / 14f)
+                    val ujung = if (i % 2 == 0) 1.36f + 0.05f * ayun(4) else 1.22f
+                    poligon(gaya.warna[i % 3], titik(s - 7f, 1.06f), titik(s, ujung), titik(s + 7f, 1.06f))
                 }
             }
-            kerlip(titik(90f, 1.17f), r * (0.12f + 0.05f * denyut), a)
+            else -> Unit
         }
-        MotifBingkai.BUNGA -> listOf(-140f, -112f, 40f).forEachIndexed { k, s ->
-            val pusat = titik(s, 1.12f)
-            val besar = r * (if (k == 1) 0.13f else 0.19f)
-            repeat(5) { i ->
-                val rad = (i * 72f + putar) * PI.toFloat() / 180f
-                kelopak(pusat, Offset(pusat.x + besar * cos(rad), pusat.y + besar * sin(rad)), besar * 0.55f, w[k % 2])
-            }
-            drawCircle(Color(0xFFFEF08A), besar * 0.24f, pusat)
+    }
+
+    private fun cincinUtama() {
+        val cincin = r * 1.08f
+        d.drawCircle(a.copy(alpha = 0.30f), cincin, c, style = Stroke(r * 0.24f))
+        d.rotate(t * 720f, c) {
+            d.drawCircle(Brush.sweepGradient(gaya.warna + gaya.warna.first(), c), cincin, c, style = Stroke(r * 0.13f))
         }
-        MotifBingkai.ORBIT -> {
-            listOf(0f, 180f).forEachIndexed { k, mulai ->
-                repeat(6) { i ->
-                    val s = putar * 2f + mulai - i * 9f
-                    drawCircle(w[k * 2].copy(alpha = 1f - i * 0.16f), r * (0.085f - i * 0.011f), titik(s, 1.22f))
-                }
-            }
-        }
-        MotifBingkai.DENYUT -> {
-            repeat(2) { i ->
-                val t = ((putar / 180f) + i * 0.5f) % 1f
-                drawCircle(w[i].copy(alpha = 0.8f * (1f - t)), r * (1.07f + 0.25f * t), c, style = Stroke(r * 0.05f))
-            }
-        }
-        MotifBingkai.CYBER -> {
-            rotate(putar * 0.5f, c) {
-                repeat(4) { i ->
-                    val s = i * 90f
-                    drawLine(a, titik(s - 22f, 1.22f), titik(s, 1.31f), r * 0.045f)
-                    drawLine(a, titik(s, 1.31f), titik(s + 22f, 1.22f), r * 0.045f)
-                    drawCircle(Color.White, r * 0.04f, titik(s + 45f, 1.22f))
-                }
-            }
-        }
-        MotifBingkai.PERMATA -> repeat(4) { i ->
-            val s = i * 90f - 90f
-            val besar = if (i == 0) 1.33f else 1.27f
-            bentuk(d, titik(s, 0.97f), titik(s - 9f, 1.12f), titik(s, besar), titik(s + 9f, 1.12f))
-            bentuk(Color.White.copy(alpha = 0.7f), titik(s, 0.97f), titik(s - 9f, 1.12f), titik(s, besar))
-        }
-        MotifBingkai.SAYAP -> kerlip(titik(-90f, 1.20f), r * (0.12f + 0.05f * denyut), Color.White)
-        MotifBingkai.TANDUK -> bentuk(b, titik(80f, 1.10f), titik(90f, 1.32f), titik(100f, 1.10f))
-        MotifBingkai.KUCING -> drawCircle(Color(0xFFFEF08A), r * 0.085f, titik(90f, 1.12f))
-        MotifBingkai.HATI -> listOf(-135f, -45f, 90f).forEachIndexed { k, s ->
-            val p = titik(s, 1.15f)
-            val h = r * (0.12f + 0.025f * denyut)
-            val isi = if (k == 2) a else d
-            drawCircle(isi, h * 0.62f, Offset(p.x - h * 0.5f, p.y - h * 0.3f))
-            drawCircle(isi, h * 0.62f, Offset(p.x + h * 0.5f, p.y - h * 0.3f))
-            bentuk(isi, Offset(p.x - h * 1.08f, p.y - h * 0.08f), Offset(p.x + h * 1.08f, p.y - h * 0.08f), Offset(p.x, p.y + h * 1.1f))
-        }
-        MotifBingkai.DAUN -> {
-            listOf(-1f, 1f).forEach { sisi ->
-                repeat(6) { i ->
-                    val s = 90f - sisi * (14f + i * 24f)
-                    kelopak(titik(s, 1.08f), titik(s - sisi * 18f, 1.31f), r * 0.09f, w[i % 2])
-                }
-            }
-            kerlip(titik(-90f, 1.18f), r * 0.13f, d)
-        }
-        MotifBingkai.PETIR -> rotate(putar * 0.8f, c) {
+        // Dua kilatan yang berlari berlawanan arah.
+        listOf(t * 1440f, -t * 1080f + 180f).forEachIndexed { k, mulai ->
+            val jari = cincin + r * (if (k == 0) 0.035f else -0.035f)
             repeat(3) { i ->
-                val s = i * 120f
-                bentuk(
-                    a,
-                    titik(s - 4f, 1.34f), titik(s - 14f, 1.12f), titik(s - 3f, 1.15f),
-                    titik(s + 2f, 0.99f), titik(s + 11f, 1.20f), titik(s, 1.18f),
+                d.drawArc(
+                    color = Color.White.copy(alpha = 0.30f + i * 0.25f),
+                    startAngle = mulai + (if (k == 0) i * 14f else -i * 14f),
+                    sweepAngle = 16f,
+                    useCenter = false,
+                    topLeft = Offset(c.x - jari, c.y - jari),
+                    size = Size(jari * 2f, jari * 2f),
+                    style = Stroke(r * 0.035f, cap = StrokeCap.Round),
                 )
             }
         }
-        MotifBingkai.GELEMBUNG -> repeat(7) { i ->
-            val s = i * 51f + putar * (if (i % 2 == 0) 0.4f else -0.3f)
-            val besar = r * (0.05f + (i % 3) * 0.028f)
-            val p = titik(s, 1.20f)
-            drawCircle(w[i % 2].copy(alpha = 0.85f), besar, p)
-            drawCircle(Color.White, besar * 0.28f, Offset(p.x - besar * 0.3f, p.y - besar * 0.3f))
+        d.drawCircle(Color.White.copy(alpha = 0.75f), r * 1.012f, c, style = Stroke(r * 0.022f))
+    }
+
+    private fun cincinDepan() {
+        when (gaya.cincin) {
+            Cincin.GANDA -> {
+                d.drawCircle(e.copy(alpha = 0.8f), r * 1.23f, c, style = Stroke(r * 0.022f))
+                d.rotate(-t * 720f, c) {
+                    repeat(3) { i -> kerlip(titik(i * 120f, 1.23f), r * 0.10f, a) }
+                }
+            }
+            Cincin.SEGMEN -> d.rotate(-t * 720f, c) {
+                val jari = r * 1.25f
+                repeat(8) { i ->
+                    d.drawArc(
+                        color = gaya.warna[i % gaya.warna.size],
+                        startAngle = i * 45f,
+                        sweepAngle = 16f + 12f * (0.5f + 0.5f * ayun(8, i * 0.125f)),
+                        useCenter = false,
+                        topLeft = Offset(c.x - jari, c.y - jari),
+                        size = Size(jari * 2f, jari * 2f),
+                        style = Stroke(r * 0.065f, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            Cincin.GELOMBANG -> repeat(3) { i ->
+                val p = fase(4, i / 3f)
+                d.drawCircle(
+                    gaya.warna[i % 3].copy(alpha = 0.85f * (1f - p)),
+                    r * (1.10f + 0.40f * p),
+                    c,
+                    style = Stroke(r * 0.055f * (1f - p) + 1f),
+                )
+            }
+            Cincin.BUNGA -> listOf(-142f, -112f, 38f, 66f).forEachIndexed { k, s ->
+                val pusat = titik(s, 1.13f)
+                val besar = r * (if (k % 2 == 0) 0.22f else 0.15f) * (1f + 0.08f * ayun(4, k * 0.25f))
+                repeat(5) { i ->
+                    val rad = (i * 72f + t * 360f) * PI.toFloat() / 180f
+                    kelopak(pusat, Offset(pusat.x + besar * cos(rad), pusat.y + besar * sin(rad)), besar * 0.55f, gaya.warna[k % 2])
+                }
+                d.drawCircle(Color(0xFFFEF08A), besar * 0.22f, pusat)
+            }
+            Cincin.LAUREL -> listOf(-1f, 1f).forEach { sisi ->
+                repeat(6) { i ->
+                    val s = 90f - sisi * (12f + i * 22f)
+                    val goyang = ayun(4, i * 0.08f) * 4f
+                    kelopak(titik(s, 1.10f), titik(s - sisi * (16f + goyang), 1.36f), r * 0.085f, if (i % 2 == 0) b else a)
+                }
+            }
+            Cincin.POLOS, Cincin.API, Cincin.DURI -> Unit
         }
-        MotifBingkai.API, MotifBingkai.DURI -> Unit
+    }
+
+    private fun atas() {
+        val apung = ayun(4) * 0.045f
+        when (gaya.atas) {
+            Atas.HALO -> {
+                val emas = Color(0xFFFDE68A)
+                fun cincinMalaikat(warna: Color, tebal: Float) = d.drawOval(
+                    color = warna,
+                    topLeft = xy(-0.60f, -1.58f + apung),
+                    size = Size(r * 1.20f, r * 0.34f),
+                    style = Stroke(r * tebal),
+                )
+                cincinMalaikat(emas.copy(alpha = 0.30f), 0.20f)
+                cincinMalaikat(emas, 0.085f)
+                cincinMalaikat(Color.White, 0.028f)
+                val s = t * 1440f * PI.toFloat() / 180f
+                kerlip(xy(0.60f * cos(s), -1.41f + apung + 0.17f * sin(s)), r * 0.13f, Color.White)
+            }
+            Atas.MAHKOTA -> {
+                val isi = Brush.verticalGradient(
+                    listOf(Color(0xFFFEF9C3), Color(0xFFFBBF24), Color(0xFFB45309)),
+                    startY = c.y - r * 1.6f,
+                    endY = c.y - r * 1.0f,
+                )
+                val y = apung
+                val p = listOf(
+                    xy(-0.46f, -1.04f + y), xy(-0.56f, -1.46f + y), xy(-0.24f, -1.27f + y),
+                    xy(0f, -1.62f + y), xy(0.24f, -1.27f + y), xy(0.56f, -1.46f + y),
+                    xy(0.46f, -1.04f + y),
+                )
+                val path = Path()
+                path.moveTo(p[0].x, p[0].y)
+                p.drop(1).forEach { path.lineTo(it.x, it.y) }
+                path.close()
+                d.drawPath(path, isi)
+                d.drawPath(path, Color.White.copy(alpha = 0.8f), style = Stroke(r * 0.022f))
+                d.drawCircle(e, r * 0.075f, xy(0f, -1.22f + y))
+                d.drawCircle(Color.White, r * 0.025f, xy(-0.02f, -1.24f + y))
+                listOf(p[1], p[3], p[5]).forEachIndexed { i, o ->
+                    kerlip(o, r * 0.14f * (0.5f + 0.5f * ayun(6, i * 0.33f)), Color.White)
+                }
+            }
+            Atas.TANDUK -> listOf(-1f, 1f).forEach { sisi ->
+                kelopak(titik(-90f + sisi * 42f, 0.98f), titik(-90f + sisi * 24f, 1.56f), r * 0.19f, b)
+                kelopak(titik(-90f + sisi * 40f, 1.04f), titik(-90f + sisi * 25f, 1.48f), r * 0.075f, e)
+                d.drawCircle(e.copy(alpha = 0.5f + 0.4f * ayun(6)), r * 0.055f, titik(-90f + sisi * 24f, 1.56f))
+            }
+            Atas.KUCING -> listOf(-1f, 1f).forEach { sisi ->
+                val s = -90f + sisi * 40f
+                val kedut = ayun(2) * 3f * sisi
+                poligon(a, titik(s - 21f, 1.04f), titik(s + kedut, 1.52f), titik(s + 21f, 1.04f))
+                poligon(Color.White.copy(alpha = 0.75f), titik(s - 10f, 1.10f), titik(s + kedut, 1.38f), titik(s + 10f, 1.10f))
+            }
+            Atas.TANPA -> Unit
+        }
+    }
+
+    private fun partikel() {
+        when (gaya.partikel) {
+            Partikel.KERLIP -> repeat(7) { i ->
+                val nyala = ayun(4, i * 0.143f).coerceAtLeast(0f)
+                kerlip(titik(i * 51.4f + 12f, 1.24f + (i % 3) * 0.09f), r * 0.17f * nyala, if (i % 2 == 0) Color.White else a)
+            }
+            Partikel.KOMET -> listOf(0f, 180f).forEachIndexed { k, mulai ->
+                repeat(9) { i ->
+                    val s = t * 1080f + mulai - i * 7f
+                    d.drawCircle(
+                        gaya.warna[k * 2].copy(alpha = 1f - i * 0.11f),
+                        r * (0.095f - i * 0.009f),
+                        titik(s, 1.31f),
+                    )
+                }
+                d.drawCircle(Color.White, r * 0.045f, titik(t * 1080f + mulai, 1.31f))
+            }
+            // Naik: bara, gelembung, dan hati.
+            Partikel.BARA, Partikel.GELEMBUNG, Partikel.HATI -> repeat(9) { i ->
+                val p = fase(3, i * 0.111f)
+                val sisi = if (i % 2 == 0) 1f else -1f
+                val x = sisi * (0.55f + (i % 4) * 0.24f) + 0.10f * ayun(6, i * 0.2f)
+                val pos = xy(x, 1.15f - 2.4f * p)
+                val pudar = sin(PI.toFloat() * p).coerceIn(0f, 1f)
+                val warna = gaya.warna[i % 3].copy(alpha = pudar)
+                val besar = r * (0.045f + (i % 3) * 0.022f)
+                when (gaya.partikel) {
+                    Partikel.HATI -> hati(pos, besar * 1.25f, warna)
+                    Partikel.GELEMBUNG -> {
+                        d.drawCircle(warna.copy(alpha = pudar * 0.35f), besar * 1.4f, pos)
+                        d.drawCircle(warna, besar * 1.4f, pos, style = Stroke(r * 0.022f))
+                        d.drawCircle(Color.White.copy(alpha = pudar), besar * 0.35f, Offset(pos.x - besar * 0.4f, pos.y - besar * 0.4f))
+                    }
+                    else -> {
+                        d.drawCircle(warna.copy(alpha = pudar * 0.35f), besar * 1.8f, pos)
+                        d.drawCircle(warna, besar * 0.8f, pos)
+                    }
+                }
+            }
+            // Gugur: kelopak dan daun.
+            Partikel.KELOPAK, Partikel.DAUN -> repeat(8) { i ->
+                val p = fase(2, i * 0.125f)
+                val sisi = if (i % 2 == 0) 1f else -1f
+                val x = sisi * (0.6f + (i % 3) * 0.3f) + 0.18f * ayun(4, i * 0.17f)
+                val pos = xy(x, -1.35f + 2.6f * p)
+                val pudar = sin(PI.toFloat() * p).coerceIn(0f, 1f)
+                val rad = (t * 1440f + i * 45f) * PI.toFloat() / 180f
+                val panjang = r * 0.12f
+                val geser = Offset(panjang * cos(rad), panjang * sin(rad))
+                kelopak(pos - geser, pos + geser, r * 0.075f, gaya.warna[i % 2].copy(alpha = pudar))
+            }
+            Partikel.PETIR -> repeat(4) { i ->
+                // Menyambar sebentar secara bergantian.
+                val p = fase(6, i * 0.25f)
+                if (p < 0.35f) {
+                    val s = i * 90f + 45f
+                    val warna = a.copy(alpha = 1f - p * 2f)
+                    poligon(
+                        warna,
+                        titik(s - 4f, 1.62f), titik(s - 15f, 1.28f), titik(s - 3f, 1.31f),
+                        titik(s + 2f, 1.06f), titik(s + 11f, 1.38f), titik(s, 1.35f),
+                    )
+                }
+            }
+            Partikel.KRISTAL -> repeat(6) { i ->
+                val s = i * 60f + t * 360f
+                val jarak = 1.34f + 0.07f * ayun(4, i * 0.17f)
+                poligon(
+                    gaya.warna[i % 3].copy(alpha = 0.95f),
+                    titik(s, jarak - 0.14f), titik(s - 4.5f, jarak), titik(s, jarak + 0.14f), titik(s + 4.5f, jarak),
+                )
+                poligon(Color.White.copy(alpha = 0.7f), titik(s, jarak - 0.14f), titik(s - 4.5f, jarak), titik(s, jarak + 0.14f))
+            }
+        }
     }
 }
 
@@ -326,30 +521,23 @@ fun BingkaiAvatar(
         Box(modifier.size(size), contentAlignment = Alignment.Center) { content() }
         return
     }
-    var putar = 20f
-    var denyut = 0.7f
-    if (animasi) {
-        val transisi = rememberInfiniteTransition(label = "bingkaiAvatar")
-        val sudut by transisi.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
-            label = "putarBingkai",
-        )
-        val napas by transisi.animateFloat(
+    // Waktu dibaca di dalam Canvas saja, jadi tiap frame hanya menggambar ulang (tanpa recompose).
+    val waktu: State<Float> = if (animasi) {
+        rememberInfiniteTransition(label = "bingkaiAvatar").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1500, easing = EaseInOutSine), RepeatMode.Reverse),
-            label = "denyutBingkai",
+            animationSpec = infiniteRepeatable(tween(SIKLUS_MS, easing = LinearEasing)),
+            label = "waktuBingkai",
         )
-        putar = sudut
-        denyut = napas
+    } else {
+        rememberUpdatedState(0.06f)
     }
     Box(modifier.size(size * FAKTOR_BINGKAI), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) { content() }
+        // Aura, sayap, dan cincin digambar dulu; foto di atasnya menutup pangkal ornamen.
         Canvas(Modifier.matchParentSize()) {
             val rFoto = this.size.minDimension / 2f / FAKTOR_BINGKAI
-            gambarBingkai(gaya, rFoto, putar, denyut)
+            Pelukis(this, gaya, rFoto, waktu.value).gambar()
         }
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) { content() }
     }
 }

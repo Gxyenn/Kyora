@@ -1,5 +1,6 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.EaseInOutSine
@@ -143,12 +144,15 @@ fun DevBadge(
         )
         val bingkai = gayaBingkai ?: pilihan.bingkai
         if (bingkai != null && bingkai != BingkaiTagDev.BAWAAN) {
-            DevBadgeFrame(gaya = bingkai, size = size, modifier = Modifier.matchParentSize())
+            DevBadgeFrame(gaya = bingkai, size = size, modifier = Modifier.matchParentSize(), warna = lerp(utama, Color.White, 0.25f))
         }
     }
 }
 
-/** Medali bersegi delapan membulat yang berkilau; dipakai kedua lencana peran. */
+/**
+ * Medali peran beranimasi: pendar berdenyut, sinar berputar, sayap yang mengepak, cincin gradien
+ * berputar, dan kerlip. Dipakai kedua lencana peran; ornamennya boleh melewati kotak [size].
+ */
 @Composable
 private fun Lambang(
     ikon: ImageVector,
@@ -157,37 +161,61 @@ private fun Lambang(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val transisi = rememberInfiniteTransition(label = "lambang")
-    val kilau by transisi.animateFloat(
-        initialValue = -1f,
-        targetValue = 2.5f,
-        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing)),
-        label = "kilauLambang",
-    )
+    val waktu = waktuLencana()
     Box(
         modifier
             .size(size * 1.3f)
             .drawBehind {
+                val t = waktu.value
+                val dua = 2f * PI.toFloat()
                 val r = this.size.minDimension / 2f
-                val path = Path()
-                repeat(16) { i ->
-                    val sudut = i * (PI / 8f).toFloat()
-                    val jari = if (i % 2 == 0) r else r * 0.86f
-                    val x = center.x + jari * cos(sudut)
-                    val y = center.y + jari * sin(sudut)
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                val c = center
+                val napas = 0.5f + 0.5f * sin(dua * t * 3f)
+                fun titik(derajat: Float, jarak: Float): Offset {
+                    val rad = derajat * PI.toFloat() / 180f
+                    return Offset(c.x + r * jarak * cos(rad), c.y + r * jarak * sin(rad))
                 }
-                path.close()
-                drawPath(path, Brush.linearGradient(warna, Offset.Zero, Offset(this.size.width, this.size.height)))
-                drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(r * 0.09f))
-                drawPath(
-                    path,
-                    Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.65f), Color.Transparent),
-                        start = Offset(kilau * this.size.width, 0f),
-                        end = Offset(kilau * this.size.width + r, this.size.height),
+                // Pendar.
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(warna[1].copy(alpha = 0.45f + 0.35f * napas), Color.Transparent),
+                        center = c,
+                        radius = r * 1.45f,
                     ),
+                    r * 1.45f,
+                    c,
                 )
+                // Sinar berputar.
+                repeat(8) { i ->
+                    val s = i * 45f + t * 360f
+                    val ujung = if (i % 2 == 0) 1.28f else 1.08f
+                    drawPath(jalurBulu(titik(s, 0.6f), titik(s, ujung), r * 0.13f), warna[0].copy(alpha = 0.85f))
+                }
+                // Sayap kecil di kiri dan kanan.
+                val kepak = sin(dua * t * 5f) * 9f
+                listOf(1f, -1f).forEach { sisi ->
+                    repeat(3) { i ->
+                        val s = -32f + i * 24f + kepak * (1f - i * 0.3f)
+                        val sudut = if (sisi > 0f) s else 180f - s
+                        drawPath(
+                            jalurBulu(titik(sudut, 0.6f), titik(sudut, 1.52f - i * 0.17f), r * 0.17f),
+                            if (i == 0) Color.White else warna[0],
+                        )
+                    }
+                }
+                // Badan medali + cincin gradien berputar.
+                drawCircle(Brush.linearGradient(warna, Offset.Zero, Offset(this.size.width, this.size.height)), r * 0.86f, c)
+                rotate(t * 720f, c) {
+                    drawCircle(
+                        Brush.sweepGradient(listOf(Color.White, warna[1], warna[2], Color.White), c),
+                        r * 0.86f,
+                        c,
+                        style = Stroke(r * 0.17f),
+                    )
+                }
+                drawCircle(Color.White.copy(alpha = 0.30f), r * 0.30f, Offset(c.x - r * 0.24f, c.y - r * 0.34f))
+                val nyala = sin(dua * t * 4f).coerceAtLeast(0f)
+                kerlipLencana(titik(-48f, 0.98f), r * 0.55f * nyala)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -195,7 +223,13 @@ private fun Lambang(
             imageVector = ikon,
             contentDescription = keterangan,
             tint = Color.White,
-            modifier = Modifier.size(size * 0.78f),
+            modifier = Modifier
+                .size(size * 0.76f)
+                .graphicsLayer {
+                    val skala = 1f + 0.10f * sin(2f * PI.toFloat() * waktu.value * 6f)
+                    scaleX = skala
+                    scaleY = skala
+                },
         )
     }
 }
@@ -252,6 +286,7 @@ fun DevBadgeFrame(
     gaya: BingkaiTagDev,
     size: Dp = 16.dp,
     modifier: Modifier = Modifier,
+    warna: Color = KyoraAdminBadge,
 ) {
     val transisi = rememberInfiniteTransition(label = "devFrame")
     val putar by transisi.animateFloat(
@@ -266,15 +301,12 @@ fun DevBadgeFrame(
         animationSpec = infiniteRepeatable(tween(1200, easing = EaseInOutSine), RepeatMode.Reverse),
         label = "denyutFrame",
     )
-    val warna = KyoraAdminBadge
-    val bentuk = size.value
-
     Box(
         modifier
             .size(size * 1.6f)
             .drawBehind {
                 val c = center
-                val r = this.size.minDimension / 2f
+                val r = this.size.minDimension / 2f * 1.35f
                 when (gaya) {
                     BingkaiTagDev.BAWAAN -> Unit // efek bawaan sudah ada di DevBadge
                     BingkaiTagDev.GLOW -> {

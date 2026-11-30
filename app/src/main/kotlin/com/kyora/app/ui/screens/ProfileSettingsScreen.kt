@@ -598,12 +598,12 @@ fun ProfileSettingsScreen(
                                             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
                                                 BingkaiAvatar(
                                                     frameStyle = b?.id,
-                                                    size = 40.dp,
+                                                    size = 36.dp,
                                                     animasi = terpilih,
                                                 ) {
                                                     Box(
                                                         Modifier
-                                                            .size(40.dp)
+                                                            .size(36.dp)
                                                             .clip(CircleShape)
                                                             .background(KyoraForeground.copy(alpha = 0.16f)),
                                                     )
