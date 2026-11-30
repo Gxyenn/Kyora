@@ -1,5 +1,6 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraBiruPopup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,42 +19,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyora.app.ui.theme.KacaDialog
-import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
 
 /**
- * Permukaan bersama semua popup: sudut besar, cahaya aksen yang turun dari atas, dan bingkai
- * bergradien. Dipasang sebelum `padding` pemanggil.
+ * Permukaan bersama semua popup: warna polos, sudut besar, dan bingkai biru tipis.
+ * Dipasang sebelum `padding` pemanggil.
  */
-@Composable
 fun Modifier.permukaanPopup(): Modifier {
     val bentuk = RoundedCornerShape(30.dp)
     return this
         .clip(bentuk)
         .background(KacaDialog)
-        .background(
-            Brush.verticalGradient(
-                colors = listOf(KyoraPrimary.copy(alpha = 0.22f), Color.Transparent),
-                endY = 360f,
-            )
-        )
-        .border(
-            1.dp,
-            Brush.verticalGradient(
-                listOf(KyoraPrimary.copy(alpha = 0.75f), KyoraPrimary.copy(alpha = 0.14f))
-            ),
-            bentuk,
-        )
+        .border(1.dp, KyoraBiruPopup.copy(alpha = 0.45f), bentuk)
 }
 
-/** Garis kecil bergradien di puncak popup dan sheet. */
+/** Garis kecil biru di puncak popup dan sheet. */
 @Composable
 fun KyoraDragHandle() {
     Box(
@@ -61,7 +47,7 @@ fun KyoraDragHandle() {
             .padding(top = 12.dp, bottom = 10.dp)
             .size(width = 46.dp, height = 5.dp)
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+            .background(KyoraBiruPopup)
     )
 }
 
@@ -81,6 +67,8 @@ fun KyoraAlertDialog(
     text: (@Composable () -> Unit)? = null,
     containerColor: Color = Color.Unspecified,
     shape: Shape? = null,
+    /** Tindakan yang menghapus atau mencabut sesuatu: tombol utamanya merah. */
+    bahaya: Boolean = false,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -114,7 +102,11 @@ fun KyoraAlertDialog(
                 if (dismissButton != null) {
                     TombolPopup(KyoraSecondary, Modifier.weight(1f), dismissButton)
                 }
-                TombolPopup(KyoraPrimary.copy(alpha = 0.20f), Modifier.weight(1f), confirmButton)
+                TombolPopup(
+                    if (bahaya) Color(0xFFDC2626) else KyoraBiruPopup,
+                    Modifier.weight(1f),
+                    confirmButton,
+                )
             }
         }
     }

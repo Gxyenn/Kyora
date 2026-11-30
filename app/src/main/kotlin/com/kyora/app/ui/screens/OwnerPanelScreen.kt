@@ -422,7 +422,7 @@ fun OwnerPanelScreen(
             },
             confirmButton = {
                 TextButton(onClick = { cabutBan = entry; detailBan = null }) {
-                    Text("Cabut blokir", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+                    Text("Cabut blokir", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -457,7 +457,7 @@ fun OwnerPanelScreen(
                             .onFailure { note = it.message }
                     }
                 }) {
-                    Text("Cabut", color = KyoraPrimary, fontWeight = FontWeight.Bold)
+                    Text("Cabut", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -494,6 +494,7 @@ fun OwnerPanelScreen(
                     lineHeight = 18.sp,
                 )
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -507,7 +508,7 @@ fun OwnerPanelScreen(
                         }
                     },
                 ) {
-                    Text("Ya, cabut", color = KyoraRose, fontWeight = FontWeight.Bold)
+                    Text("Ya, cabut", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -556,6 +557,7 @@ fun OwnerPanelScreen(
                     )
                 }
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(
                     enabled = frasaBenar && !busy,
@@ -582,7 +584,7 @@ fun OwnerPanelScreen(
                 ) {
                     Text(
                         if (busy) "Menghapus…" else "Ya, hapus semua",
-                        color = if (frasaBenar) KyoraRose else KyoraMutedForeground,
+                        color = Color.White.copy(alpha = if (frasaBenar) 1f else 0.5f),
                         fontWeight = FontWeight.Bold,
                     )
                 }

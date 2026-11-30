@@ -155,11 +155,6 @@ fun SplashScreen(onFinished: () -> Unit) {
     // ke aplikasi hanya akan menampilkan halaman kosong — lebih baik menunggu di sini dengan
     // keterangan yang jelas.
     var menunggu by remember { mutableStateOf(false) }
-    // Dinaikkan saat pengguna menekan "Coba lagi" — memicu pemeriksaan ulang segera.
-    var cobaLagi by remember { mutableIntStateOf(0) }
-    // Benar selama pemeriksaan ulang berjalan, supaya tombolnya memberi umpan balik.
-    var memeriksa by remember { mutableStateOf(false) }
-
     val mascot by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(720, easing = EaseOutCubic),
@@ -181,26 +176,18 @@ fun SplashScreen(onFinished: () -> Unit) {
         label = "splashBar",
     )
 
-    // Tanpa internet, pembuka **ditahan** di sini: katalog dan akun tidak bisa dimuat sama sekali,
-    // jadi masuk ke aplikasi hanya akan menampilkan halaman kosong. Yang tampil adalah keterangan
-    // "Menunggu koneksi…" beserta tombol Coba lagi, dan begitu internet kembali pembuka lanjut
-    // sendiri — tidak ada penantian tanpa akhir dan tidak ada jalan buntu.
-    LaunchedEffect(cobaLagi) {
+    // Tanpa internet, pembuka **ditahan** di sini. Pilihannya (buka Unduhan atau coba lagi) ada
+    // di satu popup offline milik root, jadi layar ini cukup menampilkan statusnya.
+    LaunchedEffect(Unit) {
         started = true
-        if (cobaLagi > 0) memeriksa = true
         var gagal = 0
-        // Tunggu koneksi. Selama belum ada, keadaan "menunggu" ditampilkan dan `onFinished()`
-        // tidak pernah dipanggil — jadi aplikasi tidak pernah masuk ke beranda luring.
         while (!Koneksi.online(context)) {
             gagal++
-            // Baru dinyatakan putus setelah dua kali berturut-turut gagal, supaya tidak sekadar
-            // salah baca sesaat saat jaringan baru selesai divalidasi.
+            // Baru dinyatakan putus setelah dua kali berturut-turut gagal.
             if (gagal >= 2) menunggu = true
             delay(1_200)
         }
-        // Koneksi tersedia: beri jeda singkat supaya animasi pembuka tidak terpotong, lalu lanjut.
         menunggu = false
-        memeriksa = false
         delay(SPLASH_HOLD_MS)
         onFinished()
     }
@@ -259,89 +246,21 @@ fun SplashScreen(onFinished: () -> Unit) {
             )
         }
 
-        // Keterangan di bawah animasi pembuka. Saat internet putus, pesannya berganti jadi
-        // peringatan yang jelas beserta tombol Coba lagi — jadi pengguna tahu kenapa aplikasi
-        // belum lanjut, dan punya jalan memeriksa ulang tanpa menunggu putaran berikutnya.
+        // Keterangan di bawah animasi pembuka.
         Text(
             if (menunggu) "Menunggu koneksi…" else "Menyiapkan…",
-            color = if (menunggu) KyoraRose else KyoraMutedForeground.copy(alpha = 0.75f),
+            color = KyoraMutedForeground.copy(alpha = 0.75f),
             fontSize = 10.5.sp,
-            fontWeight = if (menunggu) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (menunggu) 130.dp else 82.dp)
+                .padding(bottom = 82.dp)
                 .graphicsLayer { alpha = subtitle },
         )
-        if (menunggu) {
-            Text(
-                "Sambungkan kembali, atau buka unduhan yang sudah tersimpan.",
-                color = KyoraMutedForeground.copy(alpha = 0.85f),
-                fontSize = 10.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 112.dp)
-                    .graphicsLayer { alpha = subtitle },
-            )
-            // Jalan masuk tanpa internet. Layar ini tidak punya akses ke navigasi (NavHost
-            // dibuat di lapisan lain), jadi yang dilakukan adalah melanjutkan masuk aplikasi:
-            // tab Unduhan membaca penyimpanan lokal dan tetap bisa dibuka tanpa koneksi.
-            Text(
-                "Masuk tanpa internet",
-                color = KyoraPrimary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                textDecoration = TextDecoration.Underline,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 94.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onFinished() }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .graphicsLayer { alpha = subtitle },
-            )
-            // Tombol Coba lagi: memeriksa koneksi segera, bukan menunggu putaran berikutnya.
-            Row(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 66.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                    .clickable(enabled = !memeriksa) { cobaLagi++ }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (memeriksa) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(14.dp),
-                    )
-                } else {
-                    Icon(
-                        KyoraIcons.Refresh,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (memeriksa) "Memeriksa…" else "Coba lagi",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
 
-        // Penanda memuat hanya tampil saat aplikasi memang sedang menyiapkan diri — saat menunggu
-        // koneksi, yang tampil tombol Coba lagi, jadi bilahnya disembunyikan supaya tidak bertumpuk.
+        // Penanda memuat hanya tampil saat aplikasi memang sedang menyiapkan diri.
         if (!menunggu) {
             Box(
                 Modifier

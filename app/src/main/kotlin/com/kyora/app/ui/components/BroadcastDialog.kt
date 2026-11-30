@@ -136,7 +136,10 @@ fun BroadcastDialog(
                             runCatching { uriHandler.openUri(popup.link) }
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = com.kyora.app.ui.theme.KyoraBiruPopup,
+                            contentColor = Color.White,
+                        ),
                         shape = RoundedCornerShape(13.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -177,8 +180,8 @@ private fun BroadcastMark(popup: BroadcastPopup) {
             Modifier
                 .size(72.dp)
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .border(1.5.dp, KyoraPrimary.copy(alpha = 0.55f), RoundedCornerShape(50)),
+                .background(com.kyora.app.ui.theme.KyoraBiruPopup)
+                .border(1.5.dp, com.kyora.app.ui.theme.KyoraBiruPopup, RoundedCornerShape(50)),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -196,14 +199,13 @@ private fun BroadcastMark(popup: BroadcastPopup) {
             Modifier
                 .size(64.dp)
                 .clip(RoundedCornerShape(50))
-                .background(KyoraPrimary.copy(alpha = 0.14f))
-                .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50)),
+                .background(com.kyora.app.ui.theme.KyoraBiruPopup),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 popupMarkIcon(popup.icon),
                 contentDescription = null,
-                tint = KyoraPrimary,
+                tint = Color.White,
                 modifier = Modifier.size(28.dp),
             )
         }

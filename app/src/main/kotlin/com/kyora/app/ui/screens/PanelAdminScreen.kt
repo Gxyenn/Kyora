@@ -360,6 +360,7 @@ fun PanelAdminScreen(
                     lineHeight = 18.sp,
                 )
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(onClick = {
                     konfirmasiCabut = false
@@ -375,7 +376,7 @@ fun PanelAdminScreen(
                         sibuk = false
                     }
                 }) {
-                    Text("Ya, cabut", color = KyoraRose, fontWeight = FontWeight.Bold)
+                    Text("Ya, cabut", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

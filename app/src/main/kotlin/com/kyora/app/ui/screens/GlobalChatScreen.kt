@@ -642,6 +642,7 @@ fun GlobalChatScreen(
                     lineHeight = 17.sp,
                 )
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(onClick = {
                     val id = target.id
@@ -651,7 +652,7 @@ fun GlobalChatScreen(
                             .onSuccess { muatPesan(roomId) }
                             .onFailure { galat = it.message }
                     }
-                }) { Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold) }
+                }) { Text("Hapus", color = Color.White, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { hapus = null }) {

@@ -215,6 +215,7 @@ fun LibraryScreen(
                         lineHeight = 18.sp,
                     )
                 },
+                bahaya = true,
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -229,7 +230,7 @@ fun LibraryScreen(
                             reload++
                         },
                     ) {
-                        Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold)
+                        Text("Hapus", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {

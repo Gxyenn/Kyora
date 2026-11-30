@@ -1,5 +1,6 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -77,10 +78,12 @@ fun OfflineBanner(
                 scaleY = skala
             }
             .clip(RoundedCornerShape(16.dp))
-            .background(
-                SolidColor(KyoraCard.copy(alpha = 0.92f)),
+            .background(com.kyora.app.ui.theme.KacaDialog)
+            .border(
+                1.dp,
+                com.kyora.app.ui.theme.KyoraBiruPopup.copy(alpha = 0.45f),
+                RoundedCornerShape(16.dp),
             )
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
             .clickable(interactionSource = interaksi, indication = null) { onOpenDownloads() }
             .padding(start = 11.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -89,13 +92,13 @@ fun OfflineBanner(
             Modifier
                 .size(30.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(KyoraRose.copy(alpha = 0.16f)),
+                .background(com.kyora.app.ui.theme.KyoraBiruPopup),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 KyoraIcons.CloudOff,
                 contentDescription = null,
-                tint = KyoraRose,
+                tint = Color.White,
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -104,7 +107,7 @@ fun OfflineBanner(
 
         Column(Modifier.weight(1f)) {
             Text(
-                "Internet terputus",
+                "Koneksi terputus",
                 color = KyoraForeground,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
@@ -124,21 +127,20 @@ fun OfflineBanner(
         Row(
             Modifier
                 .clip(RoundedCornerShape(11.dp))
-                .background(KyoraPrimary.copy(alpha = 0.18f))
-                .border(1.dp, KyoraPrimary.copy(alpha = 0.36f), RoundedCornerShape(11.dp))
+                .background(com.kyora.app.ui.theme.KyoraBiruPopup)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 KyoraIcons.Download,
                 contentDescription = null,
-                tint = KyoraPrimary,
+                tint = Color.White,
                 modifier = Modifier.size(13.dp),
             )
             Spacer(Modifier.width(5.dp))
             Text(
                 "Unduhan",
-                color = KyoraPrimary,
+                color = Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
             )

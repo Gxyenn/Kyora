@@ -512,6 +512,7 @@ fun ChatScreen(
                     lineHeight = 18.sp,
                 )
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(onClick = {
                     val id = target.id
@@ -530,7 +531,7 @@ fun ChatScreen(
                         }
                     }
                 }) {
-                    Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold)
+                    Text("Hapus", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -557,6 +558,7 @@ fun ChatScreen(
                     lineHeight = 18.sp,
                 )
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(onClick = {
                     hapusPercakapan = false
@@ -571,7 +573,7 @@ fun ChatScreen(
                             .onFailure { error = it.message }
                     }
                 }) {
-                    Text("Hapus semua", color = KyoraRose, fontWeight = FontWeight.Bold)
+                    Text("Hapus semua", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

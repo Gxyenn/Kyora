@@ -165,6 +165,9 @@ val KacaGaris = Color(0x2693C5FD)
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
 val KacaDialog = Color(0xFF121A2B)
 
+/** Biru pekat polos untuk isi popup: tombol, ikon, dan penanda. Tanpa gradien atau kilap putih. */
+val KyoraBiruPopup = Color(0xFF2563EB)
+
 /** Palet gradien ikon — aneka warna, dipilih stabil dari teks supaya satu fitur selalu sewarna. */
 val PaletGradien: List<List<Color>> = listOf(
     listOf(Color(0xFF3B82F6), Color(0xFF3B82F6)),

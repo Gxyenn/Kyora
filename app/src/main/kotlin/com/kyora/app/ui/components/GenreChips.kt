@@ -158,11 +158,11 @@ fun GenreBottomSheet(
                 Box(
                     Modifier
                         .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f)),
+                        .clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.KyoraBiruPopup),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(KyoraIcons.Apps, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(17.dp))
+                    Icon(KyoraIcons.Apps, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.width(11.dp))
                 Column {
@@ -189,7 +189,8 @@ fun GenreBottomSheet(
                 genres.forEach { g ->
                     Row(
                         Modifier
-                            .kacaCair(RoundedCornerShape(12.dp), elevasi = 14.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(com.kyora.app.ui.theme.KyoraSecondary)
                             .clickable { onGenre(g) }
                             .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

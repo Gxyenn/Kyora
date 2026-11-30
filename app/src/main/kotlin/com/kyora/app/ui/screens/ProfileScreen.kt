@@ -287,6 +287,7 @@ fun ProfileScreen(
                     )
                 }
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -301,7 +302,7 @@ fun ProfileScreen(
                         }
                     },
                 ) {
-                    Text("Keluar", color = KyoraRose, fontWeight = FontWeight.Bold)
+                    Text("Keluar", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

@@ -153,7 +153,7 @@ fun KyoraBadgeStyleSheet(
         },
         confirmButton = {
             TextButton(onClick = { onSimpan(gaya.kode) }) {
-                Text("Simpan", color = warnaAksen(), fontWeight = FontWeight.Bold)
+                Text("Simpan", color = Color.White, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

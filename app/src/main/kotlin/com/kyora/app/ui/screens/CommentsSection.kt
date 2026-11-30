@@ -5,6 +5,7 @@
 
 package com.kyora.app.ui.screens
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.EaseOutCubic
@@ -397,6 +398,7 @@ fun CommentsSection(
                     )
                 }
             },
+            bahaya = true,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -405,7 +407,7 @@ fun CommentsSection(
                         scope.launch { repo.deleteComment(id).onSuccess { refresh() } }
                     },
                 ) {
-                    Text("Hapus", color = KyoraRose, fontWeight = FontWeight.Bold)
+                    Text("Hapus", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

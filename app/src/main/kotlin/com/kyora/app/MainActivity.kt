@@ -225,10 +225,8 @@ private fun KyoraApp() {
     // Koneksi: kalau perangkat benar-benar tanpa internet, aplikasi ditahan di popup ini — lebih
     // baik menjelaskan keadaannya di awal daripada membiarkan masuk lalu semua daftar kosong.
     var offline by remember { mutableStateOf(false) }
-    // Offline terjadi SAAT aplikasi baru dibuka (belum sempat online sama sekali) → mode unduhan.
-    // Offline setelah pernah online (koneksi terputus di tengah pemakaian) → popup "Coba lagi".
+    // Membedakan judul popup: dibuka tanpa internet, atau putus di tengah pemakaian.
     var pernahOnline by remember { mutableStateOf(false) }
-    var offlineSaatStartup by remember { mutableStateOf(false) }
     var offlinePopupDitutup by remember { mutableStateOf(false) }
     // Tujuan yang diminta dari luar navigasi biasa: notifikasi unduhan, banner, atau popup offline.
     var permintaanUnduhan by remember { mutableStateOf(false) }
@@ -247,8 +245,6 @@ private fun KyoraApp() {
             } else {
                 offlineBertiBerturut++
                 offline = offlineBertiBerturut >= 2
-                // Belum pernah online sama sekali sejak app dibuka → ini kondisi startup.
-                if (!pernahOnline) offlineSaatStartup = true
             }
             delay(2_000)
         }
@@ -482,6 +478,8 @@ private fun KyoraApp() {
                         },
                         onForceUpdate = { manualUpdate = it },
                         offline = offline,
+                        // Banner baru muncul setelah popup ditinggalkan, jadi keduanya tidak bertumpuk.
+                        popupOfflineDitutup = offlinePopupDitutup,
                         permintaanUnduhan = permintaanUnduhan,
                         onResetPermintaanUnduhan = { permintaanUnduhan = false },
                     )
@@ -499,24 +497,21 @@ private fun KyoraApp() {
             )
         }
 
-        // Popup offline di lapisan teratas: menutup seluruh aplikasi sampai internet kembali.
-        // **Hanya** dipakai kalau memang tidak ada satu pun episode tersimpan — kalau ada, yang
-        // muncul cukup banner pemberitahuan di dalam aplikasi (lihat KyoraShell), sebab pengguna
-        // masih punya isi yang benar-benar bisa dipakai dan tidak perlu ditahan.
-        val adaUnduhan = KyoraDownloads.siap && KyoraDownloads.store.adaYangBisaDiputar()
+        // Satu popup offline untuk semua keadaan (saat dibuka maupun saat terputus).
         if (offline && !offlinePopupDitutup) {
             OfflinePopup(
-                onRetry = { offline = !Koneksi.online(context) },
-                // Startup offline: selalu mode unduhan (tanpa "Coba lagi") — sesuai perilaku baru.
-                modeUnduhan = offlineSaatStartup || adaUnduhan,
+                onRetry = {
+                    if (Koneksi.online(context)) offline = false
+                },
+                saatBuka = !pernahOnline,
+                jumlahSiap = if (KyoraDownloads.siap) KyoraDownloads.store.jumlahSiap() else 0,
+                bisaUnduhan = gate == EntryGate.Splash || gate == EntryGate.App,
                 onOpenDownloads = {
                     offlinePopupDitutup = true
                     // PENTING: masuk ke aplikasi dulu.
                     //
                     // Permintaan ke Unduhan dieksekusi oleh LaunchedEffect(dimintaUnduhan) yang
                     // hidup di dalam grafik navigasi — grafik itu baru dibuat setelah gate == App.
-                    // Selama masih di layar pembuka, permintaan tidak punya pengeksekusi, jadi
-                    // tombolnya berputar sebentar lalu tidak terjadi apa-apa.
                     if (gate == EntryGate.Splash) gate = EntryGate.App
                     permintaanUnduhan = true
                 },
@@ -546,6 +541,7 @@ private fun KyoraShell(
     onForceUpdate: (AppUpdate) -> Unit,
     /** Benar bila perangkat sedang tanpa internet — dipakai mengunci navigasi di halaman Unduhan. */
     offline: Boolean = false,
+    popupOfflineDitutup: Boolean = false,
     /** Root meminta KyoraShell membuka halaman Unduhan (popup offline mode unduhan). */
     permintaanUnduhan: Boolean = false,
     onResetPermintaanUnduhan: () -> Unit = {},
@@ -685,7 +681,7 @@ private fun KyoraShell(
         // mendorong halaman di bawahnya turun — jadi tidak ada header/konten/tombol yang tertutup.
         // Tidak ditampilkan di halaman Unduhan: di sana isinya sudah terlihat semua.
         androidx.compose.animation.AnimatedVisibility(
-            visible = offline && !bannerSudahDitutup && !terkunci && route != Routes.UNDUHAN,
+            visible = offline && popupOfflineDitutup && !bannerSudahDitutup && !terkunci && route != Routes.UNDUHAN,
             enter = androidx.compose.animation.fadeIn(
                 androidx.compose.animation.core.tween(220)
             ) + androidx.compose.animation.expandVertically(
