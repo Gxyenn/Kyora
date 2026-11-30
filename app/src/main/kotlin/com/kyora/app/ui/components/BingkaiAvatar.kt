@@ -123,7 +123,7 @@ private class Pelukis(
 
     private fun xy(x: Float, y: Float): Offset = Offset(c.x + r * x, c.y + r * y)
 
-    private fun poligon(isi: Color, vararg p: Offset) {
+    private fun poligon(isi: Color, p: List<Offset>) {
         val path = Path()
         p.forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
         path.close()
@@ -161,9 +161,9 @@ private class Pelukis(
         d.drawCircle(isi, h * 0.62f, Offset(p.x + h * 0.5f, p.y - h * 0.3f))
         poligon(
             isi,
-            Offset(p.x - h * 1.08f, p.y - h * 0.08f),
+            listOf(Offset(p.x - h * 1.08f, p.y - h * 0.08f),
             Offset(p.x + h * 1.08f, p.y - h * 0.08f),
-            Offset(p.x, p.y + h * 1.1f),
+            Offset(p.x, p.y + h * 1.1f))
         )
     }
 
@@ -197,7 +197,7 @@ private class Pelukis(
                 val s = i * 45f
                 poligon(
                     a.copy(alpha = 0.10f + 0.12f * napas),
-                    titik(s - 5f, 1.05f), titik(s, 1.46f), titik(s + 5f, 1.05f),
+                    listOf(titik(s - 5f, 1.05f), titik(s, 1.46f), titik(s + 5f, 1.05f))
                 )
             }
         }
@@ -253,7 +253,7 @@ private class Pelukis(
                     d.drawPath(path, Brush.radialGradient(listOf(b, lerp(b, Color.Black, 0.45f)), c, r * 1.7f))
                     d.drawPath(path, a, style = Stroke(r * 0.028f))
                     (gigi + ujung).forEach { d.drawLine(a.copy(alpha = 0.85f), siku, it, r * 0.022f) }
-                    poligon(e, siku, titik(sudut(-60f + kepak), 1.50f), titik(sudut(-45f + kepak), 1.40f))
+                    poligon(e, listOf(siku, titik(sudut(-60f + kepak), 1.50f), titik(sudut(-45f + kepak), 1.40f)))
                 }
                 Sayap.BILAH -> repeat(4) { i ->
                     val s = -40f + i * 25f + ayun(4, i * 0.12f) * 5f
@@ -261,8 +261,8 @@ private class Pelukis(
                     val warna = gaya.warna[i % 3]
                     poligon(
                         warna.copy(alpha = 0.9f),
-                        titik(sudut(s + 13f), 0.98f), titik(sudut(s - 6f), 1.24f),
-                        titik(sudut(s - 10f), ujung), titik(sudut(s + 5f), 1.20f),
+                        listOf(titik(sudut(s + 13f), 0.98f), titik(sudut(s - 6f), 1.24f),
+                        titik(sudut(s - 10f), ujung), titik(sudut(s + 5f), 1.20f))
                     )
                     d.drawLine(
                         Color.White.copy(alpha = 0.7f),
@@ -287,7 +287,7 @@ private class Pelukis(
                 repeat(14) { i ->
                     val s = i * (360f / 14f)
                     val ujung = if (i % 2 == 0) 1.36f + 0.05f * ayun(4) else 1.22f
-                    poligon(gaya.warna[i % 3], titik(s - 7f, 1.06f), titik(s, ujung), titik(s + 7f, 1.06f))
+                    poligon(gaya.warna[i % 3], listOf(titik(s - 7f, 1.06f), titik(s, ujung), titik(s + 7f, 1.06f)))
                 }
             }
             else -> Unit
@@ -418,8 +418,8 @@ private class Pelukis(
             Atas.KUCING -> listOf(-1f, 1f).forEach { sisi ->
                 val s = -90f + sisi * 40f
                 val kedut = ayun(2) * 3f * sisi
-                poligon(a, titik(s - 21f, 1.04f), titik(s + kedut, 1.52f), titik(s + 21f, 1.04f))
-                poligon(Color.White.copy(alpha = 0.75f), titik(s - 10f, 1.10f), titik(s + kedut, 1.38f), titik(s + 10f, 1.10f))
+                poligon(a, listOf(titik(s - 21f, 1.04f), titik(s + kedut, 1.52f), titik(s + 21f, 1.04f)))
+                poligon(Color.White.copy(alpha = 0.75f), listOf(titik(s - 10f, 1.10f), titik(s + kedut, 1.38f), titik(s + 10f, 1.10f)))
             }
             Atas.TANPA -> Unit
         }
@@ -484,8 +484,8 @@ private class Pelukis(
                     val warna = a.copy(alpha = 1f - p * 2f)
                     poligon(
                         warna,
-                        titik(s - 4f, 1.62f), titik(s - 15f, 1.28f), titik(s - 3f, 1.31f),
-                        titik(s + 2f, 1.06f), titik(s + 11f, 1.38f), titik(s, 1.35f),
+                        listOf(titik(s - 4f, 1.62f), titik(s - 15f, 1.28f), titik(s - 3f, 1.31f),
+                        titik(s + 2f, 1.06f), titik(s + 11f, 1.38f), titik(s, 1.35f))
                     )
                 }
             }
@@ -494,9 +494,9 @@ private class Pelukis(
                 val jarak = 1.34f + 0.07f * ayun(4, i * 0.17f)
                 poligon(
                     gaya.warna[i % 3].copy(alpha = 0.95f),
-                    titik(s, jarak - 0.14f), titik(s - 4.5f, jarak), titik(s, jarak + 0.14f), titik(s + 4.5f, jarak),
+                    listOf(titik(s, jarak - 0.14f), titik(s - 4.5f, jarak), titik(s, jarak + 0.14f), titik(s + 4.5f, jarak))
                 )
-                poligon(Color.White.copy(alpha = 0.7f), titik(s, jarak - 0.14f), titik(s - 4.5f, jarak), titik(s, jarak + 0.14f))
+                poligon(Color.White.copy(alpha = 0.7f), listOf(titik(s, jarak - 0.14f), titik(s - 4.5f, jarak), titik(s, jarak + 0.14f)))
             }
         }
     }
