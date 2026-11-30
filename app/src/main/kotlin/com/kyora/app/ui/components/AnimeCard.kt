@@ -537,7 +537,6 @@ fun AnimeGridStatic(
     onOpen: (Anime) -> Unit,
     modifier: Modifier = Modifier,
     limit: Int = 12,
-    jarak: androidx.compose.ui.unit.Dp = 13.dp,
 ) {
     val shown = items.take(limit)
     Column(modifier.fillMaxWidth()) {
@@ -546,7 +545,7 @@ fun AnimeGridStatic(
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(jarak),
+                horizontalArrangement = Arrangement.spacedBy(13.dp),
             ) {
                 row.forEach { anime ->
                     AnimeCard(
