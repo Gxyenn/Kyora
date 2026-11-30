@@ -251,10 +251,10 @@ fun ChatBubble(
     onDelete: (() -> Unit)? = null,
 ) {
     val bentuk = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = if (dariAku) 18.dp else 6.dp,
-        bottomEnd = if (dariAku) 6.dp else 18.dp,
+        topStart = if (dariAku) 22.dp else 6.dp,
+        topEnd = 22.dp,
+        bottomStart = 22.dp,
+        bottomEnd = if (dariAku) 6.dp else 22.dp,
     )
     val adaGambar = images.isNotEmpty()
     // Pengaman terakhir: apa pun yang sampai ke sini, alamat gambar tidak boleh tampil sebagai
@@ -393,14 +393,13 @@ fun ChatBubble(
                         .background(
                             when {
                                 dariAku -> Brush.linearGradient(
-                                    // Pesan sendiri: **warna aksen solid** — identitas Kyora
-                                    // satu warna ungu, tanpa gradien.
-                                    listOf(chatAksen(), chatAksen())
+                                    // Pesan sendiri: gradien aksen percakapan.
+                                    listOf(chatAksen(), chatKe())
                                 )
                                 else -> Brush.verticalGradient(
                                     // Pesan lawan: permukaan gelap dengan pantulan aksen tema sangat tipis
                                     // di kaki gelembung — tenang tapi tidak datar.
-                                    listOf(Color(0xFF161618), Color(0xFF161618))
+                                    listOf(KyoraCard, KyoraCard)
                                 )
                             },
                         )
@@ -449,7 +448,7 @@ fun ChatBubble(
                                     Icon(
                                         KyoraIcons.BrokenImage,
                                         contentDescription = null,
-                                        tint = chatAksen(),
+                                        tint = if (dariAku) Color.White else chatAksen(),
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(Modifier.width(6.dp))
@@ -589,31 +588,12 @@ fun ChatBubble(
             }
 
             Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (images.size > 1) {
-                    Text("${images.size} gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.5.sp)
-                } else if (adaGambar) {
-                    Text("Gambar · ", color = KyoraMutedForeground.copy(alpha = 0.85f), fontSize = 9.5.sp)
-                }
-                Text(
-                    (if (dariAku) "Kamu · " else "") + waktuRingkas(createdAt),
-                    color = KyoraMutedForeground.copy(alpha = 0.85f),
-                    fontSize = 9.5.sp,
-                )
-                Spacer(Modifier.width(5.dp))
-                Icon(
-                    KyoraIcons.Reply,
-                    contentDescription = null,
-                    tint = chatAksen().copy(alpha = 0.55f),
-                    modifier = Modifier.size(10.dp),
-                )
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    "geser untuk balas",
-                    color = KyoraMutedForeground.copy(alpha = 0.7f),
-                    fontSize = 8.5.sp,
-                )
-            }
+            Text(
+                waktuRingkas(createdAt),
+                color = KyoraMutedForeground.copy(alpha = 0.85f),
+                fontSize = 10.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
     }
 }

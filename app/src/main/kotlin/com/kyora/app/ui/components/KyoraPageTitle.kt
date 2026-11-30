@@ -45,15 +45,17 @@ fun KyoraPageTitle(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** Hanya judul (tanpa garis dan subjudul), dengan jarak yang lebih rapat. */
+    ringkas: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 14.dp, bottom = 12.dp),
+            .padding(top = if (ringkas) 6.dp else 14.dp, bottom = if (ringkas) 10.dp else 12.dp),
     ) {
-        if (onBack != null) {
+        if (onBack != null && !ringkas) {
             Box(
                 Modifier
                     .size(44.dp)
@@ -70,26 +72,32 @@ fun KyoraPageTitle(
             }
             Spacer(Modifier.size(12.dp))
         }
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(verticalAlignment = if (ringkas) Alignment.CenterVertically else Alignment.Bottom) {
+            if (onBack != null && ringkas) {
+                ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 40.dp)
+                Spacer(Modifier.size(12.dp))
+            }
             Column(Modifier.weight(1f)) {
-                // Garis pendek ungu: tanda pengenal Kyora di setiap judul halaman.
-                Box(
-                    Modifier
-                        .size(width = 28.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary),
-                )
-                Spacer(Modifier.size(8.dp))
+                if (!ringkas) {
+                    // Garis pendek ungu: tanda pengenal Kyora di setiap judul halaman.
+                    Box(
+                        Modifier
+                            .size(width = 28.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraPrimary),
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
                 Text(
                     title,
                     color = KyoraForeground,
-                    fontSize = 28.sp,
+                    fontSize = if (ringkas) 26.sp else 28.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.6).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (subtitle != null) {
+                if (subtitle != null && !ringkas) {
                     Spacer(Modifier.size(1.dp))
                     Text(
                         subtitle,

@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.ChatTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -161,28 +162,25 @@ fun ChatManagerScreen(
             // Latar tema, sama seperti layar lain. Sebelumnya layar ini datar.
             .background(KyoraBackground),
     ) {
-        KyoraTopBar(
-            title = "Chat",
-            subtitle = "Percakapan pribadi & Chat Global",
-            onBack = onBack,
-        )
+        ChatTopBar(judul = "Chat", onBack = onBack)
+        Spacer(Modifier.height(12.dp))
 
         // ---------------------------------------------------------------- kolom pencarian ----
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(50))
                 .background(KyoraInput)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
-                .padding(horizontal = 13.dp, vertical = 12.dp),
+                .border(1.dp, KyoraPrimary.copy(alpha = 0.25f), RoundedCornerShape(50))
+                .padding(horizontal = 18.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 KyoraIcons.Search,
                 contentDescription = null,
                 tint = KyoraMutedForeground,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(19.dp),
             )
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f)) {
@@ -350,12 +348,11 @@ fun ChatManagerScreen(
 @Composable
 private fun SectionLabel(text: String) {
     Text(
-        text.uppercase(),
-        color = KyoraMutedForeground,
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.Black,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
+        text,
+        color = KyoraForeground,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.ExtraBold,
+        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
     )
 }
 
@@ -367,17 +364,17 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(50))
+                .size(50.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(KyoraPrimary.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -394,7 +391,7 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
                 Text(
                     "System",
                     color = KyoraForeground,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.width(6.dp))
@@ -461,25 +458,29 @@ private fun BarisOrang(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
+            .clip(RoundedCornerShape(24.dp))
+            .background(KyoraCard)
             .border(
                 1.dp,
-                if (unggulan) KyoraAccent.copy(alpha = 0.30f) else com.kyora.app.ui.theme.KacaGaris,
-                RoundedCornerShape(14.dp),
+                when {
+                    unread > 0 -> KyoraPrimary
+                    unggulan -> KyoraAccent.copy(alpha = 0.35f)
+                    else -> KyoraPrimary.copy(alpha = 0.12f)
+                },
+                RoundedCornerShape(24.dp),
             )
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatar, nama, size = 40.dp, frameStyle = frameStyle)
+        UserAvatar(avatar, nama, size = 50.dp, frameStyle = frameStyle)
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     nama,
                     color = KyoraForeground,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -500,32 +501,47 @@ private fun BarisOrang(
                 Text(
                     pesan,
                     color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (waktu.isNotBlank()) {
-            Text(waktu, color = KyoraMutedForeground, fontSize = 9.5.sp)
-        }
-        if (unread > 0) {
-            Spacer(Modifier.width(7.dp))
-            Box(
-                Modifier
-                    .size(19.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraRose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (unread > 9) "9+" else "$unread",
-                    color = androidx.compose.ui.graphics.Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+        if (waktu.isNotBlank() || unread > 0) {
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                if (waktu.isNotBlank()) {
+                    Text(
+                        waktu,
+                        color = if (unread > 0) KyoraPrimary else KyoraMutedForeground,
+                        fontSize = 10.sp,
+                    )
+                }
+                if (unread > 0) {
+                    Spacer(Modifier.height(5.dp))
+                    LencanaBelumDibaca(unread)
+                }
             }
         }
+    }
+}
+
+/** Angka pesan yang belum dibaca. */
+@Composable
+private fun LencanaBelumDibaca(jumlah: Int) {
+    Box(
+        Modifier
+            .size(22.dp)
+            .clip(RoundedCornerShape(50))
+            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (jumlah > 9) "9+" else "$jumlah",
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
@@ -537,26 +553,25 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    if (room.isAnnouncement) KyoraAccent.copy(alpha = 0.16f)
-                    else KyoraPrimary.copy(alpha = 0.16f)
-                ),
+                .size(50.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 ikon,
                 contentDescription = null,
-                tint = if (room.isAnnouncement) KyoraAccent else KyoraPrimary,
-                modifier = Modifier.size(19.dp),
+                tint = Color.White,
+                modifier = Modifier.size(23.dp),
             )
         }
         Spacer(Modifier.width(11.dp))
@@ -565,7 +580,7 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
                 Text(
                     room.name,
                     color = KyoraForeground,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -589,27 +604,15 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
                 Text(
                     room.description,
                     color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (room.unread > 0) {
-            Box(
-                Modifier
-                    .size(19.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(KyoraRose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (room.unread > 9) "9+" else "${room.unread}",
-                    color = androidx.compose.ui.graphics.Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+            LencanaBelumDibaca(room.unread)
         }
     }
 }

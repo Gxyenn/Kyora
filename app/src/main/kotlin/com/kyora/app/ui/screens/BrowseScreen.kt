@@ -1,5 +1,8 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.rememberHeaderLipat
+import com.kyora.app.ui.components.KerangkaHeaderLipat
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -98,23 +101,26 @@ fun BrowseScreen(
     val tabs = rememberPagerState(initialPage = 0) { CATEGORIES.size }
     val selectedAction = CATEGORIES[tabs.currentPage].action
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .kyoraAmbientGlow()
-    ) {
-        BrowseHeader(
-            selectedIndex = tabs.currentPage,
-            selectedAction = selectedAction,
-            onSelect = { action ->
-                val i = CATEGORIES.indexOfFirst { it.action == action }.coerceAtLeast(0)
-                scope.launch { tabs.animateScrollToPage(i) }
-            },
-        )
+    val lipat = rememberHeaderLipat()
+    // Ganti kategori = header tampil lagi.
+    LaunchedEffect(tabs.currentPage) { lipat.tampilkan() }
 
-        // Tiap kategori punya HorizontalPager sendiri sehingga bisa digeser ke kiri/kanan.
-        // Pager kategori (tabs) dan pager item hidup berdampingan: yang luar menggeser tab,
-        // yang dalam menggulir daftar judul.
+    KerangkaHeaderLipat(
+        keadaan = lipat,
+        modifier = Modifier
+            .fillMaxSize()
+            .kyoraAmbientGlow(),
+        header = {
+            BrowseHeader(
+                selectedAction = selectedAction,
+                onSelect = { action ->
+                    val i = CATEGORIES.indexOfFirst { it.action == action }.coerceAtLeast(0)
+                    scope.launch { tabs.animateScrollToPage(i) }
+                },
+            )
+        },
+    ) {
+        // Tiap kategori punya halaman sendiri sehingga bisa digeser ke kiri/kanan.
         HorizontalPager(
             state = tabs,
             modifier = Modifier.fillMaxSize(),
@@ -175,46 +181,40 @@ private fun BrowseCategoryList(
 
 @Composable
 private fun BrowseHeader(
-    selectedIndex: Int,
     selectedAction: String,
     onSelect: (String) -> Unit,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp)
+            .padding(bottom = 12.dp)
     ) {
         com.kyora.app.ui.components.KyoraPageTitle(
             title = "Jelajah",
-            subtitle = "Telusuri katalog anime & donghua",
             modifier = Modifier.padding(horizontal = 16.dp),
+            ringkas = true,
         )
         CategoryBar(selectedAction = selectedAction, onSelect = onSelect)
-        Spacer(Modifier.height(14.dp))
     }
 }
 
-/**
- * Tab kategori berupa empat ubin terpisah. Ubin aktif terangkat, terisi gradien aksen,
- * dan diberi garis penanda di kakinya.
- */
+/** Tab kategori: deret kapsul berikon yang bisa digeser; kapsul aktif terisi gradien aksen. */
 @Composable
 private fun CategoryBar(selectedAction: String, onSelect: (String) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-        verticalAlignment = Alignment.Bottom,
+    val daftar = rememberLazyListState()
+    val terpilih = CATEGORIES.indexOfFirst { it.action == selectedAction }.coerceAtLeast(0)
+    LaunchedEffect(terpilih) { daftar.animateScrollToItem((terpilih - 1).coerceAtLeast(0)) }
+    LazyRow(
+        state = daftar,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CATEGORIES.forEach { category ->
+        items(CATEGORIES, key = { it.action }) { category ->
             val aktif = category.action == selectedAction
-            val tinggi by animateDpAsState(if (aktif) 94.dp else 82.dp, label = "tinggiTab")
-            val bentuk = RoundedCornerShape(24.dp)
-            Column(
+            val bentuk = RoundedCornerShape(50)
+            Row(
                 Modifier
-                    .weight(1f)
-                    .height(tinggi)
+                    .height(48.dp)
                     .clip(bentuk)
                     .then(
                         if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
@@ -222,18 +222,18 @@ private fun CategoryBar(selectedAction: String, onSelect: (String) -> Unit) {
                     )
                     .border(
                         1.dp,
-                        if (aktif) Color.White.copy(alpha = 0.35f) else KyoraPrimary.copy(alpha = 0.20f),
+                        if (aktif) Color.White.copy(alpha = 0.30f) else KyoraPrimary.copy(alpha = 0.20f),
                         bentuk,
                     )
                     .kyoraClickable { onSelect(category.action) }
-                    .semantics { selected = aktif },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                    .semantics { selected = aktif }
+                    .padding(start = 7.dp, end = 17.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(if (aktif) Color.White else KyoraPrimary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -246,27 +246,17 @@ private fun CategoryBar(selectedAction: String, onSelect: (String) -> Unit) {
                         },
                         contentDescription = null,
                         tint = if (aktif) Color(0xFF1D4ED8) else KyoraPrimary,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.width(9.dp))
                 Text(
                     category.label,
                     color = if (aktif) Color.White else KyoraMutedForeground,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (aktif) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                if (aktif) {
-                    Spacer(Modifier.height(6.dp))
-                    Box(
-                        Modifier
-                            .size(width = 22.dp, height = 3.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White)
-                    )
-                }
             }
         }
     }

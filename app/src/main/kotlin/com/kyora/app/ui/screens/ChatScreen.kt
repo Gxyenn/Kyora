@@ -1,5 +1,10 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.ChatKolomTulis
+import com.kyora.app.ui.components.ChatBalasBar
+import com.kyora.app.ui.components.ChatKosong
+import com.kyora.app.ui.components.ChatIconButton
+import com.kyora.app.ui.components.ChatTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -316,63 +321,44 @@ fun ChatScreen(
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()
 
-        KyoraTopBar(
-            title = namaLawan,
+        ChatTopBar(
+            judul = namaLawan,
             // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada. Email hanya
             // dikirim server untuk Developer atau akun sendiri — untuk pengguna biasa kosong.
-            subtitle = when {
+            subjudul = when {
                 emailLawan.isNotBlank() -> emailLawan
                 lawan?.role == com.kyora.app.data.UserRole.ADMIN -> "Admin Kyora"
                 else -> "Percakapan pribadi"
             },
             onBack = onBack,
-            // Jalan pintas ke kartu profil: sama seperti saat nama di komentar ditekan.
-            actions = {
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(com.kyora.app.ui.theme.KacaBrush)
-                        .clickable { onOpenProfile(peerId) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        KyoraIcons.Person,
-                        contentDescription = "Profil $namaLawan",
-                        tint = KyoraForeground,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            },
-        )
-
-        // Baris identitas lawan bicara.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.clickable { onOpenProfile(peerId) }) {
+            onIdentitas = { onOpenProfile(peerId) },
+            avatar = {
                 UserAvatar(
                     lawan?.avatarUrl ?: peerAvatar,
                     namaLawan,
-                    size = 26.dp,
+                    size = 40.dp,
                     frameStyle = lawan?.avatarFrame?.ifBlank { null },
                 )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Percakapan dengan $namaLawan",
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
-            )
-            com.kyora.app.ui.components.LencanaPeran(
-                isOwner = com.kyora.app.data.AccountConfig.isOwner(lawan?.email),
-                role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,
-                tag = lawan?.tag.orEmpty(),
-                devTagStyle = lawan?.devTagStyle.orEmpty(),
-                adminTagStyle = lawan?.adminTagStyle.orEmpty(),
-            )
-        }
+            },
+            lencana = {
+                com.kyora.app.ui.components.LencanaPeran(
+                    isOwner = com.kyora.app.data.AccountConfig.isOwner(lawan?.email),
+                    role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,
+                    tag = lawan?.tag.orEmpty(),
+                    devTagStyle = lawan?.devTagStyle.orEmpty(),
+                    adminTagStyle = lawan?.adminTagStyle.orEmpty(),
+                )
+            },
+            // Jalan pintas ke kartu profil: sama seperti saat nama di komentar ditekan.
+            aksi = {
+                ChatIconButton(
+                    KyoraIcons.Person,
+                    "Profil $namaLawan",
+                    { onOpenProfile(peerId) },
+                    ukuran = 40.dp,
+                )
+            },
+        )
 
         LazyColumn(
             state = listState,
@@ -382,16 +368,10 @@ fun ChatScreen(
         ) {
             if (pesan.isEmpty()) {
                 item {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 60.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "Belum ada pesan. Mulai percakapan dengan $namaLawan di bawah.",
-                            color = KyoraMutedForeground,
-                            fontSize = 11.5.sp,
-                        )
-                    }
+                    ChatKosong(
+                        "Belum ada pesan",
+                        "Mulai percakapan dengan $namaLawan di bawah.",
+                    )
                 }
             }
             items(pesan, key = { it.id }) { item ->
@@ -479,134 +459,40 @@ fun ChatScreen(
 
             // Kutipan pesan yang dibalas, dengan tombol batal.
             balas?.let { target ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(KyoraChatAccent.copy(alpha = 0.10f))
-                        .border(1.dp, KyoraChatAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                        .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .width(3.dp)
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(KyoraChatAccent),
-                    )
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Membalas ${target.fromName}",
-                            color = KyoraChatAccent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            cuplikan(target),
-                            color = KyoraMutedForeground,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .size(26.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable { balas = null },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(KyoraIcons.Close, contentDescription = "Batal membalas", tint = KyoraRose, modifier = Modifier.size(14.dp))
-                    }
-                }
+                ChatBalasBar(
+                    nama = target.fromName,
+                    cuplikan = cuplikan(target),
+                    adaFoto = target.images.isNotEmpty(),
+                    onBatal = { balas = null },
+                )
             }
 
             // Kolom tulis selalu ada — termasuk pada percakapan yang berawal dari masukan.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Tombol lampiran: tanda plus, bukan ikon film.
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .kacaCair(RoundedCornerShape(15.dp), elevasi = 14.dp)
-                        .clickable(enabled = !sending && lampiran.size < ImageUpload.MAKS_GAMBAR) {
-                            pilihGambar.launch("image/*")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        KyoraIcons.Plus,
-                        contentDescription = "Lampirkan gambar",
-                        tint = if (lampiran.size < ImageUpload.MAKS_GAMBAR) KyoraForeground else KyoraMutedForeground,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(KyoraInput)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 13.dp, vertical = 11.dp),
-                ) {
-                    if (draft.isBlank()) {
-                        Text(
-                            when {
-                                cooldown > 0 -> "Tunggu $cooldown detik…"
-                                balas != null -> "Tulis balasan…"
-                                adaLampiran -> "Tambahkan keterangan (opsional)…"
-                                else -> "Tulis pesan…"
-                            },
-                            color = KyoraMutedForeground, fontSize = 12.sp,
-                        )
-                    }
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        textStyle = kyoraFieldStyle(KyoraForeground, 12.5.sp),
-                        cursorBrush = SolidColor(KyoraChatAccent),
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Spacer(Modifier.width(9.dp))
-
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(if (bisaKirim) KyoraChatAccent else com.kyora.app.ui.theme.KacaIsi)
-                        .border(1.dp, if (bisaKirim) KyoraChatAccent else com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(15.dp))
-                        .clickable(enabled = bisaKirim) { kirim() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (sending) {
-                        com.kyora.app.ui.components.KyoraFaceLoadingRing(size = 32.dp)
-                    } else if (cooldown > 0) {
-                        Text("$cooldown", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                    } else {
-                        Icon(
-                            KyoraIcons.Send,
-                            contentDescription = "Kirim",
-                            tint = if (bisaKirim) KyoraForeground else KyoraMutedForeground,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            // Keterangan batas: memberi tahu aturannya sebelum pengguna memilih gambar.
-            Text(
-                "Maks ${ImageUpload.MAKS_GAMBAR} gambar · diperkecil otomatis saat dikirim" +
-                    if (adaLampiran) " · ${lampiran.size}/${ImageUpload.MAKS_GAMBAR} dipilih" else "",
-                color = KyoraMutedForeground.copy(alpha = 0.85f),
-                fontSize = 9.5.sp,
-                modifier = Modifier.padding(top = 7.dp),
+            ChatKolomTulis(
+                nilai = draft,
+                onUbah = { draft = it },
+                petunjuk = when {
+                    cooldown > 0 -> "Tunggu $cooldown detik…"
+                    balas != null -> "Tulis balasan…"
+                    adaLampiran -> "Tambahkan keterangan (opsional)…"
+                    else -> "Tulis pesan…"
+                },
+                bisaLampir = !sending && lampiran.size < ImageUpload.MAKS_GAMBAR,
+                onLampir = { pilihGambar.launch("image/*") },
+                bisaKirim = bisaKirim,
+                mengirim = sending,
+                jeda = cooldown.toInt(),
+                onKirim = { kirim() },
             )
+
+            if (adaLampiran) {
+                Text(
+                    "${lampiran.size}/${ImageUpload.MAKS_GAMBAR} gambar · diperkecil otomatis saat dikirim",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 6.dp, start = 8.dp),
+                )
+            }
         }
     }
 

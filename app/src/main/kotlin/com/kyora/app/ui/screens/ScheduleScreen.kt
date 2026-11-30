@@ -1,5 +1,8 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.rememberHeaderLipat
+import com.kyora.app.ui.components.KerangkaHeaderLipat
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
@@ -93,24 +96,62 @@ fun ScheduleScreen(
 
     LaunchedEffect(Unit) { load() }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .kyoraAmbientGlow()
-            .padding(horizontal = 16.dp)
-    ) {
-        ScheduleHeader(
-            dayCount = days.size,
-            currentCount = days.getOrNull(selected)?.items?.size ?: 0,
-            onBack = onBack,
-        )
+    val lipat = rememberHeaderLipat()
+    LaunchedEffect(selected, loading) { lipat.tampilkan() }
+    val hariIni = indeksHariIni(days)
+    val current = days.getOrNull(selected)
+    val siap = !loading && error == null && days.isNotEmpty()
 
+    KerangkaHeaderLipat(
+        keadaan = lipat,
+        modifier = Modifier
+            .fillMaxSize()
+            .kyoraAmbientGlow(),
+        header = {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                ScheduleHeader(onBack = onBack)
+                if (siap) {
+                    DayStrip(
+                        days = days,
+                        selected = selected,
+                        today = hariIni,
+                        onSelect = { selected = it },
+                    )
+                    if (current != null) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (selected == hariIni) "${current.day} · Hari ini" else current.day,
+                                color = KyoraForeground,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${current.items.size} judul",
+                                color = KyoraPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(KyoraPrimary.copy(alpha = 0.14f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         when {
-            // Skeleton jadwal: deret tab hari + garis + daftar baris, sama dengan hasil aslinya.
+            // Skeleton jadwal: deret tab hari + daftar baris, sama dengan hasil aslinya.
             loading -> {
                 com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.fillMaxWidth().padding(bottom = 16.dp).height(138.dp),
-                    radius = 30.dp,
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp).height(96.dp),
+                    radius = 24.dp,
                 )
                 com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
             }
@@ -121,42 +162,6 @@ fun ScheduleScreen(
                 icon = KyoraIcons.CalendarMonth,
             )
             else -> {
-                val hariIni = indeksHariIni(days)
-                DayStrip(
-                    days = days,
-                    selected = selected,
-                    today = hariIni,
-                    onSelect = { selected = it },
-                )
-
-                val current = days.getOrNull(selected)
-                if (current != null) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(width = 4.dp, height = 20.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(KyoraPrimary)
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            if (selected == hariIni) "${current.day} · Hari ini" else current.day,
-                            color = KyoraForeground,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "${current.items.size} judul",
-                            color = KyoraMutedForeground,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-
                 // Jarak antar kartu sama dengan daftar di Browse/Cari (10dp, tanpa garis pemisah).
                 // Dulu baris-barisnya dempet + garis rambut di sela-selanya, sehingga tepi membulat
                 // dua kartu bertabrakan dan daftarnya terlihat berantakan.
@@ -185,6 +190,7 @@ fun ScheduleScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -215,9 +221,9 @@ private fun DayStrip(
     today: Int,
     onSelect: (Int) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().lebarkan(16.dp).padding(bottom = 16.dp)) {
-        val lebar = 72.dp
-        val jarak = 10.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().lebarkan(16.dp).padding(bottom = 10.dp)) {
+        val lebar = 62.dp
+        val jarak = 8.dp
         val gulir = rememberScrollState()
         val kepadatan = LocalDensity.current
         val langkahPx = with(kepadatan) { (lebar + jarak).toPx() }
@@ -250,7 +256,7 @@ private fun DayCapsule(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier
             .clip(shape)
@@ -268,21 +274,24 @@ private fun DayCapsule(
                 shape,
             )
             .kyoraClickable(onClick = onClick)
-            .semantics { this.selected = selected }
-            .padding(vertical = 15.dp),
+            .semantics {
+                this.selected = selected
+                if (today) contentDescription = "Hari ini"
+            }
+            .padding(vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             day.day.take(3),
             color = if (selected) Color.White else KyoraForeground,
-            fontSize = 15.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         Box(
             Modifier
-                .size(46.dp)
+                .size(36.dp)
                 .clip(RoundedCornerShape(50))
                 .background(if (selected) Color.White else KyoraPrimary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
@@ -290,32 +299,29 @@ private fun DayCapsule(
             Text(
                 "${day.count}",
                 color = if (selected) Color(0xFF1D4ED8) else KyoraForeground,
-                fontSize = 18.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (today) "Hari ini" else "judul",
-            color = if (selected) Color.White else if (today) KyoraPrimary else KyoraMutedForeground,
-            fontSize = 10.sp,
-            fontWeight = if (today) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
+        Spacer(Modifier.height(5.dp))
+        // Titik penanda hari ini.
+        Box(
+            Modifier
+                .size(5.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    if (!today) Color.Transparent else if (selected) Color.White else KyoraPrimary
+                )
         )
     }
 }
 
 @Composable
-private fun ScheduleHeader(
-    dayCount: Int,
-    currentCount: Int,
-    onBack: (() -> Unit)?,
-) {
+private fun ScheduleHeader(onBack: (() -> Unit)?) {
     com.kyora.app.ui.components.KyoraPageTitle(
         title = "Jadwal Rilis",
-        subtitle = if (currentCount > 0) "Rilis mingguan · $currentCount judul"
-        else "Rilis mingguan · $dayCount hari",
         onBack = onBack,
+        ringkas = true,
     )
 }
