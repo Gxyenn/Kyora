@@ -365,7 +365,7 @@ fun CommentsSection(
 
     // ── popup konfirmasi hapus ─────────────────────────────────────────────────────────────────
     confirmDelete?.let { target ->
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { confirmDelete = null },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),

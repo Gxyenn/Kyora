@@ -340,7 +340,7 @@ fun PanelAdminScreen(
     // tiba-tiba ketika pengguna menggulir.
     if (konfirmasiCabut) {
         val email = pilihUser?.email ?: emailManual.trim()
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { konfirmasiCabut = false },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),

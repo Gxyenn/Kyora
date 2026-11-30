@@ -56,7 +56,7 @@ fun KyoraBadgeStyleSheet(
     var ikon by remember { mutableStateOf(awal.ikon) }
     val gaya = GayaTagDev(warna, bentuk, ikon)
 
-    AlertDialog(
+    com.kyora.app.ui.components.KyoraAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = com.kyora.app.ui.theme.KacaDialog,
         shape = RoundedCornerShape(28.dp),

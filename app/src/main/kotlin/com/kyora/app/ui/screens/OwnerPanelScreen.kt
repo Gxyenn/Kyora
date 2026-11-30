@@ -382,7 +382,7 @@ fun OwnerPanelScreen(
 
     // Detail pemblokiran: alasan lengkap + waktu, dan pencabutan dilakukan dari sini.
     detailBan?.let { entry ->
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { detailBan = null },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -435,7 +435,7 @@ fun OwnerPanelScreen(
 
     // Konfirmasi sebelum mencabut: tindakan ini membuka akses akun, jadi pantas ditanya dulu.
     cabutBan?.let { entry ->
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { cabutBan = null },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -473,7 +473,7 @@ fun OwnerPanelScreen(
     // Mengurangi akses orang lain adalah tindakan yang tidak bisa dibatalkan dengan sekali
     // ketuk, jadi selalu ditanyakan dulu: "Ya, cabut" atau "Tidak".
     cabutAdmin?.let { entry ->
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { cabutAdmin = null },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = RoundedCornerShape(28.dp),
@@ -524,7 +524,7 @@ fun OwnerPanelScreen(
     // harus **diketik** — jadi tidak mungkin terhapus karena salah tekan.
     if (hapusDialog) {
         val frasaBenar = konfirmasiHapus.trim().uppercase() == "HAPUS DATA"
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { hapusDialog = false },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = RoundedCornerShape(28.dp),

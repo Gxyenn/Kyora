@@ -101,10 +101,8 @@ fun BroadcastDialog(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(GlassSurface)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(24.dp))
-                    .padding(20.dp),
+                    .permukaanPopup()
+                    .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BroadcastMark(popup)

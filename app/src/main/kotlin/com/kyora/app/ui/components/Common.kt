@@ -845,24 +845,29 @@ fun PillTab(
     /** Ikon kecil di samping label — dipakai saat tab dibagi rata selebar layar. */
     icon: ImageVector? = null,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(50)
     Row(
         modifier
             .clip(shape)
             .then(
                 if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                else Modifier.background(com.kyora.app.ui.theme.KyoraSecondary)
+                else Modifier.background(Color.Transparent)
             )
             .border(
                 1.dp,
-                if (selected) Color.White.copy(alpha = 0.22f) else KyoraPrimary.copy(alpha = 0.16f),
+                if (selected) Color.White.copy(alpha = 0.40f) else KyoraPrimary.copy(alpha = 0.40f),
                 shape,
             )
             .kyoraClickableTight(onClick = onClick)
-            .padding(horizontal = 17.dp, vertical = 11.dp),
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 18.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selected && icon == null) {
+            Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(Color.White))
+            Spacer(Modifier.width(8.dp))
+        }
         icon?.let {
             Icon(
                 it,
@@ -875,7 +880,7 @@ fun PillTab(
         Text(
             label,
             color = if (selected) Color.White else KyoraMutedForeground,
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
         )

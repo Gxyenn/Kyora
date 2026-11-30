@@ -724,7 +724,7 @@ fun GlobalChatScreen(
 
     // Konfirmasi hapus pesan.
     hapus?.let { target ->
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { hapus = null },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = RoundedCornerShape(28.dp),

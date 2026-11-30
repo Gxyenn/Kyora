@@ -612,7 +612,7 @@ fun ChatScreen(
 
     // Konfirmasi hapus pesan.
     hapusPesan?.let { target ->
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { hapusPesan = null },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -657,7 +657,7 @@ fun ChatScreen(
 
     // Konfirmasi hapus seluruh percakapan.
     if (hapusPercakapan) {
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { hapusPercakapan = false },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),

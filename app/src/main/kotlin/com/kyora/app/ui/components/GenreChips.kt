@@ -146,15 +146,7 @@ fun GenreBottomSheet(
         sheetState = sheetState,
         containerColor = KyoraSheetSurface,
         scrimColor = Color.Black.copy(alpha = 0.6f),
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(KyoraBorder)
-            )
-        },
+        dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
     ) {
         Column(
             Modifier

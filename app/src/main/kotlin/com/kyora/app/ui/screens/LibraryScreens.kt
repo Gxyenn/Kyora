@@ -191,7 +191,7 @@ fun LibraryScreen(
 
         // Konfirmasi sebelum benar-benar dibersihkan — supaya salah sentuh tidak menghapus apa pun.
         if (konfirmasiHapus) {
-            AlertDialog(
+            com.kyora.app.ui.components.KyoraAlertDialog(
                 onDismissRequest = { konfirmasiHapus = false },
                 containerColor = com.kyora.app.ui.theme.KacaDialog,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),

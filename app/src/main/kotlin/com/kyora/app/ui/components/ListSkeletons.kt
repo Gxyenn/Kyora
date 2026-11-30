@@ -108,17 +108,13 @@ fun AnimeGridSkeleton(
                 horizontalArrangement = Arrangement.spacedBy(13.dp),
             ) {
                 repeat(diBaris) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .kacaCair(RoundedCornerShape(22.dp), elevasi = 14.dp)
-                            .padding(6.dp),
-                    ) {
+                    // Tanpa kotak kaca: sama seperti AnimeCard, poster langsung di atas latar.
+                    Column(Modifier.weight(1f)) {
                         KyoraSkeleton(
                             Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(2f / 3f),
-                            radius = 16.dp,
+                            radius = 14.dp,
                         )
                         // Judul (2 baris × 16dp) + keterangan, sama dengan AnimeCard.
                         Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {

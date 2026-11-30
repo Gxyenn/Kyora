@@ -109,8 +109,8 @@ fun ScheduleScreen(
             // Skeleton jadwal: deret tab hari + garis + daftar baris, sama dengan hasil aslinya.
             loading -> {
                 com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.fillMaxWidth().padding(bottom = 16.dp).height(100.dp),
-                    radius = 28.dp,
+                    Modifier.fillMaxWidth().padding(bottom = 16.dp).height(138.dp),
+                    radius = 30.dp,
                 )
                 com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
             }
@@ -205,9 +205,8 @@ private fun indeksHariIni(days: List<ScheduleDay>): Int {
 }
 
 /**
- * Pemilih hari: satu bilah berisi semua hari sekaligus. Hari terpilih menjadi kapsul
- * bergradien; angka jumlah judul duduk di dalam lingkaran, titik menandai hari ini.
- * Bila layarnya terlalu sempit, bilahnya bisa digeser.
+ * Pemilih hari: kartu besar yang bisa digeser, hari terpilih otomatis berada di tengah.
+ * Angka jumlah judul duduk di dalam lingkaran; hari ini diberi label tersendiri.
  */
 @Composable
 private fun DayStrip(
@@ -216,24 +215,20 @@ private fun DayStrip(
     today: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val bar = RoundedCornerShape(28.dp)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 16.dp)
-            .clip(bar)
-            .background(KyoraCard)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), bar)
-            .padding(5.dp),
-    ) {
-        val lebar = maxOf(maxWidth / days.size, 44.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().lebarkan(16.dp).padding(bottom = 16.dp)) {
+        val lebar = 72.dp
+        val jarak = 10.dp
         val gulir = rememberScrollState()
-        val lebarPx = with(LocalDensity.current) { lebar.toPx() }
-        // Hari terpilih digeser ke dalam pandangan pada layar sempit.
-        LaunchedEffect(selected, lebarPx) {
-            gulir.animateScrollTo((lebarPx * (selected - 2)).toInt().coerceAtLeast(0))
+        val kepadatan = LocalDensity.current
+        val langkahPx = with(kepadatan) { (lebar + jarak).toPx() }
+        val tengahPx = with(kepadatan) { (maxWidth / 2 - lebar / 2 - 16.dp).toPx() }
+        LaunchedEffect(selected, langkahPx) {
+            gulir.animateScrollTo((langkahPx * selected - tengahPx).toInt().coerceAtLeast(0))
         }
-        Row(Modifier.horizontalScroll(gulir)) {
+        Row(
+            Modifier.horizontalScroll(gulir).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(jarak),
+        ) {
             days.forEachIndexed { index, day ->
                 DayCapsule(
                     day = day,
@@ -255,54 +250,58 @@ private fun DayCapsule(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(23.dp)
+    val shape = RoundedCornerShape(30.dp)
     Column(
         modifier
             .clip(shape)
             .then(
                 if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                else Modifier
+                else Modifier.background(KyoraCard)
+            )
+            .border(
+                1.dp,
+                when {
+                    selected -> Color.White.copy(alpha = 0.35f)
+                    today -> KyoraPrimary
+                    else -> KyoraPrimary.copy(alpha = 0.20f)
+                },
+                shape,
             )
             .kyoraClickable(onClick = onClick)
             .semantics { this.selected = selected }
-            .padding(vertical = 10.dp),
+            .padding(vertical = 15.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             day.day.take(3),
-            color = if (selected) Color.White else KyoraMutedForeground,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = if (selected) Color.White else KyoraForeground,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(10.dp))
         Box(
             Modifier
-                .size(32.dp)
+                .size(46.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (selected) Color.White else KyoraPrimary.copy(alpha = 0.12f)),
+                .background(if (selected) Color.White else KyoraPrimary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 "${day.count}",
                 color = if (selected) Color(0xFF1D4ED8) else KyoraForeground,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .size(5.dp)
-                .clip(RoundedCornerShape(50))
-                .background(
-                    when {
-                        !today -> Color.Transparent
-                        selected -> Color.White
-                        else -> KyoraPrimary
-                    }
-                )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (today) "Hari ini" else "judul",
+            color = if (selected) Color.White else if (today) KyoraPrimary else KyoraMutedForeground,
+            fontSize = 10.sp,
+            fontWeight = if (today) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

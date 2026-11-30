@@ -264,7 +264,7 @@ fun ProfileScreen(
     }
 
     if (showSignOut) {
-        androidx.compose.material3.AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { showSignOut = false },
             containerColor = com.kyora.app.ui.theme.KacaDialog,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
