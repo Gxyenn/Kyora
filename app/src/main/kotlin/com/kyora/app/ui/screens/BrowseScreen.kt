@@ -1,5 +1,12 @@
 package com.kyora.app.ui.screens
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,6 +110,8 @@ fun BrowseScreen(
         BrowseHeader(
             selectedIndex = tabs.currentPage,
             selectedAction = selectedAction,
+            // Dibaca saat tata letak, jadi penanda mengikuti geseran tanpa menyusun ulang layar.
+            posisi = { tabs.currentPage + tabs.currentPageOffsetFraction },
             onSelect = { action ->
                 val i = CATEGORIES.indexOfFirst { it.action == action }.coerceAtLeast(0)
                 scope.launch { tabs.animateScrollToPage(i) }
@@ -174,6 +183,7 @@ private fun BrowseCategoryList(
 private fun BrowseHeader(
     selectedIndex: Int,
     selectedAction: String,
+    posisi: () -> Float,
     onSelect: (String) -> Unit,
 ) {
     Column(
@@ -186,60 +196,79 @@ private fun BrowseHeader(
             subtitle = "Telusuri katalog anime & donghua",
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-        CategoryBar(selectedAction = selectedAction, onSelect = onSelect)
+        CategoryBar(selectedAction = selectedAction, posisi = posisi, onSelect = onSelect)
         Spacer(Modifier.height(14.dp))
     }
 }
 
-/** Bar kategori selebar layar: empat segmen berikon, yang terpilih terisi warna aksen. */
+/**
+ * Bar kategori selebar layar: penanda bergradien **meluncur mengikuti geseran** halaman,
+ * ikon kategori aktif naik di atas lingkaran terang.
+ */
 @Composable
-private fun CategoryBar(selectedAction: String, onSelect: (String) -> Unit) {
-    val bar = RoundedCornerShape(20.dp)
-    Row(
+private fun CategoryBar(selectedAction: String, posisi: () -> Float, onSelect: (String) -> Unit) {
+    val bar = RoundedCornerShape(26.dp)
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(bar)
             .background(KyoraCard)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.16f), bar)
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), bar)
             .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        CATEGORIES.forEach { category ->
-            val aktif = category.action == selectedAction
-            val warna = if (aktif) Color.White else KyoraMutedForeground
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .then(
-                        if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        else Modifier
+        val lebar = maxWidth / CATEGORIES.size
+        val lebarPx = with(LocalDensity.current) { lebar.toPx() }
+        Box(
+            Modifier
+                .offset { IntOffset((lebarPx * posisi()).roundToInt(), 0) }
+                .size(width = lebar, height = 66.dp)
+                .clip(RoundedCornerShape(21.dp))
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+        )
+        Row(Modifier.fillMaxWidth()) {
+            CATEGORIES.forEach { category ->
+                val aktif = category.action == selectedAction
+                val warna = if (aktif) Color.White else KyoraMutedForeground
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .height(66.dp)
+                        .clip(RoundedCornerShape(21.dp))
+                        .kyoraClickable { onSelect(category.action) }
+                        .semantics { selected = aktif },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (aktif) Color.White.copy(alpha = 0.20f) else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            when (category.action) {
+                                "popular" -> KyoraIcons.Whatshot
+                                "ongoing" -> KyoraIcons.LiveTv
+                                "completed" -> KyoraIcons.CheckCircle
+                                else -> KyoraIcons.Star
+                            },
+                            contentDescription = null,
+                            tint = warna,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        category.label,
+                        color = warna,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    .kyoraClickable { onSelect(category.action) }
-                    .padding(vertical = 9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    when (category.action) {
-                        "popular" -> KyoraIcons.Whatshot
-                        "ongoing" -> KyoraIcons.LiveTv
-                        "completed" -> KyoraIcons.CheckCircle
-                        else -> KyoraIcons.Star
-                    },
-                    contentDescription = null,
-                    tint = warna,
-                    modifier = Modifier.size(19.dp),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    category.label,
-                    color = warna,
-                    fontSize = 10.5.sp,
-                    fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                }
             }
         }
     }

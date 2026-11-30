@@ -1,30 +1,27 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Arrangement
 import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.KyoraForeground
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Column
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,15 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.GlassBorder
 import com.kyora.app.ui.theme.GlassNavSurface
 import com.kyora.app.ui.theme.KyoraMutedForeground
 
@@ -63,17 +57,11 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
 }
 
 /**
- * Navbar bawah melayang.
+ * Navbar bawah melayang bergaya "dok".
  *
- * Penanda tab aktif **meluncur** dari satu tab ke tab berikutnya, bukan berkedip hilang-timbul.
- * Perpindahan yang mengalir seperti ini yang membuat navigasi terasa halus; sebelumnya tiap tab
- * hanya menyalakan dan mematikan latarnya sendiri, sehingga perpindahan terasa melompat.
- *
- * Setiap ketukan juga memberi umpan balik haptik halus.
- *
- * Permukaannya memakai [GlassNavSurface] yang jauh lebih opak daripada panel kaca biasa.
- * Sebelumnya navbar hanya 80% opak, sehingga tulisan di belakangnya masih mengganggu;
- * sekarang isi halaman tidak lagi menembus navbar.
+ * Tab aktif **melebar** menjadi pil bergradien berisi ikon dan label; tab lain cukup ikon.
+ * Lebar tiap tab dianimasikan, jadi pilnya terasa berpindah dengan mulus. Nama tab tetap
+ * dibacakan pembaca layar lewat deskripsi ikon.
  */
 @Composable
 fun KyoraNavBar(
@@ -88,49 +76,40 @@ fun KyoraNavBar(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         GlassPanel(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp),
-            shape = RoundedCornerShape(24.dp),
+                .height(66.dp),
+            shape = RoundedCornerShape(33.dp),
             color = GlassNavSurface,
-            borderColor = GlassBorder,
+            borderColor = KyoraPrimary.copy(alpha = 0.30f),
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val itemWidth = maxWidth / tabs.size
-                val lebarPenanda = 52.dp
-                val indicatorOffset by animateDpAsState(
-                    targetValue = itemWidth * safeIndex + (itemWidth - lebarPenanda) / 2,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    label = "navIndicator",
-                )
-
-                // Tab aktif: pil ungu lembut di belakang ikon yang meluncur antar tab.
-                Box(
-                    Modifier
-                        .offset(x = indicatorOffset, y = 9.dp)
-                        .size(width = lebarPenanda, height = 30.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary.copy(alpha = 0.22f))
-                )
-
-                Row(Modifier.fillMaxSize()) {
-                    tabs.forEachIndexed { index, tab ->
-                        val selected = index == safeIndex
-                        NavBarItem(
-                            tab = tab,
-                            selected = selected,
-                            onClick = { onSelect(index) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                    }
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    val selected = index == safeIndex
+                    val bobot by animateFloatAsState(
+                        targetValue = if (selected) 2.3f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        label = "navBobot",
+                    )
+                    NavBarItem(
+                        tab = tab,
+                        selected = selected,
+                        onClick = { onSelect(index) },
+                        modifier = Modifier
+                            .weight(bobot)
+                            .fillMaxHeight(),
+                    )
                 }
             }
         }
@@ -146,18 +125,18 @@ private fun NavBarItem(
 ) {
     val haptic = LocalHapticFeedback.current
     val tint by animateColorAsState(
-        targetValue = if (selected) KyoraPrimary else KyoraMutedForeground,
+        targetValue = if (selected) Color.White else KyoraMutedForeground,
         label = "navTint",
-    )
-    val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.08f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "navIconScale",
     )
     val interaction = remember { MutableInteractionSource() }
 
-    Column(
+    Row(
         modifier
+            .clip(RoundedCornerShape(50))
+            .then(
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                else Modifier
+            )
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
@@ -167,29 +146,28 @@ private fun NavBarItem(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
                 },
-            )
-            .padding(top = 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            ),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier
-                    .size(21.dp)
-                    .scale(iconScale),
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = if (selected) null else tab.title,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
+        if (selected) {
+            Spacer(Modifier.width(7.dp))
+            Text(
+                tab.title,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            tab.title,
-            color = if (selected) KyoraForeground else KyoraMutedForeground,
-            fontSize = 10.5.sp,
-            lineHeight = 14.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-        )
     }
 }
 
