@@ -79,6 +79,11 @@ fun SystemScreen(onBack: () -> Unit) {
         muat()
         // Membuka System berarti semua masukan sudah dibaca.
         runCatching { repo.cloud.markSystemFeedbackRead() }
+        while (true) {
+            kotlinx.coroutines.delay(8_000)
+            muat()
+            runCatching { repo.cloud.markSystemFeedbackRead() }
+        }
     }
 
     Column(

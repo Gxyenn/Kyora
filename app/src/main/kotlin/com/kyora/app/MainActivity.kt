@@ -635,6 +635,8 @@ private fun KyoraShell(
             PushRouter.JENIS_CHAT -> if (target.dari.isNotBlank()) {
                 nav.navigate(Routes.chat(target.dari, "Pengguna", null))
             }
+            PushRouter.JENIS_PENGUMUMAN -> nav.navigate(Routes.global(target.room.ifBlank { null }))
+            PushRouter.JENIS_FEEDBACK -> nav.navigate(Routes.SYSTEM)
         }
         PushRouter.kosongkan()
     }

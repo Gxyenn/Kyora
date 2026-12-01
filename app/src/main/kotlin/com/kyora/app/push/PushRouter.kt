@@ -21,11 +21,18 @@ object PushRouter {
     /** Jenis pesan pribadi — sama persis dengan yang dikirim server. */
     const val JENIS_CHAT = "chat"
 
+    /** Pengumuman baru; membuka channel-nya. */
+    const val JENIS_PENGUMUMAN = "pengumuman"
+
+    /** Masukan pengguna (khusus Developer); membuka System. */
+    const val JENIS_FEEDBACK = "feedback"
+
     data class Target(
         val jenis: String,
         val episode: String = "",
         val komentar: String = "",
         val dari: String = "",
+        val room: String = "",
     )
 
     /** Tujuan yang menunggu diproses lapisan navigasi. */
@@ -63,8 +70,9 @@ object PushRouter {
             episode = baca("episode"),
             komentar = baca("komentar"),
             dari = baca("dari"),
+            room = baca("room"),
         )
-        listOf("jenis", "episode", "komentar", "dari").forEach { nama ->
+        listOf("jenis", "episode", "komentar", "dari", "room").forEach { nama ->
             i.removeExtra(EXTRA_PREFIX + nama)
             i.removeExtra(nama)
         }

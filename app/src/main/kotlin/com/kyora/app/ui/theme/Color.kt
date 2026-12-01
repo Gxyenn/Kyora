@@ -48,7 +48,7 @@ var KyoraMutedForeground = Color(0xFFA1ADC4)
  * sekarang beraksen ungu, warna ini menyatu dengan sisa antarmuka, bukan warna terpisah.
  */
 val KyoraChatFrom = Color(0xFF2563EB)
-val KyoraChatTo = Color(0xFF0EA5E9)
+val KyoraChatTo = KyoraChatFrom
 val KyoraChatAccent = Color(0xFF3B82F6)
 
 val KyoraAccent: Color
@@ -119,7 +119,7 @@ val KyoraSurfaceTint = Color(0xFF172136)
 
 /** Warna semburat latar: ungu dingin di atas, violet hangat di bawah. */
 val KyoraGlowTop = Color(0xFF1D4ED8)
-val KyoraGlowBottom = Color(0xFF3B82F6)
+val KyoraGlowBottom = KyoraGlowTop
 
 /** Hairline putih untuk tepi kartu kaca — 8–15% saja, sesuai referensi. */
 val KyoraHairline = Color(0x2693C5FD)
@@ -127,12 +127,12 @@ val KyoraHairlineSoft = Color(0x1893C5FD)
 
 /** Gradien banner/hero: violet bercahaya menuju lavender (kiri → kanan). */
 val KyoraBannerFrom = Color(0xFF2563EB)
-val KyoraBannerMid = Color(0xFF60A5FA)
-val KyoraBannerTo = Color(0xFF93C5FD)
+val KyoraBannerMid = KyoraBannerFrom
+val KyoraBannerTo = KyoraBannerFrom
 
 /** Gradien tombol aksi utama di atas hero. */
 val KyoraActionFrom = Color(0xFF3B82F6)
-val KyoraActionTo = Color(0xFF7DB8FF)
+val KyoraActionTo = KyoraActionFrom
 
 
 
@@ -186,15 +186,11 @@ val KacaGarisBrush: androidx.compose.ui.graphics.Brush = KacaCairGaris
  * ungu terang [KyoraPrimary] dipakai untuk teks dan ikon di atas latar gelap.
  */
 val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
-    get() {
-        val pekat = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
-        return androidx.compose.ui.graphics.Brush.linearGradient(
-            0f to pekat,
-            1f to androidx.compose.ui.graphics.lerp(pekat, Color(0xFF1D4ED8), 0.80f),
-        )
-    }
+    get() = androidx.compose.ui.graphics.SolidColor(
+        Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom),
+    )
 
-/** Isian keadaan **terpilih** (tab, chip): ungu tipis di atas warna malam, bukan blok ungu penuh. */
+/** Isian keadaan **terpilih** (tab, chip): biru tipis di atas warna malam, bukan blok penuh. */
 val KyoraPilihanBrush: androidx.compose.ui.graphics.Brush
     get() = androidx.compose.ui.graphics.SolidColor(KyoraPrimary.copy(alpha = 0.22f))
 

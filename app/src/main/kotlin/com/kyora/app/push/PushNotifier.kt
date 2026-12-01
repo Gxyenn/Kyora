@@ -87,6 +87,35 @@ object PushNotifier {
         isi: String,
         data: Map<String, String> = emptyMap(),
     ) {
+        val jenis = data["jenis"].orEmpty()
+        val dari = data["dari"].orEmpty()
+        if (jenis == PushRouter.JENIS_CHAT || jenis == PushRouter.JENIS_PENGUMUMAN ||
+            jenis == PushRouter.JENIS_FEEDBACK
+        ) {
+            ChatAktif.kabari()
+            // Percakapannya sedang dilihat: pesannya sudah muncul di layar.
+            if (jenis == PushRouter.JENIS_CHAT && dari.isNotBlank() && dari == ChatAktif.peer) return
+            // Pengumuman buatan sendiri tidak perlu dikabarkan balik.
+            if (jenis == PushRouter.JENIS_PENGUMUMAN &&
+                dari == runCatching { com.kyora.app.KyoraApplication.repo.myId }.getOrNull()
+            ) {
+                return
+            }
+            if (data.containsKey("nama")) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    val avatar = data["avatar"].orEmpty()
+                    val foto = if (avatar.startsWith("http")) unduhBitmap(avatar) else null
+                    val ikon = FotoNotif.gambar(
+                        foto,
+                        data["nama"].orEmpty(),
+                        data["bingkai"].orEmpty(),
+                        data["peran"].orEmpty(),
+                    )
+                    posting(context, judul, isi, data, null, ikon)
+                }
+                return
+            }
+        }
         val gambar = data["image"].orEmpty()
         if (gambar.startsWith("http")) {
             CoroutineScope(Dispatchers.IO).launch {
@@ -112,6 +141,7 @@ object PushNotifier {
         isi: String,
         data: Map<String, String>,
         gambar: Bitmap?,
+        fotoPengirim: Bitmap? = null,
     ) {
         pastikanChannel(context)
 
@@ -155,6 +185,19 @@ object PushNotifier {
                     .bigLargeIcon(null as Bitmap?)
                     .setBigContentTitle(judul)
                     .setSummaryText(isi),
+            )
+        }
+
+        if (fotoPengirim != null) {
+            builder.setLargeIcon(fotoPengirim)
+            builder.setSubText(
+                when {
+                    jenis == PushRouter.JENIS_PENGUMUMAN -> "Pengumuman"
+                    jenis == PushRouter.JENIS_FEEDBACK -> "Masukan pengguna"
+                    data["peran"] == "developer" -> "Developer"
+                    data["peran"] == "admin" -> "Admin"
+                    else -> data["label"]?.takeIf { it.isNotBlank() } ?: "Pesan pribadi"
+                },
             )
         }
 
@@ -240,6 +283,8 @@ object PushNotifier {
     private fun ikonUntuk(jenis: String): Int = when (jenis) {
         PushRouter.JENIS_CHAT -> R.drawable.ic_stat_chat
         PushRouter.JENIS_KOMENTAR -> R.drawable.ic_stat_reply
+        PushRouter.JENIS_PENGUMUMAN -> R.drawable.ic_stat_announce
+        PushRouter.JENIS_FEEDBACK -> R.drawable.ic_stat_feedback
         else -> R.drawable.ic_stat_kyora
     }
 
@@ -278,7 +323,7 @@ object PushNotifier {
 
     /** Id notifikasi stabil per percakapan/komentar, supaya tidak menumpuk. */
     private fun notifId(jenis: String, data: Map<String, String>): Int {
-        val kunci = jenis + "|" + (data["dari"].orEmpty().ifBlank {
+        val kunci = jenis + "|" + (data["room"].orEmpty().ifBlank { data["dari"].orEmpty() }.ifBlank {
             data["episode"].orEmpty().ifBlank { data["komentar"].orEmpty() }
         })
         return if (kunci == "|") System.currentTimeMillis().toInt() else kunci.hashCode()

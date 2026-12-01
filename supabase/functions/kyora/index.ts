@@ -519,12 +519,13 @@ async function kirimKeSemua(
   isi: string,
   data: Record<string, string> = {},
   image = "",
+  dataOnly = false,
 ) {
   const daftar = await rows("device_tokens?select=token&enabled=is.true&limit=2000");
   let terkirim = 0;
   let dibersihkan = 0;
   for (const r of daftar) {
-    const hasil = await kirimFcm(String(r.token), judul, isi, data, { image });
+    const hasil = await kirimFcm(String(r.token), judul, isi, data, { image, dataOnly });
     if (hasil === "ok") terkirim++;
     if (hasil === "stale") {
       await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
@@ -569,6 +570,23 @@ async function pushKeUser(
   } catch (err) {
     console.error("[kyora] push ke pengguna gagal:", (err as Error).message);
   }
+}
+
+/**
+ * Identitas pengirim yang ikut di notifikasi chat, supaya aplikasi bisa menggambar foto dengan
+ * bingkai dan lencananya. Semua nilai FCM harus berupa teks.
+ */
+// deno-lint-ignore no-explicit-any
+function dataPengirim(row: any, peran: string): Record<string, string> {
+  const developer = row?.is_developer === true ||
+    String(row?.tag ?? "").trim().toLowerCase() === "developer";
+  return {
+    nama: String(row?.name || "Pengguna"),
+    avatar: String(proxyAvatar(row?.avatar_url) ?? ""),
+    bingkai: String(row?.avatar_frame ?? ""),
+    peran: developer ? "developer" : (peran === "admin" ? "admin" : ""),
+    label: String(row?.tag ?? ""),
+  };
 }
 
 /**
@@ -2730,14 +2748,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const lawan = String(q.get("with") ?? "");
       if (!lawan) return fail(400, "Parameter with wajib");
       const found = await rows(
-        `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.asc&limit=200`,
+        `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.desc&limit=200`,
       );
       // Masukan (`feedback`) memakai `thread_key` yang sama dengan percakapan biasa, tetapi
       // TIDAK pernah ditampilkan di percakapan: bagi pengguna, masukan mereka tidak boleh
       // muncul di chat dengan Developer — masukan hanya terbaca di daftar **System**
       // (lihat /system/feedback). Balasan lanjutan (kind = "chat") tetap tampil normal di
       // kedua sisi, jadi percakapan setelah masukan tetap bisa berlanjut.
-      const tampil = (found as any[]).filter((r) => r.kind !== "feedback");
+      // Diambil dari yang TERBARU (supaya percakapan panjang tidak kehilangan pesan baru),
+      // lalu dibalik ke urutan naik.
+      const tampil = (found as any[]).filter((r) => r.kind !== "feedback").reverse();
       await lengkapiPengirim(tampil, await bolehPanel(me));
       return ok(tampil.map(mapInbox));
     }
@@ -2850,7 +2870,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Chat global: pesan yang lebih baru daripada penanda "sudah dibaca" milik pengguna.
       let global = 0;
       try {
-        const rooms = await rows("global_rooms?select=id&is_active=eq.true&limit=50");
+        // Hanya channel Pengumuman yang diberi penanda; Chat Global tidak punya notifikasi.
+        const rooms = await rows("global_rooms?select=id&is_active=eq.true&kind=eq.announcement&limit=50");
         const peta = await petaBacaGlobal(me.sub);
         // deno-lint-ignore no-explicit-any
         for (const room of rooms as any[]) {
@@ -2864,7 +2885,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       } catch {
         global = 0;
       }
-      return ok({ comments: komentar.length, dm: dm.length + masukan, global });
+      return ok({ comments: komentar.length, dm: dm.length + masukan, global, announcement: global });
     }
 
     /**
@@ -3119,8 +3140,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await pushKeUser(
         kepada,
         `Pesan dari ${me.row?.name || "Pengguna"}`,
-        text.startsWith("http") ? "Mengirim sebuah gambar" : text.slice(0, 150),
-        { jenis: "chat", dari: me.id.sub },
+        (text.startsWith("http") || text.startsWith("#img")) ? "Mengirim sebuah gambar" : text.slice(0, 150),
+        {
+          jenis: "chat",
+          dari: me.id.sub,
+          ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
+        },
       );
       return ok({ ok: true });
     }
@@ -3221,7 +3246,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         pemilik.sub,
         `Masukan baru · ${kategori}`,
         fotoDalam(isi) > 0 ? "Mengirim foto" : teks.slice(0, 150),
-        { jenis: "chat", dari: me.id.sub },
+        {
+          jenis: "feedback",
+          dari: me.id.sub,
+          ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
+        },
       );
       return ok({ ok: true });
     }
@@ -3505,9 +3534,29 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           room_id: roomId,
           user_id: me.id.sub,
           body: text,
-          reply_id: payload.reply_id || null,
+          // Pengumuman bersifat satu arah: tidak bisa dibalas.
+          reply_id: room.kind === "announcement" ? null : (payload.reply_id || null),
         }),
       });
+      // Hanya Pengumuman yang mengirim notifikasi; Chat Global tidak.
+      if (room.kind === "announcement") {
+        const siaran = kirimKeSemua(
+          `Pengumuman · ${String(room.name ?? "Kyora")}`,
+          text.startsWith("#img") ? "Ada foto pengumuman baru" : text.slice(0, 150),
+          {
+            jenis: "pengumuman",
+            room: roomId,
+            dari: me.id.sub,
+            ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
+          },
+          "",
+          true,
+        ).catch((err) => console.error("[kyora] push pengumuman gagal:", (err as Error).message));
+        // deno-lint-ignore no-explicit-any
+        const runtime = (globalThis as any).EdgeRuntime;
+        if (runtime?.waitUntil) runtime.waitUntil(siaran);
+        else await siaran;
+      }
       // deno-lint-ignore no-explicit-any
       return ok({ ok: true, id: (inserted[0] as any)?.id ?? "" });
     }

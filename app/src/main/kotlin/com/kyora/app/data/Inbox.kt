@@ -615,7 +615,8 @@ internal fun parseGlobalRooms(a: JSONArray?): List<GlobalRoom> =
                     sortOrder = o.optInt("sort_order", 0),
                     slowSeconds = o.optInt("slow_seconds", 3),
                     isActive = o.optBoolean("is_active", true),
-                    unread = o.optInt("unread", 0),
+                    // Hanya Pengumuman yang menampilkan jumlah belum dibaca.
+                    unread = if (o.optString("kind") == "announcement") o.optInt("unread", 0) else 0,
                     lastBody = o.optString("last_body"),
                     lastAt = o.optLong("last_at", 0L),
                 )

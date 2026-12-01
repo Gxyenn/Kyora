@@ -1,5 +1,8 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import com.kyora.app.push.ChatAktif
 import com.kyora.app.ui.components.ChatTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,11 +118,9 @@ fun ChatManagerScreen(
     var systemUnread by remember { mutableStateOf(0) }
 
     suspend fun muat() {
-        // Room bawaan selalu ada, jadi keadaan "memuat" hanya bergantung pada daftar percakapan.
-        sibuk = threads.isEmpty()
-        galat = null
         repo.cloud.chatThreads()
             .onSuccess { daftar ->
+                galat = null
                 // Masukan tidak pernah tampil sebagai percakapan, termasuk bagi pengirimnya.
                 // Developer/admin membacanya di System.
                 threads = daftar.filterNot { it.isFeedback }
@@ -143,7 +144,16 @@ fun ChatManagerScreen(
         sibuk = false
     }
 
-    LaunchedEffect(aku?.id) { muat() }
+    // Daftar disegarkan selama layar terbuka (dan seketika saat ada push), jadi pesan baru
+    // muncul tanpa keluar-masuk layar.
+    val siklusHidup = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(aku?.id, ChatAktif.sinyal) {
+        muat()
+        while (true) {
+            delay(5_000)
+            if (siklusHidup.currentState.isAtLeast(Lifecycle.State.RESUMED)) muat()
+        }
+    }
 
     // Pencarian ditunda sebentar (300 ms) supaya tidak ada satu permintaan per ketukan tombol.
     LaunchedEffect(query) {

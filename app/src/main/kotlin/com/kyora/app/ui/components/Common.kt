@@ -794,8 +794,8 @@ fun NotifDot(count: Int, modifier: Modifier = Modifier) {
     if (count <= 0) return
     Box(
         modifier
-            .heightIn(min = 11.dp)
-            .widthIn(min = 11.dp)
+            .heightIn(min = 17.dp)
+            .widthIn(min = 17.dp)
             .clip(RoundedCornerShape(50))
             .background(KyoraRose)
             .border(1.dp, KyoraCard, RoundedCornerShape(50))
@@ -805,7 +805,7 @@ fun NotifDot(count: Int, modifier: Modifier = Modifier) {
         Text(
             if (count > 99) "99+" else "$count",
             color = Color.White,
-            fontSize = 7.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
         )
     }

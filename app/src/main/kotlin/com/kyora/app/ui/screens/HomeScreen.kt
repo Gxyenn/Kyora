@@ -1,5 +1,8 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -572,7 +575,6 @@ private fun HomeHeader(
                 icon = KyoraIcons.ChatBubble,
                 label = "Chat",
                 badge = chatUnread,
-                tint = if (chatUnread > 0) KyoraPrimary else KyoraForeground,
                 onClick = onOpenChatManager,
             )
         }
@@ -697,63 +699,60 @@ private fun ChatTicker(
     }
 }
 
-/**
- * Lonceng notifikasi di beranda.
- *
- * Pita kecil di atasnya menampilkan jumlah yang belum dibaca, dan berdenyut sangat halus supaya
- * terlihat ada yang baru tanpa menarik perhatian berlebihan. Tidak ada angka bila tidak ada
- * notifikasi — jadi kehadirannya selalu berarti sesuatu.
- */
+/** Lonceng notifikasi di beranda; bergoyang selama ada yang belum dibaca. */
 @Composable
 private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(42.dp)
-            // Ubin aksi header memakai kaca cair ringan — sama dengan ubin di Profil.
-            .kacaCairTipis(RoundedCornerShape(13.dp))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            KyoraIcons.Notif,
-            contentDescription = "Notifikasi",
-            tint = if (unread > 0) KyoraPrimary else KyoraForeground,
-            modifier = Modifier.size(19.dp),
-        )
-        // Titik kecil di sudut — tidak lagi berdenyut dan tidak lebih besar dari ikonnya.
-        NotifDot(
-            count = unread,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 3.dp, end = 3.dp),
-        )
-    }
+    HeaderIcon(icon = KyoraIcons.Notif, label = "Notifikasi", badge = unread, onClick = onClick, goyang = true)
 }
 
+/** Tombol aksi header: bulat polos, berubah biru saat ada yang baru, dengan angka di sudutnya. */
 @Composable
 private fun HeaderIcon(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
     badge: Int = 0,
-    tint: Color = KyoraForeground,
+    goyang: Boolean = false,
 ) {
-    Box(
-        Modifier
-            .size(42.dp)
-            .kacaCairTipis(RoundedCornerShape(14.dp))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
-        // Penanda jumlah: bulat kecil, tanpa angka kalau tidak ada yang baru — jadi
-        // kehadirannya selalu berarti sesuatu.
-        NotifDot(
-            count = badge,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 3.dp, end = 3.dp),
-        )
+    val ada = badge > 0
+    val sudut = remember { Animatable(0f) }
+    // Goyang (atau membal) sebentar, lalu diam beberapa detik.
+    LaunchedEffect(ada) {
+        sudut.snapTo(0f)
+        while (ada) {
+            listOf(1f, -0.8f, 0.6f, -0.4f, 0.2f, 0f).forEach { sudut.animateTo(it, tween(90)) }
+            delay(2_600)
+        }
+    }
+    Box(Modifier.size(46.dp)) {
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(if (ada) KyoraPrimary else KyoraCard)
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (ada) Color.White else KyoraForeground,
+                modifier = Modifier
+                    .size(21.dp)
+                    .graphicsLayer {
+                        if (goyang) {
+                            rotationZ = sudut.value * 18f
+                            transformOrigin = TransformOrigin(0.5f, 0.1f)
+                        } else {
+                            val s = 1f + kotlin.math.abs(sudut.value) * 0.18f
+                            scaleX = s
+                            scaleY = s
+                        }
+                    },
+            )
+        }
+        NotifDot(count = badge, modifier = Modifier.align(Alignment.TopEnd))
     }
 }
 

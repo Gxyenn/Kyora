@@ -1,5 +1,13 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.theme.KyoraBackground
+import com.kyora.app.ui.components.ulangiUnggah
+import com.kyora.app.ui.components.UnggahOtomatis
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import com.kyora.app.push.ChatAktif
 import com.kyora.app.ui.components.ChatKolomTulis
 import com.kyora.app.ui.components.ChatBalasBar
 import com.kyora.app.ui.components.ChatKosong
@@ -160,9 +168,9 @@ fun ChatScreen(
         }
     }
 
-    // Lampiran yang belum dikirim. Ditampilkan di atas kolom tulis; berkasnya baru diunggah
-    // ketika kamu menekan kirim.
+    // Lampiran diunggah begitu dipilih; tombol kirim baru aktif setelah semuanya terunggah.
     val lampiran = remember { mutableStateListOf<Lampiran>() }
+    UnggahOtomatis(lampiran, repo.cloud)
 
     suspend fun muat() {
         // Tampilkan dulu salinan cache bila ada — kembali ke percakapan yang sama tidak lagi
@@ -194,7 +202,7 @@ fun ChatScreen(
                 error = "Maksimal ${ImageUpload.MAKS_GAMBAR} gambar dalam satu pesan."
                 return@rememberLauncherForActivityResult
             }
-            uris.take(sisaSlot).forEach { uri ->
+            uris.distinct().filter { u -> lampiran.none { it.uri == u } }.take(sisaSlot).forEach { uri ->
                 val ukuran = ImageUpload.sizeOf(context, uri)
                 when {
                     ukuran > ImageUpload.MAKS_BYTE -> {
@@ -215,18 +223,51 @@ fun ChatScreen(
         repo.chatPeer(peerId).onSuccess { lawan = it }
     }
 
-    LaunchedEffect(peerId) {
-        muat()
-        runCatching { repo.markInboxRead() }
-        while (true) {
-            delay(8_000)
-            muat()
+    val siklusHidup = LocalLifecycleOwner.current
+
+    // Selama percakapan ini di depan, notifikasinya tidak ditampilkan.
+    DisposableEffect(peerId, siklusHidup) {
+        val pengamat = LifecycleEventObserver { _, kejadian ->
+            if (kejadian == Lifecycle.Event.ON_RESUME) ChatAktif.peer = peerId
+            if (kejadian == Lifecycle.Event.ON_PAUSE) ChatAktif.peer = ""
+        }
+        siklusHidup.lifecycle.addObserver(pengamat)
+        onDispose {
+            siklusHidup.lifecycle.removeObserver(pengamat)
+            ChatAktif.peer = ""
         }
     }
 
-    // Selalu turun ke pesan terbaru saat daftar bertambah.
-    LaunchedEffect(pesan.size, lampiran.size) {
-        if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
+    // Pesan baru muncul sendiri: disegarkan berkala, dan seketika saat push masuk.
+    LaunchedEffect(peerId, ChatAktif.sinyal) {
+        while (true) {
+            if (siklusHidup.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) muat()
+            delay(3_000)
+        }
+    }
+
+    // Pesan masuk yang sudah tampil ditandai terbaca.
+    LaunchedEffect(pesan.lastOrNull()?.id) {
+        val belum = pesan.filter { !it.isRead && it.fromId == peerId }.map { it.id }
+        if (belum.isNotEmpty()) {
+            repo.cloud.markInboxRead(all = false, ids = belum)
+            repo.refreshUnread()
+        }
+    }
+
+    // Turun ke pesan terbaru, kecuali pengguna sedang membaca pesan lama.
+    var sudahKeBawah by remember(peerId) { mutableStateOf(false) }
+    LaunchedEffect(pesan.lastOrNull()?.id, lampiran.size) {
+        if (pesan.isEmpty()) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val dekatBawah = (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 4
+        val milikku = pesan.last().fromId != peerId
+        if (!sudahKeBawah) {
+            listState.scrollToItem(pesan.lastIndex)
+            sudahKeBawah = true
+        } else if (dekatBawah || milikku) {
+            listState.animateScrollToItem(pesan.lastIndex)
+        }
     }
 
     // Hitung mundur jeda kirim.
@@ -243,46 +284,22 @@ fun ChatScreen(
     val adaLampiran = lampiran.isNotEmpty()
     // Masukan (feedback) kini bisa dilanjutkan sebagai percakapan biasa dengan Developer,
     // jadi tidak ada lagi penguncian kolom tulis di sini.
-    val bisaKirim = !sending && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
+    val semuaTerunggah = lampiran.all { it.url != null }
+    val bisaKirim = !sending && cooldown <= 0 && semuaTerunggah &&
+        (draft.isNotBlank() || adaLampiran)
 
     fun kirim() {
         if (!bisaKirim) return
         val teks = draft.trim()
         val kutipan: InboxItem? = balas
         val akanDikirim = lampiran.toList()
+        val urlTerkumpul = akanDikirim.mapNotNull { it.url }
         draft = ""
         balas = null
         sending = true
         error = null
         scope.launch {
-            var gagal = false
-            // 1) Unggah semua lampiran lebih dulu. Yang berhasil dikumpulkan URL-nya.
-            val urlTerkumpul = mutableListOf<String>()
-            akanDikirim.forEach { item ->
-                val idx = lampiran.indexOfFirst { it.uri == item.uri }
-                ImageUpload.upload(context, item.uri, repo.cloud) { progres ->
-                    if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = progres)
-                }
-                    .onSuccess { url ->
-                        urlTerkumpul.add(url)
-                        if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = 1f, selesai = true)
-                    }
-                    .onFailure { err ->
-                        gagal = true
-                        if (idx >= 0) lampiran[idx] = lampiran[idx].copy(error = err.message)
-                    }
-            }
-
-            // Hapus yang sudah berhasil dari daftar lampiran.
-            lampiran.removeAll { it.selesai }
-            // Sisakan yang gagal supaya bisa dicoba lagi.
-            if (gagal) {
-                error = "Sebagian gambar gagal diunggah. Coba kirim lagi."
-                sending = false
-                return@launch
-            }
-
-            // 2) Kirim sebagai SATU pesan.
+            // Kirim sebagai SATU pesan.
             //
             // Semua gambar masuk ke baris pertama (`#imgs url|url`), dan keterangan teksnya
             // menempel di baris berikutnya. Jadi mengirim dua foto + tulisan menghasilkan satu
@@ -304,7 +321,13 @@ fun ChatScreen(
                     to = peerId,
                     replyId = kutipan?.id,
                     replyPreview = kutipan?.let { cuplikan(it) },
-                ).onFailure { error = it.message }
+                )
+                    .onSuccess { lampiran.removeAll(akanDikirim) }
+                    .onFailure {
+                        error = it.message
+                        if (draft.isBlank()) draft = teks
+                        balas = kutipan
+                    }
             }
 
             sending = false
@@ -316,7 +339,7 @@ fun ChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .kyoraAmbientGlow(),
+            .background(KyoraBackground),
     ) {
         val namaLawan = lawan?.name ?: peerName
         val emailLawan = lawan?.email.orEmpty()
@@ -452,6 +475,7 @@ fun ChatScreen(
                         LampiranPreview(
                             item = item,
                             onRemove = { lampiran.remove(item) },
+                            onUlang = { ulangiUnggah(lampiran, item) },
                         )
                     }
                 }
@@ -474,6 +498,7 @@ fun ChatScreen(
                 petunjuk = when {
                     cooldown > 0 -> "Tunggu $cooldown detik…"
                     balas != null -> "Tulis balasan…"
+                    !semuaTerunggah -> "Mengunggah foto…"
                     adaLampiran -> "Tambahkan keterangan (opsional)…"
                     else -> "Tulis pesan…"
                 },
@@ -487,7 +512,7 @@ fun ChatScreen(
 
             if (adaLampiran) {
                 Text(
-                    "${lampiran.size}/${ImageUpload.MAKS_GAMBAR} gambar · diperkecil otomatis saat dikirim",
+                    if (semuaTerunggah) "Foto siap dikirim" else "Tunggu sampai foto selesai diunggah",
                     color = KyoraMutedForeground,
                     fontSize = 10.sp,
                     modifier = Modifier.padding(top = 6.dp, start = 8.dp),

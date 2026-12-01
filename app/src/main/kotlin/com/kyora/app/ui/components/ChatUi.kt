@@ -1,5 +1,10 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,12 +47,11 @@ import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.chatAksen
-import com.kyora.app.ui.theme.chatKe
 import com.kyora.app.ui.theme.kyoraFieldStyle
 
-/** Gradien aksen percakapan, dipakai tombol kirim dan tab room. */
+/** Warna polos percakapan, dipakai tombol kirim dan tab room. */
 @Composable
-fun gradienChat(): Brush = Brush.linearGradient(listOf(chatAksen(), chatKe()))
+fun gradienChat(): Brush = SolidColor(chatAksen())
 
 /** Tombol ikon bulat untuk area percakapan. */
 @Composable
@@ -219,7 +223,7 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
     }
 }
 
-/** Kolom tulis: tombol lampiran, kotak teks membulat, dan tombol kirim bergradien. */
+/** Kolom tulis: tombol lampiran, kotak teks membulat, dan tombol kirim beranimasi. */
 @Composable
 fun ChatKolomTulis(
     nilai: String,
@@ -266,14 +270,25 @@ fun ChatKolomTulis(
             }
         }
         Spacer(Modifier.width(8.dp))
+        // Tombol kirim "meloncat" begitu pesannya siap.
+        val skala by animateFloatAsState(
+            if (bisaKirim) 1f else 0.88f,
+            spring(dampingRatio = 0.45f, stiffness = 420f),
+            label = "skalaKirim",
+        )
+        val warnaKirim by animateColorAsState(
+            if (bisaKirim) chatAksen() else KyoraCard,
+            label = "warnaKirim",
+        )
         Box(
             Modifier
                 .size(52.dp)
+                .graphicsLayer {
+                    scaleX = skala
+                    scaleY = skala
+                }
                 .clip(CircleShape)
-                .then(
-                    if (bisaKirim) Modifier.background(gradienChat())
-                    else Modifier.background(KyoraCard),
-                )
+                .background(warnaKirim)
                 .clickable(enabled = bisaKirim, onClick = onKirim),
             contentAlignment = Alignment.Center,
         ) {

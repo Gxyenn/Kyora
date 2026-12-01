@@ -1,5 +1,11 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.theme.KyoraBackground
+import com.kyora.app.ui.components.ulangiUnggah
+import com.kyora.app.ui.components.UnggahOtomatis
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import com.kyora.app.push.ChatAktif
 import com.kyora.app.ui.components.gradienChat
 import com.kyora.app.ui.components.ChatKolomTulis
 import com.kyora.app.ui.components.ChatBalasBar
@@ -158,7 +164,10 @@ fun GlobalChatScreen(
     // Cocokkan lewat id asli, atau lewat slug selama id asli belum diketahui.
     val room = rooms.firstOrNull { it.id == roomId } ?: rooms.firstOrNull { it.slug == roomId }
     val adaLampiran = lampiran.isNotEmpty()
-    val bisaKirim = !mengirim && cooldown <= 0 && (draft.isNotBlank() || adaLampiran)
+    UnggahOtomatis(lampiran, repo.cloud)
+    val semuaTerunggah = lampiran.all { it.url != null }
+    val bisaKirim = !mengirim && cooldown <= 0 && semuaTerunggah &&
+        (draft.isNotBlank() || adaLampiran)
 
     suspend fun muatPesan(id: String) {
         if (id.isBlank()) return
@@ -203,27 +212,36 @@ fun GlobalChatScreen(
     LaunchedEffect(Unit) { repo.sinkronkanIdentitas() }
 
     // Pesan disegarkan berkala selama layar terbuka, jadi percakapan terasa hidup.
+    val siklusHidup = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(roomId) {
         if (roomId.isBlank()) return@LaunchedEffect
+        pesan = repo.cloud.cachePesanGlobal(roomId).orEmpty()
         muatPesan(roomId)
         repo.cloud.markGlobalRead(roomId)
         repo.refreshUnread()
         while (true) {
-            delay(6_000)
-            muatPesan(roomId)
-            repo.cloud.markGlobalRead(roomId)
+            delay(3_500)
+            if (siklusHidup.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                muatPesan(roomId)
+                repo.cloud.markGlobalRead(roomId)
+            }
         }
     }
+    // Push pengumuman: langsung muat ulang.
+    LaunchedEffect(ChatAktif.sinyal) { muatPesan(roomId) }
 
     // Selalu turun ke pesan terbaru. Pemuatan pertama memakai scroll langsung (bukan animasi)
-    // supaya layar tidak sempat menampilkan pesan paling lama.
+    // supaya layar tidak sempat menampilkan pesan paling lama. Setelah itu, pengguna yang sedang
+    // membaca pesan lama tidak ditarik turun.
     var sudahKeBawah by remember(roomId) { mutableStateOf(false) }
-    LaunchedEffect(pesan.size, lampiran.size, roomId) {
+    LaunchedEffect(pesan.lastOrNull()?.id, lampiran.size, roomId) {
         if (pesan.isEmpty()) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val dekatBawah = (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 4
         if (!sudahKeBawah) {
             listState.scrollToItem(pesan.lastIndex)
             sudahKeBawah = true
-        } else {
+        } else if (dekatBawah || pesan.last().userId == akuId) {
             listState.animateScrollToItem(pesan.lastIndex)
         }
     }
@@ -256,41 +274,17 @@ fun GlobalChatScreen(
         }
     }
 
-    suspend fun unggahLampiran(): List<String> {
-        val url = mutableListOf<String>()
-        lampiran.toList().forEach { item ->
-            val idx = lampiran.indexOfFirst { it.uri == item.uri }
-            ImageUpload.upload(context, item.uri, repo.cloud) { progres ->
-                if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = progres)
-            }.onSuccess { u ->
-                url.add(u)
-                if (idx >= 0) lampiran[idx] = lampiran[idx].copy(progres = 1f, selesai = true)
-            }.onFailure { err ->
-                if (idx >= 0) lampiran[idx] = lampiran[idx].copy(error = err.message)
-            }
-        }
-        return url
-    }
-
     fun kirim() {
         if (!bisaKirim) return
         val teks = draft.trim()
         val kutipan = balas
         val akanKirim = lampiran.toList()
+        val url = akanKirim.mapNotNull { it.url }
         draft = ""
         balas = null
         mengirim = true
         galat = null
         scope.launch {
-            val url = unggahLampiran()
-            val gagalUnggah = lampiran.any { it.error != null }
-            lampiran.removeAll { it.selesai }
-            if (gagalUnggah) {
-                galat = "Sebagian gambar gagal diunggah. Coba kirim lagi."
-                mengirim = false
-                return@launch
-            }
-
             // Satu pesan: gambar di baris pertama, keterangan menempel di bawahnya.
             val isi = when {
                 url.isNotEmpty() -> {
@@ -309,10 +303,14 @@ fun GlobalChatScreen(
                     // Jeda dihitung dari room ini; khusus foto, 2 foto memicu jeda 1 menit.
                     cooldown = room?.slowSeconds ?: 10
                     if (url.size >= 2) fotoCooldown = 60
-                    if (url.isNotEmpty()) lampiran.clear()
+                    lampiran.removeAll(akanKirim)
                     muatPesan(roomId)
                 }
-                .onFailure { galat = it.message }
+                .onFailure {
+                    galat = it.message
+                    if (draft.isBlank()) draft = teks
+                    balas = kutipan
+                }
             mengirim = false
         }
     }
@@ -327,7 +325,7 @@ fun GlobalChatScreen(
             galat = "Maksimal ${ImageUpload.MAKS_GAMBAR} gambar dalam satu pesan."
             return@rememberLauncherForActivityResult
         }
-        uris.take(sisaSlot).forEach { uri ->
+        uris.distinct().filter { u -> lampiran.none { it.uri == u } }.take(sisaSlot).forEach { uri ->
             val ukuran = ImageUpload.sizeOf(context, uri)
             if (ukuran > ImageUpload.MAKS_BYTE) {
                 val mb = ImageUpload.MAKS_BYTE / (1024 * 1024)
@@ -345,7 +343,7 @@ fun GlobalChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .kyoraAmbientGlow(),
+            .background(KyoraBackground),
     ) {
         ChatTopBar(
             judul = room?.name ?: "Chat Global",
@@ -551,7 +549,11 @@ fun GlobalChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     lampiran.forEach { item ->
-                        LampiranPreview(item = item, onRemove = { lampiran.remove(item) })
+                        LampiranPreview(
+                            item = item,
+                            onRemove = { lampiran.remove(item) },
+                            onUlang = { ulangiUnggah(lampiran, item) },
+                        )
                     }
                 }
             }
@@ -571,6 +573,7 @@ fun GlobalChatScreen(
                 onUbah = { if (it.length <= 1000) draft = it },
                 petunjuk = when {
                     cooldown > 0 -> "Tunggu ${cooldown}s…"
+                    !semuaTerunggah -> "Mengunggah foto…"
                     room?.isAnnouncement == true -> "Tulis pengumuman…"
                     else -> "Tulis pesan…"
                 },
@@ -587,7 +590,7 @@ fun GlobalChatScreen(
             val keterangan = when {
                 fotoCooldown > 0 -> "Setelah kirim 2 foto, tunggu ${fotoCooldown}s sebelum kirim foto lagi."
                 cooldown > 0 -> "Jeda room ini ${room?.slowSeconds ?: 10}s — tunggu $cooldown detik lagi."
-                adaLampiran -> "${lampiran.size}/${ImageUpload.MAKS_GAMBAR} gambar · diperkecil otomatis saat dikirim"
+                adaLampiran -> if (semuaTerunggah) "Foto siap dikirim" else "Tunggu sampai foto selesai diunggah"
                 else -> null
             }
             if (keterangan != null) {

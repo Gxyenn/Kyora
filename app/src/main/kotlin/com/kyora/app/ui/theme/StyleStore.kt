@@ -220,10 +220,10 @@ fun warnaAksen(): androidx.compose.ui.graphics.Color =
 
 /** Warna gradien gelembung chat — mengikuti aksen aktif. */
 fun chatDari(): androidx.compose.ui.graphics.Color =
-    androidx.compose.ui.graphics.Color(StyleStore.aktif.value.aksen.chatFrom)
+    androidx.compose.ui.graphics.Color(StyleStore.aktif.value.aksen.primary)
 
 fun chatKe(): androidx.compose.ui.graphics.Color =
-    androidx.compose.ui.graphics.Color(StyleStore.aktif.value.aksen.chatTo)
+    androidx.compose.ui.graphics.Color(StyleStore.aktif.value.aksen.primary)
 
 /** Warna aksen percakapan — mengikuti aksen aktif. */
 fun chatAksen(): androidx.compose.ui.graphics.Color =

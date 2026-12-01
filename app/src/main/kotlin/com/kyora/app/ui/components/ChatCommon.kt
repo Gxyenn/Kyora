@@ -4,6 +4,19 @@
 
 package com.kyora.app.ui.components
 
+import com.kyora.app.data.KyoraCloud
+import com.kyora.app.data.ImageUpload
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import android.net.Uri
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.RepeatMode
@@ -48,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,7 +83,6 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatAccent
 import com.kyora.app.ui.theme.KyoraChatFrom
 import com.kyora.app.ui.theme.chatDari
-import com.kyora.app.ui.theme.chatKe
 import com.kyora.app.ui.theme.chatAksen
 import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraForeground
@@ -90,8 +101,7 @@ import com.kyora.app.ui.theme.temaChat
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
 
 /** Ukuran tampil maksimum satu gambar di dalam gelembung. */
-private val FOTO_LEBAR_MAKS = 168.dp
-private val FOTO_TINGGI_MAKS = 210.dp
+private val FOTO_LEBAR = 232.dp
 
 /** Lampiran yang belum dikirim (masih di atas kolom tulis). */
 data class Lampiran(
@@ -100,27 +110,57 @@ data class Lampiran(
     val progres: Float = 0f,
     val selesai: Boolean = false,
     val error: String? = null,
+    /** Alamat hasil unggah; `null` selama belum selesai. */
+    val url: String? = null,
+    /** Dinaikkan untuk mengulang unggahan yang gagal. */
+    val percobaan: Int = 0,
 )
 
+/** Mengunggah setiap lampiran begitu dipilih. Membuang lampiran membatalkan unggahannya. */
+@Composable
+fun UnggahOtomatis(lampiran: SnapshotStateList<Lampiran>, cloud: KyoraCloud) {
+    val context = LocalContext.current
+    lampiran.forEach { item ->
+        key(item.uri, item.percobaan) {
+            LaunchedEffect(Unit) {
+                fun ubah(aksi: (Lampiran) -> Lampiran) {
+                    val i = lampiran.indexOfFirst { it.uri == item.uri }
+                    if (i >= 0) lampiran[i] = aksi(lampiran[i])
+                }
+                if (item.url != null) return@LaunchedEffect
+                ImageUpload.upload(context, item.uri, cloud) { p -> ubah { it.copy(progres = p) } }
+                    .onSuccess { u -> ubah { it.copy(progres = 1f, selesai = true, url = u) } }
+                    .onFailure { e -> ubah { it.copy(error = e.message ?: "Gagal") } }
+            }
+        }
+    }
+}
+
+fun ulangiUnggah(lampiran: SnapshotStateList<Lampiran>, item: Lampiran) {
+    val i = lampiran.indexOfFirst { it.uri == item.uri }
+    if (i >= 0) lampiran[i] = lampiran[i].copy(error = null, progres = 0f, percobaan = item.percobaan + 1)
+}
+
 /**
- * Pratinjau lampiran di atas kolom tulis: gambar kecil, ukuran berkas, progres unggah, dan tombol
- * buang. Karena berada di daftar ini (bukan langsung terkirim), kamu masih bisa menambah pesan.
+ * Pratinjau lampiran di atas kolom tulis: cincin kemajuan selama diunggah, centang saat siap,
+ * ketuk untuk mengulang bila gagal, dan tombol buang.
  */
 @Composable
-fun LampiranPreview(item: Lampiran, onRemove: () -> Unit) {
+fun LampiranPreview(item: Lampiran, onRemove: () -> Unit, onUlang: () -> Unit = {}) {
+    val progres by animateFloatAsState(item.progres, tween(300), label = "progresUnggah")
     Box(
         Modifier
-            .size(72.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(com.kyora.app.ui.theme.KacaBrush)
+            .size(86.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraCard)
             .border(
-                1.dp,
+                2.dp,
                 when {
-                    item.error != null -> KyoraRose.copy(alpha = 0.7f)
-                    item.progres > 0f -> chatAksen().copy(alpha = 0.6f)
+                    item.error != null -> KyoraRose
+                    item.url != null -> chatAksen()
                     else -> KyoraBorder
                 },
-                RoundedCornerShape(14.dp),
+                RoundedCornerShape(18.dp),
             ),
     ) {
         AsyncImage(
@@ -130,64 +170,55 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
         )
 
-        if (item.progres > 0f && !item.selesai) {
+        if (item.url == null) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f)),
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(enabled = item.error != null, onClick = onUlang),
                 contentAlignment = Alignment.Center,
             ) {
-                KyoraFaceLoadingRing(size = 34.dp)
+                if (item.error != null) {
+                    Text("Ulangi", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Canvas(Modifier.size(40.dp)) {
+                        val tebal = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
+                        drawCircle(Color.White.copy(alpha = 0.25f), style = tebal)
+                        drawArc(Color.White, -90f, 360f * progres, false, style = tebal)
+                    }
+                    Text(
+                        "${(progres * 100).toInt()}%",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
-        }
-
-        if (item.error != null) {
+        } else {
             Box(
                 Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(4.dp),
+                    .align(Alignment.BottomEnd)
+                    .padding(5.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(chatAksen()),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Gagal", color = KyoraRose, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                Icon(KyoraIcons.CheckCircle, "Siap dikirim", tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
 
-        // Tombol buang, selalu terlihat supaya tidak ada yang "terjebak" terkirim.
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(3.dp)
-                .size(20.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.62f))
-                .clickable(enabled = !item.selesai) { onRemove() },
+                .padding(4.dp)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.66f))
+                .clickable { onRemove() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                KyoraIcons.Close,
-                contentDescription = "Buang lampiran",
-                tint = Color.White,
-                modifier = Modifier.size(12.dp),
-            )
-        }
-
-        // Ukuran berkas asli. Gambar akan diperkecil otomatis saat diunggah, jadi angka ini
-        // adalah ukuran sebelum dikompres.
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(3.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.62f))
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-        ) {
-            Text(
-                if (item.ukuran > 0) "${item.ukuran / (1024 * 1024)} MB" else "? MB",
-                color = Color.White,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Icon(KyoraIcons.Close, "Buang lampiran", tint = Color.White, modifier = Modifier.size(13.dp))
         }
     }
 }
@@ -203,7 +234,7 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit) {
  *  • **Geser kiri/kanan** → membalas pesan ini (berlaku juga untuk pesan sendiri).
  *  • **Tekan lama** → daftar aksi: Balas, Salin teks, Hapus (kalau berhak).
  *  • **Kutipan yang dibalas bisa ditekan** → layar menggulir ke pesan aslinya dan menyorotnya.
- *  • **Foto**: satu gambar tampil kecil (maks [FOTO_LEBAR_MAKS]); dua gambar atau lebih menjadi
+ *  • **Foto**: gelembung mengikuti lebar foto ([FOTO_LEBAR]); dua gambar atau lebih menjadi
  *    satu carousel yang digeser, bukan beberapa pesan.
  *  • **Keterangan** menyatu di bawah foto, di dalam gelembung yang sama.
  */
@@ -280,8 +311,24 @@ fun ChatBubble(
     )
     val alfaSorot = if (tersorot) 0.18f + 0.14f * denyut else 0f
 
+    // Pesan yang baru tiba masuk dengan pegas lembut; pesan lama langsung tampil.
+    val baru = remember(pesanId) { System.currentTimeMillis() - createdAt < 15_000 }
+    val masuk = remember(pesanId) { Animatable(if (baru) 0f else 1f) }
+    LaunchedEffect(pesanId) {
+        masuk.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 340f))
+    }
+
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val v = masuk.value
+                alpha = v.coerceIn(0f, 1f)
+                scaleX = 0.85f + 0.15f * v
+                scaleY = 0.85f + 0.15f * v
+                translationY = (1f - v) * 48f
+                transformOrigin = TransformOrigin(if (dariAku) 1f else 0f, 1f)
+            },
         horizontalArrangement = if (dariAku) Arrangement.End else Arrangement.Start,
         // Sejajar KE ATAS: foto profil berada di baris yang sama dengan nama pengirim dan
         // pangkal gelembung. Dulu `Alignment.Bottom` membuat foto turun sampai sejajar dengan
@@ -343,16 +390,7 @@ fun ChatBubble(
             Box(
                 Modifier
                     .background(
-                        if (tersorot) {
-                            Brush.linearGradient(
-                                listOf(
-                                    chatAksen().copy(alpha = alfaSorot),
-                                    chatKe().copy(alpha = alfaSorot * 0.7f),
-                                ),
-                            )
-                        } else {
-                            Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-                        },
+                        if (tersorot) chatAksen().copy(alpha = alfaSorot) else Color.Transparent,
                         bentuk,
                     )
                     .graphicsLayer { translationX = geser * 0.32f }
@@ -390,33 +428,24 @@ fun ChatBubble(
                             onClick = { },
                             onLongClick = { menu = true },
                         )
-                        .background(
+                        .background(if (dariAku) chatAksen() else KyoraCard)
+                        .then(
+                            // Garis tepi hanya untuk pengirim berperan.
                             when {
-                                dariAku -> Brush.linearGradient(
-                                    // Pesan sendiri: gradien aksen percakapan.
-                                    listOf(chatAksen(), chatKe())
-                                )
-                                else -> Brush.verticalGradient(
-                                    // Pesan lawan: permukaan gelap dengan pantulan aksen tema sangat tipis
-                                    // di kaki gelembung — tenang tapi tidak datar.
-                                    listOf(KyoraCard, KyoraCard)
-                                )
+                                dariAku -> Modifier
+                                authorIsOwner || authorIsDeveloper ->
+                                    Modifier.border(1.5.dp, chatAksen(), bentuk)
+                                authorRole == UserRole.ADMIN ->
+                                    Modifier.border(1.5.dp, KyoraAdminBadge, bentuk)
+                                else -> Modifier
                             },
                         )
-                        .border(
-                            1.dp,
-                            when {
-                                dariAku -> Color.White.copy(alpha = 0.14f)
-                                // Garis tepi mengikuti peran: Developer aksen, admin biru.
-                                authorIsOwner || authorIsDeveloper -> chatAksen().copy(alpha = 0.55f)
-                                authorRole == UserRole.ADMIN -> KyoraAdminBadge.copy(alpha = 0.45f)
-                                else -> Color.White.copy(alpha = 0.05f)
-                            },
-                            bentuk,
-                        )
-                        .padding(if (adaGambar) 5.dp else 12.dp),
+                        .padding(
+                            horizontal = if (adaGambar) 4.dp else 14.dp,
+                            vertical = if (adaGambar) 4.dp else 9.dp,
+                        ),
                 ) {
-                    Column {
+                    Column(if (adaGambar && !deleted) Modifier.width(FOTO_LEBAR) else Modifier) {
                         // Kutipan pesan yang dibalas — bisa diketuk untuk melompat ke aslinya.
                         if (replyId.isNotBlank()) {
                             // Sengaja TANPA `fillMaxWidth`: dulu baris kutipan memaksa gelembung
@@ -492,6 +521,7 @@ fun ChatBubble(
                                             keterangan = "Gambar ${halaman + 1} dari ${images.size}",
                                             onOpen = { onOpenImage(images[halaman]) },
                                             onLongPress = { menu = true },
+                                            rasioTetap = 1f,
                                         )
                                     }
                                     Box(
@@ -526,6 +556,15 @@ fun ChatBubble(
                                 )
                             }
                         }
+
+                        Text(
+                            waktuRingkas(createdAt),
+                            color = if (dariAku) Color.White.copy(alpha = 0.75f) else KyoraMutedForeground,
+                            fontSize = 9.5.sp,
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .padding(top = 3.dp, end = if (adaGambar) 6.dp else 0.dp),
+                        )
 
                         // Daftar aksi tekan-lama.
                         DropdownMenu(
@@ -586,24 +625,13 @@ fun ChatBubble(
                     }
                 }
             }
-
-            Spacer(Modifier.height(3.dp))
-            Text(
-                waktuRingkas(createdAt),
-                color = KyoraMutedForeground.copy(alpha = 0.85f),
-                fontSize = 10.sp,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
         }
     }
 }
 
 /**
- * Satu gambar di dalam gelembung.
- *
- * Ukurannya **dibatasi** ([FOTO_LEBAR_MAKS] × [FOTO_TINGGI_MAKS]) supaya foto tidak lagi memenuhi
- * layar seperti sebelumnya. Rasio aslinya dipertahankan (dibaca dari gambar setelah termuat),
- * jadi tidak ada bagian yang terpotong maupun ruang kosong di sisinya.
+ * Satu gambar di dalam gelembung: selebar [FOTO_LEBAR], tingginya mengikuti rasio asli (dibatasi
+ * supaya foto yang sangat panjang atau lebar tetap rapi). Gelembungnya pas mengelilingi foto.
  */
 @Composable
 private fun FotoPesan(
@@ -611,24 +639,26 @@ private fun FotoPesan(
     keterangan: String,
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
+    /** Rasio tetap untuk carousel; `null` = ikuti gambar. */
+    rasioTetap: Float? = null,
 ) {
-    var rasio by remember(url) { mutableStateOf<Float?>(null) }
+    var rasio by remember(url) { mutableStateOf(1f) }
 
     AsyncImage(
         model = url,
         contentDescription = keterangan,
-        contentScale = ContentScale.Fit,
+        contentScale = ContentScale.Crop,
         onSuccess = { keadaan ->
             val ukuran = keadaan.painter.intrinsicSize
             if (ukuran.width > 0f && ukuran.height > 0f) {
-                rasio = ukuran.width / ukuran.height
+                rasio = (ukuran.width / ukuran.height).coerceIn(0.7f, 1.8f)
             }
         },
         modifier = Modifier
-            .widthIn(max = FOTO_LEBAR_MAKS)
-            .heightIn(max = FOTO_TINGGI_MAKS)
-            .then(rasio?.let { Modifier.aspectRatio(it) } ?: Modifier)
-            .clip(RoundedCornerShape(14.dp))
+            .fillMaxWidth()
+            .aspectRatio(rasioTetap ?: rasio)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black.copy(alpha = 0.2f))
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
     )
 }
