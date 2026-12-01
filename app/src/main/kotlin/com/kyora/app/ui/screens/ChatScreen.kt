@@ -132,9 +132,17 @@ fun ChatScreen(
     val isAdmin = repo.currentUser?.role == com.kyora.app.data.UserRole.ADMIN
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    // Salinan cache langsung dipakai sejak bingkai pertama, sudah di posisi pesan terbaru.
+    val tersimpanAwal = remember(peerId) {
+        repo.cloud.cachePesanDm(peerId).orEmpty()
+            .filterNot { it.kind == "feedback" }
+            .sortedBy { it.createdAt }
+    }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (tersimpanAwal.size - 1).coerceAtLeast(0),
+    )
 
-    var pesan by remember { mutableStateOf<List<InboxItem>>(emptyList()) }
+    var pesan by remember(peerId) { mutableStateOf(tersimpanAwal) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -240,9 +248,11 @@ fun ChatScreen(
 
     // Pesan baru muncul sendiri: disegarkan berkala, dan seketika saat push masuk.
     LaunchedEffect(peerId, ChatAktif.sinyal) {
+        // Pemuatan pertama langsung jalan (tidak menunggu animasi buka layar selesai).
+        muat()
         while (true) {
-            if (siklusHidup.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) muat()
             delay(3_000)
+            if (siklusHidup.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) muat()
         }
     }
 

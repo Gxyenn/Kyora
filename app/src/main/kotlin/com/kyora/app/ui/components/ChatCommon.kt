@@ -101,7 +101,7 @@ import com.kyora.app.ui.theme.temaChat
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
 
 /** Ukuran tampil maksimum satu gambar di dalam gelembung. */
-private val FOTO_LEBAR = 232.dp
+private val FOTO_LEBAR = 180.dp
 
 /** Lampiran yang belum dikirim (masih di atas kolom tulis). */
 data class Lampiran(
@@ -651,7 +651,7 @@ private fun FotoPesan(
         onSuccess = { keadaan ->
             val ukuran = keadaan.painter.intrinsicSize
             if (ukuran.width > 0f && ukuran.height > 0f) {
-                rasio = (ukuran.width / ukuran.height).coerceIn(0.7f, 1.8f)
+                rasio = (ukuran.width / ukuran.height).coerceIn(0.8f, 1.7f)
             }
         },
         modifier = Modifier

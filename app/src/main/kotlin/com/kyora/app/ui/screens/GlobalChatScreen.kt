@@ -148,7 +148,8 @@ fun GlobalChatScreen(
                 ?: (rooms.firstOrNull { !it.isAnnouncement }?.id ?: rooms.firstOrNull()?.id.orEmpty()),
         )
     }
-    var pesan by remember { mutableStateOf<List<GlobalMessage>>(emptyList()) }
+    // Salinan cache room awal langsung tampil sejak bingkai pertama.
+    var pesan by remember { mutableStateOf(repo.cloud.cachePesanGlobal(roomId).orEmpty()) }
     var draft by remember { mutableStateOf("") }
     var mengirim by remember { mutableStateOf(false) }
     var galat by remember { mutableStateOf<String?>(null) }
