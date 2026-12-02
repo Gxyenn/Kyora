@@ -294,6 +294,7 @@ fun ChatManagerScreen(
                         adminTagStyle = u.adminTagStyle,
                         label = u.tag,
                         admin = u.role.wire == "admin",
+                        idPublik = u.publicId,
                         pesan = if (u.publicId.isNotBlank()) "ID ${u.publicId}" else null,
                         frameStyle = u.avatarFrame.ifBlank { null },
                         onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
@@ -348,6 +349,7 @@ fun ChatManagerScreen(
                             pemilik = true,
                             devTagStyle = developer!!.devTagStyle,
                             admin = true,
+                            idPublik = developer!!.publicId,
                             frameStyle = developer!!.avatarFrame.ifBlank { null },
                             onClick = {
                                 onOpenChat(developer!!.id, developer!!.displayName, developer!!.avatarUrl)
@@ -378,6 +380,7 @@ fun ChatManagerScreen(
                         devTagStyle = t.devTagStyle,
                         adminTagStyle = t.adminTagStyle,
                         admin = t.isAdmin,
+                        idPublik = t.publicId,
                         frameStyle = t.avatarFrame.ifBlank { null },
                         // Pesan bergambar **tidak pernah** menampilkan URL-nya di daftar —
                         // cukup penanda "Foto" (atau jumlahnya). URL mentah di daftar percakapan
@@ -506,6 +509,7 @@ private fun BarisOrang(
     unggulan: Boolean,
     label: String,
     admin: Boolean,
+    idPublik: String = "",
     pesan: String? = null,
     waktu: String = "",
     unread: Int = 0,
@@ -552,6 +556,10 @@ private fun BarisOrang(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (idPublik.isNotBlank()) {
+                    Spacer(Modifier.width(4.dp))
+                    com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 6.5f)
+                }
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pemilik,
                     role = if (admin) com.kyora.app.data.UserRole.ADMIN

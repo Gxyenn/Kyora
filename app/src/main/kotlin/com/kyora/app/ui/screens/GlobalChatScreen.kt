@@ -837,6 +837,11 @@ private fun PengumumanItem(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { onOpenProfile() },
                 )
+                com.kyora.app.ui.components.KyoraIdChip(
+                    pesan.author.publicId,
+                    fontSize = 6.5f,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pesan.author.isOwner,
                     role = pesan.author.role,

@@ -148,6 +148,8 @@ data class ChatPartner(
     val tag: String = "",
     /** Username kustom, kalau pengguna mengisinya. */
     val username: String = "",
+    /** ID publik singkat untuk ditampilkan di daftar percakapan. */
+    val publicId: String = "",
     /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
     val avatarFrame: String = "",
     val devTagStyle: String = "",
@@ -222,6 +224,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     role = UserRole.fromWire(o.optString("role")),
                     tag = o.optString("tag"),
                     username = o.optString("username"),
+                    publicId = o.optString("public_id"),
                     avatarFrame = o.optString("avatar_frame"),
                     devTagStyle = o.optString("dev_tag_style"),
                     adminTagStyle = o.optString("admin_tag_style"),
@@ -469,6 +472,8 @@ data class ChatPeer(
     val tag: String = "",
     /** Nama kustom pengguna, bila diisi. Menang atas nama akun Google. */
     val username: String = "",
+    /** ID publik singkat — tampil di subjudul percakapan. */
+    val publicId: String = "",
     /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
     val avatarFrame: String = "",
     val devTagStyle: String = "",
@@ -509,6 +514,7 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
         role = UserRole.fromWire(o.optString("role")),
         tag = o.optString("tag"),
         username = o.optString("username"),
+        publicId = o.optString("public_id"),
         avatarFrame = o.optString("avatar_frame"),
         devTagStyle = o.optString("dev_tag_style"),
         adminTagStyle = o.optString("admin_tag_style"),
@@ -544,6 +550,9 @@ data class PublicProfile(
     val devTagStyle: String = "",
     /** Bingkai foto profil (khusus Developer & admin). */
     val avatarFrame: String = "",
+    /** Foto latar kartu profil (semua pengguna). */
+    val backgroundUrl: String = "",
+    val backgroundBlur: Boolean = false,
     val createdAt: Long = 0L,
     val lastSeenAt: Long = 0L,
     val comments: Int = 0,
@@ -658,6 +667,8 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         adminTagStyle = o.optString("admin_tag_style"),
         devTagStyle = o.optString("dev_tag_style"),
         avatarFrame = o.optString("avatar_frame"),
+        backgroundUrl = o.optString("background_url"),
+        backgroundBlur = o.optBoolean("background_blur", false),
         createdAt = o.optLong("created_at", 0L),
         lastSeenAt = o.optLong("last_seen_at", 0L),
         comments = o.optInt("comments", 0),

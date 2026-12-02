@@ -416,6 +416,11 @@ fun ChatScreen(
                 )
             },
             lencana = {
+                com.kyora.app.ui.components.KyoraIdChip(
+                    lawan?.publicId.orEmpty(),
+                    fontSize = 7f,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = false,
                     role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,

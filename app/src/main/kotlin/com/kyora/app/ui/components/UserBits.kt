@@ -396,6 +396,34 @@ fun DevRoleChip(
     }
 }
 
+/**
+ * Pil kecil berisi **ID publik** pengguna (1–9 digit).
+ *
+ * ID ini bukan data sensitif — justru dipakai orang untuk menyebut/mencari akun. Ditampilkan
+ * ringkas di samping nama pada komentar, chat, dan kartu profil.
+ */
+@Composable
+fun KyoraIdChip(id: String, modifier: Modifier = Modifier, fontSize: Float = 8f) {
+    if (id.isBlank()) return
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(KyoraPrimary.copy(alpha = 0.14f))
+            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "ID $id",
+            color = KyoraPrimary,
+            fontSize = fontSize.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.2.sp,
+            maxLines = 1,
+        )
+    }
+}
+
 /** Nama pengguna + centang biru bila (dan hanya bila) admin. */
 @Composable
 fun UserNameWithRole(
@@ -415,6 +443,8 @@ fun UserNameWithRole(
     devTagStyle: String = "",
     /** Gaya pita tag ADMIN milik pengguna ini (diatur pemilik di panel). */
     adminTagStyle: String = "",
+    /** ID publik singkat yang ditampilkan di samping nama. */
+    publicId: String = "",
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Lebar nama dibatasi `weight` DI SINI (bukan oleh pemanggil). Sebelumnya pemanggil yang
@@ -430,6 +460,10 @@ fun UserNameWithRole(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
+        if (publicId.isNotBlank()) {
+            Spacer(Modifier.width(4.dp))
+            KyoraIdChip(publicId, fontSize = (fontSize - 4f).coerceAtLeast(6.5f))
+        }
         LencanaPeran(
             isOwner = isOwner,
             role = role,

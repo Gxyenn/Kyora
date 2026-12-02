@@ -67,6 +67,10 @@ data class KyoraUser(
     val adminTagStyle: String = "",
     /** Bingkai foto profil (khusus Developer & admin), mis. `"ring.aurora"`. */
     val avatarFrame: String = "",
+    /** Foto latar kartu profil (semua pengguna). Kosong = gradien tema bawaan. */
+    val backgroundUrl: String = "",
+    /** Tampilkan latar dengan efek blur. */
+    val backgroundBlur: Boolean = false,
     /**
      * **ID publik** — angka 1–9 digit yang ditampilkan ke pengguna lain.
      *
@@ -93,6 +97,8 @@ data class CommentAuthor(
     val role: UserRole = UserRole.MEMBER,
     /** Username kustom, kalau pengirim mengisinya. */
     val username: String = "",
+    /** ID publik singkat — ditampilkan di samping nama supaya orang mudah dikenali. */
+    val publicId: String = "",
     /** Label dari Developer, mis. "Moderator". */
     val tag: String = "",
     /** Boleh membuka panel Developer (pengaturan pemilik). */
@@ -165,6 +171,8 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("dev_tag_style", devTagStyle)
     .put("admin_tag_style", adminTagStyle)
     .put("avatar_frame", avatarFrame)
+    .put("background_url", backgroundUrl)
+    .put("background_blur", backgroundBlur)
     .put("public_id", publicId)
 
 internal fun parseUser(o: JSONObject): KyoraUser {
@@ -184,6 +192,8 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         devTagStyle = o.optString("dev_tag_style"),
         adminTagStyle = o.optString("admin_tag_style"),
         avatarFrame = o.optString("avatar_frame"),
+        backgroundUrl = o.optString("background_url"),
+        backgroundBlur = o.optBoolean("background_blur", false),
         publicId = o.optString("public_id").takeIf { it.isNotBlank() }.orEmpty(),
     )
 }
@@ -194,6 +204,7 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
     .put("avatar_url", avatarUrl ?: "")
     .put("role", role.wire)
     .put("username", username)
+    .put("public_id", publicId)
     .put("tag", tag)
     .put("is_developer", isDeveloper)
     .put("is_owner", isOwner)
@@ -223,6 +234,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
         role = UserRole.fromWire(o.optString("role")),
         username = o.optString("username"),
+        publicId = o.optString("public_id"),
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
         avatarFrame = o.optString("avatar_frame"),

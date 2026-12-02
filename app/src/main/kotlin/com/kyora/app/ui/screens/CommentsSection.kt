@@ -253,6 +253,7 @@ fun CommentsSection(
                 role = me.role,
                 frameStyle = me.avatarFrame.ifBlank { null },
                 tag = me.tag,
+                publicId = me.publicId,
                 isOwner = com.kyora.app.data.AccountConfig.isOwner(me.email),
                 devTagStyle = me.devTagStyle,
                 adminTagStyle = me.adminTagStyle,
@@ -707,6 +708,7 @@ private fun CommentItem(
                         isOwner = comment.author.isOwner,
                         devTagStyle = comment.author.devTagStyle,
                         adminTagStyle = comment.author.adminTagStyle,
+                        publicId = comment.author.publicId,
                     )
                 }
 
@@ -867,6 +869,7 @@ private fun Composer(
     onCancelReply: (() -> Unit)? = null,
     frameStyle: String? = null,
     tag: String = "",
+    publicId: String = "",
     isOwner: Boolean = false,
     devTagStyle: String = "",
     adminTagStyle: String = "",
@@ -897,6 +900,7 @@ private fun Composer(
                     role,
                     fontSize = 11f,
                     tag = tag,
+                    publicId = publicId,
                     isOwner = isOwner,
                     devTagStyle = devTagStyle,
                     adminTagStyle = adminTagStyle,

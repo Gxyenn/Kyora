@@ -876,6 +876,12 @@ class KyoraRepo(context: Context) {
         return cloud.updateAvatar(user, url).map { tersimpan -> currentUser = tersimpan }
     }
 
+    /** Simpan / lepas background kartu profil, termasuk pilihan blur. */
+    suspend fun simpanBackground(url: String, blur: Boolean): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.updateBackground(user, url, blur).map { tersimpan -> currentUser = tersimpan }
+    }
+
     /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */
     suspend fun simpanIkonProfil(items: JSONArray): Result<Unit> {
         val hasil = cloud.saveAvatarIcons(items)

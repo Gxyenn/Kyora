@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,31 +24,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.PublicProfile
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.KyoraAccent
-import com.kyora.app.ui.theme.KyoraAdminBadge
-import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
-import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.KyoraSuccess
 import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Kartu profil pengguna.
  *
- * Muncul ketika nama atau foto di komentar ditekan. Isinya sengaja singkat dan pasti: siapa
- * orangnya (nama, username), perannya (DEVELOPER / ADMIN / MEMBER), label dari Developer,
- * kapan bergabung, terakhir terlihat, dan berapa komentar yang pernah ia tulis — plus satu
- * tombol **Chat** supaya percakapan bisa langsung dimulai dari tempat itu.
+ * Susunannya **terpusat**: foto di tengah dengan **background** di belakangnya (foto pilihan
+ * pengguna, opsional blur), lalu nama, username, ID, dan label peran di bawahnya. Semua info
+ * pendukung ada di kartu terpisah di bawah supaya bagian identitas tetap bersih.
  *
- * Email hanya ditampilkan bila server mengizinkannya (Developer, atau akun sendiri). Untuk
- * pengguna biasa kolomnya kosong dan barisnya tidak digambar — jadi tidak ada kotak kosong.
+ * Email hanya ditampilkan bila server mengizinkannya (akun sendiri) — selain itu barisnya tidak
+ * digambar sama sekali.
  */
 @Composable
 fun UserProfileSheet(
@@ -56,75 +54,113 @@ fun UserProfileSheet(
     onChat: () -> Unit,
 ) {
     KyoraSheet(onDismiss = onDismiss) {
-        SheetHeader(
-            title = profile?.displayName ?: "Profil pengguna",
-            subtitle = profile?.let { "@${it.username}" }?.takeIf { profile.username.isNotBlank() }
-                ?: "Informasi akun",
-            icon = KyoraIcons.Person,
-        )
-
         when {
             error != null -> {
+                SheetHeader(
+                    title = "Profil pengguna",
+                    subtitle = "Tidak bisa dimuat",
+                    icon = KyoraIcons.Person,
+                )
                 Text(error, color = com.kyora.app.ui.theme.KyoraRose, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
             }
 
             profile == null -> {
+                SheetHeader(
+                    title = "Profil pengguna",
+                    subtitle = "Memuat…",
+                    icon = KyoraIcons.Person,
+                )
                 Box(Modifier.fillMaxWidth().padding(vertical = 30.dp), contentAlignment = Alignment.Center) {
                     LoadingDots()
                 }
             }
 
             else -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    UserAvatar(profile.avatarUrl, profile.displayName, size = 62.dp, frameStyle = profile.avatarFrame.ifBlank { null })
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                profile.displayName,
-                                color = KyoraForeground,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                            )
-                            if (profile.isOwner) {
-                                Spacer(Modifier.width(2.dp))
-                                DevBadge(size = 15.dp, gaya = profile.devTagStyle)
-                            } else if (profile.isAdmin) {
-                                Spacer(Modifier.width(2.dp))
-                                AdminBadge(size = 15.dp)
-                            }
-                        }
-                        if (profile.username.isNotBlank()) {
-                            Text("@${profile.username}", color = KyoraMutedForeground, fontSize = 11.sp)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        RoleChips(profile)
+                // ── Sampul + foto ───────────────────────────────────────────────────────────
+                Box(Modifier.fillMaxWidth()) {
+                    ProfileBackdrop(
+                        url = profile.backgroundUrl,
+                        blur = profile.backgroundBlur,
+                        modifier = Modifier.fillMaxWidth().height(152.dp),
+                        radius = 24.dp,
+                    )
+                    // Foto menindih tepi bawah sampul; cincin warna kartu memisahkannya.
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(y = 50.dp)
+                            .size(106.dp)
+                            .clip(CircleShape)
+                            .background(KyoraCard)
+                            .padding(4.dp),
+                    ) {
+                        UserAvatar(
+                            profile.avatarUrl,
+                            profile.displayName,
+                            size = 98.dp,
+                            frameStyle = profile.avatarFrame.ifBlank { null },
+                        )
                     }
+                }
+                Spacer(Modifier.height(58.dp))
+
+                // ── Identitas (semua terpusat) ──────────────────────────────────────────────
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        profile.displayName,
+                        color = KyoraForeground,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (profile.isOwner) {
+                        Spacer(Modifier.width(5.dp))
+                        DevBadge(size = 16.dp, gaya = profile.devTagStyle)
+                    } else if (profile.isAdmin) {
+                        Spacer(Modifier.width(5.dp))
+                        AdminBadge(size = 16.dp)
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    profile.username.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Pengguna Kyora",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (profile.publicId.isNotBlank()) {
+                        KyoraIdChip(profile.publicId, fontSize = 9f)
+                    }
+                    RoleChips(profile)
                 }
 
                 Spacer(Modifier.height(16.dp))
 
+                // ── Info pendukung ──────────────────────────────────────────────────────────
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                        .kacaCair(RoundedCornerShape(16.dp), elevasi = 14.dp)
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (profile.publicId.isNotBlank()) {
-                        ProfileFact(KyoraIcons.Person, "ID pengguna", profile.publicId)
-                    }
                     if (profile.email.isNotBlank()) {
                         ProfileFact(KyoraIcons.Notif, "Email", profile.email)
                     }
                     ProfileFact(KyoraIcons.Comment, "Komentar", "${profile.comments}")
-                    ProfileFact(
-                        KyoraIcons.CalendarMonth,
-                        "Bergabung",
-                        tanggalRingkas(profile.createdAt),
-                    )
+                    ProfileFact(KyoraIcons.CalendarMonth, "Bergabung", tanggalRingkas(profile.createdAt))
                     ProfileFact(
                         KyoraIcons.History,
                         "Terakhir terlihat",
@@ -142,7 +178,12 @@ fun UserProfileSheet(
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Ini akunmu", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Ini akunmu · atur background di Edit Profil",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 } else {
                     Row(
@@ -162,7 +203,12 @@ fun UserProfileSheet(
                             modifier = Modifier.size(17.dp),
                         )
                         Spacer(Modifier.width(9.dp))
-                        Text("Chat dengan ${profile.displayName}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Chat dengan ${profile.displayName}",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -171,19 +217,15 @@ fun UserProfileSheet(
 }
 
 /**
- * **Satu** label peran saja.
+ * **Satu** label peran saja, ditampilkan di tengah bawah identitas.
  *
- * Sebelumnya bisa tampil dua label sekaligus (mis. "DEVELOPER" dan "MODERATOR"), padahal yang
- * dimaksudkan hanya satu: label yang diberikan Developer saat mengangkat admin. Sekarang label itu
- * yang dipakai; kalau kosong, baru peran umum.
+ * Hanya pemilik asli yang memakai lencana DEVELOPER. Admin tampil sebagai ADMIN (atau label
+ * kustomnya), dan member biasa selalu tampil MEMBER.
  */
 @Composable
 private fun RoleChips(profile: PublicProfile) {
-    // Hanya pemilik asli yang memakai lencana DEVELOPER. Admin yang diberi akses panel tampil
-    // sebagai ADMIN (atau label kustomnya), dan member biasa selalu tampil MEMBER - tidak pernah
-    // diberi label "Developer".
+    if (profile.publicId.isNotBlank()) Spacer(Modifier.width(6.dp))
     if (profile.isOwner || profile.isAdmin) {
-        // Medali sudah tampil di samping nama, jadi di sini cukup pitanya.
         LencanaPeran(
             isOwner = profile.isOwner,
             role = profile.role,

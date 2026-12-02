@@ -29,6 +29,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +73,7 @@ import com.kyora.app.ui.components.TemaTagDev
 import com.kyora.app.ui.components.TEMA_TAG_DEV
 import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.ProfileBackdrop
 import com.kyora.app.ui.components.WARNA_TAG_DEV
 import com.kyora.app.ui.components.WarnaTagDev
 import com.kyora.app.ui.components.gayaTagDev
@@ -146,10 +149,17 @@ fun ProfileSettingsScreen(
     var bingkaiTersimpan by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
     var bingkaiDipilih by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
 
+    // Background profil — tersedia untuk SEMUA pengguna (bukan hanya Developer/admin).
+    var backgroundTersimpan by remember(user?.id) { mutableStateOf(user?.backgroundUrl.orEmpty()) }
+    var blurTersimpan by remember(user?.id) { mutableStateOf(user?.backgroundBlur == true) }
+    var backgroundDipilih by remember(user?.id) { mutableStateOf(user?.backgroundUrl.orEmpty()) }
+    var blurDipilih by remember(user?.id) { mutableStateOf(user?.backgroundBlur == true) }
+
     val adaPerubahan = avatarDipilih != avatarTersimpan ||
         (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan) ||
         (bolehAturTag && tagDipilih.kode != tagTersimpan) ||
-        ((pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) && bingkaiDipilih != bingkaiTersimpan)
+        ((pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) && bingkaiDipilih != bingkaiTersimpan) ||
+        backgroundDipilih != backgroundTersimpan || blurDipilih != blurTersimpan
     val bolehSimpan = adaPerubahan && !sibuk && namaBaru.trim().isNotEmpty()
 
     // Foto yang baru dipilih dan sedang menunggu penyesuaian di layar atur foto (full screen).
@@ -159,6 +169,28 @@ fun ProfileSettingsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         // Jangan langsung unggah — arahkan dulu ke layar atur foto (zoom + posisi + ceklis).
         uriAturFoto = uri
+    }
+
+    // Background tidak perlu dipotong: tampil memenuhi area, jadi langsung diunggah ke Imgur
+    // (dengan cadangan otomatis) dan disimpan sebagai pratinjau sampai tombol Simpan ditekan.
+    val pilihBackground = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            sibuk = true
+            galat = false
+            progres = 0f
+            pesan = "Mengunggah background…"
+            ImageUpload.upload(context, uri, repo.cloud) { progres = it }
+                .onSuccess { url ->
+                    backgroundDipilih = url
+                    pesan = "Background dipilih. Tekan Simpan untuk menerapkannya."
+                }
+                .onFailure {
+                    galat = true
+                    pesan = it.message ?: "Unggahan background gagal"
+                }
+            sibuk = false
+        }
     }
 
     // Setelah ceklis di layar atur foto: unggah hasil potongan ke Imgur, jadikan pratinjau avatar.
@@ -208,6 +240,10 @@ fun ProfileSettingsScreen(
                 repo.simpanBingkaiFoto(bingkaiDipilih)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan bingkai" }
             }
+            if (gagalPesan == null && (backgroundDipilih != backgroundTersimpan || blurDipilih != blurTersimpan)) {
+                repo.simpanBackground(backgroundDipilih, blurDipilih)
+                    .onFailure { gagalPesan = it.message ?: "Gagal menyimpan background" }
+            }
 
             val terbaru = repo.currentUser
             avatarTersimpan = terbaru?.avatarUrl
@@ -218,6 +254,10 @@ fun ProfileSettingsScreen(
             tagDipilih = gayaTagDev(terbaru?.devTagStyle)
             bingkaiTersimpan = terbaru?.avatarFrame.orEmpty()
             bingkaiDipilih = bingkaiTersimpan
+            backgroundTersimpan = terbaru?.backgroundUrl.orEmpty()
+            backgroundDipilih = backgroundTersimpan
+            blurTersimpan = terbaru?.backgroundBlur == true
+            blurDipilih = blurTersimpan
 
             if (gagalPesan == null) {
                 galat = false
@@ -408,6 +448,89 @@ fun ProfileSettingsScreen(
                             progress = { progres.coerceIn(0f, 1f) },
                             color = KyoraPrimary,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(4.dp),
+                        )
+                    }
+                }
+            }
+
+            item {
+                KartuBagian(
+                    KyoraIcons.Image,
+                    "Background Profil",
+                    "Semua pengguna bisa memasang foto latar kartu profil. Tidak wajib — tanpa foto, " +
+                        "latar kembali ke gradien tema.",
+                ) {
+                    Box(Modifier.fillMaxWidth().height(136.dp)) {
+                        ProfileBackdrop(
+                            url = backgroundDipilih.takeIf { it.isNotBlank() },
+                            blur = blurDipilih,
+                            modifier = Modifier.fillMaxSize(),
+                            radius = 18.dp,
+                        )
+                        if (backgroundDipilih.isBlank()) {
+                            Text(
+                                "Belum ada background",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        }
+                        Box(
+                            Modifier.align(Alignment.BottomStart).padding(10.dp),
+                        ) {
+                            UserAvatar(
+                                avatarDipilih,
+                                user?.displayName ?: "Kamu",
+                                size = 40.dp,
+                                frameStyle = bingkaiDipilih.ifBlank { null },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TombolFoto(
+                            "Unggah background", KyoraIcons.Image, utama = true, aktif = !sibuk,
+                            modifier = Modifier.weight(1f),
+                        ) { pilihBackground.launch("image/*") }
+                        TombolFoto(
+                            "Hapus", KyoraIcons.DeleteSweep, utama = false, aktif = !sibuk && backgroundDipilih.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            backgroundDipilih = ""
+                            blurDipilih = false
+                            pesan = "Background akan dilepas saat Simpan ditekan."
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(com.kyora.app.ui.theme.KyoraSecondary)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Efek blur", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Background dibuat lembut supaya nama tetap jelas.",
+                                color = KyoraMutedForeground, fontSize = 9.5.sp,
+                            )
+                        }
+                        Switch(
+                            checked = blurDipilih,
+                            onCheckedChange = { blurDipilih = it },
+                            enabled = !sibuk && backgroundDipilih.isNotBlank(),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = KyoraPrimary,
+                                uncheckedThumbColor = KyoraMutedForeground,
+                                uncheckedTrackColor = KyoraBorder,
+                            ),
                         )
                     }
                 }
