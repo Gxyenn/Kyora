@@ -422,13 +422,13 @@ private fun IdentityCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    // Tanpa border/clip tambahan: bingkai avatar sudah menggambar lingkarannya
-                    // sendiri. Border luar membuat tepinya terlihat rusak.
+                    // Ruang harus memuat bingkai (1,44× foto). Foto 92dp → ±132dp, muat di
+                    // area 176dp bersama label peran di bawahnya.
                     Modifier
                         .background(Color.White.copy(alpha = 0.05f), CircleShape)
                         .padding(4.dp),
                 ) {
-                    UserAvatar(avatarUrl, name, 104.dp, frameStyle = avatarFrame.ifBlank { null })
+                    UserAvatar(avatarUrl, name, 92.dp, frameStyle = avatarFrame.ifBlank { null })
                 }
                 Spacer(Modifier.height(7.dp))
                 Text(

@@ -86,25 +86,31 @@ fun UserProfileSheet(
                         radius = 24.dp,
                     )
                     // Foto menindih tepi bawah sampul; cincin warna kartu memisahkannya.
+                    // Bingkai avatar menggambar sampai 1,44× ukuran foto. Kotak ini HARUS cukup
+                    // besar (bukan 106dp seperti sebelumnya), kalau tidak bingkai terpotong dan
+                    // terlihat rusak/bergerigi. Foto 92dp → bingkai ±132dp, kotak 134dp.
                     Box(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .offset(y = 50.dp)
-                            .size(106.dp)
-                            // Jangan di-clip: bingkai avatar menggambar ornamen di luar lingkaran.
-                            // Clip(CircleShape) memotongnya sehingga border terlihat patah/bergerigi.
-                            .background(KyoraCard, CircleShape)
-                            .padding(4.dp),
+                            .offset(y = 52.dp)
+                            .size(134.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
+                        // Cincin latar di belakang foto, tanpa memotong ornamen bingkai.
+                        Box(
+                            Modifier
+                                .size(100.dp)
+                                .background(KyoraCard, CircleShape),
+                        )
                         UserAvatar(
                             profile.avatarUrl,
                             profile.displayName,
-                            size = 98.dp,
+                            size = 92.dp,
                             frameStyle = profile.avatarFrame.ifBlank { null },
                         )
                     }
                 }
-                Spacer(Modifier.height(58.dp))
+                Spacer(Modifier.height(60.dp))
 
                 // ── Identitas (semua terpusat) ──────────────────────────────────────────────
                 Row(
