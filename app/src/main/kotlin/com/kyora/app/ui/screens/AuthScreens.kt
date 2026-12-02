@@ -164,43 +164,36 @@ private const val SPLASH_HOLD_MS = 1750L
 fun SplashScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
     var started by remember { mutableStateOf(false) }
-    // Keadaan koneksi dipantau dari pembuka: kalau internet putus, penanda memuat tetap berjalan
-    // sambil memberi tahu pengguna apa yang sedang terjadi. Nilainya mulai dari `true` supaya
-    // peringatan tidak berkedip di awal peluncuran, saat jaringan baru selesai divalidasi.
-    // Benar bila perangkat sudah dipastikan tanpa internet: pembuka **ditahan** di sini sampai
-    // koneksi kembali. Tanpa internet, katalog dan akun tidak bisa dimuat sama sekali, jadi masuk
-    // ke aplikasi hanya akan menampilkan halaman kosong — lebih baik menunggu di sini dengan
-    // keterangan yang jelas.
+    // Lihat catatan di versi sebelumnya: tanpa internet pembuka ditahan di sini.
     var menunggu by remember { mutableStateOf(false) }
-    val mascot by animateFloatAsState(
+
+    // Hanya dua gerakan, keduanya halus:
+    //  1. seluruh isi muncul sekali — naik sedikit sambil memudar masuk;
+    //  2. maskot "bernapas" sangat tipis (±1,5%), tidak pernah berhenti.
+    // Cincin berputar dan gelombang memancar dihapus: itulah yang membuat pembuka terasa ramai
+    // dan tidak nyambung dengan bahasa visual "kaca & cahaya" di layar lain.
+    val masuk by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = tween(720, easing = EaseOutCubic),
-        label = "splashMascot",
-    )
-    val title by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(560, delayMillis = 220, easing = EaseOutCubic),
-        label = "splashTitle",
-    )
-    val subtitle by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(560, delayMillis = 340, easing = EaseOutCubic),
-        label = "splashSubtitle",
+        animationSpec = tween(620, easing = EaseOutCubic),
+        label = "splashMasuk",
     )
     val bar by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(SPLASH_HOLD_MS.toInt(), easing = LinearEasing),
         label = "splashBar",
     )
+    val waktu = rememberInfiniteTransition(label = "splashWaktu")
+    val napas by waktu.animateFloat(
+        0.985f, 1.015f,
+        infiniteRepeatable(tween(3400, easing = EaseInOut), RepeatMode.Reverse),
+        label = "splashNapas",
+    )
 
-    // Tanpa internet, pembuka **ditahan** di sini. Pilihannya (buka Unduhan atau coba lagi) ada
-    // di satu popup offline milik root, jadi layar ini cukup menampilkan statusnya.
     LaunchedEffect(Unit) {
         started = true
         var gagal = 0
         while (!Koneksi.online(context)) {
             gagal++
-            // Baru dinyatakan putus setelah dua kali berturut-turut gagal.
             if (gagal >= 2) menunggu = true
             delay(1_200)
         }
@@ -209,154 +202,99 @@ fun SplashScreen(onFinished: () -> Unit) {
         onFinished()
     }
 
-    Box(
-        Modifier.fillMaxSize().introSurface(),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Cahaya lembut di belakang maskot — memberi kedalaman tanpa gambar tambahan.
+    Box(Modifier.fillMaxSize().introSurface()) {
+        // Satu semburat lembut di belakang maskot — cukup untuk memberi kedalaman.
         Box(
             Modifier
-                .size(340.dp)
+                .size(320.dp)
+                .align(Alignment.Center)
+                .graphicsLayer { alpha = masuk * 0.9f }
                 .background(
                     Brush.radialGradient(
-                        listOf(KyoraPrimary.copy(alpha = 0.16f), Color.Transparent),
-                    )
-                )
+                        listOf(KyoraPrimary.copy(alpha = 0.13f), Color.Transparent),
+                    ),
+                ),
         )
 
-        val waktu = rememberInfiniteTransition(label = "splashWaktu")
-        val putar by waktu.animateFloat(
-            0f, 360f,
-            infiniteRepeatable(tween(2600, easing = LinearEasing)),
-            label = "splashPutar",
-        )
-        val denyut by waktu.animateFloat(
-            0f, 1f,
-            infiniteRepeatable(tween(1500, easing = EaseInOut), RepeatMode.Reverse),
-            label = "splashDenyut",
-        )
-        // Maskot muncul membal, bukan sekadar memudar.
-        val pegas = remember { Animatable(0f) }
-        LaunchedEffect(Unit) {
-            pegas.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 180f))
-        }
-        val warnaCincin = KyoraPrimary
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Box(
-                Modifier
-                    .size(188.dp)
-                    .graphicsLayer { alpha = mascot }
-                    .drawBehind {
-                        val c = center
-                        val r = 82.dp.toPx()
-                        // Gelombang yang memancar keluar, bergantian.
-                        listOf(0f, 0.5f).forEach { geser ->
-                            val p = (denyut * 0.5f + geser) % 1f
-                            drawCircle(
-                                warnaCincin.copy(alpha = (1f - p) * 0.22f),
-                                radius = r * (0.8f + 0.28f * p),
-                                center = c,
-                                style = Stroke(2.dp.toPx()),
-                            )
-                        }
-                        // Cincin berputar dengan ekor memudar.
-                        rotate(putar, c) {
-                            drawArc(
-                                brush = Brush.sweepGradient(
-                                    listOf(Color.Transparent, warnaCincin.copy(alpha = 0.95f)),
-                                    center = c,
-                                ),
-                                startAngle = 0f,
-                                sweepAngle = 300f,
-                                useCenter = false,
-                                topLeft = Offset(c.x - r, c.y - r),
-                                size = Size(r * 2, r * 2),
-                                style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center,
+                Modifier.graphicsLayer {
+                    alpha = masuk
+                    val s = (0.94f + 0.06f * masuk) * napas
+                    scaleX = s
+                    scaleY = s
+                    translationY = (1f - masuk) * 14f
+                },
             ) {
-                Box(
-                    Modifier.graphicsLayer {
-                        val s = 0.7f + 0.3f * pegas.value
-                        scaleX = s
-                        scaleY = s
-                    },
-                ) {
-                    KyoraMascotCard(size = 132.dp)
-                }
+                KyoraMascotCard(size = 112.dp)
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(26.dp))
 
-            // Judul muncul huruf demi huruf, tiap huruf naik sambil memudar masuk.
-            Row {
-                "Kyora".forEachIndexed { i, huruf ->
-                    val awal = i * 0.12f
-                    val t = ((title - awal) / (1f - awal * 1.6f)).coerceIn(0f, 1f)
-                    Text(
-                        huruf.toString(),
-                        color = KyoraForeground,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-1).sp,
-                        modifier = Modifier.graphicsLayer {
-                            alpha = t
-                            translationY = (1f - t) * 26f
-                        },
-                    )
-                }
-            }
+            // Kata merek: satu blok teks, bukan huruf demi huruf — lebih tenang dibaca.
+            Text(
+                "Kyora",
+                color = KyoraForeground,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.8).sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = masuk
+                    translationY = (1f - masuk) * 12f
+                },
+            )
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
 
             Text(
                 "Nonton anime favoritmu",
                 color = KyoraMutedForeground,
                 fontSize = 12.5.sp,
+                letterSpacing = 0.2.sp,
                 modifier = Modifier.graphicsLayer {
-                    alpha = subtitle
-                    translationY = (1f - subtitle) * 12f
+                    alpha = masuk * 0.9f
+                    translationY = (1f - masuk) * 8f
                 },
             )
         }
 
-        // Keterangan di bawah animasi pembuka.
-        Text(
-            if (menunggu) "Menunggu koneksi…" else "Menyiapkan…",
-            color = KyoraMutedForeground.copy(alpha = 0.75f),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
+        // Kaki layar: satu garis kemajuan tipis + keterangan. Tidak ada elemen lain.
+        Column(
+            Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 82.dp)
-                .graphicsLayer { alpha = subtitle },
-        )
-
-        // Penanda memuat hanya tampil saat aplikasi memang sedang menyiapkan diri.
-        if (!menunggu) {
+                .padding(bottom = 56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Box(
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 68.dp)
                     .width(112.dp)
-                    .height(4.dp)
+                    .height(3.dp)
                     .clip(CircleShape)
-                    .background(KyoraBorder.copy(alpha = 0.5f)),
+                    .background(Color.White.copy(alpha = 0.1f)),
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(bar)
+                        .fillMaxWidth(if (menunggu) 0.35f else bar)
                         .clip(CircleShape)
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (menunggu) "Menunggu koneksi…" else "Menyiapkan…",
+                color = KyoraMutedForeground.copy(alpha = 0.7f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.3.sp,
+                modifier = Modifier.graphicsLayer { alpha = masuk },
+            )
         }
     }
 }
@@ -496,9 +434,9 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(4.dp)
+                            .height(3.dp)
                             .clip(CircleShape)
-                            .background(KyoraBorder.copy(alpha = 0.6f)),
+                            .background(Color.White.copy(alpha = 0.08f)),
                     ) {
                         Box(
                             Modifier
@@ -541,19 +479,29 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     ) {
                         // ── maskot: tidak ikut berganti, jadi tidak ada lompatan tata letak ──
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            KyoraMascotCard(size = 132.dp)
+                            Box(
+                                Modifier
+                                    .size(200.dp)
+                                    .background(
+                                        Brush.radialGradient(
+                                            listOf(KyoraPrimary.copy(alpha = 0.12f), Color.Transparent),
+                                        ),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                KyoraMascotCard(size = 112.dp)
+                            }
                         }
 
-                        Spacer(Modifier.height(30.dp))
+                        Spacer(Modifier.height(24.dp))
 
             // ── isi langkah: silang-pudar + geser tipis ────────────────────────────────────
             AnimatedContent(
                 targetState = step,
                 transitionSpec = {
-                    val forward = targetState > initialState
-                    val dir = if (forward) 1 else -1
-                    (fadeIn(tween(320)) + slideInHorizontally(tween(320, easing = EaseOutCubic)) { it / 12 * dir }) togetherWith
-                        (fadeOut(tween(200)) + slideOutHorizontally(tween(200)) { -it / 14 * dir })
+                    // Hanya silang-pudar. Geseran horizontal antar-langkah dulu terasa gelisah
+                    // karena judul panjang ikut bergerak sekaligus.
+                    fadeIn(tween(260, easing = EaseOutCubic)) togetherWith fadeOut(tween(160))
                 },
                 label = "introStep",
             ) { index ->
@@ -603,33 +551,25 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     if (s.poin.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            s.poin.forEachIndexed { n, (ikon, teks) ->
-                                // Lencana masuk bergantian, satu demi satu.
-                                val muncul = remember(index, n) { Animatable(0f) }
-                                LaunchedEffect(index, n) {
-                                    delay(140L * n + 160L)
-                                    muncul.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 300f))
-                                }
+                            s.poin.forEach { (ikon, teks) ->
+                                // Chip statis: tidak ada animasi masuk satu-satu. Dulu lencana
+                                // muncul beruntun sehingga teks ikut "berdenyut" tiap ganti
+                                // langkah — jauh lebih tenang tanpa itu.
                                 Row(
                                     Modifier
-                                        .graphicsLayer {
-                                            alpha = muncul.value.coerceIn(0f, 1f)
-                                            scaleX = 0.8f + 0.2f * muncul.value
-                                            scaleY = 0.8f + 0.2f * muncul.value
-                                        }
                                         .clip(RoundedCornerShape(50))
-                                        .background(KyoraCard)
-                                        .border(1.dp, KyoraBorder, RoundedCornerShape(50))
-                                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(ikon, null, tint = KyoraPrimary, modifier = Modifier.size(12.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(5.dp))
                                     Text(
                                         teks,
-                                        color = KyoraForeground,
+                                        color = KyoraForeground.copy(alpha = 0.85f),
                                         fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                     )
                                 }
@@ -676,7 +616,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                         Modifier
                             .size(width = w.dp, height = 7.dp)
                             .clip(CircleShape)
-                            .background(if (active) KyoraPrimary else KyoraBorder)
+                            .background(if (active) KyoraPrimary else Color.White.copy(alpha = 0.14f))
                             .clickable { if (i <= step) step = i }
                     )
                 }
@@ -1189,7 +1129,10 @@ private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) 
             .height(54.dp)
             .graphicsLayer { scaleX = skala; scaleY = skala }
             .clip(shape)
-            .background(if (enabled) KyoraPrimary else com.kyora.app.ui.theme.KacaIsi)
+            // Memakai isian aksi yang sama dengan tombol utama di dalam aplikasi
+            // (KyoraPrimaryBrush) — bukan warna aksen terang — supaya teks putih selalu
+            // terbaca dan tombolnya terasa satu keluarga dengan sisa antarmuka.
+            .background(if (enabled) com.kyora.app.ui.theme.KyoraPrimaryBrush else com.kyora.app.ui.theme.KacaIsi)
             .border(1.dp, if (enabled) Color.Transparent else com.kyora.app.ui.theme.KacaGaris, shape)
             .clickable(interactionSource = sentuh, indication = null, enabled = enabled) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
