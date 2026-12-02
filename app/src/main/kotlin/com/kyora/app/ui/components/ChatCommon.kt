@@ -320,7 +320,9 @@ fun ChatBubble(
             pancar.animateTo(1f, tween(620))
         }
     }
-    val warnaSorot = KyoraGold
+    // Sorotan kutipan memakai PUTIH, bukan kuning: putih adalah warna "penanda" netral di
+    // seluruh tema Kyora, jadi tidak bertabrakan dengan aksen yang dipilih pengguna.
+    val warnaSorot = Color.White
 
     // Pesan yang baru tiba masuk dengan pegas lembut; pesan lama langsung tampil.
     val baru = remember(pesanId) {
@@ -412,20 +414,21 @@ fun ChatBubble(
                     Modifier
                         .padding(bottom = 6.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(warnaSorot)
+                        .background(warnaSorot.copy(alpha = 0.12f))
+                        .border(1.dp, warnaSorot.copy(alpha = 0.4f), RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         KyoraIcons.Reply,
                         contentDescription = null,
-                        tint = Color.Black,
+                        tint = warnaSorot,
                         modifier = Modifier.size(12.dp),
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         "Pesan yang dibalas",
-                        color = Color.Black,
+                        color = warnaSorot,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -524,10 +527,7 @@ fun ChatBubble(
                                 Modifier
                                     .padding(bottom = if (adaGambar) 6.dp else 8.dp)
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        if (dariAku) Color.White.copy(alpha = 0.18f)
-                                        else Color.Black.copy(alpha = 0.22f)
-                                    )
+                                    .background(Color.White.copy(alpha = if (dariAku) 0.16f else 0.08f))
                                     .clickable { onOpenQuoted(replyId) }
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -537,7 +537,7 @@ fun ChatBubble(
                                         .width(3.dp)
                                         .height(22.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(if (dariAku) Color.White.copy(alpha = 0.85f) else chatAksen()),
+                                        .background(Color.White.copy(alpha = if (dariAku) 0.9f else 0.55f)),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 // Kalau yang dibalas sebuah foto, tampilkan IKON — bukan
@@ -546,14 +546,14 @@ fun ChatBubble(
                                     Icon(
                                         KyoraIcons.BrokenImage,
                                         contentDescription = null,
-                                        tint = if (dariAku) Color.White else chatAksen(),
+                                        tint = Color.White.copy(alpha = 0.85f),
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Text(
                                     if (replyIsFoto && kutipanAman.isBlank()) "Foto" else kutipanAman.ifBlank { "Pesan" },
-                                    color = if (dariAku) Color.White.copy(alpha = 0.9f) else KyoraMutedForeground,
+                                    color = if (dariAku) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.7f),
                                     fontSize = 10.5.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
