@@ -171,8 +171,10 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("dev_tag_style", devTagStyle)
     .put("admin_tag_style", adminTagStyle)
     .put("avatar_frame", avatarFrame)
-    .put("background_url", backgroundUrl)
-    .put("background_blur", backgroundBlur)
+    // Background SENGAJA tidak ikut di sini: `toJson()` juga dipakai saat login, ketika objek
+    // pengguna baru belum membawa nilai background dari server. Kalau ikut ditulis, login ulang
+    // akan mengirim string kosong dan MENGHAPUS background yang sudah dipasang. Perubahannya
+    // dikirim khusus oleh `updateBackground()`.
     .put("public_id", publicId)
 
 internal fun parseUser(o: JSONObject): KyoraUser {
