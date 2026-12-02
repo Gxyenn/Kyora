@@ -545,6 +545,7 @@ fun GlobalChatScreen(
                         authorDevTagStyle = m.author.devTagStyle,
                         authorAdminTagStyle = m.author.adminTagStyle,
                         authorFrameStyle = m.author.avatarFrame,
+                        authorPublicId = m.author.publicId,
                         tema = ThemeStore.aktif.value,
                         images = if (m.deleted) emptyList() else m.images,
                         caption = if (m.deleted) "" else m.caption,

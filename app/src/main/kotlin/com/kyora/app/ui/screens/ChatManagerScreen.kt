@@ -558,7 +558,7 @@ private fun BarisOrang(
                 )
                 if (idPublik.isNotBlank()) {
                     Spacer(Modifier.width(4.dp))
-                    com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 6.5f)
+                    com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 8f)
                 }
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pemilik,

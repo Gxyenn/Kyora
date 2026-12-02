@@ -46,7 +46,7 @@ fun ProfileBackdrop(
                         scaleX = 1.16f
                         scaleY = 1.16f
                     }
-                    .then(if (blur) Modifier.blur(22.dp) else Modifier),
+                    .then(if (blur) Modifier.blur(7.dp) else Modifier),
             )
             // Lapisan gelap: menjaga teks tetap kontras di atas foto apa pun.
             Box(

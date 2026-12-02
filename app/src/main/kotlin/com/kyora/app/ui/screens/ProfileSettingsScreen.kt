@@ -155,6 +155,9 @@ fun ProfileSettingsScreen(
     var backgroundDipilih by remember(user?.id) { mutableStateOf(user?.backgroundUrl.orEmpty()) }
     var blurDipilih by remember(user?.id) { mutableStateOf(user?.backgroundBlur == true) }
 
+    // Tab di Edit Profil: bagian foto/banner dan identitas/tag dipisah supaya tidak menumpuk.
+    var editTab by remember { mutableStateOf(0) }
+
     val adaPerubahan = avatarDipilih != avatarTersimpan ||
         (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan) ||
         (bolehAturTag && tagDipilih.kode != tagTersimpan) ||
@@ -454,6 +457,11 @@ fun ProfileSettingsScreen(
             }
 
             item {
+                EditProfilTabs(pilihan = editTab, onPilih = { editTab = it })
+            }
+
+            if (editTab == 0) {
+            item {
                 KartuBagian(
                     KyoraIcons.Image,
                     "Background Profil",
@@ -646,6 +654,9 @@ fun ProfileSettingsScreen(
                 }
             }
 
+            }
+
+            if (editTab == 1) {
             item {
                 KartuBagian(
                     KyoraIcons.Edit,
@@ -838,6 +849,8 @@ fun ProfileSettingsScreen(
                 }
             }
 
+            }
+
             item {
                 Column(Modifier.fillMaxWidth()) {
                     if (adaPerubahan) {
@@ -876,6 +889,44 @@ fun ProfileSettingsScreen(
     }
 }
 
+
+/** Tab navigasi Edit Profil: pisahkan foto/banner dari identitas & tag. */
+@Composable
+private fun EditProfilTabs(pilihan: Int, onPilih: (Int) -> Unit) {
+    val label = listOf("Foto & Banner", "Identitas & Tag")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraCard)
+            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        label.forEachIndexed { i, teks ->
+            val aktif = i == pilihan
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .then(
+                        if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                        else Modifier
+                    )
+                    .clickable { onPilih(i) }
+                    .padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    teks,
+                    color = if (aktif) Color.White else KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
 
 /** Tombol aksi foto: [utama] terisi gradien, selain itu bergaris merah. */
 @Composable

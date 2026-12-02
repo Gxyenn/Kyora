@@ -418,7 +418,7 @@ fun ChatScreen(
             lencana = {
                 com.kyora.app.ui.components.KyoraIdChip(
                     lawan?.publicId.orEmpty(),
-                    fontSize = 7f,
+                    fontSize = 8f,
                     modifier = Modifier.padding(end = 4.dp),
                 )
                 com.kyora.app.ui.components.LencanaPeran(
@@ -480,6 +480,8 @@ fun ChatScreen(
                     authorDevTagStyle = lawan?.takeIf { it.id == item.fromId }?.devTagStyle.orEmpty(),
                     authorAdminTagStyle = lawan?.takeIf { it.id == item.fromId }?.adminTagStyle.orEmpty(),
                     authorFrameStyle = item.fromAvatarFrame,
+                    authorPublicId = if (item.fromId == repo.myId) aku?.publicId.orEmpty()
+                    else lawan?.takeIf { it.id == item.fromId }?.publicId.orEmpty(),
                     tema = ThemeStore.aktif.value,
                     images = item.images,
                     caption = item.caption,

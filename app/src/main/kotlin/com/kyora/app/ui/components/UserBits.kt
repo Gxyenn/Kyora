@@ -462,7 +462,7 @@ fun UserNameWithRole(
         )
         if (publicId.isNotBlank()) {
             Spacer(Modifier.width(4.dp))
-            KyoraIdChip(publicId, fontSize = (fontSize - 4f).coerceAtLeast(6.5f))
+            KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
         }
         LencanaPeran(
             isOwner = isOwner,

@@ -259,6 +259,8 @@ fun ChatBubble(
     authorAdminTagStyle: String = "",
     /** Bingkai foto profil pengirim (khusus Developer & admin). */
     authorFrameStyle: String = "",
+    /** ID publik pengirim — tampil kecil di samping nama. */
+    authorPublicId: String = "",
     /** Tema obrolan aktif — mengubah warna gradien gelembung pesan sendiri. */
     tema: TemaChat = temaChat(null),
     deleted: Boolean = false,
@@ -397,6 +399,10 @@ fun ChatBubble(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (authorPublicId.isNotBlank()) {
+                        Spacer(Modifier.width(4.dp))
+                        KyoraIdChip(authorPublicId, fontSize = 7.5f)
+                    }
                     LencanaPeran(
                         isOwner = authorIsOwner,
                         role = authorRole,

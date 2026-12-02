@@ -120,8 +120,6 @@ fun ProfileScreen(
     // Konfirmasi keluar akun: keluar itu tindakan yang tidak bisa dibatalkan (harus login ulang),
     // jadi wajar ditanya sekali.
     var showSignOut by remember { mutableStateOf(false) }
-    // Tab halaman Profil: identitas, aktivitas, dan hal lain dipisah supaya tidak menumpuk.
-    var profilTab by remember { mutableStateOf(0) }
 
     var bookmarkCount by remember { mutableStateOf(repo.favourites().size) }
     var historyCount by remember { mutableStateOf(repo.history().size) }
@@ -173,151 +171,85 @@ fun ProfileScreen(
 
             if (user == null) {
                 item { SignedOutCard(onLogin = onRequireLogin) }
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BentoCard(
-                            BentoTile(KyoraIcons.Settings, "Pengaturan",
-                                "Notifikasi, kualitas video, dan gestur",
-                                listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8)), onOpenProfileSettings),
-                            Modifier.weight(1f),
-                        )
-                        BentoCard(
-                            BentoTile(KyoraIcons.Lock, "Kebijakan Privasi",
-                                "Cara Kyora menjaga datamu",
-                                listOf(Color(0xFF8BE28B), Color(0xFF2EA043)), onOpenPrivacy),
-                            Modifier.weight(1f),
-                        )
-                    }
-                }
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BentoCard(
-                            BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
-                                "Versi dan info Kyora",
-                                listOf(Color(0xFF93C5FD), Color(0xFF2563EB))) { showAppInfo = true },
-                            Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
             } else {
                 item {
-                    ProfilTabs(pilihan = profilTab, onPilih = { profilTab = it })
+                    IdentityCard(
+                        name = user!!.displayName,
+                        email = user!!.email,
+                        avatarUrl = user!!.avatarUrl,
+                        avatarFrame = user!!.avatarFrame,
+                        role = user!!.role,
+                        tag = user!!.tag,
+                        isDeveloper = user!!.isDeveloper,
+                        devTagStyle = user!!.devTagStyle,
+                        adminTagStyle = user!!.adminTagStyle,
+                        publicId = user!!.publicId,
+                        backgroundUrl = user!!.backgroundUrl,
+                        backgroundBlur = user!!.backgroundBlur,
+                        bookmarkCount = bookmarkCount,
+                        historyCount = historyCount,
+                        onOpenSettings = onOpenProfileSettings,
+                    )
                 }
+            }
 
-                if (profilTab == 0) {
-                    item {
-                        IdentityCard(
-                            name = user!!.displayName,
-                            email = user!!.email,
-                            avatarUrl = user!!.avatarUrl,
-                            avatarFrame = user!!.avatarFrame,
-                            role = user!!.role,
-                            tag = user!!.tag,
-                            isDeveloper = user!!.isDeveloper,
-                            devTagStyle = user!!.devTagStyle,
-                            adminTagStyle = user!!.adminTagStyle,
-                            publicId = user!!.publicId,
-                            backgroundUrl = user!!.backgroundUrl,
-                            backgroundBlur = user!!.backgroundBlur,
-                            bookmarkCount = bookmarkCount,
-                            historyCount = historyCount,
-                            onOpenSettings = onOpenProfileSettings,
-                        )
+            run {
+                val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
+                val tiles = buildList {
+                    // Saat belum masuk tidak ada kartu identitas, jadi pintunya ada di sini.
+                    if (user == null) {
+                        add(BentoTile(KyoraIcons.Settings, "Pengaturan",
+                            "Notifikasi, kualitas video, dan gestur",
+                            listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8)), onOpenProfileSettings))
                     }
-                    item {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(KyoraPrimary.copy(alpha = 0.16f))
-                                .border(1.dp, KyoraPrimary.copy(alpha = 0.40f), RoundedCornerShape(20.dp))
-                                .clickable { onOpenProfileSettings() }
-                                .padding(horizontal = 15.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(KyoraIcons.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    add(BentoTile(KyoraIcons.Download, "Unduhan",
+                        if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
+                        listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)), onOpenDownloads))
+                    add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
+                        "Hapus cache API untuk melegakan penyimpanan",
+                        listOf(Color(0xFFFFB86B), Color(0xFFF2761E))) {
+                        repo.api.clearCache(); cacheCleared = true
+                    })
+                    add(BentoTile(KyoraIcons.History, "Sinkron Akun",
+                        if (repo.cloud.configured) "Tarik ulang koleksi & riwayat dari akun" else "Data tersimpan di perangkat ini",
+                        listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8))) {
+                        if (repo.cloud.configured) {
+                            scope.launch {
+                                repo.pullFromCloud()
+                                bookmarkCount = repo.favourites().size
+                                historyCount = repo.history().size
                             }
-                            Spacer(Modifier.width(11.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Edit Profil & Background",
-                                    color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
-                                )
-                                Text(
-                                    "Foto, nama, background, dan efek blur",
-                                    color = KyoraMutedForeground, fontSize = 10.sp,
-                                )
-                            }
-                            Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(18.dp))
                         }
+                    })
+                    if (pemilikDev) {
+                        add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Developer",
+                            "Admin, pengumuman, perawatan, dan rilis",
+                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenOwnerPanel))
+                    } else if (user?.role == UserRole.ADMIN) {
+                        add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Admin",
+                            "Lihat daftar pengguna Kyora",
+                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenAdminPanel))
                     }
-                } else {
-                    val profil = user!!
-                    val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(profil.email) || profil.isDeveloper
-                    val tiles = if (profilTab == 1) {
-                        buildList {
-                            add(BentoTile(KyoraIcons.Download, "Unduhan",
-                                if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
-                                listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)), onOpenDownloads))
-                            add(BentoTile(KyoraIcons.History, "Sinkron Akun",
-                                if (repo.cloud.configured) "Tarik ulang koleksi & riwayat dari akun" else "Data tersimpan di perangkat ini",
-                                listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8))) {
-                                if (repo.cloud.configured) {
-                                    scope.launch {
-                                        repo.pullFromCloud()
-                                        bookmarkCount = repo.favourites().size
-                                        historyCount = repo.history().size
-                                    }
-                                }
-                            })
-                            add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
-                                "Hapus cache API untuk melegakan penyimpanan",
-                                listOf(Color(0xFFFFB86B), Color(0xFFF2761E))) {
-                                repo.api.clearCache(); cacheCleared = true
-                            })
-                        }
-                    } else {
-                        buildList {
-                            if (pemilikDev) {
-                                add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Developer",
-                                    "Admin, pengumuman, perawatan, dan rilis",
-                                    listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenOwnerPanel))
-                            } else if (profil.role == UserRole.ADMIN) {
-                                add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Admin",
-                                    "Lihat daftar pengguna Kyora",
-                                    listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenAdminPanel))
-                            }
-                            add(BentoTile(KyoraIcons.Send, "Kirim Masukan",
-                                "Lapor bug atau saran fitur, rahasia ke Developer",
-                                listOf(Color(0xFF7FA8FF), Color(0xFF3B5BDB))) { tampilFeedback = true })
-                            add(BentoTile(KyoraIcons.Lock, "Kebijakan Privasi",
-                                "Cara Kyora menjaga datamu",
-                                listOf(Color(0xFF8BE28B), Color(0xFF2EA043)), onOpenPrivacy))
-                            add(BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
-                                "Versi dan info Kyora",
-                                listOf(Color(0xFF93C5FD), Color(0xFF2563EB))) { showAppInfo = true })
-                            add(BentoTile(KyoraIcons.Settings, "Pengaturan",
-                                "Notifikasi, kualitas video, dan gestur",
-                                listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8)), onOpenProfileSettings))
-                            add(BentoTile(KyoraIcons.Logout, "Keluar",
-                                "Keluar dari akun Google ini",
-                                listOf(Color(0xFFFF6B6B), Color(0xFFC92A2A))) { showSignOut = true })
-                        }
+                    add(BentoTile(KyoraIcons.Send, "Kirim Masukan",
+                        "Lapor bug atau saran fitur, rahasia ke Developer",
+                        listOf(Color(0xFF7FA8FF), Color(0xFF3B5BDB))) { tampilFeedback = true })
+                    add(BentoTile(KyoraIcons.Lock, "Kebijakan Privasi",
+                        "Cara Kyora menjaga datamu",
+                        listOf(Color(0xFF8BE28B), Color(0xFF2EA043)), onOpenPrivacy))
+                    add(BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
+                        "Versi dan info Kyora",
+                        listOf(Color(0xFF93C5FD), Color(0xFF2563EB))) { showAppInfo = true })
+                    if (user != null) {
+                        add(BentoTile(KyoraIcons.Logout, "Keluar",
+                            "Keluar dari akun Google ini",
+                            listOf(Color(0xFFFF6B6B), Color(0xFFC92A2A))) { showSignOut = true })
                     }
-                    val baris = tiles.chunked(2)
-                    items(baris.size) { i ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            baris[i].forEach { BentoCard(it, Modifier.weight(1f)) }
-                            if (baris[i].size == 1) Spacer(Modifier.weight(1f))
-                        }
+                }
+                val baris = tiles.chunked(2)
+                items(baris.size) { i ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        baris[i].forEach { BentoCard(it, Modifier.weight(1f)) }
+                        if (baris[i].size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -491,7 +423,7 @@ private fun IdentityCard(
             ) {
                 Box(
                     // Tanpa border/clip tambahan: bingkai avatar sudah menggambar lingkarannya
-                    // sendiri, dan memotongnya dengan border luar membuat tepinya terlihat rusak.
+                    // sendiri. Border luar membuat tepinya terlihat rusak.
                     Modifier
                         .background(Color.White.copy(alpha = 0.05f), CircleShape)
                         .padding(4.dp),
@@ -563,49 +495,6 @@ private fun IdentityCard(
             MiniStat("Bookmark", bookmarkCount.toString(), Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(30.dp).background(GlassLine))
             MiniStat("Riwayat", historyCount.toString(), Modifier.weight(1f))
-        }
-    }
-}
-
-/**
- * Tab navigasi halaman Profil.
- *
- * Tiga bagian dipisah supaya kartu tidak menumpuk dalam satu gulungan panjang: identitas,
- * aktivitas (unduhan/sinkron/cache), dan hal lain (panel, masukan, privasi, keluar).
- */
-@Composable
-private fun ProfilTabs(pilihan: Int, onPilih: (Int) -> Unit) {
-    val label = listOf("Profil", "Aktivitas", "Lainnya")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        label.forEachIndexed { i, teks ->
-            val aktif = i == pilihan
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .then(
-                        if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        else Modifier
-                    )
-                    .clickable { onPilih(i) }
-                    .padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    teks,
-                    color = if (aktif) Color.White else KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
-                )
-            }
         }
     }
 }
