@@ -25,9 +25,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -116,36 +119,76 @@ import com.kyora.app.ui.theme.kacaCair
  * aksennya, sehingga terasa seperti aplikasi lain begitu pengguna mengubah tema. Sekarang seluruh
  * alur pembuka memakai warna tema yang sama dengan sisa aplikasi.
  */
+/**
+ * **Aura pembuka** — satu lapisan cahaya yang dipakai BERSAMA oleh splash, langkah penyambut, dan
+ * login.
+ *
+ * Dulu tiap layar menggambar latarnya sendiri dengan ukuran dan posisi berbeda, lalu berganti
+ * potongan saat layar berganti — itulah yang membuat alurnya terasa "patah" dan tidak satu tema.
+ * Sekarang lapisan ini dipasang sekali di akar alur pembuka (lihat MainActivity), jadi cahayanya
+ * benar-benar mengalir dari splash sampai login tanpa pernah terpotong.
+ *
+ * Gerakannya pelan dan hanya dua: semburat atas bergeser turun-naik, dan terangnya bernapas.
+ */
 @Composable
-private fun introBackdrop(): Brush {
-    val gaya = StyleStore.aktif.value
-    val aksen = gaya.aksen
-    // Bawaan Kyora: hitam pekat tanpa gradasi ungu — sama dengan latar layar utama.
-    if (gaya.latar.id == "kyora") {
-        return androidx.compose.ui.graphics.SolidColor(Color(0xFF07070C))
-    }
-    return Brush.verticalGradient(
-        0f to lerp(KyoraBackground, Color(aksen.glowTop), 0.26f),
-        0.45f to Color(0xFF06080C),
-        1f to lerp(KyoraBackground, Color(aksen.glowBottom), 0.14f),
+fun IntroAura(modifier: Modifier = Modifier) {
+    val aksen = StyleStore.aktif.value.aksen
+    val terang = Color(aksen.primary)
+    val dalam = Color(aksen.glowTop)
+    val transisi = rememberInfiniteTransition(label = "auraPembuka")
+    val gerak by transisi.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(9_000, easing = EaseInOut), RepeatMode.Reverse),
+        label = "auraGerak",
     )
+    val napas by transisi.animateFloat(
+        0.72f, 1f,
+        infiniteRepeatable(tween(5_200, easing = EaseInOut), RepeatMode.Reverse),
+        label = "auraNapas",
+    )
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // Cahaya utama di atas: bergeser sedikit mengikuti `gerak`.
+        val pusatAtas = Offset(w * 0.5f, h * (0.1f + 0.05f * gerak))
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(dalam.copy(alpha = 0.20f * napas), Color.Transparent),
+                center = pusatAtas,
+                radius = h * 0.62f,
+            ),
+            radius = h * 0.62f,
+            center = pusatAtas,
+        )
+        // Cahaya kedua dari bawah: tipis, menyeimbangkan layar.
+        val pusatBawah = Offset(w * 0.72f, h * (0.98f - 0.04f * gerak))
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(terang.copy(alpha = 0.12f * napas), Color.Transparent),
+                center = pusatBawah,
+                radius = h * 0.5f,
+            ),
+            radius = h * 0.5f,
+            center = pusatBawah,
+        )
+    }
 }
 
 /**
- * Permukaan layar pembuka: warna aksen, lalu **tema latar** yang dipilih pengguna (bila bukan
- * bawaan) digambar di belakang konten. Dipakai splash, onboarding, dan login supaya ketiganya
- * benar-benar mengikuti Gaya Aplikasi — bukan hanya layar-layar di dalam aplikasi.
+ * Permukaan layar pembuka.
+ *
+ * Latar & cahayanya sudah disediakan [IntroAura] di akar alur, jadi di sini hanya lapisan **tema
+ * latar pilihan pengguna** (bila bukan bawaan). Dengan begitu tidak ada dua latar yang saling
+ * menimpa saat layar berganti.
  */
 @Composable
 private fun Modifier.introSurface(): Modifier {
     val gaya = StyleStore.aktif.value
     val tema = remember(gaya.idTemaLatar) { temaChat(gaya.idTemaLatar) }
-    val dasar = this.background(introBackdrop())
-    // Tema "kyora" adalah bawaan: tidak perlu lapisan tambahan, warnanya sudah dari aksen.
     return if (gaya.idTemaLatar != "kyora") {
-        dasar.latarTema(tema, aktif = tema.beranimasi())
+        this.latarTema(tema, aktif = tema.beranimasi())
     } else {
-        dasar
+        this
     }
 }
 
@@ -188,6 +231,15 @@ fun SplashScreen(onFinished: () -> Unit) {
         infiniteRepeatable(tween(3400, easing = EaseInOut), RepeatMode.Reverse),
         label = "splashNapas",
     )
+    // Halo yang memancar SEKALI saat maskot muncul — bukan gelombang berulang.
+    val halo = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { halo.animateTo(1f, tween(1_100, easing = EaseOutCubic)) }
+    // Jarak huruf "Kyora" merapat pelan: gerakan kecil yang membuat merek terasa "mengendap".
+    val tracking by animateFloatAsState(
+        targetValue = if (started) -0.9f else 3.2f,
+        animationSpec = tween(900, easing = EaseOutCubic),
+        label = "splashTracking",
+    )
 
     LaunchedEffect(Unit) {
         started = true
@@ -203,35 +255,35 @@ fun SplashScreen(onFinished: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().introSurface()) {
-        // Satu semburat lembut di belakang maskot — cukup untuk memberi kedalaman.
-        Box(
-            Modifier
-                .size(320.dp)
-                .align(Alignment.Center)
-                .graphicsLayer { alpha = masuk * 0.9f }
-                .background(
-                    Brush.radialGradient(
-                        listOf(KyoraPrimary.copy(alpha = 0.13f), Color.Transparent),
-                    ),
-                ),
-        )
-
         Column(
             Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier.graphicsLayer {
-                    alpha = masuk
-                    val s = (0.94f + 0.06f * masuk) * napas
-                    scaleX = s
-                    scaleY = s
-                    translationY = (1f - masuk) * 14f
-                },
-            ) {
-                KyoraMascotCard(size = 112.dp)
+            Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val p = halo.value
+                    if (p < 1f) {
+                        val radius = size.minDimension * (0.30f + 0.20f * p)
+                        drawCircle(
+                            Color.White.copy(alpha = (1f - p) * 0.16f),
+                            radius = radius,
+                            style = Stroke(1.5.dp.toPx()),
+                        )
+                    }
+                }
+                Box(
+                    Modifier.graphicsLayer {
+                        alpha = masuk
+                        val skala = (0.90f + 0.10f * masuk) * napas
+                        scaleX = skala
+                        scaleY = skala
+                        translationY = (1f - masuk) * 16f
+                    },
+                ) {
+                    KyoraMascotCard(size = 112.dp)
+                }
             }
 
             Spacer(Modifier.height(26.dp))
@@ -242,7 +294,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                 color = KyoraForeground,
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = (-0.8).sp,
+                letterSpacing = tracking.sp,
                 modifier = Modifier.graphicsLayer {
                     alpha = masuk
                     translationY = (1f - masuk) * 12f
@@ -380,18 +432,6 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
     val current = INTRO_STEPS[step]
 
     Box(Modifier.fillMaxSize().introSurface()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(300.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.radialGradient(
-                        listOf(KyoraPrimary.copy(alpha = 0.13f), Color.Transparent),
-                    )
-                )
-        )
-
         Column(
             Modifier
                 .fillMaxSize()
@@ -413,40 +453,48 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     letterSpacing = (-0.3).sp,
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
-                    "Langkah ${step + 1} dari ${INTRO_STEPS.size}",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.4.sp,
-                )
+                // Angka langkah berganti dengan silang-pudar + naik tipis, bukan "melompat".
+                AnimatedContent(
+                    targetState = step,
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + slideInVertically(tween(220, easing = EaseOutCubic)) { it / 2 }) togetherWith
+                            fadeOut(tween(140))
+                    },
+                    label = "hitungLangkah",
+                ) { i ->
+                    Text(
+                        "${i + 1} / ${INTRO_STEPS.size}",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.6.sp,
+                    )
+                }
             }
 
-            // Progres: tiap langkah sebuah segmen yang terisi mulus.
+            // Progres: SATU garis yang terisi mulus dari langkah 1 ke langkah terakhir.
+            // Versi sebelumnya memakai empat segmen terpisah yang masing-masing "menyala" —
+            // gerakannya terasa seperti empat potongan, bukan satu perjalanan.
             Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                INTRO_STEPS.indices.forEach { i ->
-                    val isi by animateFloatAsState(
-                        if (i <= step) 1f else 0f,
-                        tween(420, easing = EaseOutCubic),
-                        label = "segmen$i",
-                    )
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(isi)
-                                .clip(CircleShape)
-                                .background(KyoraPrimary),
-                        )
-                    }
-                }
+            val progres by animateFloatAsState(
+                targetValue = (step + 1f) / INTRO_STEPS.size,
+                animationSpec = tween(560, easing = EaseOutCubic),
+                label = "progresIntro",
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progres)
+                        .clip(CircleShape)
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                )
             }
 
             // ── isi: satu-satunya bagian yang bergulir ─────────────────────────────────────
@@ -499,9 +547,16 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
             AnimatedContent(
                 targetState = step,
                 transitionSpec = {
-                    // Hanya silang-pudar. Geseran horizontal antar-langkah dulu terasa gelisah
-                    // karena judul panjang ikut bergerak sekaligus.
-                    fadeIn(tween(260, easing = EaseOutCubic)) togetherWith fadeOut(tween(160))
+                    // Masuk: memudar sambil membesar sedikit dari 96% dan naik tipis (kedalaman).
+                    // Keluar: memudar cepat ke arah berlawanan. Horizonal tidak dipakai supaya
+                    // judul panjang tidak "menyapu" layar.
+                    val maju = targetState >= initialState
+                    val arah = if (maju) 1 else -1
+                    (fadeIn(tween(320, easing = EaseOutCubic)) +
+                        scaleIn(tween(320, easing = EaseOutCubic), initialScale = 0.96f) +
+                        slideInVertically(tween(320, easing = EaseOutCubic)) { it / 22 * arah }) togetherWith
+                        (fadeOut(tween(150)) +
+                            androidx.compose.animation.scaleOut(tween(150), targetScale = 0.99f))
                 },
                 label = "introStep",
             ) { index ->
@@ -551,12 +606,21 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     if (s.poin.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            s.poin.forEach { (ikon, teks) ->
-                                // Chip statis: tidak ada animasi masuk satu-satu. Dulu lencana
-                                // muncul beruntun sehingga teks ikut "berdenyut" tiap ganti
-                                // langkah — jauh lebih tenang tanpa itu.
+                            s.poin.forEachIndexed { n, (ikon, teks) ->
+                                // Chip masuk berurutan (60 ms) dengan naik-tipis + memudar —
+                                // cukup untuk terasa hidup, tanpa membal seperti versi lama.
+                                val muncul = remember(index, n) { Animatable(0f) }
+                                LaunchedEffect(index) {
+                                    muncul.snapTo(0f)
+                                    delay(70L * n + 90L)
+                                    muncul.animateTo(1f, tween(260, easing = EaseOutCubic))
+                                }
                                 Row(
                                     Modifier
+                                        .graphicsLayer {
+                                            alpha = muncul.value
+                                            translationY = (1f - muncul.value) * 8f
+                                        }
                                         .clip(RoundedCornerShape(50))
                                         .background(Color.White.copy(alpha = 0.05f))
                                         .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
@@ -608,8 +672,8 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                 INTRO_STEPS.indices.forEach { i ->
                     val active = i == step
                     val w by animateFloatAsState(
-                        targetValue = if (active) 24f else 7f,
-                        animationSpec = tween(280, easing = EaseOutCubic),
+                        targetValue = if (active) 26f else 7f,
+                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f),
                         label = "dotW$i",
                     )
                     Box(
@@ -825,41 +889,48 @@ fun LoginScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var appear by remember { mutableStateOf(false) }
-    val enter by animateFloatAsState(
+    // Tiga bagian masuk berurutan (70 ms): penanda langkah → judul → tombol. Satu gerakan besar
+    // sekaligus terasa kaku; urutan kecil seperti ini membuat layar "menyusun diri".
+    val masukAtas by animateFloatAsState(
         targetValue = if (appear) 1f else 0f,
-        animationSpec = tween(480, easing = EaseOutCubic),
-        label = "loginEnter",
+        animationSpec = tween(460, easing = EaseOutCubic),
+        label = "loginAtas",
+    )
+    val masukTengah by animateFloatAsState(
+        targetValue = if (appear) 1f else 0f,
+        animationSpec = tween(560, delayMillis = 90, easing = EaseOutCubic),
+        label = "loginTengah",
+    )
+    val masukBawah by animateFloatAsState(
+        targetValue = if (appear) 1f else 0f,
+        animationSpec = tween(560, delayMillis = 190, easing = EaseOutCubic),
+        label = "loginBawah",
+    )
+    val napasHero = rememberInfiniteTransition(label = "loginHero")
+    val skalaHero by napasHero.animateFloat(
+        0.99f, 1.01f,
+        infiniteRepeatable(tween(4_200, easing = EaseInOut), RepeatMode.Reverse),
+        label = "loginSkala",
     )
     LaunchedEffect(Unit) { appear = true }
 
     Box(Modifier.fillMaxSize().introSurface()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(320.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.radialGradient(
-                        listOf(KyoraPrimary.copy(alpha = 0.13f), Color.Transparent),
-                    )
-                )
-        )
-
         Column(
             modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 28.dp)
-                .graphicsLayer {
-                    alpha = enter
-                    translationY = (1f - enter) * 16f
-                },
+                .padding(horizontal = 28.dp),
         ) {
             Spacer(Modifier.height(18.dp))
             // Jalur masuk: dua langkah sudah dilewati, tinggal langkah terakhir.
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = masukAtas
+                        translationY = (1f - masukAtas) * 10f
+                    },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -900,9 +971,24 @@ fun LoginScreen(
 
             Spacer(Modifier.weight(1f))
 
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                KyoraMascotCard(size = 120.dp)
-                Spacer(Modifier.height(24.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = masukTengah
+                        translationY = (1f - masukTengah) * 18f
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.graphicsLayer {
+                        scaleX = skalaHero
+                        scaleY = skalaHero
+                    },
+                ) {
+                    KyoraMascotCard(size = 116.dp)
+                }
+                Spacer(Modifier.height(22.dp))
                 Text(
                     "Masuk ke Kyora",
                     color = KyoraForeground,
@@ -920,8 +1006,16 @@ fun LoginScreen(
                 )
             }
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(30.dp))
 
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = masukBawah
+                        translationY = (1f - masukBawah) * 22f
+                    },
+            ) {
             GoogleButton(
                 busy = busy,
                 onClick = {
@@ -939,6 +1033,7 @@ fun LoginScreen(
                     }
                 },
             )
+            }
 
             // Jalan keluar bila login otomatis tidak menemukan akun: pilih akunnya sendiri.
             // Berguna saat di perangkat ada lebih dari satu akun Google.
