@@ -1,5 +1,7 @@
 package com.kyora.app.ui.screens
 
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.runtime.DisposableEffect
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.components.ulangiUnggah
 import com.kyora.app.ui.components.UnggahOtomatis
@@ -191,6 +193,8 @@ fun GlobalChatScreen(
                 urutan[1] = nomor
                 val terpakai = mutableSetOf<String>()
                 tertunda.removeAll { (lokal, idLama) ->
+                    // Yang tak kunjung cocok setelah 45 detik dibuang, supaya tidak menempel selamanya.
+                    if (System.currentTimeMillis() - lokal.createdAt > 45_000) return@removeAll true
                     val cocok = daftar.firstOrNull {
                         lokal.roomId == id && it.userId == lokal.userId && it.id !in idLama &&
                             it.id !in terpakai && it.body.trim() == lokal.body.trim()
@@ -231,6 +235,20 @@ fun GlobalChatScreen(
 
     // Pesan disegarkan berkala selama layar terbuka, jadi percakapan terasa hidup.
     val siklusHidup = LocalLifecycleOwner.current.lifecycle
+
+    // Selama room ini di depan, balasan di dalamnya tidak perlu dinotifikasikan.
+    DisposableEffect(roomId, siklusHidup) {
+        val pengamat = LifecycleEventObserver { _, kejadian ->
+            if (kejadian == Lifecycle.Event.ON_RESUME) ChatAktif.room = roomId
+            if (kejadian == Lifecycle.Event.ON_PAUSE) ChatAktif.room = ""
+        }
+        siklusHidup.addObserver(pengamat)
+        onDispose {
+            siklusHidup.removeObserver(pengamat)
+            ChatAktif.room = ""
+        }
+    }
+
     LaunchedEffect(roomId) {
         if (roomId.isBlank()) return@LaunchedEffect
         pesan = repo.cloud.cachePesanGlobal(roomId).orEmpty()

@@ -194,6 +194,41 @@ private object Routes {
 private const val LIBRARY_PAGE = 3
 
 /**
+ * Buka percakapan pribadi tanpa menumpuk layar chat.
+ *
+ * Dulu setiap pembukaan (dari notifikasi, kartu profil, atau daftar) selalu menambah layar baru,
+ * sehingga tombol kembali justru membawa pengguna ke chat sebelumnya. Sekarang: chat dengan orang
+ * yang sama tidak dibuka dua kali, dan chat dengan orang lain **menggantikan** chat yang sedang
+ * terbuka — jadi kembali selalu menuju layar sebelum chat.
+ */
+internal fun NavHostController.bukaChat(peer: String, name: String, avatar: String?) {
+    val sekarang = currentBackStackEntry
+    val rute = sekarang?.destination?.route
+    if (rute == Routes.CHAT) {
+        if (sekarang.arguments?.getString("peer") == peer) return
+        navigate(Routes.chat(peer, name, avatar)) {
+            popUpTo(Routes.CHAT) { inclusive = true }
+            launchSingleTop = true
+        }
+        return
+    }
+    navigate(Routes.chat(peer, name, avatar)) { launchSingleTop = true }
+}
+
+/** Buka Chat Global tanpa menumpuk layar yang sama. */
+internal fun NavHostController.bukaGlobal(roomId: String?) {
+    val rute = currentBackStackEntry?.destination?.route
+    if (rute == Routes.GLOBAL_CHAT) {
+        navigate(Routes.global(roomId)) {
+            popUpTo(Routes.GLOBAL_CHAT) { inclusive = true }
+            launchSingleTop = true
+        }
+        return
+    }
+    navigate(Routes.global(roomId)) { launchSingleTop = true }
+}
+
+/**
  * Gerbang masuk aplikasi.
  *
  * Alurnya sengaja tidak langsung: **splash → syarat & ketentuan → login Google → aplikasi**.
@@ -633,9 +668,10 @@ private fun KyoraShell(
                 nav.navigate(Routes.watch(target.episode, target.komentar.ifBlank { null }))
             }
             PushRouter.JENIS_CHAT -> if (target.dari.isNotBlank()) {
-                nav.navigate(Routes.chat(target.dari, "Pengguna", null))
+                nav.bukaChat(target.dari, "Pengguna", null)
             }
-            PushRouter.JENIS_PENGUMUMAN -> nav.navigate(Routes.global(target.room.ifBlank { null }))
+            PushRouter.JENIS_PENGUMUMAN, PushRouter.JENIS_BALASAN_GLOBAL ->
+                nav.bukaGlobal(target.room.ifBlank { null })
             PushRouter.JENIS_FEEDBACK -> nav.navigate(Routes.SYSTEM)
         }
         PushRouter.kosongkan()
@@ -829,9 +865,9 @@ private fun KyoraShell(
                 ChatManagerScreen(
                     onBack = { nav.popBackStack() },
                     onOpenChat = { peer, name, avatar ->
-                        nav.navigate(Routes.chat(peer, name, avatar))
+                        nav.bukaChat(peer, name, avatar)
                     },
-                    onOpenGlobal = { roomId -> nav.navigate(Routes.global(roomId)) },
+                    onOpenGlobal = { roomId -> nav.bukaGlobal(roomId) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenSystem = { nav.navigate(Routes.SYSTEM) },
                 )
@@ -1041,7 +1077,7 @@ private fun KyoraShell(
                     profileId = null
                     // Kartu sendiri tidak menawarkan chat (lihat UserProfileSheet); tombolnya
                     // hanya muncul untuk orang lain.
-                    nav.navigate(Routes.chat(id, p?.displayName ?: "Pengguna", p?.avatarUrl))
+                    nav.bukaChat(id, p?.displayName ?: "Pengguna", p?.avatarUrl)
                 },
             )
         }

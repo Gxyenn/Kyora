@@ -573,6 +573,15 @@ async function pushKeUser(
 }
 
 /**
+ * Nama yang ditampilkan ke orang lain: username kalau ada, kalau tidak nama akun. Satu fungsi
+ * untuk semua tempat supaya nama selalu sama di chat, notifikasi, dan daftar — dan tidak pernah
+ * jatuh ke alamat email.
+ */
+// deno-lint-ignore no-explicit-any
+const namaTampil = (u: any): string =>
+  String(u?.username ?? "").trim() || String(u?.name ?? "").trim() || "Pengguna";
+
+/**
  * Identitas pengirim yang ikut di notifikasi chat, supaya aplikasi bisa menggambar foto dengan
  * bingkai dan lencananya. Semua nilai FCM harus berupa teks.
  */
@@ -581,7 +590,7 @@ function dataPengirim(row: any, peran: string): Record<string, string> {
   const developer = row?.is_developer === true ||
     String(row?.tag ?? "").trim().toLowerCase() === "developer";
   return {
-    nama: String(row?.name || "Pengguna"),
+    nama: namaTampil(row),
     avatar: String(proxyAvatar(row?.avatar_url) ?? ""),
     bingkai: String(row?.avatar_frame ?? ""),
     peran: developer ? "developer" : (peran === "admin" ? "admin" : ""),
@@ -1557,7 +1566,7 @@ const mapComment = (r: any) => ({
   updated_at: r.updated_at ? ms(r.updated_at) : 0,
   author: {
     id: r.author?.id ?? "",
-    name: r.author?.name || "Pengguna",
+    name: namaTampil(r.author),
     avatar_url: proxyAvatar(r.author?.avatar_url),
     role: resolveRole(r.author?.email, r.author?.role),
     // Profil asli pengirim: username, label, dan status Developer ikut dikirim supaya komentar
@@ -2406,12 +2415,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
               body: JSON.stringify({
                 user_id: kepada,
                 kind: "reply",
-                title: me.row?.name || "Seseorang",
+                title: namaTampil(me.row),
                 body: text.slice(0, 200),
                 ref_id: String(inserted[0]?.id ?? ""),
                 ref_slug: payload.episode_slug,
                 from_id: me.id.sub,
-                from_name: me.row?.name || "Pengguna",
+                from_name: namaTampil(me.row),
                 from_avatar: me.row?.avatar_url ?? "",
                 from_role: resolveRole(me.id.email, me.row?.role),
               }),
@@ -2419,7 +2428,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             // Kabar ke HP, bukan hanya daftar notifikasi di dalam aplikasi.
             await pushKeUser(
               kepada,
-              `${me.row?.name || "Seseorang"} membalas komentarmu`,
+              `${namaTampil(me.row)} membalas komentarmu`,
               text.slice(0, 150),
               {
                 jenis: "komentar",
@@ -2679,20 +2688,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const id = [...new Set(baris.map((r) => String(r?.from_id ?? "")).filter(Boolean))];
       if (!id.length) return;
       const daftar = await rows(
-        `users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame&id=in.(${id.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame&id=in.(${id.map((v) => enc(v)).join(",")})`,
       );
       // deno-lint-ignore no-explicit-any
       const peta = new Map<string, any>((daftar as any[]).map((u) => [String(u.id), u]));
       for (const r of baris) {
         const u = peta.get(String(r.from_id ?? ""));
         if (!u) continue;
-        r.from_name = u.name || u.email || r.from_name || "Pengguna";
+        r.from_name = namaTampil(u);
         r.from_avatar = proxyAvatar(u.avatar_url || r.from_avatar || "");
         r.from_avatar_frame = u.avatar_frame ?? "";
         r.from_role = resolveRole(u.email, u.role);
         // Email lawan bicara hanya dibuka untuk Developer. Pengguna biasa cukup tahu nama &
         // fotonya — alamat email orang lain bukan informasi yang perlu disebar.
-        r.from_email = sertakanEmail ? (u.email ?? "") : "";
+        r.from_email = "";  // alamat email tidak pernah dibuka ke orang lain
         r.from_tag = u.tag ?? "";
       }
     }
@@ -2731,7 +2740,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // pesan. Kalau dulu dikirim saat namanya masih kosong, daftar bisa menampilkan "Pengguna"
       // padahal nama aslinya sudah ada.
       // deno-lint-ignore no-explicit-any
-      await lengkapiPengirim(found as any[], await bolehPanel(me));
+      await lengkapiPengirim(found as any[], false);
       const belum = await rows(
         `inbox?user_id=eq.${enc(me.sub)}&kind=eq.reply&is_read=eq.false&select=id&limit=200`,
       );
@@ -2748,7 +2757,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const lawan = String(q.get("with") ?? "");
       if (!lawan) return fail(400, "Parameter with wajib");
       const found = await rows(
-        `inbox?thread_key=eq.${enc(threadKey(me.sub, lawan))}&select=*&order=created_at.desc&limit=200`,
+        // Dicari lewat pasangan pengirim–penerima (bukan `thread_key`): kunci itu bisa berbeda untuk
+        // pesan lama yang dibuat dengan id yang berlainan, dan itulah yang membuat percakapan
+        // kadang kosong padahal daftar Chat Manager menampilkannya.
+        `inbox?or=(and(user_id.eq.${enc(me.sub)},from_id.eq.${enc(lawan)}),and(user_id.eq.${enc(lawan)},from_id.eq.${enc(me.sub)}))` +
+          "&select=*&order=created_at.desc&limit=200",
       );
       // Masukan (`feedback`) memakai `thread_key` yang sama dengan percakapan biasa, tetapi
       // TIDAK pernah ditampilkan di percakapan: bagi pengguna, masukan mereka tidak boleh
@@ -2758,7 +2771,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Diambil dari yang TERBARU (supaya percakapan panjang tidak kehilangan pesan baru),
       // lalu dibalik ke urutan naik.
       const tampil = (found as any[]).filter((r) => r.kind !== "feedback").reverse();
-      await lengkapiPengirim(tampil, await bolehPanel(me));
+      await lengkapiPengirim(tampil, false);
       return ok(tampil.map(mapInbox));
     }
 
@@ -2771,7 +2784,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     async function ringkasPercakapan(me: Identity) {
       // Email orang lain hanya dibuka untuk Developer — pengguna biasa cukup tahu nama,
       // username, dan fotonya.
-      const bolehEmail = await bolehPanel(me);
+      const bolehEmail = false;
       // `feedback` ikut dibaca supaya Developer melihat masukan pengguna di Chat Manager.
       // Bagi pengirimnya sendiri, baris itu disaring keluar di bawah — masukan bukan percakapan
       // yang perlu dilihat pengguna.
@@ -2814,7 +2827,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           peta.set(lawan, {
             id: lawan,
             public_id: u?.public_id ?? null,
-            name: u?.name || u?.email || "Pengguna",
+            name: namaTampil(u),
             username: u?.username ?? "",
             avatar_url: proxyAvatar(u?.avatar_url),
             email: bolehEmail ? (u?.email ?? "") : "",
@@ -2904,7 +2917,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const me = await identify(req, q.get("sub"), q.get("email"));
       if (!me) return fail(401, "Login Google diperlukan");
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
-      const bolehEmail = await bolehPanel(me);
+      const bolehEmail = false;
       const found = await rows(
         "users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
@@ -2915,7 +2928,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           id: u.id,
           public_id: u.public_id ?? null,
           email: bolehEmail ? (u.email ?? "") : "",
-          name: u.name || u.username || String(u.email ?? "").split("@")[0],
+          name: namaTampil(u),
           username: u.username ?? "",
           avatar_url: u.avatar_url ?? "",
           role: resolveRole(u.email, u.role),
@@ -2964,7 +2977,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       // deno-lint-ignore no-explicit-any
       const u = found[0] as any;
-      const bolehEmail = (await bolehPanel(me)) || String(u.id) === me.sub;
+      const bolehEmail = String(u.id) === me.sub;
       // Statistik ringan: jumlah komentar. Datanya sudah ada di database, jadi tidak perlu tabel
       // tambahan hanya untuk satu nomor ini.
       let komentar = 0;
@@ -2976,7 +2989,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         id: u.id,
         public_id: u.public_id ?? "",
         email: bolehEmail ? (u.email ?? "") : "",
-        name: u.name || u.username || String(u.email ?? "").split("@")[0],
+        name: namaTampil(u),
         username: u.username ?? "",
         avatar_url: proxyAvatar(u.avatar_url),
         role: resolveRole(u.email, u.role),
@@ -3036,16 +3049,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style&id=eq.${enc(id)}&limit=1`);
+      const found = await rows(`users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
-      // Email hanya untuk Developer, atau untuk dirinya sendiri.
-      const bolehEmail = (await bolehPanel(me)) || String(u.id) === me.sub;
+      // Email hanya untuk dirinya sendiri — tidak untuk Developer maupun admin.
+      const bolehEmail = String(u.id) === me.sub;
       return ok({
         id: u.id,
         public_id: u.public_id ?? "",
         email: bolehEmail ? (u.email ?? "") : "",
-        name: u.name || u.email || "Pengguna",
+        name: namaTampil(u),
+        username: u.username ?? "",
         avatar_url: proxyAvatar(u.avatar_url),
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
@@ -3073,8 +3087,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!akuPemilik && lawan !== me.sub) {
         // Sudah pasti miliknya: kunci percakapan selalu memuat id-nya sendiri.
       }
-      const kunci = threadKey(me.sub, lawan);
-      await rows(`inbox?thread_key=eq.${enc(kunci)}`, { method: "DELETE" });
+      await rows(
+        `inbox?kind=in.(chat,feedback)&or=(and(user_id.eq.${enc(me.sub)},from_id.eq.${enc(lawan)}),and(user_id.eq.${enc(lawan)},from_id.eq.${enc(me.sub)}))`,
+        { method: "DELETE" },
+      );
       return ok({ ok: true, with: lawan });
     }
 
@@ -3130,10 +3146,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           user_id: kepada,
           kind: "chat",
           thread_key: threadKey(me.id.sub, kepada),
-          title: me.row?.name || "Pesan",
+          title: namaTampil(me.row),
           body: text,
           from_id: me.id.sub,
-          from_name: me.row?.name || "Pengguna",
+          from_name: namaTampil(me.row),
           from_avatar: me.row?.avatar_url ?? "",
           // Balasan pesan: dipakai untuk menampilkan kutipan di atas isi pesan.
           reply_id: String(payload.reply_id ?? ""),
@@ -3146,7 +3162,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Kabar ke HP penerima — khusus percakapan pribadi, bukan chat global.
       await pushKeUser(
         kepada,
-        `Pesan dari ${me.row?.name || "Pengguna"}`,
+        `Pesan dari ${namaTampil(me.row)}`,
         (text.startsWith("http") || text.startsWith("#img")) ? "Mengirim sebuah gambar" : text.slice(0, 150),
         {
           jenis: "chat",
@@ -3221,10 +3237,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       // Jejak teknis ditaruh di baris terpisah: terbaca Developer, tetapi tidak mengganggu isi.
       const jejak: string[] = [];
-      // Email pengirim ikut ditulis supaya Developer tahu persis akun mana yang mengirim,
-      // tanpa harus membuka data pengguna satu per satu.
-      const emailPengirim = String(me.id.email ?? "").trim();
-      if (emailPengirim) jejak.push(`Email: ${emailPengirim}`);
+      // Alamat email pengirim sengaja TIDAK ditulis: Developer cukup melihat nama dan ID.
       if (versi) jejak.push(`Versi aplikasi: ${versi}`);
       if (device) jejak.push(`Perangkat: ${device}`);
       if (jejak.length) isi = `${isi}\n\n— ${jejak.join(" · ")}`;
@@ -3239,7 +3252,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           title: `Masukan: ${kategori}`,
           body: isi,
           from_id: me.id.sub,
-          from_name: me.row?.name || "Pengguna",
+          from_name: namaTampil(me.row),
           from_avatar: me.row?.avatar_url ?? "",
           from_role: resolveRole(me.id.email, me.row?.role),
           is_read: false,
@@ -3280,7 +3293,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       );
       await lengkapiPengirim(found as any[], true);
       // deno-lint-ignore no-explicit-any
-      return ok((found as any[]).map((r) => ({ ...mapInbox(r), sistem: "System" })));
+      return ok((found as any[]).map((r) => {
+        const m = mapInbox(r);
+        // Masukan lama masih memuat baris "Email: …"; dibuang saat ditampilkan.
+        m.body = m.body.replace(/Email:\s*\S+\s*·?\s*/g, "");
+        return { ...m, sistem: "System" };
+      }));
     }
 
     /** Tandai semua masukan di System sudah dibaca. */
@@ -3320,7 +3338,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       created_at: ms(r.created_at),
       author: {
         id: r.author?.id ?? r.user_id ?? "",
-        name: r.author?.name || "Pengguna",
+        name: namaTampil(r.author),
         username: r.author?.username ?? "",
         avatar_url: proxyAvatar(r.author?.avatar_url),
         role: resolveRole(r.author?.email, r.author?.role),
@@ -3563,6 +3581,34 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const runtime = (globalThis as any).EdgeRuntime;
         if (runtime?.waitUntil) runtime.waitUntil(siaran);
         else await siaran;
+      }
+      // Chat Global tidak punya notifikasi — kecuali ada yang membalas pesan kita.
+      if (room.kind !== "announcement" && payload.reply_id) {
+        try {
+          const asal = await rows(
+            `global_messages?select=user_id&id=eq.${enc(String(payload.reply_id))}&limit=1`,
+          );
+          const penerima = String(asal[0]?.user_id ?? "");
+          if (penerima && penerima !== me.id.sub) {
+            const kabar = pushKeUser(
+              penerima,
+              `${namaTampil(me.row)} membalas pesanmu`,
+              (text.startsWith("#img") || text.startsWith("http")) ? "Mengirim sebuah foto" : text.slice(0, 150),
+              {
+                jenis: "balasan_global",
+                room: roomId,
+                dari: me.id.sub,
+                ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
+              },
+            );
+            // deno-lint-ignore no-explicit-any
+            const runtime = (globalThis as any).EdgeRuntime;
+            if (runtime?.waitUntil) runtime.waitUntil(kabar);
+            else await kabar;
+          }
+        } catch (err) {
+          console.error("[kyora] push balasan global gagal:", (err as Error).message);
+        }
       }
       // deno-lint-ignore no-explicit-any
       return ok({ ok: true, id: (inserted[0] as any)?.id ?? "" });

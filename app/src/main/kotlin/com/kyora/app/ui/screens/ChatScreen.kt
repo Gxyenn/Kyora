@@ -204,6 +204,8 @@ fun ChatScreen(
                 val urut = daftar.filterNot { it.kind == "feedback" }.sortedBy { it.createdAt }
                 val terpakai = mutableSetOf<String>()
                 tertunda.removeAll { (lokal, idLama) ->
+                    // Yang tak kunjung cocok setelah 45 detik dibuang, supaya tidak menempel selamanya.
+                    if (System.currentTimeMillis() - lokal.createdAt > 45_000) return@removeAll true
                     val cocok = urut.firstOrNull {
                         it.fromId != peerId && it.id !in idLama && it.id !in terpakai &&
                             it.body.trim() == lokal.body.trim()
@@ -392,14 +394,12 @@ fun ChatScreen(
             .background(KyoraBackground),
     ) {
         val namaLawan = lawan?.name ?: peerName
-        val emailLawan = lawan?.email.orEmpty()
 
         ChatTopBar(
             judul = namaLawan,
             // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada. Email hanya
             // dikirim server untuk Developer atau akun sendiri — untuk pengguna biasa kosong.
             subjudul = when {
-                emailLawan.isNotBlank() -> emailLawan
                 lawan?.role == com.kyora.app.data.UserRole.ADMIN -> "Admin Kyora"
                 else -> "Percakapan pribadi"
             },
@@ -416,7 +416,7 @@ fun ChatScreen(
             },
             lencana = {
                 com.kyora.app.ui.components.LencanaPeran(
-                    isOwner = com.kyora.app.data.AccountConfig.isOwner(lawan?.email),
+                    isOwner = false,
                     role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,
                     tag = lawan?.tag.orEmpty(),
                     devTagStyle = lawan?.devTagStyle.orEmpty(),
@@ -470,7 +470,7 @@ fun ChatScreen(
                     authorAvatar = item.fromAvatar,
                     authorRole = UserRole.fromWire(item.fromRole),
                     authorTag = item.fromTag,
-                    authorIsOwner = com.kyora.app.data.AccountConfig.isOwner(item.fromEmail),
+                    authorIsOwner = false,
                     authorDevTagStyle = lawan?.takeIf { it.id == item.fromId }?.devTagStyle.orEmpty(),
                     authorAdminTagStyle = lawan?.takeIf { it.id == item.fromId }?.adminTagStyle.orEmpty(),
                     authorFrameStyle = item.fromAvatarFrame,

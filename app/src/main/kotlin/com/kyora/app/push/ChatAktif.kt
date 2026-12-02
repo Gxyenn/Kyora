@@ -10,6 +10,10 @@ object ChatAktif {
     @Volatile
     var peer: String = ""
 
+    /** Id room Chat Global yang sedang dilihat; kosong bila tidak ada. */
+    @Volatile
+    var room: String = ""
+
     /** Naik setiap ada push chat masuk, supaya layar yang terbuka langsung memuat ulang. */
     var sinyal by mutableLongStateOf(0L)
         private set

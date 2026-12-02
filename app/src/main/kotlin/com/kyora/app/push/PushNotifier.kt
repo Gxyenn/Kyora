@@ -90,11 +90,13 @@ object PushNotifier {
         val jenis = data["jenis"].orEmpty()
         val dari = data["dari"].orEmpty()
         if (jenis == PushRouter.JENIS_CHAT || jenis == PushRouter.JENIS_PENGUMUMAN ||
-            jenis == PushRouter.JENIS_FEEDBACK
+            jenis == PushRouter.JENIS_FEEDBACK || jenis == PushRouter.JENIS_BALASAN_GLOBAL
         ) {
             ChatAktif.kabari()
             // Percakapannya sedang dilihat: pesannya sudah muncul di layar.
             if (jenis == PushRouter.JENIS_CHAT && dari.isNotBlank() && dari == ChatAktif.peer) return
+            // Room-nya sedang dibuka: balasannya sudah terlihat di layar.
+            if (jenis == PushRouter.JENIS_BALASAN_GLOBAL && data["room"].orEmpty() == ChatAktif.room) return
             // Pengumuman buatan sendiri tidak perlu dikabarkan balik.
             if (jenis == PushRouter.JENIS_PENGUMUMAN &&
                 dari == runCatching { com.kyora.app.KyoraApplication.repo.myId }.getOrNull()
@@ -193,6 +195,7 @@ object PushNotifier {
             builder.setSubText(
                 when {
                     jenis == PushRouter.JENIS_PENGUMUMAN -> "Pengumuman"
+                    jenis == PushRouter.JENIS_BALASAN_GLOBAL -> "Balasan di Chat Global"
                     jenis == PushRouter.JENIS_FEEDBACK -> "Masukan pengguna"
                     data["peran"] == "developer" -> "Developer"
                     data["peran"] == "admin" -> "Admin"
@@ -281,7 +284,7 @@ object PushNotifier {
 
     /** Ikon berbeda per jenis supaya asalnya langsung terbaca. */
     private fun ikonUntuk(jenis: String): Int = when (jenis) {
-        PushRouter.JENIS_CHAT -> R.drawable.ic_stat_chat
+        PushRouter.JENIS_CHAT, PushRouter.JENIS_BALASAN_GLOBAL -> R.drawable.ic_stat_chat
         PushRouter.JENIS_KOMENTAR -> R.drawable.ic_stat_reply
         PushRouter.JENIS_PENGUMUMAN -> R.drawable.ic_stat_announce
         PushRouter.JENIS_FEEDBACK -> R.drawable.ic_stat_feedback

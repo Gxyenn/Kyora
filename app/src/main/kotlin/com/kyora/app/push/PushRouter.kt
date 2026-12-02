@@ -24,6 +24,9 @@ object PushRouter {
     /** Pengumuman baru; membuka channel-nya. */
     const val JENIS_PENGUMUMAN = "pengumuman"
 
+    /** Pesan kita di Chat Global dibalas orang lain; membuka room-nya. */
+    const val JENIS_BALASAN_GLOBAL = "balasan_global"
+
     /** Masukan pengguna (khusus Developer); membuka System. */
     const val JENIS_FEEDBACK = "feedback"
 
