@@ -393,7 +393,7 @@ fun ChatScreen(
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
             .background(KyoraBackground),
     ) {
-        val namaLawan = lawan?.name ?: peerName
+        val namaLawan = lawan?.displayName ?: peerName
 
         ChatTopBar(
             judul = namaLawan,
@@ -628,7 +628,7 @@ fun ChatScreen(
             title = { Text("Hapus seluruh percakapan?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Semua pesan dengan ${lawan?.name ?: peerName} akan dihapus untuk kedua pihak, " +
+                    "Semua pesan dengan ${lawan?.displayName ?: peerName} akan dihapus untuk kedua pihak, " +
                         "termasuk dari daftar notifikasi. Ini tidak bisa dibatalkan.",
                     color = KyoraMutedForeground,
                     fontSize = 12.sp,
