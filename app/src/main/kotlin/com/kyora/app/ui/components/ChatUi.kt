@@ -183,7 +183,7 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(KyoraCard)
-            .border(1.dp, chatAksen().copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
             .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -191,13 +191,13 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
             Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(chatAksen().copy(alpha = 0.18f)),
+                .background(Color.White.copy(alpha = 0.1f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (adaFoto) KyoraIcons.Image else KyoraIcons.Reply,
                 contentDescription = null,
-                tint = chatAksen(),
+                tint = Color.White.copy(alpha = 0.9f),
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -205,7 +205,7 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
         Column(Modifier.weight(1f)) {
             Text(
                 "Membalas $nama",
-                color = chatAksen(),
+                color = Color.White.copy(alpha = 0.9f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
