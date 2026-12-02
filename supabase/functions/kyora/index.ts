@@ -1425,24 +1425,47 @@ async function upsertUser(u: any) {
   // "tidak ada fotonya sendiri", lalu menimpa foto profil milik pengguna setiap kali
   // aplikasi dibuka ulang.
   const byId = await rows(
-    `users?select=id,role,email,avatar_url,public_id,tag,is_developer&id=eq.${enc(id)}`,
+    `users?select=id,role,email,avatar_url,public_id,tag,is_developer,username,name&id=eq.${enc(id)}`,
   );
   const byEmail = byId.length
     ? []
     : await rows(
-      `users?select=id,role,email,avatar_url,public_id,tag,is_developer&email=eq.${enc(email)}`,
+      `users?select=id,role,email,avatar_url,public_id,tag,is_developer,username,name&email=eq.${enc(email)}`,
     );
   const sebelumnya = (byId[0] ?? byEmail[0]) as
-    | { role?: string; public_id?: string; tag?: string; is_developer?: boolean }
+    | {
+      role?: string;
+      public_id?: string;
+      tag?: string;
+      is_developer?: boolean;
+      username?: string;
+      name?: string;
+    }
     | undefined;
   const previousRole = String(sebelumnya?.role ?? "");
   const role = isPrivilegedEmail(email) ? "admin" : previousRole === "admin" ? "admin" : "member";
+
+  // ── SATU NAMA TAMPILAN UNTUK SELURUH APLIKASI ─────────────────────────────────────────────
+  // Kolom `name` dulu SELALU ditimpa nama akun Google setiap kali pengguna masuk, sedangkan nama
+  // pilihan pengguna disimpan di `username`. Akibatnya semua tempat yang membaca `name` — daftar
+  // pengguna panel, hasil pencarian, notifikasi, dan salinan nama pada pesan lama — terus
+  // menampilkan nama Google walau pengguna sudah mengganti nama tampilannya.
+  // Sekarang `name` selalu berisi nama tampilan yang BERLAKU: username bila ada, kalau tidak
+  // nama akun Google. Satu sumber nama, dipakai di mana pun.
+  const usernameMasuk = String(u.username ?? "").trim();
+  const usernameTersimpan = String(sebelumnya?.username ?? "").trim();
+  const namaTampilan =
+    usernameMasuk ||
+    usernameTersimpan ||
+    String(u.name ?? "").trim() ||
+    String(sebelumnya?.name ?? "").trim() ||
+    email.split("@")[0];
 
   // `username` hanya dikirim kalau tidak kosong, supaya nilai lama tidak tertimpa string kosong.
   // deno-lint-ignore no-explicit-any
   const patch: any = {
     email,
-    name: u.name ?? "",
+    name: namaTampilan,
     role,
     // Jejak aktivitas terakhir — dipakai kartu profil publik dan pengurutan hasil pencarian orang
     // untuk di-chat. Diperbarui di setiap operasi tulis ber-identitas.
@@ -2626,7 +2649,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const found = await rows(
-        "users?select=id,public_id,email,name,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&order=created_at.desc&limit=500",
+        "users?select=id,public_id,email,name,username,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&order=created_at.desc&limit=500",
       );
       const daftar = (found as any[])
         // Akun sendiri tidak ikut ditampilkan: daftar ini dipakai untuk memilih akun yang akan
@@ -2636,7 +2659,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           id: r.id,
           public_id: r.public_id ?? "",
           email: r.email ?? "",
-          name: r.name || String(r.email ?? "").split("@")[0],
+          // Nama tampilan yang berlaku (username bila ada) — bukan nama akun Google, supaya
+          // pencarian akun menampilkan nama yang sama dengan di chat dan profil.
+          name: namaTampil(r) || String(r.email ?? "").split("@")[0],
+          username: r.username ?? "",
           avatar_url: proxyAvatar(r.avatar_url),
           role: resolveRole(r.email, r.role),
           is_owner: OWNER_EMAILS.has(String(r.email ?? "").trim().toLowerCase()),
@@ -2647,7 +2673,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           avatar_frame: r.avatar_frame ?? "",
         }))
         .filter((u) =>
-          !cari || String(u.name).toLowerCase().includes(cari) || String(u.email).toLowerCase().includes(cari)
+          !cari ||
+          String(u.name).toLowerCase().includes(cari) ||
+          String(u.username ?? "").toLowerCase().includes(cari) ||
+          String(u.public_id ?? "").toLowerCase().includes(cari) ||
+          String(u.email).toLowerCase().includes(cari)
         );
       return ok(daftar);
     }
