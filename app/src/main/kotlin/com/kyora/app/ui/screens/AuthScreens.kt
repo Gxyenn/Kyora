@@ -1132,7 +1132,10 @@ private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) 
             // Memakai isian aksi yang sama dengan tombol utama di dalam aplikasi
             // (KyoraPrimaryBrush) — bukan warna aksen terang — supaya teks putih selalu
             // terbaca dan tombolnya terasa satu keluarga dengan sisa antarmuka.
-            .background(if (enabled) com.kyora.app.ui.theme.KyoraPrimaryBrush else com.kyora.app.ui.theme.KacaIsi)
+            .background(com.kyora.app.ui.theme.KacaIsi)
+            .then(
+                if (enabled) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush) else Modifier,
+            )
             .border(1.dp, if (enabled) Color.Transparent else com.kyora.app.ui.theme.KacaGaris, shape)
             .clickable(interactionSource = sentuh, indication = null, enabled = enabled) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
