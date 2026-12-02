@@ -460,7 +460,9 @@ async function upsertUser(u) {
     if (byId.rows[0]) {
       const { rows } = await c.query(
         `UPDATE users
-            SET email = $2, name = $3, avatar_url = $4,
+            SET email = $2,
+                name = CASE WHEN $5 <> '' THEN $5 ELSE COALESCE(NULLIF(username, ''), $3) END,
+                avatar_url = $4,
                 username = CASE WHEN $5 <> '' THEN $5 ELSE username END,
                 role = $6
           WHERE id = $1
@@ -474,7 +476,9 @@ async function upsertUser(u) {
     if (byEmail.rows[0]) {
       const { rows } = await c.query(
         `UPDATE users
-            SET id = $1, name = $3, avatar_url = $4,
+            SET id = $1,
+                name = CASE WHEN $5 <> '' THEN $5 ELSE COALESCE(NULLIF(username, ''), $3) END,
+                avatar_url = $4,
                 username = CASE WHEN $5 <> '' THEN $5 ELSE username END,
                 role = $6
           WHERE email = $2
@@ -486,7 +490,7 @@ async function upsertUser(u) {
 
     const { rows } = await c.query(
       `INSERT INTO users (id, email, name, avatar_url, username, role)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES ($1, $2, CASE WHEN $5 <> '' THEN $5 ELSE $3 END, $4, $5, $6)
       RETURNING ${USER_COLUMNS}`,
       userPayload(u, role),
     );
