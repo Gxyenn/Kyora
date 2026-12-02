@@ -933,52 +933,6 @@ fun LoginScreen(
                 .padding(horizontal = 28.dp),
         ) {
             Spacer(Modifier.height(18.dp))
-            // Jalur masuk: dua langkah sudah dilewati, tinggal langkah terakhir.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = masukAtas
-                        translationY = (1f - masukAtas) * 10f
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("Kenalan", "Setuju", "Masuk").forEachIndexed { i, nama ->
-                    val sekarang = i == 2
-                    if (i > 0) {
-                        Box(
-                            Modifier
-                                .width(26.dp)
-                                .height(2.dp)
-                                .background(if (i <= 2) KyoraPrimary else KyoraBorder),
-                        )
-                    }
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (sekarang) KyoraPrimary else KyoraCard)
-                            .border(1.dp, if (sekarang) Color.Transparent else KyoraPrimary.copy(alpha = 0.4f), RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (sekarang) "3" else "✓",
-                            color = if (sekarang) Color.White else KyoraPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            nama,
-                            color = if (sekarang) Color.White else KyoraMutedForeground,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-
             Spacer(Modifier.weight(1f))
 
             Column(
