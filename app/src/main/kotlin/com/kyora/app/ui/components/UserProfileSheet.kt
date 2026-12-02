@@ -91,8 +91,9 @@ fun UserProfileSheet(
                             .align(Alignment.BottomCenter)
                             .offset(y = 50.dp)
                             .size(106.dp)
-                            .clip(CircleShape)
-                            .background(KyoraCard)
+                            // Jangan di-clip: bingkai avatar menggambar ornamen di luar lingkaran.
+                            // Clip(CircleShape) memotongnya sehingga border terlihat patah/bergerigi.
+                            .background(KyoraCard, CircleShape)
                             .padding(4.dp),
                     ) {
                         UserAvatar(
@@ -127,22 +128,33 @@ fun UserProfileSheet(
                         AdminBadge(size = 16.dp)
                     }
                 }
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    profile.username.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Pengguna Kyora",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                )
+                if (profile.username.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "@${profile.username}",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                // ID tepat di bawah username — bukan menempel pada badge peran.
+                if (profile.publicId.isNotBlank()) {
+                    Spacer(Modifier.height(7.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        KyoraIdChip(profile.publicId, fontSize = 9f)
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (profile.publicId.isNotBlank()) {
-                        KyoraIdChip(profile.publicId, fontSize = 9f)
-                    }
                     RoleChips(profile)
                 }
 
@@ -224,7 +236,6 @@ fun UserProfileSheet(
  */
 @Composable
 private fun RoleChips(profile: PublicProfile) {
-    if (profile.publicId.isNotBlank()) Spacer(Modifier.width(6.dp))
     if (profile.isOwner || profile.isAdmin) {
         LencanaPeran(
             isOwner = profile.isOwner,
