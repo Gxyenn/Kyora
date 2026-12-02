@@ -54,6 +54,8 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraPrimaryBrush
+import com.kyora.app.ui.theme.KacaGaris
 import com.kyora.app.ui.theme.KyoraRose
 import kotlinx.coroutines.launch
 
@@ -86,8 +88,7 @@ fun PanelAdminScreen(
     var mode by remember { mutableStateOf("admin") } // "admin" | "blokir"
     var pilihUser by remember { mutableStateOf<AppUser?>(null) }
     var konfirmasiBlokir by remember { mutableStateOf(false) }
-    // Nama tampilan & jabatan admin baru — hanya muncul setelah pengguna dipilih.
-    var namaAdmin by remember { mutableStateOf("") }
+    // Jabatan (title) admin baru — hanya muncul setelah pengguna dipilih.
     var judulAdmin by remember { mutableStateOf("Admin") }
     var alasan by remember { mutableStateOf("") }
     var sibuk by remember { mutableStateOf(false) }
@@ -98,7 +99,6 @@ fun PanelAdminScreen(
 
     fun resetForm() {
         pilihUser = null
-        namaAdmin = ""
         judulAdmin = "Admin"
         alasan = ""
         konfirmasiBlokir = false
@@ -153,19 +153,79 @@ fun PanelAdminScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            /* --------------------------------------------------------- 2 aksi utama ---- */
+            /* --------------------------------------------------------- judul panel ---- */
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AksiUtama(
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (mode == "blokir") SolidColor(KyoraRose) else KyoraPrimaryBrush)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (mode == "blokir") KyoraIcons.Lock else KyoraIcons.AdminPanelSettings,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (mode == "admin") "Angkat admin baru" else "Blokir pengguna",
+                            color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            if (mode == "admin") "Pilih akun, lalu atur jabatannya."
+                            else "Pilih akun, lalu tulis alasannya.",
+                            color = Color.White.copy(alpha = 0.85f), fontSize = 10.5.sp,
+                        )
+                    }
+                    if (menunggu.isNotEmpty()) {
+                        Text(
+                            "${menunggu.size} menunggu",
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.20f))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            /* ------------------------------------------------------------- tab aksi ---- */
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(KyoraCard)
+                        .border(1.dp, KacaGaris, RoundedCornerShape(20.dp))
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TabPilihan(
                         ikon = KyoraIcons.AdminPanelSettings,
                         judul = "Tambah Admin",
                         aktif = mode == "admin",
                         modifier = Modifier.weight(1f),
                     ) { mode = "admin"; resetForm(); note = null }
-                    AksiUtama(
-                        ikon = KyoraIcons.Person,
+                    TabPilihan(
+                        ikon = KyoraIcons.Lock,
                         judul = "Blokir User",
                         aktif = mode == "blokir",
+                        bahaya = true,
                         modifier = Modifier.weight(1f),
                     ) { mode = "blokir"; resetForm(); note = null }
                 }
@@ -246,9 +306,7 @@ fun PanelAdminScreen(
                                 color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             )
                             Spacer(Modifier.height(8.dp))
-                            KyoraField(namaAdmin, { namaAdmin = it }, "nama tampilan (opsional)")
-                            Spacer(Modifier.height(8.dp))
-                            KyoraField(judulAdmin, { judulAdmin = it }, "jabatan / title (mis. Moderator)")
+                            KyoraField(judulAdmin, { judulAdmin = it }, "title / jabatan (mis. Moderator)")
                             Spacer(Modifier.height(11.dp))
                             TombolUtama(
                                 teks = when {
@@ -259,20 +317,19 @@ fun PanelAdminScreen(
                                 aktif = !sibuk,
                             ) {
                                 val judul = judulAdmin.trim().ifBlank { "Admin" }
-                                val nama = namaAdmin.trim()
                                 scope.launch {
                                     sibuk = true
+                                    // Hanya title yang diatur dari sini — nama akun tidak diubah.
                                     repo.addAdmin(
                                         email = target.email,
                                         tag = judul,
-                                        name = nama,
                                         userId = target.id,
                                     )
                                         .onSuccess { hasil ->
                                             if (hasil.pending) {
                                                 sukses(hasil.pesan.ifBlank { "Menunggu persetujuan Developer." })
                                             } else {
-                                                sukses("Admin baru: " + (nama.ifBlank { target.displayName }) + " · $judul")
+                                                sukses("Admin baru: ${target.displayName} · $judul")
                                             }
                                             resetForm()
                                             muat()
@@ -480,36 +537,39 @@ private fun infoAkun(u: AppUser): String = when {
     else -> "Pengguna Kyora"
 }
 
-/** Kartu pilihan aksi besar di atas panel. */
+/** Tab aksi bergaya pil di dalam satu wadah — pengganti dua kartu besar. */
 @Composable
-private fun AksiUtama(
+private fun TabPilihan(
     ikon: ImageVector,
     judul: String,
     aktif: Boolean,
+    bahaya: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+    Row(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
             .background(
-                if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else SolidColor(KyoraCard)
-            )
-            .border(
-                1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.65f) else com.kyora.app.ui.theme.KacaGaris,
-                RoundedCornerShape(20.dp),
+                if (!aktif) {
+                    SolidColor(Color.Transparent)
+                } else if (bahaya) {
+                    SolidColor(KyoraRose)
+                } else {
+                    KyoraPrimaryBrush
+                }
             )
             .clickable { onClick() }
-            .padding(vertical = 17.dp),
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             ikon, null,
-            tint = if (aktif) Color.White else KyoraPrimary,
-            modifier = Modifier.size(26.dp),
+            tint = if (aktif) Color.White else KyoraMutedForeground,
+            modifier = Modifier.size(17.dp),
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             judul,
             color = if (aktif) Color.White else KyoraMutedForeground,
@@ -558,7 +618,15 @@ private fun TombolUtama(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (aktif) warna else warna.copy(alpha = 0.3f))
+            .background(
+                if (!aktif) {
+                    SolidColor(warna.copy(alpha = 0.3f))
+                } else if (bahaya) {
+                    SolidColor(warna)
+                } else {
+                    KyoraPrimaryBrush
+                }
+            )
             .clickable(enabled = aktif) { onClick() }
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,

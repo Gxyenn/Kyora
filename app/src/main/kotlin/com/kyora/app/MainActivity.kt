@@ -686,6 +686,7 @@ private fun KyoraShell(
             PushRouter.JENIS_PENGUMUMAN, PushRouter.JENIS_BALASAN_GLOBAL ->
                 nav.bukaGlobal(target.room.ifBlank { null })
             PushRouter.JENIS_FEEDBACK -> nav.navigate(Routes.SYSTEM)
+            PushRouter.JENIS_PERMINTAAN -> nav.navigate(Routes.OWNER)
         }
         PushRouter.kosongkan()
     }

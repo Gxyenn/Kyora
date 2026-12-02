@@ -573,6 +573,62 @@ async function pushKeUser(
 }
 
 /**
+ * ID pemilik aplikasi (Developer utama) dari daftar `OWNER_EMAILS`.
+ *
+ * Dipakai untuk mengirim notifikasi "ada permintaan baru" ke pemilik, tanpa perlu tahu
+ * email mana yang benar-benar sudah pernah masuk.
+ */
+async function idPemilik(): Promise<string> {
+  const daftar = [...OWNER_EMAILS].map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!daftar.length) return "";
+  try {
+    const found = await rows(
+      `users?select=id,email&email=in.(${daftar.map((e) => enc(e)).join(",")})&limit=5`,
+    );
+    return String(found[0]?.id ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Kabari Developer utama bahwa ada permintaan admin yang menunggu persetujuan.
+ *
+ * Notifikasi ini **tidak boleh** menggagalkan permintaan yang sudah tersimpan: kegagalan FCM
+ * hanya dicatat di log. Tanpa ini, admin mengira permintaannya gagal padahal sudah masuk antrean.
+ */
+async function kabarkanPermintaanBaru(
+  who: Identity,
+  kind: "admin" | "ban" | "unban",
+  targetName: string,
+  detail = "",
+): Promise<void> {
+  try {
+    const sub = await idPemilik();
+    if (!sub || sub === who.sub) return;
+    const aksi = kind === "admin"
+      ? "mengangkat admin"
+      : kind === "ban"
+      ? "memblokir akun"
+      : "mencabut blokir";
+    const judul = kind === "admin"
+      ? "Permintaan angkat admin"
+      : kind === "ban"
+      ? "Permintaan blokir akun"
+      : "Permintaan cabut blokir";
+    const isi = `${who.name || who.email} ${aksi} ${targetName}${detail ? ` · ${detail}` : ""}`;
+    await pushKeUser(sub, judul, isi.slice(0, 180), {
+      jenis: "staff_request",
+      kind,
+      dari: who.sub,
+    });
+  } catch (err) {
+    console.error("[kyora] notifikasi permintaan admin gagal:", (err as Error).message);
+  }
+}
+
+
+/**
  * Nama yang ditampilkan ke orang lain: username kalau ada, kalau tidak nama akun. Satu fungsi
  * untuk semua tempat supaya nama selalu sama di chat, notifikasi, dan daftar — dan tidak pernah
  * jatuh ke alamat email.
@@ -2682,6 +2738,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             requested_by_name: who.name || who.email,
           }),
         });
+        await kabarkanPermintaanBaru(who, "ban", namaTampil(target[0]), reason);
         return ok({
           ok: true,
           pending: true,
@@ -2749,6 +2806,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             requested_by_name: who.name || who.email,
           }),
         });
+        await kabarkanPermintaanBaru(
+          who,
+          "unban",
+          target.length ? namaTampil(target[0]) : "pengguna",
+        );
         return ok({
           ok: true,
           pending: true,
@@ -4287,6 +4349,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             requested_by_name: who.name || who.email,
           }),
         });
+        await kabarkanPermintaanBaru(
+          who,
+          "admin",
+          nama || namaTampil(target[0]),
+          tag ? `jabatan ${tag}` : "",
+        );
         return ok({
           ok: true,
           pending: true,

@@ -30,6 +30,9 @@ object PushRouter {
     /** Masukan pengguna (khusus Developer); membuka System. */
     const val JENIS_FEEDBACK = "feedback"
 
+    /** Permintaan admin menunggu persetujuan (khusus Developer); membuka Panel Developer. */
+    const val JENIS_PERMINTAAN = "staff_request"
+
     data class Target(
         val jenis: String,
         val episode: String = "",

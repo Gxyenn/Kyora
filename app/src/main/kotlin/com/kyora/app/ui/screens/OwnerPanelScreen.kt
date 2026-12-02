@@ -1607,6 +1607,22 @@ private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit, penuh: Bool
                         fontWeight = if (aktif) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                     )
+                    if (t == PanelTab.Pengguna && permintaanCount > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (permintaanCount > 99) "99+" else "$permintaanCount",
+                            color = if (aktif) Color.White else KyoraRose,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (aktif) Color.White.copy(alpha = 0.22f)
+                                    else KyoraRose.copy(alpha = 0.16f)
+                                )
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
                 }
             }
         }

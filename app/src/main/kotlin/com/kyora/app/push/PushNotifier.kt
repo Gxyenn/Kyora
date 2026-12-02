@@ -197,6 +197,7 @@ object PushNotifier {
                     jenis == PushRouter.JENIS_PENGUMUMAN -> "Pengumuman"
                     jenis == PushRouter.JENIS_BALASAN_GLOBAL -> "Balasan di Chat Global"
                     jenis == PushRouter.JENIS_FEEDBACK -> "Masukan pengguna"
+                    jenis == PushRouter.JENIS_PERMINTAAN -> "Persetujuan admin"
                     data["peran"] == "developer" -> "Developer"
                     data["peran"] == "admin" -> "Admin"
                     else -> data["label"]?.takeIf { it.isNotBlank() } ?: "Pesan pribadi"
