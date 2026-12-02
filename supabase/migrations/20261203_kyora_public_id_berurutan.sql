@@ -85,10 +85,17 @@ BEGIN
 END $$;
 
 -- Sequence dilanjutkan setelah nomor urut terakhir yang dipakai.
+-- Hanya nomor pengguna biasa yang dihitung — nomor Developer (99996, 99997, …) tidak boleh
+-- membuat nomor urut berikutnya melompat ke 100000.
 SELECT setval(
   'public.users_public_id_urut',
   GREATEST(
-    (SELECT COALESCE(MAX(public_id), 0) FROM public.users WHERE public_id < 99999),
+    (
+      SELECT COALESCE(MAX(public_id), 0)
+        FROM public.users
+       WHERE lower(email) <> 'gxyenndev@gmail.com'
+         AND NOT (is_developer = true OR lower(coalesce(tag, '')) = 'developer' OR role = 'admin')
+    ),
     0
   ) + 1,
   false
