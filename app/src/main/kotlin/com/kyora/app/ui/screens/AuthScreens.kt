@@ -192,6 +192,18 @@ private fun Modifier.introSurface(): Modifier {
     }
 }
 
+
+@Composable
+private fun rememberMengambang(): Float {
+    val t = rememberInfiniteTransition(label = "mengambang")
+    val v by t.animateFloat(
+        -1f, 1f,
+        infiniteRepeatable(tween(2800, easing = EaseInOut), RepeatMode.Reverse),
+        label = "mengambangY",
+    )
+    return v
+}
+
 /* ------------------------------------------------------------------------------------- splash ---- */
 
 private const val SPLASH_HOLD_MS = 1750L
@@ -429,6 +441,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
     var step by remember { mutableIntStateOf(0) }
     var accepted by remember { mutableStateOf(repo.termsAccepted) }
     val isLast = step == INTRO_STEPS.lastIndex
+    val mengambang = rememberMengambang()
     val current = INTRO_STEPS[step]
 
     Box(Modifier.fillMaxSize().introSurface()) {
@@ -530,11 +543,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                             Box(
                                 Modifier
                                     .size(200.dp)
-                                    .background(
-                                        Brush.radialGradient(
-                                            listOf(KyoraPrimary.copy(alpha = 0.12f), Color.Transparent),
-                                        ),
-                                    ),
+                                    .graphicsLayer { translationY = mengambang * 10f },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 KyoraMascotCard(size = 112.dp)
@@ -554,9 +563,9 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     val arah = if (maju) 1 else -1
                     (fadeIn(tween(320, easing = EaseOutCubic)) +
                         scaleIn(tween(320, easing = EaseOutCubic), initialScale = 0.96f) +
-                        slideInVertically(tween(320, easing = EaseOutCubic)) { it / 22 * arah }) togetherWith
-                        (fadeOut(tween(150)) +
-                            androidx.compose.animation.scaleOut(tween(150), targetScale = 0.99f))
+                        slideInHorizontally(tween(420, easing = EaseOutCubic)) { it / 5 * arah }) togetherWith
+                        (fadeOut(tween(160)) +
+                            slideOutHorizontally(tween(260, easing = EaseOutCubic)) { -it / 8 * arah })
                 },
                 label = "introStep",
             ) { index ->
@@ -882,6 +891,7 @@ fun LoginScreen(
     onSignedIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mengambangLogin = rememberMengambang()
     val repo = KyoraApplication.repo
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -986,7 +996,9 @@ fun LoginScreen(
                         scaleY = skalaHero
                     },
                 ) {
-                    KyoraMascotCard(size = 116.dp)
+                    Box(Modifier.graphicsLayer { translationY = mengambangLogin * 10f }) {
+                        KyoraMascotCard(size = 116.dp)
+                    }
                 }
                 Spacer(Modifier.height(22.dp))
                 Text(
