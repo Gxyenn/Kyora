@@ -538,7 +538,7 @@ private fun HomeHeader(
             // Avatar akun sendiri (bukan logo Kyora): foto profil bila ada, else wajah Kyora.
             Box(Modifier.clickable { onNotif() }) {
                 if (pengguna?.avatarUrl != null) {
-                    UserAvatar(pengguna.avatarUrl, pengguna.name, size = 38.dp, frameStyle = pengguna.avatarFrame.ifBlank { null })
+                    UserAvatar(pengguna.avatarUrl, pengguna.displayName, size = 38.dp, frameStyle = pengguna.avatarFrame.ifBlank { null })
                 } else {
                     com.kyora.app.ui.components.KyoraFaceAvatar(size = 38.dp)
                 }
@@ -547,7 +547,7 @@ private fun HomeHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     // Nama akun yang login — tamu tetap melihat "Kyora".
-                    pengguna?.name?.takeIf { it.isNotBlank() } ?: "Kyora",
+                    pengguna?.displayName?.takeIf { it.isNotBlank() } ?: "Kyora",
                     color = KyoraForeground,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Black,
