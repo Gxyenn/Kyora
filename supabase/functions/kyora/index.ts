@@ -3982,11 +3982,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(400, "Akun itu sudah menjadi admin");
       }
 
-      // Tag (label tampilan) dan akses panel Developer hanya bisa diatur pemilik.
+      // Nama tampilan dan label (jabatan) bisa diatur langsung saat mengangkat admin.
       // deno-lint-ignore no-explicit-any
       const patch: any = { role: "admin", added_by: who.email };
       const tag = String(payload.tag ?? "").trim().slice(0, 24);
       patch.tag = tag;
+      // `name` opsional: kalau diisi, nama tampilan admin ikut diganti. Kalau kosong, nama yang
+      // sudah dipakai akun itu dibiarkan — mengangkat admin tidak boleh menghapus namanya.
+      const nama = String(payload.name ?? "").trim().slice(0, 40);
+      if (nama) patch.name = nama;
       const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 48);
       if (badgeStyle) patch.admin_tag_style = badgeStyle;
       // Akses panel Developer hanya boleh DIUBAH pemilik asli. Admin biasa yang mengangkat
@@ -4006,7 +4010,13 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         headers: REPR,
         body: JSON.stringify(patch),
       });
-      return ok({ ok: true, email, tag: patch.tag, is_developer: patch.is_developer ?? false });
+      return ok({
+        ok: true,
+        email,
+        name: patch.name ?? "",
+        tag: patch.tag,
+        is_developer: patch.is_developer ?? false,
+      });
     }
 
     /** Ganti gaya pita tag ADMIN seorang admin — khusus Developer. */
@@ -4032,6 +4042,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
+      // Hanya pemilik/Developer utama. Admin biasa — sekalipun diangkat lebih dulu — tidak
+      // boleh mencabut status admin siapa pun, termasuk admin lain. Aturan ini juga dijaga di
+      // aplikasi: Panel Admin tidak lagi menampilkan tombol "Cabut admin".
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
         return fail(403, "Hanya Developer yang boleh mencabut admin");
       }

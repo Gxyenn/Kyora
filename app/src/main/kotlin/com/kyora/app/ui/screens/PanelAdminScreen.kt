@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,9 +80,12 @@ fun PanelAdminScreen(
     // Konfirmasi dua langkah untuk blokir permanen. Tindakan ini tidak bisa dibatalkan dari
     // aplikasi, jadi tidak boleh terjadi karena satu ketukan tidak sengaja.
     var konfirmasiBlokir by remember { mutableStateOf(false) }
-    var konfirmasiCabut by remember { mutableStateOf(false) }
     var pilihUser by remember { mutableStateOf<AppUser?>(null) }
     var emailManual by remember { mutableStateOf("") }
+    // Nama tampilan & jabatan admin baru. Jabatan (tag) tampil sebagai label di sebelah nama;
+    // boleh dikosongkan untuk memakai label bawaan "Admin".
+    var namaAdmin by remember { mutableStateOf("") }
+    var judulAdmin by remember { mutableStateOf("Admin") }
     var alasan by remember { mutableStateOf("") }
     var sibuk by remember { mutableStateOf(false) }
 
@@ -132,7 +133,7 @@ fun PanelAdminScreen(
                         judul = "Tambah Admin",
                         aktif = mode == "admin",
                         modifier = Modifier.weight(1f),
-                    ) { mode = "admin"; pilihUser = null; alasan = "" }
+                    ) { mode = "admin"; pilihUser = null; alasan = ""; emailManual = "" }
                     AksiUtama(
                         ikon = KyoraIcons.Person,
                         judul = "Blokir User",
@@ -168,21 +169,17 @@ fun PanelAdminScreen(
                                     UserAvatar(p.avatarUrl, p.name, size = 28.dp, frameStyle = p.avatarFrame.ifBlank { null })
                                     Spacer(Modifier.width(8.dp))
                                     Text(p.displayName, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Text("batal", color = KyoraPrimary, fontSize = 10.5.sp, modifier = Modifier.clickable { pilihUser = null; konfirmasiCabut = false })
+                                    Text("batal", color = KyoraPrimary, fontSize = 10.5.sp, modifier = Modifier.clickable { pilihUser = null })
                                 }
                             }
-                            // Cabut admin: aksi ini sebelumnya TIDAK ADA di panel, padahal
-                            // server sudah menyediakan DELETE /admins. Dua langkah, karena
-                            // mengurangi akses orang lain tidak boleh terjadi karena salah tekan.
+                            // ── Nama & jabatan admin baru ─────────────────────────────────────
+                            // Sebelumnya panel ini selalu memakai label "Admin" tanpa bisa diatur.
+                            // Sekarang nama tampilan dan jabatan (title) bisa diisi langsung dari
+                            // sini; jabatan tampil sebagai label di sebelah nama di seluruh aplikasi.
                             Spacer(Modifier.height(11.dp))
-                            TombolUtama(
-                                teks = if (sibuk) "Memproses…" else "Cabut admin",
-                                aktif = !sibuk && (pilihUser != null || emailManual.contains("@")),
-                                bahaya = true,
-                            ) {
-                                // Membuka dialog Ya/Tidak; pencabutan dijalankan dari dialog.
-                                konfirmasiCabut = true
-                            }
+                            KyoraField(namaAdmin, { namaAdmin = it }, "nama tampilan (opsional)")
+                            Spacer(Modifier.height(8.dp))
+                            KyoraField(judulAdmin, { judulAdmin = it }, "jabatan / title (mis. Moderator)")
 
                             Spacer(Modifier.height(11.dp))
                             TombolUtama(
@@ -190,23 +187,33 @@ fun PanelAdminScreen(
                                 aktif = !sibuk && (pilihUser != null || emailManual.contains("@")),
                             ) {
                                 val target = pilihUser
+                                val nama = namaAdmin.trim()
+                                val judul = judulAdmin.trim().ifBlank { "Admin" }
+                                val email = target?.email ?: emailManual.trim()
                                 scope.launch {
                                     sibuk = true
-                                    val hasilAksi = if (target != null) {
-                                        repo.addAdmin(target.email, tag = "Admin")
-                                    } else {
-                                        repo.addAdmin(emailManual.trim(), tag = "Admin")
-                                    }
-                                    hasilAksi
+                                    repo.addAdmin(
+                                        email = email,
+                                        tag = judul,
+                                        name = nama,
+                                    )
                                         .onSuccess {
-                                            sukses("Admin baru: " + (target?.displayName ?: emailManual.trim()))
+                                            sukses("Admin baru: " + (nama.ifBlank { target?.displayName ?: email }) +
+                                                (if (judul.isNotBlank()) " · $judul" else ""))
                                             pilihUser = null; emailManual = ""
+                                            namaAdmin = ""; judulAdmin = "Admin"
                                             muat()
                                         }
                                         .onFailure { galat(it.message ?: "Gagal") }
                                     sibuk = false
                                 }
                             }
+
+                            Spacer(Modifier.height(9.dp))
+                            Text(
+                                "Hanya Developer utama yang bisa mencabut status admin.",
+                                color = KyoraMutedForeground, fontSize = 9.5.sp,
+                            )
                         }
                         else -> {
                             Text("Blokir pengguna", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -335,57 +342,6 @@ fun PanelAdminScreen(
             }
         }
 
-    // Dialog konfirmasi pencabutan admin. Diletakkan di luar LazyColumn supaya tidak ikut
-    // dibongkar saat daftar digulir — kalau diletakkan di dalam item, dialog bisa hilang
-    // tiba-tiba ketika pengguna menggulir.
-    if (konfirmasiCabut) {
-        val email = pilihUser?.email ?: emailManual.trim()
-        com.kyora.app.ui.components.KyoraAlertDialog(
-            onDismissRequest = { konfirmasiCabut = false },
-            containerColor = com.kyora.app.ui.theme.KacaDialog,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    "Cabut admin $email?",
-                    color = KyoraForeground,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    "Akun ini tidak lagi bisa membuka panel admin.",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            bahaya = true,
-            confirmButton = {
-                TextButton(onClick = {
-                    konfirmasiCabut = false
-                    scope.launch {
-                        sibuk = true
-                        repo.removeAdmin(email)
-                            .onSuccess {
-                                sukses("Admin dicabut: $email")
-                                pilihUser = null; emailManual = ""
-                                muat()
-                            }
-                            .onFailure { galat(it.message ?: "Gagal") }
-                        sibuk = false
-                    }
-                }) {
-                    Text("Ya, cabut", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { konfirmasiCabut = false }) {
-                    Text("Tidak", color = KyoraMutedForeground)
-                }
-            },
-        )
-    }
     }
 }
 

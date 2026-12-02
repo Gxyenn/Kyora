@@ -75,7 +75,14 @@ class VelyApi(private val context: Context) {
                 }
                 .build()
 
-            client.newCall(req).execute().use { res ->
+            val panggilan = try {
+                client.newCall(req).execute()
+            } catch (e: java.io.IOException) {
+                // Pesan mentah OkHttp memuat alamat server. Saat internet putus, cukup tampilkan
+                // kalimat yang bisa dipahami — tanpa URL maupun kunci apa pun.
+                throw ApiException(pesanKoneksiRamah(e))
+            }
+            panggilan.use { res ->
                 val body = res.body?.string().orEmpty()
                 if (!res.isSuccessful || body.isBlank()) {
                     // Sebagian endpoint membalas 4xx dengan JSON {"error": ...} yang tetap informatif.

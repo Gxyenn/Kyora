@@ -175,7 +175,14 @@ class KyoraCloud {
             "PUT" -> builder.put((body ?: JSONObject()).toString().toRequestBody(jsonType))
             "DELETE" -> builder.delete((body ?: JSONObject()).toString().toRequestBody(jsonType))
         }
-        client.newCall(builder.build()).execute().use { res ->
+        val panggilan = try {
+            client.newCall(builder.build()).execute()
+        } catch (e: java.io.IOException) {
+            // Jangan pernah meneruskan pesan mentah OkHttp: isinya bisa memuat alamat project
+            // Supabase. Saat internet putus, pengguna hanya perlu tahu koneksinya bermasalah.
+            throw ApiException(pesanKoneksiRamah(e))
+        }
+        panggilan.use { res ->
             val text = res.body?.string().orEmpty()
             val obj = runCatching { JSONObject(text) }.getOrNull()
             if (!res.isSuccessful) {
@@ -214,7 +221,9 @@ class KyoraCloud {
                     }
                     onSessionInvalid?.invoke()
                 }
-                throw ApiException(msg.ifBlank { "HTTP ${res.code} — backend menolak permintaan" })
+                throw ApiException(
+                    bersihkanPesanTeknis(msg).ifBlank { "HTTP ${res.code} — backend menolak permintaan" },
+                )
             }
             val hasil = obj ?: throw ApiException("Balasan backend tidak dikenali")
             // Satu permintaan berhasil berarti sesi sehat — pemanggil memakai ini untuk
@@ -727,11 +736,19 @@ class KyoraCloud {
             .apply { if (AccountConfig.CLOUD_API_TOKEN.isNotBlank()) header("x-kyora-token", AccountConfig.CLOUD_API_TOKEN) }
             .post(JSONObject().toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        client.newCall(request).execute().use { res ->
+        val panggilan = try {
+            client.newCall(request).execute()
+        } catch (e: java.io.IOException) {
+            throw ApiException(pesanKoneksiRamah(e))
+        }
+        panggilan.use { res ->
             val text = res.body?.string().orEmpty()
             val obj = runCatching { JSONObject(text) }.getOrNull()
             if (!res.isSuccessful) {
-                throw ApiException(obj?.optString("error").orEmpty().ifBlank { "Sesi gagal dibuat (HTTP ${res.code})" })
+                throw ApiException(
+                    bersihkanPesanTeknis(obj?.optString("error").orEmpty())
+                        .ifBlank { "Sesi gagal dibuat (HTTP ${res.code})" },
+                )
             }
             val data = obj?.optJSONObject("data")
             val token = data?.optString("token").orEmpty()
@@ -837,8 +854,11 @@ class KyoraCloud {
         tag: String = "",
         isDeveloper: Boolean? = null,
         adminTagStyle: String = "",
+        name: String = "",
     ): Result<Unit> = runCatching {
         val payload = JSONObject().put("email", email).put("tag", tag)
+        // Nama tampilan opsional — hanya dikirim kalau diisi, supaya nama akun tidak terhapus.
+        if (name.isNotBlank()) payload.put("name", name)
         if (isDeveloper != null) payload.put("is_developer", isDeveloper)
         if (adminTagStyle.isNotBlank()) payload.put("admin_tag_style", adminTagStyle)
         call("POST", "/admins", payload)
@@ -1005,3 +1025,61 @@ internal fun parseHistoryList(a: JSONArray?): List<HistoryEntry> =
     a?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parseHistoryEntry) } }
         .orEmpty()
         .sortedByDescending { it.updatedAt }
+
+/**
+ * Ubah kegagalan jaringan menjadi kalimat yang aman ditampilkan ke pengguna.
+ *
+ * Pesan bawaan OkHttp berisi alamat lengkap server (mis. `Failed to connect to
+ * exroacinloirouierqkj.supabase.co`). Alamat project dan token backend tidak boleh muncul di
+ * layar mana pun — termasuk Chat Global, Home, dan notifikasi galat — jadi semua kegagalan
+ * koneksi dipetakan ke satu kalimat yang mudah dipahami.
+ */
+internal fun pesanKoneksiRamah(err: Throwable): String {
+    val mentah = err.message.orEmpty()
+    val terputus = err is java.net.UnknownHostException ||
+        err is java.net.ConnectException ||
+        err is java.net.SocketTimeoutException ||
+        err is java.net.NoRouteToHostException ||
+        err is javax.net.ssl.SSLException ||
+        mentah.contains("Unable to resolve host", true) ||
+        mentah.contains("Failed to connect", true) ||
+        mentah.contains("Connection reset", true) ||
+        mentah.contains("Connection refused", true) ||
+        mentah.contains("timeout", true) ||
+        mentah.contains("timed out", true)
+    return if (terputus) {
+        "Koneksi internet terputus. Periksa jaringan, lalu coba lagi."
+    } else {
+        bersihkanPesanTeknis(mentah).ifBlank {
+            "Tidak bisa menghubungi server. Periksa koneksi internet."
+        }
+    }
+}
+
+/**
+ * Buang alamat server, nama host, dan token dari teks apa pun sebelum ditampilkan.
+ *
+ * Dipakai untuk pesan galat; bukan untuk data yang memang ditampilkan (mis. URL gambar profil).
+ */
+internal fun bersihkanPesanTeknis(teks: String): String {
+    if (teks.isBlank()) return ""
+    var s = teks
+    val base = AccountConfig.CLOUD_BASE_URL.trimEnd('/')
+    if (base.isNotBlank()) {
+        s = s.replace(base, "server Kyora")
+        runCatching { java.net.URI(base).host }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { s = s.replace(it, "server Kyora") }
+    }
+    s = s.replace(Regex("""https?://\S*supabase\S*""", RegexOption.IGNORE_CASE), "server Kyora")
+    s = s.replace(Regex("""\bsupabase\S*""", RegexOption.IGNORE_CASE), "server Kyora")
+    if (AccountConfig.CLOUD_API_TOKEN.isNotBlank()) {
+        s = s.replace(AccountConfig.CLOUD_API_TOKEN, "•••")
+    }
+    if (AccountConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
+        s = s.replace(AccountConfig.GOOGLE_WEB_CLIENT_ID, "•••")
+    }
+    // Token panjang (JWT / hex) yang mungkin ikut tercetak di pesan galat.
+    s = s.replace(Regex("""\b[A-Za-z0-9_-]{24,}\b"""), "•••")
+    return s.trim()
+}

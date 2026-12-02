@@ -736,7 +736,8 @@ class KyoraRepo(context: Context) {
         email: String,
         tag: String = "",
         isDeveloper: Boolean? = null,
-    ): Result<Unit> = cloud.addAdmin(email, tag, isDeveloper)
+        name: String = "",
+    ): Result<Unit> = cloud.addAdmin(email, tag, isDeveloper, name = name)
 
     suspend fun removeAdmin(email: String): Result<Unit> = cloud.removeAdmin(email)
 
