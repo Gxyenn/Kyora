@@ -153,6 +153,10 @@ fun GlobalChatScreen(
     var draft by remember { mutableStateOf("") }
     var mengirim by remember { mutableStateOf(false) }
     var galat by remember { mutableStateOf<String?>(null) }
+    // Pesan yang sedang dikirim / belum muncul dari server, supaya tidak "menghilang".
+    val tertunda = remember { mutableListOf<Pair<GlobalMessage, Set<String>>>() }
+    // Nomor pemuatan: jawaban lama yang datang terlambat tidak boleh menimpa yang lebih baru.
+    val urutan = remember { IntArray(2) }
     var balas by remember { mutableStateOf<GlobalMessage?>(null) }
     var hapus by remember { mutableStateOf<GlobalMessage?>(null) }
     var lihatPenuh by remember { mutableStateOf<String?>(null) }
@@ -179,10 +183,23 @@ fun GlobalChatScreen(
         // Tampilkan dulu salinan cache bila ada — layar tidak pernah "kosong/memuat" hanya
         // karena data sudah pernah diambil. Setelah itu hasil terbaru menggantikannya.
         if (pesan.isEmpty()) repo.cloud.cachePesanGlobal(id)?.let { pesan = it }
+        val nomor = ++urutan[0]
         repo.cloud.globalMessages(id)
-            .onSuccess {
-                pesan = it
-                repo.cloud.simpanCachePesanGlobal(id, it)
+            .onSuccess { daftar ->
+                // Room sudah diganti, atau ada jawaban yang lebih baru: abaikan.
+                if (id != roomId || nomor < urutan[1]) return@onSuccess
+                urutan[1] = nomor
+                val terpakai = mutableSetOf<String>()
+                tertunda.removeAll { (lokal, idLama) ->
+                    val cocok = daftar.firstOrNull {
+                        lokal.roomId == id && it.userId == lokal.userId && it.id !in idLama &&
+                            it.id !in terpakai && it.body.trim() == lokal.body.trim()
+                    }
+                    cocok?.let { terpakai.add(it.id) }
+                    cocok != null
+                }
+                pesan = daftar + tertunda.map { it.first }.filter { it.roomId == id }
+                repo.cloud.simpanCachePesanGlobal(id, pesan)
             }
             .onFailure { galat = it.message }
     }
@@ -270,7 +287,7 @@ fun GlobalChatScreen(
         scope.launch {
             listState.animateScrollToItem(posisi)
             sorotId = id
-            delay(1_800)
+            delay(2_600)
             if (sorotId == id) sorotId = null
         }
     }
@@ -299,7 +316,27 @@ fun GlobalChatScreen(
                 return@launch
             }
 
-            repo.cloud.sendGlobalMessage(roomId, isi, kutipan?.id)
+            // Langsung tampil, sebelum server selesai menjawab.
+            val tujuan = roomId
+            val lokal = GlobalMessage(
+                id = "lokal-${System.nanoTime()}",
+                roomId = tujuan,
+                userId = akuId,
+                body = isi,
+                replyId = kutipan?.id.orEmpty(),
+                createdAt = System.currentTimeMillis(),
+                author = com.kyora.app.data.CommentAuthor(
+                    id = akuId,
+                    name = aku?.displayName.orEmpty(),
+                    avatarUrl = aku?.avatarUrl,
+                    avatarFrame = aku?.avatarFrame.orEmpty(),
+                ),
+            )
+            val item = lokal to pesan.map { it.id }.toSet()
+            tertunda.add(item)
+            pesan = pesan + lokal
+
+            repo.cloud.sendGlobalMessage(tujuan, isi, kutipan?.id)
                 .onSuccess {
                     // Jeda dihitung dari room ini; khusus foto, 2 foto memicu jeda 1 menit.
                     cooldown = room?.slowSeconds ?: 10
@@ -308,6 +345,8 @@ fun GlobalChatScreen(
                     muatPesan(roomId)
                 }
                 .onFailure {
+                    tertunda.remove(item)
+                    pesan = pesan.filterNot { m -> m.id == lokal.id }
                     galat = it.message
                     if (draft.isBlank()) draft = teks
                     balas = kutipan
@@ -497,11 +536,11 @@ fun GlobalChatScreen(
                         replyPreview = kutipan?.let { cuplikanGlobal(it) } ?: "Pesan",
                         replyIsFoto = kutipan?.images?.isNotEmpty() == true,
                         tersorot = sorotId == m.id,
-                        onReply = { balas = m },
+                        onReply = { if (!m.id.startsWith("lokal-")) balas = m },
                         onOpenImage = { url -> lihatPenuh = url },
                         onOpenAuthor = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
                         onOpenQuoted = { id -> bukaKutipan(id) },
-                        onDelete = if (bolehHapus) ({ hapus = m }) else null,
+                        onDelete = if (bolehHapus && !m.id.startsWith("lokal-")) ({ hapus = m }) else null,
                     )
                 }
             }
@@ -785,6 +824,7 @@ private fun PengumumanItem(
                     devTagStyle = pesan.author.devTagStyle,
                     adminTagStyle = pesan.author.adminTagStyle,
                     fontSize = 7f,
+                    userId = pesan.author.id,
                 )
                 if (pesan.createdAt > 0) {
                     Spacer(Modifier.width(7.dp))

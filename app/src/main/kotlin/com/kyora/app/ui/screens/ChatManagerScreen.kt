@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.data.ProfilLencana
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import com.kyora.app.push.ChatAktif
@@ -111,11 +112,13 @@ fun ChatManagerScreen(
     var sibuk by remember { mutableStateOf(threads.isEmpty()) }
     var galat by remember { mutableStateOf<String?>(null) }
     // Kontak Developer selalu ada di paling atas, meski percakapannya belum pernah dimulai.
-    var developer by remember { mutableStateOf<AppUser?>(null) }
+    var developer by remember { mutableStateOf(repo.cloud.cacheKontakDeveloper) }
     // Developer/admin melihat semua masukan di percakapan System, bukan sebagai DM.
     val staf = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
         aku?.role == UserRole.ADMIN
     var systemUnread by remember { mutableStateOf(0) }
+
+    val sudahDicek = remember { mutableSetOf<String>() }
 
     suspend fun muat() {
         repo.cloud.chatThreads()
@@ -139,9 +142,17 @@ fun ChatManagerScreen(
         // perlu endpoint khusus, dan hasilnya tetap disaring server.
         val emailDev = AccountConfig.OWNER_EMAILS.firstOrNull()
         if (emailDev != null && developer == null) {
-            repo.cloud.searchPeople(emailDev).onSuccess { developer = it.firstOrNull() }
+            repo.cloud.searchPeople(emailDev).onSuccess {
+                developer = it.firstOrNull()
+                repo.cloud.cacheKontakDeveloper = developer
+            }
         }
         sibuk = false
+        // Lengkapi bingkai & lencana lawan bicara yang belum diketahui (sekali per orang).
+        (threads.map { it.id } + listOfNotNull(developer?.id))
+            .filter { ProfilLencana[it]?.bingkai.isNullOrBlank() && it !in sudahDicek }
+            .take(30)
+            .forEach { id -> repo.chatPeer(id).onSuccess { sudahDicek.add(id) } }
     }
 
     // Daftar disegarkan selama layar terbuka (dan seketika saat ada push), jadi pesan baru
@@ -483,7 +494,12 @@ private fun BarisOrang(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(avatar, nama, size = 50.dp, frameStyle = frameStyle)
+        UserAvatar(
+            avatar,
+            nama,
+            size = 50.dp,
+            frameStyle = ProfilLencana[id]?.bingkai?.ifBlank { null } ?: frameStyle,
+        )
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -504,6 +520,7 @@ private fun BarisOrang(
                     devTagStyle = devTagStyle,
                     adminTagStyle = adminTagStyle,
                     fontSize = 7f,
+                    userId = id,
                 )
             }
             if (pesan != null) {

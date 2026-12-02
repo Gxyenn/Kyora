@@ -203,6 +203,20 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
 
 internal fun parseAuthor(o: JSONObject?): CommentAuthor {
     if (o == null) return CommentAuthor(id = "", name = "Pengguna")
+    if (o.has("avatar_frame") && o.has("dev_tag_style")) {
+        ProfilLencana.catat(
+            o.optString("id"),
+            ProfilLencana.Info(
+                developer = o.optBoolean("is_developer", false) || o.optBoolean("is_owner", false),
+                role = UserRole.fromWire(o.optString("role")),
+                tag = o.optString("tag"),
+                devTagStyle = o.optString("dev_tag_style"),
+                adminTagStyle = o.optString("admin_tag_style"),
+                bingkai = o.optString("avatar_frame"),
+            ),
+            lengkapDeveloper = o.has("is_developer"),
+        )
+    }
     return CommentAuthor(
         id = o.optString("id"),
         name = o.optString("name").ifBlank { "Pengguna" },

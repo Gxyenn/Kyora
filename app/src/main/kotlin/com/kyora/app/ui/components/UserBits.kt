@@ -249,9 +249,19 @@ fun LencanaPeran(
     adminTagStyle: String = "",
     fontSize: Float = 7.5f,
     denganMedali: Boolean = true,
+    /** Id pengguna; bila diisi, data lencana disamakan di semua layar. */
+    userId: String = "",
 ) {
-    val developer = isOwner || tag.trim().equals("developer", ignoreCase = true)
-    val admin = role == UserRole.ADMIN
+    val catatan = com.kyora.app.data.ProfilLencana[userId]
+    @Suppress("NAME_SHADOWING")
+    val tag = catatan?.tag ?: tag
+    @Suppress("NAME_SHADOWING")
+    val devTagStyle = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
+    @Suppress("NAME_SHADOWING")
+    val adminTagStyle = catatan?.adminTagStyle?.ifBlank { null } ?: adminTagStyle
+    val developer = isOwner || catatan?.developer == true ||
+        tag.trim().equals("developer", ignoreCase = true)
+    val admin = (catatan?.role ?: role) == UserRole.ADMIN
     if (!developer && !admin && tag.isBlank()) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(4.dp))

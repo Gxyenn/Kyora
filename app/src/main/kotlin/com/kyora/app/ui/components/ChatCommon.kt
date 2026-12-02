@@ -4,6 +4,13 @@
 
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraGold
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.AnimatedVisibility
+import com.kyora.app.data.ProfilLencana
 import com.kyora.app.data.KyoraCloud
 import com.kyora.app.data.ImageUpload
 import androidx.compose.ui.platform.LocalContext
@@ -18,11 +25,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import android.net.Uri
-import androidx.compose.animation.core.EaseInOut
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -299,20 +301,32 @@ fun ChatBubble(
     val batasGeser = with(LocalDensity.current) { 92.dp.toPx() }
     val papanKlip = LocalClipboardManager.current
 
-    // Sorotan: kartu berdenyut lembut sebentar setelah kutipannya diketuk.
-    val denyut by rememberInfiniteTransition(label = "sorotPesan").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(650, easing = EaseInOut),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "denyutPesan",
-    )
-    val alfaSorot = if (tersorot) 0.18f + 0.14f * denyut else 0f
+    // Sorotan pesan yang dibalas (setelah kutipannya diketuk): gelembung membal, cincin
+    // memancar beberapa kali, dan penanda "Pesan yang dibalas".
+    val loncat = remember(pesanId) { Animatable(1f) }
+    val pancar = remember(pesanId) { Animatable(1f) }
+    val nyala by animateFloatAsState(if (tersorot) 1f else 0f, tween(260), label = "nyalaSorot")
+    LaunchedEffect(tersorot) {
+        if (!tersorot) {
+            loncat.snapTo(1f)
+            pancar.snapTo(1f)
+            return@LaunchedEffect
+        }
+        // Beri waktu daftar selesai menggulir.
+        loncat.animateTo(1.09f, tween(160))
+        loncat.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 380f))
+        repeat(3) {
+            pancar.snapTo(0f)
+            pancar.animateTo(1f, tween(620))
+        }
+    }
+    val warnaSorot = KyoraGold
 
     // Pesan yang baru tiba masuk dengan pegas lembut; pesan lama langsung tampil.
-    val baru = remember(pesanId) { System.currentTimeMillis() - createdAt < 15_000 }
+    val baru = remember(pesanId) {
+        pesanId.startsWith("lokal-") ||
+            (!dariAku && System.currentTimeMillis() - createdAt < 15_000)
+    }
     val masuk = remember(pesanId) { Animatable(if (baru) 0f else 1f) }
     LaunchedEffect(pesanId) {
         masuk.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 340f))
@@ -344,7 +358,13 @@ fun ChatBubble(
                             .clip(CircleShape)
                             .clickable { onOpenAuthor() },
                     ) {
-                        UserAvatar(authorAvatar, authorName, size = 30.dp, frameStyle = authorFrameStyle.ifBlank { null })
+                        UserAvatar(
+                            authorAvatar,
+                            authorName,
+                            size = 30.dp,
+                            frameStyle = ProfilLencana[authorId]?.bingkai?.ifBlank { null }
+                                ?: authorFrameStyle.ifBlank { null },
+                        )
                     }
                 }
             } else {
@@ -381,18 +401,67 @@ fun ChatBubble(
                         tag = authorTag,
                         devTagStyle = authorDevTagStyle,
                         adminTagStyle = authorAdminTagStyle,
+                        userId = authorId,
                     )
                 }
                 Spacer(Modifier.height(4.dp))
             }
 
+            AnimatedVisibility(tersorot) {
+                Row(
+                    Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(warnaSorot)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.Reply,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "Pesan yang dibalas",
+                        color = Color.Black,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
             // Pembungkus gestur: geser ke kiri/kanan untuk membalas pesan ini.
             Box(
                 Modifier
-                    .background(
-                        if (tersorot) chatAksen().copy(alpha = alfaSorot) else Color.Transparent,
-                        bentuk,
-                    )
+                    .graphicsLayer {
+                        scaleX = loncat.value
+                        scaleY = loncat.value
+                        transformOrigin = TransformOrigin(if (dariAku) 1f else 0f, 0.5f)
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        if (nyala > 0f) {
+                            val sudut = CornerRadius(22.dp.toPx())
+                            drawRoundRect(
+                                warnaSorot.copy(alpha = nyala),
+                                cornerRadius = sudut,
+                                style = Stroke(2.5.dp.toPx()),
+                            )
+                            val p = pancar.value
+                            if (p < 1f) {
+                                val lebar = 12.dp.toPx() * p
+                                drawRoundRect(
+                                    warnaSorot.copy(alpha = (1f - p) * 0.8f),
+                                    topLeft = Offset(-lebar, -lebar),
+                                    size = Size(size.width + lebar * 2, size.height + lebar * 2),
+                                    cornerRadius = CornerRadius(22.dp.toPx() + lebar),
+                                    style = Stroke(3.dp.toPx()),
+                                )
+                            }
+                        }
+                    }
                     .graphicsLayer { translationX = geser * 0.32f }
                     .pointerInput(pesanId) {
                         detectHorizontalDragGestures(

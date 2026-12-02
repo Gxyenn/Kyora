@@ -485,6 +485,9 @@ class KyoraCloud {
      */
     private var cacheThreads: List<ChatPartner>? = null
 
+    /** Kontak Developer terakhir, supaya barisnya tidak muncul belakangan tiap layar dibuka. */
+    var cacheKontakDeveloper: AppUser? = null
+
     /** Isi terakhir daftar percakapan, atau null bila belum pernah dimuat. */
     fun cacheDaftarChat(): List<ChatPartner>? = cacheThreads
 
@@ -888,6 +891,22 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
     if (a == null) return emptyList()
     return (0 until a.length()).mapNotNull { i ->
         val o = a.optJSONObject(i) ?: return@mapNotNull null
+        if (o.has("is_developer") && o.has("dev_tag_style")) {
+            val id = o.optString("id")
+            ProfilLencana.catat(
+                id,
+                ProfilLencana.Info(
+                    developer = o.optBoolean("is_developer", false),
+                    role = UserRole.fromWire(o.optString("role")),
+                    tag = o.optString("tag"),
+                    devTagStyle = o.optString("dev_tag_style"),
+                    adminTagStyle = o.optString("admin_tag_style"),
+                    // Pencarian di server lama tidak membawa bingkai: pertahankan yang sudah ada.
+                    bingkai = o.optString("avatar_frame")
+                        .ifBlank { ProfilLencana[id]?.bingkai.orEmpty() },
+                ),
+            )
+        }
         AppUser(
             id = o.optString("id"),
             email = o.optString("email"),

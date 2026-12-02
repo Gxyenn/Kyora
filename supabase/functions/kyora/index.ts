@@ -2791,7 +2791,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const profilPeta = new Map<string, any>();
       if (lawanIds.length) {
         const profil = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,dev_tag_style,admin_tag_style&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
         );
         // deno-lint-ignore no-explicit-any
         for (const u of profil as any[]) profilPeta.set(String(u.id), u);
@@ -2820,6 +2820,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             email: bolehEmail ? (u?.email ?? "") : "",
             role: resolveRole(u?.email, u?.role),
             tag: u?.tag ?? "",
+            avatar_frame: u?.avatar_frame ?? "",
+            is_developer: u ? isDeveloperRow(u) : false,
+            dev_tag_style: u?.dev_tag_style ?? "",
+            admin_tag_style: u?.admin_tag_style ?? "",
             kind: r.kind === "feedback" ? "feedback" : "chat",
             last: r.body ?? "",
             last_at: ms(r.created_at),
@@ -2902,7 +2906,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const bolehEmail = await bolehPanel(me);
       const found = await rows(
-        "users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
+        "users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
       );
       const daftar = (found as any[])
@@ -3032,7 +3036,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame,dev_tag_style,admin_tag_style&id=eq.${enc(id)}&limit=1`);
+      const found = await rows(`users?select=id,public_id,email,name,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
       // Email hanya untuk Developer, atau untuk dirinya sendiri.
@@ -3046,6 +3050,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
         avatar_frame: u.avatar_frame ?? "",
+        is_developer: isDeveloperRow(u),
+        dev_tag_style: u.dev_tag_style ?? "",
+        admin_tag_style: u.admin_tag_style ?? "",
       });
     }
 

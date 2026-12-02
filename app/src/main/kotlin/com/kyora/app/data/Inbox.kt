@@ -171,6 +171,20 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
     a?.let { arr ->
         (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let { o ->
+                if (o.has("avatar_frame") && o.has("dev_tag_style")) {
+                    ProfilLencana.catat(
+                        o.optString("id"),
+                        ProfilLencana.Info(
+                            developer = o.optBoolean("is_developer", false),
+                            role = UserRole.fromWire(o.optString("role")),
+                            tag = o.optString("tag"),
+                            devTagStyle = o.optString("dev_tag_style"),
+                            adminTagStyle = o.optString("admin_tag_style"),
+                            bingkai = o.optString("avatar_frame"),
+                        ),
+                        lengkapDeveloper = o.has("is_developer"),
+                    )
+                }
                 ChatPartner(
                     id = o.optString("id"),
                     name = o.optString("name").ifBlank { "Pengguna" },
@@ -438,6 +452,25 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
     if (o == null) return null
     val id = o.optString("id")
     if (id.isBlank()) return null
+    // Server lama tidak mengirim gaya tag; jangan sampai menimpa catatan yang lengkap.
+    if (o.has("avatar_frame")) {
+        val lama = ProfilLencana[id]
+        ProfilLencana.catat(
+            id,
+            ProfilLencana.Info(
+                developer = o.optBoolean("is_developer", false) ||
+                    AccountConfig.isOwner(o.optString("email")),
+                role = UserRole.fromWire(o.optString("role")),
+                tag = o.optString("tag"),
+                devTagStyle = if (o.has("dev_tag_style")) o.optString("dev_tag_style")
+                else lama?.devTagStyle.orEmpty(),
+                adminTagStyle = if (o.has("admin_tag_style")) o.optString("admin_tag_style")
+                else lama?.adminTagStyle.orEmpty(),
+                bingkai = o.optString("avatar_frame"),
+            ),
+            lengkapDeveloper = o.has("is_developer"),
+        )
+    }
     return ChatPeer(
         id = id,
         name = o.optString("name").ifBlank { "Pengguna" },

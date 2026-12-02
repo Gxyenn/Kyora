@@ -171,7 +171,7 @@ fun ChatScreen(
         scope.launch {
             listState.animateScrollToItem(posisi)
             sorotId = id
-            delay(1_800)
+            delay(2_600)
             if (sorotId == id) sorotId = null
         }
     }
@@ -179,6 +179,11 @@ fun ChatScreen(
     // Lampiran diunggah begitu dipilih; tombol kirim baru aktif setelah semuanya terunggah.
     val lampiran = remember { mutableStateListOf<Lampiran>() }
     UnggahOtomatis(lampiran, repo.cloud)
+
+    // Pesan yang sedang dikirim / belum muncul dari server, supaya tidak "menghilang".
+    val tertunda = remember(peerId) { mutableListOf<Pair<InboxItem, Set<String>>>() }
+    // Nomor pemuatan: jawaban lama yang datang terlambat tidak boleh menimpa yang lebih baru.
+    val urutan = remember(peerId) { IntArray(2) }
 
     suspend fun muat() {
         // Tampilkan dulu salinan cache bila ada — kembali ke percakapan yang sama tidak lagi
@@ -188,14 +193,26 @@ fun ChatScreen(
                 pesan = tersimpan.filterNot { it.kind == "feedback" }.sortedBy { it.createdAt }
             }
         }
+        val nomor = ++urutan[0]
         repo.cloud.chatThread(peerId)
             .onSuccess { daftar ->
+                if (nomor < urutan[1]) return@onSuccess
+                urutan[1] = nomor
                 // Selalu urutkan dari terlama ke terbaru, apa pun urutan dari server — supaya
                 // pesan terbaru pasti berada di paling bawah.
                 // Masukan bukan bagian percakapan (server lama masih mengirimkannya).
                 val urut = daftar.filterNot { it.kind == "feedback" }.sortedBy { it.createdAt }
-                pesan = urut
-                repo.cloud.simpanCachePesanDm(peerId, urut)
+                val terpakai = mutableSetOf<String>()
+                tertunda.removeAll { (lokal, idLama) ->
+                    val cocok = urut.firstOrNull {
+                        it.fromId != peerId && it.id !in idLama && it.id !in terpakai &&
+                            it.body.trim() == lokal.body.trim()
+                    }
+                    cocok?.let { terpakai.add(it.id) }
+                    cocok != null
+                }
+                pesan = urut + tertunda.map { it.first }
+                repo.cloud.simpanCachePesanDm(peerId, pesan)
             }
             .onFailure { error = it.message }
     }
@@ -324,6 +341,27 @@ fun ChatScreen(
             }
 
             if (isi.isNotBlank()) {
+                // Langsung tampil, sebelum server selesai menjawab.
+                val saya = repo.currentUser
+                val lokal = InboxItem(
+                    id = "lokal-${System.nanoTime()}",
+                    kind = "chat",
+                    title = "",
+                    body = isi,
+                    refId = "",
+                    refSlug = "",
+                    fromId = repo.myId,
+                    fromName = saya?.displayName.orEmpty(),
+                    fromAvatar = saya?.avatarUrl,
+                    isRead = true,
+                    createdAt = System.currentTimeMillis(),
+                    replyId = kutipan?.id.orEmpty(),
+                    replyPreview = kutipan?.let { cuplikan(it) }.orEmpty(),
+                )
+                val item = lokal to pesan.map { it.id }.toSet()
+                tertunda.add(item)
+                pesan = pesan + lokal
+
                 repo.sendChat(
                     body = isi,
                     // Tujuan selalu lawan bicara: chat antar-pengguna dibuka sejak Kyora v2,
@@ -334,6 +372,8 @@ fun ChatScreen(
                 )
                     .onSuccess { lampiran.removeAll(akanDikirim) }
                     .onFailure {
+                        tertunda.remove(item)
+                        pesan = pesan.filterNot { m -> m.id == lokal.id }
                         error = it.message
                         if (draft.isBlank()) draft = teks
                         balas = kutipan
@@ -370,7 +410,8 @@ fun ChatScreen(
                     lawan?.avatarUrl ?: peerAvatar,
                     namaLawan,
                     size = 40.dp,
-                    frameStyle = lawan?.avatarFrame?.ifBlank { null },
+                    frameStyle = com.kyora.app.data.ProfilLencana[peerId]?.bingkai?.ifBlank { null }
+                        ?: lawan?.avatarFrame?.ifBlank { null },
                 )
             },
             lencana = {
@@ -380,6 +421,7 @@ fun ChatScreen(
                     tag = lawan?.tag.orEmpty(),
                     devTagStyle = lawan?.devTagStyle.orEmpty(),
                     adminTagStyle = lawan?.adminTagStyle.orEmpty(),
+                    userId = peerId,
                 )
             },
             // Jalan pintas ke kartu profil: sama seperti saat nama di komentar ditekan.
@@ -441,14 +483,14 @@ fun ChatScreen(
                     replyPreview = kutipan?.let { cuplikan(it) } ?: item.replyPreview,
                     replyIsFoto = kutipan?.images?.isNotEmpty() == true,
                     tersorot = sorotId == item.id,
-                    onReply = { balas = item },
+                    onReply = { if (!item.id.startsWith("lokal-")) balas = item },
                     onOpenImage = { url -> lihatPenuh = url },
                     onOpenAuthor = { onOpenProfile(item.fromId) },
                     onOpenQuoted = { id -> bukaKutipan(id) },
                     // Setiap orang boleh menghapus pesannya sendiri; Developer boleh menghapus
                     // pesan siapa pun. Server menegakkan aturan yang sama.
                     // Hanya pesan sendiri yang bisa dihapus (server juga menolak pesan orang lain).
-                    onDelete = if (dariAku) ({ hapusPesan = item }) else null,
+                    onDelete = if (dariAku && !item.id.startsWith("lokal-")) ({ hapusPesan = item }) else null,
                 )
             }
         }
