@@ -1321,7 +1321,7 @@ async function refreshReleaseIfStale(): Promise<void> {
 // deno-lint-ignore no-explicit-any
 const mapUser = (r: any) => ({
   id: r.id,
-  // ID publik 1–9 digit — angka yang dipakai orang lain untuk mencari/menyebut akun ini.
+  // ID publik berupa angka — dipakai orang lain untuk mencari/menyebut akun ini.
   public_id: r.public_id ?? "",
   email: r.email,
   name: r.name ?? "",
@@ -1349,16 +1349,58 @@ const mapUser = (r: any) => ({
  * ID publik Kyora.
  *
  * Aturan yang dipegang:
- *  • **Hanya angka**, 1–9 digit, tanpa nol di depan.
- *  • **Pemilik asli** selalu `99999`.
+ *  • **Hanya angka**, tanpa nol di depan.
+ *  • **Pemilik asli** selalu `99999` — tidak pernah berubah.
  *  • **Developer** (pemilik atau admin yang diberi akses panel) mendapat nomor pendek di
- *    rentang `9`–`99998` — mudah diingat dan disebut orang lain.
- *  • **Pengguna biasa** mendapat nomor acak 6–9 digit, sesekali nomor "cantik" (mis. 777777).
- *  • Tidak boleh bentrok dengan ID yang sudah dipakai siapa pun.
+ *    rentang `9`–`99998` — mudah diingat dan disebut orang lain, juga tidak berubah.
+ *  • **Pengguna biasa** mendapat nomor **berurutan sesuai urutan pendaftaran**: pengguna
+ *    pertama `1`, kedua `2`, ketiga `3`, dan seterusnya. Bukan acak lagi.
+ *  • Tidak boleh bentrok dengan ID yang sudah dipakai siapa pun (nomor milik Developer
+ *    dilewati bila kebetulan jatuh pada urutan berikutnya).
  */
 async function idPublikDipakai(id: string): Promise<boolean> {
   const found = await rows(`users?select=id&public_id=eq.${enc(id)}&limit=1`);
   return found.length > 0;
+}
+
+/**
+ * Nomor urut berikutnya untuk pengguna biasa (1, 2, 3, …).
+ *
+ * Jalur utama memakai fungsi SQL `kyora_next_public_id()` yang berbasis SEQUENCE, sehingga dua
+ * pendaftaran yang terjadi bersamaan tidak mungkin mendapat nomor yang sama. Bila migrasi
+ * belum dijalankan, dipakai jalur cadangan: cari nomor terkecil yang belum terpakai — hasilnya
+ * tetap berurutan.
+ */
+async function nomorUrutBerikutnya(): Promise<string> {
+  try {
+    const res = await rest("rpc/kyora_next_public_id", {
+      method: "POST",
+      body: "{}",
+    });
+    if (res.ok) {
+      const teks = (await res.text()).trim();
+      const angka = Number(teks);
+      if (Number.isInteger(angka) && angka > 0) return String(angka);
+    }
+  } catch {
+    // Fungsi SQL belum ada — lanjut ke jalur cadangan di bawah.
+  }
+
+  const dipakai = new Set<number>();
+  for (let mulai = 0;; mulai += 1000) {
+    const halaman = await rows<{ public_id: number | null }>(
+      "users?select=public_id&public_id=not.is.null&order=public_id.asc&limit=1000&offset=" + mulai,
+    );
+    for (const r of halaman) {
+      const n = Number(r.public_id);
+      if (Number.isInteger(n) && n > 0) dipakai.add(n);
+    }
+    if (halaman.length < 1000) break;
+  }
+
+  let nomor = 1;
+  while (dipakai.has(nomor)) nomor++;
+  return String(nomor);
 }
 
 async function buatIdPublik(
@@ -1367,37 +1409,31 @@ async function buatIdPublik(
   const email = String(opsi.email ?? "").trim().toLowerCase();
   const pemilik = OWNER_EMAILS.has(email);
 
+  // ── Pengguna biasa: nomor berurutan sesuai urutan pendaftaran (1, 2, 3, …) ──────────────
+  if (!opsi.developer && !pemilik) return await nomorUrutBerikutnya();
+
+  // ── Pemilik & Developer: TETAP memakai nomor pendek seperti sebelumnya ───────────────────
   // Pemilik asli: nomor paling mudah diingat. Kalau sudah dipakai baris lain (mis. sisa data
   // lama), pemilik tetap mendapat nomor pendek lain supaya pendaftaran tidak pernah gagal.
   const kandidat: string[] = [];
   if (pemilik) kandidat.push("99999");
 
   for (let i = 0; i < 40; i++) {
-    let angka: number;
-    if (opsi.developer) {
-      // Rentang pendek khusus Developer: 99998 turun sampai 9. `99999` disisakan untuk pemilik.
-      angka = pemilik && i === 0 ? 99999 : 9 + Math.floor(Math.random() * (99998 - 9 + 1));
-    } else {
-      const mode = Math.random();
-      if (mode < 0.07) {
-        // Nomor cantik: digit berulang 2–3 kali (77, 888, 5555).
-        const digit = String(1 + Math.floor(Math.random() * 9));
-        angka = Number(digit.repeat(2 + Math.floor(Math.random() * 3)));
-      } else {
-        // Terbanyak 6–9 digit — cukup unik untuk ratusan ribu pengguna.
-        const panjang = 6 + Math.floor(Math.random() * 4);
-        const min = 10 ** (panjang - 1);
-        angka = min + Math.floor(Math.random() * (9 * min));
-      }
-    }
+    // Rentang pendek khusus Developer: 99998 turun sampai 9. `99999` disisakan untuk pemilik.
+    const angka = pemilik && i === 0
+      ? 99999
+      : 9 + Math.floor(Math.random() * (99998 - 9 + 1));
     kandidat.push(String(angka));
   }
 
   for (const id of kandidat) {
     if (!(await idPublikDipakai(id))) return id;
   }
-  // Jaring pengaman terakhir: 9 digit dari waktu + acak, hampir pasti belum dipakai.
-  return String(100000000 + (Date.now() % 800000000) + Math.floor(Math.random() * 99)).slice(-9);
+  // Jaring pengaman terakhir: nomor pendek yang hampir pasti belum dipakai.
+  for (let angka = 99998; angka >= 9; angka--) {
+    if (!(await idPublikDipakai(String(angka)))) return String(angka);
+  }
+  return "99998";
 }
 
 /**
