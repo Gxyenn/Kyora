@@ -386,11 +386,27 @@ private fun KyoraApp() {
     Box(Modifier.fillMaxSize().background(KyoraBackground).latarTema(temaLatarApp, aktif = gayaSekarang.idTemaLatar != "kyora")) {
         // Latar tema pilihan pengguna — mesin animasi yang SAMA dengan tema obrolan
         // (Modifier.latarTema menggambar efek di belakang konten, jadi tidak makan layout).
+        //
+        // Aura pembuka dipasang SEKALI di sini untuk splash → langkah penyambut → login, jadi
+        // cahayanya mengalir terus dan tidak terpotong saat layar berganti.
+        if (gate != EntryGate.App) {
+            com.kyora.app.ui.screens.IntroAura(Modifier.fillMaxSize())
+        }
+
         androidx.compose.animation.AnimatedContent(
             targetState = gate,
             transitionSpec = {
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))
+                // Pembuka → langkah → login: masuk memudar sambil naik tipis dan membesar dari
+                // 98%. Keluar lebih cepat supaya tidak ada dua layar yang saling menimpa lama.
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380)) +
+                    androidx.compose.animation.scaleIn(
+                        androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.EaseOutCubic),
+                        initialScale = 0.98f,
+                    ) +
+                    androidx.compose.animation.slideInVertically(
+                        androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.EaseOutCubic),
+                    ) { it / 40 }) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
             },
             label = "entryGate",
         ) { current ->
