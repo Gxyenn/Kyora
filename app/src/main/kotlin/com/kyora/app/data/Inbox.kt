@@ -442,11 +442,16 @@ data class ChatPeer(
     val email: String = "",
     val role: UserRole = UserRole.MEMBER,
     val tag: String = "",
+    /** Nama kustom pengguna, bila diisi. Menang atas nama akun Google. */
+    val username: String = "",
     /** Bingkai foto profil (daftar id dipisah koma), kosong bila tanpa bingkai. */
     val avatarFrame: String = "",
     val devTagStyle: String = "",
     val adminTagStyle: String = "",
-)
+) {
+    /** Nama tampilan: username menang atas nama Google, sama seperti di seluruh aplikasi. */
+    val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
+}
 
 internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
     if (o == null) return null
@@ -478,6 +483,7 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
         email = o.optString("email"),
         role = UserRole.fromWire(o.optString("role")),
         tag = o.optString("tag"),
+        username = o.optString("username"),
         avatarFrame = o.optString("avatar_frame"),
         devTagStyle = o.optString("dev_tag_style"),
         adminTagStyle = o.optString("admin_tag_style"),
