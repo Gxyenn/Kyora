@@ -727,6 +727,18 @@ async function bolehPanelAdmin(who: Identity): Promise<boolean> {
   return baris[0]?.role === "admin";
 }
 
+/**
+ * Aksi yang boleh berlaku **seketika**: pemilik asli atau Developer (akses panel).
+ *
+ * Selain mereka — yaitu admin biasa — tindakan mengangkat admin, memblokir, dan mencabut
+ * blokir dicatat sebagai permintaan dan menunggu persetujuan di Panel Developer.
+ */
+async function bolehLangsung(who: Identity): Promise<boolean> {
+  if (OWNER_EMAILS.has(who.email.trim().toLowerCase())) return true;
+  const found = await rows(`users?select=email,is_developer,tag&id=eq.${enc(who.sub)}&limit=1`);
+  return isDeveloperRow(found[0]);
+}
+
 /** Pemilik (Developer asli) selalu dianggap punya akses panel. */
 // deno-lint-ignore no-explicit-any
 const isDeveloperRow = (r: any): boolean =>
@@ -2621,7 +2633,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!userId) return fail(400, "user_id wajib");
       if (!reason) return fail(400, "Alasan pemblokiran wajib diisi");
 
-      const target = await rows(`users?select=id,email,name,role&id=eq.${enc(userId)}&limit=1`);
+      const target = await rows(
+        `users?select=id,email,name,username,avatar_url,public_id,role&id=eq.${enc(userId)}&limit=1`,
+      );
       if (!target.length) return fail(404, "Pengguna tidak ditemukan");
       // Pemilik aplikasi kebal dari pemblokiran — kalau tidak, satu kesalahan bisa mengunci
       // pemiliknya sendiri keluar dari aplikasinya.
@@ -2638,6 +2652,44 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
 
       const until = Number(payload.until_ms ?? 0) || 0;
+
+      // Admin biasa: catat sebagai permintaan, jangan langsung memblokir.
+      if (!(await bolehLangsung(who))) {
+        const sudah = await rows(
+          `staff_requests?select=id&kind=eq.ban&status=eq.pending&target_id=eq.${enc(userId)}&limit=1`,
+        );
+        if (sudah.length) {
+          return ok({
+            ok: true,
+            pending: true,
+            request_id: sudah[0].id,
+            message: "Permintaan blokir ini sudah menunggu persetujuan Developer",
+          });
+        }
+        const dibuat = await rows("staff_requests", {
+          method: "POST",
+          headers: REPR,
+          body: JSON.stringify({
+            kind: "ban",
+            target_id: userId,
+            target_name: namaTampil(target[0]),
+            target_email: String(target[0].email ?? "").toLowerCase(),
+            target_public_id: String(target[0].public_id ?? ""),
+            target_avatar: String(proxyAvatar(target[0].avatar_url) ?? ""),
+            reason,
+            payload: { until_ms: until, reason },
+            requested_by: who.sub,
+            requested_by_name: who.name || who.email,
+          }),
+        });
+        return ok({
+          ok: true,
+          pending: true,
+          request_id: dibuat[0]?.id ?? "",
+          message: "Permintaan blokir dikirim. Menunggu persetujuan Developer.",
+        });
+      }
+
       await rows("bans?on_conflict=user_id", {
         method: "POST",
         headers: MERGE,
@@ -2664,6 +2716,47 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "user_id wajib");
+
+      // Admin biasa: pencabutan blokir juga harus disetujui Developer utama.
+      if (!(await bolehLangsung(who))) {
+        const target = await rows(
+          `users?select=id,email,name,username,avatar_url,public_id&id=eq.${enc(userId)}&limit=1`,
+        );
+        const sudah = await rows(
+          `staff_requests?select=id&kind=eq.unban&status=eq.pending&target_id=eq.${enc(userId)}&limit=1`,
+        );
+        if (sudah.length) {
+          return ok({
+            ok: true,
+            pending: true,
+            request_id: sudah[0].id,
+            message: "Permintaan pencabutan blokir ini sudah menunggu persetujuan Developer",
+          });
+        }
+        const dibuat = await rows("staff_requests", {
+          method: "POST",
+          headers: REPR,
+          body: JSON.stringify({
+            kind: "unban",
+            target_id: userId,
+            target_name: target.length ? namaTampil(target[0]) : "",
+            target_email: target.length ? String(target[0].email ?? "").toLowerCase() : "",
+            target_public_id: target.length ? String(target[0].public_id ?? "") : "",
+            target_avatar: target.length ? String(proxyAvatar(target[0].avatar_url) ?? "") : "",
+            reason: "",
+            payload: {},
+            requested_by: who.sub,
+            requested_by_name: who.name || who.email,
+          }),
+        });
+        return ok({
+          ok: true,
+          pending: true,
+          request_id: dibuat[0]?.id ?? "",
+          message: "Permintaan pencabutan blokir dikirim. Menunggu persetujuan Developer.",
+        });
+      }
+
       await rows(`bans?user_id=eq.${enc(userId)}`, { method: "DELETE" });
       lupakanCacheBan();
       return ok({ ok: true, user_id: userId });
@@ -2684,6 +2777,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(403, "Hanya Developer atau Admin yang boleh melihat daftar pengguna");
       }
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
+      // Admin biasa tidak menerima alamat email pengguna. Panel Admin memilih akun lewat
+      // nama/username/ID publik, jadi email tidak dibutuhkan — dan tidak boleh ikut terbaca.
+      const lengkap = await bolehLangsung(who);
       const found = await rows(
         "users?select=id,public_id,email,name,username,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&order=created_at.desc&limit=500",
       );
@@ -2694,7 +2790,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         .map((r) => ({
           id: r.id,
           public_id: r.public_id ?? "",
-          email: r.email ?? "",
+          email: lengkap ? (r.email ?? "") : "",
           // Nama tampilan yang berlaku (username bila ada) — bukan nama akun Google, supaya
           // pencarian akun menampilkan nama yang sama dengan di chat dan profil.
           name: namaTampil(r) || String(r.email ?? "").split("@")[0],
@@ -3013,8 +3109,19 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             String(u.public_id ?? "").toLowerCase().includes(cari) ||
             String(u.email ?? "").toLowerCase().includes(cari)
           );
-        })
-        .slice(0, cari ? 40 : 20);
+        });
+
+      // Cocok PERSIS menang: kalau yang diketik adalah ID publik, username, atau id internal
+      // yang tepat, hanya akun itu yang dikembalikan. Tanpa ini, mencari ID "1" ikut
+      // memunculkan semua akun yang ID-nya mengandung "1" — hasilnya terasa "tidak sesuai".
+      const persis = cari
+        ? daftar.filter((u) =>
+          String(u.public_id ?? "") === cari ||
+          String(u.username ?? "").trim().toLowerCase() === cari ||
+          String(u.id).toLowerCase() === cari
+        )
+        : [];
+      return ok((persis.length ? persis : daftar).slice(0, cari ? 40 : 20));
       return ok(daftar);
     }
 
@@ -3938,6 +4045,155 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok(saved[0] ?? { key, value });
     }
 
+    /* -------------------------------------------------------- persetujuan Developer ---- */
+
+    /**
+     * Daftar permintaan tindakan admin (angkat admin / blokir / cabut blokir).
+     *
+     * Developer melihat semua permintaan; admin biasa hanya melihat permintaannya sendiri —
+     * itulah yang ditampilkan sebagai "menunggu persetujuan" di Panel Admin.
+     */
+    if (path === "/staff-requests" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"));
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanelAdmin(who))) {
+        return fail(403, "Hanya Developer atau Admin yang boleh melihat permintaan");
+      }
+      const lengkap = await bolehLangsung(who);
+      const status = String(q.get("status") ?? "").trim();
+      let filter = "";
+      if (status) filter += `&status=eq.${enc(status)}`;
+      if (!lengkap) filter += `&requested_by=eq.${enc(who.sub)}`;
+      const found = await rows(
+        `staff_requests?select=*&order=created_at.desc&limit=200${filter}`,
+      );
+      // deno-lint-ignore no-explicit-any
+      return ok((found as any[]).map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        target_id: r.target_id ?? "",
+        target_name: r.target_name ?? "",
+        target_public_id: r.target_public_id ?? "",
+        target_avatar: proxyAvatar(r.target_avatar) ?? "",
+        reason: r.reason ?? "",
+        tag: String(r.payload?.tag ?? ""),
+        admin_name: String(r.payload?.name ?? ""),
+        until_ms: Number(r.payload?.until_ms ?? 0),
+        requested_by: r.requested_by ?? "",
+        requested_by_name: r.requested_by_name ?? "",
+        status: r.status ?? "pending",
+        decided_by: r.decided_by ?? "",
+        decided_at: ms(r.decided_at),
+        created_at: ms(r.created_at),
+      })));
+    }
+
+    /** Setujui atau tolak satu permintaan — khusus Developer. */
+    if (path === "/staff-requests/decide" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanel(who))) {
+        return fail(403, "Hanya Developer yang boleh menyetujui permintaan");
+      }
+      const id = String(payload.id ?? "").trim();
+      if (!id) return fail(400, "id wajib");
+      const approve = payload.approve === true;
+      const found = await rows(`staff_requests?select=*&id=eq.${enc(id)}&limit=1`);
+      if (!found.length) return fail(404, "Permintaan tidak ditemukan");
+      // deno-lint-ignore no-explicit-any
+      const reqRow = found[0] as any;
+      if (reqRow.status !== "pending") return fail(400, "Permintaan ini sudah diputuskan");
+
+      if (approve) {
+        const target = await rows(
+          `users?select=id,email,name,username,role&id=eq.${enc(String(reqRow.target_id))}&limit=1`,
+        );
+        if (!target.length) return fail(404, "Akun tujuan sudah tidak ada");
+        const targetEmail = String(target[0].email ?? "").toLowerCase();
+        if (!OWNER_EMAILS.has(targetEmail)) {
+          if (reqRow.kind === "admin") {
+            // deno-lint-ignore no-explicit-any
+            const p: any = reqRow.payload ?? {};
+            const patch: Record<string, unknown> = {
+              role: "admin",
+              added_by: reqRow.requested_by_name || reqRow.requested_by || who.email,
+            };
+            const tag = String(p.tag ?? "").trim().slice(0, 24);
+            const nama = String(p.name ?? "").trim().slice(0, 40);
+            patch.tag = tag;
+            if (nama) patch.name = nama;
+            const badge = String(p.admin_tag_style ?? "").trim().toLowerCase().slice(0, 48);
+            if (badge) patch.admin_tag_style = badge;
+            await rows(`users?id=eq.${enc(String(target[0].id))}`, {
+              method: "PATCH",
+              headers: REPR,
+              body: JSON.stringify(patch),
+            });
+          } else if (reqRow.kind === "ban") {
+            // deno-lint-ignore no-explicit-any
+            const p: any = reqRow.payload ?? {};
+            const until = Number(p.until_ms ?? reqRow.until_ms ?? 0) || 0;
+            const reason = String(p.reason ?? reqRow.reason ?? "").trim();
+            await rows("bans?on_conflict=user_id", {
+              method: "POST",
+              headers: MERGE,
+              body: JSON.stringify({
+                user_id: String(target[0].id),
+                email: targetEmail,
+                name: target[0].name ?? "",
+                reason,
+                until_ms: until,
+                banned_by: who.email,
+              }),
+            });
+            lupakanCacheBan();
+          } else if (reqRow.kind === "unban") {
+            await rows(`bans?user_id=eq.${enc(String(reqRow.target_id))}`, { method: "DELETE" });
+            lupakanCacheBan();
+          }
+        }
+      }
+
+      const status = approve ? "approved" : "rejected";
+      await rows(`staff_requests?id=eq.${enc(id)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({
+          status,
+          decided_by: who.email,
+          decided_at: new Date().toISOString(),
+        }),
+      });
+      return ok({ ok: true, id, status });
+    }
+
+    /** Batalkan permintaan yang masih menunggu — oleh pembuatnya sendiri, atau Developer. */
+    if (path === "/staff-requests" && method === "DELETE") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "").trim();
+      if (!id) return fail(400, "id wajib");
+      const found = await rows(`staff_requests?select=id,status,requested_by&id=eq.${enc(id)}&limit=1`);
+      if (!found.length) return fail(404, "Permintaan tidak ditemukan");
+      if (String(found[0].status) !== "pending") return fail(400, "Permintaan ini sudah diputuskan");
+      const milikSendiri = String(found[0].requested_by) === who.sub;
+      if (!milikSendiri && !(await bolehLangsung(who))) {
+        return fail(403, "Kamu tidak boleh membatalkan permintaan ini");
+      }
+      await rows(`staff_requests?id=eq.${enc(id)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({
+          status: "rejected",
+          decided_by: who.email,
+          decided_at: new Date().toISOString(),
+        }),
+      });
+      return ok({ ok: true, id, status: "rejected" });
+    }
+
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
       const found = await rows(
@@ -3972,8 +4228,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const targetEmail = String(payload.email ?? "").trim().toLowerCase();
       const targetId = String(payload.user_id ?? "").trim();
       const target = targetId
-        ? await rows(`users?select=id,email,role&id=eq.${enc(targetId)}&limit=1`)
-        : await rows(`users?select=id,email,role&email=eq.${enc(targetEmail)}&limit=1`);
+        ? await rows(
+          `users?select=id,email,name,username,avatar_url,public_id,role&id=eq.${enc(targetId)}&limit=1`,
+        )
+        : await rows(
+          `users?select=id,email,name,username,avatar_url,public_id,role&email=eq.${enc(targetEmail)}&limit=1`,
+        );
       if (!target.length) return fail(404, "Pengguna itu belum pernah masuk ke Kyora");
       const email = String(target[0].email ?? "").toLowerCase();
       if (OWNER_EMAILS.has(email)) return ok({ ok: true, email });
@@ -3983,27 +4243,72 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
 
       // Nama tampilan dan label (jabatan) bisa diatur langsung saat mengangkat admin.
+      const tag = String(payload.tag ?? "").trim().slice(0, 24);
+      const nama = String(payload.name ?? "").trim().slice(0, 40);
+      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 48);
+      const pemilikAsli = OWNER_EMAILS.has(who.email.trim().toLowerCase());
+
+      // Hanya pemilik asli yang boleh mengatur akses panel Developer.
+      if (typeof payload.is_developer === "boolean" && payload.is_developer && !pemilikAsli) {
+        return fail(403, "Hanya pemilik asli yang boleh memberi akses panel Developer");
+      }
+
+      // Admin biasa TIDAK langsung mengangkat admin: permintaannya menunggu Developer utama.
+      if (!(await bolehLangsung(who))) {
+        const sudah = await rows(
+          `staff_requests?select=id&kind=eq.admin&status=eq.pending&target_id=eq.${enc(String(target[0].id))}&limit=1`,
+        );
+        if (sudah.length) {
+          return ok({
+            ok: true,
+            pending: true,
+            request_id: sudah[0].id,
+            message: "Permintaan pengangkatan admin ini sudah menunggu persetujuan Developer",
+          });
+        }
+        const dibuat = await rows("staff_requests", {
+          method: "POST",
+          headers: REPR,
+          body: JSON.stringify({
+            kind: "admin",
+            target_id: String(target[0].id),
+            target_name: nama || namaTampil(target[0]),
+            target_email: email,
+            target_public_id: String(target[0].public_id ?? ""),
+            target_avatar: String(proxyAvatar(target[0].avatar_url) ?? ""),
+            reason: "",
+            payload: {
+              tag,
+              name: nama,
+              admin_tag_style: badgeStyle,
+              is_developer: typeof payload.is_developer === "boolean" ? payload.is_developer : false,
+            },
+            requested_by: who.sub,
+            requested_by_name: who.name || who.email,
+          }),
+        });
+        return ok({
+          ok: true,
+          pending: true,
+          request_id: dibuat[0]?.id ?? "",
+          message: "Permintaan pengangkatan admin dikirim. Menunggu persetujuan Developer.",
+        });
+      }
+
       // deno-lint-ignore no-explicit-any
       const patch: any = { role: "admin", added_by: who.email };
-      const tag = String(payload.tag ?? "").trim().slice(0, 24);
       patch.tag = tag;
       // `name` opsional: kalau diisi, nama tampilan admin ikut diganti. Kalau kosong, nama yang
       // sudah dipakai akun itu dibiarkan — mengangkat admin tidak boleh menghapus namanya.
-      const nama = String(payload.name ?? "").trim().slice(0, 40);
       if (nama) patch.name = nama;
-      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 48);
       if (badgeStyle) patch.admin_tag_style = badgeStyle;
       // Akses panel Developer hanya boleh DIUBAH pemilik asli. Admin biasa yang mengangkat
       // admin baru tidak perlu mengirim `is_developer` sama sekali; kalau ia tetap mengirim
-      // `false` (nilai bawaan), itu bukan perubahan apa pun dan harus diabaikan \u2014 bukan
+      // `false` (nilai bawaan), itu bukan perubahan apa pun dan harus diabaikan — bukan
       // ditolak. Inilah yang dulu membuat Panel Admin SELALU gagal saat mengangkat admin:
       // aplikasi mengirim `is_developer:false`, server menolaknya dengan 403.
-      if (typeof payload.is_developer === "boolean") {
-        const pemilikAsli = OWNER_EMAILS.has(who.email.trim().toLowerCase());
-        if (payload.is_developer && !pemilikAsli) {
-          return fail(403, "Hanya pemilik asli yang boleh memberi akses panel Developer");
-        }
-        if (pemilikAsli) patch.is_developer = payload.is_developer;
+      if (typeof payload.is_developer === "boolean" && pemilikAsli) {
+        patch.is_developer = payload.is_developer;
       }
       await rows(`users?id=eq.${enc(String(target[0].id))}`, {
         method: "PATCH",

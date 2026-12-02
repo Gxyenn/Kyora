@@ -64,6 +64,7 @@ import com.kyora.app.data.BanEntry
 import com.kyora.app.data.BroadcastPopup
 import com.kyora.app.data.MaintenanceState
 import com.kyora.app.data.SocialLink
+import com.kyora.app.data.StaffRequest
 import com.kyora.app.data.UserRole
 import com.kyora.app.data.censorImageBody
 import com.kyora.app.ui.components.KyoraFaceAvatar
@@ -235,6 +236,20 @@ fun OwnerPanelScreen(
         repo.bans().onSuccess { list -> daftarBan.clear(); daftarBan.addAll(list) }
     }
 
+    /* ------------------------------------------------- persetujuan admin (antrean) ---- */
+    // Admin biasa tidak langsung mengangkat admin / memblokir. Permintaannya mengantre di sini
+    // dan baru berlaku setelah Developer menekan Setujui.
+    val permintaan = remember { mutableStateListOf<StaffRequest>() }
+    var permintaanLoading by remember { mutableStateOf(true) }
+
+    suspend fun loadPermintaan() {
+        permintaanLoading = true
+        repo.staffRequests("pending")
+            .onSuccess { list -> permintaan.clear(); permintaan.addAll(list) }
+            .onFailure { note = it.message }
+        permintaanLoading = false
+    }
+
 
     /* -------------------------------------------------------------------- pengguna ---- */
     // Daftar akun dipakai untuk statistik "Akun terdaftar" di tab Ringkasan. Bagian chat pribadi
@@ -281,6 +296,7 @@ fun OwnerPanelScreen(
     LaunchedEffect(Unit) {
         loadAdmins()
         loadBans()
+        loadPermintaan()
         repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
     }
 
@@ -291,6 +307,7 @@ fun OwnerPanelScreen(
             delay(15_000)
             loadAdmins()
             loadBans()
+            loadPermintaan()
             repo.users().onSuccess { list -> pengguna.clear(); pengguna.addAll(list) }
         }
     }
@@ -715,6 +732,100 @@ fun OwnerPanelScreen(
 
                 /* -------------------------------------------------------------- PENGGUNA ---- */
                 PanelTab.Pengguna -> {
+                    item {
+                        PanelSection(
+                            icon = KyoraIcons.Notif,
+                            title = "Persetujuan admin",
+                            subtitle = "Permintaan dari admin lain yang menunggu keputusanmu. " +
+                                "Selama belum disetujui, tindakannya belum berlaku.",
+                        ) {
+                            if (permintaanLoading) {
+                                CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            } else if (permintaan.isEmpty()) {
+                                InfoLine("Tidak ada permintaan yang menunggu.")
+                            } else {
+                                permintaan.forEach { r ->
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(KyoraInput)
+                                            .padding(10.dp),
+                                    ) {
+                                        Text(
+                                            r.targetName.ifBlank { "Pengguna" },
+                                            color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            buildString {
+                                                append(r.ringkas)
+                                                if (r.targetPublicId.isNotBlank()) append(" · ID ${r.targetPublicId}")
+                                                if (r.requestedByName.isNotBlank()) append(" · oleh ${r.requestedByName}")
+                                            },
+                                            color = KyoraMutedForeground, fontSize = 9.5.sp, lineHeight = 13.sp,
+                                        )
+                                        if (r.reason.isNotBlank()) {
+                                            Text(
+                                                "Alasan: ${r.reason}",
+                                                color = KyoraMutedForeground, fontSize = 9.5.sp,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(7.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                "Setujui",
+                                                color = Color.White,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(KyoraPrimary)
+                                                    .clickable(enabled = !busy) {
+                                                        scope.launch {
+                                                            busy = true
+                                                            repo.decideStaffRequest(r.id, approve = true)
+                                                                .onSuccess {
+                                                                    note = "Disetujui: ${r.ringkas} untuk ${r.targetName}."
+                                                                    loadPermintaan(); loadAdmins(); loadBans()
+                                                                }
+                                                                .onFailure { note = it.message }
+                                                            busy = false
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            )
+                                            Text(
+                                                "Tolak",
+                                                color = KyoraRose,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(KyoraRose.copy(alpha = 0.12f))
+                                                    .border(1.dp, KyoraRose.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                                    .clickable(enabled = !busy) {
+                                                        scope.launch {
+                                                            busy = true
+                                                            repo.decideStaffRequest(r.id, approve = false)
+                                                                .onSuccess {
+                                                                    note = "Ditolak: ${r.ringkas} untuk ${r.targetName}."
+                                                                    loadPermintaan()
+                                                                }
+                                                                .onFailure { note = it.message }
+                                                            busy = false
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         PanelSection(
                             icon = KyoraIcons.AdminPanelSettings,

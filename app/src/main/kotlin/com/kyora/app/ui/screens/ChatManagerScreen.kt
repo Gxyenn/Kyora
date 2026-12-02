@@ -2,6 +2,8 @@ package com.kyora.app.ui.screens
 
 import com.kyora.app.data.ProfilLencana
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.Lifecycle
 import com.kyora.app.push.ChatAktif
 import com.kyora.app.ui.components.ChatTopBar
@@ -29,6 +31,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -107,7 +111,12 @@ fun ChatManagerScreen(
     // Room langsung dari salinan terakhir atau room bawaan aplikasi — daftar tidak pernah kosong
     // dan tidak menampilkan keadaan memuat; server menyegarkannya di belakang.
     var rooms by remember { mutableStateOf(repo.cloud.cacheDaftarRoom() ?: ChatDefaults.rooms) }
+    // `query` = isi kolom; `kueriCari` = kata yang sudah dikirim (Enter/tombol cari).
+    // Pencarian hanya berjalan setelah pengguna menekan Enter, jadi mengetik "1" tidak lagi
+    // memunculkan SEMUA pengguna yang namanya mengandung "1" di tengah pengetikan.
     var query by remember { mutableStateOf("") }
+    var kueriCari by remember { mutableStateOf("") }
+    var mencari by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<AppUser>>(emptyList()) }
     var sibuk by remember { mutableStateOf(threads.isEmpty()) }
     var galat by remember { mutableStateOf<String?>(null) }
@@ -166,15 +175,26 @@ fun ChatManagerScreen(
         }
     }
 
-    // Pencarian ditunda sebentar (300 ms) supaya tidak ada satu permintaan per ketukan tombol.
-    LaunchedEffect(query) {
-        val q = query.trim()
+    // Pencarian hanya dijalankan saat Enter ditekan (atau ikon cari diketuk) — bukan tiap
+    // ketukan. Dengan begitu pencarian id/username menampilkan yang benar-benar cocok, bukan
+    // seluruh daftar yang kebetulan mengandung potongan huruf.
+    LaunchedEffect(kueriCari) {
+        val q = kueriCari.trim()
         if (q.isBlank()) {
             results = emptyList()
+            mencari = false
             return@LaunchedEffect
         }
-        delay(300)
-        repo.cloud.searchPeople(q).onSuccess { results = it }
+        mencari = true
+        repo.cloud.searchPeople(q)
+            .onSuccess { results = it }
+            .onFailure { galat = it.message }
+        mencari = false
+    }
+    val papanKetik = LocalSoftwareKeyboardController.current
+    fun cariSekarang() {
+        kueriCari = query.trim()
+        papanKetik?.hide()
     }
 
     Column(
@@ -199,9 +219,13 @@ fun ChatManagerScreen(
         ) {
             Icon(
                 KyoraIcons.Search,
-                contentDescription = null,
-                tint = KyoraMutedForeground,
-                modifier = Modifier.size(19.dp),
+                contentDescription = "Cari",
+                tint = KyoraPrimary,
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable { cariSekarang() }
+                    .padding(3.dp),
             )
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f)) {
@@ -214,10 +238,18 @@ fun ChatManagerScreen(
                 }
                 BasicTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = {
+                        query = it
+                        if (it.isBlank()) {
+                            kueriCari = ""
+                            results = emptyList()
+                        }
+                    },
                     textStyle = kyoraFieldStyle(KyoraForeground, 12.5.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { cariSekarang() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -226,7 +258,7 @@ fun ChatManagerScreen(
                     Modifier
                         .size(22.dp)
                         .clip(RoundedCornerShape(50))
-                        .clickable { query = "" },
+                        .clickable { query = ""; kueriCari = ""; results = emptyList() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(KyoraIcons.Close, contentDescription = "Hapus pencarian", tint = KyoraMutedForeground, modifier = Modifier.size(14.dp))
@@ -236,13 +268,21 @@ fun ChatManagerScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (query.isNotBlank()) {
+        if (kueriCari.isNotBlank()) {
             // ------------------------------------------------------------- hasil pencarian ----
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                item { SectionLabel(if (results.isEmpty()) "Tidak ada yang cocok" else "Hasil pencarian") }
+                item {
+                    SectionLabel(
+                        when {
+                            mencari -> "Mencari…"
+                            results.isEmpty() -> "Tidak ada yang cocok untuk \"$kueriCari\""
+                            else -> "Hasil pencarian"
+                        },
+                    )
+                }
                 items(results, key = { it.id }) { u ->
                     BarisOrang(
                         id = u.id,

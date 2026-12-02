@@ -91,6 +91,31 @@ data class InboxItem(
     val stableKey: String get() = "$id-$isRead"
 }
 
+/**
+ * Kunci pembanding isi pesan untuk mencocokkan pesan lokal (belum dikonfirmasi server) dengan
+ * pesan yang datang dari server.
+ *
+ * **Kenapa bukan perbandingan teks mentah.** Server menulis ulang URL gambar menjadi tautan
+ * proksi (`…/img?u=…`). Pesan lokal masih memakai URL asli hasil unggahan, jadi teksnya tidak
+ * pernah sama persis — akibatnya pesan foto tampil DUA kali (salinan lokal + salinan server)
+ * sampai salinan lokal dibuang setelah 45 detik. Kunci ini hanya membandingkan **jumlah gambar
+ * dan keterangannya**, bukan alamat URL-nya.
+ */
+fun kunciBandingPesan(body: String): String {
+    val utuh = body.trim()
+    val baris = utuh.lineSequence().toList()
+    val kepala = baris.firstOrNull().orEmpty()
+    val jumlahGambar = when {
+        kepala.startsWith(InboxItem.ImagesMark) ->
+            kepala.removePrefix(InboxItem.ImagesMark).split("|").count { it.isNotBlank() }
+        kepala.startsWith(InboxItem.ImageMark) -> 1
+        else -> 0
+    }
+    if (jumlahGambar == 0) return utuh
+    val keterangan = baris.drop(1).joinToString("\n").trim()
+    return "#imgs:$jumlahGambar\n$keterangan"
+}
+
 /** Isi kotak masuk: daftar pesan + jumlah yang belum dibaca. */
 data class InboxState(
     val items: List<InboxItem> = emptyList(),

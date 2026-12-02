@@ -737,7 +737,8 @@ class KyoraRepo(context: Context) {
         tag: String = "",
         isDeveloper: Boolean? = null,
         name: String = "",
-    ): Result<Unit> = cloud.addAdmin(email, tag, isDeveloper, name = name)
+        userId: String = "",
+    ): Result<AksiHasil> = cloud.addAdmin(email, tag, isDeveloper, name = name, userId = userId)
 
     suspend fun removeAdmin(email: String): Result<Unit> = cloud.removeAdmin(email)
 
@@ -1140,8 +1141,19 @@ class KyoraRepo(context: Context) {
 
     suspend fun bans(): Result<List<BanEntry>> = cloud.bans()
 
-    suspend fun banUser(userId: String, reason: String, untilMs: Long): Result<Unit> =
+    suspend fun banUser(userId: String, reason: String, untilMs: Long): Result<AksiHasil> =
         cloud.banUser(userId, reason, untilMs)
+
+    /* --------------------------------------------------- persetujuan Developer ---- */
+
+    /** Permintaan admin yang menunggu persetujuan (Developer: semua, admin: miliknya). */
+    suspend fun staffRequests(status: String = "pending"): Result<List<StaffRequest>> =
+        cloud.staffRequests(status)
+
+    suspend fun decideStaffRequest(id: String, approve: Boolean): Result<Unit> =
+        cloud.decideStaffRequest(id, approve)
+
+    suspend fun cancelStaffRequest(id: String): Result<Unit> = cloud.cancelStaffRequest(id)
 
     suspend fun unbanUser(userId: String): Result<Unit> = cloud.unbanUser(userId)
 

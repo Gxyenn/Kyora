@@ -709,13 +709,13 @@ class KyoraCloud {
     }
 
     /** Blokir pengguna. `untilMs = 0` berarti permanen. Alasan wajib diisi. */
-    suspend fun banUser(userId: String, reason: String, untilMs: Long): Result<Unit> = runCatching {
-        call(
+    suspend fun banUser(userId: String, reason: String, untilMs: Long): Result<AksiHasil> = runCatching {
+        val obj = call(
             "POST",
             "/bans",
             JSONObject().put("user_id", userId).put("reason", reason).put("until_ms", untilMs),
         )
-        Unit
+        AksiHasil.dari(obj)
     }
 
     /** Cabut pemblokiran, termasuk sebelum waktunya habis. */
@@ -855,13 +855,45 @@ class KyoraCloud {
         isDeveloper: Boolean? = null,
         adminTagStyle: String = "",
         name: String = "",
-    ): Result<Unit> = runCatching {
-        val payload = JSONObject().put("email", email).put("tag", tag)
+        userId: String = "",
+    ): Result<AksiHasil> = runCatching {
+        val payload = JSONObject().put("tag", tag)
+        // Target bisa lewat ID (pilihan dari daftar) atau email (jalur lama).
+        if (userId.isNotBlank()) payload.put("user_id", userId) else payload.put("email", email)
         // Nama tampilan opsional — hanya dikirim kalau diisi, supaya nama akun tidak terhapus.
         if (name.isNotBlank()) payload.put("name", name)
         if (isDeveloper != null) payload.put("is_developer", isDeveloper)
         if (adminTagStyle.isNotBlank()) payload.put("admin_tag_style", adminTagStyle)
-        call("POST", "/admins", payload)
+        AksiHasil.dari(call("POST", "/admins", payload))
+    }
+
+    /* ------------------------------------------------------- persetujuan Developer ---- */
+
+    /**
+     * Permintaan tindakan admin (angkat admin, blokir, cabut blokir).
+     *
+     * Developer menerima semuanya; admin biasa hanya permintaannya sendiri — daftar itulah
+     * yang tampil sebagai status "menunggu persetujuan" di Panel Admin.
+     */
+    suspend fun staffRequests(status: String = "pending"): Result<List<StaffRequest>> = runCatching {
+        val suffix = if (status.isBlank()) "" else "?status=${enc(status)}"
+        val obj = call("GET", "/staff-requests$suffix")
+        parseStaffRequests(obj.optJSONArray("data"))
+    }
+
+    /** Setujui atau tolak satu permintaan. Khusus Developer (server menolak selain itu). */
+    suspend fun decideStaffRequest(id: String, approve: Boolean): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/staff-requests/decide",
+            JSONObject().put("id", id).put("approve", approve),
+        )
+        Unit
+    }
+
+    /** Batalkan permintaan yang masih menunggu (pembuatnya sendiri atau Developer). */
+    suspend fun cancelStaffRequest(id: String): Result<Unit> = runCatching {
+        call("DELETE", "/staff-requests", JSONObject().put("id", id))
         Unit
     }
 
@@ -941,6 +973,79 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             username = o.optString("username"),
             avatarFrame = o.optString("avatar_frame"),
             publicId = o.optString("public_id"),
+        )
+    }
+}
+
+/**
+ * Hasil satu tindakan admin.
+ *
+ * `pending = true` berarti tindakan belum berlaku: permintaannya masuk ke Panel Developer
+ * untuk disetujui lebih dulu. Developer utama selalu mendapat `pending = false`.
+ */
+data class AksiHasil(val pending: Boolean = false, val pesan: String = "") {
+    companion object {
+        internal fun dari(obj: JSONObject): AksiHasil {
+            val data = obj.optJSONObject("data") ?: obj
+            return AksiHasil(
+                pending = data.optBoolean("pending", false),
+                pesan = data.optString("message").orEmpty(),
+            )
+        }
+    }
+}
+
+/**
+ * Satu permintaan tindakan admin yang menunggu keputusan Developer.
+ *
+ * `kind` berisi `"admin"`, `"ban"`, atau `"unban"`. Nama & ID publik target dipakai untuk
+ * menampilkan siapa yang dimaksud — alamat email tidak ikut (tidak perlu, dan tidak boleh
+ * tersebar ke panel admin).
+ */
+data class StaffRequest(
+    val id: String,
+    val kind: String,
+    val targetId: String,
+    val targetName: String,
+    val targetPublicId: String,
+    val targetAvatar: String?,
+    val reason: String,
+    val tag: String,
+    val adminName: String,
+    val untilMs: Long,
+    val requestedBy: String,
+    val requestedByName: String,
+    val status: String,
+    val createdAt: Long,
+) {
+    /** Kalimat ringkas untuk daftar persetujuan. */
+    val ringkas: String
+        get() = when (kind) {
+            "admin" -> "Angkat admin" + if (tag.isNotBlank()) " · $tag" else ""
+            "ban" -> "Blokir akun" + if (reason.isNotBlank()) " · $reason" else ""
+            else -> "Cabut blokir"
+        }
+}
+
+internal fun parseStaffRequests(a: JSONArray?): List<StaffRequest> {
+    if (a == null) return emptyList()
+    return (0 until a.length()).mapNotNull { i ->
+        val o = a.optJSONObject(i) ?: return@mapNotNull null
+        StaffRequest(
+            id = o.optString("id"),
+            kind = o.optString("kind"),
+            targetId = o.optString("target_id"),
+            targetName = o.optString("target_name"),
+            targetPublicId = o.optString("target_public_id"),
+            targetAvatar = o.optString("target_avatar").takeIf { it.isNotBlank() },
+            reason = o.optString("reason"),
+            tag = o.optString("tag"),
+            adminName = o.optString("admin_name"),
+            untilMs = o.optLong("until_ms"),
+            requestedBy = o.optString("requested_by"),
+            requestedByName = o.optString("requested_by_name"),
+            status = o.optString("status").ifBlank { "pending" },
+            createdAt = o.optLong("created_at"),
         )
     }
 }

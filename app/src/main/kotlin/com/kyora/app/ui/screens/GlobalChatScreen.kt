@@ -78,6 +78,7 @@ import com.kyora.app.data.ChatDefaults
 import com.kyora.app.data.GlobalMessage
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
+import com.kyora.app.data.kunciBandingPesan
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
 import com.kyora.app.data.censorImageBody
@@ -197,7 +198,8 @@ fun GlobalChatScreen(
                     if (System.currentTimeMillis() - lokal.createdAt > 45_000) return@removeAll true
                     val cocok = daftar.firstOrNull {
                         lokal.roomId == id && it.userId == lokal.userId && it.id !in idLama &&
-                            it.id !in terpakai && it.body.trim() == lokal.body.trim()
+                            it.id !in terpakai &&
+                            kunciBandingPesan(it.body) == kunciBandingPesan(lokal.body)
                     }
                     cocok?.let { terpakai.add(it.id) }
                     cocok != null

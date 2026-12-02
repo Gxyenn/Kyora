@@ -72,6 +72,7 @@ import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.InboxItem
+import com.kyora.app.data.kunciBandingPesan
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.ChatBubble
@@ -208,7 +209,7 @@ fun ChatScreen(
                     if (System.currentTimeMillis() - lokal.createdAt > 45_000) return@removeAll true
                     val cocok = urut.firstOrNull {
                         it.fromId != peerId && it.id !in idLama && it.id !in terpakai &&
-                            it.body.trim() == lokal.body.trim()
+                            kunciBandingPesan(it.body) == kunciBandingPesan(lokal.body)
                     }
                     cocok?.let { terpakai.add(it.id) }
                     cocok != null
