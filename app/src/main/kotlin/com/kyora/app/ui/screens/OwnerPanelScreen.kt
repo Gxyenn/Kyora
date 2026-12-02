@@ -645,7 +645,14 @@ fun OwnerPanelScreen(
                 )
             }
 
-            item { TabBar(selected = tab, onSelect = { tab = it }, penuh = devPenuh) }
+            item {
+                TabBar(
+                    selected = tab,
+                    onSelect = { tab = it },
+                    penuh = devPenuh,
+                    permintaanCount = permintaan.size,
+                )
+            }
 
             note?.let { pesan -> item { PanelNote(pesan) } }
 
@@ -1557,7 +1564,12 @@ private fun IdentityCard(
 
 /** Bilah tab: satu pilihan aktif, jelas, dan tidak menghabiskan ruang. */
 @Composable
-private fun TabBar(selected: PanelTab, onSelect: (PanelTab) -> Unit, penuh: Boolean) {
+private fun TabBar(
+    selected: PanelTab,
+    onSelect: (PanelTab) -> Unit,
+    penuh: Boolean,
+    permintaanCount: Int = 0,
+) {
     // Digulir horizontal, bukan dibagi rata: dengan lima tab, `weight(1f)` membuat label
     // berdesakan sampai terpotong di layar sempit.
     //
