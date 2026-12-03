@@ -616,8 +616,13 @@ class KyoraCloud {
         parseGlobalRooms(call("GET", "/global/rooms").optJSONArray("data"))
     }
 
-    /** Pesan sebuah room, sudah dalam urutan naik (terlama → terbaru). */
-    suspend fun globalMessages(roomId: String, limit: Int = 60): Result<List<GlobalMessage>> = runCatching {
+    /**
+     * Pesan sebuah room, sudah dalam urutan naik (terlama → terbaru).
+     *
+     * Batas **50 pesan** terbaru: cukup untuk membaca percakapan berjalan tanpa membebani
+     * server maupun memori saat room sudah berisi ribuan pesan.
+     */
+    suspend fun globalMessages(roomId: String, limit: Int = 50): Result<List<GlobalMessage>> = runCatching {
         parseGlobalMessages(
             call("GET", "/global/messages?room=${enc(roomId)}&limit=$limit").optJSONArray("data"),
         )

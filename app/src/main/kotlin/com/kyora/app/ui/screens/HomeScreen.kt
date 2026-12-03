@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,11 +80,9 @@ import com.kyora.app.data.Genre
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.AdminBadge
-import com.kyora.app.ui.components.AllGenresChip
 import com.kyora.app.ui.components.AnimeGridStatic
 import com.kyora.app.ui.components.DevBadge
 import com.kyora.app.ui.components.ErrorState
-import com.kyora.app.ui.components.GenreChip
 import com.kyora.app.ui.components.SectionHeader
 import com.kyora.app.ui.components.SkeletonGrid
 import com.kyora.app.ui.components.NotifDot
@@ -130,7 +130,8 @@ private class SectionState {
 private object HomeFeed {
     val popular = SectionState()
     val recent = SectionState()
-    val recommended = SectionState()
+    /** Seksi **Selesai** — dulu "Rekomendasi"; endpoint-nya katalog `completed`. */
+    val selesai = SectionState()
     var genres by mutableStateOf<List<Genre>>(emptyList())
     /** Bernilai benar setelah pemuatan pertama selesai. */
     var pernahDimuat: Boolean = false
@@ -162,7 +163,7 @@ fun HomeScreen(
 
     val popular = HomeFeed.popular
     val recent = HomeFeed.recent
-    val recommended = HomeFeed.recommended
+    val selesai = HomeFeed.selesai
     val genres = HomeFeed.genres
     var showGenres by remember { mutableStateOf(false) }
     var showNotif by remember { mutableStateOf(false) }
@@ -241,9 +242,9 @@ fun HomeScreen(
         coroutineScope {
             val p = async { loadSection(popular, "popular", pertama) }
             val r = async { loadSection(recent, "recent-updates", pertama) }
-            val rc = async { loadSection(recommended, "recommended", pertama) }
+            val s = async { loadSection(selesai, "completed", pertama) }
             val g = async { runCatching { repo.api.genres() }.getOrDefault(HomeFeed.genres) }
-            p.await(); r.await(); rc.await()
+            p.await(); r.await(); s.await()
             HomeFeed.genres = g.await()
         }
     }
@@ -256,7 +257,7 @@ fun HomeScreen(
             coroutineScope {
                 launch { loadSection(popular, "popular", false) }
                 launch { loadSection(recent, "recent-updates", false) }
-                launch { loadSection(recommended, "recommended", false) }
+                launch { loadSection(selesai, "completed", false) }
             }
         }
     }
@@ -325,12 +326,11 @@ fun HomeScreen(
             item {
                 Reveal(delayMs = 240) {
                     Column {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item { AllGenresChip { showGenres = true } }
-                            items(genres.take(18), key = { it.slug }) { g ->
-                                GenreChip(label = g.name, onClick = { onOpenGenre(g) })
-                            }
-                        }
+                        GenreTileRow(
+                            genres = genres.take(14),
+                            onAll = { showGenres = true },
+                            onGenre = onOpenGenre,
+                        )
                         Spacer(Modifier.height(26.dp))
                     }
                 }
@@ -355,11 +355,11 @@ fun HomeScreen(
                 onOpenAnime = onOpenAnime,
             )
             sectionBlock(
-                state = recommended,
-                title = "Rekomendasi",
-                icon = KyoraIcons.Star,
+                state = selesai,
+                title = "Selesai",
+                icon = KyoraIcons.CheckCircle,
                 delayMs = 420,
-                onSeeAll = { onSeeAll("recommended") },
+                onSeeAll = { onSeeAll("completed") },
                 onRetry = { reloadToken++ },
                 onOpenAnime = onOpenAnime,
             )
@@ -631,8 +631,9 @@ private fun ChatTicker(
         label = "tickerChatGlobal",
     ) { chat ->
         val author = chat.author
-        // Gaya baru: kartu datar dengan garis biru yang sama untuk semua pengirim, penanda
-        // "LIVE" berdenyut, dan pesan tampil seperti gelembung kecil.
+        // Gaya baru: banner tenang dan modern — kartu gelap bergaris tipis, titik LIVE berdenyut,
+        // dan pengirim + pesan dalam satu baris keterangan. Tidak lagi meniru gelembung chat
+        // biasa, supaya jelas ini ringkasan resmi dari Chat Global, bukan isi pengguna biasa.
         val bentukKartu = RoundedCornerShape(18.dp)
         val denyut by androidx.compose.animation.core.rememberInfiniteTransition(label = "liveChat").animateFloat(
             initialValue = 0.35f,
@@ -646,18 +647,18 @@ private fun ChatTicker(
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(KyoraCard, bentukKartu)
-                .border(1.5.dp, KyoraPrimary.copy(alpha = 0.55f), bentukKartu)
                 .clip(bentukKartu)
+                .background(KyoraCard)
+                .border(1.dp, KyoraHairline, bentukKartu)
                 .clickable { onOpenChat() }
-                .padding(start = 8.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Tanpa clip di sekeliling avatar: bingkainya harus tampil utuh.
-            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 34.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 36.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -665,50 +666,42 @@ private fun ChatTicker(
                             .size(6.dp)
                             .background(Color(0xFF22C55E).copy(alpha = denyut), CircleShape),
                     )
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        "CHAT GLOBAL",
-                        color = KyoraPrimary,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.2.sp,
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        chat.author.name,
+                        "Chat Global",
                         color = KyoraForeground,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
                     )
+                    Spacer(Modifier.width(7.dp))
                     com.kyora.app.ui.components.LencanaPeran(
                         isOwner = author.isOwner,
                         role = author.role,
                         tag = author.tag,
                         devTagStyle = author.devTagStyle,
                         adminTagStyle = author.adminTagStyle,
+                        fontSize = 6.5f,
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    // Pesan gambar tampil sebagai teks "mengirim foto"; pesan terhapus disembunyikan.
-                    when {
-                        chat.deleted -> "Pesan dihapus"
-                        chat.images.isNotEmpty() -> "🖼 Mengirim foto"
-                        else -> chat.body
+                    // Pengirim dan isi pesan digabung dalam satu baris keterangan: ringkas dan
+                    // tetap terbaca. Pesan gambar tampil sebagai "mengirim foto".
+                    buildString {
+                        append(author.displayName)
+                        append(" · ")
+                        append(
+                            when {
+                                chat.deleted -> "Pesan dihapus"
+                                chat.images.isNotEmpty() -> "Mengirim foto"
+                                else -> chat.body
+                            },
+                        )
                     },
-                    color = KyoraForeground.copy(alpha = 0.85f),
-                    fontSize = 10.5.sp,
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.14f))
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -726,6 +719,99 @@ private fun ChatTicker(
 @Composable
 private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
     HeaderIcon(icon = KyoraIcons.Notif, label = "Notifikasi", badge = unread, onClick = onClick, goyang = true)
+}
+
+/* ──────────────────────────────────────────────────────────────────── genre beranda ── */
+
+/**
+ * Palet gradien kartu genre — berputar mengikuti urutan genre supaya barisnya berwarna tapi
+ * tetap teratur. Semua pasangannya sengaja gelap-ke-sedang agar teks putih selalu terbaca.
+ */
+private val GENRE_GRADIENTS = listOf(
+    listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8)),
+    listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)),
+    listOf(Color(0xFFEC4899), Color(0xFFBE185D)),
+    listOf(Color(0xFF14B8A6), Color(0xFF0F766E)),
+    listOf(Color(0xFFF59E0B), Color(0xFFB45309)),
+    listOf(Color(0xFF6366F1), Color(0xFF4338CA)),
+)
+
+/**
+ * Baris kartu genre beranda: petak gradien kecil yang bisa digeser, didahului petak netral
+ * "Semua Genre". Dulu berupa chip kaca polos yang menyaru dengan sisa konten; sekarang tiap
+ * genre tampak sebagai kartu sendiri — lebih hidup dan lebih mudah dituju.
+ */
+@Composable
+private fun GenreTileRow(
+    genres: List<Genre>,
+    onAll: () -> Unit,
+    onGenre: (Genre) -> Unit,
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp),
+    ) {
+        item {
+            GenreTile(label = "Semua Genre", onClick = onAll, ikon = KyoraIcons.Apps)
+        }
+        itemsIndexed(genres, key = { _, g -> g.slug }) { index, g ->
+            GenreTile(
+                label = g.name,
+                onClick = { onGenre(g) },
+                gradien = GENRE_GRADIENTS[index % GENRE_GRADIENTS.size],
+            )
+        }
+    }
+}
+
+/** Satu petak genre: pil gradien dengan teks putih di tengah; petak pertama memakai gaya netral. */
+@Composable
+private fun GenreTile(
+    label: String,
+    onClick: () -> Unit,
+    gradien: List<Color>? = null,
+    ikon: ImageVector? = null,
+) {
+    val bentuk = RoundedCornerShape(16.dp)
+    Box(
+        Modifier
+            .defaultMinSize(minWidth = if (gradien == null) 104.dp else 94.dp)
+            .clip(bentuk)
+            .then(
+                if (gradien != null) {
+                    Modifier.background(Brush.linearGradient(gradien))
+                } else {
+                    Modifier.background(KyoraCard)
+                }
+            )
+            .border(
+                1.dp,
+                Color.White.copy(alpha = if (gradien != null) 0.16f else 0.10f),
+                bentuk,
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ikon?.let {
+                Icon(
+                    it,
+                    contentDescription = null,
+                    tint = if (gradien != null) Color.White else KyoraPrimary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                label,
+                color = if (gradien != null) Color.White else KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 /** Tombol aksi header: bulat polos, berubah biru saat ada yang baru, dengan angka di sudutnya. */

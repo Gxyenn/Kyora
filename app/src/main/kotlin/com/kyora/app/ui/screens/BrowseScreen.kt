@@ -2,7 +2,7 @@ package com.kyora.app.ui.screens
 
 import com.kyora.app.ui.components.rememberHeaderLipat
 import com.kyora.app.ui.components.KerangkaHeaderLipat
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -22,10 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,11 +75,16 @@ import com.kyora.app.ui.components.kyoraClickable
 /** Satu kategori di layar Browse. `action` adalah nama endpoint katalog. */
 private data class BrowseCategory(val action: String, val label: String)
 
+/**
+ * Tab Jelajah kini hanya **Ongoing** dan **Selesai**.
+ *
+ * Dulu ada empat kategori (Populer, Ongoing, Selesai, Rekomendasi) dan terasa ramai; Populer
+ * tetap bisa diakses dari beranda. Dua tab ini juga cukup muat berdampingan, sehingga
+ * navigasinya bisa dibuat bar terbagi rata yang tenang — tanpa geser horizontal.
+ */
 private val CATEGORIES = listOf(
-    BrowseCategory("popular", "Populer"),
     BrowseCategory("ongoing", "Ongoing"),
     BrowseCategory("completed", "Selesai"),
-    BrowseCategory("recommended", "Rekomendasi"),
 )
 
 /**
@@ -198,58 +200,45 @@ private fun BrowseHeader(
     }
 }
 
-/** Tab kategori: deret kapsul berikon yang bisa digeser; kapsul aktif terisi gradien aksen. */
+/**
+ * Tab kategori gaya **terbagi rata** (segmented): satu bar kaca berisi dua pil sama lebar —
+ * pil aktif terisi gradien aksen, sisanya transparan. Tidak perlu digeser karena hanya dua tab.
+ */
 @Composable
 private fun CategoryBar(selectedAction: String, onSelect: (String) -> Unit) {
-    val daftar = rememberLazyListState()
-    val terpilih = CATEGORIES.indexOfFirst { it.action == selectedAction }.coerceAtLeast(0)
-    LaunchedEffect(terpilih) { daftar.animateScrollToItem((terpilih - 1).coerceAtLeast(0)) }
-    LazyRow(
-        state = daftar,
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraCard)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(CATEGORIES, key = { it.action }) { category ->
+        CATEGORIES.forEach { category ->
             val aktif = category.action == selectedAction
-            val bentuk = RoundedCornerShape(50)
+            val bentuk = RoundedCornerShape(14.dp)
             Row(
                 Modifier
-                    .height(48.dp)
+                    .weight(1f)
                     .clip(bentuk)
-                    .then(
-                        if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        else Modifier.background(KyoraCard)
-                    )
-                    .border(
-                        1.dp,
-                        if (aktif) Color.White.copy(alpha = 0.30f) else KyoraPrimary.copy(alpha = 0.20f),
-                        bentuk,
-                    )
+                    .then(if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush) else Modifier)
                     .kyoraClickable { onSelect(category.action) }
                     .semantics { selected = aktif }
-                    .padding(start = 7.dp, end = 17.dp),
+                    .padding(vertical = 11.dp),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (aktif) Color.White else KyoraPrimary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        when (category.action) {
-                            "popular" -> KyoraIcons.Whatshot
-                            "ongoing" -> KyoraIcons.LiveTv
-                            "completed" -> KyoraIcons.CheckCircle
-                            else -> KyoraIcons.Star
-                        },
-                        contentDescription = null,
-                        tint = if (aktif) Color(0xFF1D4ED8) else KyoraPrimary,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(Modifier.width(9.dp))
+                Icon(
+                    when (category.action) {
+                        "ongoing" -> KyoraIcons.LiveTv
+                        else -> KyoraIcons.CheckCircle
+                    },
+                    contentDescription = null,
+                    tint = if (aktif) Color.White else KyoraMutedForeground,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     category.label,
                     color = if (aktif) Color.White else KyoraMutedForeground,

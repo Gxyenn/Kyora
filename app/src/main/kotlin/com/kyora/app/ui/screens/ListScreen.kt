@@ -30,7 +30,7 @@ fun actionTitle(action: String): String = when (action) {
     "ongoing" -> "Ongoing"
     "popular" -> "Populer"
     "recommended" -> "Rekomendasi"
-    "completed" -> "Completed"
+    "completed" -> "Selesai"
     "hype" -> "Hype"
     "anime-list" -> "Daftar Anime"
     else -> action.replaceFirstChar { it.uppercase() }

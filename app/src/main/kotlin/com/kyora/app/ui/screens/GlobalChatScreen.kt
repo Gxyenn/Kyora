@@ -175,6 +175,14 @@ fun GlobalChatScreen(
     var cooldown by remember { mutableIntStateOf(0) }
     var fotoCooldown by remember { mutableIntStateOf(0) }
 
+    /**
+     * Batas jumlah pesan yang dimuat di layar: **50 pesan terbaru**.
+     * Salinan cache lama bisa lebih banyak dari itu (versi sebelumnya memuat 60), jadi semua
+     * sumber (cache maupun server) dipotong ke batas ini sebelum dipasang ke daftar.
+     */
+    fun batasi(daftar: List<GlobalMessage>): List<GlobalMessage> =
+        if (daftar.size <= 50) daftar else daftar.takeLast(50)
+
     val lampiran = remember { mutableStateListOf<Lampiran>() }
     // Cocokkan lewat id asli, atau lewat slug selama id asli belum diketahui.
     val room = rooms.firstOrNull { it.id == roomId } ?: rooms.firstOrNull { it.slug == roomId }
@@ -192,7 +200,7 @@ fun GlobalChatScreen(
         if (!ChatDefaults.isUuid(id)) return
         // Tampilkan dulu salinan cache bila ada — layar tidak pernah "kosong/memuat" hanya
         // karena data sudah pernah diambil. Setelah itu hasil terbaru menggantikannya.
-        if (pesan.isEmpty()) repo.cloud.cachePesanGlobal(id)?.let { pesan = it }
+        if (pesan.isEmpty()) pesan = batasi(repo.cloud.cachePesanGlobal(id).orEmpty())
         val nomor = ++urutan[0]
         repo.cloud.globalMessages(id)
             .onSuccess { daftar ->
@@ -211,7 +219,7 @@ fun GlobalChatScreen(
                     cocok?.let { terpakai.add(it.id) }
                     cocok != null
                 }
-                pesan = daftar + tertunda.map { it.first }.filter { it.roomId == id }
+                pesan = batasi(daftar + tertunda.map { it.first }.filter { it.roomId == id })
                 repo.cloud.simpanCachePesanGlobal(id, pesan)
             }
             .onFailure { galat = it.message }
@@ -260,7 +268,7 @@ fun GlobalChatScreen(
 
     LaunchedEffect(roomId) {
         if (roomId.isBlank()) return@LaunchedEffect
-        pesan = repo.cloud.cachePesanGlobal(roomId).orEmpty()
+        pesan = batasi(repo.cloud.cachePesanGlobal(roomId).orEmpty())
         muatPesan(roomId)
         repo.cloud.markGlobalRead(roomId)
         repo.refreshUnread()
@@ -361,7 +369,7 @@ fun GlobalChatScreen(
             )
             val item = lokal to pesan.map { it.id }.toSet()
             tertunda.add(item)
-            pesan = pesan + lokal
+            pesan = batasi(pesan + lokal)
 
             repo.cloud.sendGlobalMessage(tujuan, isi, kutipan?.id)
                 .onSuccess {

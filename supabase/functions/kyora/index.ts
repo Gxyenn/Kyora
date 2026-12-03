@@ -3420,6 +3420,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: u.tag ?? "",
         is_developer: isDeveloperRow(u),
         dev_tag_style: u.dev_tag_style ?? "",
+        admin_tag_style: u.admin_tag_style ?? "",
         avatar_frame: bingkaiSah(u),
         background_url: u.background_type === "video"
           ? unproxyAvatar(String(u.background_url ?? ""))
@@ -3794,6 +3795,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: r.author?.tag ?? "",
         is_developer: isDeveloperRow(r.author),
         dev_tag_style: r.author?.dev_tag_style ?? "",
+        // Gaya pita tag ADMIN ikut dikirim — tanpa ini, perubahan gaya badge admin tidak pernah
+        // terlihat di Chat Global (peta komentar sudah mengirimnya sejak awal).
+        admin_tag_style: r.author?.admin_tag_style ?? "",
         avatar_frame: bingkaiSah(r.author),
         online: sedangOnline(r.author?.last_seen_at),
         is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
