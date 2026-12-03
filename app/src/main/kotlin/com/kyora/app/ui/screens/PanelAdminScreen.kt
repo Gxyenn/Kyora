@@ -167,6 +167,8 @@ fun PanelAdminScreen(
     badgeTarget?.let { tgt ->
         KyoraBadgeStyleSheet(
             gayaAwal = tgt.adminTagStyle,
+            // Pratinjau memakai title admin yang sebenarnya (mis. "MODERATOR"), bukan label generik.
+            labelTeks = tgt.tag.ifBlank { "ADMIN" },
             onDismiss = { badgeTarget = null },
             onSimpan = { kode ->
                 scope.launch {

@@ -104,6 +104,18 @@ val TEMA_TAG_DEV: List<TemaTagDev> = listOf(
     TemaTagDev("malam", "Malam", Color(0xFF1E1B4B), 0.20f),
 )
 
+/**
+ * Tema **khusus Developer Utama** — hanya tampil di pemilih gaya milik pemilik asli. Kodenya
+ * tetap dibaca [gayaTagDev] di semua perangkat, jadi pita tetap tampak benar untuk orang lain
+ * walaupun mereka tidak punya akses memilih tema ini.
+ */
+val TEMA_TAG_DEV_UTAMA: List<TemaTagDev> = listOf(
+    TemaTagDev("utama", "Utama", Color(0xFFFFD54A), 0.52f),         // emas putih cemerlang
+    TemaTagDev("kosmik", "Kosmik", Color(0xFFC026D3), 0.46f),       // magenta luar angkasa
+    TemaTagDev("spektrum", "Spektrum", Color(0xFF2DD4BF), 0.44f),   // teal prisma
+    TemaTagDev("obsidian", "Obsidian", Color(0xFF64748B), 0.26f),   // krom gelap
+)
+
 /** **Bingkai** di sekeliling centang Developer — masing-masing gaya gambar efeknya sendiri. */
 enum class BingkaiTagDev(val id: String, val nama: String) {
     BAWAAN("bawaan", "Bawaan"),
@@ -112,6 +124,9 @@ enum class BingkaiTagDev(val id: String, val nama: String) {
     ORBIT("orbit", "Orbit Berputar"),
     BERLIAN("berlian", "BerliAN"),
     API("api", "Nyala"),
+    /** Dua bingkai terakhir khusus Developer Utama — tidak muncul di pemilih milik orang lain. */
+    AURORA("aurora", "Aurora"),
+    KAISAR("kaisar", "Kaisar"),
 }
 
 /**
@@ -207,7 +222,7 @@ fun gayaTagDev(kode: String?): GayaTagDev {
     val bagian = (kode ?: "").trim().lowercase().split(".")
     val idWarna = ALIAS_WARNA[bagian.getOrNull(0)] ?: bagian.getOrNull(0)
     val tema = bagian.getOrNull(3)?.takeIf { it.isNotBlank() && it != "klasik" }
-        ?.let { id -> TEMA_TAG_DEV.firstOrNull { it.id == id } }
+        ?.let { id -> (TEMA_TAG_DEV + TEMA_TAG_DEV_UTAMA).firstOrNull { it.id == id } }
     val bingkai = bagian.getOrNull(4)?.takeIf { it.isNotBlank() && it != "bawaan" }
         ?.let { id -> BingkaiTagDev.entries.firstOrNull { it.id == id } }
     return GayaTagDev(

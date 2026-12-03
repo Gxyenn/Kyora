@@ -38,43 +38,35 @@ import coil.compose.SubcomposeAsyncImage
 import com.kyora.app.ui.theme.KyoraPrimaryBrush
 
 /**
- * **Skeleton loading** untuk latar profil: kerangka berkedip (shimmer) yang tampil selama media
- * latar belum selesai dimuat — jadi kartu tidak pernah tampak kosong/berkedip mendadak begitu
- * gambar atau videonya siap.
+ * **Skeleton loading** untuk latar profil: kilau (shimmer) tunggal yang menyapu lembut **di atas
+ * gradien tema** — bukan blok gelap, jadi kartu tetap menyatu dengan tema Kyora selama media
+ * latar dimuat dan berubah mulus jadi gambar/videonya.
  */
 @Composable
 fun SkeletonLatar(modifier: Modifier = Modifier) {
-    val transisi = rememberInfiniteTransition(label = "skeletonLatar")
-    val geser by transisi.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing)),
+    val geser by rememberInfiniteTransition(label = "skeletonLatar").animateFloat(
+        initialValue = -0.9f,
+        targetValue = 1.9f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
         label = "geserKilau",
     )
-    val napas by transisi.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse),
-        label = "napasSkeleton",
-    )
     Box(
-        modifier
-            .background(Color(0xFF1B2030))
-            .drawBehind {
-                // Kilau diagonal yang menyapu ulang — pola skeleton klasik.
-                val lebar = size.width
-                val tinggi = size.height
-                val x = geser * lebar
-                drawRect(
-                    Brush.linearGradient(
-                        0f to Color.White.copy(alpha = 0f),
-                        0.5f to Color.White.copy(alpha = 0.09f * napas),
-                        1f to Color.White.copy(alpha = 0f),
-                        start = Offset(x - lebar * 0.5f, 0f),
-                        end = Offset(x + lebar * 0.5f, tinggi),
-                    ),
-                )
-            },
+        modifier.drawBehind {
+            val lebar = size.width.coerceAtLeast(1f)
+            val tinggi = size.height.coerceAtLeast(1f)
+            val x = geser * lebar
+            drawRect(
+                Brush.linearGradient(
+                    0f to Color.White.copy(alpha = 0f),
+                    0.40f to Color.White.copy(alpha = 0.04f),
+                    0.50f to Color.White.copy(alpha = 0.13f),
+                    0.60f to Color.White.copy(alpha = 0.04f),
+                    1f to Color.White.copy(alpha = 0f),
+                    start = Offset(x - lebar, 0f),
+                    end = Offset(x + lebar, tinggi),
+                ),
+            )
+        },
     )
 }
 

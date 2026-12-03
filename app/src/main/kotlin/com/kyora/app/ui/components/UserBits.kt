@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import kotlin.math.cos
 import kotlin.math.sin
@@ -277,10 +278,9 @@ fun LencanaPeran(
         }
         TagDevBanner(
             style = gayaTagDev(gaya),
-            teks = when {
-                developer -> "DEVELOPER"
-                else -> tag.ifBlank { "ADMIN" }.uppercase()
-            },
+            // Teks pita mengikuti TITLE pengguna (mis. "MODERATOR") — label DEVELOPER/ADMIN
+            // hanya dipakai bila title-nya kosong, bukan menimpa title yang sudah ada.
+            teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
             fontSize = fontSize,
         )
     }
@@ -367,6 +367,37 @@ fun DevBadgeFrame(
                             center = c,
                         )
                         drawCircle(warna.copy(alpha = 0.6f * denyut), r * 0.97f, c, style = Stroke(1.dp.toPx()))
+                    }
+                    BingkaiTagDev.AURORA -> {
+                        // Tiga busur aurora berputar keliling centang — khusus Developer Utama.
+                        val kotak = Size(r * 1.88f, r * 1.88f)
+                        repeat(3) { i ->
+                            drawArc(
+                                brush = Brush.sweepGradient(
+                                    0f to warna.copy(alpha = 0.85f),
+                                    0.5f to warna.copy(alpha = 0.08f),
+                                    1f to warna.copy(alpha = 0.85f),
+                                    center = c,
+                                ),
+                                startAngle = putar + i * 120f,
+                                sweepAngle = 92f,
+                                useCenter = false,
+                                topLeft = Offset(c.x - r * 0.94f, c.y - r * 0.94f),
+                                size = kotak,
+                                style = Stroke(1.6.dp.toPx()),
+                            )
+                        }
+                        drawCircle(warna.copy(alpha = 0.25f), r * 0.94f, c, style = Stroke(0.7.dp.toPx()))
+                    }
+                    BingkaiTagDev.KAISAR -> {
+                        // Dua cincin dengan delapan titik emas — gagah, khusus Developer Utama.
+                        drawCircle(warna.copy(alpha = 0.85f * denyut), r * 0.97f, c, style = Stroke(1.8.dp.toPx()))
+                        drawCircle(warna.copy(alpha = 0.4f), r * 0.82f, c, style = Stroke(0.8.dp.toPx()))
+                        repeat(8) { i ->
+                            val sudut = (i * 45f + putar * 0.15f) * (PI / 180f).toFloat()
+                            val pos = Offset(c.x + r * 0.97f * cos(sudut), c.y + r * 0.97f * sin(sudut))
+                            drawCircle(Color.White.copy(alpha = 0.8f * denyut), 1.5.dp.toPx(), pos)
+                        }
                     }
                 }
             },

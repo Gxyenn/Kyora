@@ -126,6 +126,8 @@ fun BingkaiDevUtama(
 @Composable
 fun LencanaDevUtama(
     modifier: Modifier = Modifier,
+    /** Kode gaya dari Pengaturan Profil — boleh memakai tema/bingkai eksklusif Developer Utama. */
+    gaya: String = "",
     fontSize: Float = 10.5f,
 ) {
     val transisi = rememberInfiniteTransition(label = "devUtamaBadge")
@@ -156,7 +158,7 @@ fun LencanaDevUtama(
                 },
         )
         TagDevBanner(
-            style = gayaTagDev("amber.pita.mahkota.aurora.glow"),
+            style = gayaTagDev(gaya.ifBlank { "amber.pita.mahkota.aurora.glow" }),
             teks = "DEVELOPER UTAMA",
             fontSize = fontSize,
         )

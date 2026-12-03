@@ -38,17 +38,20 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.warnaAksen
 
 /**
- * **Sheet pemilih gaya badge admin** — khusus Developer.
+ * **Sheet pemilih gaya badge admin**.
  *
  * Pola sama dengan gaya tag Developer: pilih **warna**, **bentuk**, dan **ikon** secara terpisah,
  * lalu gabungannya disimpan sebagai satu kode (`warna.bentuk.ikon`). Pratinjau di bagian atas
- * selalu memperlihatkan hasil gabungan yang sedang dipilih.
+ * selalu memperlihatkan hasil gabungan yang sedang dipilih — dengan **title admin yang sebenarnya**
+ * ([labelTeks], mis. "MODERATOR"), bukan label generik.
  */
 @Composable
 fun KyoraBadgeStyleSheet(
     gayaAwal: String,
     onDismiss: () -> Unit,
     onSimpan: (String) -> Unit,
+    /** Title yang tampil di pratinjau (mis. "Moderator"); kosong = "ADMIN". */
+    labelTeks: String = "ADMIN",
 ) {
     val awal = gayaTagDev(gayaAwal)
     var warna by remember { mutableStateOf(awal.warna) }
@@ -77,7 +80,7 @@ fun KyoraBadgeStyleSheet(
                         .padding(vertical = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    TagDevBanner(style = gaya, teks = "ADMIN", fontSize = 10f)
+                    TagDevBanner(style = gaya, teks = labelTeks.ifBlank { "ADMIN" }.uppercase(), fontSize = 10f)
                 }
 
                 Spacer(Modifier.height(14.dp))

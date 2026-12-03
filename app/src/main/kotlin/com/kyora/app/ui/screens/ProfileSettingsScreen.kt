@@ -73,6 +73,7 @@ import com.kyora.app.ui.components.DevBadge
 import com.kyora.app.ui.components.BingkaiTagDev
 import com.kyora.app.ui.components.TemaTagDev
 import com.kyora.app.ui.components.TEMA_TAG_DEV
+import com.kyora.app.ui.components.TEMA_TAG_DEV_UTAMA
 import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.ProfileBackdrop
@@ -679,6 +680,43 @@ fun ProfileSettingsScreen(
                             }
                         }
 
+                        // Gradien eksklusif — hanya Developer Utama yang melihat & memilih.
+                        if (pemilik) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Gradien Developer Utama",
+                                color = com.kyora.app.ui.theme.KyoraGold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                            Spacer(Modifier.height(9.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(TEMA_TAG_DEV_UTAMA, key = { it.id }) { t ->
+                                    val terpilih = tagDipilih.tema?.id == t.id
+                                    val bentukChip = RoundedCornerShape(12.dp)
+                                    Text(
+                                        t.nama,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(bentukChip)
+                                            .background(isianTag(tagDipilih.warna.warna, t))
+                                            .border(
+                                                if (terpilih) 2.dp else 1.dp,
+                                                if (terpilih) com.kyora.app.ui.theme.KyoraGold
+                                                else com.kyora.app.ui.theme.KyoraGold.copy(alpha = 0.4f),
+                                                bentukChip,
+                                            )
+                                            .clickable {
+                                                tagDipilih = tagDipilih.copy(tema = t)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+
                         Spacer(Modifier.height(16.dp))
                         Text("Ikon", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(9.dp))
@@ -686,6 +724,48 @@ fun ProfileSettingsScreen(
                             items(IKON_TAG_DEV, key = { it.id }) { i ->
                                 PilihanIkon(i, tagDipilih.warna.warna, tagDipilih.ikon.id == i.id) {
                                     tagDipilih = tagDipilih.copy(ikon = i)
+                                }
+                            }
+                        }
+
+                        // Bingkai di sekeliling medali centang Developer — dua gaya terakhir
+                        // (Aurora & Kaisar) khusus Developer Utama.
+                        Spacer(Modifier.height(16.dp))
+                        Text("Bingkai medali", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(9.dp))
+                        val daftarBingkaiTag =
+                            if (pemilik) BingkaiTagDev.entries
+                            else BingkaiTagDev.entries.filter {
+                                it != BingkaiTagDev.AURORA && it != BingkaiTagDev.KAISAR
+                            }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DevBadge(size = 26.dp, gaya = tagDipilih.kode)
+                            Spacer(Modifier.width(12.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(daftarBingkaiTag, key = { it.id }) { b ->
+                                    val terpilih = (tagDipilih.bingkai?.id ?: "bawaan") == b.id
+                                    val bentukChip = RoundedCornerShape(12.dp)
+                                    Text(
+                                        b.nama,
+                                        color = if (terpilih) KyoraForeground else KyoraMutedForeground,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(bentukChip)
+                                            .background(
+                                                if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
+                                                else Color.White.copy(alpha = 0.05f)
+                                            )
+                                            .border(
+                                                if (terpilih) 2.dp else 1.dp,
+                                                if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.18f),
+                                                bentukChip,
+                                            )
+                                            .clickable {
+                                                tagDipilih = tagDipilih.copy(bingkai = b.takeIf { it != BingkaiTagDev.BAWAAN })
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    )
                                 }
                             }
                         }

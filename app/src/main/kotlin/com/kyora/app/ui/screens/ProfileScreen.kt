@@ -453,23 +453,18 @@ private fun IdentityCard(
                         UserAvatar(avatarUrl, name, 92.dp, frameStyle = avatarFrame.ifBlank { null })
                     }
                     Spacer(Modifier.height(7.dp))
-                    if (pemilikUtama) {
-                        // Badge spesial pemilik: pita besar dengan aura emas berdenyut.
-                        LencanaDevUtama(fontSize = 10.5f)
-                    } else {
-                        Text(
-                            pangkat,
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                    }
+                    Text(
+                        pangkat,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
                 }
             }
         }
@@ -505,16 +500,23 @@ private fun IdentityCard(
         if (sebagaiDeveloper || role == UserRole.ADMIN) {
             Spacer(Modifier.height(6.dp))
             val akun = com.kyora.app.KyoraApplication.repo.currentUser
-            // Pita yang sama seperti di chat; medalinya sudah ada di samping nama.
-            com.kyora.app.ui.components.LencanaPeran(
-                isOwner = sebagaiDeveloper,
-                role = role,
-                tag = akun?.tag.orEmpty(),
-                devTagStyle = devTagStyle,
-                adminTagStyle = akun?.adminTagStyle.orEmpty(),
-                fontSize = 9f,
-                denganMedali = false,
-            )
+            if (pemilikUtama) {
+                // SATU-SATUNYA pita Developer di kartu ini: versi besar khusus Developer Utama
+                // (aura emas berdenyut) yang memakai gaya dari Pengaturan Profil — jadi tidak
+                // ada dua tag developer sekaligus di satu kartu.
+                LencanaDevUtama(gaya = devTagStyle, fontSize = 10.5f)
+            } else {
+                // Pita yang sama seperti di chat; medalinya sudah ada di samping nama.
+                com.kyora.app.ui.components.LencanaPeran(
+                    isOwner = sebagaiDeveloper,
+                    role = role,
+                    tag = akun?.tag.orEmpty(),
+                    devTagStyle = devTagStyle,
+                    adminTagStyle = akun?.adminTagStyle.orEmpty(),
+                    fontSize = 9f,
+                    denganMedali = false,
+                )
+            }
         }
         Spacer(Modifier.height(2.dp))
         Text(
