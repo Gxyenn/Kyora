@@ -14,6 +14,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -1078,7 +1083,16 @@ private fun KyoraShell(
         }
 
         // Tumpukan bawah: Mini Player (kalau ada yang diputar) di atas navbar.
-        Column(Modifier.align(Alignment.BottomCenter)) {
+        // Di layar chat, Mini Player ikut naik bersama keyboard dan tetap di atas kolom tulis.
+        val diChat = route == Routes.CHAT || route == Routes.GLOBAL_CHAT
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .then(
+                    if (diChat) Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                    else Modifier
+                ),
+        ) {
             val nowPlaying = PlayerHub.nowPlaying
             if (nowPlaying != null && route != Routes.WATCH) {
                 val player = remember { PlayerHub.player(context) }
@@ -1088,14 +1102,15 @@ private fun KyoraShell(
                     onExpand = { nav.navigate(Routes.watch(nowPlaying.episodeSlug)) },
                     onClose = { PlayerHub.close() },
                     modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .then(
-                            if (showTabs) Modifier else Modifier.navigationBarsPadding()
-                        )
+                        // Diukur SEBELUM padding supaya jaraknya ikut dihitung.
                         .onSizeChanged { ukuran ->
                             com.kyora.app.ui.components.RuangBawah.mini =
                                 if (showTabs) 0.dp else with(density) { ukuran.height.toDp() }
-                        },
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .then(
+                            if (showTabs || diChat) Modifier else Modifier.navigationBarsPadding()
+                        ),
                 )
             } else {
                 com.kyora.app.ui.components.RuangBawah.mini = 0.dp

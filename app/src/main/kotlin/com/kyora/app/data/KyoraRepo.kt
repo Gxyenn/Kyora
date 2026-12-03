@@ -252,7 +252,11 @@ class KyoraRepo(context: Context) {
         val dasar = if (lama != null && lama.id == baru.id) lama else baru
         val email = baru.email.ifBlank { dasar.email }
         val pemilik = AccountConfig.isOwner(email)
-        return dasar.copy(
+        // Fitur admin sudah dicabut di server: jangan pertahankan bingkai/pita lama dari salinan
+        // lokal. `publicId` terisi menandakan balasan benar-benar dari server.
+        val dicabut = !pemilik && baru.publicId.isNotBlank() &&
+            baru.role != UserRole.ADMIN && !baru.isDeveloper
+        val gabungan = dasar.copy(
             id = baru.id.ifBlank { dasar.id },
             email = email,
             name = baru.name.ifBlank { dasar.name },
@@ -275,6 +279,13 @@ class KyoraRepo(context: Context) {
             backgroundShiftX = if (baru.backgroundUrl.isBlank()) dasar.backgroundShiftX else baru.backgroundShiftX,
             backgroundShiftY = if (baru.backgroundUrl.isBlank()) dasar.backgroundShiftY else baru.backgroundShiftY,
             publicId = baru.publicId.ifBlank { dasar.publicId },
+        )
+        return if (!dicabut) gabungan else gabungan.copy(
+            tag = baru.tag,
+            isDeveloper = false,
+            devTagStyle = "",
+            adminTagStyle = "",
+            avatarFrame = "",
         )
     }
 

@@ -654,7 +654,7 @@ function dataPengirim(row: any, peran: string): Record<string, string> {
   return {
     nama: namaTampil(row),
     avatar: String(proxyAvatar(row?.avatar_url) ?? ""),
-    bingkai: String(row?.avatar_frame ?? ""),
+    bingkai: bingkaiSah(row),
     peran: developer ? "developer" : (peran === "admin" ? "admin" : ""),
     label: String(row?.tag ?? ""),
   };
@@ -807,6 +807,14 @@ const isDeveloperRow = (r: any): boolean =>
   OWNER_EMAILS.has(String(r?.email ?? "").trim().toLowerCase()) ||
   r?.is_developer === true ||
   String(r?.tag ?? "").trim().toLowerCase() === "developer";
+
+/**
+ * Bingkai foto hanya berlaku selama pemiliknya masih admin/Developer. Baris lama yang masih
+ * menyimpan `avatar_frame` setelah adminnya dicabut tidak ikut dikirim.
+ */
+// deno-lint-ignore no-explicit-any
+const bingkaiSah = (u: any): string =>
+  resolveRole(u?.email, u?.role) === "admin" || isDeveloperRow(u) ? String(u?.avatar_frame ?? "") : "";
 
 /** Email yang berhak menjadi admin karena diatur di sisi server (bukan karena klaim klien). */
 const isPrivilegedEmail = (email: string | null | undefined): boolean => {
@@ -1526,7 +1534,7 @@ const mapUser = (r: any) => ({
   dev_tag_style: r.dev_tag_style ?? "",
   admin_tag_style: r.admin_tag_style ?? "",
   // Bingkai foto profil (khusus Developer & admin, diatur dari Panel Admin / Pengaturan profil).
-  avatar_frame: r.avatar_frame ?? "",
+  avatar_frame: bingkaiSah(r),
   // Background kartu profil (semua pengguna). Gambar/GIF diproksi supaya alamat penyimpanan
   // tidak bocor; video memakai URL asli karena pemutar butuh akses langsung (range request).
   background_url: r.background_type === "video"
@@ -1852,7 +1860,7 @@ const mapComment = (r: any) => ({
     is_developer: isDeveloperRow(r.author),
     dev_tag_style: r.author?.dev_tag_style ?? "",
     admin_tag_style: r.author?.admin_tag_style ?? "",
-    avatar_frame: r.author?.avatar_frame ?? "",
+    avatar_frame: bingkaiSah(r.author),
     is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
   },
   replies: [] as unknown[],
@@ -2364,7 +2372,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         is_developer: isDeveloperRow(r),
         dev_tag_style: r.dev_tag_style ?? "",
         admin_tag_style: r.admin_tag_style ?? "",
-        avatar_frame: r.avatar_frame ?? "",
+        avatar_frame: bingkaiSah(r),
       });
     }
 
@@ -3044,7 +3052,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           is_developer: isDeveloperRow(r),
           dev_tag_style: r.dev_tag_style ?? "",
           admin_tag_style: r.admin_tag_style ?? "",
-          avatar_frame: r.avatar_frame ?? "",
+          avatar_frame: bingkaiSah(r),
         }))
         .filter((u) =>
           !cari ||
@@ -3092,7 +3100,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const id = [...new Set(baris.map((r) => String(r?.from_id ?? "")).filter(Boolean))];
       if (!id.length) return;
       const daftar = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame&id=in.(${id.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer&id=in.(${id.map((v) => enc(v)).join(",")})`,
       );
       // deno-lint-ignore no-explicit-any
       const peta = new Map<string, any>((daftar as any[]).map((u) => [String(u.id), u]));
@@ -3101,7 +3109,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (!u) continue;
         r.from_name = namaTampil(u);
         r.from_avatar = proxyAvatar(u.avatar_url || r.from_avatar || "");
-        r.from_avatar_frame = u.avatar_frame ?? "";
+        r.from_avatar_frame = bingkaiSah(u);
         r.from_role = resolveRole(u.email, u.role);
         // Email lawan bicara hanya dibuka untuk Developer. Pengguna biasa cukup tahu nama &
         // fotonya — alamat email orang lain bukan informasi yang perlu disebar.
@@ -3237,7 +3245,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             email: bolehEmail ? (u?.email ?? "") : "",
             role: resolveRole(u?.email, u?.role),
             tag: u?.tag ?? "",
-            avatar_frame: u?.avatar_frame ?? "",
+            avatar_frame: bingkaiSah(u),
             is_developer: u ? isDeveloperRow(u) : false,
             dev_tag_style: u?.dev_tag_style ?? "",
             admin_tag_style: u?.admin_tag_style ?? "",
@@ -3341,7 +3349,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           is_developer: isDeveloperRow(u),
           dev_tag_style: u.dev_tag_style ?? "",
           admin_tag_style: u.admin_tag_style ?? "",
-          avatar_frame: u.avatar_frame ?? "",
+          avatar_frame: bingkaiSah(u),
         }))
         .filter((u) => {
           if (!cari) return true;
@@ -3412,7 +3420,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: u.tag ?? "",
         is_developer: isDeveloperRow(u),
         dev_tag_style: u.dev_tag_style ?? "",
-        avatar_frame: u.avatar_frame ?? "",
+        avatar_frame: bingkaiSah(u),
         background_url: u.background_type === "video"
           ? unproxyAvatar(String(u.background_url ?? ""))
           : proxyAvatar(u.background_url),
@@ -3503,7 +3511,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         avatar_url: proxyAvatar(u.avatar_url),
         role: resolveRole(u.email, u.role),
         tag: u.tag ?? "",
-        avatar_frame: u.avatar_frame ?? "",
+        avatar_frame: bingkaiSah(u),
         is_developer: isDeveloperRow(u),
         dev_tag_style: u.dev_tag_style ?? "",
         admin_tag_style: u.admin_tag_style ?? "",
@@ -3786,7 +3794,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: r.author?.tag ?? "",
         is_developer: isDeveloperRow(r.author),
         dev_tag_style: r.author?.dev_tag_style ?? "",
-        avatar_frame: r.author?.avatar_frame ?? "",
+        avatar_frame: bingkaiSah(r.author),
         online: sedangOnline(r.author?.last_seen_at),
         is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
       },
@@ -4532,7 +4540,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         tag: r.tag ?? "",
         isDeveloper: isDeveloperRow(r),
         adminTagStyle: r.admin_tag_style ?? "",
-        avatar_frame: r.avatar_frame ?? "",
+        avatar_frame: bingkaiSah(r),
       })));
     }
 
@@ -4689,7 +4697,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         headers: REPR,
         // Label dan akses panel ikut dicabut: keduanya bagian dari status admin, jadi tidak
         // boleh tertinggal setelah adminnya dicabut.
-        body: JSON.stringify({ role: "member", added_by: null, tag: "", is_developer: false }),
+        body: JSON.stringify({
+          role: "member",
+          added_by: null,
+          tag: "",
+          is_developer: false,
+          avatar_frame: "",
+          admin_tag_style: "",
+          dev_tag_style: "",
+        }),
       });
       if (!changed.length) return fail(404, "Admin tidak ditemukan");
       return ok({ ok: true, email });

@@ -1,5 +1,7 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.data.AccountConfig
+
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.components.ulangiUnggah
 import com.kyora.app.ui.components.UnggahOtomatis
@@ -429,7 +431,7 @@ fun ChatScreen(
                 com.kyora.app.ui.components.KyoraIdChip(
                     lawan?.publicId.orEmpty(),
                     fontSize = 8f,
-                    modifier = Modifier.padding(end = 4.dp),
+                    modifier = Modifier.padding(end = 6.dp),
                 )
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = false,
@@ -438,6 +440,7 @@ fun ChatScreen(
                     devTagStyle = lawan?.devTagStyle.orEmpty(),
                     adminTagStyle = lawan?.adminTagStyle.orEmpty(),
                     userId = peerId,
+                    jarakAwal = 0.dp,
                 )
             },
             // Jalan pintas ke kartu profil: sama seperti saat nama di komentar ditekan.
@@ -482,16 +485,15 @@ fun ChatScreen(
                     pesanId = item.id,
                     tampilkanIdentitas = sebelumAku?.fromId != item.fromId,
                     authorId = item.fromId,
-                    authorName = item.fromName,
-                    authorAvatar = item.fromAvatar,
-                    authorRole = UserRole.fromWire(item.fromRole),
-                    authorTag = item.fromTag,
-                    authorIsOwner = false,
-                    authorDevTagStyle = lawan?.takeIf { it.id == item.fromId }?.devTagStyle.orEmpty(),
-                    authorAdminTagStyle = lawan?.takeIf { it.id == item.fromId }?.adminTagStyle.orEmpty(),
-                    authorFrameStyle = item.fromAvatarFrame,
-                    authorPublicId = if (item.fromId == repo.myId) aku?.publicId.orEmpty()
-                    else lawan?.takeIf { it.id == item.fromId }?.publicId.orEmpty(),
+                    authorName = if (dariAku && aku != null) aku.displayName else item.fromName,
+                    authorAvatar = if (dariAku && aku != null) aku.avatarUrl else item.fromAvatar,
+                    authorRole = if (dariAku && aku != null) aku.role else UserRole.fromWire(item.fromRole),
+                    authorTag = if (dariAku && aku != null) aku.tag else item.fromTag,
+                    authorIsOwner = dariAku && AccountConfig.isOwner(aku?.email),
+                    authorDevTagStyle = if (dariAku) aku?.devTagStyle.orEmpty() else lawan?.devTagStyle.orEmpty(),
+                    authorAdminTagStyle = if (dariAku) aku?.adminTagStyle.orEmpty() else lawan?.adminTagStyle.orEmpty(),
+                    authorFrameStyle = if (dariAku && aku != null) aku.avatarFrame else item.fromAvatarFrame,
+                    authorPublicId = if (dariAku) aku?.publicId.orEmpty() else lawan?.publicId.orEmpty(),
                     tema = ThemeStore.aktif.value,
                     images = item.images,
                     caption = item.caption,

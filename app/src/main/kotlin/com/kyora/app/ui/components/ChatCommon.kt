@@ -353,7 +353,8 @@ fun ChatBubble(
         // stempel waktu di bawah — terlihat "tidak sejajar" dengan pesannya.
         verticalAlignment = Alignment.Top,
     ) {
-        if (!dariAku) {
+        // Foto profil: di kiri untuk lawan bicara, dicerminkan ke kanan untuk pesan sendiri.
+        val fotoProfil: @Composable () -> Unit = {
             if (tampilkanIdentitas) {
                 // Lebar tetap selebar avatar berbingkai supaya semua gelembung sejajar.
                 // Tidak ada clip di sini: bingkai (sayap, mahkota) harus tampil utuh.
@@ -371,7 +372,8 @@ fun ChatBubble(
                                 authorAvatar,
                                 authorName,
                                 size = 30.dp,
-                                frameStyle = ProfilLencana[authorId]?.bingkai?.ifBlank { null }
+                                frameStyle = ProfilLencana[authorId]?.bingkai
+                                    ?.ifBlank { null }
                                     ?: authorFrameStyle.ifBlank { null },
                             )
                             TitikStatusAvatar(authorId, ukuran = 7.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
@@ -382,33 +384,41 @@ fun ChatBubble(
                 // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.
                 Spacer(Modifier.width(52.dp))
             }
+        }
+
+        if (!dariAku) {
+            fotoProfil()
             Spacer(Modifier.width(2.dp))
         }
 
         Column(
-            Modifier.fillMaxWidth(0.86f),
+            Modifier
+                .weight(1f)
+                .padding(start = if (dariAku) 32.dp else 0.dp, end = if (dariAku) 0.dp else 32.dp),
             horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
         ) {
-            // Nama + centang biru + label hanya di sisi lawan.
-            if (!dariAku && tampilkanIdentitas) {
-                Row(
+            // Nama + #id di baris pertama, lencana di baris sendiri supaya tidak memanjang.
+            if (tampilkanIdentitas) {
+                Column(
                     Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { onOpenAuthor() },
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
                 ) {
-                    Text(
-                        authorName,
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (authorPublicId.isNotBlank()) {
-                        Spacer(Modifier.width(4.dp))
-                        KyoraIdChip(authorPublicId, fontSize = 7.5f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            authorName,
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (authorPublicId.isNotBlank()) {
+                            Spacer(Modifier.width(5.dp))
+                            KyoraIdChip(authorPublicId, fontSize = 7.5f)
+                        }
                     }
                     LencanaPeran(
                         isOwner = authorIsOwner,
@@ -417,6 +427,7 @@ fun ChatBubble(
                         devTagStyle = authorDevTagStyle,
                         adminTagStyle = authorAdminTagStyle,
                         userId = authorId,
+                        jarakAwal = 0.dp,
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -513,11 +524,8 @@ fun ChatBubble(
                             onClick = { },
                             onLongClick = { menu = true },
                         )
-                        .background(if (dariAku) chatAksen() else KyoraCard)
-                        .then(
-                            // Garis biru yang sama untuk SEMUA pengirim (user, admin, Developer).
-                            if (dariAku) Modifier else Modifier.border(1.5.dp, chatAksen(), bentuk),
-                        )
+                        // Warna sama untuk semua pengirim, tanpa garis tepi.
+                        .background(KyoraCard)
                         .padding(
                             horizontal = if (adaGambar) 4.dp else 14.dp,
                             vertical = if (adaGambar) 4.dp else 9.dp,
@@ -533,7 +541,7 @@ fun ChatBubble(
                                 Modifier
                                     .padding(bottom = if (adaGambar) 6.dp else 8.dp)
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(Color.White.copy(alpha = if (dariAku) 0.16f else 0.08f))
+                                    .background(Color.White.copy(alpha = 0.08f))
                                     .clickable { onOpenQuoted(replyId) }
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -543,7 +551,7 @@ fun ChatBubble(
                                         .width(3.dp)
                                         .height(22.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(Color.White.copy(alpha = if (dariAku) 0.9f else 0.55f)),
+                                        .background(Color.White.copy(alpha = 0.55f)),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 // Kalau yang dibalas sebuah foto, tampilkan IKON — bukan
@@ -559,7 +567,7 @@ fun ChatBubble(
                                 }
                                 Text(
                                     if (replyIsFoto && kutipanAman.isBlank()) "Foto" else kutipanAman.ifBlank { "Pesan" },
-                                    color = if (dariAku) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.7f),
+                                    color = Color.White.copy(alpha = 0.7f),
                                     fontSize = 10.5.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -570,7 +578,7 @@ fun ChatBubble(
                         if (deleted) {
                             Text(
                                 deletedLabel,
-                                color = if (dariAku) Color.White.copy(alpha = 0.85f) else KyoraMutedForeground,
+                                color = KyoraMutedForeground,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -620,7 +628,7 @@ fun ChatBubble(
                             if (caption.isNotBlank()) {
                                 Text(
                                     captionAman,
-                                    color = if (dariAku) Color.White else KyoraForeground,
+                                    color = KyoraForeground,
                                     fontSize = 13.5.sp,
                                     lineHeight = 19.sp,
                                     modifier = if (adaGambar) {
@@ -634,7 +642,7 @@ fun ChatBubble(
 
                         Text(
                             waktuRingkas(createdAt),
-                            color = if (dariAku) Color.White.copy(alpha = 0.75f) else KyoraMutedForeground,
+                            color = KyoraMutedForeground,
                             fontSize = 9.5.sp,
                             modifier = Modifier
                                 .align(Alignment.End)
@@ -700,6 +708,11 @@ fun ChatBubble(
                     }
                 }
             }
+        }
+
+        if (dariAku) {
+            Spacer(Modifier.width(2.dp))
+            fotoProfil()
         }
     }
 }

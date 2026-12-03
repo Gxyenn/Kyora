@@ -252,6 +252,8 @@ fun LencanaPeran(
     denganMedali: Boolean = true,
     /** Id pengguna; bila diisi, data lencana disamakan di semua layar. */
     userId: String = "",
+    /** Jarak di kiri lencana; `0.dp` bila lencana berdiri di barisnya sendiri. */
+    jarakAwal: Dp = 4.dp,
 ) {
     val catatan = com.kyora.app.data.ProfilLencana[userId]
     @Suppress("NAME_SHADOWING")
@@ -265,7 +267,7 @@ fun LencanaPeran(
     val admin = (catatan?.role ?: role) == UserRole.ADMIN
     if (!developer && !admin && tag.isBlank()) return
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(jarakAwal))
         if (denganMedali && (developer || admin)) {
             if (developer) DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
             else AdminBadge(size = (fontSize + 3f).dp)
@@ -429,31 +431,21 @@ fun DevRoleChip(
 }
 
 /**
- * Pil kecil berisi **ID publik** pengguna (1–9 digit).
+ * **ID publik** pengguna (1–9 digit), ditulis polos sebagai `#id` tanpa pil atau tema.
  *
- * ID ini bukan data sensitif — justru dipakai orang untuk menyebut/mencari akun. Ditampilkan
- * ringkas di samping nama pada komentar, chat, dan kartu profil.
+ * ID ini bukan data sensitif — justru dipakai orang untuk menyebut/mencari akun.
  */
 @Composable
 fun KyoraIdChip(id: String, modifier: Modifier = Modifier, fontSize: Float = 8f) {
     if (id.isBlank()) return
-    Row(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .background(KyoraPrimary.copy(alpha = 0.14f))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "ID $id",
-            color = KyoraPrimary,
-            fontSize = fontSize.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 0.2.sp,
-            maxLines = 1,
-        )
-    }
+    Text(
+        "#$id",
+        color = KyoraMutedForeground,
+        fontSize = (fontSize + 1.5f).sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = modifier,
+    )
 }
 
 /** Nama pengguna + centang biru bila (dan hanya bila) admin. */

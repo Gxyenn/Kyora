@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
-import com.kyora.app.ui.theme.KyoraInput
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.chatAksen
@@ -121,18 +120,16 @@ fun ChatTopBar(
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        judul,
-                        color = KyoraForeground,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    lencana()
-                }
+                Text(
+                    judul,
+                    color = KyoraForeground,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // Lencana di baris sendiri, di bawah nama.
+                Row(verticalAlignment = Alignment.CenterVertically) { lencana() }
                 if (online != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TitikStatus(online)
@@ -255,38 +252,36 @@ fun ChatKolomTulis(
     jeda: Int,
     onKirim: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Row(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(KyoraInput)
-                .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
-                .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                if (nilai.isBlank()) {
-                    Text(
-                        petunjuk,
-                        color = KyoraMutedForeground,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = nilai,
-                    onValueChange = onUbah,
-                    textStyle = kyoraFieldStyle(KyoraForeground, 13.sp),
-                    cursorBrush = SolidColor(chatAksen()),
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
+    // Satu panel membulat: lampiran, teks, dan tombol kirim menyatu di dalamnya.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(KyoraCard)
+            .padding(6.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
+            if (nilai.isBlank()) {
+                Text(
+                    petunjuk,
+                    color = KyoraMutedForeground,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            BasicTextField(
+                value = nilai,
+                onValueChange = onUbah,
+                textStyle = kyoraFieldStyle(KyoraForeground, 13.sp),
+                cursorBrush = SolidColor(chatAksen()),
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Spacer(Modifier.width(8.dp))
         // Tombol kirim "meloncat" begitu pesannya siap.
@@ -296,12 +291,12 @@ fun ChatKolomTulis(
             label = "skalaKirim",
         )
         val warnaKirim by animateColorAsState(
-            if (bisaKirim) chatAksen() else KyoraCard,
+            if (bisaKirim) chatAksen() else Color.White.copy(alpha = 0.06f),
             label = "warnaKirim",
         )
         Box(
             Modifier
-                .size(52.dp)
+                .size(40.dp)
                 .graphicsLayer {
                     scaleX = skala
                     scaleY = skala
@@ -312,7 +307,7 @@ fun ChatKolomTulis(
             contentAlignment = Alignment.Center,
         ) {
             when {
-                mengirim -> KyoraFaceLoadingRing(size = 34.dp)
+                mengirim -> KyoraFaceLoadingRing(size = 28.dp)
                 jeda > 0 -> Text(
                     "$jeda",
                     color = KyoraMutedForeground,
@@ -339,12 +334,13 @@ object RuangBawah {
     var mini by androidx.compose.runtime.mutableStateOf(0.dp)
 }
 
-/** Inset bawah layar chat: yang terbesar dari keyboard, navbar, atau Mini Player. */
+/** Inset bawah layar chat: keyboard atau navbar, ditambah tinggi Mini Player. */
 @Composable
 fun Modifier.insetChatBawah(): Modifier {
     val ime = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return this.padding(bottom = maxOf(ime, nav, RuangBawah.mini))
+    // Mini Player duduk di atas keyboard/navbar, jadi tingginya DITAMBAHKAN, bukan dibandingkan.
+    return this.padding(bottom = maxOf(ime, nav) + RuangBawah.mini)
 }
 
 
