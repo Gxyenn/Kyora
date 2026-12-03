@@ -50,6 +50,7 @@ import com.kyora.app.data.CommentAuthor
 import com.kyora.app.data.KyoraUser
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraAccent
