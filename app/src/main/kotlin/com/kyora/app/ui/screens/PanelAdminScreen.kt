@@ -114,6 +114,17 @@ fun PanelAdminScreen(
         konfirmasiBlokir = false
     }
 
+    /** Daftar admin untuk tab Badge — dideklarasi dulu karena dipanggil di dalam [muat]. */
+    fun muatAdmin() {
+        scope.launch {
+            adminLoading = true
+            repo.admins()
+                .onSuccess { list -> daftarAdmin.clear(); daftarAdmin.addAll(list) }
+                .onFailure { galat(it.message ?: "Gagal memuat admin") }
+            adminLoading = false
+        }
+    }
+
     fun muat() {
         scope.launch {
             loading = true
@@ -128,21 +139,7 @@ fun PanelAdminScreen(
         // Daftar admin ikut segar (dipakai tab Badge).
         muatAdmin()
     }
-
-    /** Daftar admin untuk tab Badge — dipisah karena tidak perlu dimuat ulang tiap ketikan. */
-    fun muatAdmin() {
-        scope.launch {
-            adminLoading = true
-            repo.admins()
-                .onSuccess { list -> daftarAdmin.clear(); daftarAdmin.addAll(list) }
-                .onFailure { galat(it.message ?: "Gagal memuat admin") }
-            adminLoading = false
-        }
-    }
-    LaunchedEffect(Unit) {
-        muat()
-        muatAdmin()
-    }
+    LaunchedEffect(Unit) { muat() }
 
     fun bolehDisentuh(u: AppUser) =
         u.role != UserRole.ADMIN && !u.isDeveloper && !u.isOwner && u.id != repo.currentUser?.id
