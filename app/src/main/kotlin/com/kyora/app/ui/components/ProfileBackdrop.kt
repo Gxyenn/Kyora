@@ -47,13 +47,17 @@ fun ProfileBackdrop(
     fallback: Brush = KyoraPrimaryBrush,
     /** `image` (statis), `gif` (animasi), atau `video` (diputar tanpa suara & berulang). */
     type: String = "image",
+    /** Zoom tampilan (1..3) dan geser (-0.5..0.5) — diatur pengguna di layar Atur Background. */
+    scale: Float = 1f,
+    shiftX: Float = 0f,
+    shiftY: Float = 0f,
 ) {
     Box(modifier.clip(RoundedCornerShape(radius)).background(fallback)) {
         if (!url.isNullOrBlank()) {
             if (type == "video") {
                 // MP4: tanpa suara, berulang terus seperti GIF. Blur tidak diterapkan pada video
                 // (memproses video berlapis terlalu berat untuk HP).
-                LatarVideo(url, Modifier.matchParentSize())
+                LatarVideo(url, Modifier.matchParentSize(), scale, shiftX, shiftY)
             } else {
                 AsyncImage(
                     model = url,
@@ -63,8 +67,11 @@ fun ProfileBackdrop(
                         .matchParentSize()
                         .graphicsLayer {
                             // Sedikit diperbesar supaya tepi blur tidak memperlihatkan ruang kosong.
-                            scaleX = 1.16f
-                            scaleY = 1.16f
+                            // Zoom/geser dari pengaturan diterapkan di atasnya.
+                            scaleX = 1.16f * scale
+                            scaleY = 1.16f * scale
+                            translationX = shiftX * size.width
+                            translationY = shiftY * size.height
                         }
                         .then(if (blur) Modifier.blur(7.dp) else Modifier),
                 )
@@ -94,7 +101,13 @@ fun ProfileBackdrop(
  * Pemutar dilepas saat layar/popup ditutup agar tidak ada video yang jalan di latar belakang.
  */
 @Composable
-private fun LatarVideo(url: String, modifier: Modifier = Modifier) {
+private fun LatarVideo(
+    url: String,
+    modifier: Modifier = Modifier,
+    skalaTampilan: Float = 1f,
+    geserX: Float = 0f,
+    geserY: Float = 0f,
+) {
     val context = LocalContext.current
     val pemutar = remember(url) {
         ExoPlayer.Builder(context).build().apply {
@@ -127,20 +140,30 @@ private fun LatarVideo(url: String, modifier: Modifier = Modifier) {
             }
         },
         update = { tv ->
-            terapkanCropVideo(tv, ukuranVideo)
+            terapkanCropVideo(tv, ukuranVideo, skalaTampilan, geserX, geserY)
         },
         modifier = modifier,
     )
 }
 
 /** Isi seluruh area tanpa distorsi (center-crop) — seperti `ContentScale.Crop`. */
-private fun terapkanCropVideo(tv: TextureView, ukuran: Pair<Int, Int>) {
+private fun terapkanCropVideo(
+    tv: TextureView,
+    ukuran: Pair<Int, Int>,
+    skalaTampilan: Float = 1f,
+    geserX: Float = 0f,
+    geserY: Float = 0f,
+) {
     val vw = ukuran.first
     val vh = ukuran.second
     if (vw <= 0 || vh <= 0 || tv.width == 0 || tv.height == 0) return
-    val skala = maxOf(tv.width.toFloat() / vw, tv.height.toFloat() / vh)
+    val skala = maxOf(tv.width.toFloat() / vw, tv.height.toFloat() / vh) *
+        skalaTampilan.coerceIn(1f, 3f)
     val m = Matrix()
     m.setScale(skala, skala)
-    m.postTranslate((tv.width - vw * skala) / 2f, (tv.height - vh * skala) / 2f)
+    m.postTranslate(
+        (tv.width - vw * skala) / 2f + geserX * tv.width,
+        (tv.height - vh * skala) / 2f + geserY * tv.height,
+    )
     tv.setTransform(m)
 }

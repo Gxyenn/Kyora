@@ -876,10 +876,18 @@ class KyoraRepo(context: Context) {
         return cloud.updateAvatar(user, url).map { tersimpan -> currentUser = tersimpan }
     }
 
-    /** Simpan / lepas background kartu profil, termasuk blur dan jenis media. */
-    suspend fun simpanBackground(url: String, blur: Boolean, type: String = "image"): Result<Unit> {
+    /** Simpan / lepas background kartu profil, termasuk blur, jenis media, dan transformasi. */
+    suspend fun simpanBackground(
+        url: String,
+        blur: Boolean,
+        type: String = "image",
+        scale: Float = 1f,
+        shiftX: Float = 0f,
+        shiftY: Float = 0f,
+    ): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
-        return cloud.updateBackground(user, url, blur, type).map { tersimpan -> currentUser = tersimpan }
+        return cloud.updateBackground(user, url, blur, type, scale, shiftX, shiftY)
+            .map { tersimpan -> currentUser = tersimpan }
     }
 
     /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */

@@ -1414,6 +1414,9 @@ const mapUser = (r: any) => ({
     : proxyAvatar(r.background_url),
   background_blur: r.background_blur === true,
   background_type: r.background_type ?? "image",
+  background_scale: Number(r.background_scale ?? 1) || 1,
+  background_shift_x: Number(r.background_shift_x ?? 0) || 0,
+  background_shift_y: Number(r.background_shift_y ?? 0) || 0,
   // Foto asli dari akun Google — dipakai tombol "hapus foto profil" untuk kembali ke bawaan.
   google_avatar: r.google_avatar ?? "",
 });
@@ -1621,6 +1624,15 @@ async function upsertUser(u: any) {
   if (u.background_type !== undefined) {
     const tipe = String(u.background_type ?? "image").toLowerCase();
     patch.background_type = tipe === "gif" || tipe === "video" ? tipe : "image";
+  }
+  if (u.background_scale !== undefined) {
+    patch.background_scale = Math.min(3, Math.max(1, Number(u.background_scale) || 1));
+  }
+  if (u.background_shift_x !== undefined) {
+    patch.background_shift_x = Math.min(0.5, Math.max(-0.5, Number(u.background_shift_x) || 0));
+  }
+  if (u.background_shift_y !== undefined) {
+    patch.background_shift_y = Math.min(0.5, Math.max(-0.5, Number(u.background_shift_y) || 0));
   }
   // Pemilik aplikasi selalu berlabel "Developer".
   if (OWNER_EMAILS.has(email)) patch.tag = "Developer";
@@ -2289,7 +2301,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // "balik ke default". Nama tetap opsional.
       const akanSimpan = Boolean(payload.username) || Boolean(payload.avatar_url) ||
         payload.background_url !== undefined || payload.background_blur !== undefined ||
-        payload.background_type !== undefined;
+        payload.background_type !== undefined || payload.background_scale !== undefined ||
+        payload.background_shift_x !== undefined || payload.background_shift_y !== undefined;
       const saved = akanSimpan
         ? await upsertUser({
           id: me.id.sub,
@@ -2310,6 +2323,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             : {}),
           ...(payload.background_type !== undefined
             ? { background_type: String(payload.background_type ?? "image") }
+            : {}),
+          ...(payload.background_scale !== undefined
+            ? { background_scale: Number(payload.background_scale) || 1 }
+            : {}),
+          ...(payload.background_shift_x !== undefined
+            ? { background_shift_x: Number(payload.background_shift_x) || 0 }
+            : {}),
+          ...(payload.background_shift_y !== undefined
+            ? { background_shift_y: Number(payload.background_shift_y) || 0 }
             : {}),
         })
         : me.row;
@@ -3231,11 +3253,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // `id` boleh berupa id internal (subjek Google) ATAU ID publik 1–9 digit. Pengguna
       // biasanya hanya tahu ID pendeknya, jadi keduanya diterima.
       let found = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,background_scale,background_shift_x,background_shift_y,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
       );
       if (!found.length && /^\d{1,9}$/.test(id)) {
         found = await rows(
-          `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,created_at,last_seen_at&public_id=eq.${enc(id)}&limit=1`,
+          `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,background_scale,background_shift_x,background_shift_y,created_at,last_seen_at&public_id=eq.${enc(id)}&limit=1`,
         );
       }
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
@@ -3266,6 +3288,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           : proxyAvatar(u.background_url),
         background_blur: u.background_blur === true,
         background_type: u.background_type ?? "image",
+        background_scale: Number(u.background_scale ?? 1) || 1,
+        background_shift_x: Number(u.background_shift_x ?? 0) || 0,
+        background_shift_y: Number(u.background_shift_y ?? 0) || 0,
         is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
         created_at: ms(u.created_at),
         last_seen_at: ms(u.last_seen_at),

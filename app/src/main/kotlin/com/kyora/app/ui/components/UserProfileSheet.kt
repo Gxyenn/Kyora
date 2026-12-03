@@ -85,6 +85,9 @@ fun UserProfileSheet(
                         modifier = Modifier.fillMaxWidth().height(152.dp),
                         radius = 24.dp,
                         type = profile.backgroundType,
+                        scale = profile.backgroundScale,
+                        shiftX = profile.backgroundShiftX,
+                        shiftY = profile.backgroundShiftY,
                     )
                     // Foto menindih tepi bawah sampul; cincin warna kartu memisahkannya.
                     // Bingkai avatar menggambar sampai 1,44× ukuran foto. Kotak ini HARUS cukup

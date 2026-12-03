@@ -73,6 +73,11 @@ data class KyoraUser(
     val backgroundBlur: Boolean = false,
     /** Jenis background: `image`, `gif`, atau `video`. */
     val backgroundType: String = "image",
+    /** Zoom tampilan background (1..3). */
+    val backgroundScale: Float = 1f,
+    /** Geser tampilan (-0.5..0.5), dipakai GIF/MP4 yang tidak dipotong. */
+    val backgroundShiftX: Float = 0f,
+    val backgroundShiftY: Float = 0f,
     /**
      * **ID publik** — angka 1–9 digit yang ditampilkan ke pengguna lain.
      *
@@ -199,6 +204,9 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         backgroundUrl = o.optString("background_url"),
         backgroundBlur = o.optBoolean("background_blur", false),
         backgroundType = o.optString("background_type").ifBlank { "image" },
+        backgroundScale = o.optDouble("background_scale", 1.0).toFloat().coerceIn(1f, 3f),
+        backgroundShiftX = o.optDouble("background_shift_x", 0.0).toFloat().coerceIn(-0.5f, 0.5f),
+        backgroundShiftY = o.optDouble("background_shift_y", 0.0).toFloat().coerceIn(-0.5f, 0.5f),
         publicId = o.optString("public_id").takeIf { it.isNotBlank() }.orEmpty(),
     )
 }

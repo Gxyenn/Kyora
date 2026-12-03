@@ -363,15 +363,24 @@ class KyoraCloud {
         url: String,
         blur: Boolean,
         type: String = "image",
+        scale: Float = 1f,
+        shiftX: Float = 0f,
+        shiftY: Float = 0f,
     ): Result<KyoraUser> = runCatching {
         val isi = user.copy(
             backgroundUrl = url,
             backgroundBlur = blur,
             backgroundType = type,
+            backgroundScale = scale,
+            backgroundShiftX = shiftX,
+            backgroundShiftY = shiftY,
         ).toJson()
             .put("background_url", url)
             .put("background_blur", blur)
             .put("background_type", type)
+            .put("background_scale", scale)
+            .put("background_shift_x", shiftX)
+            .put("background_shift_y", shiftY)
         val obj = call("PUT", "/profile", isi)
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user
     }

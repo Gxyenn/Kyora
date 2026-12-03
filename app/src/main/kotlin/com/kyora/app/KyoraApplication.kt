@@ -1,8 +1,11 @@
 package com.kyora.app
 
+import android.os.Build
 import android.os.Bundle
 import android.app.Activity
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import com.kyora.app.data.KyoraRepo
 
 /**
@@ -11,7 +14,26 @@ import com.kyora.app.data.KyoraRepo
  * Holds the single repository instance (VelyDocs API client + local library store)
  * so every screen shares one OkHttp connection pool and one in-memory cache.
  */
-class KyoraApplication : Application() {
+class KyoraApplication : Application(), ImageLoaderFactory {
+
+    /**
+     * ImageLoader aplikasi dengan dukungan **GIF beranimasi**.
+     *
+     * Tanpa ini, `coil-gif` yang ikut dipasang tidak dipakai: Coil hanya menampilkan frame
+     * pertama GIF (terlihat seperti gambar diam). Dekoder didaftarkan di sini supaya semua
+     * `AsyncImage` — termasuk background profil — memutar animasinya.
+     */
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this)
+            .components {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    add(coil.gif.AnimatedImageDecoder.Factory())
+                } else {
+                    add(coil.gif.GifDecoder.Factory())
+                }
+            }
+            .crossfade(true)
+            .build()
 
     override fun onCreate() {
         super.onCreate()
