@@ -57,6 +57,7 @@ import com.kyora.app.BuildConfig
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.AdminEntry
+import com.kyora.app.ui.components.FilterKataPanel
 import com.kyora.app.ui.components.IconProfilManager
 import com.kyora.app.data.AppUpdate
 import com.kyora.app.data.AppUser
@@ -733,6 +734,17 @@ fun OwnerPanelScreen(
                                 desc = "Tentukan alasan dan lama pemblokiran",
                                 onClick = { tab = PanelTab.Pengguna; pilihBan = true },
                             )
+                        }
+                    }
+
+                    item {
+                        PanelSection(
+                            icon = KyoraIcons.DeleteSweep,
+                            title = "Filter Kata Chat Global",
+                            subtitle = "Kata kasar ditolak sebelum terkirim. Admin bisa mengatur hal yang sama " +
+                                "lewat Panel Admin — pengaturannya disimpan di satu tempat.",
+                        ) {
+                            FilterKataPanel()
                         }
                     }
                 }

@@ -880,17 +880,20 @@ const KATA_NORMAL_PENDEK: readonly string[] = [...new Set(KATA_KASAR_PENDEK.map(
  * Filter kata kasar Chat Global yang bisa diatur **admin dan Developer**.
  *
  * Pengaturannya disimpan di `app_settings` dengan kunci `chat_filter`:
- *     { "enabled": true, "words": ["kata1", "kata2"] }
+ *     {
+ *       "enabled": true,           // nyala/matikan saringan tambahan
+ *       "extra_words": ["kata1"],  // kata tambahan di luar daftar bawaan
+ *       "disabled_base": ["asu"]   // kata BAWAAN yang dimatikan admin/Developer
+ *     }
  *
- * • `enabled`  — matikan/nyalakan saringan di Chat Global (komentar selalu tersaring dengan
- *   daftar dasar, tidak bisa dimatikan).
- * • `words`    — kata tambahan di luar daftar dasar. Dicocokkan dengan logika yang sama
- *   (per kata utuh, imbuhan dilepas, huruf berulang dipadatkan), jadi "b4b1" atau "babi
- *   nyalu" tetap tertangkap tanpa salah menangkap "babinsa".
+ * • Daftar bawaan (`KATA_KASAR` + `KATA_KASAR_PENDEK`) **ditampilkan di aplikasi** dan tiap
+ *   katanya bisa dimatikan lewat `disabled_base` — selain itu semuanya tetap aktif.
+ * • `extra_words` dicocokkan dengan logika yang sama (per kata utuh, imbuhan dilepas, huruf
+ *   berulang dipadatkan), jadi "b4b1" atau "babi nyalu" tetap tertangkap tanpa salah
+ *   menangkap "babinsa".
  *
- * Daftar dasar (`KATA_KASAR`) **selalu aktif** supaya mematikan saringan tidak membuka
- * celah bagi kata yang memang tidak boleh ada. Cache 30 detik agar perubahan pengaturan
- * terasa cepat tanpa menambah beban database tiap pesan.
+ * Cache 30 detik agar perubahan pengaturan terasa cepat tanpa menambah beban database
+ * tiap pesan.
  */
 let saringanCache: { nilai: { enabled: boolean; normal: string[]; pendek: string[] }; at: number } | null = null;
 
@@ -899,29 +902,41 @@ async function saringanChat(): Promise<{ enabled: boolean; normal: string[]; pen
   let enabled = true;
   const tambahan: string[] = [];
   const tambahanPendek: string[] = [];
+  const dimatikan = new Set<string>();
   try {
     const found = await rows("app_settings?select=value&key=eq.chat_filter&limit=1");
     // deno-lint-ignore no-explicit-any
     const nilai = (found[0] as any)?.value;
     if (nilai && typeof nilai === "object") {
       enabled = nilai.enabled !== false;
-      const kata = Array.isArray(nilai.words) ? nilai.words : [];
-      for (const k of kata) {
+      // `words` dipakai versi pertama fitur — tetap diterima sebagai alias agar nilai lama
+      // tidak hilang maknanya.
+      const ekstra = Array.isArray(nilai.extra_words)
+        ? nilai.extra_words
+        : Array.isArray(nilai.words)
+        ? nilai.words
+        : [];
+      const hilang = Array.isArray(nilai.disabled_base) ? nilai.disabled_base : [];
+      for (const k of hilang) {
+        const padat = padatKata(String(k ?? ""));
+        if (padat) dimatikan.add(padat);
+      }
+      for (const k of ekstra) {
         const padat = padatKata(String(k ?? ""));
         if (!padat) continue;
         // Kata pendek (≤4 huruf) hanya boleh dicocokkan sebagai kata utuh — sama seperti
-        // daftar dasar, supaya tidak salah menangkap kata wajar.
+        // daftar bawaan, supaya tidak salah menangkap kata wajar.
         if (padat.length <= 4) tambahanPendek.push(padat);
         else tambahan.push(padat);
       }
     }
   } catch {
-    // Pengaturan gagal dibaca → pakai perilaku bawaan (aktif, daftar dasar saja).
+    // Pengaturan gagal dibaca → pakai perilaku bawaan (aktif, daftar bawaan penuh).
   }
   const nilai = {
     enabled,
-    normal: [...KATA_NORMAL, ...tambahan],
-    pendek: [...KATA_NORMAL_PENDEK, ...tambahanPendek],
+    normal: [...KATA_NORMAL.filter((k) => !dimatikan.has(k)), ...tambahan],
+    pendek: [...KATA_NORMAL_PENDEK.filter((k) => !dimatikan.has(k)), ...tambahanPendek],
   };
   saringanCache = { nilai, at: Date.now() };
   return nilai;
@@ -931,6 +946,29 @@ async function saringanChat(): Promise<{ enabled: boolean; normal: string[]; pen
 const lupakanCacheSaringan = () => {
   saringanCache = null;
 };
+
+/**
+ * Nilai `chat_filter` utuh untuk aplikasi: pengaturan tersimpan digabung daftar kata
+ * bawaan, supaya Panel bisa menampilkannya dan admin/Developer bisa memilih kata bawaan
+ * mana yang dimatikan.
+ */
+function nilaiChatFilter(tersimpan: unknown): Record<string, unknown> {
+  const nilai = tersimpan && typeof tersimpan === "object" && !Array.isArray(tersimpan)
+    ? tersimpan as Record<string, unknown>
+    : {};
+  const ekstra = Array.isArray(nilai.extra_words)
+    ? nilai.extra_words
+    : Array.isArray(nilai.words)
+    ? nilai.words
+    : [];
+  return {
+    enabled: nilai.enabled !== false,
+    extra_words: ekstra,
+    disabled_base: Array.isArray(nilai.disabled_base) ? nilai.disabled_base : [],
+    base_words: KATA_KASAR,
+    base_words_short: KATA_KASAR_PENDEK,
+  };
+}
 
 /** Imbuhan yang dilepas sebelum membandingkan: "menganjing" / "anjingnya" \u2192 "anjing". */
 const AWALAN: readonly string[] = [
@@ -4248,6 +4286,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const out: Record<string, unknown> = {};
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) out[r.key] = nilaiPengaturan(r.key, r.value);
+      // Filter Chat Global SELALU ikut dikirim — juga saat belum pernah disimpan — supaya
+      // Panel bisa menampilkan daftar kata bawaan dan pengaturannya tanpa nilai kosong.
+      out.chat_filter = nilaiChatFilter(out.chat_filter);
       return ok(out);
     }
 
@@ -4268,7 +4309,19 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(403, "Pengaturan ini hanya bisa diubah Developer");
       }
       // Ikon profil dikirim lewat proksi, jadi URL-nya dikembalikan ke aslinya sebelum disimpan.
-      const value = key === "avatar_icons" ? tanpaProksiIkon(payload.value ?? {}) : (payload.value ?? {});
+      // chat_filter: simpan HANYA pengaturannya — daftar kata bawaan selalu dihitung ulang
+      // dari kode server, tidak pernah ikut tersimpan (bisa jadi usang kalau ikut disimpan).
+      let value: unknown = key === "avatar_icons"
+        ? tanpaProksiIkon(payload.value ?? {})
+        : (payload.value ?? {});
+      if (key === "chat_filter" && value && typeof value === "object" && !Array.isArray(value)) {
+        const f = value as Record<string, unknown>;
+        value = {
+          enabled: f.enabled !== false,
+          extra_words: Array.isArray(f.extra_words) ? f.extra_words : [],
+          disabled_base: Array.isArray(f.disabled_base) ? f.disabled_base : [],
+        };
+      }
       await rows("app_settings?on_conflict=key", {
         method: "POST",
         headers: MERGE,

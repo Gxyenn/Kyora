@@ -50,30 +50,43 @@ data class RemoteConfig(
  * Pengaturan **filter kata kasar Chat Global**.
  *
  * Disimpan di pengaturan jauh dengan kunci `chat_filter`:
- *     { "enabled": true, "words": ["kata1", "kata2"] }
+ *     {
+ *       "enabled": true,           // nyala/matikan saringan
+ *       "extra_words": ["kata1"],  // kata tambahan di luar daftar bawaan
+ *       "disabled_base": ["asu"]   // kata bawaan yang dimatikan admin/Developer
+ *     }
  *
- * • [enabled] — nyala/matikan saringan tambahan di Chat Global.
- * • [words]   — kata tambahan di luar daftar bawaan server. Daftar bawaan **selalu aktif**
- *   dan tidak bisa dihapus dari aplikasi, supaya mematikan filter tidak membuka celah
- *   untuk kata yang memang tidak boleh ada.
+ * Server juga mengirim [baseWords] dan [baseWordsShort] — daftar bawaan yang diketahui
+ * server — supaya Panel bisa menampilkannya dan tiap kata bawaan bisa dimatikan lewat
+ * [removedBase]. Yang tidak ada di [removedBase] tetap aktif.
  *
- * Bisa diubah **admin dan Developer** lewat Panel Admin (berbeda dengan pengaturan lain
- * yang hanya boleh diubah pemilik).
+ * Bisa diubah **admin dan Developer**: admin lewat Panel Admin, Developer lewat Panel
+ * Developer (tab Ringkasan).
  */
 data class ChatFilterState(
     val enabled: Boolean = true,
-    val words: List<String> = emptyList(),
+    val extraWords: List<String> = emptyList(),
+    val removedBase: List<String> = emptyList(),
+    val baseWords: List<String> = emptyList(),
+    val baseWordsShort: List<String> = emptyList(),
 ) {
     companion object {
+        private fun daftar(o: JSONObject?, kunci: String): List<String> {
+            val arr = o?.optJSONArray(kunci) ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                arr.optString(i).trim().takeIf { it.isNotBlank() }
+            }.distinct()
+        }
+
         fun from(o: JSONObject?): ChatFilterState {
             if (o == null) return ChatFilterState()
-            val arr = o.optJSONArray("words")
-            val kata = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
-                arr.optString(i).trim().takeIf { it.isNotBlank() }
-            }
             return ChatFilterState(
                 enabled = o.optBoolean("enabled", true),
-                words = kata.distinct(),
+                // `words` dipakai versi pertama fitur — dibaca sebagai cadangan.
+                extraWords = daftar(o, "extra_words").ifEmpty { daftar(o, "words") },
+                removedBase = daftar(o, "disabled_base"),
+                baseWords = daftar(o, "base_words"),
+                baseWordsShort = daftar(o, "base_words_short"),
             )
         }
     }
