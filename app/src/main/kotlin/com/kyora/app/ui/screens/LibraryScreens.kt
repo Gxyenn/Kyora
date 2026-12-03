@@ -99,9 +99,10 @@ fun LibraryScreen(
             .kyoraAmbientGlow()
             .padding(horizontal = 16.dp)
     ) {
+        // Ringkas: tanpa garis aksen dan tanpa keterangan "N bookmark" — judul saja.
         com.kyora.app.ui.components.KyoraPageTitle(
             title = "Koleksi",
-            subtitle = if (tab == 0) "${favourites.size} bookmark" else "${history.size} riwayat",
+            ringkas = true,
         ) {
             // Aksi bersih-bersih pindah ke kanan atas dalam bentuk ikon — dulu berupa pil kecil
             // di dasar daftar sehingga harus digulir dulu untuk ditemukan.
@@ -126,16 +127,23 @@ fun LibraryScreen(
             }
         }
 
-        // Tab dibagi rata selebar layar, masing-masing dengan ikon — bukan pil kecil di kiri.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            PillTab(
+        // Tab bersih tanpa garis/border biru: hanya latar lembut untuk yang terpilih.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(com.kyora.app.ui.theme.KyoraCard)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            KoleksiTab(
                 label = "Bookmark",
                 selected = tab == 0,
                 onClick = { onTab(0) },
                 modifier = Modifier.weight(1f),
                 icon = KyoraIcons.FavoriteBorder,
             )
-            PillTab(
+            KoleksiTab(
                 label = "Riwayat",
                 selected = tab == 1,
                 onClick = { onTab(1) },
@@ -240,6 +248,46 @@ fun LibraryScreen(
                 },
             )
         }
+    }
+}
+
+/** Tab Koleksi tanpa garis: latar gradien lembut saat terpilih, transparan saat tidak. */
+@Composable
+private fun KoleksiTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(13.dp))
+            .then(
+                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                else Modifier
+            )
+            .clickable { onClick() }
+            .padding(vertical = 11.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let {
+            Icon(
+                it,
+                contentDescription = null,
+                tint = if (selected) Color.White else KyoraMutedForeground,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(
+            label,
+            color = if (selected) Color.White else KyoraMutedForeground,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 

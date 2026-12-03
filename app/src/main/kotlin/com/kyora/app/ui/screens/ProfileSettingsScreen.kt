@@ -406,36 +406,73 @@ fun ProfileSettingsScreen(
                         .padding(bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Sampul bergradien dengan foto yang menindih tepi bawahnya.
-                    Box(Modifier.fillMaxWidth().height(158.dp)) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(104.dp)
-                                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
-                        ) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 30.dp, y = (-34).dp)
-                                    .size(120.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.10f)),
-                            )
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .offset(x = (-24).dp, y = 36.dp)
-                                    .size(88.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.08f)),
+                    // Sampul = banner profil. Foto profil menindih tepi bawahnya, dan tombol
+                    // ganti banner ada langsung di sini (bukan di kartu terpisah).
+                    Box(Modifier.fillMaxWidth().height(176.dp)) {
+                        ProfileBackdrop(
+                            url = backgroundDipilih.takeIf { it.isNotBlank() },
+                            blur = blurDipilih,
+                            modifier = Modifier.fillMaxSize(),
+                            radius = 0.dp,
+                            type = tipeDipilih,
+                            scale = skalaDipilih,
+                            shiftX = geserXDipilih,
+                            shiftY = geserYDipilih,
+                        )
+
+                        if (backgroundDipilih.isBlank()) {
+                            Text(
+                                "Belum ada banner",
+                                color = Color.White.copy(alpha = 0.75f),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.align(Alignment.Center),
                             )
                         }
-                        Box(Modifier.align(Alignment.BottomCenter)) {
-                            UserAvatar(avatarDipilih, user?.displayName ?: "", size = 104.dp, frameStyle = bingkaiDipilih.ifBlank { null })
+
+                        // Tombol langsung untuk mengganti banner.
+                        Row(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.38f))
+                                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
+                                .clickable(enabled = !sibuk) {
+                                    pilihBackground.launch(arrayOf("image/*", "video/mp4"))
+                                }
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(KyoraIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                if (backgroundDipilih.isBlank()) "Pasang banner" else "Ganti banner",
+                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        // Foto profil: bingkai butuh ruang 1,44x, jadi kotaknya lebih besar.
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = 46.dp)
+                                .size(128.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.size(96.dp).background(KyoraCard, CircleShape),
+                            )
+                            UserAvatar(
+                                avatarDipilih,
+                                user?.displayName ?: "",
+                                size = 88.dp,
+                                frameStyle = bingkaiDipilih.ifBlank { null },
+                            )
                             Box(
                                 Modifier
                                     .align(Alignment.BottomEnd)
+                                    .offset(x = (-14).dp)
                                     .size(34.dp)
                                     .clip(CircleShape)
                                     .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
@@ -447,7 +484,7 @@ fun ProfileSettingsScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(52.dp))
                     Text(
                         user?.displayName ?: "Pengguna",
                         color = KyoraForeground,
@@ -496,6 +533,52 @@ fun ProfileSettingsScreen(
                             )
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    // Penyesuaian banner tepat "di belakang" pratinjaunya: ganti/atur/hapus/blur.
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BannerChip(
+                            label = "Banner",
+                            ikon = KyoraIcons.Image,
+                            aktif = !sibuk,
+                        ) { pilihBackground.launch(arrayOf("image/*", "video/mp4")) }
+                        if (backgroundDipilih.isNotBlank()) {
+                            if (tipeDipilih != "image") {
+                                BannerChip(
+                                    label = "Atur",
+                                    ikon = KyoraIcons.Edit,
+                                    aktif = !sibuk,
+                                ) {
+                                    aturBackgroundUrl = backgroundDipilih
+                                    aturBackgroundType = tipeDipilih
+                                }
+                            }
+                            BannerChip(
+                                label = if (blurDipilih) "Blur aktif" else "Blur",
+                                ikon = KyoraIcons.Settings,
+                                aktif = !sibuk && tipeDipilih != "video",
+                                terpilih = blurDipilih && tipeDipilih != "video",
+                            ) { blurDipilih = !blurDipilih }
+                            BannerChip(
+                                label = "Hapus",
+                                ikon = KyoraIcons.DeleteSweep,
+                                aktif = !sibuk,
+                                bahaya = true,
+                            ) {
+                                backgroundDipilih = ""
+                                blurDipilih = false
+                                tipeDipilih = "image"
+                                skalaDipilih = 1f
+                                geserXDipilih = 0f
+                                geserYDipilih = 0f
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                     Spacer(Modifier.height(14.dp))
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -526,235 +609,6 @@ fun ProfileSettingsScreen(
             }
 
             if (editTab == 0) {
-            item {
-                KartuBagian(
-                    KyoraIcons.Image,
-                    "Background Profil",
-                    "Pasang gambar, GIF, atau MP4 (di bawah 10 MB). Tanpa background, latar kembali " +
-                        "ke gradien tema. Video diputar tanpa suara dan berulang.",
-                ) {
-                    // Pratinjau besar: terlihat persis seperti di kartu profil.
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(168.dp)
-                            .clip(RoundedCornerShape(20.dp)),
-                    ) {
-                        ProfileBackdrop(
-                            url = backgroundDipilih.takeIf { it.isNotBlank() },
-                            blur = blurDipilih,
-                            modifier = Modifier.fillMaxSize(),
-                            radius = 20.dp,
-                            type = tipeDipilih,
-                            scale = skalaDipilih,
-                            shiftX = geserXDipilih,
-                            shiftY = geserYDipilih,
-                        )
-                        if (backgroundDipilih.isNotBlank()) {
-                            Text(
-                                when (tipeDipilih) {
-                                    "video" -> "MP4 · tanpa suara · berulang"
-                                    "gif" -> "GIF · animasi"
-                                    else -> "Gambar"
-                                },
-                                color = Color.White,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(9.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.Black.copy(alpha = 0.45f))
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                            )
-                        }
-                        if (backgroundDipilih.isBlank()) {
-                            Column(
-                                Modifier.align(Alignment.Center),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Icon(
-                                    KyoraIcons.Image,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.9f),
-                                    modifier = Modifier.size(26.dp),
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "Belum ada banner",
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                        // Gradasi tipis di bawah supaya kontrol tetap terbaca di atas foto apa pun.
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(62.dp)
-                                .background(
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                                    ),
-                                ),
-                        )
-                        Row(
-                            Modifier.align(Alignment.BottomStart).padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            UserAvatar(
-                                avatarDipilih,
-                                user?.displayName ?: "Kamu",
-                                size = 34.dp,
-                                frameStyle = bingkaiDipilih.ifBlank { null },
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                user?.displayName ?: "Kamu",
-                                color = Color.White,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                        Row(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(10.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.Black.copy(alpha = 0.38f))
-                                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
-                                .clickable(enabled = !sibuk) {
-                                    pilihBackground.launch(arrayOf("image/*", "video/mp4"))
-                                }
-                                .padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(KyoraIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                if (backgroundDipilih.isBlank()) "Pasang" else "Ganti",
-                                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-
-                    if (backgroundDipilih.isNotBlank() && tipeDipilih != "image") {
-                        Spacer(Modifier.height(9.dp))
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(KyoraPrimary.copy(alpha = 0.12f))
-                                .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
-                                .clickable(enabled = !sibuk) {
-                                    aturBackgroundUrl = backgroundDipilih
-                                    aturBackgroundType = tipeDipilih
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(KyoraIcons.Edit, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "Atur ukuran & posisi " + if (tipeDipilih == "video") "video" else "GIF",
-                                color = KyoraPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "${(skalaDipilih * 100).toInt()}%",
-                                color = KyoraMutedForeground, fontSize = 10.sp,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(11.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TombolFoto(
-                            "Unggah banner", KyoraIcons.Image, utama = true, aktif = !sibuk,
-                            modifier = Modifier.weight(1f),
-                        ) { pilihBackground.launch(arrayOf("image/*", "video/mp4")) }
-                        TombolFoto(
-                            "Hapus", KyoraIcons.DeleteSweep, utama = false,
-                            aktif = !sibuk && backgroundDipilih.isNotBlank(),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            backgroundDipilih = ""
-                            blurDipilih = false
-                            tipeDipilih = "image"
-                            skalaDipilih = 1f
-                            geserXDipilih = 0f
-                            geserYDipilih = 0f
-                            pesan = "Banner akan dilepas saat Simpan ditekan."
-                        }
-                    }
-                    if (sibuk && progres in 0.01f..0.99f) {
-                        Spacer(Modifier.height(9.dp))
-                        LinearProgressIndicator(
-                            progress = { progres.coerceIn(0f, 1f) },
-                            color = KyoraPrimary,
-                            modifier = Modifier.fillMaxWidth().height(4.dp),
-                        )
-                    }
-
-                    Spacer(Modifier.height(11.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(com.kyora.app.ui.theme.KyoraSecondary)
-                            .border(
-                                1.dp,
-                                if (blurDipilih) KyoraPrimary.copy(alpha = 0.45f) else KyoraBorder.copy(alpha = 0.45f),
-                                RoundedCornerShape(15.dp),
-                            )
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(KyoraPrimary.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                KyoraIcons.Image,
-                                contentDescription = null,
-                                tint = KyoraPrimary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(9.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Efek blur", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (tipeDipilih == "video") "Blur tidak tersedia untuk video."
-                                else "Banner dibuat lembut supaya nama tetap jelas.",
-                                color = KyoraMutedForeground, fontSize = 9.5.sp,
-                            )
-                        }
-                        Switch(
-                            checked = blurDipilih && tipeDipilih != "video",
-                            onCheckedChange = { blurDipilih = it },
-                            enabled = !sibuk && backgroundDipilih.isNotBlank() && tipeDipilih != "video",
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = KyoraPrimary,
-                                uncheckedThumbColor = KyoraMutedForeground,
-                                uncheckedTrackColor = KyoraBorder,
-                            ),
-                        )
-                    }
-                }
-            }
-
             if (ikonPilihan.isNotEmpty()) {
                 item {
                     KartuBagian(KyoraIcons.AccountCircle, "Pilihan ikon", "Ketuk salah satu, lalu tekan Simpan.") {
@@ -1068,10 +922,56 @@ fun ProfileSettingsScreen(
 }
 
 
+/** Pil kecil untuk aksi banner (ganti/atur/blur/hapus) di bawah pratinjau. */
+@Composable
+private fun BannerChip(
+    label: String,
+    ikon: androidx.compose.ui.graphics.vector.ImageVector,
+    aktif: Boolean,
+    terpilih: Boolean = false,
+    bahaya: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val warna = when {
+        bahaya -> KyoraRose
+        terpilih -> KyoraPrimary
+        else -> KyoraMutedForeground
+    }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (bahaya) KyoraRose.copy(alpha = 0.10f)
+                else if (terpilih) KyoraPrimary.copy(alpha = 0.18f)
+                else Color.White.copy(alpha = 0.06f)
+            )
+            .border(
+                1.dp,
+                if (bahaya) KyoraRose.copy(alpha = 0.40f)
+                else if (terpilih) KyoraPrimary.copy(alpha = 0.55f)
+                else KyoraBorder.copy(alpha = 0.55f),
+                RoundedCornerShape(50),
+            )
+            .clickable(enabled = aktif) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(ikon, contentDescription = null, tint = if (aktif) warna else warna.copy(alpha = 0.4f), modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            label,
+            color = if (aktif) warna else warna.copy(alpha = 0.4f),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
 /** Tab navigasi Edit Profil: pisahkan foto/banner dari identitas & tag. */
 @Composable
 private fun EditProfilTabs(pilihan: Int, onPilih: (Int) -> Unit) {
-    val label = listOf("Foto & Banner", "Identitas & Tag")
+    val label = listOf("Foto & Ikon", "Identitas & Tag")
     Row(
         Modifier
             .fillMaxWidth()

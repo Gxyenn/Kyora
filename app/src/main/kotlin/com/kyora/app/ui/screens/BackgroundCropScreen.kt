@@ -186,33 +186,7 @@ fun BackgroundCropScreen(
                 }
                 Column {
                     Text("Atur Background", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text("Cubit untuk zoom, geser untuk memposisikan", color = KyoraMutedForeground, fontSize = 10.sp)
-                }
-            }
-
-            // Pilihan rasio/ukuran.
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RasioBackground.SEMUA.forEach { opsi ->
-                    val aktif = opsi == rasio
-                    Text(
-                        opsi.label,
-                        color = if (aktif) Color.White else KyoraMutedForeground,
-                        fontSize = 11.sp,
-                        fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (aktif) KyoraPrimary else Color.White.copy(alpha = 0.07f))
-                            .border(
-                                1.dp,
-                                if (aktif) KyoraPrimary else Color.White.copy(alpha = 0.14f),
-                                RoundedCornerShape(50),
-                            )
-                            .clickable { rasio = opsi }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                    )
+                    Text("Cubit untuk memperbesar, geser untuk memposisikan", color = KyoraMutedForeground, fontSize = 10.sp)
                 }
             }
 
@@ -265,6 +239,33 @@ fun BackgroundCropScreen(
                 }
             }
 
+            // Ukuran/rasio hasil — di bawah pratinjau, seperti kontrol di layar atur foto.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Ukuran", color = KyoraMutedForeground, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                RasioBackground.SEMUA.forEach { opsi ->
+                    val aktif = opsi == rasio
+                    Text(
+                        opsi.label,
+                        color = if (aktif) Color.White else KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (aktif) KyoraPrimary else Color.White.copy(alpha = 0.07f))
+                            .border(
+                                1.dp,
+                                if (aktif) KyoraPrimary else Color.White.copy(alpha = 0.14f),
+                                RoundedCornerShape(50),
+                            )
+                            .clickable { rasio = opsi }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
