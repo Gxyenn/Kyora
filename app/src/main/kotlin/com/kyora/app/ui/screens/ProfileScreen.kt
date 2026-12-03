@@ -203,25 +203,24 @@ fun ProfileScreen(
                 }
             }
 
-            run {
+            item {
+                // SATU panel menu, bukan beberapa kelompok terpisah: semua pintasan duduk di
+                // dalam satu permukaan kaca dan dipisahkan garis tipis, jadi blok ini terbaca
+                // sebagai satu kesatuan — mulai dari unduhan sampai keluar.
                 val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
-
-                // Menu profil dikelompokkan seperti halaman pengaturan: label seksi tipis, lalu
-                // dua kartu per baris. Pengelompokan inilah yang membuat blok menu terasa satu
-                // keluarga dengan kartu identitas di atasnya — bukan tumpukan kartu acak.
-                val aktivitas = buildList {
+                val menu = buildList {
                     // Saat belum masuk tidak ada kartu identitas, jadi pintunya ada di sini.
                     if (user == null) {
                         add(BentoTile(KyoraIcons.Settings, "Pengaturan",
                             "Notifikasi, kualitas video, dan gestur",
-                            Color(0xFF6E9BFF), onOpenProfileSettings))
+                            AksenMenu.Biru, onOpenProfileSettings))
                     }
                     add(BentoTile(KyoraIcons.Download, "Unduhan",
                         if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
-                        Color(0xFFF472B6), onOpenDownloads))
+                        AksenMenu.Pink, onOpenDownloads))
                     add(BentoTile(KyoraIcons.History, "Sinkron Akun",
                         if (repo.cloud.configured) "Tarik ulang koleksi & riwayat dari akun" else "Data tersimpan di perangkat ini",
-                        Color(0xFF60A5FA)) {
+                        AksenMenu.Biru) {
                         if (repo.cloud.configured) {
                             scope.launch {
                                 repo.pullFromCloud()
@@ -232,61 +231,37 @@ fun ProfileScreen(
                     })
                     add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
                         "Hapus cache API untuk melegakan penyimpanan",
-                        Color(0xFFFBBF24)) {
+                        AksenMenu.Amber) {
                         repo.api.clearCache(); cacheCleared = true
                     })
-                }
-
-                val aplikasi = buildList {
                     if (pemilikDev) {
                         // Developer Utama memakai Panel Developer (filter kata Chat Global ada
-                        // di tab Ringkasan di sana) — TIDAK diberi tile Panel Admin juga,
+                        // di tab Ringkasan di sana) — TIDAK diberi baris Panel Admin juga,
                         // supaya panelnya tidak ganda.
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Developer",
                             "Admin, pengumuman, perawatan, dan rilis",
-                            Color(0xFFF87171), onOpenOwnerPanel))
+                            AksenMenu.Merah, onOpenOwnerPanel))
                     } else if (user?.role == UserRole.ADMIN) {
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Admin",
                             "Pengguna, blokir, dan filter kata Chat Global",
-                            Color(0xFFF87171), onOpenAdminPanel))
+                            AksenMenu.Merah, onOpenAdminPanel))
                     }
                     add(BentoTile(KyoraIcons.Send, "Kirim Masukan",
                         "Lapor bug atau saran fitur, rahasia ke Developer",
-                        Color(0xFF818CF8)) { tampilFeedback = true })
+                        AksenMenu.Indigo) { tampilFeedback = true })
                     add(BentoTile(KyoraIcons.Lock, "Kebijakan Privasi",
                         "Cara Kyora menjaga datamu",
-                        Color(0xFF34D399), onOpenPrivacy))
+                        AksenMenu.Hijau, onOpenPrivacy))
                     add(BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
                         "Versi dan info Kyora",
-                        Color(0xFF94A3B8)) { showAppInfo = true })
-                }
-
-                listOf("Aktivitas" to aktivitas, "Aplikasi" to aplikasi)
-                    .filter { it.second.isNotEmpty() }
-                    .forEach { (judul, daftar) ->
-                        item { SeksiLabel(judul) }
-                        val baris = daftar.chunked(2)
-                        items(baris.size) { i ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                baris[i].forEach { BentoCard(it, Modifier.weight(1f)) }
-                                if (baris[i].size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-
-                if (user != null) {
-                    item { SeksiLabel("Sesi") }
-                    item {
-                        BarisKeluar(
-                            tile = BentoTile(KyoraIcons.Logout, "Keluar",
-                                "Keluar dari akun Google ini",
-                                com.kyora.app.ui.theme.KyoraRose) { showSignOut = true },
-                        )
+                        AksenMenu.Abu) { showAppInfo = true })
+                    if (user != null) {
+                        add(BentoTile(KyoraIcons.Logout, "Keluar",
+                            "Keluar dari akun Google ini",
+                            AksenMenu.Merah) { showSignOut = true })
                     }
                 }
+                MenuProfil(menu)
             }
 
             item {
@@ -585,8 +560,8 @@ private fun IdentityCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MiniStat(icon = KyoraIcons.Bookmark, label = "Bookmark", value = bookmarkCount)
-            MiniStat(icon = KyoraIcons.History, label = "Riwayat", value = historyCount)
+            MiniStat(icon = KyoraIcons.Bookmark, label = "Bookmark", value = bookmarkCount, aksen = AksenMenu.Amber)
+            MiniStat(icon = KyoraIcons.History, label = "Riwayat", value = historyCount, aksen = AksenMenu.Biru)
         }
         Spacer(Modifier.height(2.dp))
     }
@@ -596,144 +571,159 @@ private class BentoTile(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val title: String,
     val subtitle: String,
-    /** Satu warna aksen per kartu: dipakai untuk kotak ikon, bukan blok gradien penuh. */
+    /** Warna neon kartu ini: dipakai untuk kotak ikon, garis tepi, dan halo tipisnya. */
     val aksen: Color,
     val onClick: () -> Unit,
 )
 
 /**
- * Label seksi tipis di atas kelompok kartu — huruf kapital kecil, jarak huruf lebar, warna redup.
+ * Warna neon untuk ikon menu.
  *
- * Fungsinya menyambung: nama, statistik, dan menu di halaman ini jadi punya urutan yang terbaca
- * ("Aktivitas", "Aplikasi", "Sesi"), bukan deretan kartu yang mengambang tanpa konteks.
+ * Semuanya di rentang terang (bukan warna pekat) supaya di atas permukaan gelap terlihat
+ * "menyala" seperti lampu kecil — bukan seperti blok warna datar.
  */
-@Composable
-private fun SeksiLabel(text: String) {
-    Text(
-        text.uppercase(),
-        color = KyoraMutedForeground.copy(alpha = 0.8f),
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.4.sp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 8.dp),
-    )
+private object AksenMenu {
+    val Biru = Color(0xFF7DA8FF)
+    val Pink = Color(0xFFFF7EB6)
+    val Amber = Color(0xFFFFC661)
+    val Merah = Color(0xFFFF7B72)
+    val Indigo = Color(0xFF9B8CFF)
+    val Hijau = Color(0xFF5BE9A6)
+    val Abu = Color(0xFFB6C2D9)
 }
 
 /**
- * Kartu menu profil.
+ * Seluruh menu profil dalam **satu panel kaca**.
  *
- * Disamakan dengan kartu identitas di atasnya: permukaan kaca yang sama, sudut 18 dp, garis
- * hairline tipis, dan ikon di dalam kotak berwarna lembut (bukan gradien menyala). Judul memakai
- * bobot SemiBold agar setara dengan nama & label statistik, deskripsi tetap redup satu tingkat.
+ * Dulu menu dipecah jadi beberapa kelompok berlabel; sekarang semuanya duduk di satu permukaan
+ * (sudut 22 dp, hairline tipis) dan hanya dipisahkan garis rambut antar baris. Hasilnya blok
+ * menu menyatu dengan kartu identitas di atas — satu halaman, satu bahasa.
  */
 @Composable
-private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
-    val bentuk = RoundedCornerShape(18.dp)
+private fun MenuProfil(tiles: List<BentoTile>) {
+    val bentuk = RoundedCornerShape(22.dp)
     Column(
-        modifier
-            .height(128.dp)
-            .kacaCair(bentuk, elevasi = 8.dp)
-            .kyoraClickable(onClick = tile.onClick)
-            .padding(12.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .kacaCair(bentuk, elevasi = 10.dp),
     ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(tile.aksen.copy(alpha = 0.16f))
-                .border(1.dp, tile.aksen.copy(alpha = 0.24f), RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                tile.icon,
-                contentDescription = null,
-                tint = tile.aksen,
-                modifier = Modifier.size(18.dp),
-            )
+        tiles.forEachIndexed { i, tile ->
+            BarisMenu(tile)
+            if (i != tiles.lastIndex) {
+                // Garis pemisah mulai dari tepi kanan ikon, bukan dari tepi panel: baris-baris
+                // tetap terasa satu daftar, bukan tabel.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 74.dp, end = 16.dp)
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.06f)),
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
-        Text(
-            tile.title,
-            color = KyoraForeground,
-            fontSize = 13.5.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            tile.subtitle,
-            color = KyoraMutedForeground,
-            fontSize = 10.sp,
-            lineHeight = 13.5.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
 /**
- * Baris aksi selebar layar untuk satu tindakan besar (Keluar).
+ * Satu baris menu: kotak ikon neon + judul + keterangan + panah.
  *
- * Bentuk, permukaan, dan tinggi ikonnya sama dengan [BentoCard] supaya tetap satu keluarga; hanya
- * lebarnya penuh karena tindakan ini berdiri sendiri, tidak berpasangan.
+ * Ukuran ikon dinaikkan (kotak 40 dp, ikon 22 dp, halo 50 dp) supaya sepadan dengan ukuran
+ * teks dan kartu di halaman ini — ikon 18 dp di kartu besar terlihat kekecilan.
  */
 @Composable
-private fun BarisKeluar(tile: BentoTile) {
-    val bentuk = RoundedCornerShape(18.dp)
+private fun BarisMenu(tile: BentoTile) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .kacaCair(bentuk, elevasi = 8.dp)
             .kyoraClickable(onClick = tile.onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(tile.aksen.copy(alpha = 0.16f))
-                .border(1.dp, tile.aksen.copy(alpha = 0.24f), RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                tile.icon,
-                contentDescription = null,
-                tint = tile.aksen,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        KotakIkonNeon(tile.icon, tile.aksen)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 tile.title,
                 color = KyoraForeground,
-                fontSize = 13.5.sp,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 tile.subtitle,
                 color = KyoraMutedForeground,
-                fontSize = 10.sp,
-                lineHeight = 13.5.sp,
-                maxLines = 1,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            KyoraIcons.ChevronRight,
+            contentDescription = null,
+            tint = KyoraMutedForeground.copy(alpha = 0.5f),
+            modifier = Modifier.size(17.dp),
+        )
+    }
+}
+
+/**
+ * Kotak ikon dengan pendar neon.
+ *
+ * Tiga lapis: **halo** radial (aksen 26% → transparan) yang membuat ikon terasa menyala pelan,
+ * **kotak** aksen 16% dengan garis 38%, lalu **ikon** berwarna aksen penuh. Pendarnya tipis —
+ * cukup untuk kesan neon, tidak sampai mengaburkan teks di sebelahnya.
+ */
+@Composable
+private fun KotakIkonNeon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    aksen: Color,
+) {
+    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(50.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(aksen.copy(alpha = 0.26f), Color.Transparent),
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(aksen.copy(alpha = 0.16f))
+                .border(1.dp, aksen.copy(alpha = 0.38f), RoundedCornerShape(13.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = aksen,
+                modifier = Modifier.size(22.dp),
             )
         }
     }
 }
 
+/**
+ * Pil statistik mini di kartu identitas: `ikon · angka · label`.
+ *
+ * Ikonnya memakai bahasa yang sama dengan menu di bawah — aksen neon tipis di dalam kotak kecil —
+ * jadi halaman ini terbaca sebagai satu sistem: warna kecil yang menyala, teks yang tenang.
+ */
 @Composable
 private fun MiniStat(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     value: Int,
+    aksen: Color,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -741,16 +731,25 @@ private fun MiniStat(
             .clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = 0.07f))
             .border(1.dp, KyoraHairline, RoundedCornerShape(50))
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = KyoraMutedForeground,
-            modifier = Modifier.size(13.dp),
-        )
-        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(aksen.copy(alpha = 0.16f))
+                .border(1.dp, aksen.copy(alpha = 0.32f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = aksen,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+        Spacer(Modifier.width(7.dp))
         Text(
             value.toString(),
             color = KyoraForeground,
