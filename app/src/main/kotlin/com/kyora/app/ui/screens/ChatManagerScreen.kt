@@ -7,6 +7,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.Lifecycle
 import com.kyora.app.push.ChatAktif
 import com.kyora.app.ui.components.ChatTopBar
+import com.kyora.app.ui.components.TitikStatusAvatar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -545,7 +546,7 @@ private fun BarisOrang(
                 size = 50.dp,
                 frameStyle = ProfilLencana[id]?.bingkai?.ifBlank { null } ?: frameStyle,
             )
-            com.kyora.app.ui.components.TitikStatusAvatar(id)
+            TitikStatusAvatar(id)
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
