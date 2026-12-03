@@ -171,6 +171,12 @@ const ms = (value: string | null | undefined): number => {
   return Number.isFinite(t) ? t : 0;
 };
 
+/** Online = terlihat dalam 75 detik terakhir (klien mengirim ping tiap ±30 detik). */
+const sedangOnline = (value: string | null | undefined): boolean => {
+  const t = ms(value);
+  return t > 0 && Date.now() - t < 75_000;
+};
+
 const resolveRole = (email: string | undefined, serverRole: string | undefined): "admin" | "member" =>
   email && ADMIN_EMAILS.has(email.trim().toLowerCase())
     ? "admin"
@@ -3202,7 +3208,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const profilPeta = new Map<string, any>();
       if (lawanIds.length) {
         const profil = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,last_seen_at&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
         );
         // deno-lint-ignore no-explicit-any
         for (const u of profil as any[]) profilPeta.set(String(u.id), u);
@@ -3235,6 +3241,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             is_developer: u ? isDeveloperRow(u) : false,
             dev_tag_style: u?.dev_tag_style ?? "",
             admin_tag_style: u?.admin_tag_style ?? "",
+            online: sedangOnline(u?.last_seen_at),
             kind: r.kind === "feedback" ? "feedback" : "chat",
             last: r.body ?? "",
             last_at: ms(r.created_at),
@@ -3418,7 +3425,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         created_at: ms(u.created_at),
         last_seen_at: ms(u.last_seen_at),
         // Online = terlihat dalam 75 detik terakhir (klien mengirim ping tiap ±30 detik).
-        online: ms(u.last_seen_at) > 0 && Date.now() - ms(u.last_seen_at) < 75_000,
+        online: sedangOnline(u.last_seen_at),
         comments: komentar,
       });
     }
@@ -3780,6 +3787,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         is_developer: isDeveloperRow(r.author),
         dev_tag_style: r.author?.dev_tag_style ?? "",
         avatar_frame: r.author?.avatar_frame ?? "",
+        online: sedangOnline(r.author?.last_seen_at),
         is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
       },
     });
@@ -3904,7 +3912,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const limit = Math.min(Number(q.get("limit") ?? 60) || 60, 150);
       const found = await rows(
         `global_messages?room_id=eq.${enc(roomId)}` +
-          `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame)` +
+          `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,last_seen_at)` +
           `&order=created_at.desc&limit=${limit}`,
       );
       // `created_at.desc` dipakai untuk mengambil yang TERBARU; setelah itu urutannya dibalik

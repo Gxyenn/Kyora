@@ -198,6 +198,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
     a?.let { arr ->
         (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let { o ->
+                if (o.has("online")) Kehadiran.catat(o.optString("id"), o.optBoolean("online", false))
                 if (o.has("avatar_frame") && o.has("dev_tag_style")) {
                     ProfilLencana.catat(
                         o.optString("id"),
@@ -661,6 +662,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
     if (o == null) return null
     val id = o.optString("id")
     if (id.isBlank()) return null
+    if (o.has("online")) Kehadiran.catat(id, o.optBoolean("online", false))
     return PublicProfile(
         id = id,
         name = o.optString("name").ifBlank { "Pengguna" },

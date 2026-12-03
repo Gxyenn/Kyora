@@ -232,6 +232,7 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
 
 internal fun parseAuthor(o: JSONObject?): CommentAuthor {
     if (o == null) return CommentAuthor(id = "", name = "Pengguna")
+    if (o.has("online")) Kehadiran.catat(o.optString("id"), o.optBoolean("online", false))
     if (o.has("avatar_frame") && o.has("dev_tag_style")) {
         ProfilLencana.catat(
             o.optString("id"),

@@ -366,13 +366,16 @@ fun ChatBubble(
                                 indication = null,
                             ) { onOpenAuthor() },
                     ) {
-                        UserAvatar(
-                            authorAvatar,
-                            authorName,
-                            size = 30.dp,
-                            frameStyle = ProfilLencana[authorId]?.bingkai?.ifBlank { null }
-                                ?: authorFrameStyle.ifBlank { null },
-                        )
+                        Box {
+                            UserAvatar(
+                                authorAvatar,
+                                authorName,
+                                size = 30.dp,
+                                frameStyle = ProfilLencana[authorId]?.bingkai?.ifBlank { null }
+                                    ?: authorFrameStyle.ifBlank { null },
+                            )
+                            TitikStatusAvatar(authorId, ukuran = 7.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
+                        }
                     }
                 }
             } else {

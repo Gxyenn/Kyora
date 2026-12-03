@@ -359,3 +359,25 @@ fun TitikStatus(online: Boolean, ukuran: androidx.compose.ui.unit.Dp = 8.dp) {
     )
     Box(Modifier.size(ukuran).background(warna.copy(alpha = if (online) denyut else 1f), CircleShape))
 }
+
+/**
+ * Titik status di pojok kanan bawah avatar (dipakai di Chat Manager dan Chat Global).
+ * Membaca [com.kyora.app.data.Kehadiran]; kalau status orangnya belum diketahui, tidak digambar.
+ * Dipasang di dalam `Box` yang membungkus avatar.
+ */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.TitikStatusAvatar(
+    userId: String,
+    ukuran: androidx.compose.ui.unit.Dp = 10.dp,
+    latar: Color = com.kyora.app.ui.theme.KyoraCard,
+) {
+    val online = com.kyora.app.data.Kehadiran[userId] ?: return
+    Box(
+        Modifier
+            .align(androidx.compose.ui.Alignment.BottomEnd)
+            .background(latar, CircleShape)
+            .padding(2.dp),
+    ) {
+        TitikStatus(online, ukuran)
+    }
+}

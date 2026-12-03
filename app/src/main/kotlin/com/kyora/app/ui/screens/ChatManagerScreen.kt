@@ -538,12 +538,15 @@ private fun BarisOrang(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(
-            avatar,
-            nama,
-            size = 50.dp,
-            frameStyle = ProfilLencana[id]?.bingkai?.ifBlank { null } ?: frameStyle,
-        )
+        Box {
+            UserAvatar(
+                avatar,
+                nama,
+                size = 50.dp,
+                frameStyle = ProfilLencana[id]?.bingkai?.ifBlank { null } ?: frameStyle,
+            )
+            com.kyora.app.ui.components.TitikStatusAvatar(id)
+        }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
