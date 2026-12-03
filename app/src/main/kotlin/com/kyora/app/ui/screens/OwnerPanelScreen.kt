@@ -365,8 +365,6 @@ fun OwnerPanelScreen(
             onPick = { u -> kandidatAdmin = u; pilihAdmin = false },
         )
     }
-    // Pemilih gaya badge admin sudah DIPINDAH ke Panel Admin — pemilik maupun admin biasa
-    // mengatur gaya badge dari sana, bukan lagi dari panel ini.
     if (pilihBan) {
         UserPickerSheet(
             title = "Pilih akun untuk diblokir",
@@ -853,19 +851,6 @@ fun OwnerPanelScreen(
                                             if (!entry.isOwner) cabutAdmin = entry
                                         },
                                     )
-                                    if (ownerAsli) {
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                "Gaya badge diatur lewat Panel Admin",
-                                                color = KyoraMutedForeground,
-                                                fontSize = 10.sp,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                    }
                                 }
                                 if (admins.none { !it.isOwner }) {
                                     InfoLine("Belum ada admin tambahan.")

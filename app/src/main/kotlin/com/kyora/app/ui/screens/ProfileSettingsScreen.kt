@@ -359,10 +359,14 @@ fun ProfileSettingsScreen(
     }
     androidx.activity.compose.BackHandler(enabled = adaPerubahan && !sibuk) { tanyaKeluar = true }
     if (tanyaKeluar) {
+        // Sama seperti popup "Keluar dari akun?": judul terang, isi redup, dua tombol saja.
+        // Ketuk di luar popup = tetap mengedit.
         com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { tanyaKeluar = false },
             title = { Text("Simpan perubahan?") },
-            text = { Text("Kamu punya perubahan yang belum disimpan.") },
+            text = {
+                Text("Pilih Simpan untuk menyimpan perubahanmu, atau Batal untuk membuangnya.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     tanyaKeluar = false
@@ -370,13 +374,10 @@ fun ProfileSettingsScreen(
                 }) { Text("Simpan") }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = { tanyaKeluar = false }) { Text("Batal") }
-                    TextButton(onClick = {
-                        tanyaKeluar = false
-                        onBack()
-                    }) { Text("Buang", color = KyoraRose) }
-                }
+                TextButton(onClick = {
+                    tanyaKeluar = false
+                    onBack()
+                }) { Text("Batal") }
             },
         )
     }

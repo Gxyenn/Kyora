@@ -68,7 +68,7 @@ import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
 import com.kyora.app.ui.screens.BrowseScreen
 import com.kyora.app.ui.screens.BanScreen
-import com.kyora.app.ui.components.UserProfileSheet
+import com.kyora.app.ui.components.UserProfileScreen
 import com.kyora.app.ui.screens.ChatManagerScreen
 import com.kyora.app.ui.screens.ChatScreen
 import com.kyora.app.ui.screens.DetailScreen
@@ -1110,22 +1110,40 @@ private fun KyoraShell(
             }
         }
 
-        // Kartu profil tampil di lapisan paling atas, dari layar mana pun.
-        if (profileId != null) {
-            val id = profileId!!
-            UserProfileSheet(
-                profile = profile,
-                error = profileError,
-                isSelf = id == repo.currentUser?.id,
-                onDismiss = { profileId = null },
-                onChat = {
-                    val p = profile
-                    profileId = null
-                    // Kartu sendiri tidak menawarkan chat (lihat UserProfileSheet); tombolnya
-                    // hanya muncul untuk orang lain.
-                    nav.bukaChat(id, p?.displayName ?: "Pengguna", p?.avatarUrl)
-                },
-            )
+        // Halaman profil tampil di lapisan paling atas, dari layar mana pun. Masuk dan keluar
+        // dengan geser samping seperti halaman biasa (bukan popup bawah).
+        val idProfilAktif = profileId
+        var idProfilTampil by remember { mutableStateOf<String?>(null) }
+        if (idProfilAktif != null) idProfilTampil = idProfilAktif
+        androidx.compose.animation.AnimatedVisibility(
+            visible = idProfilAktif != null,
+            enter = androidx.compose.animation.slideInHorizontally(
+                androidx.compose.animation.core.tween(260),
+            ) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+            exit = androidx.compose.animation.slideOutHorizontally(
+                androidx.compose.animation.core.tween(220),
+            ) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)),
+        ) {
+            val id = idProfilTampil
+            if (id != null) {
+                UserProfileScreen(
+                    profile = profile,
+                    error = profileError,
+                    isSelf = id == repo.currentUser?.id,
+                    onBack = { profileId = null },
+                    onChat = {
+                        val p = profile
+                        profileId = null
+                        // Halaman sendiri tidak menawarkan chat; tombolnya hanya muncul untuk
+                        // orang lain.
+                        nav.bukaChat(id, p?.displayName ?: "Pengguna", p?.avatarUrl)
+                    },
+                    onEditProfile = {
+                        profileId = null
+                        nav.navigate(Routes.PROFILE_SETTINGS)
+                    },
+                )
+            }
         }
         }
     }

@@ -1,0 +1,430 @@
+package com.kyora.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyora.app.data.PublicProfile
+import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.kacaCair
+
+/**
+ * Halaman profil pengguna (bukan popup bawah): dibuka seperti halaman lain, dengan tombol
+ * kembali di pojok kiri atas.
+ *
+ * Susunan: sampul (background pilihan pengguna) → foto di tengah menimpa tepi sampul → nama,
+ * username, ID, label peran → tiga angka ringkas → tombol aksi → info pendukung.
+ *
+ * Semua angka berasal dari server (lama bergabung, jumlah komentar, status online / terakhir
+ * terlihat). Email hanya tampil bila server mengizinkannya (akun sendiri).
+ */
+@Composable
+fun UserProfileScreen(
+    profile: PublicProfile?,
+    error: String?,
+    isSelf: Boolean,
+    onBack: () -> Unit,
+    onChat: () -> Unit,
+    onEditProfile: () -> Unit = {},
+) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(com.kyora.app.ui.theme.KyoraBackground)
+            // Menyerap sentuhan supaya halaman di bawahnya tidak ikut tertekan.
+            .clickable(
+                interactionSource = androidx.compose.runtime.remember {
+                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                },
+                indication = null,
+            ) {},
+    ) {
+        when {
+            error != null || profile == null -> {
+                Column(Modifier.fillMaxSize()) {
+                    KyoraTopBar(title = "Profil", onBack = onBack)
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 60.dp, start = 24.dp, end = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (error != null) {
+                            Text(
+                                error,
+                                color = com.kyora.app.ui.theme.KyoraRose,
+                                fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        } else {
+                            LoadingDots()
+                        }
+                    }
+                }
+            }
+
+            else -> ProfilIsi(profile, isSelf, onBack, onChat, onEditProfile)
+        }
+    }
+}
+
+@Composable
+private fun ProfilIsi(
+    profile: PublicProfile,
+    isSelf: Boolean,
+    onBack: () -> Unit,
+    onChat: () -> Unit,
+    onEditProfile: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .navigationBarsPadding(),
+    ) {
+        // ── Sampul + foto ───────────────────────────────────────────────────────────────
+        Box(Modifier.fillMaxWidth()) {
+            ProfileBackdrop(
+                url = profile.backgroundUrl,
+                blur = profile.backgroundBlur,
+                modifier = Modifier.fillMaxWidth().height(232.dp),
+                radius = 0.dp,
+                type = profile.backgroundType,
+                scale = profile.backgroundScale,
+                shiftX = profile.backgroundShiftX,
+                shiftY = profile.backgroundShiftY,
+            )
+            // Pudar ke warna latar di bagian bawah supaya sampul menyatu dengan halaman.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.Transparent, com.kyora.app.ui.theme.KyoraBackground),
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .statusBarsPadding()
+                    .padding(start = 12.dp, top = 10.dp)
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    KyoraIcons.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 12.dp, top = 16.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TitikStatus(profile.online)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (profile.online) "Online" else "Offline",
+                    color = if (profile.online) Color(0xFF4ADE80) else Color(0xFFF87171),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            // Kotak foto memuat bingkai (±1,44× foto) tanpa clip, menimpa tepi bawah sampul.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 56.dp)
+                    .size(116.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                UserAvatar(
+                    profile.avatarUrl,
+                    profile.displayName,
+                    size = 80.dp,
+                    frameStyle = profile.avatarFrame.ifBlank { null },
+                )
+            }
+        }
+        Spacer(Modifier.height(64.dp))
+
+        // ── Identitas (rata tengah) ─────────────────────────────────────────────────────
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                profile.displayName,
+                color = KyoraForeground,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (profile.isOwner || profile.isDeveloper) {
+                Spacer(Modifier.width(6.dp))
+                DevBadge(size = 18.dp, gaya = profile.devTagStyle)
+            } else if (profile.isAdmin) {
+                Spacer(Modifier.width(6.dp))
+                AdminBadge(size = 18.dp)
+            }
+        }
+        if (profile.username.isNotBlank()) {
+            Text(
+                "@${profile.username}",
+                color = KyoraMutedForeground,
+                fontSize = 12.sp,
+                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            )
+        }
+        if (profile.publicId.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                KyoraIdChip(profile.publicId, fontSize = 9f)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            RoleChips(profile)
+        }
+
+        // ── Angka ringkas (semuanya data asli) ──────────────────────────────────────────
+        Spacer(Modifier.height(20.dp))
+        val (lamaNilai, lamaLabel) = lamaBergabung(profile.createdAt)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            AngkaRingkas(lamaNilai, lamaLabel, Modifier.weight(1f))
+            AngkaRingkas("${profile.comments}", "komentar", Modifier.weight(1f))
+            if (profile.online) {
+                AngkaRingkas("Online", "status", Modifier.weight(1f), warna = Color(0xFF4ADE80))
+            } else {
+                AngkaRingkas(
+                    waktuRingkas(profile.lastSeenAt).ifBlank { "-" },
+                    "terakhir terlihat",
+                    Modifier.weight(1f),
+                )
+            }
+        }
+
+        // ── Aksi ────────────────────────────────────────────────────────────────────────
+        Spacer(Modifier.height(20.dp))
+        if (isSelf) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraCard)
+                    .border(1.dp, KyoraPrimary.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .clickable { onEditProfile() }
+                    .padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(
+                    KyoraIcons.Edit,
+                    contentDescription = null,
+                    tint = KyoraForeground,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(Modifier.width(9.dp))
+                Text("Edit Profil", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                    .clickable { onChat() }
+                    .padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(
+                    KyoraIcons.Send,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    "Chat dengan ${profile.displayName}",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // ── Info pendukung ──────────────────────────────────────────────────────────────
+        Spacer(Modifier.height(20.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .kacaCair(RoundedCornerShape(20.dp), elevasi = 14.dp)
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (isSelf && profile.email.isNotBlank()) {
+                ProfileFact(KyoraIcons.Notif, "Email", profile.email)
+            }
+            ProfileFact(KyoraIcons.CalendarMonth, "Bergabung", tanggalRingkas(profile.createdAt))
+            ProfileFact(
+                KyoraIcons.History,
+                "Terakhir terlihat",
+                if (profile.online) "Sedang online" else waktuRingkas(profile.lastSeenAt).ifBlank { "belum tercatat" },
+            )
+        }
+        Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun AngkaRingkas(
+    nilai: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    warna: Color = KyoraForeground,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            nilai,
+            color = warna,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+        )
+        Text(label, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+/** Lama bergabung: hari, bulan, atau tahun — dihitung dari tanggal daftar yang dikirim server. */
+private fun lamaBergabung(createdAt: Long): Pair<String, String> {
+    if (createdAt <= 0L) return "-" to "bergabung"
+    val hari = ((System.currentTimeMillis() - createdAt) / 86_400_000L).coerceAtLeast(0L)
+    return when {
+        hari < 30 -> hari.coerceAtLeast(1L).toString() to "hari"
+        hari < 365 -> (hari / 30).toString() to "bulan"
+        else -> (hari / 365).toString() to "tahun"
+    }
+}
+
+/**
+ * **Satu** label peran saja, ditampilkan di tengah bawah identitas.
+ *
+ * Hanya pemilik asli yang memakai lencana DEVELOPER. Admin tampil sebagai ADMIN (atau label
+ * kustomnya), dan member biasa selalu tampil MEMBER.
+ */
+@Composable
+private fun RoleChips(profile: PublicProfile) {
+    if (profile.isOwner || profile.isAdmin || profile.isDeveloper) {
+        LencanaPeran(
+            isOwner = profile.isOwner || profile.isDeveloper,
+            role = profile.role,
+            tag = profile.tag,
+            devTagStyle = profile.devTagStyle,
+            adminTagStyle = profile.adminTagStyle,
+            fontSize = 9f,
+            denganMedali = false,
+        )
+        return
+    }
+    Chip(profile.tag.ifBlank { "MEMBER" }, KyoraMutedForeground)
+}
+
+@Composable
+private fun Chip(text: String, color: Color) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.16f))
+            .border(1.dp, color.copy(alpha = 0.42f), RoundedCornerShape(50))
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+    ) {
+        Text(text, color = color, fontSize = 9.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun ProfileFact(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Icon(
+            icon,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(9.dp))
+        Text(label, color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.width(104.dp))
+        Text(
+            value,
+            color = KyoraForeground,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Tanggal singkat `dd Mmm yyyy` tanpa perlu API waktu tambahan. */
+internal fun tanggalRingkas(epochMs: Long): String {
+    if (epochMs <= 0L) return "tidak diketahui"
+    return runCatching {
+        val fmt = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("id", "ID"))
+        fmt.format(java.util.Date(epochMs))
+    }.getOrDefault("tidak diketahui")
+}

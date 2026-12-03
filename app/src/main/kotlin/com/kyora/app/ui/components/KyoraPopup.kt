@@ -15,7 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraMutedForeground
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,13 +94,27 @@ fun KyoraAlertDialog(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 KyoraDragHandle()
             }
+            // Warna dasar yang sama untuk SEMUA popup: judul terang, isi redup. Tanpa ini teks
+            // yang tidak diberi warna jatuh ke warna bawaan Material dan terlihat kusam.
             if (title != null) {
                 Spacer(Modifier.height(6.dp))
-                title()
+                CompositionLocalProvider(
+                    LocalContentColor provides KyoraForeground,
+                    LocalTextStyle provides LocalTextStyle.current.merge(
+                        TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                    ),
+                ) { title() }
             }
             if (text != null) {
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.weight(1f, fill = false)) { text() }
+                Box(Modifier.weight(1f, fill = false)) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides KyoraMutedForeground,
+                        LocalTextStyle provides LocalTextStyle.current.merge(
+                            TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
+                        ),
+                    ) { text() }
+                }
             }
             Spacer(Modifier.height(20.dp))
             Row(
@@ -122,5 +145,15 @@ private fun TombolPopup(latar: Color, modifier: Modifier, isi: @Composable () ->
             .background(latar),
         contentAlignment = Alignment.Center,
         propagateMinConstraints = true,
-    ) { isi() }
+    ) {
+        // TextButton memakai warna `primary` (biru) — di atas pil biru jadi tak terbaca.
+        // Dibuat putih supaya semua popup seragam seperti "Keluar dari akun?".
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = Color.White)) {
+            CompositionLocalProvider(
+                LocalTextStyle provides LocalTextStyle.current.merge(
+                    TextStyle(fontWeight = FontWeight.Bold),
+                ),
+            ) { isi() }
+        }
+    }
 }
