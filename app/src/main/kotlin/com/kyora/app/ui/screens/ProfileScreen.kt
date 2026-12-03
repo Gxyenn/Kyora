@@ -419,38 +419,74 @@ private fun IdentityCard(
         }
 
         Spacer(Modifier.height(14.dp))
-        // Area foto dibuat lebih besar dan punya background sendiri (semua pengguna boleh memasang).
-        // Developer Utama mendapat bingkai aurora besar yang beranimasi mengelilingi areanya.
-        val IsiLatar: @Composable () -> Unit = {
+        // Sampul bergaya profil orang lain: identitas ditaruh DI ATAS background, di bawahnya
+        // pita gelap supaya teks terbaca. Bedanya, semuanya tetap rata tengah.
+        // Bingkai avatar menggambar sampai ±1,44× foto, jadi kotak foto dibuat 104dp (foto 72dp).
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(248.dp),
+        ) {
+            ProfileBackdrop(
+                url = backgroundUrl,
+                blur = backgroundBlur,
+                modifier = Modifier.fillMaxSize(),
+                radius = 22.dp,
+                type = backgroundType,
+                scale = backgroundScale,
+                shiftX = backgroundShiftX,
+                shiftY = backgroundShiftY,
+            )
             Box(
                 Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(176.dp),
+                    .height(118.dp)
+                    .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
+                    .background(Color.Black.copy(alpha = 0.42f)),
+            )
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ProfileBackdrop(
-                    url = backgroundUrl,
-                    blur = backgroundBlur,
-                    modifier = Modifier.fillMaxSize(),
-                    radius = 22.dp,
-                    type = backgroundType,
-                    scale = backgroundScale,
-                    shiftX = backgroundShiftX,
-                    shiftY = backgroundShiftY,
-                )
-                Column(
-                    Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        // Ruang harus memuat bingkai (1,44× foto). Foto 92dp → ±132dp, muat di
-                        // area 176dp bersama label peran di bawahnya.
-                        Modifier
-                            .background(Color.White.copy(alpha = 0.05f), CircleShape)
-                            .padding(4.dp),
-                    ) {
-                        UserAvatar(avatarUrl, name, 92.dp, frameStyle = avatarFrame.ifBlank { null })
+                Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                    UserAvatar(avatarUrl, name, 72.dp, frameStyle = avatarFrame.ifBlank { null })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        name,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (sebagaiDeveloper) {
+                        Spacer(Modifier.width(6.dp))
+                        DevBadge(size = 18.dp, gaya = devTagStyle)
+                    } else if (role == UserRole.ADMIN) {
+                        Spacer(Modifier.width(6.dp))
+                        AdminBadge(size = 18.dp)
                     }
-                    Spacer(Modifier.height(7.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                if (sebagaiDeveloper || role == UserRole.ADMIN) {
+                    val akun = com.kyora.app.KyoraApplication.repo.currentUser
+                    // Pita yang sama seperti di chat; medalinya sudah ada di samping nama.
+                    com.kyora.app.ui.components.LencanaPeran(
+                        isOwner = sebagaiDeveloper,
+                        role = role,
+                        tag = akun?.tag.orEmpty(),
+                        devTagStyle = devTagStyle,
+                        adminTagStyle = akun?.adminTagStyle.orEmpty(),
+                        fontSize = 9f,
+                        denganMedali = false,
+                    )
+                } else {
                     Text(
                         pangkat,
                         color = Color.White,
@@ -464,51 +500,16 @@ private fun IdentityCard(
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    email,
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        IsiLatar()
-
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                name,
-                color = KyoraForeground,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (sebagaiDeveloper) {
-                Spacer(Modifier.width(6.dp))
-                DevBadge(size = 18.dp, gaya = devTagStyle)
-            } else if (role == UserRole.ADMIN) {
-                Spacer(Modifier.width(6.dp))
-                AdminBadge(size = 18.dp)
-            }
-        }
-        if (sebagaiDeveloper || role == UserRole.ADMIN) {
-            Spacer(Modifier.height(6.dp))
-            val akun = com.kyora.app.KyoraApplication.repo.currentUser
-            // Pita yang sama seperti di chat; medalinya sudah ada di samping nama.
-            com.kyora.app.ui.components.LencanaPeran(
-                isOwner = sebagaiDeveloper,
-                role = role,
-                tag = akun?.tag.orEmpty(),
-                devTagStyle = devTagStyle,
-                adminTagStyle = akun?.adminTagStyle.orEmpty(),
-                fontSize = 9f,
-                denganMedali = false,
-            )
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            email,
-            color = KyoraMutedForeground,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
 
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
