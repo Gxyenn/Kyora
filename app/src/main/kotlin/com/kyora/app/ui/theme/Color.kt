@@ -25,7 +25,14 @@ val KyoraForeground = Color(0xFFF5F4F8)
  * diubah dan tidak ada satu pun yang jadi error compile. Nilainya diperbarui oleh
  * [StyleStore] setiap kali tema dimuat atau disimpan.
  */
-var KyoraCard = Color(0xFF121A2B)
+/**
+ * Permukaan kartu = **kaca putih tipis** di atas latar halaman, bukan blok gelap pekat.
+ *
+ * Dulu `0xFF121A2B` (gelap solid): setiap kartu tampak seperti kotak yang ditempel di halaman.
+ * Sekarang putih 8% sehingga latar halaman (dan semburat warnanya) tetap terlihat menembus —
+ * bahasa yang sama dengan pil statistik & panel menu di Profil.
+ */
+var KyoraCard = Color(0x14FFFFFF)
     private set
 val KyoraCardForeground = Color(0xFFF5F4F8)
 // Warna aksen utama kini DINAMIS: berubah otomatis mengikuti pilihan aksen pengguna
@@ -153,14 +160,16 @@ private fun campur(a: Color, b: Color, t: Float): Color = Color(
  */
 fun turunkanWarnaPermukaan(aksen: Aksen) {
     val dasar = Color(aksen.primary)
-    KyoraCard = campur(Color(0xFF121A2B), dasar, 0.02f)
-    KyoraBorder = campur(Color(0xFF25324B), dasar, 0.06f)
+    // Permukaan & garis tetap kaca putih tipis; aksen hanya mewarnai sedikit supaya tiap tema
+    // terasa berbeda tanpa kembali menjadi blok gelap.
+    KyoraCard = campur(Color(0x14FFFFFF), dasar, 0.06f)
+    KyoraBorder = campur(Color(0x1FFFFFFF), dasar, 0.06f)
     KyoraMutedForeground = campur(Color(0xFFA1ADC4), dasar, 0.04f)
 }
 
 /** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
-val KacaIsi = Color(0xFF172136)
-val KacaGaris = Color(0x26FFFFFF)
+val KacaIsi = Color(0x14FFFFFF)
+val KacaGaris = Color(0x1FFFFFFF)
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
 val KacaDialog = Color(0xFF121A2B)

@@ -31,17 +31,29 @@ import androidx.compose.ui.unit.dp
  *  hadir di bayangan. Dengan begitu kaca ini bekerja untuk kedelapan aksen Kyora.
  * ══════════════════════════════════════════════════════════════════════════════════════════ */
 
-/** Lapisan 1 — isi kaca: kilau di atas, memudar, lalu sedikit menyala di kaki. */
-val KacaCairIsi: Brush = Brush.verticalGradient(0f to Color(0xFF172136), 1f to Color(0xFF131C2F))
+/**
+ * Lapisan 1 — isi kaca: **putih transparan**, sedikit lebih terang di tepi atas lalu memudar.
+ *
+ * Sebelumnya berupa gradien gelap pekat (#172136 → #131C2F) sehingga setiap kartu menutup latar
+ * halaman. Kini latar tembus: warna khas halaman (semburat ungu, bintang, sampul) tetap terlihat,
+ * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
+ */
+val KacaCairIsi: Brush = Brush.verticalGradient(
+    0f to Color(0x17FFFFFF),
+    1f to Color(0x0DFFFFFF),
+)
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
 val KacaCairKilau: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Transparent)
 
-/** Lapisan 3 — garis tepi: terang di sisi cahaya, gelap-tipis di tengah, menyala di ujung. */
-val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color(0x3393C5FD), 1f to Color(0x1493C5FD))
+/** Lapisan 3 — garis tepi: hairline putih, sedikit lebih terang di sisi cahaya. */
+val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color(0x26FFFFFF), 1f to Color(0x14FFFFFF))
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
-val KacaCairIsiTipis: Brush = Brush.verticalGradient(0f to Color(0xFF131C2F), 1f to Color(0xFF131C2F))
+val KacaCairIsiTipis: Brush = Brush.verticalGradient(
+    0f to Color(0x12FFFFFF),
+    1f to Color(0x12FFFFFF),
+)
 
 /**
  * Permukaan kaca cair lengkap: bayangan lembut berwarna aksen, isi bergradien, kilau, dan garis

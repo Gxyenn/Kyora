@@ -7,6 +7,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -25,7 +26,9 @@ private val KyoraColors = darkColorScheme(
     onTertiary = KyoraAccentForeground,
     background = KyoraBackground,
     onBackground = KyoraForeground,
-    surface = KyoraCard,
+    // Material tetap memakai permukaan gelap solid: popup/sheet bawaan Material butuh latar
+    // yang tidak tembus, sedangkan kartu aplikasi memakai kaca putih tipis (KyoraCard).
+    surface = Color(0xFF121A2B),
     onSurface = KyoraForeground,
     surfaceVariant = KyoraMuted,
     onSurfaceVariant = KyoraMutedForeground,
