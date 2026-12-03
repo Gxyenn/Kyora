@@ -168,9 +168,25 @@ val KacaDialog = Color(0xFF121A2B)
 /** Biru pekat polos untuk isi popup: tombol, ikon, dan penanda. Tanpa gradien atau kilap putih. */
 val KyoraBiruPopup = Color(0xFF7C3AED)
 
-/** Palet gradien ikon — aneka warna, dipilih stabil dari teks supaya satu fitur selalu sewarna. */
+/**
+ * Palet gradien ikon — **aneka warna** lagi, seperti versi awal Kyora.
+ *
+ * Sempat disederhanakan jadi satu ungu saja, akibatnya semua ikon fitur tampak sama dan kartu
+ * terasa datar. Sekarang tiap fitur memakai warna pastel yang berbeda (merah muda, sian, violet,
+ * magenta, amber, emas, hijau zamrud, biru), dipilih stabil dari teks supaya satu fitur selalu
+ * sewarna. Warna latar tetap gelap, jadi ikon berwarna inilah yang jadi penanda tiap menu.
+ */
 val PaletGradien: List<List<Color>> = listOf(
-    listOf(Color(0xFF8B5CF6), Color(0xFF8B5CF6)),
+    listOf(Color(0xFFFF8FB1), Color(0xFFE5388A)), // merah muda
+    listOf(Color(0xFF6FE3F2), Color(0xFF2CA6C9)), // sian
+    listOf(Color(0xFFA78BFA), Color(0xFF6D28D9)), // violet
+    listOf(Color(0xFFF0A6FF), Color(0xFFB44BC9)), // magenta
+    listOf(Color(0xFFFFC661), Color(0xFFF2761E)), // amber
+    listOf(Color(0xFFFFD86B), Color(0xFFD9A21B)), // emas
+    listOf(Color(0xFF6EE7B7), Color(0xFF22A06B)), // hijau zamrud
+    listOf(Color(0xFF93C5FD), Color(0xFF2563EB)), // biru
+    listOf(Color(0xFFFDA4AF), Color(0xFFE5484D)), // merah lembut
+    listOf(Color(0xFF7DD3FC), Color(0xFF0EA5E9)), // biru langit
 )
 fun gradienDari(seed: String): List<Color> =
     PaletGradien[(seed.hashCode() and 0x7fffffff) % PaletGradien.size]

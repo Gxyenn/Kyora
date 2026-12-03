@@ -37,26 +37,29 @@ import com.kyora.app.ui.theme.KacaDialog
 import com.kyora.app.ui.theme.KyoraSecondary
 
 /**
- * Permukaan bersama semua popup: warna polos, sudut besar, dan bingkai biru tipis.
+ * Permukaan bersama semua popup: warna polos, sudut besar, dan bingkai hairline netral.
  * Dipasang sebelum `padding` pemanggil.
+ *
+ * Bingkainya sengaja **putih transparan**, bukan ungu: garis ungu 1 dp di sekeliling popup
+ * membuat panel terasa "ditempel" dan terlalu ramai. Aksen ungu tetap dipakai pada tombol aksi.
  */
 fun Modifier.permukaanPopup(): Modifier {
-    val bentuk = RoundedCornerShape(30.dp)
+    val bentuk = RoundedCornerShape(28.dp)
     return this
         .clip(bentuk)
         .background(KacaDialog)
-        .border(1.dp, KyoraBiruPopup.copy(alpha = 0.45f), bentuk)
+        .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
 }
 
-/** Garis kecil biru di puncak popup dan sheet. */
+/** Garis kecil di puncak popup dan sheet — netral, tanpa warna aksen. */
 @Composable
 fun KyoraDragHandle() {
     Box(
         Modifier
             .padding(top = 12.dp, bottom = 10.dp)
-            .size(width = 46.dp, height = 5.dp)
+            .size(width = 44.dp, height = 4.dp)
             .clip(RoundedCornerShape(50))
-            .background(KyoraBiruPopup)
+            .background(Color.White.copy(alpha = 0.22f))
     )
 }
 

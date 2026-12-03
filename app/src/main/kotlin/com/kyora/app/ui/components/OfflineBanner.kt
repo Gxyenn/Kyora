@@ -81,7 +81,7 @@ fun OfflineBanner(
             .background(com.kyora.app.ui.theme.KacaDialog)
             .border(
                 1.dp,
-                com.kyora.app.ui.theme.KyoraBiruPopup.copy(alpha = 0.45f),
+                com.kyora.app.ui.theme.KyoraHairline,
                 RoundedCornerShape(16.dp),
             )
             .clickable(interactionSource = interaksi, indication = null) { onOpenDownloads() }

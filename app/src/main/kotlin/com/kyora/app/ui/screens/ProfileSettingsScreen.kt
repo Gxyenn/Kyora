@@ -446,7 +446,7 @@ fun ProfileSettingsScreen(
                         .fillMaxWidth()
                         .clip(bentukKartu)
                         .background(KyoraCard)
-                        .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), bentukKartu)
+                        .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentukKartu)
                         .padding(bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -549,8 +549,8 @@ fun ProfileSettingsScreen(
                         Row(
                             Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(KyoraPrimary.copy(alpha = 0.14f))
-                                .border(1.dp, KyoraPrimary.copy(alpha = 0.32f), RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(50))
                                 .clickable {
                                     clipboard.setText(
                                         androidx.compose.ui.text.AnnotatedString(user?.publicId.orEmpty()),
@@ -634,7 +634,7 @@ fun ProfileSettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(com.kyora.app.ui.theme.KyoraSecondary)
-                            .border(1.5.dp, KyoraPrimary.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(16.dp))
                             .padding(horizontal = 14.dp, vertical = 15.dp),
                     ) {
                         if (namaBaru.isEmpty()) {

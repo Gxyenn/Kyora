@@ -254,7 +254,7 @@ internal fun KartuBagian(
             .fillMaxWidth()
             .clip(bentuk)
             .background(KyoraCard)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.18f), bentuk)
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

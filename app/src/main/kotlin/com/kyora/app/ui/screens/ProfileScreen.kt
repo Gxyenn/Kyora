@@ -68,6 +68,7 @@ import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
@@ -153,7 +154,7 @@ fun ProfileScreen(
             // Padding horizontal ditangani per-item: kartu sampul profil harus full-bleed,
             // dari tepi kiri/kanan sampai ke paling atas layar.
             contentPadding = PaddingValues(top = 0.dp, bottom = 128.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (user == null) {
                 item {
@@ -209,60 +210,59 @@ fun ProfileScreen(
                     if (user == null) {
                         add(BentoTile(KyoraIcons.Settings, "Pengaturan",
                             "Notifikasi, kualitas video, dan gestur",
-                            onOpenProfileSettings))
+                            listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8)), onOpenProfileSettings))
                     }
                     add(BentoTile(KyoraIcons.Download, "Unduhan",
                         if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
-                        onOpenDownloads))
+                        listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)), onOpenDownloads))
                     add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
                         "Hapus cache API untuk melegakan penyimpanan",
-                        onClick = {
-                            repo.api.clearCache(); cacheCleared = true
-                        }))
+                        listOf(Color(0xFFFFB86B), Color(0xFFF2761E))) {
+                        repo.api.clearCache(); cacheCleared = true
+                    })
                     add(BentoTile(KyoraIcons.History, "Sinkron Akun",
                         if (repo.cloud.configured) "Tarik ulang koleksi & riwayat dari akun" else "Data tersimpan di perangkat ini",
-                        onClick = {
-                            if (repo.cloud.configured) {
-                                scope.launch {
-                                    repo.pullFromCloud()
-                                    bookmarkCount = repo.favourites().size
-                                    historyCount = repo.history().size
-                                }
+                        listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8))) {
+                        if (repo.cloud.configured) {
+                            scope.launch {
+                                repo.pullFromCloud()
+                                bookmarkCount = repo.favourites().size
+                                historyCount = repo.history().size
                             }
-                        }))
+                        }
+                    })
                     if (pemilikDev) {
                         // Developer Utama memakai Panel Developer (filter kata Chat Global ada
                         // di tab Ringkasan di sana) — TIDAK diberi tile Panel Admin juga,
                         // supaya panelnya tidak ganda.
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Developer",
                             "Admin, pengumuman, perawatan, dan rilis",
-                            onOpenOwnerPanel))
+                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenOwnerPanel))
                     } else if (user?.role == UserRole.ADMIN) {
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Admin",
                             "Pengguna, blokir, dan filter kata Chat Global",
-                            onOpenAdminPanel))
+                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenAdminPanel))
                     }
                     add(BentoTile(KyoraIcons.Send, "Kirim Masukan",
                         "Lapor bug atau saran fitur, rahasia ke Developer",
-                        onClick = { tampilFeedback = true }))
+                        listOf(Color(0xFF7FA8FF), Color(0xFF3B5BDB))) { tampilFeedback = true })
                     add(BentoTile(KyoraIcons.Lock, "Kebijakan Privasi",
                         "Cara Kyora menjaga datamu",
-                        onOpenPrivacy))
+                        listOf(Color(0xFF8BE28B), Color(0xFF2EA043)), onOpenPrivacy))
                     add(BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
                         "Versi dan info Kyora",
-                        onClick = { showAppInfo = true }))
+                        listOf(Color(0xFF93C5FD), Color(0xFF2563EB))) { showAppInfo = true })
                     if (user != null) {
                         add(BentoTile(KyoraIcons.Logout, "Keluar",
                             "Keluar dari akun Google ini",
-                            onClick = { showSignOut = true },
-                            bahaya = true))
+                            listOf(Color(0xFFFF6B6B), Color(0xFFC92A2A))) { showSignOut = true })
                     }
                 }
                 val baris = tiles.chunked(2)
                 items(baris.size) { i ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         baris[i].forEach { BentoCard(it, Modifier.weight(1f)) }
                         if (baris[i].size == 1) Spacer(Modifier.weight(1f))
@@ -359,13 +359,13 @@ private fun GlassPill(label: String?, icon: androidx.compose.ui.graphics.vector.
             .background(Color.White.copy(alpha = 0.08f))
             .border(1.dp, GlassLine, RoundedCornerShape(50))
             .clickable { onClick() }
-            .padding(horizontal = if (label != null) 14.dp else 10.dp, vertical = 9.dp),
+            .padding(horizontal = if (label != null) 16.dp else 11.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = label ?: "Pengaturan", tint = KyoraForeground, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = label ?: "Pengaturan", tint = KyoraForeground, modifier = Modifier.size(18.dp))
         if (label != null) {
-            Spacer(Modifier.width(7.dp))
-            Text(label, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -486,7 +486,7 @@ private fun IdentityCard(
             Text(
                 name,
                 color = KyoraForeground,
-                fontSize = 21.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -549,7 +549,7 @@ private fun IdentityCard(
         Text(
             email,
             color = KyoraMutedForeground,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
@@ -561,14 +561,14 @@ private fun IdentityCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(com.kyora.app.ui.theme.KacaBrush)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(16.dp))
-                .padding(vertical = 12.dp),
+                .border(1.dp, KyoraHairline, RoundedCornerShape(18.dp))
+                .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MiniStat("Bookmark", bookmarkCount.toString(), Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(26.dp).background(GlassLine))
+            Box(Modifier.width(1.dp).height(30.dp).background(GlassLine))
             MiniStat("Riwayat", historyCount.toString(), Modifier.weight(1f))
         }
     }
@@ -578,62 +578,55 @@ private class BentoTile(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val title: String,
     val subtitle: String,
+    /** Warna ikon: kembali memakai gradien berwarna seperti versi lama. */
+    val gradient: List<Color>,
     val onClick: () -> Unit,
-    /** `true` untuk aksi destruktif (Keluar): ikon diberi rona rose, bukan gradien pelangi. */
-    val bahaya: Boolean = false,
 )
 
 @Composable
 private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
-    // Ukuran dirapatkan mengikuti kartu riwayat: ikon lebih kecil, teks lebih rapat, dan
-    // tinggi kartu jauh lebih pendek — supaya deret menu di Profil tidak memakan layar.
-    // Kotak ikonnya kaca netral (senada chat global); hanya aksi destruktif yang berwarna.
-    val bentuk = RoundedCornerShape(18.dp)
+    // Ukuran sedikit dilonggarkan supaya kartu tidak lagi terlihat gepeng: ikon 40 dp,
+    // judul 13.5 sp (boleh dua baris seperti kartu beranda), dan tinggi seragam 132 dp —
+    // semua kartu dalam satu baris jadi sejajar, tidak ada yang menggantung.
+    val bentuk = RoundedCornerShape(20.dp)
     Column(
         modifier
-            .height(100.dp)
+            .height(132.dp)
             .kacaCair(bentuk, elevasi = 10.dp)
             .kyoraClickable(onClick = tile.onClick)
-            .padding(12.dp),
+            .padding(13.dp),
     ) {
         Box(
             Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(
-                    if (tile.bahaya) com.kyora.app.ui.theme.KyoraRose.copy(alpha = 0.16f)
-                    else Color.White.copy(alpha = 0.08f),
-                )
-                .border(
-                    1.dp,
-                    if (tile.bahaya) com.kyora.app.ui.theme.KyoraRose.copy(alpha = 0.32f)
-                    else Color.White.copy(alpha = 0.12f),
-                    RoundedCornerShape(11.dp),
-                ),
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(com.kyora.app.ui.theme.kilapBrush(tile.gradient))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 tile.icon,
                 contentDescription = null,
-                tint = if (tile.bahaya) com.kyora.app.ui.theme.KyoraRose else KyoraForeground,
-                modifier = Modifier.size(18.dp),
+                tint = Color.White,
+                modifier = Modifier.size(21.dp),
             )
         }
         Spacer(Modifier.weight(1f))
         Text(
             tile.title,
             color = KyoraForeground,
-            fontSize = 12.5.sp,
+            fontSize = 13.5.sp,
+            lineHeight = 16.5.sp,
             fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             tile.subtitle,
             color = KyoraMutedForeground,
-            fontSize = 9.5.sp,
-            lineHeight = 13.sp,
+            fontSize = 10.sp,
+            lineHeight = 13.5.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -643,8 +636,9 @@ private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
 @Composable
 private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-        Text(label, color = KyoraMutedForeground, fontSize = 10.sp)
+        Text(value, color = KyoraForeground, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = KyoraMutedForeground, fontSize = 11.sp)
     }
 }
 
@@ -659,26 +653,26 @@ private fun SignedOutCard(onLogin: () -> Unit) {
             .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(KyoraIcons.AccountCircle, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(38.dp))
-        Spacer(Modifier.height(10.dp))
-        Text("Belum masuk", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
+        Icon(KyoraIcons.AccountCircle, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(44.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("Belum masuk", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(5.dp))
         Text(
             "Masuk dengan Google untuk menyimpan bookmark, riwayat, dan berkomentar.",
             color = KyoraMutedForeground,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Row(
             Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 .clickable { onLogin() }
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(horizontal = 22.dp, vertical = 12.dp),
         ) {
-            Text("Masuk dengan Google", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            Text("Masuk dengan Google", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
