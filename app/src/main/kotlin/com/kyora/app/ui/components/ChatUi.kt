@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -332,7 +335,7 @@ fun ChatKolomTulis(
  * layar chat memakainya supaya kolom tulis tidak tertutup mini player.
  */
 object RuangBawah {
-    var mini by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.Dp.Zero)
+    var mini by androidx.compose.runtime.mutableStateOf(0.dp)
 }
 
 /** Inset bawah layar chat: yang terbesar dari keyboard, navbar, atau Mini Player. */
