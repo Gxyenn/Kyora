@@ -76,7 +76,7 @@ data class GayaTagDev(
     /** Bentuk tersimpan di server: `warna.bentuk.ikon[.tema][.bingkai]`, mis. `violet.pita.star.aurora.glow`. */
     val kode: String get() = buildString {
         append(warna.id); append('.'); append(bentuk.id); append('.'); append(ikon.id)
-        tema?.let { append('.'); append(it.id) }
+        if (tema != null || bingkai != null) { append('.'); append(tema?.id ?: "klasik") }
         bingkai?.let { append('.'); append(it.id) }
     }
 }
@@ -432,6 +432,8 @@ fun TagDevBanner(
     teks: String = "DEVELOPER",
     fontSize: Float = 8.5f,
     animasi: Boolean = true,
+    /** `true` = megah (sayap + kerlip, untuk Developer); `false` = rapi (untuk Admin). */
+    megah: Boolean = true,
 ) {
     // Dibaca hanya saat menggambar, jadi animasinya tidak memicu recompose.
     val waktu = waktuLencana(animasi)
@@ -440,7 +442,7 @@ fun TagDevBanner(
     val temaAktif = style.tema?.takeIf { it.id != "klasik" }
     val warna = style.warna.warna
     val kedua = warnaPasangan(warna, temaAktif)
-    val kuatPendar = 0.7f + (temaAktif?.glow ?: 0.2f)
+    val kuatPendar = if (megah) 0.7f + (temaAktif?.glow ?: 0.2f) else 0.45f
 
     // Tinggi pita diperkirakan dari ukuran teksnya; dipakai untuk menghitung ruang ujung.
     val tinggi = fontSize.dp + 7.dp
@@ -449,7 +451,7 @@ fun TagDevBanner(
     Box(
         modifier
             // Ruang untuk sayap di kiri dan kanan.
-            .padding(horizontal = tinggi * 0.45f)
+            .padding(horizontal = if (megah) tinggi * 0.45f else 0.dp)
             .drawWithCache {
                 val w = size.width
                 val h = size.height
@@ -464,7 +466,7 @@ fun TagDevBanner(
                     val kepak = sin(dua * t * 5f) * h * 0.10f
 
                     // Sayap tiga helai di tiap ujung.
-                    listOf(-1f, 1f).forEach { sisi ->
+                    if (megah) listOf(-1f, 1f).forEach { sisi ->
                         val tepi = if (sisi < 0f) h * 0.22f else w - h * 0.22f
                         repeat(3) { i ->
                             val pangkal = Offset(tepi, h * (0.45f + i * 0.16f))
@@ -531,7 +533,7 @@ fun TagDevBanner(
                     drawContent()
 
                     // Kerlip bergantian di sekitar pita.
-                    listOf(Offset(w * 0.14f, 0f), Offset(w * 0.86f, h * 0.06f), Offset(w * 0.64f, h)).forEachIndexed { i, o ->
+                    if (megah) listOf(Offset(w * 0.14f, 0f), Offset(w * 0.86f, h * 0.06f), Offset(w * 0.64f, h)).forEachIndexed { i, o ->
                         val nyala = sin(dua * (t * 4f + i / 3f)).coerceAtLeast(0f)
                         kerlipLencana(o, h * 0.30f * nyala)
                     }

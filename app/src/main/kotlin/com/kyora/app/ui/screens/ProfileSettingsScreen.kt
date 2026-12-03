@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -145,9 +146,13 @@ fun ProfileSettingsScreen(
     // dikirim ke server saat Simpan ditekan.
     val pemilik = com.kyora.app.data.AccountConfig.isOwner(user?.email)
     // Kartu gaya tag: Developer (pemilik) DAN admin — keduanya boleh mengatur gaya pitanya.
-    val bolehAturTag = pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN
-    var tagTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(user?.devTagStyle).kode) }
-    var tagDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(user?.devTagStyle)) }
+    val adalahDev = pemilik || user?.isDeveloper == true ||
+        user?.tag.orEmpty().trim().equals("developer", ignoreCase = true)
+    val bolehAturTag = adalahDev || user?.role == com.kyora.app.data.UserRole.ADMIN
+    // Developer menyimpan gayanya di devTagStyle; Admin di adminTagStyle (terpisah).
+    val kodeAwalTag = if (adalahDev) user?.devTagStyle else user?.adminTagStyle?.ifBlank { null } ?: "azure.kapsul.perisai"
+    var tagTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalTag).kode) }
+    var tagDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalTag)) }
     // Bingkai foto — khusus Developer & admin. Banyak bingkai bisa dipakai sekaligus.
     var bingkaiTersimpan by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
     var bingkaiDipilih by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
@@ -287,7 +292,7 @@ fun ProfileSettingsScreen(
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan nama" }
             }
             if (gagalPesan == null && bolehAturTag && tagDipilih.kode != tagTersimpan) {
-                repo.simpanGayaTagDev(tagDipilih.kode)
+                repo.simpanGayaTagDev(tagDipilih.kode, adalahDev)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan tag" }
             }
             if (gagalPesan == null && (pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) &&
@@ -622,154 +627,98 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            // Tag Developer - khusus Developer & admin, sejajar dengan ganti foto dan nama.
+            // Paket lencana — gaya siap pakai. Admin memakai paket Admin; paket Developer terlihat
+            // tetapi terkunci. Developer boleh memakai keduanya.
             if (bolehAturTag) {
                 item {
-                    KartuBagian(KyoraIcons.Verified, "Tag Developer", "Warna, gradien, bentuk, dan ikon pita namamu.") {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            TagDevBanner(style = tagDipilih, fontSize = 10f)
-                        }
-                        Spacer(Modifier.height(16.dp))
-
-                        Text("Warna", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(9.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            items(WARNA_TAG_DEV, key = { it.id }) { w ->
-                                PilihanWarna(w, terpilih = tagDipilih.warna.id == w.id) {
-                                    tagDipilih = tagDipilih.copy(warna = w)
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-                        Text("Bentuk ujung", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(9.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(BENTUK_TAG_DEV, key = { it.id }) { b ->
-                                PilihanBentuk(b, tagDipilih.warna.warna, tagDipilih.bentuk == b) {
-                                    tagDipilih = tagDipilih.copy(bentuk = b)
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-                        Text("Gradien", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(9.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(TEMA_TAG_DEV, key = { it.id }) { t ->
-                                val terpilih = (tagDipilih.tema?.id ?: "klasik") == t.id
-                                val bentukChip = RoundedCornerShape(12.dp)
-                                Text(
-                                    if (t.id == "klasik") "Otomatis" else t.nama,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(bentukChip)
-                                        .background(isianTag(tagDipilih.warna.warna, t))
-                                        .border(
-                                            if (terpilih) 2.dp else 1.dp,
-                                            if (terpilih) Color.White else Color.White.copy(alpha = 0.18f),
-                                            bentukChip,
-                                        )
-                                        .clickable {
-                                            tagDipilih = tagDipilih.copy(tema = t.takeIf { it.id != "klasik" })
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                )
-                            }
-                        }
-
-                        // Gradien eksklusif — hanya Developer Utama yang melihat & memilih.
-                        if (pemilik) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                "Gradien Developer Utama",
-                                color = com.kyora.app.ui.theme.KyoraGold,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Black,
+                    KartuBagian(
+                        KyoraIcons.Verified,
+                        "Paket Lencana",
+                        if (adalahDev) "Pilih satu paket lencana. Paket Developer lebih megah."
+                        else "Pilih satu paket lencana Admin. Paket Developer khusus Developer.",
+                    ) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            TagDevBanner(
+                                style = tagDipilih,
+                                teks = if (adalahDev) "DEVELOPER" else "ADMIN",
+                                fontSize = 10.5f,
+                                megah = adalahDev,
                             )
-                            Spacer(Modifier.height(9.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(TEMA_TAG_DEV_UTAMA, key = { it.id }) { t ->
-                                    val terpilih = tagDipilih.tema?.id == t.id
-                                    val bentukChip = RoundedCornerShape(12.dp)
-                                    Text(
-                                        t.nama,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .clip(bentukChip)
-                                            .background(isianTag(tagDipilih.warna.warna, t))
-                                            .border(
-                                                if (terpilih) 2.dp else 1.dp,
-                                                if (terpilih) com.kyora.app.ui.theme.KyoraGold
-                                                else com.kyora.app.ui.theme.KyoraGold.copy(alpha = 0.4f),
-                                                bentukChip,
-                                            )
-                                            .clickable {
-                                                tagDipilih = tagDipilih.copy(tema = t)
+                        }
+                        Spacer(Modifier.height(14.dp))
+
+                        @Composable
+                        fun DaftarPaket(judul: String, daftar: List<com.kyora.app.ui.components.PaketLencana>, terkunci: Boolean) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(judul, color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                if (terkunci) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(KyoraIcons.Lock, null, tint = KyoraMutedForeground, modifier = Modifier.size(12.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            daftar.chunked(2).forEach { baris ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    baris.forEach { paket ->
+                                        val terpilih = !terkunci && tagDipilih.kode == paket.kode
+                                        val bentukKotak = RoundedCornerShape(14.dp)
+                                        Column(
+                                            Modifier
+                                                .weight(1f)
+                                                .clip(bentukKotak)
+                                                .background(
+                                                    if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
+                                                    else Color.White.copy(alpha = 0.05f)
+                                                )
+                                                .border(
+                                                    if (terpilih) 2.dp else 1.dp,
+                                                    if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.10f),
+                                                    bentukKotak,
+                                                )
+                                                .clickable {
+                                                    if (terkunci) {
+                                                        galat = true
+                                                        pesan = "Paket Developer hanya bisa dipakai Developer."
+                                                    } else {
+                                                        tagDipilih = gayaTagDev(paket.kode)
+                                                    }
+                                                }
+                                                .padding(vertical = 12.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Box(
+                                                Modifier.height(34.dp).graphicsLayer { alpha = if (terkunci) 0.5f else 1f },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                TagDevBanner(
+                                                    style = gayaTagDev(paket.kode),
+                                                    teks = if (paket.khususDev) "DEVELOPER" else "ADMIN",
+                                                    fontSize = 8.5f,
+                                                    animasi = terpilih,
+                                                    megah = paket.khususDev,
+                                                )
                                             }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-                        Text("Ikon", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(9.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            items(IKON_TAG_DEV, key = { it.id }) { i ->
-                                PilihanIkon(i, tagDipilih.warna.warna, tagDipilih.ikon.id == i.id) {
-                                    tagDipilih = tagDipilih.copy(ikon = i)
-                                }
-                            }
-                        }
-
-                        // Bingkai di sekeliling medali centang Developer — dua gaya terakhir
-                        // (Aurora & Kaisar) khusus Developer Utama.
-                        Spacer(Modifier.height(16.dp))
-                        Text("Bingkai medali", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(9.dp))
-                        val daftarBingkaiTag =
-                            if (pemilik) BingkaiTagDev.entries
-                            else BingkaiTagDev.entries.filter {
-                                it != BingkaiTagDev.AURORA && it != BingkaiTagDev.KAISAR
-                            }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DevBadge(size = 26.dp, gaya = tagDipilih.kode)
-                            Spacer(Modifier.width(12.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(daftarBingkaiTag, key = { it.id }) { b ->
-                                    val terpilih = (tagDipilih.bingkai?.id ?: "bawaan") == b.id
-                                    val bentukChip = RoundedCornerShape(12.dp)
-                                    Text(
-                                        b.nama,
-                                        color = if (terpilih) KyoraForeground else KyoraMutedForeground,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .clip(bentukChip)
-                                            .background(
-                                                if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
-                                                else Color.White.copy(alpha = 0.05f)
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                paket.nama,
+                                                color = if (terpilih) KyoraForeground else KyoraMutedForeground,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = if (terpilih) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
                                             )
-                                            .border(
-                                                if (terpilih) 2.dp else 1.dp,
-                                                if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.18f),
-                                                bentukChip,
-                                            )
-                                            .clickable {
-                                                tagDipilih = tagDipilih.copy(bingkai = b.takeIf { it != BingkaiTagDev.BAWAAN })
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    )
+                                        }
+                                    }
+                                    if (baris.size < 2) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
 
+                        DaftarPaket("Paket Admin", com.kyora.app.ui.components.PAKET_ADMIN, terkunci = false)
+                        Spacer(Modifier.height(6.dp))
+                        DaftarPaket("Paket Developer", com.kyora.app.ui.components.PAKET_DEV, terkunci = !adalahDev)
                     }
                 }
             }
@@ -799,6 +748,7 @@ fun ProfileSettingsScreen(
                                 ) {
                                     baris.forEach { b ->
                                         val terpilih = b == aktif
+                                        val terkunci = b?.khususDev == true && !adalahDev
                                         val bentukKotak = RoundedCornerShape(16.dp)
                                         Column(
                                             Modifier
@@ -813,7 +763,15 @@ fun ProfileSettingsScreen(
                                                     if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.10f),
                                                     bentukKotak,
                                                 )
-                                                .clickable { bingkaiDipilih = b?.id.orEmpty() }
+                                                .clickable {
+                                                    if (terkunci) {
+                                                        galat = true
+                                                        pesan = "Bingkai ini khusus Developer."
+                                                    } else {
+                                                        bingkaiDipilih = b?.id.orEmpty()
+                                                    }
+                                                }
+                                                .graphicsLayer { alpha = if (terkunci) 0.5f else 1f }
                                                 .padding(vertical = 9.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {

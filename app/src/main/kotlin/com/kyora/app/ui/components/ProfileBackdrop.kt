@@ -2,6 +2,7 @@ package com.kyora.app.ui.components
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -44,30 +45,14 @@ import com.kyora.app.ui.theme.KyoraPrimaryBrush
  */
 @Composable
 fun SkeletonLatar(modifier: Modifier = Modifier) {
-    val geser by rememberInfiniteTransition(label = "skeletonLatar").animateFloat(
-        initialValue = -0.9f,
-        targetValue = 1.9f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
-        label = "geserKilau",
+    // Skeleton dasar: blok datar yang berdenyut pelan, tanpa kilau atau gradien.
+    val alfa by rememberInfiniteTransition(label = "skeletonLatar").animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.11f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "denyutSkeleton",
     )
-    Box(
-        modifier.drawBehind {
-            val lebar = size.width.coerceAtLeast(1f)
-            val tinggi = size.height.coerceAtLeast(1f)
-            val x = geser * lebar
-            drawRect(
-                Brush.linearGradient(
-                    0f to Color.White.copy(alpha = 0f),
-                    0.40f to Color.White.copy(alpha = 0.04f),
-                    0.50f to Color.White.copy(alpha = 0.13f),
-                    0.60f to Color.White.copy(alpha = 0.04f),
-                    1f to Color.White.copy(alpha = 0f),
-                    start = Offset(x - lebar, 0f),
-                    end = Offset(x + lebar, tinggi),
-                ),
-            )
-        },
-    )
+    Box(modifier.drawBehind { drawRect(Color.White.copy(alpha = alfa)) })
 }
 
 /**

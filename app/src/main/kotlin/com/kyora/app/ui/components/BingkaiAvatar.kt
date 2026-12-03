@@ -57,6 +57,8 @@ enum class GayaBingkaiAvatar(
     val atas: Atas = Atas.TANPA,
     val partikel: Partikel = Partikel.KERLIP,
     val cincin: Cincin = Cincin.POLOS,
+    /** `true` = hanya Developer yang boleh memakai (Admin hanya bisa melihat). */
+    val khususDev: Boolean = false,
 ) {
     CINCIN("ring", "Royal", listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFFA5B4FC)), atas = Atas.MAHKOTA, cincin = Cincin.GANDA),
     GLOW("glow", "Plasma", listOf(Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFFE879F9)), partikel = Partikel.KOMET, cincin = Cincin.GELOMBANG),
@@ -82,6 +84,11 @@ enum class GayaBingkaiAvatar(
     SAMUDRA("samudra", "Samudra", listOf(Color(0xFFA5F3FC), Color(0xFF0EA5E9), Color(0xFF1D4ED8)), partikel = Partikel.GELEMBUNG, cincin = Cincin.GELOMBANG),
     KAISAR("kaisar", "Kaisar", listOf(Color(0xFFFEF3C7), Color(0xFFFBBF24), Color(0xFF7C3AED)), sayap = Sayap.BULU, atas = Atas.MAHKOTA, cincin = Cincin.LAUREL),
     VOID("void", "Void", listOf(Color(0xFFC084FC), Color(0xFF4C1D95), Color(0xFFF472B6)), sayap = Sayap.BILAH, partikel = Partikel.BARA, cincin = Cincin.DURI),
+
+    // ── Khusus Developer: bingkai premium, paling megah ───────────────────────────────────────
+    SINGGASANA("dev_singgasana", "Singgasana", listOf(Color(0xFFFFF7D6), Color(0xFFFFC53D), Color(0xFFB7791F), Color(0xFFFFFFFF)), sayap = Sayap.BULU, atas = Atas.MAHKOTA, partikel = Partikel.KRISTAL, cincin = Cincin.LAUREL, khususDev = true),
+    DEWA_NAGA("dev_dewanaga", "Dewa Naga", listOf(Color(0xFFFFE08A), Color(0xFFFF5A36), Color(0xFF7F1D1D), Color(0xFFFFB347)), sayap = Sayap.NAGA, atas = Atas.TANDUK, partikel = Partikel.BARA, cincin = Cincin.API, khususDev = true),
+    SEMESTA("dev_semesta", "Semesta", listOf(Color(0xFFBAE6FD), Color(0xFF818CF8), Color(0xFFC026D3), Color(0xFFFFFFFF)), sayap = Sayap.BILAH, atas = Atas.HALO, partikel = Partikel.KOMET, cincin = Cincin.GANDA, khususDev = true),
 }
 
 /** Perbandingan kotak bingkai terhadap foto; sisa ruangnya dipakai ornamen (mahkota, sayap). */

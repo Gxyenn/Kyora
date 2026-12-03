@@ -804,9 +804,11 @@ class KyoraRepo(context: Context) {
      * Khusus pemilik asli - server menolak akun lain. Profil lokal ikut diperbarui supaya tag di
      * layar langsung memakai gaya baru tanpa perlu memuat ulang.
      */
-    suspend fun simpanGayaTagDev(style: String): Result<Unit> {
+    suspend fun simpanGayaTagDev(style: String, sebagaiDev: Boolean = true): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
-        return cloud.simpanGayaTagDev(style).map { currentUser = user.copy(devTagStyle = style) }
+        return cloud.simpanGayaTagDev(style).map {
+            currentUser = if (sebagaiDev) user.copy(devTagStyle = style) else user.copy(adminTagStyle = style)
+        }
     }
 
     /** Simpan bingkai foto profil (khusus Developer & admin). */

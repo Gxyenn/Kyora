@@ -59,8 +59,6 @@ import com.kyora.app.ui.components.DevRoleChip
 import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.ProfileBackdrop
-import com.kyora.app.ui.components.BingkaiDevUtama
-import com.kyora.app.ui.components.LencanaDevUtama
 import com.kyora.app.ui.components.gayaTagDev
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
@@ -468,15 +466,7 @@ private fun IdentityCard(
                 }
             }
         }
-        if (pemilikUtama) {
-            BingkaiDevUtama(
-                modifier = Modifier.fillMaxWidth(),
-                radius = 25.dp,
-                tebal = 3.dp,
-            ) { IsiLatar() }
-        } else {
-            IsiLatar()
-        }
+        IsiLatar()
 
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -500,23 +490,16 @@ private fun IdentityCard(
         if (sebagaiDeveloper || role == UserRole.ADMIN) {
             Spacer(Modifier.height(6.dp))
             val akun = com.kyora.app.KyoraApplication.repo.currentUser
-            if (pemilikUtama) {
-                // SATU-SATUNYA pita Developer di kartu ini: versi besar khusus Developer Utama
-                // (aura emas berdenyut) yang memakai gaya dari Pengaturan Profil — jadi tidak
-                // ada dua tag developer sekaligus di satu kartu.
-                LencanaDevUtama(gaya = devTagStyle, fontSize = 10.5f)
-            } else {
-                // Pita yang sama seperti di chat; medalinya sudah ada di samping nama.
-                com.kyora.app.ui.components.LencanaPeran(
-                    isOwner = sebagaiDeveloper,
-                    role = role,
-                    tag = akun?.tag.orEmpty(),
-                    devTagStyle = devTagStyle,
-                    adminTagStyle = akun?.adminTagStyle.orEmpty(),
-                    fontSize = 9f,
-                    denganMedali = false,
-                )
-            }
+            // Pita yang sama seperti di chat; medalinya sudah ada di samping nama.
+            com.kyora.app.ui.components.LencanaPeran(
+                isOwner = sebagaiDeveloper,
+                role = role,
+                tag = akun?.tag.orEmpty(),
+                devTagStyle = devTagStyle,
+                adminTagStyle = akun?.adminTagStyle.orEmpty(),
+                fontSize = 9f,
+                denganMedali = false,
+            )
         }
         Spacer(Modifier.height(2.dp))
         Text(

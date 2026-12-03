@@ -361,6 +361,7 @@ fun PanelAdminScreen(
                                             style = gayaTagDev(entry.adminTagStyle.ifBlank { "azure.kapsul.perisai" }),
                                             teks = (entry.tag.ifBlank { "ADMIN" }).uppercase(),
                                             fontSize = 9f,
+                                            megah = false,
                                         )
                                     }
                                     if (entry.isOwner) {

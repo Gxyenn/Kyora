@@ -80,7 +80,7 @@ fun KyoraBadgeStyleSheet(
                         .padding(vertical = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    TagDevBanner(style = gaya, teks = labelTeks.ifBlank { "ADMIN" }.uppercase(), fontSize = 10f)
+                    TagDevBanner(style = gaya, teks = labelTeks.ifBlank { "ADMIN" }.uppercase(), fontSize = 10f, megah = false)
                 }
 
                 Spacer(Modifier.height(14.dp))

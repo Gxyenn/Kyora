@@ -4683,10 +4683,18 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(403, "Hanya Developer atau admin yang boleh mengubah gaya tag");
       }
       const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 40);
+      const adalahDev = await bolehPanel(who);
+      // Paket Developer (bingkai medali = segmen ke-5 terisi) khusus Developer.
+      const bingkaiMedali = (gaya.split(".")[4] ?? "").trim();
+      if (!adalahDev && bingkaiMedali && bingkaiMedali !== "bawaan") {
+        return fail(403, "Paket lencana ini khusus Developer");
+      }
+      // Developer menyimpan di dev_tag_style; Admin di admin_tag_style (terpisah).
+      const kolom = adalahDev ? "dev_tag_style" : "admin_tag_style";
       const baris = await rows(`users?id=eq.${enc(who.sub)}`, {
         method: "PATCH",
         headers: REPR,
-        body: JSON.stringify({ dev_tag_style: gaya }),
+        body: JSON.stringify({ [kolom]: gaya }),
       });
       if (!baris.length) return fail(404, "Profil tidak ditemukan");
       return ok({ ok: true, style: gaya });
@@ -4707,6 +4715,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(403, "Fitur bingkai hanya untuk Developer dan admin");
       }
       const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 120);
+      // Bingkai premium (awalan "dev_") khusus Developer; Admin hanya bisa melihatnya.
+      if (gaya.split(",").some((id) => id.trim().startsWith("dev_")) && !(await bolehPanel(who))) {
+        return fail(403, "Bingkai ini khusus Developer");
+      }
       const baris = await rows(`users?id=eq.${enc(who.sub)}`, {
         method: "PATCH",
         headers: REPR,
