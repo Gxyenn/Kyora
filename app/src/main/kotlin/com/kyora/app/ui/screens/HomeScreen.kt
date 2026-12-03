@@ -128,7 +128,6 @@ private class SectionState {
  * tampil sementara data terbaru menyusul di belakang **tanpa menghapus apa pun**.
  */
 private object HomeFeed {
-    val popular = SectionState()
     val recent = SectionState()
     /** Seksi **Selesai** — dulu "Rekomendasi"; endpoint-nya katalog `completed`. */
     val selesai = SectionState()
@@ -161,7 +160,6 @@ fun HomeScreen(
     // Scope untuk aksi notifikasi (tandai dibaca / hapus) — keduanya fungsi suspend.
     val scope = rememberCoroutineScope()
 
-    val popular = HomeFeed.popular
     val recent = HomeFeed.recent
     val selesai = HomeFeed.selesai
     val genres = HomeFeed.genres
@@ -240,11 +238,10 @@ fun HomeScreen(
         val pertama = !HomeFeed.pernahDimuat
         HomeFeed.pernahDimuat = true
         coroutineScope {
-            val p = async { loadSection(popular, "popular", pertama) }
             val r = async { loadSection(recent, "recent-updates", pertama) }
             val s = async { loadSection(selesai, "completed", pertama) }
             val g = async { runCatching { repo.api.genres() }.getOrDefault(HomeFeed.genres) }
-            p.await(); r.await(); s.await()
+            r.await(); s.await()
             HomeFeed.genres = g.await()
         }
     }
@@ -255,7 +252,6 @@ fun HomeScreen(
         while (true) {
             delay(90_000)
             coroutineScope {
-                launch { loadSection(popular, "popular", false) }
                 launch { loadSection(recent, "recent-updates", false) }
                 launch { loadSection(selesai, "completed", false) }
             }
@@ -346,19 +342,10 @@ fun HomeScreen(
                 onOpenAnime = onOpenAnime,
             )
             sectionBlock(
-                state = popular,
-                title = "Populer",
-                icon = KyoraIcons.Whatshot,
-                delayMs = 360,
-                onSeeAll = { onSeeAll("popular") },
-                onRetry = { reloadToken++ },
-                onOpenAnime = onOpenAnime,
-            )
-            sectionBlock(
                 state = selesai,
                 title = "Selesai",
                 icon = KyoraIcons.CheckCircle,
-                delayMs = 420,
+                delayMs = 360,
                 onSeeAll = { onSeeAll("completed") },
                 onRetry = { reloadToken++ },
                 onOpenAnime = onOpenAnime,
@@ -494,7 +481,9 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                // Tombol "Cari" kaca netral — senada bahasa chat global, tanpa blok aksen.
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
@@ -725,15 +714,16 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
 
 /**
  * Palet gradien kartu genre — berputar mengikuti urutan genre supaya barisnya berwarna tapi
- * tetap teratur. Semua pasangannya sengaja gelap-ke-sedang agar teks putih selalu terbaca.
+ * tetap teratur. Semua pasangannya sengaja gelap-ke-sedang agar teks putih selalu terbaca,
+ * dan tanpa biru supaya tidak kembali ke kesan "gradien biru gratisan".
  */
 private val GENRE_GRADIENTS = listOf(
-    listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8)),
     listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)),
     listOf(Color(0xFFEC4899), Color(0xFFBE185D)),
     listOf(Color(0xFF14B8A6), Color(0xFF0F766E)),
     listOf(Color(0xFFF59E0B), Color(0xFFB45309)),
-    listOf(Color(0xFF6366F1), Color(0xFF4338CA)),
+    listOf(Color(0xFFF43F5E), Color(0xFFBE123C)),
+    listOf(Color(0xFFA78BFA), Color(0xFF5B21B6)),
 )
 
 /**

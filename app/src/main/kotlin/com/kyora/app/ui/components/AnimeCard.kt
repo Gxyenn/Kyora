@@ -217,7 +217,7 @@ fun AnimeListRow(
             .kyoraClickable(onClick = onClick)
             .clip(shape)
             .background(Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.16f), shape)
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, shape)
             .padding(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -247,11 +247,13 @@ fun AnimeListRow(
                 )
             }
             if (index != null) {
+                // Peringkat: scrim gelap di atas poster — satu keluarga dengan badge skor.
+                // Dulu pil aksen penuh; sekarang netral supaya daftar tidak berwarna-warni.
                 Box(
                     Modifier
                         .align(Alignment.TopStart)
                         .clip(RoundedCornerShape(bottomEnd = 12.dp))
-                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                        .background(Color.Black.copy(alpha = 0.58f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(
@@ -317,11 +319,13 @@ fun AnimeListRow(
                     EpisodeBadgeText(anime.episode)?.let { EpisodeBadge(it, overPoster = false) }
                 }
                 // Penanda visual saja; seluruh kartu yang bisa diketuk.
+                // Gaya kaca netral ala chat global: tanpa blok aksen yang berat.
                 Box(
                     Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -402,12 +406,13 @@ fun EpisodeBadgeText(raw: String?): String? {
 @Composable
 fun EpisodeBadge(number: String, overPoster: Boolean = false) {
     // Bentuk & warna disamakan dengan badge skor supaya keduanya terbaca sebagai satu
-    // keluarga penanda di poster, bukan dua tempelan berbeda gaya.
+    // keluarga penanda di poster, bukan dua tempelan berbeda gaya. Semuanya netral:
+    // scrim gelap di atas poster, kaca putih tipis di atas permukaan aplikasi.
     val shape = RoundedCornerShape(8.dp)
-    // Di daftar, badge memakai warna aksen (bukan abu) supaya ikut tema.
-    val bg: Brush = if (overPoster) com.kyora.app.ui.theme.KyoraPrimaryBrush
-    else androidx.compose.ui.graphics.SolidColor(KyoraPrimary.copy(alpha = 0.14f))
-    val fg = if (overPoster) Color.White else KyoraPrimary
+    val bg: androidx.compose.ui.graphics.Brush =
+        if (overPoster) androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = 0.62f))
+        else androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.09f))
+    val fg = if (overPoster) Color.White else Color.White.copy(alpha = 0.86f)
     Box(
         Modifier
             .clip(shape)

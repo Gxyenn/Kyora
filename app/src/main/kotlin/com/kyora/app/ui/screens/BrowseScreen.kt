@@ -268,7 +268,7 @@ internal fun FeaturedBrowseCard(
             .kyoraClickable(onClick = onClick)
             .clip(shape)
             .background(KyoraCard)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), shape),
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, shape),
     ) {
         anime.poster?.let {
             AsyncImage(

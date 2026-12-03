@@ -306,7 +306,7 @@ private fun DayCapsule(
         ) {
             Text(
                 "${day.count}",
-                color = if (selected) Color(0xFF1D4ED8) else KyoraForeground,
+                color = if (selected) com.kyora.app.ui.theme.KyoraVioletDeep else KyoraForeground,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
