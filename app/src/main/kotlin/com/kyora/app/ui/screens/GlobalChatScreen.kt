@@ -142,6 +142,10 @@ fun GlobalChatScreen(
     val istimewa = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
         aku?.role == com.kyora.app.data.UserRole.ADMIN
 
+    // Developer **Utama** (pemilik aplikasi): satu-satunya yang boleh menghapus pesan orang
+    // lain dan membersihkan seluruh room. Aturannya dijaga server, UI hanya mengikuti.
+    val akuOwner = AccountConfig.isOwner(aku?.email)
+
     // Daftar room langsung dari salinan terakhir (atau room bawaan aplikasi) — tidak pernah
     // kosong dan tidak menampilkan "Memuat room…". Server menyegarkannya di belakang.
     var rooms by remember { mutableStateOf(repo.cloud.cacheDaftarRoom() ?: ChatDefaults.rooms) }
@@ -162,6 +166,8 @@ fun GlobalChatScreen(
     val urutan = remember { IntArray(2) }
     var balas by remember { mutableStateOf<GlobalMessage?>(null) }
     var hapus by remember { mutableStateOf<GlobalMessage?>(null) }
+    // Konfirmasi pembersihan seluruh room — hanya muncul untuk Developer Utama.
+    var bersihkanRoom by remember { mutableStateOf(false) }
     var lihatPenuh by remember { mutableStateOf<String?>(null) }
     var sorotId by remember { mutableStateOf<String?>(null) }
     // Hitung mundur jeda: pesan (sesuai room) dan foto (setelah kirim 2 foto).
@@ -429,6 +435,27 @@ fun GlobalChatScreen(
                     )
                 }
             },
+            // Aksi Developer Utama: bersihkan seluruh pesan room ini. Pesan milik sendiri maupun
+            // orang lain dihapus sekaligus (moderasi lunak di server), dengan konfirmasi dulu.
+            aksi = {
+                if (akuOwner && room != null && pesan.any { !it.deleted }) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(KyoraRose.copy(alpha = 0.14f))
+                            .clickable { bersihkanRoom = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            KyoraIcons.DeleteSweep,
+                            contentDescription = "Hapus semua pesan room ini",
+                            tint = KyoraRose,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+            },
         )
 
         // Pemilih room (kalau ada lebih dari satu).
@@ -515,9 +542,10 @@ fun GlobalChatScreen(
 
             items(pesan, key = { it.stableKey }) { m ->
                 val dariAku = m.userId.isNotBlank() && m.userId == akuId
-                // Hanya pesan sendiri yang bisa dihapus — Developer sekalipun tidak bisa
-                // menghapus obrolan orang lain (kesepakatan privasi, server juga menolak).
-                val bolehHapus = !m.deleted && dariAku
+                // Pesan sendiri selalu bisa dihapus. Pesan **orang lain** hanya bisa dihapus
+                // Developer Utama (moderasi) — server menegakkan aturan yang sama, jadi APK lama
+                // atau APK yang diubah tidak bisa melewatinya.
+                val bolehHapus = !m.deleted && (dariAku || akuOwner)
 
                 if (room?.isAnnouncement == true) {
                     // Pengumuman = satu arah, jadi digambar sebagai kartu di tengah — bukan
@@ -720,6 +748,50 @@ fun GlobalChatScreen(
             },
             dismissButton = {
                 TextButton(onClick = { hapus = null }) {
+                    Text("Batal", color = KyoraMutedForeground)
+                }
+            },
+        )
+    }
+
+    // Konfirmasi pembersihan seluruh room — hanya ditawarkan ke Developer Utama.
+    if (bersihkanRoom) {
+        com.kyora.app.ui.components.KyoraAlertDialog(
+            onDismissRequest = { bersihkanRoom = false },
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Text(
+                    "Hapus semua pesan di \"${room?.name ?: "room ini"}\"?",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    "Seluruh pesan (${pesan.count { !it.deleted }}) hilang untuk semua orang dan " +
+                        "tidak bisa dikembalikan. Balasan yang menunjuk ke pesan lama tetap ada, " +
+                        "tetapi isinya tidak ditampilkan lagi.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            },
+            bahaya = true,
+            confirmButton = {
+                TextButton(onClick = {
+                    bersihkanRoom = false
+                    val target = roomId
+                    scope.launch {
+                        repo.cloud.purgeGlobalRoom(target)
+                            .onSuccess { muatPesan(target) }
+                            .onFailure { galat = it.message }
+                    }
+                }) { Text("Hapus semua", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { bersihkanRoom = false }) {
                     Text("Batal", color = KyoraMutedForeground)
                 }
             },

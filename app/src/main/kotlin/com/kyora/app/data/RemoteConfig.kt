@@ -24,6 +24,8 @@ data class RemoteConfig(
     val devComment: DevComment = DevComment(),
     /** Ikon profil pilihan yang disediakan Developer. */
     val avatarIcons: List<AvatarIcon> = emptyList(),
+    /** Filter kata kasar Chat Global — bisa diatur admin & Developer. */
+    val chatFilter: ChatFilterState = ChatFilterState(),
     val update: AppUpdate? = null,
 ) {
     companion object {
@@ -37,7 +39,41 @@ data class RemoteConfig(
                 // menambah kunci pengaturan baru di server.
                 devComment = DevComment.from(o.optJSONObject("broadcast")),
                 avatarIcons = AvatarIcon.from(o.optJSONObject("avatar_icons")),
+                chatFilter = ChatFilterState.from(o.optJSONObject("chat_filter")),
                 update = AppUpdate.from(o.optJSONObject("update")),
+            )
+        }
+    }
+}
+
+/**
+ * Pengaturan **filter kata kasar Chat Global**.
+ *
+ * Disimpan di pengaturan jauh dengan kunci `chat_filter`:
+ *     { "enabled": true, "words": ["kata1", "kata2"] }
+ *
+ * • [enabled] — nyala/matikan saringan tambahan di Chat Global.
+ * • [words]   — kata tambahan di luar daftar bawaan server. Daftar bawaan **selalu aktif**
+ *   dan tidak bisa dihapus dari aplikasi, supaya mematikan filter tidak membuka celah
+ *   untuk kata yang memang tidak boleh ada.
+ *
+ * Bisa diubah **admin dan Developer** lewat Panel Admin (berbeda dengan pengaturan lain
+ * yang hanya boleh diubah pemilik).
+ */
+data class ChatFilterState(
+    val enabled: Boolean = true,
+    val words: List<String> = emptyList(),
+) {
+    companion object {
+        fun from(o: JSONObject?): ChatFilterState {
+            if (o == null) return ChatFilterState()
+            val arr = o.optJSONArray("words")
+            val kata = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+                arr.optString(i).trim().takeIf { it.isNotBlank() }
+            }
+            return ChatFilterState(
+                enabled = o.optBoolean("enabled", true),
+                words = kata.distinct(),
             )
         }
     }

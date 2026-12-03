@@ -630,6 +630,21 @@ class KyoraCloud {
         Unit
     }
 
+    /**
+     * Hapus **seluruh pesan** di satu room Chat Global — khusus Developer Utama.
+     *
+     * Pesan dihapus secara lunak oleh server (isinya disembunyikan, jejak moderasi tetap ada),
+     * jadi balasan yang menunjuk ke pesan lama tidak menggantung.
+     */
+    suspend fun purgeGlobalRoom(roomId: String): Result<Unit> = runCatching {
+        call(
+            "DELETE",
+            "/global/messages",
+            JSONObject().put("all", true).put("room", roomId),
+        )
+        Unit
+    }
+
     /** Buat (tanpa `id`) atau ubah (dengan `id`) room global — khusus Developer. */
     suspend fun saveGlobalRoom(room: JSONObject): Result<Unit> = runCatching {
         call("POST", "/global/rooms", room)

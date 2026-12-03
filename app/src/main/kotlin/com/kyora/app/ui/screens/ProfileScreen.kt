@@ -229,6 +229,11 @@ fun ProfileScreen(
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Developer",
                             "Admin, pengumuman, perawatan, dan rilis",
                             listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenOwnerPanel))
+                        // Developer juga mengelola Panel Admin — termasuk Filter Kata Chat Global
+                        // yang bisa diatur admin dan Developer.
+                        add(BentoTile(KyoraIcons.DeleteSweep, "Panel Admin",
+                            "Pengguna, blokir, dan filter kata Chat Global",
+                            listOf(Color(0xFFFFB86B), Color(0xFFE5484D)), onOpenAdminPanel))
                     } else if (user?.role == UserRole.ADMIN) {
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Admin",
                             "Lihat daftar pengguna Kyora",

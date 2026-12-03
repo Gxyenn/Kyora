@@ -242,6 +242,22 @@ const isPrivilegedEmail = (email) => {
   return !!e && (OWNER_EMAILS.has(e) || ADMIN_EMAILS.has(e));
 };
 
+/**
+ * Pemeriksaan wewenang ala Panel Admin: Developer (pemilik atau akses panel) ATAU admin biasa.
+ * Semua ditentukan database, bukan klaim klien.
+ */
+async function berwewenangAdmin(who) {
+  if (!who) return false;
+  if (isPrivilegedEmail(who.email)) return true;
+  const { rows } = await pool.query(
+    "SELECT role, email, is_developer FROM users WHERE id = $1",
+    [who.sub],
+  );
+  const r = rows[0];
+  if (!r) return false;
+  return r.role === "admin" || isDeveloperRow(r);
+}
+
 /* -------------------------------------------------------------------------- saringan kata ---- */
 
 /**
@@ -653,6 +669,12 @@ const server = http.createServer(async (req, res) => {
       );
       if (!rows[0]) return json(res, 200, { data: null });
       const row = rows[0];
+      // Privasi: email hanya dikirim bila peminta melihat akunnya sendiri atau ia Developer.
+      // Dulu endpoint ini membagikan email siapa pun tanpa perlu login.
+      const peminta = await identify(req, null, null, null);
+      const sendiri = peminta && peminta.sub === String(row.id);
+      const berwewenang = await berwewenangAdmin(peminta);
+      if (!sendiri && !berwewenang) row.email = "";
       row.role = resolveRole(row.email, row.role);
       row.is_developer = isDeveloperRow(row);
       return json(res, 200, { data: row });
@@ -817,6 +839,8 @@ const server = http.createServer(async (req, res) => {
           id: r.author_id,
           name: r.author_name,
           avatar_url: r.author_avatar,
+          // Email dipakai HANYA untuk menentukan peran di sini — tidak pernah ikut keluar di
+          // respons publik (objek author di bawah tidak memuat email).
           role: resolveRole(r.author_email, r.author_role),
         },
         replies: [],
@@ -1440,6 +1464,14 @@ const server = http.createServer(async (req, res) => {
 
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
+      // Keamanan: daftar admin memuat email — dulu endpoint ini TERBUKA TANPA LOGIN, jadi
+      // siapa pun bisa memanen email semua admin. Sekarang wajib Developer/admin.
+      const b = await readBody(req).catch(() => ({}));
+      const who = await identify(req, q.get("sub") || b.sub, q.get("email") || b.email, null);
+      if (!who) return fail(res, 401, "Login Google diperlukan");
+      if (!(await berwewenangAdmin(who))) {
+        return fail(res, 403, "Hanya Developer atau Admin yang boleh melihat daftar admin");
+      }
       const { rows } = await pool.query(
         `SELECT id, email, name, avatar_url, role, added_by, tag, is_developer
            FROM users WHERE role = 'admin' ORDER BY created_at ASC`,

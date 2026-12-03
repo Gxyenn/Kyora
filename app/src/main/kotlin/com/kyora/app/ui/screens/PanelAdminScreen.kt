@@ -85,13 +85,23 @@ fun PanelAdminScreen(
     var note by remember { mutableStateOf<String?>(null) }
     var noteTipe by remember { mutableStateOf("info") } // "info" | "sukses" | "galat"
 
-    var mode by remember { mutableStateOf("admin") } // "admin" | "blokir"
+    var mode by remember { mutableStateOf("admin") } // "admin" | "blokir" | "filter"
     var pilihUser by remember { mutableStateOf<AppUser?>(null) }
     var konfirmasiBlokir by remember { mutableStateOf(false) }
     // Jabatan (title) admin baru — hanya muncul setelah pengguna dipilih.
     var judulAdmin by remember { mutableStateOf("Admin") }
     var alasan by remember { mutableStateOf("") }
     var sibuk by remember { mutableStateOf(false) }
+
+    // ── Filter Kata Chat Global ────────────────────────────────────────────────────────────
+    // Pengaturan ini boleh diubah admin DAN Developer (beda dengan pengaturan lain yang
+    // owner-only). Daftar dasar di server selalu aktif; di sini mengatur nyala/matikan dan
+    // kata tambahan.
+    var filterAktif by remember { mutableStateOf(true) }
+    val filterKata = remember { mutableStateListOf<String>() }
+    var filterBaru by remember { mutableStateOf("") }
+    var filterSibuk by remember { mutableStateOf(false) }
+    var filterDimuat by remember { mutableStateOf(false) }
 
     fun info(t: String) { note = t; noteTipe = "info" }
     fun sukses(t: String) { note = t; noteTipe = "sukses" }
@@ -113,6 +123,13 @@ fun PanelAdminScreen(
             // Permintaan yang masih menunggu (admin biasa hanya menerima miliknya sendiri).
             repo.staffRequests("pending")
                 .onSuccess { list -> menunggu.clear(); menunggu.addAll(list) }
+            // Pengaturan filter Chat Global — hanya perlu ditarik sekali per layar.
+            repo.refreshRemoteConfig().let { cfg ->
+                filterAktif = cfg.chatFilter.enabled
+                filterKata.clear()
+                filterKata.addAll(cfg.chatFilter.words)
+                filterDimuat = true
+            }
             loading = false
         }
     }
@@ -171,7 +188,11 @@ fun PanelAdminScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            if (mode == "blokir") KyoraIcons.Lock else KyoraIcons.AdminPanelSettings,
+                            when (mode) {
+                                "blokir" -> KyoraIcons.Lock
+                                "filter" -> KyoraIcons.DeleteSweep
+                                else -> KyoraIcons.AdminPanelSettings
+                            },
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(21.dp),
@@ -180,12 +201,19 @@ fun PanelAdminScreen(
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (mode == "admin") "Angkat admin baru" else "Blokir pengguna",
+                            when (mode) {
+                                "blokir" -> "Blokir pengguna"
+                                "filter" -> "Filter Kata Chat Global"
+                                else -> "Angkat admin baru"
+                            },
                             color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            if (mode == "admin") "Pilih akun, lalu atur jabatannya."
-                            else "Pilih akun, lalu tulis alasannya.",
+                            when (mode) {
+                                "blokir" -> "Pilih akun, lalu tulis alasannya."
+                                "filter" -> "Atur penyaringan kata kasar di Chat Global."
+                                else -> "Pilih akun, lalu atur jabatannya."
+                            },
                             color = Color.White.copy(alpha = 0.85f), fontSize = 10.5.sp,
                         )
                     }
@@ -217,22 +245,195 @@ fun PanelAdminScreen(
                 ) {
                     TabPilihan(
                         ikon = KyoraIcons.AdminPanelSettings,
-                        judul = "Tambah Admin",
+                        judul = "Admin",
                         aktif = mode == "admin",
                         modifier = Modifier.weight(1f),
                     ) { mode = "admin"; resetForm(); note = null }
                     TabPilihan(
                         ikon = KyoraIcons.Lock,
-                        judul = "Blokir User",
+                        judul = "Blokir",
                         aktif = mode == "blokir",
                         bahaya = true,
                         modifier = Modifier.weight(1f),
                     ) { mode = "blokir"; resetForm(); note = null }
+                    TabPilihan(
+                        ikon = KyoraIcons.DeleteSweep,
+                        judul = "Filter Kata",
+                        aktif = mode == "filter",
+                        modifier = Modifier.weight(1f),
+                    ) { mode = "filter"; resetForm(); filterBaru = ""; note = null }
                 }
             }
 
-            /* --------------------------------------------- langkah 1: pilih pengguna ---- */
-            if (pilihUser == null) {
+            /* ---------------------------------------------- filter kata chat global ---- */
+            if (mode == "filter") {
+                item {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(KyoraCard)
+                            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            "Saringan kata kasar",
+                            color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Pesan di Chat Global yang memuat kata terlarang ditolak sebelum terkirim. " +
+                                "Daftar bawaan server selalu aktif — yang diatur di sini adalah nyala/matikan " +
+                                "saringan tambahan dan daftar katanya.",
+                            color = KyoraMutedForeground, fontSize = 10.5.sp, lineHeight = 15.sp,
+                        )
+                        Spacer(Modifier.height(13.dp))
+
+                        // Saklar nyala/matikan.
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (filterAktif) KyoraPrimary.copy(alpha = 0.10f)
+                                    else KyoraMutedForeground.copy(alpha = 0.08f),
+                                )
+                                .clickable(enabled = !filterSibuk) { filterAktif = !filterAktif }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                KyoraIcons.DeleteSweep, null,
+                                tint = if (filterAktif) KyoraPrimary else KyoraMutedForeground,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Filter " + if (filterAktif) "aktif" else "mati",
+                                    color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    if (filterAktif) "Kata kasar ditolak saat dikirim."
+                                    else "Hanya daftar bawaan server yang tetap berlaku.",
+                                    color = KyoraMutedForeground, fontSize = 9.5.sp,
+                                )
+                            }
+                            Text(
+                                if (filterAktif) "AKTIF" else "MATI",
+                                color = if (filterAktif) KyoraPrimary else KyoraMutedForeground,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        (if (filterAktif) KyoraPrimary else KyoraMutedForeground)
+                                            .copy(alpha = 0.16f),
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+
+                        Spacer(Modifier.height(13.dp))
+
+                        // Tambah kata baru.
+                        Text(
+                            "Kata tambahan",
+                            color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                KyoraField(
+                                    filterBaru,
+                                    { if (it.length <= 40) filterBaru = it },
+                                    "tulis kata, lalu tekan Tambah",
+                                )
+                            }
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                "Tambah",
+                                color = KyoraPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(KyoraPrimary.copy(alpha = 0.14f))
+                                    .clickable(enabled = filterBaru.isNotBlank()) {
+                                        val kata = filterBaru.trim().lowercase()
+                                        if (kata.isNotBlank() && !filterKata.any { it.equals(kata, true) }) {
+                                            filterKata.add(kata)
+                                        }
+                                        filterBaru = ""
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 12.dp),
+                            )
+                        }
+
+                        if (filterKata.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "${filterKata.size} kata tambahan — ketuk ✕ untuk menghapus",
+                                color = KyoraMutedForeground, fontSize = 9.5.sp,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            filterKata.forEachIndexed { i, kata ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 3.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(KyoraPrimary.copy(alpha = 0.08f))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        kata,
+                                        color = KyoraForeground, fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        "✕",
+                                        color = KyoraRose, fontSize = 12.sp, fontWeight = FontWeight.Black,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { filterKata.removeAt(i) }
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        TombolUtama(
+                            teks = if (filterSibuk) "Menyimpan…" else "Simpan Pengaturan",
+                            aktif = !filterSibuk && filterDimuat,
+                        ) {
+                            scope.launch {
+                                filterSibuk = true
+                                val isi = org.json.JSONObject()
+                                    .put("enabled", filterAktif)
+                                    .put("words", org.json.JSONArray(filterKata.toList()))
+                                repo.saveSetting("chat_filter", isi)
+                                    .onSuccess {
+                                        sukses(
+                                            if (filterAktif) "Filter kata Chat Global aktif " +
+                                                "(${filterKata.size} kata tambahan)."
+                                            else "Filter kata Chat Global dimatikan — daftar bawaan tetap berlaku.",
+                                        )
+                                    }
+                                    .onFailure { galat(it.message ?: "Gagal menyimpan pengaturan") }
+                                filterSibuk = false
+                            }
+                        }
+                        Spacer(Modifier.height(9.dp))
+                        Text(
+                            "Berlaku untuk semua room Chat Global seketika setelah disimpan. " +
+                                "Pengaturan ini bisa diubah admin dan Developer.",
+                            color = KyoraMutedForeground, fontSize = 9.5.sp, lineHeight = 13.sp,
+                        )
+                    }
+                }
+            } else if (pilihUser == null) {
                 item {
                     Column(
                         Modifier
@@ -470,6 +671,9 @@ fun PanelAdminScreen(
             }
 
             /* ----------------------------------------------------------- daftar orang ---- */
+            // Daftar pengguna hanya relevan untuk mode Admin/Blokir — di mode Filter Kata
+            // ia disembunyikan supaya panelnya fokus ke pengaturan saringan.
+            if (mode != "filter") {
             item {
                 Column(
                     Modifier
@@ -525,6 +729,7 @@ fun PanelAdminScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

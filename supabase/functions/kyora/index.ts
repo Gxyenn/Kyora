@@ -126,7 +126,7 @@ const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
 
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
-const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons"]);
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter"]);
 
 /** Kunci pengaturan yang hanya boleh diubah Developer (sensitif). */
 const SETTING_KEYS_DEV = new Set(["maintenance", "avatar_icons", "update"]);
@@ -874,6 +874,64 @@ const padatKata = (s: string): string =>
 const KATA_NORMAL: readonly string[] = [...new Set(KATA_KASAR.map(padatKata))];
 const KATA_NORMAL_PENDEK: readonly string[] = [...new Set(KATA_KASAR_PENDEK.map(padatKata))];
 
+/* ------------------------------------------------------------ filter Chat Global ---- */
+
+/**
+ * Filter kata kasar Chat Global yang bisa diatur **admin dan Developer**.
+ *
+ * Pengaturannya disimpan di `app_settings` dengan kunci `chat_filter`:
+ *     { "enabled": true, "words": ["kata1", "kata2"] }
+ *
+ * • `enabled`  — matikan/nyalakan saringan di Chat Global (komentar selalu tersaring dengan
+ *   daftar dasar, tidak bisa dimatikan).
+ * • `words`    — kata tambahan di luar daftar dasar. Dicocokkan dengan logika yang sama
+ *   (per kata utuh, imbuhan dilepas, huruf berulang dipadatkan), jadi "b4b1" atau "babi
+ *   nyalu" tetap tertangkap tanpa salah menangkap "babinsa".
+ *
+ * Daftar dasar (`KATA_KASAR`) **selalu aktif** supaya mematikan saringan tidak membuka
+ * celah bagi kata yang memang tidak boleh ada. Cache 30 detik agar perubahan pengaturan
+ * terasa cepat tanpa menambah beban database tiap pesan.
+ */
+let saringanCache: { nilai: { enabled: boolean; normal: string[]; pendek: string[] }; at: number } | null = null;
+
+async function saringanChat(): Promise<{ enabled: boolean; normal: string[]; pendek: string[] }> {
+  if (saringanCache && Date.now() - saringanCache.at < 30_000) return saringanCache.nilai;
+  let enabled = true;
+  const tambahan: string[] = [];
+  const tambahanPendek: string[] = [];
+  try {
+    const found = await rows("app_settings?select=value&key=eq.chat_filter&limit=1");
+    // deno-lint-ignore no-explicit-any
+    const nilai = (found[0] as any)?.value;
+    if (nilai && typeof nilai === "object") {
+      enabled = nilai.enabled !== false;
+      const kata = Array.isArray(nilai.words) ? nilai.words : [];
+      for (const k of kata) {
+        const padat = padatKata(String(k ?? ""));
+        if (!padat) continue;
+        // Kata pendek (≤4 huruf) hanya boleh dicocokkan sebagai kata utuh — sama seperti
+        // daftar dasar, supaya tidak salah menangkap kata wajar.
+        if (padat.length <= 4) tambahanPendek.push(padat);
+        else tambahan.push(padat);
+      }
+    }
+  } catch {
+    // Pengaturan gagal dibaca → pakai perilaku bawaan (aktif, daftar dasar saja).
+  }
+  const nilai = {
+    enabled,
+    normal: [...KATA_NORMAL, ...tambahan],
+    pendek: [...KATA_NORMAL_PENDEK, ...tambahanPendek],
+  };
+  saringanCache = { nilai, at: Date.now() };
+  return nilai;
+}
+
+/** Bersihkan cache saringan — dipanggil setelah pengaturan chat_filter disimpan. */
+const lupakanCacheSaringan = () => {
+  saringanCache = null;
+};
+
 /** Imbuhan yang dilepas sebelum membandingkan: "menganjing" / "anjingnya" \u2192 "anjing". */
 const AWALAN: readonly string[] = [
   "meng", "meny", "menge", "men", "mem", "me", "peng", "pem", "pen", "per", "di", "ter", "ber",
@@ -881,41 +939,22 @@ const AWALAN: readonly string[] = [
 ];
 const AKHIRAN: readonly string[] = ["nya", "kah", "lah", "ku", "mu", "kan", "an", "in", "i"];
 
-/** Kembalikan kata terlarang yang cocok dengan satu kata, atau `null` bila kata itu wajar. */
-function kataTerlarang(kata: string): string | null {
-  const kandidat = new Set<string>([kata]);
-  for (const a of AWALAN) {
-    if (kata.startsWith(a) && kata.length > a.length + 2) kandidat.add(kata.slice(a.length));
-  }
-  for (const t of [...kandidat]) {
-    for (const b of AKHIRAN) {
-      if (t.endsWith(b) && t.length > b.length + 2) kandidat.add(t.slice(0, -b.length));
-    }
-  }
-  for (const k of KATA_NORMAL) if (kandidat.has(k)) return k;
-  for (const k of KATA_NORMAL_PENDEK) if (kandidat.has(k)) return k;
-  return null;
+function cariKataKasar(text: string): string | null {
+  return cariKataKasarDengan(text, KATA_NORMAL, KATA_NORMAL_PENDEK);
 }
 
-/**
- * Kembalikan kata kasar yang ditemukan, atau `null` bila teks bersih.
- *
- * Dua tahap, dan urutannya penting:
- *  1. **Per kata** \u2014 inilah yang membuat "babinsa" atau "begonia" tidak ikut tertangkap.
- *  2. **Gabungan pecahan pendek** \u2014 hanya untuk tulisan yang sengaja dipecah ("a n j i n g",
- *     "an-jing", "k.o.n.t.o.l"). Di sini pencocokan persis dipakai, bukan "mengandung", supaya
- *     kalimat wajar tidak ikut kena.
- *
- * Dipakai server sebelum menyimpan \u2014 jadi meskipun klien dilewati (mis. dengan mengubah APK),
- * teks berkata kasar tetap tidak masuk.
- */
-function cariKataKasar(text: string): string | null {
+/** Versi [cariKataKasar] dengan daftar kata dinamis — dipakai filter Chat Global yang bisa diatur. */
+function cariKataKasarDengan(
+  text: string,
+  normal: readonly string[],
+  pendek: readonly string[],
+): string | null {
   const kata = samakanGaya(text).split(/[^a-z0-9]+/).filter(Boolean).map(padatKata);
   for (const t of kata) {
-    const k = kataTerlarang(t);
+    const k = kataTerlarangDengan(t, normal, pendek);
     if (k) return k;
   }
-  const semua = [...KATA_NORMAL, ...KATA_NORMAL_PENDEK];
+  const semua = [...normal, ...pendek];
   for (let i = 0; i < kata.length; i++) {
     if (kata[i].length > 4) continue;
     let akhir = i;
@@ -932,6 +971,43 @@ function cariKataKasar(text: string): string | null {
   return null;
 }
 
+/** Kembalikan kata terlarang yang cocok dengan satu kata, atau `null` bila kata itu wajar. */
+function kataTerlarang(kata: string): string | null {
+  return kataTerlarangDengan(kata, KATA_NORMAL, KATA_NORMAL_PENDEK);
+}
+
+/** Versi [kataTerlarang] dengan daftar kata dinamis. */
+function kataTerlarangDengan(
+  kata: string,
+  normal: readonly string[],
+  pendek: readonly string[],
+): string | null {
+  const kandidat = new Set<string>([kata]);
+  for (const a of AWALAN) {
+    if (kata.startsWith(a) && kata.length > a.length + 2) kandidat.add(kata.slice(a.length));
+  }
+  for (const t of [...kandidat]) {
+    for (const b of AKHIRAN) {
+      if (t.endsWith(b) && t.length > b.length + 2) kandidat.add(t.slice(0, -b.length));
+    }
+  }
+  for (const k of normal) if (kandidat.has(k)) return k;
+  for (const k of pendek) if (kandidat.has(k)) return k;
+  return null;
+}
+
+/**
+ * Kembalikan kata kasar yang ditemukan, atau `null` bila teks bersih.
+ *
+ * Dua tahap, dan urutannya penting:
+ *  1. **Per kata** \u2014 inilah yang membuat "babinsa" atau "begonia" tidak ikut tertangkap.
+ *  2. **Gabungan pecahan pendek** \u2014 hanya untuk tulisan yang sengaja dipecah ("a n j i n g",
+ *     "an-jing", "k.o.n.t.o.l"). Di sini pencocokan persis dipakai, bukan "mengandung", supaya
+ *     kalimat wajar tidak ikut kena.
+ *
+ * Dipakai server sebelum menyimpan \u2014 jadi meskipun klien dilewati (mis. dengan mengubah APK),
+ * teks berkata kasar tetap tidak masuk.
+ */
 function rapikanCuplikan(raw: string | null | undefined): string {
   const t = String(raw ?? "").trim();
   if (!t) return "";
@@ -2252,7 +2328,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const sub = q.get("sub") ?? "";
       if (!sub) return fail(400, "Parameter sub wajib");
       const found = await rows(`users?select=*&id=eq.${enc(sub)}`);
-      return ok(found[0] ? mapUser(found[0]) : null);
+      if (!found[0]) return ok(null);
+      // Keamanan/privasi: email HANYA dikirim bila yang melihat akunnya sendiri, atau peminta
+      // adalah Developer/admin. Dulu endpoint ini membagikan email siapa pun tanpa login.
+      // deno-lint-ignore no-explicit-any
+      const baris: any = { ...(found[0] as any) };
+      const peminta = await identify(req, q.get("sub"), q.get("email"));
+      const sendiri = peminta?.sub === String(baris.id);
+      const berwewenang = peminta ? await bolehPanelAdmin(peminta) : false;
+      if (!sendiri && !berwewenang) baris.email = "";
+      return ok(mapUser(baris));
     }
 
     if (path === "/profile" && method === "PUT") {
@@ -3842,8 +3927,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         }
       }
 
-      // Kata kasar ditolak, bukan disensor — sama seperti komentar.
-      if (cariKataKasar(text)) {
+      // Kata kasar ditolak, bukan disensor — sama seperti komentar. Daftar katanya bisa
+      // diperluas/dimatikan admin & Developer lewat pengaturan `chat_filter`; daftar dasar
+      // selalu aktif.
+      const saringan = await saringanChat();
+      if (saringan.enabled && cariKataKasarDengan(text, saringan.normal, saringan.pendek)) {
         return fail(400, "Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
       }
 
@@ -3909,19 +3997,42 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true, id: (inserted[0] as any)?.id ?? "" });
     }
 
-    /** Hapus pesan global: penulisnya sendiri, atau Developer (moderasi). */
+    /**
+     * Hapus pesan global — atau **seluruh pesan satu room** (`all: true`).
+     *
+     * • Pesan **milik sendiri**: setiap pengguna boleh menghapusnya.
+     * • Pesan **orang lain**: hanya **Developer Utama** (pemilik aplikasi) — admin dengan akses
+     *   panel pun tidak bisa, sesuai kebijakan moderasi Kyora.
+     * • `all: true` (bersihkan satu room): Developer Utama saja. Pesan dihapus secara lunak
+     *   (`deleted_at`), jadi jejak moderasi dan balasan yang menunjuk tetap utuh.
+     */
     if (path === "/global/messages" && method === "DELETE") {
       const payload = await readBody();
       const me = await identify(req, payload.sub, payload.email);
       if (!me) return fail(401, "Login Google diperlukan");
+
+      const ownerUtama = OWNER_EMAILS.has(me.email.trim().toLowerCase());
+      if (payload.all === true) {
+        // Bersihkan seluruh pesan satu room — khusus Developer Utama.
+        if (!ownerUtama) return fail(403, "Hanya Developer Utama yang bisa menghapus semua pesan room");
+        const roomId = String(payload.room ?? "");
+        if (!roomId) return fail(400, "Parameter room wajib");
+        await rows(`global_messages?room_id=eq.${enc(roomId)}&deleted_at=is.null`, {
+          method: "PATCH",
+          headers: REPR,
+          body: JSON.stringify({ deleted_at: new Date().toISOString(), deleted_by: me.sub }),
+        });
+        return ok({ ok: true, all: true, room: roomId });
+      }
+
       const id = String(payload.id ?? "");
       if (!id) return fail(400, "id wajib");
 
       const target = await rows(`global_messages?select=user_id&id=eq.${enc(id)}&limit=1`);
       if (!target.length) return fail(404, "Pesan tidak ditemukan");
       const milikSendiri = String(target[0].user_id ?? "") === me.sub;
-      if (!milikSendiri && !(await bolehPanel(me))) {
-        return fail(403, "Tidak boleh menghapus pesan ini");
+      if (!milikSendiri && !ownerUtama) {
+        return fail(403, "Hanya Developer Utama yang bisa menghapus pesan orang lain");
       }
 
       // Moderasi lunak: barisnya tetap ada, isinya disembunyikan. Dengan begitu balasan yang
@@ -4163,6 +4274,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         headers: MERGE,
         body: JSON.stringify({ key, value, updated_at: new Date().toISOString() }),
       });
+      // Filter Chat Global dibaca dengan cache 30 detik — setelah diubah, buang cache supaya
+      // perubahan langsung berlaku tanpa menunggu.
+      if (key === "chat_filter") lupakanCacheSaringan();
       const saved = await rows(`app_settings?select=key,value&key=eq.${enc(key)}`);
       return ok(saved[0] ?? { key, value });
     }
@@ -4318,6 +4432,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     /* ------------------------------------------------------------------------- admin ---- */
     if (path === "/admins" && method === "GET") {
+      // Keamanan: daftar admin memuat alamat email — dulu endpoint ini terbuka TANPA LOGIN,
+      // sehingga siapa pun bisa memanen email semua admin aplikasi. Sekarang wajib login,
+      // dan hanya Developer/admin yang boleh melihatnya (dipakai Panel Admin).
+      const whoAdmins = await identify(req, q.get("sub"), q.get("email"));
+      if (!whoAdmins) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanelAdmin(whoAdmins))) {
+        return fail(403, "Hanya Developer atau Admin yang boleh melihat daftar admin");
+      }
       const found = await rows(
         "users?select=id,public_id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&role=eq.admin&order=created_at.asc",
       );
