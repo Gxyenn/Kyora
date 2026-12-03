@@ -335,7 +335,17 @@ class KyoraCloud {
     }
 
     suspend fun upsertProfile(user: KyoraUser): Result<KyoraUser> = runCatching {
-        val obj = call("PUT", "/profile", user.toJson())
+        // Profil dari login tidak boleh menimpa background: objek pengguna baru belum membawa
+        // nilai dari server, jadi kolom background dibuang dari permintaan ini. Perubahan
+        // background dikirim khusus lewat [updateBackground].
+        val isi = user.toJson()
+        isi.remove("background_url")
+        isi.remove("background_blur")
+        isi.remove("background_type")
+        isi.remove("background_scale")
+        isi.remove("background_shift_x")
+        isi.remove("background_shift_y")
+        val obj = call("PUT", "/profile", isi)
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user
     }
 

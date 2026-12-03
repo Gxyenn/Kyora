@@ -266,6 +266,14 @@ class KyoraRepo(context: Context) {
             devTagStyle = baru.devTagStyle.ifBlank { dasar.devTagStyle },
             adminTagStyle = baru.adminTagStyle.ifBlank { dasar.adminTagStyle },
             avatarFrame = baru.avatarFrame.ifBlank { dasar.avatarFrame },
+            // Background: pakai nilai server bila ada; kalau balasan lama tidak membawanya,
+            // pertahankan banner lokal supaya tidak "menghilang" setelah login/sinkronisasi.
+            backgroundUrl = baru.backgroundUrl.ifBlank { dasar.backgroundUrl },
+            backgroundBlur = if (baru.backgroundUrl.isBlank()) dasar.backgroundBlur else baru.backgroundBlur,
+            backgroundType = if (baru.backgroundUrl.isBlank()) dasar.backgroundType else baru.backgroundType,
+            backgroundScale = if (baru.backgroundUrl.isBlank()) dasar.backgroundScale else baru.backgroundScale,
+            backgroundShiftX = if (baru.backgroundUrl.isBlank()) dasar.backgroundShiftX else baru.backgroundShiftX,
+            backgroundShiftY = if (baru.backgroundUrl.isBlank()) dasar.backgroundShiftY else baru.backgroundShiftY,
             publicId = baru.publicId.ifBlank { dasar.publicId },
         )
     }

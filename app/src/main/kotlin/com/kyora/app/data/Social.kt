@@ -178,10 +178,15 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("dev_tag_style", devTagStyle)
     .put("admin_tag_style", adminTagStyle)
     .put("avatar_frame", avatarFrame)
-    // Background SENGAJA tidak ikut di sini: `toJson()` juga dipakai saat login, ketika objek
-    // pengguna baru belum membawa nilai background dari server. Kalau ikut ditulis, login ulang
-    // akan mengirim string kosong dan MENGHAPUS background yang sudah dipasang. Perubahannya
-    // dikirim khusus oleh `updateBackground()`.
+    // Background ikut disimpan ke cache lokal supaya banner tetap ada saat aplikasi dibuka ulang.
+    // Saat mengirim profil ke server, `upsertProfile` membuang kolom ini (lihat KyoraCloud)
+    // agar login ulang tidak menghapus background.
+    .put("background_url", backgroundUrl)
+    .put("background_blur", backgroundBlur)
+    .put("background_type", backgroundType)
+    .put("background_scale", backgroundScale)
+    .put("background_shift_x", backgroundShiftX)
+    .put("background_shift_y", backgroundShiftY)
     .put("public_id", publicId)
 
 internal fun parseUser(o: JSONObject): KyoraUser {
