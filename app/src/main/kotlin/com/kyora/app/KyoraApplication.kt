@@ -27,9 +27,9 @@ class KyoraApplication : Application(), ImageLoaderFactory {
         ImageLoader.Builder(this)
             .components {
                 if (Build.VERSION.SDK_INT >= 28) {
-                    add(coil.gif.AnimatedImageDecoder.Factory())
+                    add(coil.decode.ImageDecoderDecoder.Factory())
                 } else {
-                    add(coil.gif.GifDecoder.Factory())
+                    add(coil.decode.GifDecoder.Factory())
                 }
             }
             .crossfade(true)
