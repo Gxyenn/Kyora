@@ -4073,8 +4073,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * • Pesan **milik sendiri**: setiap pengguna boleh menghapusnya.
      * • Pesan **orang lain**: hanya **Developer Utama** (pemilik aplikasi) — admin dengan akses
      *   panel pun tidak bisa, sesuai kebijakan moderasi Kyora.
-     * • `all: true` (bersihkan satu room): Developer Utama saja. Pesan dihapus secara lunak
-     *   (`deleted_at`), jadi jejak moderasi dan balasan yang menunjuk tetap utuh.
+     * • `all: true` (bersihkan satu room): Developer Utama saja. Barisnya dihapus permanen
+     *   dari database, jadi tidak menyisakan "Pesan dihapus".
      */
     if (path === "/global/messages" && method === "DELETE") {
       const payload = await readBody();
@@ -4087,10 +4087,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (!ownerUtama) return fail(403, "Hanya Developer Utama yang bisa menghapus semua pesan room");
         const roomId = String(payload.room ?? "");
         if (!roomId) return fail(400, "Parameter room wajib");
-        await rows(`global_messages?room_id=eq.${enc(roomId)}&deleted_at=is.null`, {
-          method: "PATCH",
+        // Hapus permanen, termasuk sisa baris "Pesan dihapus" dari penghapusan sebelumnya.
+        await rows(`global_messages?room_id=eq.${enc(roomId)}`, {
+          method: "DELETE",
           headers: REPR,
-          body: JSON.stringify({ deleted_at: new Date().toISOString(), deleted_by: me.sub }),
         });
         return ok({ ok: true, all: true, room: roomId });
       }
