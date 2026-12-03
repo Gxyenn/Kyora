@@ -50,34 +50,40 @@ fun AnimeListSkeleton(
     }
 }
 
-/**
- * Satu baris skeleton: bentuk dan ukuran sama persis dengan [AnimeListRow] versi daftar-isian —
- * poster kecil tanpa bingkai, judul dua baris, satu baris meta, dan panah di ujung. Karena
- * barisnya tidak lagi berupa kartu, skeleton pun tidak boleh berbentuk kartu; kalau tidak,
- * isi asli "melompat" saat selesai dimuat.
- */
+/** Satu baris skeleton: bentuk dan ukuran sama dengan [AnimeListRow]. */
 @Composable
 fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 13.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 13.dp)
+            .kacaCair(RoundedCornerShape(20.dp), elevasi = 6.dp)
+            .padding(8.dp),
     ) {
         KyoraSkeleton(
             Modifier.size(width = LIST_POSTER_W, height = LIST_POSTER_H),
-            radius = 9.dp,
+            radius = 14.dp,
         )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            KyoraSkeleton(Modifier.fillMaxWidth(0.86f).height(13.dp), radius = 5.dp)
-            Spacer(Modifier.height(7.dp))
-            KyoraSkeleton(Modifier.fillMaxWidth(0.52f).height(13.dp), radius = 5.dp)
+        Spacer(Modifier.width(13.dp))
+        Column(
+            Modifier.weight(1f).height(LIST_POSTER_H).padding(vertical = 2.dp),
+        ) {
+            KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(15.dp), radius = 5.dp)
+            Spacer(Modifier.height(6.dp))
+            KyoraSkeleton(Modifier.fillMaxWidth(0.6f).height(15.dp), radius = 5.dp)
             Spacer(Modifier.height(9.dp))
-            KyoraSkeleton(Modifier.fillMaxWidth(0.46f).height(10.dp), radius = 4.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(38, 56).forEach { w ->
+                    KyoraSkeleton(Modifier.size(width = w.dp, height = 18.dp), radius = 8.dp)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                KyoraSkeleton(Modifier.size(width = 72.dp, height = 20.dp), radius = 8.dp)
+                Spacer(Modifier.weight(1f))
+                KyoraSkeleton(Modifier.size(40.dp), radius = 50.dp)
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        KyoraSkeleton(Modifier.size(16.dp), radius = 4.dp)
     }
 }
 

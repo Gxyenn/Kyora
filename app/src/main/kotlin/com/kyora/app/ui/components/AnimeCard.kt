@@ -179,28 +179,19 @@ fun AnimeCard(
 }
 
 /** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 68.dp
-internal val LIST_POSTER_H = 98.dp
+internal val LIST_POSTER_W = 92.dp
+internal val LIST_POSTER_H = 132.dp
 
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
 
 /**
- * Baris daftar anime — dipakai bersama oleh Jadwal, Browse, Cari, Riwayat, dan "Lihat Semua".
+ * Baris daftar anime - dipakai bersama oleh Jadwal, Browse, Cari, dan katalog "Lihat Semua".
  *
- * **Gaya v2.49 — daftar isi, bukan kartu.** Versi sebelumnya menumpuk terlalu banyak penanda:
- * kotak bergradien + garis tepi, pil tipe & status, ikon bintang, tombol putar bulat, dan lencana
- * peringkat hitam di poster. Hasilnya ramai dan terasa seperti templat.
- *
- * Sekarang hierarkinya dibawa tipografi saja, seperti daftar isi:
- *   • poster kecil 2:3 (68 dp) tanpa bingkai — cukup untuk mengenali judulnya;
- *   • nomor urut tipis di kiri (hanya untuk daftar berperingkat), bukan lencana hitam;
- *   • judul 14 sp semi-bold, maksimal dua baris;
- *   • satu baris meta `TV · Tayang · EP 12 · ★ 8.3` dengan pemisah titik, tanpa pil;
- *   • satu tanda panah kecil di kanan sebagai isyarat "masuk".
- *
- * Tanpa latar kartu: latar halaman dibiarkan tembus, jarak antar baris yang memisahkan. Daftar
- * panjang jadi tenang, cepat dipindai, dan posternya tetap jadi satu-satunya elemen berat.
+ * Gaya baru v2.48: baris **tanpa kotak** — latar halaman dibiarkan terlihat, pemisahnya berupa
+ * jarak, bukan bingkai. Poster 2:3 membulat dengan bayangan lembut jadi satu-satunya elemen yang
+ * "berat", sedangkan judul dan meta mengalir di kanannya. Daftar panjang terasa lapang dan
+ * modern, tidak lagi seperti kumpulan kartu yang berjejer kaku.
  */
 @Composable
 fun AnimeListRow(
@@ -217,36 +208,25 @@ fun AnimeListRow(
     // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
     if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
 
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
             .fillMaxWidth()
+            // Jarak tipis ke tepi layar: kartu tetap membulat tanpa terlihat menyempit.
+            .padding(horizontal = 13.dp)
             .kyoraClickable(onClick = onClick)
-            // 13 dp = jarak tepi yang sama dengan baris versi kartu, jadi lebar daftar tidak
-            // bergeser; 4 dp vertikal hanya memberi nafas tipis di atas/bawah poster.
-            .padding(horizontal = 13.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)))
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, shape)
+            .padding(8.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        if (index != null) {
-            // Nomor urut tenang: angka kecil berwarna redup, rata kanan supaya digitnya lurus.
-            Text(
-                text = (index + 1).toString().padStart(2, '0'),
-                color = KyoraMutedForeground.copy(alpha = 0.55f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(26.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-        }
-
-        // Poster tanpa bingkai: sudut kecil, tanpa garis tepi, tanpa bayangan.
         Box(
             Modifier
                 // Ukuran ini dipakai juga oleh [AnimeListRowSkeleton]; ubah keduanya bersama.
                 .size(width = LIST_POSTER_W, height = LIST_POSTER_H)
-                .clip(RoundedCornerShape(9.dp))
-                .background(KyoraBorder.copy(alpha = 0.22f)),
+                .clip(RoundedCornerShape(14.dp))
+                .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = anime.poster
             if (poster.isNullOrBlank()) {
@@ -255,7 +235,7 @@ fun AnimeListRow(
                         KyoraIcons.BrokenImage,
                         contentDescription = null,
                         tint = KyoraMutedForeground,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             } else {
@@ -266,59 +246,124 @@ fun AnimeListRow(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-        }
-
-        Spacer(Modifier.width(14.dp))
-
-        Column(Modifier.weight(1f)) {
-            Text(
-                anime.title,
-                color = KyoraForeground,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
-                letterSpacing = (-0.1).sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = metaBarisDaftar(anime)
-            if (meta.isNotEmpty()) {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    meta,
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (index != null) {
+                // Peringkat: scrim gelap di atas poster — satu keluarga dengan badge skor.
+                // Dulu pil aksen penuh; sekarang netral supaya daftar tidak berwarna-warni.
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .clip(RoundedCornerShape(bottomEnd = 12.dp))
+                        .background(Color.Black.copy(alpha = 0.58f))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        "${index + 1}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
 
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(13.dp))
 
-        // Satu isyarat saja di ujung baris: panah tipis, bukan tombol bulat.
-        Icon(
-            KyoraIcons.ChevronRight,
-            contentDescription = null,
-            tint = KyoraMutedForeground.copy(alpha = 0.45f),
-            modifier = Modifier.size(16.dp),
-        )
+        // Tinggi minimal setinggi poster: judul di atas, skor & tombol putar di bawah.
+        Column(
+            Modifier
+                .weight(1f)
+                .heightIn(min = LIST_POSTER_H)
+                .padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    anime.title,
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 20.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    anime.type?.takeIf { it.isNotBlank() }?.let { CardInfoTag(it.uppercase()) }
+                    anime.status?.takeIf { it.isNotBlank() }?.let { CardInfoTag(statusRingkas(it)) }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    anime.score?.takeIf { it.isNotBlank() }?.let { skor ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                KyoraIcons.Star,
+                                contentDescription = "Skor",
+                                tint = KyoraGold,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                formatScore(skor),
+                                color = KyoraForeground,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    EpisodeBadgeText(anime.episode)?.let { EpisodeBadge(it, overPoster = false) }
+                }
+                // Penanda visual saja; seluruh kartu yang bisa diketuk.
+                // Gaya kaca netral ala chat global: tanpa blok aksen yang berat.
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
-/**
- * Satu baris meta untuk [AnimeListRow]: `TV · Tayang · EP 12 · ★ 8.3`.
- *
- * Hanya bagian yang benar-benar terisi yang ditulis, dan pemisahnya titik tengah — bukan
- * sekumpulan pil kecil yang membuat baris terlihat penuh.
- */
-private fun metaBarisDaftar(anime: Anime): String {
+/** Tag kecil di baris daftar — netral, tidak mengotori poster. */
+@Composable
+private fun CardInfoTag(text: String) {
+    Text(
+        text,
+        color = KyoraMutedForeground,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** Baris meta ringkas: `TIPE · status · ★ skor`, hanya bagian yang terisi. */
+private fun metaBaris(anime: Anime): String {
     val bagian = mutableListOf<String>()
     anime.type?.takeIf { it.isNotBlank() }?.let { bagian += it.uppercase() }
+    // Status diterjemahkan supaya terbaca jelas, bukan potongan istilah asing.
     anime.status?.takeIf { it.isNotBlank() }?.let { bagian += statusRingkas(it) }
-    EpisodeBadgeText(anime.episode)?.let { bagian += "EP $it" }
     anime.score?.takeIf { it.isNotBlank() }?.let { bagian += "★ ${formatScore(it)}" }
+    // Satu spasi saja: jarak ganda membuat baris terlihat berlubang.
     return bagian.joinToString(" · ")
 }
 
