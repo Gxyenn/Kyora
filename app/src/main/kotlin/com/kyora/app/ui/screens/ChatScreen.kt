@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import com.kyora.app.ui.components.insetChatBawah
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -250,6 +251,14 @@ fun ChatScreen(
     LaunchedEffect(peerId) {
         repo.chatPeer(peerId).onSuccess { lawan = it }
     }
+    // Status online lawan bicara — disegarkan tiap 15 detik selama layar terbuka.
+    var lawanOnline by remember(peerId) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(peerId) {
+        while (true) {
+            repo.cloud.publicProfile(peerId).onSuccess { lawanOnline = it?.online }
+            delay(15_000)
+        }
+    }
 
     val siklusHidup = LocalLifecycleOwner.current
 
@@ -398,6 +407,7 @@ fun ChatScreen(
 
         ChatTopBar(
             judul = namaLawan,
+            online = lawanOnline,
             // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada. Email hanya
             // dikirim server untuk Developer atau akun sendiri — untuk pengguna biasa kosong.
             subjudul = when {
@@ -522,7 +532,7 @@ fun ChatScreen(
                 // Saat keyboard muncul, tinggi keyboard sudah mencakup navbar, jadi ruangnya
                 // terhitung dua kali dan tata letak chat berantakan. `union` mengambil yang
                 // terbesar: keyboard saat terbuka, navbar saat tertutup.
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .insetChatBawah()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             // Lampiran menunggu dikirim — berada DI ATAS kolom tulis, dan belum terkirim.

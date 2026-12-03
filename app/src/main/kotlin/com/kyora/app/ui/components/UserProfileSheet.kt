@@ -77,97 +77,101 @@ fun UserProfileSheet(
             }
 
             else -> {
-                // ── Sampul + foto ───────────────────────────────────────────────────────────
+                // ── Sampul: identitas ditaruh DI ATAS background, seperti profil di media sosial ──
                 Box(Modifier.fillMaxWidth()) {
                     ProfileBackdrop(
                         url = profile.backgroundUrl,
                         blur = profile.backgroundBlur,
-                        modifier = Modifier.fillMaxWidth().height(152.dp),
+                        modifier = Modifier.fillMaxWidth().height(214.dp),
                         radius = 24.dp,
                         type = profile.backgroundType,
                         scale = profile.backgroundScale,
                         shiftX = profile.backgroundShiftX,
                         shiftY = profile.backgroundShiftY,
                     )
-                    // Foto menindih tepi bawah sampul; cincin warna kartu memisahkannya.
-                    // Bingkai avatar menggambar sampai 1,44× ukuran foto. Kotak ini HARUS cukup
-                    // besar (bukan 106dp seperti sebelumnya), kalau tidak bingkai terpotong dan
-                    // terlihat rusak/bergerigi. Foto 92dp → bingkai ±132dp, kotak 134dp.
+                    // Pita gelap di bagian bawah supaya teks selalu terbaca di atas gambar apa pun.
                     Box(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .offset(y = 52.dp)
-                            .size(134.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        // Cincin latar di belakang foto, tanpa memotong ornamen bingkai.
-                        Box(
-                            Modifier
-                                .size(100.dp)
-                                .background(KyoraCard, CircleShape),
-                        )
-                        UserAvatar(
-                            profile.avatarUrl,
-                            profile.displayName,
-                            size = 92.dp,
-                            frameStyle = profile.avatarFrame.ifBlank { null },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(60.dp))
-
-                // ── Identitas (semua terpusat) ──────────────────────────────────────────────
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        profile.displayName,
-                        color = KyoraForeground,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                            .background(Color.Black.copy(alpha = 0.42f)),
                     )
-                    if (profile.isOwner) {
-                        Spacer(Modifier.width(5.dp))
-                        DevBadge(size = 16.dp, gaya = profile.devTagStyle)
-                    } else if (profile.isAdmin) {
-                        Spacer(Modifier.width(5.dp))
-                        AdminBadge(size = 16.dp)
-                    }
-                }
-                if (profile.username.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "@${profile.username}",
-                        color = KyoraMutedForeground,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                // ID tepat di bawah username — bukan menempel pada badge peran.
-                if (profile.publicId.isNotBlank()) {
-                    Spacer(Modifier.height(7.dp))
+                    // Status online di pojok kanan atas.
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        TitikStatus(profile.online)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (profile.online) "Online" else "Offline",
+                            color = if (profile.online) Color(0xFF4ADE80) else Color(0xFFF87171),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Row(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(start = 6.dp, end = 14.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Kotak foto cukup besar untuk bingkai (1,44× foto), tidak ada clip.
+                        Box(Modifier.size(100.dp), contentAlignment = Alignment.Center) {
+                            UserAvatar(
+                                profile.avatarUrl,
+                                profile.displayName,
+                                size = 68.dp,
+                                frameStyle = profile.avatarFrame.ifBlank { null },
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    profile.displayName,
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (profile.isOwner || profile.isDeveloper) {
+                                    Spacer(Modifier.width(5.dp))
+                                    DevBadge(size = 16.dp, gaya = profile.devTagStyle)
+                                } else if (profile.isAdmin) {
+                                    Spacer(Modifier.width(5.dp))
+                                    AdminBadge(size = 16.dp)
+                                }
+                            }
+                            if (profile.username.isNotBlank()) {
+                                Text(
+                                    "@${profile.username}",
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            RoleChips(profile)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (profile.publicId.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         KyoraIdChip(profile.publicId, fontSize = 9f)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RoleChips(profile)
-                }
-
                 Spacer(Modifier.height(16.dp))
 
                 // ── Info pendukung ──────────────────────────────────────────────────────────
@@ -178,7 +182,7 @@ fun UserProfileSheet(
                         .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (profile.email.isNotBlank()) {
+                    if (isSelf && profile.email.isNotBlank()) {
                         ProfileFact(KyoraIcons.Notif, "Email", profile.email)
                     }
                     ProfileFact(KyoraIcons.Comment, "Komentar", "${profile.comments}")
@@ -246,9 +250,9 @@ fun UserProfileSheet(
  */
 @Composable
 private fun RoleChips(profile: PublicProfile) {
-    if (profile.isOwner || profile.isAdmin) {
+    if (profile.isOwner || profile.isAdmin || profile.isDeveloper) {
         LencanaPeran(
-            isOwner = profile.isOwner,
+            isOwner = profile.isOwner || profile.isDeveloper,
             role = profile.role,
             tag = profile.tag,
             devTagStyle = profile.devTagStyle,

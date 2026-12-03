@@ -631,38 +631,55 @@ private fun ChatTicker(
         label = "tickerChatGlobal",
     ) { chat ->
         val author = chat.author
-        val sebagaiDeveloper = author.isDeveloper || author.isOwner ||
-            author.tag.trim().equals("developer", ignoreCase = true)
-        val sebagaiAdmin = author.role == UserRole.ADMIN
-        val warnaBorder = when {
-            sebagaiDeveloper -> KyoraPrimary.copy(alpha = 0.55f)
-            sebagaiAdmin -> KyoraAdminBadge.copy(alpha = 0.45f)
-            else -> KyoraHairline
-        }
+        // Gaya baru: kartu datar dengan garis biru yang sama untuk semua pengirim, penanda
+        // "LIVE" berdenyut, dan pesan tampil seperti gelembung kecil.
+        val bentukKartu = RoundedCornerShape(18.dp)
+        val denyut by androidx.compose.animation.core.rememberInfiniteTransition(label = "liveChat").animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                tween(900),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "denyutLive",
+        )
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .background(com.kyora.app.ui.theme.KacaCairKilau)
-                .border(1.dp, warnaBorder, RoundedCornerShape(14.dp))
+                .background(KyoraCard, bentukKartu)
+                .border(1.5.dp, KyoraPrimary.copy(alpha = 0.55f), bentukKartu)
+                .clip(bentukKartu)
                 .clickable { onOpenChat() }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(start = 8.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Ukuran & bingkai sama seperti baris pesan di chat (30.dp), supaya tampilan
-            // identitas pengirim tidak berbeda antara beranda dan layar chat.
-            // Lebar tetap selebar avatar berbingkai, supaya bingkai tidak terpencet.
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 30.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
+            // Tanpa clip di sekeliling avatar: bingkainya harus tampil utuh.
+            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 34.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
             }
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .background(Color(0xFF22C55E).copy(alpha = denyut), CircleShape),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "CHAT GLOBAL",
+                        color = KyoraPrimary,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.2.sp,
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         chat.author.name,
                         color = KyoraForeground,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -676,6 +693,7 @@ private fun ChatTicker(
                         adminTagStyle = author.adminTagStyle,
                     )
                 }
+                Spacer(Modifier.height(4.dp))
                 Text(
                     // Pesan gambar tampil sebagai teks "mengirim foto"; pesan terhapus disembunyikan.
                     when {
@@ -683,12 +701,17 @@ private fun ChatTicker(
                         chat.images.isNotEmpty() -> "🖼 Mengirim foto"
                         else -> chat.body
                     },
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
+                    color = KyoraForeground.copy(alpha = 0.85f),
+                    fontSize = 10.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
+            Spacer(Modifier.width(6.dp))
             Icon(
                 KyoraIcons.ChevronRight,
                 contentDescription = null,

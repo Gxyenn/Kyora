@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -601,6 +602,26 @@ private fun KyoraShell(
     // yang sesinya masih tersimpan tidak pernah menarik datanya, sehingga koleksi terlihat kosong
     // di perangkat baru walau sudah ada di server.
     val context = LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // Kehadiran: selama aplikasi terbuka di depan dan akun masuk, kirim ping tiap 30 detik.
+    val siklusApp = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var appDepan by remember { mutableStateOf(true) }
+    DisposableEffect(siklusApp) {
+        val pengamat = androidx.lifecycle.LifecycleEventObserver { _, kejadian ->
+            if (kejadian == androidx.lifecycle.Lifecycle.Event.ON_START) appDepan = true
+            if (kejadian == androidx.lifecycle.Lifecycle.Event.ON_STOP) appDepan = false
+        }
+        siklusApp.lifecycle.addObserver(pengamat)
+        onDispose { siklusApp.lifecycle.removeObserver(pengamat) }
+    }
+    val idAkunPing = repo.currentUser?.id
+    LaunchedEffect(appDepan, idAkunPing) {
+        if (!appDepan || idAkunPing == null) return@LaunchedEffect
+        while (true) {
+            repo.cloud.pingKehadiran()
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (repo.isSignedIn) repo.pullFromCloud()
@@ -715,6 +736,11 @@ private fun KyoraShell(
         repo.cloud.publicProfile(id)
             .onSuccess { profile = it }
             .onFailure { profileError = it.message ?: "Gagal memuat profil" }
+        // Status online disegarkan tiap 15 detik selama kartu terbuka.
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            repo.cloud.publicProfile(id).onSuccess { if (it != null) profile = it }
+        }
     }
 
     // Tanpa background sendiri: backdrop tema di root Box harus terlihat di semua halaman.
@@ -1065,8 +1091,14 @@ private fun KyoraShell(
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .then(
                             if (showTabs) Modifier else Modifier.navigationBarsPadding()
-                        ),
+                        )
+                        .onSizeChanged { ukuran ->
+                            com.kyora.app.ui.components.RuangBawah.mini =
+                                if (showTabs) 0.dp else with(density) { ukuran.height.toDp() }
+                        },
                 )
+            } else {
+                com.kyora.app.ui.components.RuangBawah.mini = 0.dp
             }
             // Selama terkunci (luring di halaman Unduhan) bilah tab tidak ditampilkan sama
             // sekali — tidak ada tujuan yang bisa dibuka, jadi tidak ada yang perlu ditawarkan.

@@ -579,6 +579,12 @@ class KyoraCloud {
         parsePublicProfile(call("GET", "/people?id=${enc(id)}").optJSONObject("data"))
     }
 
+    /** Ping kehadiran: menandai akun ini sedang online. */
+    suspend fun pingKehadiran(): Result<Unit> = runCatching {
+        call("POST", "/presence/ping", JSONObject())
+        Unit
+    }
+
     /** Jumlah belum dibaca untuk lonceng (komentar) dan ikon Chat (DM + global). */
     suspend fun unreadCounts(): Result<UnreadCounts> = runCatching {
         val data = call("GET", "/chat/unread").optJSONObject("data")

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -88,16 +89,17 @@ fun ChatTopBar(
     onIdentitas: (() -> Unit)? = null,
     avatar: (@Composable () -> Unit)? = null,
     lencana: @Composable () -> Unit = {},
+    /** `true` = online (titik hijau), `false` = offline (titik merah), `null` = tidak diketahui. */
+    online: Boolean? = null,
     aksi: @Composable RowScope.() -> Unit = {},
 ) {
     val bentuk = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(bentuk)
-            .background(KyoraCard)
+            .background(KyoraCard, bentuk)
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 40.dp)
@@ -105,8 +107,9 @@ fun ChatTopBar(
         Row(
             Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .then(if (onIdentitas != null) Modifier.clickable(onClick = onIdentitas) else Modifier),
+                // Tanpa clip: bingkai avatar (sayap/mahkota) harus tampil utuh, tidak terpotong.
+                .then(if (onIdentitas != null) Modifier.clickable(onClick = onIdentitas) else Modifier)
+                .padding(start = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (avatar != null) {
@@ -125,6 +128,18 @@ fun ChatTopBar(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     lencana()
+                }
+                if (online != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TitikStatus(online)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (online) "Online" else "Offline",
+                            color = if (online) Color(0xFF22C55E) else Color(0xFFEF4444),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
                 if (subjudul != null) {
                     Text(
@@ -309,4 +324,38 @@ fun ChatKolomTulis(
             }
         }
     }
+}
+
+
+/**
+ * Tinggi tumpukan bawah (Mini Player + jarak) yang menutupi layar. Diisi oleh MainActivity;
+ * layar chat memakainya supaya kolom tulis tidak tertutup mini player.
+ */
+object RuangBawah {
+    var mini by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.Dp.Zero)
+}
+
+/** Inset bawah layar chat: yang terbesar dari keyboard, navbar, atau Mini Player. */
+@Composable
+fun Modifier.insetChatBawah(): Modifier {
+    val ime = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return this.padding(bottom = maxOf(ime, nav, RuangBawah.mini))
+}
+
+
+/** Titik status: hijau berdenyut = online, merah = offline. */
+@Composable
+fun TitikStatus(online: Boolean, ukuran: androidx.compose.ui.unit.Dp = 8.dp) {
+    val warna = if (online) Color(0xFF22C55E) else Color(0xFFEF4444)
+    val denyut by androidx.compose.animation.core.rememberInfiniteTransition(label = "titikStatus").animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(900),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "denyutTitik",
+    )
+    Box(Modifier.size(ukuran).background(warna.copy(alpha = if (online) denyut else 1f), CircleShape))
 }

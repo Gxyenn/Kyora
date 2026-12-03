@@ -560,6 +560,8 @@ data class PublicProfile(
     val backgroundShiftY: Float = 0f,
     val createdAt: Long = 0L,
     val lastSeenAt: Long = 0L,
+    /** Sedang online (dihitung server dari ping terakhir). */
+    val online: Boolean = false,
     val comments: Int = 0,
     /** ID publik (1–9 digit) yang bisa dibagikan/dicari. */
     val publicId: String = "",
@@ -680,6 +682,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         backgroundShiftY = o.optDouble("background_shift_y", 0.0).toFloat().coerceIn(-0.5f, 0.5f),
         createdAt = o.optLong("created_at", 0L),
         lastSeenAt = o.optLong("last_seen_at", 0L),
+        online = o.optBoolean("online", false),
         comments = o.optInt("comments", 0),
         publicId = o.optString("public_id"),
     )

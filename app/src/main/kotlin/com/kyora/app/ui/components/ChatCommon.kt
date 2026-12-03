@@ -356,11 +356,15 @@ fun ChatBubble(
         if (!dariAku) {
             if (tampilkanIdentitas) {
                 // Lebar tetap selebar avatar berbingkai supaya semua gelembung sejajar.
-                Box(Modifier.width(40.dp), contentAlignment = Alignment.TopCenter) {
+                // Tidak ada clip di sini: bingkai (sayap, mahkota) harus tampil utuh.
+                Box(Modifier.width(52.dp), contentAlignment = Alignment.TopCenter) {
                     Box(
                         Modifier
-                            .clip(CircleShape)
-                            .clickable { onOpenAuthor() },
+                            .padding(top = 6.dp)
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                            ) { onOpenAuthor() },
                     ) {
                         UserAvatar(
                             authorAvatar,
@@ -373,9 +377,9 @@ fun ChatBubble(
                 }
             } else {
                 // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.
-                Spacer(Modifier.width(40.dp))
+                Spacer(Modifier.width(52.dp))
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
         }
 
         Column(
@@ -508,15 +512,8 @@ fun ChatBubble(
                         )
                         .background(if (dariAku) chatAksen() else KyoraCard)
                         .then(
-                            // Garis tepi hanya untuk pengirim berperan.
-                            when {
-                                dariAku -> Modifier
-                                authorIsOwner || authorIsDeveloper ->
-                                    Modifier.border(1.5.dp, chatAksen(), bentuk)
-                                authorRole == UserRole.ADMIN ->
-                                    Modifier.border(1.5.dp, KyoraAdminBadge, bentuk)
-                                else -> Modifier
-                            },
+                            // Garis biru yang sama untuk SEMUA pengirim (user, admin, Developer).
+                            if (dariAku) Modifier else Modifier.border(1.5.dp, chatAksen(), bentuk),
                         )
                         .padding(
                             horizontal = if (adaGambar) 4.dp else 14.dp,

@@ -3417,8 +3417,24 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
         created_at: ms(u.created_at),
         last_seen_at: ms(u.last_seen_at),
+        // Online = terlihat dalam 75 detik terakhir (klien mengirim ping tiap ±30 detik).
+        online: ms(u.last_seen_at) > 0 && Date.now() - ms(u.last_seen_at) < 75_000,
         comments: komentar,
       });
+    }
+
+    /* ------------------------------------------------------------ kehadiran (online) ---- */
+    // Ping ringan dari aplikasi yang sedang terbuka: hanya memperbarui last_seen_at.
+    if (path === "/presence/ping" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      await rows(`users?id=eq.${enc(me.sub)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ last_seen_at: new Date().toISOString() }),
+      });
+      return ok({ ok: true });
     }
 
     if (path === "/inbox/read" && method === "POST") {

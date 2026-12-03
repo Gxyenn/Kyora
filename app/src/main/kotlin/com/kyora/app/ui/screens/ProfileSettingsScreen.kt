@@ -274,7 +274,7 @@ fun ProfileSettingsScreen(
         }
     }
 
-    fun simpan() {
+    fun simpan(setelah: () -> Unit = {}) {
         if (!bolehSimpan) return
         scope.launch {
             sibuk = true
@@ -321,8 +321,10 @@ fun ProfileSettingsScreen(
             avatarDipilih = avatarTersimpan
             namaTersimpan = terbaru?.displayName.orEmpty()
             namaBaru = namaTersimpan
-            tagTersimpan = gayaTagDev(terbaru?.devTagStyle).kode
-            tagDipilih = gayaTagDev(terbaru?.devTagStyle)
+            val kodeTerbaru = if (adalahDev) terbaru?.devTagStyle
+            else terbaru?.adminTagStyle?.ifBlank { null } ?: "azure.kapsul.perisai"
+            tagTersimpan = gayaTagDev(kodeTerbaru).kode
+            tagDipilih = gayaTagDev(kodeTerbaru)
             bingkaiTersimpan = terbaru?.avatarFrame.orEmpty()
             bingkaiDipilih = bingkaiTersimpan
             backgroundTersimpan = terbaru?.backgroundUrl.orEmpty()
@@ -346,7 +348,37 @@ fun ProfileSettingsScreen(
                 pesan = gagalPesan
             }
             sibuk = false
+            if (gagalPesan == null) setelah()
         }
+    }
+
+    // Keluar dari Edit Profil: bila ada perubahan yang belum disimpan, tanya dulu.
+    var tanyaKeluar by remember { mutableStateOf(false) }
+    val coba_keluar: () -> Unit = {
+        if (adaPerubahan && !sibuk) tanyaKeluar = true else onBack()
+    }
+    androidx.activity.compose.BackHandler(enabled = adaPerubahan && !sibuk) { tanyaKeluar = true }
+    if (tanyaKeluar) {
+        com.kyora.app.ui.components.KyoraAlertDialog(
+            onDismissRequest = { tanyaKeluar = false },
+            title = { Text("Simpan perubahan?") },
+            text = { Text("Kamu punya perubahan yang belum disimpan.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    tanyaKeluar = false
+                    simpan(setelah = onBack)
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { tanyaKeluar = false }) { Text("Batal") }
+                    TextButton(onClick = {
+                        tanyaKeluar = false
+                        onBack()
+                    }) { Text("Buang", color = KyoraRose) }
+                }
+            },
+        )
     }
 
     fun hapusFoto() {
@@ -376,7 +408,7 @@ fun ProfileSettingsScreen(
         // sampai habis setiap kali ingin menyimpan perubahan.
         KyoraTopBar(
             title = "Edit Profil",
-            onBack = onBack,
+            onBack = coba_keluar,
             actions = {
                 if (adaPerubahan) {
                     Box(
