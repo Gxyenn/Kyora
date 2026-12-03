@@ -5,15 +5,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import android.graphics.Matrix
+import android.view.TextureView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -101,20 +105,42 @@ private fun LatarVideo(url: String, modifier: Modifier = Modifier) {
             prepare()
         }
     }
+    var ukuranVideo by remember(url) { mutableStateOf(0 to 0) }
     DisposableEffect(pemutar) {
-        onDispose { pemutar.release() }
+        val pengamat = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                ukuranVideo = videoSize.width to videoSize.height
+            }
+        }
+        pemutar.addListener(pengamat)
+        onDispose {
+            pemutar.removeListener(pengamat)
+            pemutar.release()
+        }
     }
+    // TextureView (bukan SurfaceView) supaya sudut membulat dari Compose ikut terpotong rapi.
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setUseTextureView(true)
-                player = pemutar
+            TextureView(ctx).apply {
+                isOpaque = false
+                pemutar.setVideoTextureView(this)
             }
         },
-        update = { it.player = pemutar },
+        update = { tv ->
+            terapkanCropVideo(tv, ukuranVideo)
+        },
         modifier = modifier,
     )
+}
+
+/** Isi seluruh area tanpa distorsi (center-crop) — seperti `ContentScale.Crop`. */
+private fun terapkanCropVideo(tv: TextureView, ukuran: Pair<Int, Int>) {
+    val vw = ukuran.first
+    val vh = ukuran.second
+    if (vw <= 0 || vh <= 0 || tv.width == 0 || tv.height == 0) return
+    val skala = maxOf(tv.width.toFloat() / vw, tv.height.toFloat() / vh)
+    val m = Matrix()
+    m.setScale(skala, skala)
+    m.postTranslate((tv.width - vw * skala) / 2f, (tv.height - vh * skala) / 2f)
+    tv.setTransform(m)
 }
