@@ -71,3 +71,14 @@ jobs:
             echo "::error::Edge Function tidak menjawab sehat setelah deploy (HTTP $kode)"
             exit 1
           fi
+
+          # Pastikan rute kehadiran (titik online) ikut ter-deploy. Tanpa login, rute yang ada
+          # menjawab 401; rute yang belum ada menjawab 404 ("Rute tidak dikenal").
+          kodePing=$(eval "curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' -d '{}' $HDR \
+            'https://exroacinloirouierqkj.supabase.co/functions/v1/kyora/presence/ping'")
+          echo "POST /presence/ping -> HTTP $kodePing"
+          if [ "$kodePing" = "404" ] || [ "${kodePing:0:1}" = "5" ] || [ "$kodePing" = "000" ]; then
+            echo "::error::Rute /presence/ping tidak ditemukan atau error (HTTP $kodePing) — deploy belum memuat versi terbaru"
+            exit 1
+          fi

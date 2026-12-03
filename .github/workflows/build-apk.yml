@@ -79,9 +79,21 @@ jobs:
       - name: Kompilasi Debug + Release
         run: |
           chmod +x gradlew
+          set -o pipefail
           ./gradlew assembleDebug assembleRelease \
             --stacktrace \
-            --no-daemon
+            --no-daemon 2>&1 | tee build.log
+
+      # Error kompilasi dijadikan anotasi supaya terbaca di ringkasan run (dan lewat API)
+      # tanpa perlu mengunduh log penuh.
+      - name: Ringkas error kompilasi
+        if: failure()
+        run: |
+          echo "===== ERROR KOMPILASI ====="
+          grep -E '^e: |error:|What went wrong' -A2 build.log | head -80 || true
+          grep -E '^e: ' build.log | head -30 | while IFS= read -r baris; do
+            echo "::error::${baris}"
+          done || true
 
       - name: Verifikasi output APK
         run: |
@@ -151,8 +163,11 @@ jobs:
           echo "Build gagal."
           echo "Membersihkan workflow run lama..."
 
+          # Hanya run milik workflow ini. Tanpa --workflow, riwayat workflow lain (mis. Deploy
+          # Edge Function) ikut terhapus sehingga hasil deploy tidak pernah terlihat.
           gh run list \
             --repo "$REPOSITORY" \
+            --workflow build-apk.yml \
             --limit 100 \
             --json databaseId,status \
             --jq '.[] | select(
