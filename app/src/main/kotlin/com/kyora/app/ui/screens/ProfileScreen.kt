@@ -205,24 +205,23 @@ fun ProfileScreen(
 
             run {
                 val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
-                val tiles = buildList {
+
+                // Menu profil dikelompokkan seperti halaman pengaturan: label seksi tipis, lalu
+                // dua kartu per baris. Pengelompokan inilah yang membuat blok menu terasa satu
+                // keluarga dengan kartu identitas di atasnya — bukan tumpukan kartu acak.
+                val aktivitas = buildList {
                     // Saat belum masuk tidak ada kartu identitas, jadi pintunya ada di sini.
                     if (user == null) {
                         add(BentoTile(KyoraIcons.Settings, "Pengaturan",
                             "Notifikasi, kualitas video, dan gestur",
-                            listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8)), onOpenProfileSettings))
+                            Color(0xFF6E9BFF), onOpenProfileSettings))
                     }
                     add(BentoTile(KyoraIcons.Download, "Unduhan",
                         if (unduhanSiap > 0) "$unduhanSiap episode siap ditonton tanpa internet" else "Simpan episode untuk ditonton offline",
-                        listOf(Color(0xFFFF7EB6), Color(0xFFE5389B)), onOpenDownloads))
-                    add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
-                        "Hapus cache API untuk melegakan penyimpanan",
-                        listOf(Color(0xFFFFB86B), Color(0xFFF2761E))) {
-                        repo.api.clearCache(); cacheCleared = true
-                    })
+                        Color(0xFFF472B6), onOpenDownloads))
                     add(BentoTile(KyoraIcons.History, "Sinkron Akun",
                         if (repo.cloud.configured) "Tarik ulang koleksi & riwayat dari akun" else "Data tersimpan di perangkat ini",
-                        listOf(Color(0xFF93C5FD), Color(0xFF1D4ED8))) {
+                        Color(0xFF60A5FA)) {
                         if (repo.cloud.configured) {
                             scope.launch {
                                 repo.pullFromCloud()
@@ -231,41 +230,61 @@ fun ProfileScreen(
                             }
                         }
                     })
+                    add(BentoTile(KyoraIcons.DeleteSweep, if (cacheCleared) "Cache Bersih" else "Bersihkan Cache",
+                        "Hapus cache API untuk melegakan penyimpanan",
+                        Color(0xFFFBBF24)) {
+                        repo.api.clearCache(); cacheCleared = true
+                    })
+                }
+
+                val aplikasi = buildList {
                     if (pemilikDev) {
                         // Developer Utama memakai Panel Developer (filter kata Chat Global ada
                         // di tab Ringkasan di sana) — TIDAK diberi tile Panel Admin juga,
                         // supaya panelnya tidak ganda.
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Developer",
                             "Admin, pengumuman, perawatan, dan rilis",
-                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenOwnerPanel))
+                            Color(0xFFF87171), onOpenOwnerPanel))
                     } else if (user?.role == UserRole.ADMIN) {
                         add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel Admin",
                             "Pengguna, blokir, dan filter kata Chat Global",
-                            listOf(Color(0xFFFF8A8A), Color(0xFFE5484D)), onOpenAdminPanel))
+                            Color(0xFFF87171), onOpenAdminPanel))
                     }
                     add(BentoTile(KyoraIcons.Send, "Kirim Masukan",
                         "Lapor bug atau saran fitur, rahasia ke Developer",
-                        listOf(Color(0xFF7FA8FF), Color(0xFF3B5BDB))) { tampilFeedback = true })
+                        Color(0xFF818CF8)) { tampilFeedback = true })
                     add(BentoTile(KyoraIcons.Lock, "Kebijakan Privasi",
                         "Cara Kyora menjaga datamu",
-                        listOf(Color(0xFF8BE28B), Color(0xFF2EA043)), onOpenPrivacy))
+                        Color(0xFF34D399), onOpenPrivacy))
                     add(BentoTile(KyoraIcons.Info, "Tentang Aplikasi",
                         "Versi dan info Kyora",
-                        listOf(Color(0xFF93C5FD), Color(0xFF2563EB))) { showAppInfo = true })
-                    if (user != null) {
-                        add(BentoTile(KyoraIcons.Logout, "Keluar",
-                            "Keluar dari akun Google ini",
-                            listOf(Color(0xFFFF6B6B), Color(0xFFC92A2A))) { showSignOut = true })
-                    }
+                        Color(0xFF94A3B8)) { showAppInfo = true })
                 }
-                val baris = tiles.chunked(2)
-                items(baris.size) { i ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        baris[i].forEach { BentoCard(it, Modifier.weight(1f)) }
-                        if (baris[i].size == 1) Spacer(Modifier.weight(1f))
+
+                listOf("Aktivitas" to aktivitas, "Aplikasi" to aplikasi)
+                    .filter { it.second.isNotEmpty() }
+                    .forEach { (judul, daftar) ->
+                        item { SeksiLabel(judul) }
+                        val baris = daftar.chunked(2)
+                        items(baris.size) { i ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                baris[i].forEach { BentoCard(it, Modifier.weight(1f)) }
+                                if (baris[i].size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                if (user != null) {
+                    item { SeksiLabel("Sesi") }
+                    item {
+                        BarisKeluar(
+                            tile = BentoTile(KyoraIcons.Logout, "Keluar",
+                                "Keluar dari akun Google ini",
+                                com.kyora.app.ui.theme.KyoraRose) { showSignOut = true },
+                        )
                     }
                 }
             }
@@ -577,37 +596,61 @@ private class BentoTile(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val title: String,
     val subtitle: String,
-    /** Warna ikon: kembali memakai gradien berwarna seperti versi lama. */
-    val gradient: List<Color>,
+    /** Satu warna aksen per kartu: dipakai untuk kotak ikon, bukan blok gradien penuh. */
+    val aksen: Color,
     val onClick: () -> Unit,
 )
 
+/**
+ * Label seksi tipis di atas kelompok kartu — huruf kapital kecil, jarak huruf lebar, warna redup.
+ *
+ * Fungsinya menyambung: nama, statistik, dan menu di halaman ini jadi punya urutan yang terbaca
+ * ("Aktivitas", "Aplikasi", "Sesi"), bukan deretan kartu yang mengambang tanpa konteks.
+ */
+@Composable
+private fun SeksiLabel(text: String) {
+    Text(
+        text.uppercase(),
+        color = KyoraMutedForeground.copy(alpha = 0.8f),
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.4.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 18.dp, top = 8.dp),
+    )
+}
+
+/**
+ * Kartu menu profil.
+ *
+ * Disamakan dengan kartu identitas di atasnya: permukaan kaca yang sama, sudut 18 dp, garis
+ * hairline tipis, dan ikon di dalam kotak berwarna lembut (bukan gradien menyala). Judul memakai
+ * bobot SemiBold agar setara dengan nama & label statistik, deskripsi tetap redup satu tingkat.
+ */
 @Composable
 private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
-    // Ukuran sedikit dilonggarkan supaya kartu tidak lagi terlihat gepeng: ikon 40 dp,
-    // judul 13.5 sp (boleh dua baris seperti kartu beranda), dan tinggi seragam 132 dp —
-    // semua kartu dalam satu baris jadi sejajar, tidak ada yang menggantung.
-    val bentuk = RoundedCornerShape(20.dp)
+    val bentuk = RoundedCornerShape(18.dp)
     Column(
         modifier
-            .height(132.dp)
-            .kacaCair(bentuk, elevasi = 10.dp)
+            .height(128.dp)
+            .kacaCair(bentuk, elevasi = 8.dp)
             .kyoraClickable(onClick = tile.onClick)
-            .padding(13.dp),
+            .padding(12.dp),
     ) {
         Box(
             Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(com.kyora.app.ui.theme.kilapBrush(tile.gradient))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(tile.aksen.copy(alpha = 0.16f))
+                .border(1.dp, tile.aksen.copy(alpha = 0.24f), RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 tile.icon,
                 contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(21.dp),
+                tint = tile.aksen,
+                modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.weight(1f))
@@ -615,8 +658,8 @@ private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
             tile.title,
             color = KyoraForeground,
             fontSize = 13.5.sp,
-            lineHeight = 16.5.sp,
-            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -633,11 +676,59 @@ private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
 }
 
 /**
- * Pil statistik mini di kartu identitas: `ikon · angka · label`.
+ * Baris aksi selebar layar untuk satu tindakan besar (Keluar).
  *
- * Ukurannya sengaja kecil dan tidak memakai `weight`, jadi lebarnya pas dengan isinya dan tidak
- * memaksa selebar layar seperti panel statistik sebelumnya.
+ * Bentuk, permukaan, dan tinggi ikonnya sama dengan [BentoCard] supaya tetap satu keluarga; hanya
+ * lebarnya penuh karena tindakan ini berdiri sendiri, tidak berpasangan.
  */
+@Composable
+private fun BarisKeluar(tile: BentoTile) {
+    val bentuk = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .kacaCair(bentuk, elevasi = 8.dp)
+            .kyoraClickable(onClick = tile.onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(tile.aksen.copy(alpha = 0.16f))
+                .border(1.dp, tile.aksen.copy(alpha = 0.24f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                tile.icon,
+                contentDescription = null,
+                tint = tile.aksen,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                tile.title,
+                color = KyoraForeground,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                tile.subtitle,
+                color = KyoraMutedForeground,
+                fontSize = 10.sp,
+                lineHeight = 13.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 private fun MiniStat(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
