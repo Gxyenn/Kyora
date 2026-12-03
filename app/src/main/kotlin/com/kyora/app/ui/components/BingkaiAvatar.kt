@@ -176,11 +176,12 @@ private class Pelukis(
 
     fun gambar() {
         aura()
-        sayap()
+        if (gaya.khususDev) sayapMegah() else sayap()
         cincinBelakang()
         cincinUtama()
         cincinDepan()
         atas()
+        if (gaya.khususDev) efekMewah()
         partikel()
     }
 
@@ -280,6 +281,83 @@ private class Pelukis(
                 }
                 Sayap.TANPA -> Unit
             }
+        }
+    }
+
+    /**
+     * Sayap **megah** khusus bingkai Developer: empat lapis bulu, jauh lebih besar dari sayap biasa,
+     * mengepak pelan, dengan titik cahaya yang berlari di sepanjang bulu.
+     */
+    private fun sayapMegah() {
+        val kepak = ayun(2) * 6f
+        listOf(1f, -1f).forEach { sisi ->
+            fun sudut(s: Float) = if (sisi > 0f) s else 180f - s
+            repeat(4) { lapis ->
+                val jumlah = 9 - lapis
+                val warna = when (lapis) {
+                    0 -> gaya.warna[1]
+                    1 -> lerp(a, b, 0.45f)
+                    2 -> a
+                    else -> Color.White
+                }
+                repeat(jumlah) { i ->
+                    val s = -74f + i * 11.5f + kepak * (1f - i * 0.08f) + lapis * 3f
+                    val ujung = 2.42f - i * 0.11f - lapis * 0.24f
+                    val pangkal = titik(sudut(8f + i * 4f), 0.9f)
+                    val puncak = titik(sudut(s), ujung)
+                    kelopak(pangkal, puncak, r * (0.21f - lapis * 0.035f), warna.copy(alpha = 0.92f - lapis * 0.06f))
+                    if (lapis < 3) {
+                        d.drawLine(Color.White.copy(alpha = 0.40f), pangkal, puncak, r * 0.012f)
+                        // Titik cahaya berlari dari pangkal ke ujung bulu.
+                        val p = fase(2, i * 0.09f + lapis * 0.21f)
+                        val pos = Offset(pangkal.x + (puncak.x - pangkal.x) * p, pangkal.y + (puncak.y - pangkal.y) * p)
+                        d.drawCircle(Color.White.copy(alpha = sin(PI.toFloat() * p).coerceIn(0f, 1f)), r * 0.04f, pos)
+                    }
+                }
+            }
+            // Kerlip di ujung sayap.
+            kerlip(titik(sudut(-74f + kepak), 2.42f), r * 0.20f * (0.5f + 0.5f * ayun(4, if (sisi > 0f) 0f else 0.5f)), Color.White)
+        }
+    }
+
+    /** Efek tambahan bingkai Developer: cahaya besar, cincin putus-putus berputar, gelombang, dan kerlip mengorbit. */
+    private fun efekMewah() {
+        val napas = 0.5f + 0.5f * ayun(3)
+        d.drawCircle(
+            Brush.radialGradient(
+                0.30f to a.copy(alpha = 0.22f + 0.12f * napas),
+                0.70f to b.copy(alpha = 0.10f),
+                1f to Color.Transparent,
+                center = c,
+                radius = r * 2.3f,
+            ),
+            r * 2.3f,
+            c,
+        )
+        // Cincin putus-putus emas yang berputar.
+        d.rotate(-t * 360f, c) {
+            val jari = r * 1.55f
+            repeat(16) { i ->
+                d.drawArc(
+                    color = gaya.warna[i % gaya.warna.size].copy(alpha = 0.55f + 0.4f * napas),
+                    startAngle = i * 22.5f,
+                    sweepAngle = 9f,
+                    useCenter = false,
+                    topLeft = Offset(c.x - jari, c.y - jari),
+                    size = Size(jari * 2f, jari * 2f),
+                    style = Stroke(r * 0.05f, cap = StrokeCap.Round),
+                )
+            }
+        }
+        // Gelombang yang memancar keluar.
+        repeat(2) { i ->
+            val p = fase(2, i * 0.5f)
+            d.drawCircle(Color.White.copy(alpha = 0.55f * (1f - p)), r * (1.15f + 0.9f * p), c, style = Stroke(r * 0.03f))
+        }
+        // Kerlip mengorbit.
+        repeat(6) { i ->
+            val s = t * 720f + i * 60f
+            kerlip(titik(s, 1.55f), r * 0.14f * (0.6f + 0.4f * ayun(4, i * 0.17f)), if (i % 2 == 0) Color.White else a)
         }
     }
 

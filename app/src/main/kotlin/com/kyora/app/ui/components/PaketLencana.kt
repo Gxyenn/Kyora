@@ -26,6 +26,8 @@ val PAKET_ADMIN: List<PaketLencana> = listOf(
     PaketLencana("a_sakura", "Sakura", "rose.kapsul.hati.sakura", false),
     PaketLencana("a_malam", "Malam", "slate.kapsul.kode.malam", false),
     PaketLencana("a_lava", "Lava", "crimson.kapsul.api.lava", false),
+    PaketLencana("a_es", "Es Jernih", "cyan.kapsul.kilau.es", false),
+    PaketLencana("a_senja", "Senja", "orange.pita.star.senja", false),
 )
 
 val PAKET_DEV: List<PaketLencana> = listOf(
@@ -37,6 +39,10 @@ val PAKET_DEV: List<PaketLencana> = listOf(
     PaketLencana("d_petir", "Petir Galaksi", "indigo.walet.petir.galaksi.cincin", true),
     PaketLencana("d_dewi", "Sakura Dewi", "pink.walet.hati.sakura.glow", true),
     PaketLencana("d_rimba", "Rimba Raja", "lime.walet.star.hutan.orbit", true),
+    PaketLencana("d_spektrum", "Spektrum", "teal.walet.permata.spektrum.aurora", true),
+    PaketLencana("d_obsidian", "Obsidian", "slate.lancip.kode.obsidian.kaisar", true),
+    PaketLencana("d_utama", "Cahaya Utama", "amber.walet.mahkota.utama.kaisar", true),
+    PaketLencana("d_senja", "Senja Agung", "orange.lancip.api.senja.api", true),
 )
 
 /** Kode gaya memakai bingkai medali (segmen ke-5 terisi) → khusus Developer. */

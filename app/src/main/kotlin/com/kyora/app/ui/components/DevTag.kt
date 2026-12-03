@@ -451,7 +451,7 @@ fun TagDevBanner(
     Box(
         modifier
             // Ruang untuk sayap di kiri dan kanan.
-            .padding(horizontal = if (megah) tinggi * 0.45f else 0.dp)
+            .padding(horizontal = if (megah) tinggi * 0.95f else 0.dp)
             .drawWithCache {
                 val w = size.width
                 val h = size.height
@@ -468,18 +468,23 @@ fun TagDevBanner(
                     // Sayap tiga helai di tiap ujung.
                     if (megah) listOf(-1f, 1f).forEach { sisi ->
                         val tepi = if (sisi < 0f) h * 0.22f else w - h * 0.22f
-                        repeat(3) { i ->
-                            val pangkal = Offset(tepi, h * (0.45f + i * 0.16f))
-                            val ujung = Offset(
-                                tepi + sisi * h * (0.86f - i * 0.15f),
-                                h * (-0.12f + i * 0.34f) + kepak * (1f - i * 0.3f),
-                            )
-                            val isi = when (i) {
-                                0 -> Color.White
-                                1 -> terang
-                                else -> kedua
+                        // Dua lapis sayap, lima helai per lapis: besar dan bertumpuk.
+                        repeat(2) { lapis ->
+                            repeat(5) { i ->
+                                val pangkal = Offset(tepi, h * (0.30f + i * 0.12f))
+                                val panjang = (1.75f - i * 0.17f - lapis * 0.30f)
+                                val ujung = Offset(
+                                    tepi + sisi * h * panjang,
+                                    h * (-0.55f + i * 0.40f) + kepak * 1.6f * (1f - i * 0.15f),
+                                )
+                                val isi = when {
+                                    lapis == 1 -> Color.White
+                                    i == 0 -> terang
+                                    i < 3 -> kedua
+                                    else -> lerp(warna, kedua, 0.5f)
+                                }
+                                drawPath(jalurBulu(pangkal, ujung, h * (0.24f - lapis * 0.06f)), isi.copy(alpha = if (lapis == 1) 0.55f else 0.95f))
                             }
-                            drawPath(jalurBulu(pangkal, ujung, h * 0.17f), isi.copy(alpha = 0.95f))
                         }
                     }
 

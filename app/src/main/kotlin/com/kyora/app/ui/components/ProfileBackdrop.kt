@@ -45,14 +45,28 @@ import com.kyora.app.ui.theme.KyoraPrimaryBrush
  */
 @Composable
 fun SkeletonLatar(modifier: Modifier = Modifier) {
-    // Skeleton dasar: blok datar yang berdenyut pelan, tanpa kilau atau gradien.
-    val alfa by rememberInfiniteTransition(label = "skeletonLatar").animateFloat(
-        initialValue = 0.05f,
-        targetValue = 0.11f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-        label = "denyutSkeleton",
+    // Skeleton: dasar abu-abu kebiruan + satu pita cahaya lembut yang menyapu dari kiri ke kanan.
+    val geser by rememberInfiniteTransition(label = "skeletonLatar").animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+        label = "geserSkeleton",
     )
-    Box(modifier.drawBehind { drawRect(Color.White.copy(alpha = alfa)) })
+    Box(
+        modifier
+            .background(Color(0xFF151B2B))
+            .drawBehind {
+                val lebar = size.width
+                val x = geser * lebar
+                drawRect(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent),
+                        startX = x - lebar * 0.35f,
+                        endX = x + lebar * 0.35f,
+                    ),
+                )
+            },
+    )
 }
 
 /**
@@ -83,6 +97,9 @@ fun ProfileBackdrop(
 ) {
     Box(modifier.clip(RoundedCornerShape(radius)).background(fallback)) {
         if (!url.isNullOrBlank()) {
+            // Skeleton selalu ada di belakang media: terlihat selama gambar/video dimuat, lalu
+            // tertutup medianya sendiri.
+            SkeletonLatar(Modifier.matchParentSize())
             if (type == "video") {
                 // MP4: tanpa suara, berulang terus seperti GIF. Blur tidak diterapkan pada video
                 // (memproses video berlapis terlalu berat untuk HP). Skeleton tergambar DI
