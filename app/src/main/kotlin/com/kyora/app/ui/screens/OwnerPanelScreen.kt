@@ -200,10 +200,6 @@ fun OwnerPanelScreen(
     var adminsLoading by remember { mutableStateOf(true) }
     var pilihAdmin by remember { mutableStateOf(false) }
     var kandidatAdmin by remember { mutableStateOf<AppUser?>(null) }
-    /** Admin yang sedang diatur gaya badge-nya (khusus pemilik asli). */
-    var badgeStyleTarget by remember { mutableStateOf<AdminEntry?>(null) }
-    /** Gaya badge yang sedang dipilih di sheet (kode `warna.bentuk.ikon`). */
-    var badgeStyleDipilih by remember { mutableStateOf("") }
     var tagAdmin by remember { mutableStateOf(TAG_ADMIN.first()) }
     var tagCustom by remember { mutableStateOf("") }
 
@@ -369,26 +365,8 @@ fun OwnerPanelScreen(
             onPick = { u -> kandidatAdmin = u; pilihAdmin = false },
         )
     }
-    // Pemilih gaya badge admin — hanya pemilik asli.
-    badgeStyleTarget?.let { target ->
-        com.kyora.app.ui.components.KyoraBadgeStyleSheet(
-            gayaAwal = target.adminTagStyle,
-            onDismiss = { badgeStyleTarget = null },
-            onSimpan = { kode ->
-                scope.launch {
-                    busy = true
-                    repo.cloud.setAdminTagStyle(target.id, kode)
-                        .onSuccess {
-                            note = "Gaya badge ${target.email} diperbarui."
-                            badgeStyleTarget = null
-                            loadAdmins()
-                        }
-                        .onFailure { note = it.message }
-                    busy = false
-                }
-            },
-        )
-    }
+    // Pemilih gaya badge admin sudah DIPINDAH ke Panel Admin — pemilik maupun admin biasa
+    // mengatur gaya badge dari sana, bukan lagi dari panel ini.
     if (pilihBan) {
         UserPickerSheet(
             title = "Pilih akun untuk diblokir",
@@ -881,20 +859,10 @@ fun OwnerPanelScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                "Gaya badge: " + if (entry.adminTagStyle.isBlank()) "bawaan" else entry.adminTagStyle,
+                                                "Gaya badge diatur lewat Panel Admin",
                                                 color = KyoraMutedForeground,
                                                 fontSize = 10.sp,
                                                 modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                "Atur",
-                                                color = com.kyora.app.ui.theme.warnaAksen(),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable { badgeStyleTarget = entry }
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                             )
                                         }
                                     }

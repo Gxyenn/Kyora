@@ -1,5 +1,10 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import android.graphics.Matrix
@@ -27,7 +34,49 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.kyora.app.ui.theme.KyoraPrimaryBrush
+
+/**
+ * **Skeleton loading** untuk latar profil: kerangka berkedip (shimmer) yang tampil selama media
+ * latar belum selesai dimuat — jadi kartu tidak pernah tampak kosong/berkedip mendadak begitu
+ * gambar atau videonya siap.
+ */
+@Composable
+fun SkeletonLatar(modifier: Modifier = Modifier) {
+    val transisi = rememberInfiniteTransition(label = "skeletonLatar")
+    val geser by transisi.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing)),
+        label = "geserKilau",
+    )
+    val napas by transisi.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "napasSkeleton",
+    )
+    Box(
+        modifier
+            .background(Color(0xFF1B2030))
+            .drawBehind {
+                // Kilau diagonal yang menyapu ulang — pola skeleton klasik.
+                val lebar = size.width
+                val tinggi = size.height
+                val x = geser * lebar
+                drawRect(
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 0f),
+                        0.5f to Color.White.copy(alpha = 0.09f * napas),
+                        1f to Color.White.copy(alpha = 0f),
+                        start = Offset(x - lebar * 0.5f, 0f),
+                        end = Offset(x + lebar * 0.5f, tinggi),
+                    ),
+                )
+            },
+    )
+}
 
 /**
  * Latar (background) kartu profil.
@@ -35,6 +84,9 @@ import com.kyora.app.ui.theme.KyoraPrimaryBrush
  * Kalau pengguna memasang foto, foto itu memenuhi area dan diberi lapisan gelap tipis supaya
  * nama/ID di atasnya tetap terbaca. `blur = true` membuat fotonya diburamkan — pilihan pengguna,
  * bukan olahan server; URL asli tetap disimpan apa adanya.
+ *
+ * Selama gambar/video masih dimuat, **skeleton beranimasi** (lihat [SkeletonLatar]) mengisi
+ * areanya — dengan penyesuaian bentuk membulat yang sama seperti kontennya.
  *
  * Tanpa foto, latar kembali ke gradien tema supaya kartu tidak pernah kosong.
  */
@@ -56,10 +108,11 @@ fun ProfileBackdrop(
         if (!url.isNullOrBlank()) {
             if (type == "video") {
                 // MP4: tanpa suara, berulang terus seperti GIF. Blur tidak diterapkan pada video
-                // (memproses video berlapis terlalu berat untuk HP).
+                // (memproses video berlapis terlalu berat untuk HP). Skeleton tergambar DI
+                // BELAKANG pemutar, jadi terlihat sampai bingkai pertama video siap.
                 LatarVideo(url, Modifier.matchParentSize(), scale, shiftX, shiftY)
             } else {
-                AsyncImage(
+                SubcomposeAsyncImage(
                     model = url,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -74,6 +127,9 @@ fun ProfileBackdrop(
                             translationY = shiftY * size.height
                         }
                         .then(if (blur) Modifier.blur(7.dp) else Modifier),
+                    loading = {
+                        SkeletonLatar(Modifier.matchParentSize())
+                    },
                 )
             }
             // Lapisan gelap: menjaga teks tetap kontras di atas media apa pun.
@@ -99,6 +155,7 @@ fun ProfileBackdrop(
  *
  * Memakai `PlayerView` dengan TextureView supaya bisa mengikuti sudut membulat dari Compose.
  * Pemutar dilepas saat layar/popup ditutup agar tidak ada video yang jalan di latar belakang.
+ * Selama video belum siap diputar, [SkeletonLatar] tampil di belakangnya.
  */
 @Composable
 private fun LatarVideo(
@@ -119,31 +176,41 @@ private fun LatarVideo(
         }
     }
     var ukuranVideo by remember(url) { mutableStateOf(0 to 0) }
+    // Skeleton tampil sampai bingkai pertama benar-benar siap dirender.
+    var siap by remember(url) { mutableStateOf(false) }
     DisposableEffect(pemutar) {
         val pengamat = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 ukuranVideo = videoSize.width to videoSize.height
             }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY || state == Player.STATE_ENDED) siap = true
+            }
         }
         pemutar.addListener(pengamat)
+        if (pemutar.playbackState == Player.STATE_READY) siap = true
         onDispose {
             pemutar.removeListener(pengamat)
             pemutar.release()
         }
     }
-    // TextureView (bukan SurfaceView) supaya sudut membulat dari Compose ikut terpotong rapi.
-    AndroidView(
-        factory = { ctx ->
-            TextureView(ctx).apply {
-                isOpaque = false
-                pemutar.setVideoTextureView(this)
-            }
-        },
-        update = { tv ->
-            terapkanCropVideo(tv, ukuranVideo, skalaTampilan, geserX, geserY)
-        },
-        modifier = modifier,
-    )
+    Box(modifier) {
+        if (!siap) SkeletonLatar(Modifier.matchParentSize())
+        // TextureView (bukan SurfaceView) supaya sudut membulat dari Compose ikut terpotong rapi.
+        AndroidView(
+            factory = { ctx ->
+                TextureView(ctx).apply {
+                    isOpaque = false
+                    pemutar.setVideoTextureView(this)
+                }
+            },
+            update = { tv ->
+                terapkanCropVideo(tv, ukuranVideo, skalaTampilan, geserX, geserY)
+            },
+            modifier = Modifier.matchParentSize(),
+        )
+    }
 }
 
 /** Isi seluruh area tanpa distorsi (center-crop) — seperti `ContentScale.Crop`. */

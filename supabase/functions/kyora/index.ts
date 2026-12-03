@@ -4627,13 +4627,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
     }
 
-    /** Ganti gaya pita tag ADMIN seorang admin — khusus Developer. */
+    /** Ganti gaya pita tag ADMIN seorang admin — Developer ATAU admin biasa (Panel Admin). */
     if (path === "/admins/badge-style" && method === "POST") {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
-      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) {
-        return fail(403, "Hanya Developer yang boleh mengatur gaya badge admin");
+      // Fitur atur gaya badge dipindah dari Panel Developer ke Panel Admin, jadi admin biasa
+      // juga berhak menyimpan gaya badge — bukan lagi hanya pemilik.
+      if (!(await bolehPanelAdmin(who))) {
+        return fail(403, "Hanya Developer atau admin yang boleh mengatur gaya badge");
       }
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "user_id wajib");

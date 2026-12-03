@@ -42,12 +42,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AccountConfig
+import com.kyora.app.data.AdminEntry
 import com.kyora.app.data.AppUser
 import com.kyora.app.data.StaffRequest
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.FilterKataPanel
+import com.kyora.app.ui.components.KyoraBadgeStyleSheet
 import com.kyora.app.ui.components.KyoraTopBar
+import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.gayaTagDev
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraBorder
@@ -86,13 +90,18 @@ fun PanelAdminScreen(
     var note by remember { mutableStateOf<String?>(null) }
     var noteTipe by remember { mutableStateOf("info") } // "info" | "sukses" | "galat"
 
-    var mode by remember { mutableStateOf("admin") } // "admin" | "blokir" | "filter"
+    var mode by remember { mutableStateOf("admin") } // "admin" | "blokir" | "filter" | "badge"
     var pilihUser by remember { mutableStateOf<AppUser?>(null) }
     var konfirmasiBlokir by remember { mutableStateOf(false) }
     // Jabatan (title) admin baru — hanya muncul setelah pengguna dipilih.
     var judulAdmin by remember { mutableStateOf("Admin") }
     var alasan by remember { mutableStateOf("") }
     var sibuk by remember { mutableStateOf(false) }
+    // Gaya badge: dipindah dari Panel Developer. Daftar admin diatur gaya pita badge-nya
+    // dari tab "Badge" di sini — admin biasa maupun Developer bisa mengatur.
+    var badgeTarget by remember { mutableStateOf<AdminEntry?>(null) }
+    val daftarAdmin = remember { mutableStateListOf<AdminEntry>() }
+    var adminLoading by remember { mutableStateOf(true) }
 
     fun info(t: String) { note = t; noteTipe = "info" }
     fun sukses(t: String) { note = t; noteTipe = "sukses" }
@@ -116,8 +125,24 @@ fun PanelAdminScreen(
                 .onSuccess { list -> menunggu.clear(); menunggu.addAll(list) }
             loading = false
         }
+        // Daftar admin ikut segar (dipakai tab Badge).
+        muatAdmin()
     }
-    LaunchedEffect(Unit) { muat() }
+
+    /** Daftar admin untuk tab Badge — dipisah karena tidak perlu dimuat ulang tiap ketikan. */
+    fun muatAdmin() {
+        scope.launch {
+            adminLoading = true
+            repo.admins()
+                .onSuccess { list -> daftarAdmin.clear(); daftarAdmin.addAll(list) }
+                .onFailure { galat(it.message ?: "Gagal memuat admin") }
+            adminLoading = false
+        }
+    }
+    LaunchedEffect(Unit) {
+        muat()
+        muatAdmin()
+    }
 
     fun bolehDisentuh(u: AppUser) =
         u.role != UserRole.ADMIN && !u.isDeveloper && !u.isOwner && u.id != repo.currentUser?.id
@@ -139,6 +164,27 @@ fun PanelAdminScreen(
         alasan = ""
         konfirmasiBlokir = false
         note = null
+    }
+
+    // Sheet pemilih gaya badge — dipindah dari Panel Developer ke Panel Admin.
+    badgeTarget?.let { tgt ->
+        KyoraBadgeStyleSheet(
+            gayaAwal = tgt.adminTagStyle,
+            onDismiss = { badgeTarget = null },
+            onSimpan = { kode ->
+                scope.launch {
+                    sibuk = true
+                    repo.cloud.setAdminTagStyle(tgt.id, kode)
+                        .onSuccess {
+                            info("Gaya badge ${tgt.name} diperbarui.")
+                            badgeTarget = null
+                            muatAdmin()
+                        }
+                        .onFailure { galat(it.message ?: "Gagal menyimpan gaya badge") }
+                    sibuk = false
+                }
+            },
+        )
     }
 
     Column(
@@ -188,6 +234,7 @@ fun PanelAdminScreen(
                             when (mode) {
                                 "blokir" -> "Blokir pengguna"
                                 "filter" -> "Filter Kata Chat Global"
+                                "badge" -> "Gaya badge admin"
                                 else -> "Angkat admin baru"
                             },
                             color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
@@ -196,6 +243,7 @@ fun PanelAdminScreen(
                             when (mode) {
                                 "blokir" -> "Pilih akun, lalu tulis alasannya."
                                 "filter" -> "Atur penyaringan kata kasar di Chat Global."
+                                "badge" -> "Pilih admin, lalu atur pita badge-nya."
                                 else -> "Pilih akun, lalu atur jabatannya."
                             },
                             color = Color.White.copy(alpha = 0.85f), fontSize = 10.5.sp,
@@ -246,6 +294,12 @@ fun PanelAdminScreen(
                         aktif = mode == "filter",
                         modifier = Modifier.weight(1f),
                     ) { mode = "filter"; resetForm(); note = null }
+                    TabPilihan(
+                        ikon = KyoraIcons.Verified,
+                        judul = "Badge",
+                        aktif = mode == "badge",
+                        modifier = Modifier.weight(1f),
+                    ) { mode = "badge"; resetForm(); note = null }
                 }
             }
 
@@ -254,6 +308,87 @@ fun PanelAdminScreen(
                 // Panelnya satu komponen bersama — dipakai juga Panel Developer, supaya
                 // admin dan Developer mengatur hal yang sama dari panel masing-masing.
                 item { FilterKataPanel() }
+            } else if (mode == "badge") {
+                /* ------------------------------------- gaya badge admin (ex Panel Dev) ---- */
+                item {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(KyoraCard)
+                            .border(1.dp, KyoraPrimary.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            "Atur gaya badge admin",
+                            color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Fitur ini dipindah dari Panel Developer. Pilih admin di bawah, " +
+                                "lalu atur warna, bentuk, dan ikon pita badge-nya.",
+                            color = KyoraMutedForeground, fontSize = 10.5.sp, lineHeight = 15.sp,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        if (adminLoading) {
+                            CircularProgressIndicator(color = KyoraPrimary, strokeWidth = 2.dp)
+                        } else if (daftarAdmin.isEmpty()) {
+                            Text("Belum ada admin.", color = KyoraMutedForeground, fontSize = 11.sp)
+                        } else {
+                            daftarAdmin.forEach { entry ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 5.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .border(1.dp, KacaGaris, RoundedCornerShape(16.dp))
+                                        .padding(horizontal = 11.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    UserAvatar(
+                                        entry.avatarUrl, entry.name, size = 38.dp,
+                                        frameStyle = entry.avatarFrame.ifBlank { null },
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            entry.name,
+                                            color = KyoraForeground, fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        TagDevBanner(
+                                            style = gayaTagDev(entry.adminTagStyle.ifBlank { "azure.kapsul.perisai" }),
+                                            teks = (entry.tag.ifBlank { "ADMIN" }).uppercase(),
+                                            fontSize = 9f,
+                                        )
+                                    }
+                                    if (entry.isOwner) {
+                                        Text(
+                                            "Pemilik",
+                                            color = KyoraMutedForeground, fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    } else {
+                                        Text(
+                                            "Atur",
+                                            color = KyoraPrimary,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(KyoraPrimary.copy(alpha = 0.14f))
+                                                .border(1.dp, KyoraPrimary.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                                .clickable(enabled = !sibuk) { badgeTarget = entry }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } else if (pilihUser == null) {
                 item {
                     Column(
@@ -492,9 +627,9 @@ fun PanelAdminScreen(
             }
 
             /* ----------------------------------------------------------- daftar orang ---- */
-            // Daftar pengguna hanya relevan untuk mode Admin/Blokir — di mode Filter Kata
-            // ia disembunyikan supaya panelnya fokus ke pengaturan saringan.
-            if (mode != "filter") {
+            // Daftar pengguna hanya relevan untuk mode Admin/Blokir — di mode Filter Kata dan
+            // Badge ia disembunyikan supaya panelnya fokus ke pengaturannya masing-masing.
+            if (mode != "filter" && mode != "badge") {
             item {
                 Column(
                     Modifier

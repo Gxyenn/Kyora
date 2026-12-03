@@ -59,6 +59,8 @@ import com.kyora.app.ui.components.DevRoleChip
 import com.kyora.app.ui.components.TagDevBanner
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.ProfileBackdrop
+import com.kyora.app.ui.components.BingkaiDevUtama
+import com.kyora.app.ui.components.LencanaDevUtama
 import com.kyora.app.ui.components.gayaTagDev
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
@@ -387,6 +389,9 @@ private fun IdentityCard(
     val sebagaiDeveloper = isDeveloper ||
         com.kyora.app.data.AccountConfig.isOwner(email) ||
         (role == UserRole.ADMIN && tag.equals("developer", true))
+    // Developer Utama = pemilik asli. Hanya akun ini yang mendapat bingkai aurora besar dan
+    // badge spesial — Developer tambahan/admin tetap memakai lencana peran biasa.
+    val pemilikUtama = com.kyora.app.data.AccountConfig.isOwner(email)
     val pangkat = when {
         sebagaiDeveloper -> "DEVELOPER"
         role == UserRole.ADMIN -> "ADMIN"
@@ -417,48 +422,65 @@ private fun IdentityCard(
 
         Spacer(Modifier.height(14.dp))
         // Area foto dibuat lebih besar dan punya background sendiri (semua pengguna boleh memasang).
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(176.dp),
-        ) {
-            ProfileBackdrop(
-                url = backgroundUrl,
-                blur = backgroundBlur,
-                modifier = Modifier.fillMaxSize(),
-                radius = 22.dp,
-                type = backgroundType,
-                scale = backgroundScale,
-                shiftX = backgroundShiftX,
-                shiftY = backgroundShiftY,
-            )
-            Column(
-                Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
+        // Developer Utama mendapat bingkai aurora besar yang beranimasi mengelilingi areanya.
+        val IsiLatar: @Composable () -> Unit = {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(176.dp),
             ) {
-                Box(
-                    // Ruang harus memuat bingkai (1,44× foto). Foto 92dp → ±132dp, muat di
-                    // area 176dp bersama label peran di bawahnya.
-                    Modifier
-                        .background(Color.White.copy(alpha = 0.05f), CircleShape)
-                        .padding(4.dp),
-                ) {
-                    UserAvatar(avatarUrl, name, 92.dp, frameStyle = avatarFrame.ifBlank { null })
-                }
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    pangkat,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ProfileBackdrop(
+                    url = backgroundUrl,
+                    blur = backgroundBlur,
+                    modifier = Modifier.fillMaxSize(),
+                    radius = 22.dp,
+                    type = backgroundType,
+                    scale = backgroundScale,
+                    shiftX = backgroundShiftX,
+                    shiftY = backgroundShiftY,
                 )
+                Column(
+                    Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        // Ruang harus memuat bingkai (1,44× foto). Foto 92dp → ±132dp, muat di
+                        // area 176dp bersama label peran di bawahnya.
+                        Modifier
+                            .background(Color.White.copy(alpha = 0.05f), CircleShape)
+                            .padding(4.dp),
+                    ) {
+                        UserAvatar(avatarUrl, name, 92.dp, frameStyle = avatarFrame.ifBlank { null })
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    if (pemilikUtama) {
+                        // Badge spesial pemilik: pita besar dengan aura emas berdenyut.
+                        LencanaDevUtama(fontSize = 10.5f)
+                    } else {
+                        Text(
+                            pangkat,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
             }
+        }
+        if (pemilikUtama) {
+            BingkaiDevUtama(
+                modifier = Modifier.fillMaxWidth(),
+                radius = 25.dp,
+                tebal = 3.dp,
+            ) { IsiLatar() }
+        } else {
+            IsiLatar()
         }
 
         Spacer(Modifier.height(12.dp))
