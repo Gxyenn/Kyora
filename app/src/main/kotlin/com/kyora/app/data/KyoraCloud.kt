@@ -358,10 +358,20 @@ class KyoraCloud {
      * `url` kosong berarti melepas background. `blur` hanya penanda tampilan — server tidak
      * mengolah gambarnya, aplikasi yang menampilkan efek blur.
      */
-    suspend fun updateBackground(user: KyoraUser, url: String, blur: Boolean): Result<KyoraUser> = runCatching {
-        val isi = user.copy(backgroundUrl = url, backgroundBlur = blur).toJson()
+    suspend fun updateBackground(
+        user: KyoraUser,
+        url: String,
+        blur: Boolean,
+        type: String = "image",
+    ): Result<KyoraUser> = runCatching {
+        val isi = user.copy(
+            backgroundUrl = url,
+            backgroundBlur = blur,
+            backgroundType = type,
+        ).toJson()
             .put("background_url", url)
             .put("background_blur", blur)
+            .put("background_type", type)
         val obj = call("PUT", "/profile", isi)
         obj.optJSONObject("data")?.let { parseUser(it) } ?: user
     }

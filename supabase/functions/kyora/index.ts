@@ -1407,9 +1407,13 @@ const mapUser = (r: any) => ({
   admin_tag_style: r.admin_tag_style ?? "",
   // Bingkai foto profil (khusus Developer & admin, diatur dari Panel Admin / Pengaturan profil).
   avatar_frame: r.avatar_frame ?? "",
-  // Background kartu profil (semua pengguna). URL diproksi supaya alamat penyimpanan tidak bocor.
-  background_url: proxyAvatar(r.background_url),
+  // Background kartu profil (semua pengguna). Gambar/GIF diproksi supaya alamat penyimpanan
+  // tidak bocor; video memakai URL asli karena pemutar butuh akses langsung (range request).
+  background_url: r.background_type === "video"
+    ? unproxyAvatar(String(r.background_url ?? ""))
+    : proxyAvatar(r.background_url),
   background_blur: r.background_blur === true,
+  background_type: r.background_type ?? "image",
   // Foto asli dari akun Google — dipakai tombol "hapus foto profil" untuk kembali ke bawaan.
   google_avatar: r.google_avatar ?? "",
 });
@@ -1614,6 +1618,10 @@ async function upsertUser(u: any) {
     patch.background_url = unproxyAvatar(String(u.background_url ?? ""));
   }
   if (typeof u.background_blur === "boolean") patch.background_blur = u.background_blur;
+  if (u.background_type !== undefined) {
+    const tipe = String(u.background_type ?? "image").toLowerCase();
+    patch.background_type = tipe === "gif" || tipe === "video" ? tipe : "image";
+  }
   // Pemilik aplikasi selalu berlabel "Developer".
   if (OWNER_EMAILS.has(email)) patch.tag = "Developer";
 
@@ -2280,7 +2288,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // mengganti foto saja tidak pernah tersimpan — foto kembali ke nilai lama seolah
       // "balik ke default". Nama tetap opsional.
       const akanSimpan = Boolean(payload.username) || Boolean(payload.avatar_url) ||
-        payload.background_url !== undefined || payload.background_blur !== undefined;
+        payload.background_url !== undefined || payload.background_blur !== undefined ||
+        payload.background_type !== undefined;
       const saved = akanSimpan
         ? await upsertUser({
           id: me.id.sub,
@@ -2298,6 +2307,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             : {}),
           ...(typeof payload.background_blur === "boolean"
             ? { background_blur: payload.background_blur }
+            : {}),
+          ...(payload.background_type !== undefined
+            ? { background_type: String(payload.background_type ?? "image") }
             : {}),
         })
         : me.row;
@@ -3219,11 +3231,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // `id` boleh berupa id internal (subjek Google) ATAU ID publik 1–9 digit. Pengguna
       // biasanya hanya tahu ID pendeknya, jadi keduanya diterima.
       let found = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
       );
       if (!found.length && /^\d{1,9}$/.test(id)) {
         found = await rows(
-          `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,created_at,last_seen_at&public_id=eq.${enc(id)}&limit=1`,
+          `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,created_at,last_seen_at&public_id=eq.${enc(id)}&limit=1`,
         );
       }
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
@@ -3249,8 +3261,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         is_developer: isDeveloperRow(u),
         dev_tag_style: u.dev_tag_style ?? "",
         avatar_frame: u.avatar_frame ?? "",
-        background_url: proxyAvatar(u.background_url),
+        background_url: u.background_type === "video"
+          ? unproxyAvatar(String(u.background_url ?? ""))
+          : proxyAvatar(u.background_url),
         background_blur: u.background_blur === true,
+        background_type: u.background_type ?? "image",
         is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
         created_at: ms(u.created_at),
         last_seen_at: ms(u.last_seen_at),

@@ -154,6 +154,10 @@ fun ProfileSettingsScreen(
     var blurTersimpan by remember(user?.id) { mutableStateOf(user?.backgroundBlur == true) }
     var backgroundDipilih by remember(user?.id) { mutableStateOf(user?.backgroundUrl.orEmpty()) }
     var blurDipilih by remember(user?.id) { mutableStateOf(user?.backgroundBlur == true) }
+    var tipeTersimpan by remember(user?.id) { mutableStateOf(user?.backgroundType ?: "image") }
+    var tipeDipilih by remember(user?.id) { mutableStateOf(user?.backgroundType ?: "image") }
+    // Gambar statis diarahkan dulu ke layar atur ukuran; GIF/MP4 langsung diunggah apa adanya.
+    var uriBackgroundCrop by remember { mutableStateOf<Uri?>(null) }
 
     // Tab di Edit Profil: bagian foto/banner dan identitas/tag dipisah supaya tidak menumpuk.
     var editTab by remember { mutableStateOf(0) }
@@ -162,7 +166,8 @@ fun ProfileSettingsScreen(
         (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan) ||
         (bolehAturTag && tagDipilih.kode != tagTersimpan) ||
         ((pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) && bingkaiDipilih != bingkaiTersimpan) ||
-        backgroundDipilih != backgroundTersimpan || blurDipilih != blurTersimpan
+        backgroundDipilih != backgroundTersimpan || blurDipilih != blurTersimpan ||
+        tipeDipilih != tipeTersimpan
     val bolehSimpan = adaPerubahan && !sibuk && namaBaru.trim().isNotEmpty()
 
     // Foto yang baru dipilih dan sedang menunggu penyesuaian di layar atur foto (full screen).
@@ -174,19 +179,51 @@ fun ProfileSettingsScreen(
         uriAturFoto = uri
     }
 
-    // Background tidak perlu dipotong: tampil memenuhi area, jadi langsung diunggah ke Imgur
-    // (dengan cadangan otomatis) dan disimpan sebagai pratinjau sampai tombol Simpan ditekan.
-    val pilihBackground = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    /**
+     * Background bisa berupa gambar, GIF, atau MP4 (maksimal di bawah 10 MB).
+     *
+     * Gambar statis dibuka di layar **Atur Background** (pilih 16:9 / 4:3 / 1:1, zoom, geser).
+     * GIF & MP4 langsung diunggah tanpa dipotong supaya animasinya tidak hilang.
+     */
+    fun jenisMediaBackground(nama: String, mime: String): String {
+        val n = nama.lowercase()
+        val m = mime.lowercase()
+        return when {
+            m == "image/gif" || n.endsWith(".gif") -> "gif"
+            m.startsWith("video/") || n.endsWith(".mp4") -> "video"
+            else -> "image"
+        }
+    }
+
+    val pilihBackground = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val nama = ImageUpload.displayName(context, uri)
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        val jenis = jenisMediaBackground(nama, mime)
+        val ukuran = ImageUpload.sizeOf(context, uri)
+        if (ukuran >= ImageUpload.MAKS_BACKGROUND_BYTE) {
+            galat = true
+            pesan = "Ukuran background harus di bawah 10 MB."
+            return@rememberLauncherForActivityResult
+        }
+        if (jenis == "image") {
+            // Atur ukuran/posisi dulu; hasil potongan baru diunggah.
+            uriBackgroundCrop = uri
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             sibuk = true
             galat = false
             progres = 0f
-            pesan = "Mengunggah background…"
-            ImageUpload.upload(context, uri, repo.cloud) { progres = it }
+            pesan = if (jenis == "video") "Mengunggah video…" else "Mengunggah GIF…"
+            ImageUpload.uploadMedia(context, uri, jenis) { progres = it }
                 .onSuccess { url ->
                     backgroundDipilih = url
-                    pesan = "Background dipilih. Tekan Simpan untuk menerapkannya."
+                    tipeDipilih = jenis
+                    if (jenis == "video") blurDipilih = false
+                    pesan = if (jenis == "video")
+                        "Video dipilih (tanpa suara, diputar berulang). Tekan Simpan."
+                    else "GIF dipilih. Tekan Simpan untuk menerapkannya."
                 }
                 .onFailure {
                     galat = true
@@ -243,8 +280,10 @@ fun ProfileSettingsScreen(
                 repo.simpanBingkaiFoto(bingkaiDipilih)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan bingkai" }
             }
-            if (gagalPesan == null && (backgroundDipilih != backgroundTersimpan || blurDipilih != blurTersimpan)) {
-                repo.simpanBackground(backgroundDipilih, blurDipilih)
+            if (gagalPesan == null && (backgroundDipilih != backgroundTersimpan ||
+                    blurDipilih != blurTersimpan || tipeDipilih != tipeTersimpan)
+            ) {
+                repo.simpanBackground(backgroundDipilih, blurDipilih, tipeDipilih)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan background" }
             }
 
@@ -261,6 +300,8 @@ fun ProfileSettingsScreen(
             backgroundDipilih = backgroundTersimpan
             blurTersimpan = terbaru?.backgroundBlur == true
             blurDipilih = blurTersimpan
+            tipeTersimpan = terbaru?.backgroundType ?: "image"
+            tipeDipilih = tipeTersimpan
 
             if (gagalPesan == null) {
                 galat = false
@@ -465,8 +506,8 @@ fun ProfileSettingsScreen(
                 KartuBagian(
                     KyoraIcons.Image,
                     "Background Profil",
-                    "Semua pengguna bisa memasang banner di kartu profil. Tanpa foto, latar kembali " +
-                        "ke gradien tema.",
+                    "Pasang gambar, GIF, atau MP4 (di bawah 10 MB). Tanpa background, latar kembali " +
+                        "ke gradien tema. Video diputar tanpa suara dan berulang.",
                 ) {
                     // Pratinjau besar: terlihat persis seperti di kartu profil.
                     Box(
@@ -480,7 +521,26 @@ fun ProfileSettingsScreen(
                             blur = blurDipilih,
                             modifier = Modifier.fillMaxSize(),
                             radius = 20.dp,
+                            type = tipeDipilih,
                         )
+                        if (backgroundDipilih.isNotBlank()) {
+                            Text(
+                                when (tipeDipilih) {
+                                    "video" -> "MP4 · tanpa suara · berulang"
+                                    "gif" -> "GIF · animasi"
+                                    else -> "Gambar"
+                                },
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(9.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
                         if (backgroundDipilih.isBlank()) {
                             Column(
                                 Modifier.align(Alignment.Center),
@@ -541,7 +601,9 @@ fun ProfileSettingsScreen(
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.Black.copy(alpha = 0.38f))
                                 .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
-                                .clickable(enabled = !sibuk) { pilihBackground.launch("image/*") }
+                                .clickable(enabled = !sibuk) {
+                                    pilihBackground.launch(arrayOf("image/*", "video/mp4"))
+                                }
                                 .padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -562,7 +624,7 @@ fun ProfileSettingsScreen(
                         TombolFoto(
                             "Unggah banner", KyoraIcons.Image, utama = true, aktif = !sibuk,
                             modifier = Modifier.weight(1f),
-                        ) { pilihBackground.launch("image/*") }
+                        ) { pilihBackground.launch(arrayOf("image/*", "video/mp4")) }
                         TombolFoto(
                             "Hapus", KyoraIcons.DeleteSweep, utama = false,
                             aktif = !sibuk && backgroundDipilih.isNotBlank(),
@@ -570,6 +632,7 @@ fun ProfileSettingsScreen(
                         ) {
                             backgroundDipilih = ""
                             blurDipilih = false
+                            tipeDipilih = "image"
                             pesan = "Banner akan dilepas saat Simpan ditekan."
                         }
                     }
@@ -614,14 +677,15 @@ fun ProfileSettingsScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Efek blur", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "Banner dibuat lembut supaya nama tetap jelas.",
+                                if (tipeDipilih == "video") "Blur tidak tersedia untuk video."
+                                else "Banner dibuat lembut supaya nama tetap jelas.",
                                 color = KyoraMutedForeground, fontSize = 9.5.sp,
                             )
                         }
                         Switch(
-                            checked = blurDipilih,
+                            checked = blurDipilih && tipeDipilih != "video",
                             onCheckedChange = { blurDipilih = it },
-                            enabled = !sibuk && backgroundDipilih.isNotBlank(),
+                            enabled = !sibuk && backgroundDipilih.isNotBlank() && tipeDipilih != "video",
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
                                 checkedTrackColor = KyoraPrimary,
@@ -874,6 +938,34 @@ fun ProfileSettingsScreen(
                 }
             }
         }
+    }
+
+    // Layar atur background (rasio 16:9/4:3/1:1, zoom + geser) — hanya untuk gambar statis.
+    uriBackgroundCrop?.let { uri ->
+        BackgroundCropScreen(
+            sumber = uri,
+            onBatal = { uriBackgroundCrop = null },
+            onSelesai = { file ->
+                uriBackgroundCrop = null
+                scope.launch {
+                    sibuk = true
+                    galat = false
+                    progres = 0f
+                    pesan = "Mengunggah background…"
+                    ImageUpload.uploadFile(file) { progres = it }
+                        .onSuccess { url ->
+                            backgroundDipilih = url
+                            tipeDipilih = "image"
+                            pesan = "Background dipilih. Tekan Simpan untuk menerapkannya."
+                        }
+                        .onFailure {
+                            galat = true
+                            pesan = it.message ?: "Unggahan background gagal"
+                        }
+                    sibuk = false
+                }
+            },
+        )
     }
 
     // Layar atur foto penuh (zoom + posisi + ceklis) — muncul setelah memilih foto dari galeri.

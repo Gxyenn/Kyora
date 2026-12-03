@@ -66,6 +66,9 @@ object ImageUpload {
     /** Batas ukuran satu berkas. Diumumkan juga di antarmuka supaya pengguna tahu sebelum memilih. */
     const val MAKS_BYTE: Long = 100L * 1024 * 1024
 
+    /** Background (termasuk GIF/MP4) wajib **di bawah 10 MB**. */
+    const val MAKS_BACKGROUND_BYTE: Long = 10L * 1024 * 1024
+
     /** Jumlah gambar yang boleh dilampirkan sekaligus dalam satu pesan. */
     const val MAKS_GAMBAR = 3
 
@@ -201,6 +204,44 @@ object ImageUpload {
      * (di pesan chat maupun foto profil). Parameter [cloud] tetap ada supaya pemanggil lama
      * tidak perlu diubah, tetapi tidak lagi dipakai.
      */
+    /**
+     * Unggah background **apa adanya** — dipakai untuk GIF dan MP4 supaya animasinya tidak
+     * berubah menjadi gambar diam. Batasnya di bawah 10 MB; gambar statis tetap lewat
+     * pemotongan & kompresi terpisah.
+     *
+     * `jenis`: `"gif"`, `"video"`, atau `"image"`.
+     */
+    suspend fun uploadMedia(
+        context: Context,
+        uri: Uri,
+        jenis: String,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.05f)
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("Berkas tidak bisa dibaca")
+            if (bytes.size.toLong() >= MAKS_BACKGROUND_BYTE) {
+                error("Ukuran background harus di bawah 10 MB")
+            }
+
+            val mime = when (jenis) {
+                "gif" -> "image/gif"
+                "video" -> context.contentResolver.getType(uri)?.takeIf { it.startsWith("video/") }
+                    ?: "video/mp4"
+                else -> context.contentResolver.getType(uri) ?: "image/jpeg"
+            }
+            val ext = when (jenis) {
+                "gif" -> "gif"
+                "video" -> "mp4"
+                else -> "jpg"
+            }
+            val body = bytes.toRequestBody(mime.toMediaType())
+            onProgress(0.5f)
+            unggahDenganCadangan(body, "kyora_bg_${System.currentTimeMillis()}.$ext", onProgress)
+        }
+    }
+
     /**
      * Unggah **berkas jadi** (mis. hasil potongan layar atur foto). Isinya sudah JPEG
      * siap kirim, jadi tidak lewat [compress] lagi.

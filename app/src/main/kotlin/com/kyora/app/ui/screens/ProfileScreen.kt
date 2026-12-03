@@ -186,6 +186,7 @@ fun ProfileScreen(
                         publicId = user!!.publicId,
                         backgroundUrl = user!!.backgroundUrl,
                         backgroundBlur = user!!.backgroundBlur,
+                        backgroundType = user!!.backgroundType,
                         bookmarkCount = bookmarkCount,
                         historyCount = historyCount,
                         onOpenSettings = onOpenProfileSettings,
@@ -368,6 +369,7 @@ private fun IdentityCard(
     publicId: String = "",
     backgroundUrl: String = "",
     backgroundBlur: Boolean = false,
+    backgroundType: String = "image",
     bookmarkCount: Int,
     historyCount: Int,
     onOpenSettings: () -> Unit,
@@ -416,6 +418,7 @@ private fun IdentityCard(
                 blur = backgroundBlur,
                 modifier = Modifier.fillMaxSize(),
                 radius = 22.dp,
+                type = backgroundType,
             )
             Column(
                 Modifier.align(Alignment.Center),

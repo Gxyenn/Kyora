@@ -71,6 +71,8 @@ data class KyoraUser(
     val backgroundUrl: String = "",
     /** Tampilkan latar dengan efek blur. */
     val backgroundBlur: Boolean = false,
+    /** Jenis background: `image`, `gif`, atau `video`. */
+    val backgroundType: String = "image",
     /**
      * **ID publik** — angka 1–9 digit yang ditampilkan ke pengguna lain.
      *
@@ -196,6 +198,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         avatarFrame = o.optString("avatar_frame"),
         backgroundUrl = o.optString("background_url"),
         backgroundBlur = o.optBoolean("background_blur", false),
+        backgroundType = o.optString("background_type").ifBlank { "image" },
         publicId = o.optString("public_id").takeIf { it.isNotBlank() }.orEmpty(),
     )
 }

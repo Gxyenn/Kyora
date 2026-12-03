@@ -79,8 +79,8 @@ android {
         // Skema ini harus SAMA dengan yang dipakai Edge Function saat membaca tag rilis
         // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
         //
-        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 25904
-        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.59.4"
+        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 25905
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.59.5"
     }
 
     signingConfigs {
@@ -191,6 +191,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // GIF beranimasi untuk background profil.
+    implementation("io.coil-kt:coil-gif:2.7.0")
 
     // Notifikasi push (Firebase Cloud Messaging) — kabar episode baru & rilis aplikasi.
     implementation("com.google.firebase:firebase-messaging:24.1.0")

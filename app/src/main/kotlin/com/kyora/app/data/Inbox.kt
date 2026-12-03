@@ -553,6 +553,8 @@ data class PublicProfile(
     /** Foto latar kartu profil (semua pengguna). */
     val backgroundUrl: String = "",
     val backgroundBlur: Boolean = false,
+    /** `image`, `gif`, atau `video`. */
+    val backgroundType: String = "image",
     val createdAt: Long = 0L,
     val lastSeenAt: Long = 0L,
     val comments: Int = 0,
@@ -669,6 +671,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         avatarFrame = o.optString("avatar_frame"),
         backgroundUrl = o.optString("background_url"),
         backgroundBlur = o.optBoolean("background_blur", false),
+        backgroundType = o.optString("background_type").ifBlank { "image" },
         createdAt = o.optLong("created_at", 0L),
         lastSeenAt = o.optLong("last_seen_at", 0L),
         comments = o.optInt("comments", 0),
