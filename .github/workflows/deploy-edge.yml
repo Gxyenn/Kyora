@@ -1,0 +1,59 @@
+# ---------------------------------------------------------------------------------------------
+#  Deploy Edge Function `kyora` ke Supabase otomatis.
+#
+#  Yang dibutuhkan: secret repo bernama `SUPABASE_ACCESS_TOKEN` berisi token akses Supabase
+#  (dibuat di supabase.com → Account → Access Tokens, diawali "sbp_").
+#
+#  Cara buat secret: GitHub → Settings → Secrets and variables → Actions → New repository
+#  secret. Kalau belum diisi, job ini dilewati (tampil "skipped", bukan gagal).
+#
+#  Deploy berjalan saat:
+#    • push ke main yang mengubah supabase/functions/** atau file workflow ini, atau
+#    • tombol "Run workflow" ditekan manual (workflow_dispatch).
+# ---------------------------------------------------------------------------------------------
+name: Deploy Edge Function
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/deploy-edge.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Deploy kyora
+        if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+        run: |
+          supabase functions deploy kyora \
+            --project-ref exroacinloirouierqkj \
+            --no-verify-jwt
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+
+      - name: Uji cepat (smoke test)
+        if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+        run: |
+          sleep 6
+          kode=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://exroacinloirouierqkj.supabase.co/functions/v1/kyora/settings")
+          echo "GET /settings -> HTTP $kode"
+          if [ "$kode" != "200" ]; then
+            echo "::error::Edge Function tidak menjawab 200 setelah deploy"
+            exit 1
+          fi
+
+      - name: Token Supabase belum diisi
+        if: ${{ secrets.SUPABASE_ACCESS_TOKEN == '' }}
+        run: |
+          echo "::notice::Secret SUPABASE_ACCESS_TOKEN belum ada di repo ini — deploy dilewati."
+          echo "Isi dulu: GitHub → Settings → Secrets and variables → Actions → New repository secret."
