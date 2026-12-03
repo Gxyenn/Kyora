@@ -78,7 +78,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.kyora.app.ui.theme.kacaCair
 import com.kyora.app.ui.components.kyoraClickable
 
 /**
@@ -601,12 +600,17 @@ private object AksenMenu {
  */
 @Composable
 private fun MenuProfil(tiles: List<BentoTile>) {
-    val bentuk = RoundedCornerShape(22.dp)
+    // Permukaan panel mengikuti pil statistik di kartu identitas (putih 6% + hairline), bukan
+    // gradien kaca gelap. Jadi blok menu benar-benar terlihat sebagai bagian dari halaman ini:
+    // latar tembus, satu keluarga dengan pil Bookmark/Riwayat di atasnya.
+    val bentuk = RoundedCornerShape(24.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .kacaCair(bentuk, elevasi = 10.dp),
+            .clip(bentuk)
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, KyoraHairline, bentuk),
     ) {
         tiles.forEachIndexed { i, tile ->
             BarisMenu(tile)
@@ -616,9 +620,9 @@ private fun MenuProfil(tiles: List<BentoTile>) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 74.dp, end = 16.dp)
+                        .padding(start = 84.dp, end = 18.dp)
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.06f)),
+                        .background(Color.White.copy(alpha = 0.07f)),
                 )
             }
         }
@@ -637,37 +641,37 @@ private fun BarisMenu(tile: BentoTile) {
         Modifier
             .fillMaxWidth()
             .kyoraClickable(onClick = tile.onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KotakIkonNeon(tile.icon, tile.aksen)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 tile.title,
                 color = KyoraForeground,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
+                fontSize = 15.5.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 tile.subtitle,
                 color = KyoraMutedForeground,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Icon(
             KyoraIcons.ChevronRight,
             contentDescription = null,
-            tint = KyoraMutedForeground.copy(alpha = 0.5f),
-            modifier = Modifier.size(17.dp),
+            tint = KyoraMutedForeground.copy(alpha = 0.55f),
+            modifier = Modifier.size(19.dp),
         )
     }
 }
@@ -684,29 +688,29 @@ private fun KotakIkonNeon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     aksen: Color,
 ) {
-    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier
-                .size(50.dp)
+                .size(58.dp)
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(aksen.copy(alpha = 0.26f), Color.Transparent),
+                        colors = listOf(aksen.copy(alpha = 0.30f), Color.Transparent),
                     ),
                 ),
         )
         Box(
             Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(aksen.copy(alpha = 0.16f))
-                .border(1.dp, aksen.copy(alpha = 0.38f), RoundedCornerShape(13.dp)),
+                .size(46.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(aksen.copy(alpha = 0.18f))
+                .border(1.dp, aksen.copy(alpha = 0.40f), RoundedCornerShape(15.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 icon,
                 contentDescription = null,
                 tint = aksen,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
     }
@@ -731,33 +735,33 @@ private fun MiniStat(
             .clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = 0.07f))
             .border(1.dp, KyoraHairline, RoundedCornerShape(50))
-            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 9.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(aksen.copy(alpha = 0.16f))
-                .border(1.dp, aksen.copy(alpha = 0.32f), RoundedCornerShape(11.dp)),
+                .size(25.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(aksen.copy(alpha = 0.18f))
+                .border(1.dp, aksen.copy(alpha = 0.34f), RoundedCornerShape(13.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 icon,
                 contentDescription = null,
                 tint = aksen,
-                modifier = Modifier.size(13.dp),
+                modifier = Modifier.size(15.dp),
             )
         }
         Spacer(Modifier.width(7.dp))
         Text(
             value.toString(),
             color = KyoraForeground,
-            fontSize = 12.5.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.ExtraBold,
         )
-        Spacer(Modifier.width(4.dp))
-        Text(label, color = KyoraMutedForeground, fontSize = 10.5.sp)
+        Spacer(Modifier.width(5.dp))
+        Text(label, color = KyoraMutedForeground, fontSize = 11.5.sp)
     }
 }
 
