@@ -556,21 +556,20 @@ private fun IdentityCard(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
 
-        // ── Statistik ringkas: kartu kaca kecil ala kartu riwayat ───
-        Spacer(Modifier.height(16.dp))
+        // ── Statistik ringkas: dua pil kecil yang lebarnya mengikuti isinya ───
+        // Dulu berupa satu panel kaca selebar layar dengan angka besar; karena isinya cuma dua
+        // angka, panel itu terasa kosong dan "memaksa" lebar. Sekarang cukup dua pil mungil di
+        // tengah, sejajar dengan nama dan email di atasnya.
+        Spacer(Modifier.height(13.dp))
         Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .border(1.dp, KyoraHairline, RoundedCornerShape(18.dp))
-                .padding(vertical = 14.dp),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MiniStat("Bookmark", bookmarkCount.toString(), Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(30.dp).background(GlassLine))
-            MiniStat("Riwayat", historyCount.toString(), Modifier.weight(1f))
+            MiniStat(icon = KyoraIcons.Bookmark, label = "Bookmark", value = bookmarkCount)
+            MiniStat(icon = KyoraIcons.History, label = "Riwayat", value = historyCount)
         }
+        Spacer(Modifier.height(2.dp))
     }
 }
 
@@ -633,12 +632,42 @@ private fun BentoCard(tile: BentoTile, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Pil statistik mini di kartu identitas: `ikon · angka · label`.
+ *
+ * Ukurannya sengaja kecil dan tidak memakai `weight`, jadi lebarnya pas dengan isinya dan tidak
+ * memaksa selebar layar seperti panel statistik sebelumnya.
+ */
 @Composable
-private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = KyoraForeground, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = KyoraMutedForeground, fontSize = 11.sp)
+private fun MiniStat(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, KyoraHairline, RoundedCornerShape(50))
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = KyoraMutedForeground,
+            modifier = Modifier.size(13.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            value.toString(),
+            color = KyoraForeground,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = KyoraMutedForeground, fontSize = 10.5.sp)
     }
 }
 

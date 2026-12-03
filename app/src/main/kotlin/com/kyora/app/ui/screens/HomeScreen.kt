@@ -323,7 +323,8 @@ fun HomeScreen(
                 Reveal(delayMs = 240) {
                     Column {
                         GenreTileRow(
-                            genres = genres.take(14),
+                            // Cukup 8 genre: pilnya membungkus, jadi jumlah ini setara ±3 baris.
+                            genres = genres.take(8),
                             onAll = { showGenres = true },
                             onGenre = onOpenGenre,
                         )
@@ -713,94 +714,77 @@ private fun HeaderNotif(unread: Int, onClick: () -> Unit) {
 /* ──────────────────────────────────────────────────────────────────── genre beranda ── */
 
 /**
- * Palet gradien kartu genre — berputar mengikuti urutan genre supaya barisnya berwarna tapi
- * tetap teratur. Semua pasangannya sengaja gelap-ke-sedang agar teks putih selalu terbaca,
- * dan tanpa biru supaya tidak kembali ke kesan "gradien biru gratisan".
+ * Baris genre beranda — **pil gelap yang membungkus** ke baris berikutnya, sama seperti daftar
+ * "Semua Genre": tiap pil berisi nama genre lalu tanda panah kecil di kanan.
+ *
+ * Sebelumnya deretan petak gradien yang harus digeser ke samping: warnanya ramai, hanya sebagian
+ * genre yang terlihat, dan arah gesernya tidak jelas. Versi membungkus ini lebih tenang (satu
+ * warna permukaan + hairline), semua genre kebaca sekaligus, dan panahnya menandakan "masuk".
  */
-private val GENRE_GRADIENTS = listOf(
-    listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)),
-    listOf(Color(0xFFEC4899), Color(0xFFBE185D)),
-    listOf(Color(0xFF14B8A6), Color(0xFF0F766E)),
-    listOf(Color(0xFFF59E0B), Color(0xFFB45309)),
-    listOf(Color(0xFFF43F5E), Color(0xFFBE123C)),
-    listOf(Color(0xFFA78BFA), Color(0xFF5B21B6)),
-)
-
-/**
- * Baris kartu genre beranda: petak gradien kecil yang bisa digeser, didahului petak netral
- * "Semua Genre". Dulu berupa chip kaca polos yang menyaru dengan sisa konten; sekarang tiap
- * genre tampak sebagai kartu sendiri — lebih hidup dan lebih mudah dituju.
- */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun GenreTileRow(
     genres: List<Genre>,
     onAll: () -> Unit,
     onGenre: (Genre) -> Unit,
 ) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp),
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        item {
-            GenreTile(label = "Semua Genre", onClick = onAll, ikon = KyoraIcons.Apps)
-        }
-        itemsIndexed(genres, key = { _, g -> g.slug }) { index, g ->
-            GenreTile(
-                label = g.name,
-                onClick = { onGenre(g) },
-                gradien = GENRE_GRADIENTS[index % GENRE_GRADIENTS.size],
-            )
+        GenrePill(label = "Semua Genre", onClick = onAll, ikon = KyoraIcons.Apps, unggulan = true)
+        genres.forEach { g ->
+            GenrePill(label = g.name, onClick = { onGenre(g) })
         }
     }
 }
 
-/** Satu petak genre: pil gradien dengan teks putih di tengah; petak pertama memakai gaya netral. */
+/**
+ * Satu pil genre: permukaan gelap membulat penuh, teks terang, lalu panah kecil di ujung kanan.
+ * Pil "Semua Genre" memakai ikon petak dan teks aksen — satu-satunya penanda ungu di baris ini.
+ */
 @Composable
-private fun GenreTile(
+private fun GenrePill(
     label: String,
     onClick: () -> Unit,
-    gradien: List<Color>? = null,
     ikon: ImageVector? = null,
+    unggulan: Boolean = false,
 ) {
-    val bentuk = RoundedCornerShape(16.dp)
-    Box(
+    val bentuk = RoundedCornerShape(50)
+    Row(
         Modifier
-            .defaultMinSize(minWidth = if (gradien == null) 104.dp else 94.dp)
             .clip(bentuk)
-            .then(
-                if (gradien != null) {
-                    Modifier.background(Brush.linearGradient(gradien))
-                } else {
-                    Modifier.background(KyoraCard)
-                }
-            )
-            .border(
-                1.dp,
-                Color.White.copy(alpha = if (gradien != null) 0.16f else 0.10f),
-                bentuk,
-            )
+            .background(if (unggulan) KyoraPrimary.copy(alpha = 0.14f) else KyoraCard)
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        contentAlignment = Alignment.Center,
+            .padding(start = 14.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ikon?.let {
-                Icon(
-                    it,
-                    contentDescription = null,
-                    tint = if (gradien != null) Color.White else KyoraPrimary,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                label,
-                color = if (gradien != null) Color.White else KyoraForeground,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+        if (ikon != null) {
+            Icon(
+                ikon,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(13.dp),
             )
+            Spacer(Modifier.width(7.dp))
         }
+        Text(
+            label,
+            color = if (unggulan) KyoraPrimary else KyoraForeground.copy(alpha = 0.95f),
+            fontSize = 12.5.sp,
+            fontWeight = if (unggulan) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(7.dp))
+        Icon(
+            KyoraIcons.ChevronRight,
+            contentDescription = null,
+            tint = if (unggulan) KyoraPrimary.copy(alpha = 0.85f)
+            else KyoraMutedForeground.copy(alpha = 0.85f),
+            modifier = Modifier.size(13.dp),
+        )
     }
 }
 
