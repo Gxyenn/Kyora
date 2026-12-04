@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -154,7 +155,7 @@ fun ProfileScreen(
             Modifier.fillMaxSize(),
             // Padding horizontal ditangani per-item: kartu sampul profil harus full-bleed,
             // dari tepi kiri/kanan sampai ke paling atas layar.
-            contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp + com.kyora.app.ui.components.RuangBawah.mini),
             // 20 dp antar blok, 12 dp di dalam panel: jarak antar kelompok selalu lebih besar
             // daripada jarak di dalamnya, jadi tiap blok terbaca sebagai satu kesatuan.
             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -618,8 +619,8 @@ private fun MenuProfil(tiles: List<BentoTile>) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(bentuk)
-            // KyoraCard = permukaan kaca tipis yang dipakai semua kartu lain di aplikasi.
-            .background(KyoraCard)
+            // Dasar solid (bukan kaca tembus) supaya panel terbaca rata seperti kartu Home.
+            .background(Color(0xFF121A2B))
             .border(1.dp, KyoraHairline, bentuk),
     ) {
         tiles.forEachIndexed { i, tile ->
@@ -714,8 +715,8 @@ private fun KotakIkon(
             Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(aksen.copy(alpha = 0.12f))
-                .border(1.dp, aksen.copy(alpha = 0.20f), RoundedCornerShape(12.dp)),
+                .background(aksen.copy(alpha = 0.16f).compositeOver(Color(0xFF121A2B)))
+                .border(1.dp, aksen.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -734,7 +735,7 @@ private fun SignedOutCard(onLogin: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(KyoraCard)
+            .background(Color(0xFF121A2B))
             .border(1.dp, KyoraHairline, RoundedCornerShape(24.dp))
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

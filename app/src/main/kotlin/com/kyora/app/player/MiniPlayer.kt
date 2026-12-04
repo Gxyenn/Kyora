@@ -80,13 +80,8 @@ fun MiniPlayer(
             .fillMaxWidth()
             .clip(shape)
             // Dasar pekat supaya isi daftar di belakangnya tidak tembus.
-            .background(KyoraCard)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(KyoraPrimary.copy(alpha = 0.30f), Color.Transparent)
-                )
-            )
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.45f), shape)
+            .background(Color(0xFF121A2B))
+            .border(1.5.dp, KyoraPrimary.copy(alpha = 0.55f), shape)
             .clickable { onExpand() },
     ) {
     Row(
@@ -160,7 +155,7 @@ fun MiniPlayer(
             Modifier
                 .fillMaxWidth(kemajuan)
                 .height(3.dp)
-                .background(KyoraPrimaryBrush),
+                .background(KyoraPrimary),
         )
     }
     }
@@ -178,7 +173,7 @@ private fun MiniButton(
             .size(if (utama) 44.dp else 40.dp)
             .clip(RoundedCornerShape(50))
             .then(
-                if (utama) Modifier.background(KyoraPrimaryBrush)
+                if (utama) Modifier.background(KyoraPrimary)
                 else Modifier.background(Color.White.copy(alpha = 0.07f))
             )
             .clickable { onClick() },

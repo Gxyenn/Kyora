@@ -1590,10 +1590,10 @@ private fun TransportRow(
 private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(62.dp)
+            .size(64.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.48f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+            .background(com.kyora.app.ui.theme.KyoraPrimary)
+            .border(1.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1627,7 +1627,8 @@ private fun SideButton(
             .size(48.dp)
             .alpha(alpha)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.42f))
+            .background(Color(0xFF121A2B).copy(alpha = 0.82f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
             .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1651,8 +1652,8 @@ private fun CircleIconButton(
         Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.46f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+            .background(Color(0xFF121A2B).copy(alpha = 0.82f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -2014,11 +2015,7 @@ private fun SeekBar(
                 .fillMaxWidth(shown)
                 .height(tebal)
                 .clip(RoundedCornerShape(3.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(aksenPlayer, androidx.compose.ui.graphics.lerp(aksenPlayer, Color.White, 0.35f))
-                    ),
-                ),
+                .background(aksenPlayer),
         )
         Box(
             Modifier.fillMaxWidth(shown),
@@ -2048,8 +2045,7 @@ private fun PillButton(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(12.dp))
+            .background(com.kyora.app.ui.theme.KyoraPrimary)
             .kyoraClickableTight(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
