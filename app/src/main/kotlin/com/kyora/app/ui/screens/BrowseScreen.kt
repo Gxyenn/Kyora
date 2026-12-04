@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -278,9 +280,13 @@ internal fun FeaturedBrowseCard(
                 model = it,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                // Foto tampil penuh; keterbacaan teks diurus lapisan gelap di bawah.
+                // Latar banner dibuat blur sedang (~30%): poster tajam di depan, latar lembut di belakang.
+                // Diperbesar sedikit supaya tepi yang di-blur tidak menyisakan garis transparan.
                 alpha = 1f,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                    .blur(10.dp),
             )
         }
         // Peredup gelap dari kiri ke kanan: foto tetap terlihat (kiri), teks tetap terbaca (kanan).

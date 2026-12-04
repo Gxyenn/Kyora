@@ -966,8 +966,9 @@ fun KyoraSkeleton(
     // (0xFF090D16), tanpa semburat ungu. Jadi kerangka terbaca sebagai bayangan permukaan,
     // bukan lubang hitam di atas halaman.
     val dasar = Color(0xFF121A28)
-    val kilau = Color.White.copy(alpha = 0.045f)
-    val tepi = Color.White.copy(alpha = 0.02f)
+    // Kilau berwarna aksen Kyora (violet) supaya geraknya terbaca dan senada tema.
+    val kilau = Color(0xFF8B5CF6).copy(alpha = 0.10f)
+    val tepi = Color.White.copy(alpha = 0.03f)
     Box(
         modifier
             .clip(RoundedCornerShape(radius))

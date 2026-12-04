@@ -187,24 +187,14 @@ fun ScheduleScreen(
                             )
                         }
                     } else {
-                        // Kartu poster gaya Home: tiga per baris.
                         items(
-                            hari.items.chunked(3),
-                            key = { baris -> baris.joinToString("|") { it.slug + it.title } },
-                        ) { baris ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                baris.forEach { anime ->
-                                    com.kyora.app.ui.components.AnimeCard(
-                                        anime = anime,
-                                        onClick = { onOpen(anime) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                repeat(3 - baris.size) { Spacer(Modifier.weight(1f)) }
-                            }
+                            hari.items,
+                            key = { a -> a.slug + a.title },
+                        ) { anime ->
+                            AnimeListRow(
+                                anime = anime,
+                                onClick = { onOpen(anime) },
+                            )
                         }
                     }
                 }

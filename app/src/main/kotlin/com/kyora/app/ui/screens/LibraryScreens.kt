@@ -166,21 +166,8 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(bottom = 128.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Kartu poster gaya Home: tiga per baris.
-                    items(favourites.chunked(3), key = { baris -> baris.joinToString("|") { it.slug } }) { baris ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            baris.forEach { anime ->
-                                com.kyora.app.ui.components.AnimeCard(
-                                    anime = anime,
-                                    onClick = { onOpenAnime(anime) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            repeat(3 - baris.size) { Spacer(Modifier.weight(1f)) }
-                        }
+                    items(favourites, key = { it.slug }) { anime ->
+                        AnimeListRow(anime = anime, onClick = { onOpenAnime(anime) })
                     }
                 }
             }
