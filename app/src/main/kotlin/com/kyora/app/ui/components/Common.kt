@@ -945,10 +945,15 @@ fun EditorialTab(
  * Dipakai saat data dari API belum tiba (detail anime, info watch) supaya halaman tidak
  * menampilkan layar "memuat" besar, melainkan bentuk akhir halaman yang perlahan terisi.
  */
+/** Dasar balok skeleton yang duduk di atas kartu solid 0xFF121A2B (satu tingkat lebih terang). */
+val DASAR_SKELETON_KARTU = Color(0xFF1F2A3F)
+
 @Composable
 fun KyoraSkeleton(
     modifier: Modifier = Modifier,
     radius: Dp = 10.dp,
+    /** Warna dasar balok. Di atas kartu pakai [DASAR_SKELETON_KARTU] supaya balok tetap terbaca. */
+    dasar: Color = Color(0xFF121A28),
 ) {
     // Kilau menyapu (shimmer) dengan warna tema — bukan denyut putih polos yang terlihat
     // "mati" dan tidak menyatu dengan tema gelap Kyora. Lapisan dasar memakai warna kartu,
@@ -965,7 +970,6 @@ fun KyoraSkeleton(
     // Netral tapi menyatu dengan latar: satu tingkat lebih terang dari KyoraBackground
     // (0xFF090D16), tanpa semburat ungu. Jadi kerangka terbaca sebagai bayangan permukaan,
     // bukan lubang hitam di atas halaman.
-    val dasar = Color(0xFF121A28)
     // Kilau berwarna aksen Kyora (violet) supaya geraknya terbaca dan senada tema.
     val kilau = Color(0xFF8B5CF6).copy(alpha = 0.10f)
     val tepi = Color.White.copy(alpha = 0.03f)

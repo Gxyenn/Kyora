@@ -560,13 +560,14 @@ private fun IdentityCard(
         // ── Statistik: komponen [AngkaRingkas] yang sama dengan halaman profil orang lain,
         //    tetapi tanpa bobot lebar — dua angka kecil di tengah, bukan panel selebar layar. ───
         Spacer(Modifier.height(20.dp))
+        // Dua kartu statistik solid selebar panel menu (gutter 16 dp): tepi kiri-kanan sejajar
+        // dengan menu di bawahnya, dan memakai permukaan yang sama dengan kartu Beranda.
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            com.kyora.app.ui.components.AngkaRingkas(bookmarkCount.toString(), "bookmark")
-            com.kyora.app.ui.components.AngkaRingkas(historyCount.toString(), "riwayat")
+            KartuAngka(bookmarkCount.toString(), "Bookmark", Modifier.weight(1f))
+            KartuAngka(historyCount.toString(), "Riwayat", Modifier.weight(1f))
         }
     }
 }
@@ -762,5 +763,24 @@ private fun SignedOutCard(onLogin: () -> Unit) {
         ) {
             Text("Masuk dengan Google", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+
+/** Kartu statistik profil: angka besar + label, permukaan solid Kyora dengan hairline. */
+@Composable
+private fun KartuAngka(angka: String, label: String, modifier: Modifier = Modifier) {
+    val bentuk = RoundedCornerShape(20.dp)
+    Column(
+        modifier
+            .clip(bentuk)
+            .background(Color(0xFF121A2B))
+            .border(1.dp, KyoraHairline, bentuk)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(angka, color = KyoraForeground, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }

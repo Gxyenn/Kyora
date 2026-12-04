@@ -154,9 +154,9 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit, onUlang: () -> Unit = 
         Modifier
             .size(86.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(KyoraCard)
+            .background(Color(0xFF121A2B))
             .border(
-                2.dp,
+                1.5.dp,
                 when {
                     item.error != null -> KyoraRose
                     item.url != null -> chatAksen()

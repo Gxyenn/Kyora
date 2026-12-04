@@ -61,16 +61,15 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(horizontal = 13.dp)
-            .background(
-                Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)),
-                RoundedCornerShape(20.dp),
-            )
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF121A2B))
             .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp))
             .padding(8.dp),
     ) {
         KyoraSkeleton(
             Modifier.size(width = LIST_POSTER_W, height = LIST_POSTER_H),
             radius = 14.dp,
+            dasar = DASAR_SKELETON_KARTU,
         )
         Spacer(Modifier.width(13.dp))
         Column(
@@ -78,19 +77,19 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(17.dp), radius = 5.dp)
-                KyoraSkeleton(Modifier.fillMaxWidth(0.62f).height(17.dp), radius = 5.dp)
+                KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(17.dp), radius = 5.dp, dasar = DASAR_SKELETON_KARTU)
+                KyoraSkeleton(Modifier.fillMaxWidth(0.62f).height(17.dp), radius = 5.dp, dasar = DASAR_SKELETON_KARTU)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KyoraSkeleton(Modifier.size(width = 42.dp, height = 18.dp), radius = 8.dp)
-                    KyoraSkeleton(Modifier.size(width = 58.dp, height = 18.dp), radius = 8.dp)
+                    KyoraSkeleton(Modifier.size(width = 42.dp, height = 18.dp), radius = 8.dp, dasar = DASAR_SKELETON_KARTU)
+                    KyoraSkeleton(Modifier.size(width = 58.dp, height = 18.dp), radius = 8.dp, dasar = DASAR_SKELETON_KARTU)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                KyoraSkeleton(Modifier.size(width = 42.dp, height = 16.dp), radius = 5.dp)
+                KyoraSkeleton(Modifier.size(width = 42.dp, height = 16.dp), radius = 5.dp, dasar = DASAR_SKELETON_KARTU)
                 Spacer(Modifier.width(8.dp))
-                KyoraSkeleton(Modifier.size(width = 72.dp, height = 18.dp), radius = 8.dp)
+                KyoraSkeleton(Modifier.size(width = 72.dp, height = 18.dp), radius = 8.dp, dasar = DASAR_SKELETON_KARTU)
                 Spacer(Modifier.weight(1f))
-                KyoraSkeleton(Modifier.size(40.dp), radius = 50.dp)
+                KyoraSkeleton(Modifier.size(40.dp), radius = 50.dp, dasar = DASAR_SKELETON_KARTU)
             }
         }
     }

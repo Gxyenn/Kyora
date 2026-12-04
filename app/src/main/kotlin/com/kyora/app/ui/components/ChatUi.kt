@@ -198,8 +198,8 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(KyoraCard)
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
+            .background(Color(0xFF121A2B))
+            .border(1.5.dp, chatAksen().copy(alpha = 0.55f), RoundedCornerShape(20.dp))
             .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -207,7 +207,7 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
             Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.1f)),
+                .background(chatAksen().copy(alpha = 0.22f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -258,7 +258,8 @@ fun ChatKolomTulis(
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(KyoraCard)
+            .background(Color(0xFF121A2B))
+            .border(1.5.dp, chatAksen().copy(alpha = 0.55f), RoundedCornerShape(24.dp))
             .padding(6.dp),
         verticalAlignment = Alignment.Bottom,
     ) {

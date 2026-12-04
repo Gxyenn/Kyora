@@ -23,7 +23,10 @@ import com.kyora.app.data.Anime
 import com.kyora.app.data.Genre
 import com.kyora.app.ui.Pager
 import com.kyora.app.ui.components.kyoraAmbientGlow
-import com.kyora.app.ui.components.PillTab
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.Hairline
 import com.kyora.app.ui.components.KyoraPageTitle
@@ -121,7 +124,7 @@ fun GenreBrowseScreen(
         chips = {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(genres, key = { it.slug }) { g ->
-                    PillTab(
+                    ChipJelajah(
                         label = g.name,
                         selected = g.slug == selected,
                         onClick = { selected = g.slug },
@@ -158,7 +161,7 @@ fun TypeBrowseScreen(
         chips = {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(TYPE_OPTIONS) { (slug, label) ->
-                    PillTab(
+                    ChipJelajah(
                         label = label,
                         selected = slug == selected,
                         onClick = { selected = slug },
@@ -195,7 +198,7 @@ fun AzBrowseScreen(
         chips = {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(LETTERS) { letter ->
-                    PillTab(
+                    ChipJelajah(
                         label = letter,
                         selected = letter == selected,
                         onClick = { selected = letter },
@@ -208,5 +211,38 @@ fun AzBrowseScreen(
         onBack = onBack,
         onRetry = { scope.launch { pager.refresh() } },
         emptyText = "Belum ada anime dengan awalan ini",
+    )
+}
+
+
+/**
+ * Chip pilihan Jelajah (genre / tipe / A–Z): ringkas 36 dp, solid.
+ * Terpilih = aksen solid; tidak terpilih = permukaan kartu dengan hairline netral — tanpa garis
+ * ungu di setiap chip seperti PillTab lama.
+ */
+@Composable
+private fun ChipJelajah(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+    androidx.compose.material3.Text(
+        label,
+        color = if (selected) androidx.compose.ui.graphics.Color.White else com.kyora.app.ui.theme.KyoraMutedForeground,
+        fontSize = 13.sp,
+        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+        maxLines = 1,
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) com.kyora.app.ui.theme.KyoraPrimary else androidx.compose.ui.graphics.Color(0xFF121A2B))
+            .border(
+                1.dp,
+                if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f) else com.kyora.app.ui.theme.KyoraHairline,
+                shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }
