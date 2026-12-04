@@ -167,6 +167,17 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
     KyoraMutedForeground = campur(Color(0xFFA1ADC4), dasar, 0.04f)
 }
 
+/**
+ * Permukaan **panel pengaturan**: gelap pekat, bukan kaca tembus.
+ *
+ * Halaman pengaturan berisi kontrol (sakelar, pilihan mutu) yang harus terbaca sekali lihat,
+ * jadi panelnya dibuat padat: kartu `PanelGelap` menampung baris-baris `PanelIsi` yang sedikit
+ * lebih terang. Ini satu-satunya keluarga warna yang sengaja tidak memakai kaca putih transparan.
+ */
+val PanelGelap = Color(0xFF141A24)
+val PanelIsi = Color(0xFF1B2231)
+val PanelGaris = Color(0x1FFFFFFF)
+
 /** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
 val KacaIsi = Color(0x14FFFFFF)
 val KacaGaris = Color(0x1FFFFFFF)

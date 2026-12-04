@@ -400,51 +400,61 @@ private fun IdentityCard(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        // ── Sampul full-bleed sampai ke PALING ATAS layar: background menutupi status bar dan
-        // tepi kiri/kanan (tanpa sudut membulat, tanpa jarak samping), seperti halaman profil
-        // di chat. Judul "Profil" dan pil Pengaturan mengambang di atas sampulnya.
+        // ── Sampul berbentuk KARTU, sama seperti banner di Beranda ───
+        // Dulu sampul menutupi seluruh tepi layar sampai status bar (full-bleed, sudut tajam).
+        // Sekarang ia jadi kartu membulat dengan jarak 16 dp di kiri/kanan — persis bahasa banner
+        // Beranda — sehingga foto sampul terbaca sebagai satu objek di halaman, bukan latar.
+        // Judul dan pil Pengaturan tetap mengambang di atasnya; foto profil menimpa tepi bawah.
         Box(Modifier.fillMaxWidth()) {
-            ProfileBackdrop(
-                url = backgroundUrl,
-                blur = backgroundBlur,
-                modifier = Modifier.fillMaxWidth().height(236.dp),
-                radius = 0.dp,
-                type = backgroundType,
-                scale = backgroundScale,
-                shiftX = backgroundShiftX,
-                shiftY = backgroundShiftY,
-            )
-            // Scrim tipis di sisi atas supaya judul dan pil terbaca di atas media terang.
             Box(
                 Modifier
-                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(120.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent),
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(206.dp)
+                    .clip(RoundedCornerShape(24.dp)),
+            ) {
+                ProfileBackdrop(
+                    url = backgroundUrl,
+                    blur = backgroundBlur,
+                    modifier = Modifier.fillMaxSize(),
+                    radius = 0.dp,
+                    type = backgroundType,
+                    scale = backgroundScale,
+                    shiftX = backgroundShiftX,
+                    shiftY = backgroundShiftY,
+                )
+                // Scrim atas supaya judul & pil terbaca di atas sampul terang.
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(110.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.40f), Color.Transparent),
+                            ),
                         ),
-                    ),
-            )
-            // Pudar ke warna latar di tepi bawah sampul supaya menyatu dengan halaman — bukan
-            // lagi pita hitam pekat di dalam kartu kaca.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(110.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, com.kyora.app.ui.theme.KyoraBackground),
+                )
+                // Kaki kartu digelapkan tipis: tempat foto profil bertumpuk, jadi tetap terbaca.
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                            ),
                         ),
-                    ),
-            )
-            // Judul + Pengaturan mengambang di atas sampul.
+                )
+            }
+            // Judul + Pengaturan mengambang di atas kartu sampul.
             Row(
                 Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(start = 30.dp, end = 30.dp, top = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -457,11 +467,11 @@ private fun IdentityCard(
                 )
                 GlassPill("Pengaturan", KyoraIcons.Settings, onOpenSettings)
             }
-            // Kotak foto memuat bingkai (±1,44× foto) tanpa clip, menimpa tepi bawah sampul.
+            // Foto profil menimpa tepi bawah kartu sampul.
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .offset(y = 50.dp)
+                    .offset(y = 44.dp)
                     .size(116.dp),
                 contentAlignment = Alignment.Center,
             ) {

@@ -103,26 +103,26 @@ fun SettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .kyoraClickable(onClick = onEditProfile)
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(KyoraPrimaryBrush)
-                            .padding(14.dp),
+                            .padding(15.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        UserAvatar(user, size = 52.dp)
+                        UserAvatar(user, size = 56.dp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 user.displayName,
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = 17.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 "Edit profil: foto, nama, dan hiasan",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 11.5.sp,
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 12.5.sp,
                             )
                         }
                         Icon(
@@ -140,23 +140,23 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("360p", "480p", "720p", "1080p").forEach { q ->
                             val terpilih = q == quality
-                            val bentuk = RoundedCornerShape(14.dp)
+                            val bentuk = RoundedCornerShape(16.dp)
                             Box(
                                 Modifier
                                     .weight(1f)
                                     .clip(bentuk)
                                     .then(
                                         if (terpilih) Modifier.background(KyoraPrimaryBrush)
-                                        else Modifier.background(KyoraSecondary)
+                                        else Modifier.background(com.kyora.app.ui.theme.PanelIsi)
                                     )
                                     .kyoraClickable { quality = q; repo.preferQuality = q }
-                                    .heightIn(min = 46.dp),
+                                    .heightIn(min = 52.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     q,
-                                    color = if (terpilih) Color.White else KyoraMutedForeground,
-                                    fontSize = 12.5.sp,
+                                    color = if (terpilih) Color.White else KyoraForeground.copy(alpha = 0.78f),
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
@@ -248,29 +248,32 @@ internal fun KartuBagian(
     keterangan: String,
     isi: @Composable ColumnScope.() -> Unit,
 ) {
-    val bentuk = RoundedCornerShape(22.dp)
+    // Panel pekat (bukan kaca tembus): pengaturan dibaca sambil mengatur, jadi kontrolnya harus
+    // menonjol jelas di atas latar. Ikonya kotak aksen 44 dp — sepadan dengan judul 16,5 sp.
+    val bentuk = RoundedCornerShape(24.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .clip(bentuk)
-            .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
+            .background(com.kyora.app.ui.theme.PanelGelap)
+            .border(1.dp, com.kyora.app.ui.theme.PanelGaris, bentuk)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(KyoraPrimaryBrush),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
-                Text(judul, color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(keterangan, color = KyoraMutedForeground, fontSize = 11.sp, lineHeight = 15.sp)
+                Text(judul, color = KyoraForeground, fontSize = 16.5.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(1.dp))
+                Text(keterangan, color = KyoraMutedForeground, fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -290,22 +293,23 @@ private fun BarisSakelar(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(KyoraSecondary)
+            .clip(RoundedCornerShape(18.dp))
+            .background(com.kyora.app.ui.theme.PanelIsi)
             .kyoraClickable(scaleTo = 0.98f) { onChange(!aktif) }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 13.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             icon,
             contentDescription = null,
             tint = if (aktif) KyoraPrimary else KyoraMutedForeground,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(22.dp),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Text(judul, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(keterangan, color = KyoraMutedForeground, fontSize = 11.sp, lineHeight = 15.sp)
+            Text(judul, color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(keterangan, color = KyoraMutedForeground, fontSize = 12.sp, lineHeight = 16.sp)
         }
         Spacer(Modifier.width(10.dp))
         Switch(
