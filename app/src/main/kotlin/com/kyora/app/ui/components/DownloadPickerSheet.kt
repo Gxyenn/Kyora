@@ -24,10 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,13 +51,7 @@ import com.kyora.app.ui.theme.KyoraViolet
 /**
  * Sheet pemilihan unduhan.
  *
- * Alurnya sengaja tiga langkah dalam satu panel, berurutan dari atas ke bawah: **pilih episode**
- * → **pilih kualitas** → **unduh**. Sebelumnya satu episode dipilih di satu tempat dan kualitasnya
- * di tempat lain, sehingga untuk mengunduh satu season pengguna harus bolak-balik.
- *
- * Kualitas yang hilang tidak pernah menggagalkan unduhan: kalau 1080p tidak tersedia untuk sebuah
- * episode, [KyoraDownloads] otomatis memakai yang terdekat. Di sini hal itu hanya **dijanjikan
- * secara jujur** lewat keterangan kecil, bukan disembunyikan.
+ * Ringkas: pilih episode (tap/hold-drag untuk pilih cepat) → pilih kualitas → unduh.
  */
 @Composable
 fun DownloadPickerSheet(
@@ -74,11 +71,7 @@ fun DownloadPickerSheet(
             setOfNotNull(episodeAwal?.slug?.takeIf { slug -> tersedia.any { it.slug == slug } })
         )
     }
-    // Kualitas awal = kualitas TERTINGGI yang benar-benar tersedia pada episode yang dipilih
-    // (data stream asli dari API), bukan angka hardcoded seperti "1080p" yang bisa jadi tidak ada.
-    // Pilihan kualitas = HANYA kualitas yang benar-benar tersedia menurut data unduhan API
-    // (download_qualities), diurutkan dari yang tertinggi. Bukan daftar dummy "1080p/720p/480p".
-    // Data diambil REAL dari episode aktif lewat API saat sheet dibuka.
+    // Pilihan kualitas = kualitas yang benar-benar tersedia menurut data unduhan API.
     val repo = com.kyora.app.KyoraApplication.repo
     var pilihanReal by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(episodeAwal?.slug) {
@@ -95,7 +88,6 @@ fun DownloadPickerSheet(
             ?.distinct()
             ?: emptyList()
     }
-    // Kualitas awal = yang tertinggi dari pilihan real (fallback 720p bila data kosong).
     val kualitasAwal: String = pilihanReal.firstOrNull()
         ?: detail.quality?.filter { it.isDigit() }?.toIntOrNull()?.let { "${it}p" }
         ?: "720p"
@@ -110,21 +102,18 @@ fun DownloadPickerSheet(
 
         if (tersedia.isEmpty()) {
             Text(
-                if (detail.episodes.isEmpty())
-                    "Episode untuk judul ini belum tersedia."
-                else
-                    "Semua episode sudah ada di perangkat. Hapus salah satu dulu kalau ingin mengunduh ulang.",
+                if (detail.episodes.isEmpty()) "Episode belum tersedia."
+                else "Semua episode sudah tersimpan di perangkat.",
                 color = KyoraMutedForeground,
                 fontSize = 12.sp,
-                lineHeight = 17.sp,
             )
             return@KyoraSheet
         }
 
-        // ── 1. Episode ──────────────────────────────────────────────────────────────
+        // ── Episode (tap / hold lalu geser untuk pilih cepat) ───────────────────────
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Pilih Episode",
+                "Episode",
                 color = KyoraForeground,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -132,7 +121,7 @@ fun DownloadPickerSheet(
             )
             val semua = terpilih.size == tersedia.size
             Text(
-                if (semua) "Batalkan semua" else "Pilih semua (${tersedia.size})",
+                if (semua) "Batal" else "Pilih semua",
                 color = KyoraPrimary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -144,26 +133,87 @@ fun DownloadPickerSheet(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Tahan lalu geser untuk pilih beberapa episode.",
+            color = KyoraMutedForeground,
+            fontSize = 10.sp,
+        )
         Spacer(Modifier.height(10.dp))
+
+        val barisList = remember(tersedia) { tersedia.chunked(5) }
+        val cell = 50.dp
+        val gap = 8.dp
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val cellPx = with(density) { (cell + gap).toPx() }
+        val rowPx = with(density) { (cell + gap).toPx() }
+        // Mode geser: ditentukan saat long-press pertama (pilih / batal pilih), lalu diterapkan ke sel lain.
+        var dragModeSelect by remember { mutableStateOf(true) }
+        var dragLastIndex by remember { mutableStateOf(-1) }
+
+        fun indexDariPosisi(x: Float, y: Float): Int {
+            val col = (x / cellPx).toInt().coerceIn(0, 4)
+            val row = (y / rowPx).toInt().coerceIn(0, (barisList.size - 1).coerceAtLeast(0))
+            val idx = row * 5 + col
+            return idx.takeIf { it in tersedia.indices } ?: -1
+        }
+        fun terapkan(index: Int) {
+            if (index < 0 || index == dragLastIndex) return
+            dragLastIndex = index
+            val slug = tersedia[index].slug
+            terpilih = if (dragModeSelect) terpilih + slug else terpilih - slug
+        }
+
+        // Gunakan referensi terbaru agar gesture tidak restart saat pilihan berubah.
+        val terpilihTerbaru by androidx.compose.runtime.rememberUpdatedState(terpilih)
+        val tersediaTerbaru by androidx.compose.runtime.rememberUpdatedState(tersedia)
 
         Column(
             Modifier
                 .fillMaxWidth()
-                // Tingginya dibatasi dan bisa digulir sendiri: judul dengan 100+ episode tidak
-                // boleh membuat sheet memenuhi layar sampai tombol Unduh tak terjangkau.
                 .heightIn(max = 296.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .verticalScroll(rememberScrollState())
+                .pointerInput(tersedia) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { offset ->
+                            val list = tersediaTerbaru
+                            val col = (offset.x / cellPx).toInt().coerceIn(0, 4)
+                            val row = (offset.y / rowPx).toInt().coerceIn(0, ((list.size + 4) / 5 - 1).coerceAtLeast(0))
+                            val idx = (row * 5 + col).takeIf { it in list.indices } ?: -1
+                            if (idx >= 0) {
+                                val slug = list[idx].slug
+                                dragModeSelect = slug !in terpilihTerbaru
+                                dragLastIndex = -1
+                                terpilih = if (dragModeSelect) terpilihTerbaru + slug else terpilihTerbaru - slug
+                                dragLastIndex = idx
+                            }
+                        },
+                        onDrag = { change, _ ->
+                            val list = tersediaTerbaru
+                            val col = (change.position.x / cellPx).toInt().coerceIn(0, 4)
+                            val row = (change.position.y / rowPx).toInt().coerceIn(0, ((list.size + 4) / 5 - 1).coerceAtLeast(0))
+                            val idx = (row * 5 + col).takeIf { it in list.indices } ?: -1
+                            if (idx >= 0 && idx != dragLastIndex) {
+                                dragLastIndex = idx
+                                val slug = list[idx].slug
+                                terpilih = if (dragModeSelect) terpilihTerbaru + slug else terpilihTerbaru - slug
+                            }
+                        },
+                        onDragEnd = { dragLastIndex = -1 },
+                        onDragCancel = { dragLastIndex = -1 },
+                    )
+                },
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            tersedia.chunked(5).forEach { baris ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            barisList.forEach { baris ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     baris.forEach { ep ->
                         val nomor = ep.number?.ifBlank { null }
                             ?: ep.slug.filter { it.isDigit() }.ifBlank { "?" }
                         val aktif = ep.slug in terpilih
                         Box(
                             Modifier
-                                .size(50.dp)
+                                .size(cell)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KacaIsi)
                                 .border(
@@ -184,77 +234,50 @@ fun DownloadPickerSheet(
                             )
                         }
                     }
-                    // Sisa baris diberi ruang kosong supaya chip selalu rata kiri.
-                    repeat(5 - baris.size) { Spacer(Modifier.size(50.dp)) }
+                    repeat(5 - baris.size) { Spacer(Modifier.size(cell)) }
                 }
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // ── 2. Kualitas ─────────────────────────────────────────────────────────────
-        Text(
-            "Kualitas",
-            color = KyoraForeground,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(9.dp))
+        // ── Kualitas ────────────────────────────────────────────────────────────────
+        Text("Kualitas", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
         if (pilihanReal.isEmpty()) {
             Text(
-                "Kualitas unduhan belum tersedia dari sumber untuk judul ini.",
+                "Kualitas belum tersedia dari sumber.",
                 color = KyoraMutedForeground,
                 fontSize = 10.5.sp,
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pilihanReal.forEach { q ->
-                    PillTab(
-                        label = q,
-                        selected = q == kualitas,
-                        onClick = { kualitas = q },
-                    )
+                    PillTab(label = q, selected = q == kualitas, onClick = { kualitas = q })
                 }
             }
         }
-        Spacer(Modifier.height(7.dp))
-        Text(
-            "Daftar di atas adalah kualitas yang benar-benar tersedia dari sumber untuk judul ini. " +
-                "Kalau satu episode kebetulan tidak punya kualitas pilihanmu, Kyora otomatis " +
-                "memakai yang terdekat — unduhan tidak akan gagal karena itu.",
-            color = KyoraMutedForeground,
-            fontSize = 10.5.sp,
-            lineHeight = 15.sp,
-        )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // ── 3. Ringkasan + aksi ─────────────────────────────────────────────────────
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(com.kyora.app.ui.theme.KacaBrush)
-                .padding(horizontal = 13.dp, vertical = 11.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                KyoraIcons.CloudOff,
-                contentDescription = null,
-                tint = KyoraViolet,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(9.dp))
             Text(
-                if (terpilih.isEmpty()) "Belum ada episode dipilih"
-                else "${terpilih.size} episode · $kualitas",
+                if (terpilih.isEmpty()) "Pilih episode dulu" else "${terpilih.size} episode · $kualitas",
                 color = KyoraForeground,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         val aktif = terpilih.isNotEmpty()
         Row(
@@ -283,15 +306,6 @@ fun DownloadPickerSheet(
                 fontWeight = FontWeight.Bold,
             )
         }
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Berkas diambil langsung dari server video yang sama dengan yang diputar, lalu disimpan " +
-                "di perangkat. Berjalan di latar belakang — kamu bisa menutup panel ini.",
-            color = KyoraMutedForeground,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-        )
     }
 }
 

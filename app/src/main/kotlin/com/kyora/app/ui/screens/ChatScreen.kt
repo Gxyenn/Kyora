@@ -50,6 +50,7 @@ import androidx.compose.foundation.rememberScrollState
 import com.kyora.app.ui.components.insetChatBawah
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -161,6 +162,8 @@ fun ChatScreen(
     var hapusPercakapan by remember { mutableStateOf(false) }
     // Pesan yang sedang disorot setelah kutipannya diketuk.
     var sorotId by remember { mutableStateOf<String?>(null) }
+    // Mode layar penuh: sembunyikan header supaya ruang chat lebih lega.
+    var layarPenuh by remember { mutableStateOf(false) }
 
     /**
      * Lompat ke pesan yang dibalas.
@@ -409,58 +412,95 @@ fun ChatScreen(
     ) {
         val namaLawan = lawan?.displayName ?: peerName
 
-        ChatTopBar(
-            judul = namaLawan,
-            online = lawanOnline,
-            // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada. Email hanya
-            // dikirim server untuk Developer atau akun sendiri — untuk pengguna biasa kosong.
-            subjudul = when {
-                lawan?.role == com.kyora.app.data.UserRole.ADMIN -> "Admin Kyora"
-                else -> "Percakapan pribadi"
-            },
-            onBack = onBack,
-            onIdentitas = { onOpenProfile(peerId) },
-            avatar = {
-                UserAvatar(
-                    lawan?.avatarUrl ?: peerAvatar,
+        if (!layarPenuh) {
+            ChatTopBar(
+                judul = namaLawan,
+                online = lawanOnline,
+                // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada. Email hanya
+                // dikirim server untuk Developer atau akun sendiri — untuk pengguna biasa kosong.
+                subjudul = when {
+                    lawan?.role == com.kyora.app.data.UserRole.ADMIN -> "Admin Kyora"
+                    else -> "Percakapan pribadi"
+                },
+                onBack = onBack,
+                onIdentitas = { onOpenProfile(peerId) },
+                avatar = {
+                    UserAvatar(
+                        lawan?.avatarUrl ?: peerAvatar,
+                        namaLawan,
+                        size = 40.dp,
+                        frameStyle = com.kyora.app.data.ProfilLencana[peerId]?.bingkai?.ifBlank { null }
+                            ?: lawan?.avatarFrame?.ifBlank { null },
+                    )
+                },
+                lencana = {
+                    com.kyora.app.ui.components.KyoraIdChip(
+                        lawan?.publicId.orEmpty(),
+                        fontSize = 8f,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                    com.kyora.app.ui.components.LencanaPeran(
+                        isOwner = false,
+                        role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,
+                        tag = lawan?.tag.orEmpty(),
+                        devTagStyle = lawan?.devTagStyle.orEmpty(),
+                        adminTagStyle = lawan?.adminTagStyle.orEmpty(),
+                        userId = peerId,
+                        jarakAwal = 0.dp,
+                    )
+                },
+                // Jalan pintas ke kartu profil + mode layar penuh.
+                aksi = {
+                    ChatIconButton(
+                        KyoraIcons.Person,
+                        "Profil $namaLawan",
+                        { onOpenProfile(peerId) },
+                        ukuran = 40.dp,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    ChatIconButton(
+                        if (layarPenuh) KyoraIcons.FullscreenExit else KyoraIcons.Fullscreen,
+                        "Layar penuh",
+                        { layarPenuh = !layarPenuh },
+                        ukuran = 40.dp,
+                    )
+                },
+            )
+        } else {
+            // Header ringkas saat layar penuh: ruang chat lebih lega.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(KyoraCard)
+                    .statusBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
                     namaLawan,
-                    size = 40.dp,
-                    frameStyle = com.kyora.app.data.ProfilLencana[peerId]?.bingkai?.ifBlank { null }
-                        ?: lawan?.avatarFrame?.ifBlank { null },
+                    color = KyoraForeground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-            },
-            lencana = {
-                com.kyora.app.ui.components.KyoraIdChip(
-                    lawan?.publicId.orEmpty(),
-                    fontSize = 8f,
-                    modifier = Modifier.padding(end = 6.dp),
-                )
-                com.kyora.app.ui.components.LencanaPeran(
-                    isOwner = false,
-                    role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,
-                    tag = lawan?.tag.orEmpty(),
-                    devTagStyle = lawan?.devTagStyle.orEmpty(),
-                    adminTagStyle = lawan?.adminTagStyle.orEmpty(),
-                    userId = peerId,
-                    jarakAwal = 0.dp,
-                )
-            },
-            // Jalan pintas ke kartu profil: sama seperti saat nama di komentar ditekan.
-            aksi = {
                 ChatIconButton(
-                    KyoraIcons.Person,
-                    "Profil $namaLawan",
-                    { onOpenProfile(peerId) },
-                    ukuran = 40.dp,
+                    KyoraIcons.FullscreenExit,
+                    "Tampilkan header",
+                    { layarPenuh = false },
+                    ukuran = 36.dp,
                 )
-            },
-        )
+            }
+        }
 
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (pesan.isEmpty()) {
                 item {

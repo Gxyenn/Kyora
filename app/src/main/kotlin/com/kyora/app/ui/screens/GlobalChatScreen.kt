@@ -174,6 +174,8 @@ fun GlobalChatScreen(
     // Hitung mundur jeda: pesan (sesuai room) dan foto (setelah kirim 2 foto).
     var cooldown by remember { mutableIntStateOf(0) }
     var fotoCooldown by remember { mutableIntStateOf(0) }
+    // Mode layar penuh: sembunyikan header supaya ruang chat lebih lega.
+    var layarPenuh by remember { mutableStateOf(false) }
 
     /**
      * Batas jumlah pesan yang dimuat di layar: **50 pesan terbaru**.
@@ -420,52 +422,86 @@ fun GlobalChatScreen(
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
             .background(KyoraBackground),
     ) {
-        ChatTopBar(
-            judul = room?.name ?: "Chat Global",
-            subjudul = when {
-                room == null -> "Memuat room…"
-                room.isAnnouncement -> "Channel Pengumuman — dilihat semua pengguna"
-                else -> "Jeda ${room.slowSeconds}s per pesan · foto ${60}s setelah 2 foto"
-            },
-            onBack = onBack,
-            avatar = {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(gradienChat()),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (room?.isAnnouncement == true) KyoraIcons.Campaign else KyoraIcons.Groups,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            },
-            // Aksi Developer Utama: bersihkan seluruh pesan room ini. Pesan milik sendiri maupun
-            // orang lain dihapus sekaligus (moderasi lunak di server), dengan konfirmasi dulu.
-            aksi = {
-                if (akuOwner && room != null && pesan.any { !it.deleted }) {
+        if (!layarPenuh) {
+            ChatTopBar(
+                judul = room?.name ?: "Chat Global",
+                subjudul = when {
+                    room == null -> "Memuat room…"
+                    room.isAnnouncement -> "Channel pengumuman"
+                    else -> "Obrolan bersama"
+                },
+                onBack = onBack,
+                avatar = {
                     Box(
                         Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(KyoraRose.copy(alpha = 0.14f))
-                            .clickable { bersihkanRoom = true },
+                            .clip(RoundedCornerShape(50))
+                            .background(gradienChat()),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            KyoraIcons.DeleteSweep,
-                            contentDescription = "Hapus semua pesan room ini",
-                            tint = KyoraRose,
-                            modifier = Modifier.size(19.dp),
+                            if (room?.isAnnouncement == true) KyoraIcons.Campaign else KyoraIcons.Groups,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                }
-            },
-        )
+                },
+                aksi = {
+                    ChatIconButton(
+                        KyoraIcons.Fullscreen,
+                        "Layar penuh",
+                        { layarPenuh = true },
+                        ukuran = 40.dp,
+                    )
+                    if (akuOwner && room != null && pesan.any { !it.deleted }) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(KyoraRose.copy(alpha = 0.14f))
+                                .clickable { bersihkanRoom = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                KyoraIcons.DeleteSweep,
+                                contentDescription = "Hapus semua pesan room ini",
+                                tint = KyoraRose,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                },
+            )
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(KyoraCard)
+                    .statusBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    room?.name ?: "Chat Global",
+                    color = KyoraForeground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ChatIconButton(
+                    KyoraIcons.FullscreenExit,
+                    "Tampilkan header",
+                    { layarPenuh = false },
+                    ukuran = 36.dp,
+                )
+            }
+        }
 
         // Pemilih room (kalau ada lebih dari satu).
         if (rooms.size > 1) {
@@ -537,7 +573,7 @@ fun GlobalChatScreen(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (pesan.isEmpty()) {
                 item {

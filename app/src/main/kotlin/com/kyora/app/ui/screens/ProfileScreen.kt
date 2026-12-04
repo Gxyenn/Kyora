@@ -612,18 +612,15 @@ private object AksenMenu {
  */
 @Composable
 private fun MenuProfil(tiles: List<BentoTile>) {
-    // Satu panel Kyora (surface + hairline), sudut 18 dp, tanpa padding luar: tiap baris membawa
-    // padding-nya sendiri 12 dp sehingga radius kotak ikon = 24 − 12 = 12 dp; dijepit di 14 dp
-    // supaya sama dengan kotak ikon milik halaman Pengaturan.
-    val bentuk = RoundedCornerShape(18.dp)
+    // Panel gaya Pengaturan: permukaan pekat + garis halus, sudut 24 dp.
+    val bentuk = RoundedCornerShape(24.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(bentuk)
-            // Surface tunggal agar menu menyatu dengan bahasa kartu Kyora, bukan kumpulan bento.
-            .background(KyoraCard)
-            .border(1.dp, KyoraHairline, bentuk),
+            .background(com.kyora.app.ui.theme.PanelGelap)
+            .border(1.dp, com.kyora.app.ui.theme.PanelGaris, bentuk),
     ) {
         tiles.forEachIndexed { i, tile ->
             BarisMenu(tile)

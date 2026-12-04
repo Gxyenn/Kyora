@@ -116,7 +116,7 @@ fun AnimeGridSkeleton(
                 horizontalArrangement = Arrangement.spacedBy(13.dp),
             ) {
                 repeat(diBaris) {
-                    // Tanpa kotak kaca: sama seperti AnimeCard, poster langsung di atas latar.
+                    // Meniru AnimeCard: poster 2:3 rounded 14dp, lalu blok judul 2 baris + sub.
                     Column(Modifier.weight(1f)) {
                         KyoraSkeleton(
                             Modifier
@@ -124,13 +124,13 @@ fun AnimeGridSkeleton(
                                 .aspectRatio(2f / 3f),
                             radius = 14.dp,
                         )
-                        // Judul (2 baris × 16dp) + keterangan, sama dengan AnimeCard.
+                        // Judul minLines 2 (12.5sp, lineHeight 16sp) + sub (10sp) — jarak sama dengan AnimeCard.
                         Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-                            KyoraSkeleton(Modifier.fillMaxWidth(0.9f).height(11.dp), radius = 5.dp)
-                            Spacer(Modifier.height(5.dp))
-                            KyoraSkeleton(Modifier.fillMaxWidth(0.6f).height(11.dp), radius = 5.dp)
+                            KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(12.dp), radius = 4.dp)
                             Spacer(Modifier.height(6.dp))
-                            KyoraSkeleton(Modifier.fillMaxWidth(0.35f).height(8.dp), radius = 4.dp)
+                            KyoraSkeleton(Modifier.fillMaxWidth(0.58f).height(12.dp), radius = 4.dp)
+                            Spacer(Modifier.height(8.dp))
+                            KyoraSkeleton(Modifier.fillMaxWidth(0.38f).height(10.dp), radius = 4.dp)
                         }
                     }
                 }
