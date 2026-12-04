@@ -860,6 +860,7 @@ private fun KyoraShell(
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
                     onOpenAdminPanel = { nav.navigate(Routes.ADMIN_PANEL) },
                     onOpenProfileSettings = { nav.navigate(Routes.SETTINGS) },
+                    onOpenEditProfile = { nav.navigate(Routes.PROFILE_SETTINGS) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenPrivacy = { nav.navigate(Routes.PRIVACY) },
                     onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) },
@@ -1189,6 +1190,8 @@ private fun MainPagerScreen(
     /** Membuka Panel Admin (khusus jenis akun admin; hanya berisi pengguna). */
     onOpenAdminPanel: () -> Unit,
     onOpenProfileSettings: () -> Unit,
+    /** Membuka halaman Edit Profil (panah pada kartu akun di tab Profil). */
+    onOpenEditProfile: () -> Unit,
     /** Membuka formulir masukan — dipakai kartu "Kirim Masukan" di Profil. */
     onOpenFeedback: () -> Unit,
     onOpenPrivacy: () -> Unit,
@@ -1251,6 +1254,7 @@ private fun MainPagerScreen(
                 onOpenFeedback = onOpenFeedback,
                 onOpenPrivacy = onOpenPrivacy,
                 onOpenDownloads = onOpenDownloads,
+                onOpenEditProfile = onOpenEditProfile,
             )
         }
     }

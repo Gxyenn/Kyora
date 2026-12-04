@@ -267,7 +267,10 @@ internal fun FeaturedBrowseCard(
             .height(FEATURED_H)
             .kyoraClickable(onClick = onClick)
             .clip(shape)
-            .background(KyoraCard)
+            // Latar kartu GELAP, bukan putih: dulu lapisan penutupnya memakai KyoraCard
+            // (putih 8%) lalu alpha-nya dinaikkan lewat copy(alpha = 0.92f) — itu membuat
+            // separuh kanan banner jadi cucian putih yang menutupi posternya.
+            .background(com.kyora.app.ui.theme.KyoraBackground)
             .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, shape),
     ) {
         anime.poster?.let {
@@ -275,25 +278,31 @@ internal fun FeaturedBrowseCard(
                 model = it,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.40f,
+                // Foto tampil penuh; keterbacaan teks diurus lapisan gelap di bawah.
+                alpha = 1f,
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        // Peredup gelap dari kiri ke kanan: foto tetap terlihat (kiri), teks tetap terbaca (kanan).
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(KyoraCard.copy(alpha = 0.35f), KyoraCard.copy(alpha = 0.92f)),
-                    )
-                )
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Black.copy(alpha = 0.88f),
+                        ),
+                    ),
+                ),
         )
         Row(Modifier.fillMaxSize().padding(14.dp)) {
             Box(
                 Modifier
                     .size(width = 126.dp, height = 184.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(KyoraBorder.copy(alpha = 0.25f)),
+                    .background(Color.Black.copy(alpha = 0.35f)),
             ) {
                 anime.poster?.let {
                     AsyncImage(
