@@ -3,9 +3,9 @@ package com.kyora.app.ui.components
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -264,7 +264,12 @@ fun ChatKolomTulis(
     ) {
         ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
+        Box(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 40.dp)
+                .padding(horizontal = 2.dp, vertical = 10.dp),
+        ) {
             if (nilai.isBlank()) {
                 Text(
                     petunjuk,
@@ -280,14 +285,14 @@ fun ChatKolomTulis(
                 textStyle = kyoraFieldStyle(KyoraForeground, 13.sp),
                 cursorBrush = SolidColor(chatAksen()),
                 maxLines = 5,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
             )
         }
         Spacer(Modifier.width(8.dp))
         // Tombol kirim "meloncat" begitu pesannya siap.
         val skala by animateFloatAsState(
-            if (bisaKirim) 1f else 0.88f,
-            spring(dampingRatio = 0.45f, stiffness = 420f),
+            if (bisaKirim) 1f else 0.94f,
+            tween(durationMillis = 160),
             label = "skalaKirim",
         )
         val warnaKirim by animateColorAsState(

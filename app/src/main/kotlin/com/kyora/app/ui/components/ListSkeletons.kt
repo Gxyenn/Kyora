@@ -19,8 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import com.kyora.app.ui.theme.kacaCair
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraSecondary
+import com.kyora.app.ui.theme.KyoraHairline
 
 /*
  * Skeleton untuk daftar kartu (Cari, Jelajah, Jadwal, Lihat Semua, Beranda).
@@ -57,7 +61,11 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(horizontal = 13.dp)
-            .kacaCair(RoundedCornerShape(20.dp), elevasi = 6.dp)
+            .background(
+                Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)),
+                RoundedCornerShape(20.dp),
+            )
+            .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp))
             .padding(8.dp),
     ) {
         KyoraSkeleton(
@@ -67,19 +75,20 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(13.dp))
         Column(
             Modifier.weight(1f).height(LIST_POSTER_H).padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(15.dp), radius = 5.dp)
-            Spacer(Modifier.height(6.dp))
-            KyoraSkeleton(Modifier.fillMaxWidth(0.6f).height(15.dp), radius = 5.dp)
-            Spacer(Modifier.height(9.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(38, 56).forEach { w ->
-                    KyoraSkeleton(Modifier.size(width = w.dp, height = 18.dp), radius = 8.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                KyoraSkeleton(Modifier.fillMaxWidth(0.92f).height(17.dp), radius = 5.dp)
+                KyoraSkeleton(Modifier.fillMaxWidth(0.62f).height(17.dp), radius = 5.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KyoraSkeleton(Modifier.size(width = 42.dp, height = 18.dp), radius = 8.dp)
+                    KyoraSkeleton(Modifier.size(width = 58.dp, height = 18.dp), radius = 8.dp)
                 }
             }
-            Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                KyoraSkeleton(Modifier.size(width = 72.dp, height = 20.dp), radius = 8.dp)
+                KyoraSkeleton(Modifier.size(width = 42.dp, height = 16.dp), radius = 5.dp)
+                Spacer(Modifier.width(8.dp))
+                KyoraSkeleton(Modifier.size(width = 72.dp, height = 18.dp), radius = 8.dp)
                 Spacer(Modifier.weight(1f))
                 KyoraSkeleton(Modifier.size(40.dp), radius = 50.dp)
             }

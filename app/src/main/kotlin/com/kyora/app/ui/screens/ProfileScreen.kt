@@ -592,13 +592,14 @@ private class BentoTile(
  * kotaknya aksen 12% dengan garis 20%, bukan blok menyala. Pendar hanya untuk baris "sorot".
  */
 private object AksenMenu {
-    val Biru = Color(0xFF7DA8FF)
-    val Pink = Color(0xFFFF7EB6)
-    val Amber = Color(0xFFFFC661)
-    val Merah = Color(0xFFFF7B72)
-    val Indigo = Color(0xFF9B8CFF)
-    val Hijau = Color(0xFF5BE9A6)
-    val Abu = Color(0xFFB6C2D9)
+    // Profile memakai satu aksen Kyora; warna status hanya dipakai bila memang membawa arti.
+    val Biru = KyoraPrimary
+    val Pink = KyoraMutedForeground
+    val Amber = KyoraMutedForeground
+    val Merah = KyoraRose
+    val Indigo = KyoraMutedForeground
+    val Hijau = KyoraMutedForeground
+    val Abu = KyoraMutedForeground
 }
 
 /**
@@ -610,17 +611,17 @@ private object AksenMenu {
  */
 @Composable
 private fun MenuProfil(tiles: List<BentoTile>) {
-    // Satu panel kaca (KyoraCard + hairline), sudut 24 dp, tanpa padding luar: tiap baris membawa
+    // Satu panel Kyora (surface + hairline), sudut 18 dp, tanpa padding luar: tiap baris membawa
     // padding-nya sendiri 12 dp sehingga radius kotak ikon = 24 − 12 = 12 dp; dijepit di 14 dp
     // supaya sama dengan kotak ikon milik halaman Pengaturan.
-    val bentuk = RoundedCornerShape(24.dp)
+    val bentuk = RoundedCornerShape(18.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(bentuk)
-            // Dasar solid (bukan kaca tembus) supaya panel terbaca rata seperti kartu Home.
-            .background(Color(0xFF121A2B))
+            // Surface tunggal agar menu menyatu dengan bahasa kartu Kyora, bukan kumpulan bento.
+            .background(KyoraCard)
             .border(1.dp, KyoraHairline, bentuk),
     ) {
         tiles.forEachIndexed { i, tile ->
@@ -715,7 +716,7 @@ private fun KotakIkon(
             Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(aksen.copy(alpha = 0.16f).compositeOver(Color(0xFF121A2B)))
+                .background(aksen.copy(alpha = 0.12f).compositeOver(KyoraCard))
                 .border(1.dp, aksen.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {

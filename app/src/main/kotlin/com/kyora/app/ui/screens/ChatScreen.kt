@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.kyora.app.ui.components.insetChatBawah
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -540,7 +542,10 @@ fun ChatScreen(
             // Lampiran menunggu dikirim — berada DI ATAS kolom tulis, dan belum terkirim.
             if (adaLampiran) {
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     lampiran.forEach { item ->
