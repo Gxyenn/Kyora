@@ -70,6 +70,7 @@ import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraHairline
+import com.kyora.app.ui.theme.KyoraHairlineSoft
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
@@ -351,18 +352,17 @@ fun ProfileScreen(
 
 /* --------------------------------------------------------------------------------- kartu akun ---- */
 
-private val GlassFill = Color.White.copy(alpha = 0.06f)
-private val GlassLine = Color.White.copy(alpha = 0.10f)
 
 @Composable
 private fun GlassPill(label: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, GlassLine, RoundedCornerShape(50))
+            // Chip di atas sampul memakai hitam 45%, sama seperti tombol kembali & lencana
+            // status di halaman profil orang lain: terbaca di atas foto apa pun.
+            .background(Color.Black.copy(alpha = 0.45f))
             .clickable { onClick() }
-            .padding(horizontal = if (label != null) 16.dp else 11.dp, vertical = 10.dp),
+            .padding(horizontal = if (label != null) 14.dp else 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = label ?: "Pengaturan", tint = KyoraForeground, modifier = Modifier.size(18.dp))
@@ -455,11 +455,12 @@ private fun IdentityCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
+                    // Sama persis dengan judul ringkas di layar lain: 26 sp ExtraBold, -0.6.
                     "Profil",
                     color = Color.White,
-                    fontSize = 25.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp,
+                    letterSpacing = (-0.6).sp,
                     modifier = Modifier.weight(1f),
                 )
                 GlassPill("Pengaturan", KyoraIcons.Settings, onOpenSettings)
@@ -475,20 +476,19 @@ private fun IdentityCard(
                 UserAvatar(avatarUrl, name, size = 80.dp, frameStyle = avatarFrame.ifBlank { null })
             }
         }
-        Spacer(Modifier.height(56.dp))
+        Spacer(Modifier.height(64.dp))
 
         // ── Nama ───
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 name,
                 color = KyoraForeground,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.1).sp,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -503,21 +503,21 @@ private fun IdentityCard(
         }
 
         // ── Email ───
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             email,
             color = KyoraMutedForeground,
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
 
-        // ── Peran & ID publik: satu baris meta, bukan dua pil bertumpuk ───
+        // ── Peran & ID publik ───
         Spacer(Modifier.height(8.dp))
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -556,16 +556,16 @@ private fun IdentityCard(
             }
         }
 
-        // ── Statistik: angka tenang + tabular, tanpa pil berpendar ───
-        Spacer(Modifier.height(12.dp))
+        // ── Statistik: komponen [AngkaRingkas] yang sama dengan halaman profil orang lain,
+        //    tetapi tanpa bobot lebar — dua angka kecil di tengah, bukan panel selebar layar. ───
+        Spacer(Modifier.height(20.dp))
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatistikTenang(bookmarkCount, "bookmark")
-            Box(Modifier.size(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f)))
-            StatistikTenang(historyCount, "riwayat")
+            com.kyora.app.ui.components.AngkaRingkas(bookmarkCount.toString(), "bookmark")
+            com.kyora.app.ui.components.AngkaRingkas(historyCount.toString(), "riwayat")
         }
     }
 }
@@ -604,20 +604,22 @@ private object AksenMenu {
  * Seluruh menu profil dalam **satu panel kaca**.
  *
  * Dulu menu dipecah jadi beberapa kelompok berlabel; sekarang semuanya duduk di satu permukaan
- * (sudut 22 dp, hairline tipis) dan hanya dipisahkan garis rambut antar baris. Hasilnya blok
- * menu menyatu dengan kartu identitas di atas — satu halaman, satu bahasa.
+ * (kaca [KyoraCard], sudut 24 dp, hairline tipis) dan hanya dipisahkan garis rambut antar baris.
+ * Hasilnya blok menu menyatu dengan kartu identitas di atas — satu halaman, satu bahasa.
  */
 @Composable
 private fun MenuProfil(tiles: List<BentoTile>) {
-    // Satu panel kaca (putih 6% + hairline), sudut 24 dp, tanpa padding luar: tiap baris membawa
-    // padding-nya sendiri 12 dp sehingga radius kotak ikon = 24 − 12 = 12 dp (nested radius).
+    // Satu panel kaca (KyoraCard + hairline), sudut 24 dp, tanpa padding luar: tiap baris membawa
+    // padding-nya sendiri 12 dp sehingga radius kotak ikon = 24 − 12 = 12 dp; dijepit di 14 dp
+    // supaya sama dengan kotak ikon milik halaman Pengaturan.
     val bentuk = RoundedCornerShape(24.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(bentuk)
-            .background(Color.White.copy(alpha = 0.06f))
+            // KyoraCard = permukaan kaca tipis yang dipakai semua kartu lain di aplikasi.
+            .background(KyoraCard)
             .border(1.dp, KyoraHairline, bentuk),
     ) {
         tiles.forEachIndexed { i, tile ->
@@ -629,7 +631,7 @@ private fun MenuProfil(tiles: List<BentoTile>) {
                         .fillMaxWidth()
                         .padding(start = 68.dp, end = 12.dp)
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.08f)),
+                        .background(KyoraHairlineSoft),
                 )
             }
         }
@@ -685,7 +687,7 @@ private fun BarisMenu(tile: BentoTile) {
 }
 
 /**
- * Kotak ikon 44 dp, sudut 12 dp.
+ * Kotak ikon 44 dp, sudut 14 dp (angka yang dipakai kotak ikon di Pengaturan).
  *
  * Kotaknya aksen **lembut** (12%) dengan garis 20% — cukup untuk menyatakan warna, jauh dari
  * garis neon. Pendar hanya muncul pada baris bertanda [sorot]: satu-satunya "moment" di layar.
@@ -726,32 +728,13 @@ private fun KotakIkon(
     }
 }
 
-/** Angka + label statistik: tenang, tabular, tanpa pil. */
-@Composable
-private fun StatistikTenang(value: Int, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            value.toString(),
-            style = androidx.compose.ui.text.TextStyle(
-                color = KyoraForeground,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                // Angka tabular: lebar digit sama, statistik tidak bergeser saat berubah.
-                fontFeatureSettings = "tnum",
-            ),
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(label, color = KyoraMutedForeground, fontSize = 12.sp)
-    }
-}
-
 @Composable
 private fun SignedOutCard(onLogin: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.White.copy(alpha = 0.06f))
+            .background(KyoraCard)
             .border(1.dp, KyoraHairline, RoundedCornerShape(24.dp))
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

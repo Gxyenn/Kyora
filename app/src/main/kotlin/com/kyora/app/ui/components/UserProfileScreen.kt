@@ -330,7 +330,7 @@ private fun ProfilIsi(
 }
 
 @Composable
-private fun AngkaRingkas(
+internal fun AngkaRingkas(
     nilai: String,
     label: String,
     modifier: Modifier = Modifier,
