@@ -327,7 +327,7 @@ fun ShimmerBox(
     Box(
         modifier
             .clip(shape)
-            .background(KyoraCard.copy(alpha = alpha))
+            .background(Color(0xFF110D1C).copy(alpha = alpha.coerceIn(0.6f, 1f)))
     )
 }
 
@@ -961,9 +961,10 @@ fun KyoraSkeleton(
         ),
         label = "skeletonSweep",
     )
-    val dasar = KyoraCard.copy(alpha = 0.75f)
-    val kilau = KyoraAccent.copy(alpha = 0.14f)
-    val tepi = Color.White.copy(alpha = 0.05f)
+    // Hitam keunguan (bukan putih/abu): dasar gelap, kilau ungu samar.
+    val dasar = Color(0xFF110D1C)
+    val kilau = Color(0xFF7C3AED).copy(alpha = 0.13f)
+    val tepi = Color(0xFFA78BFA).copy(alpha = 0.06f)
     Box(
         modifier
             .clip(RoundedCornerShape(radius))

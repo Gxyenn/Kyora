@@ -195,42 +195,15 @@ fun PagedAnimeList(
     contentPadding: PaddingValues = PaddingValues(bottom = 108.dp),
     onEndReached: suspend () -> Unit,
 ) {
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val terakhir = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            total > 0 && terakhir >= total - 6
-        }
-    }
-
-    LaunchedEffect(listState) {
-        snapshotFlow { shouldLoadMore }.collect { if (it) onEndReached() }
-    }
-
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize().lebarkan(16.dp),
+    // Kartu poster gaya Home (kisi 3 kolom), bukan baris daftar.
+    PagedAnimeGrid(
+        pager = pager,
+        onOpen = onOpen,
+        modifier = modifier,
+        header = header,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (header != null) item { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
-
-        itemsIndexed(
-            items = pager.items,
-            key = { index, a -> "${a.slug}-$index" },
-        ) { index, anime ->
-            AnimeListRow(anime = anime, index = index, onClick = { onOpen(anime) })
-        }
-
-        item {
-            Box(
-                Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (pager.loadingMore) KyoraFaceLoadingRing(size = 46.dp)
-            }
-        }
-    }
+        onEndReached = onEndReached,
+    )
 }
 
 @Composable
@@ -245,6 +218,8 @@ fun PagedAnimeGrid(
     header: (@Composable () -> Unit)? = null,
     /** Jarak tepi kisi. Layar yang sudah punya padding sendiri bisa mengosongkan sisi kiri/kanan. */
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
+    /** Item pertama tampil di tempat lain (mis. kartu unggulan di header). */
+    skipFirst: Boolean = false,
     onEndReached: suspend () -> Unit,
 ) {
     val shouldLoadMore by remember {
@@ -272,7 +247,7 @@ fun PagedAnimeGrid(
         }
 
         gridItemsIndexed(
-            items = pager.items,
+            items = if (skipFirst) pager.items.drop(1) else pager.items,
             key = { index, a -> "${a.slug}-$index" },
         ) { _, anime ->
             AnimeCard(anime = anime, onClick = { onOpen(anime) })
@@ -346,69 +321,16 @@ fun PagedAnimeList(
     skipFirst: Boolean = false,
     onEndReached: suspend () -> Unit,
 ) {
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            total > 0 && lastVisible >= total - 6
-        }
-    }
-
-    LaunchedEffect(listState) {
-        snapshotFlow { shouldLoadMore }.collect { if (it) onEndReached() }
-    }
-
-    // `skipFirst` dipakai Browse: item pertama tampil sebagai kartu unggulan di [header].
-    val rows = if (skipFirst) pager.items.drop(1) else pager.items
-
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize().lebarkan(16.dp),
+    // Kartu poster gaya Home (kisi 3 kolom), bukan baris daftar.
+    PagedAnimeGrid(
+        pager = pager,
+        onOpen = onOpen,
+        modifier = modifier,
+        header = header,
         contentPadding = PaddingValues(bottom = 108.dp),
-        // Jarak antar kartu; garis pemisah lama dihapus karena tiap baris kini punya kartunya
-        // sendiri — daftar jadi terlihat rapi dan setiap judul mudah dibedakan.
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (header != null) {
-            item { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
-        }
-
-        itemsIndexed(
-            items = rows,
-            key = { index, a -> "${a.slug}-$index" },
-        ) { index, anime ->
-            AnimeListRow(
-                anime = anime,
-                index = if (numbered) (if (skipFirst) index + 1 else index) else null,
-                onClick = { onOpen(anime) },
-            )
-        }
-
-        item {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    // Halaman berikutnya sedang diambil: memakai penanda yang sama dengan
-                    // halaman detail (potret + cincin), ukuran kecil karena hanya penanda tambahan.
-                    pager.loadingMore -> KyoraFaceLoadingRing(size = 46.dp)
-                    !pager.hasMore && pager.items.isNotEmpty() -> Text(
-                        "— akhir daftar —",
-                        color = com.kyora.app.ui.theme.KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
-                }
-            }
-        }
-
-        item {
-            LaunchedEffect(pager.items.size) { pager.loadMore() }
-            Spacer(Modifier.height(1.dp))
-        }
-    }
+        skipFirst = skipFirst,
+        onEndReached = onEndReached,
+    )
 }
 
 /**

@@ -54,13 +54,13 @@ fun SkeletonLatar(modifier: Modifier = Modifier) {
     )
     Box(
         modifier
-            .background(Color(0xFF151B2B))
+            .background(Color(0xFF110D1C))
             .drawBehind {
                 val lebar = size.width
                 val x = geser * lebar
                 drawRect(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent),
+                        listOf(Color.Transparent, Color(0xFF7C3AED).copy(alpha = 0.16f), Color.Transparent),
                         startX = x - lebar * 0.35f,
                         endX = x + lebar * 0.35f,
                     ),
