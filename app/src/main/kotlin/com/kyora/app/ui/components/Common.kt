@@ -327,8 +327,8 @@ fun ShimmerBox(
     Box(
         modifier
             .clip(shape)
-            // Hitam polos, hanya kepekatannya yang berdenyut — tanpa semburat ungu.
-            .background(Color.Black.copy(alpha = alpha.coerceIn(0.6f, 1f)))
+            // Warna menyatu latar, hanya kepekatannya yang berdenyut — tanpa semburat ungu.
+            .background(Color(0xFF121A28).copy(alpha = alpha.coerceIn(0.6f, 1f)))
     )
 }
 
@@ -962,11 +962,12 @@ fun KyoraSkeleton(
         ),
         label = "skeletonSweep",
     )
-    // Hitam polos: kerangka memuat tidak boleh punya warna sendiri. Kilau yang menyapu juga
-    // putih sangat tipis (bukan ungu), jadi yang terlihat hanya gerakan, bukan semburat warna.
-    val dasar = Color.Black
-    val kilau = Color.White.copy(alpha = 0.035f)
-    val tepi = Color.White.copy(alpha = 0.015f)
+    // Netral tapi menyatu dengan latar: satu tingkat lebih terang dari KyoraBackground
+    // (0xFF090D16), tanpa semburat ungu. Jadi kerangka terbaca sebagai bayangan permukaan,
+    // bukan lubang hitam di atas halaman.
+    val dasar = Color(0xFF121A28)
+    val kilau = Color.White.copy(alpha = 0.045f)
+    val tepi = Color.White.copy(alpha = 0.02f)
     Box(
         modifier
             .clip(RoundedCornerShape(radius))
