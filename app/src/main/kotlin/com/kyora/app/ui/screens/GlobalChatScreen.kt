@@ -12,6 +12,7 @@ import com.kyora.app.ui.components.gradienChat
 import com.kyora.app.ui.components.ChatKolomTulis
 import com.kyora.app.ui.components.ChatBalasBar
 import com.kyora.app.ui.components.ChatKosong
+import com.kyora.app.ui.components.ChatIconButton
 import com.kyora.app.ui.components.ChatTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
