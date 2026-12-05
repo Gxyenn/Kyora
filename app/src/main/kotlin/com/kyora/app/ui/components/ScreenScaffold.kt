@@ -237,8 +237,9 @@ fun PagedAnimeGrid(
         state = gridState,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Jarak sama dengan AnimeGridStatic (Beranda) dan AnimeGridSkeleton: 13 dp / 16 dp.
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (header != null) {
             item(span = { GridItemSpan(maxLineSpan) }) { header() }

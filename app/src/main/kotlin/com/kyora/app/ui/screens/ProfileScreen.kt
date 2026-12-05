@@ -560,14 +560,13 @@ private fun IdentityCard(
         // ── Statistik: komponen [AngkaRingkas] yang sama dengan halaman profil orang lain,
         //    tetapi tanpa bobot lebar — dua angka kecil di tengah, bukan panel selebar layar. ───
         Spacer(Modifier.height(20.dp))
-        // Dua kartu statistik solid selebar panel menu (gutter 16 dp): tepi kiri-kanan sejajar
-        // dengan menu di bawahnya, dan memakai permukaan yang sama dengan kartu Beranda.
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            KartuAngka(bookmarkCount.toString(), "Bookmark", Modifier.weight(1f))
-            KartuAngka(historyCount.toString(), "Riwayat", Modifier.weight(1f))
+            com.kyora.app.ui.components.AngkaRingkas(bookmarkCount.toString(), "bookmark")
+            com.kyora.app.ui.components.AngkaRingkas(historyCount.toString(), "riwayat")
         }
     }
 }
@@ -620,21 +619,12 @@ private fun MenuProfil(tiles: List<BentoTile>) {
             .padding(horizontal = 16.dp)
             .clip(bentuk)
             .background(com.kyora.app.ui.theme.PanelGelap)
-            .border(1.dp, com.kyora.app.ui.theme.PanelGaris, bentuk),
+            .border(1.dp, com.kyora.app.ui.theme.PanelGaris, bentuk)
+            .padding(10.dp),
+        // Baris-baris terpisah seperti di Pengaturan, bukan satu daftar bergaris pemisah.
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        tiles.forEachIndexed { i, tile ->
-            BarisMenu(tile)
-            if (i != tiles.lastIndex) {
-                // Mulai tepat di garis teks (12 + 44 + 12 = 68) supaya judul semua baris lurus.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 68.dp, end = 12.dp)
-                        .height(1.dp)
-                        .background(KyoraHairlineSoft),
-                )
-            }
-        }
+        tiles.forEach { tile -> BarisMenu(tile) }
     }
 }
 
@@ -649,9 +639,11 @@ private fun BarisMenu(tile: BentoTile) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(com.kyora.app.ui.theme.PanelIsi)
             .kyoraClickable(onClick = tile.onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KotakIkon(tile.icon, tile.aksen, tile.sorot)
@@ -698,33 +690,23 @@ private fun KotakIkon(
     aksen: Color,
     sorot: Boolean,
 ) {
-    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-        if (sorot) {
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(aksen.copy(alpha = 0.22f), Color.Transparent),
-                        ),
-                    ),
-            )
-        }
-        Box(
-            Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(aksen.copy(alpha = 0.12f).compositeOver(KyoraCard))
-                .border(1.dp, aksen.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = aksen,
-                modifier = Modifier.size(24.dp),
-            )
-        }
+    val bahaya = aksen == com.kyora.app.ui.theme.KyoraRose
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (bahaya) aksen.copy(alpha = 0.18f).compositeOver(com.kyora.app.ui.theme.PanelIsi)
+                else KyoraPrimary,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (bahaya) aksen else Color.White,
+            modifier = Modifier.size(23.dp),
+        )
     }
 }
 
@@ -764,20 +746,3 @@ private fun SignedOutCard(onLogin: () -> Unit) {
 }
 
 
-/** Kartu statistik profil: angka besar + label, permukaan solid Kyora dengan hairline. */
-@Composable
-private fun KartuAngka(angka: String, label: String, modifier: Modifier = Modifier) {
-    val bentuk = RoundedCornerShape(20.dp)
-    Column(
-        modifier
-            .clip(bentuk)
-            .background(Color(0xFF121A2B))
-            .border(1.dp, KyoraHairline, bentuk)
-            .padding(vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(angka, color = KyoraForeground, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    }
-}
