@@ -187,23 +187,23 @@ fun InfoChip(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (accent) KyoraPrimary.copy(alpha = 0.15f) else com.kyora.app.ui.theme.KacaIsi)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .clip(RoundedCornerShape(50))
+            .background(if (accent) KyoraPrimary.copy(alpha = 0.22f) else com.kyora.app.ui.theme.KyoraTagIsi)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (accent) KyoraPrimary else KyoraMutedForeground,
+                tint = if (accent) KyoraPrimary else com.kyora.app.ui.theme.KyoraTagTeks,
                 modifier = Modifier.size(11.dp),
             )
             Spacer(Modifier.width(4.dp))
         }
         Text(
             text = label,
-            color = if (accent) KyoraPrimary else KyoraForeground,
+            color = if (accent) KyoraPrimary else com.kyora.app.ui.theme.KyoraTagTeks,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

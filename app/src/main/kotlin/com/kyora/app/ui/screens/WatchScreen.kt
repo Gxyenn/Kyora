@@ -1046,13 +1046,13 @@ private fun WatchCommentsHeaderSkeleton() {
 private fun WatchInfoTag(text: String) {
     Text(
         text,
-        color = KyoraMutedForeground,
+        color = com.kyora.app.ui.theme.KyoraTagTeks,
         fontSize = 9.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(KyoraBorder.copy(alpha = 0.28f))
+            .background(com.kyora.app.ui.theme.KyoraTagIsi)
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }

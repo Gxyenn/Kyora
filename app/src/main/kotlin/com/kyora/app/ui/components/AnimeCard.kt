@@ -342,14 +342,14 @@ fun AnimeListRow(
 private fun CardInfoTag(text: String) {
     Text(
         text,
-        color = KyoraMutedForeground,
+        color = com.kyora.app.ui.theme.KyoraTagTeks,
         fontSize = 10.5.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(com.kyora.app.ui.theme.KyoraSecondary)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .clip(RoundedCornerShape(50))
+            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
 
@@ -405,16 +405,16 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
     // Bentuk & warna disamakan dengan badge skor supaya keduanya terbaca sebagai satu
     // keluarga penanda di poster, bukan dua tempelan berbeda gaya. Semuanya netral:
     // scrim gelap di atas poster, kaca putih tipis di atas permukaan aplikasi.
-    val shape = RoundedCornerShape(8.dp)
+    val shape = if (overPoster) RoundedCornerShape(8.dp) else RoundedCornerShape(50)
     val bg: androidx.compose.ui.graphics.Brush =
         if (overPoster) androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = 0.62f))
-        else androidx.compose.ui.graphics.SolidColor(com.kyora.app.ui.theme.KyoraSecondary)
-    val fg = if (overPoster) Color.White else Color.White.copy(alpha = 0.86f)
+        else androidx.compose.ui.graphics.SolidColor(com.kyora.app.ui.theme.KyoraTagIsi)
+    val fg = if (overPoster) Color.White else com.kyora.app.ui.theme.KyoraTagTeks
     Box(
         Modifier
             .clip(shape)
             .background(bg)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .padding(horizontal = if (overPoster) 7.dp else 10.dp, vertical = 3.dp)
     ) {
         Text(
             // Di daftar (bukan di atas poster) ditulis lengkap supaya jelas; di poster tetap

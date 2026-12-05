@@ -462,7 +462,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
             .fillMaxWidth()
             // Solid (bukan kaca putih bergradien) supaya senada dengan kartu lain.
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF121A2B))
+            .background(com.kyora.app.ui.theme.KyoraCard)
             .clickable { onClick() }
             .heightIn(min = 52.dp)
             .padding(start = 18.dp, end = 6.dp),

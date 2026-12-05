@@ -387,13 +387,14 @@ internal fun FeaturedBrowseCard(
 private fun BrowseTag(text: String) {
     Text(
         text,
-        color = KyoraMutedForeground,
+        color = com.kyora.app.ui.theme.KyoraTagTeks,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
-            .kacaCairDatar(RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .clip(RoundedCornerShape(50))
+            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
 
