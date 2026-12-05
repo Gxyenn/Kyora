@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
  * Ungunya sengaja *subtle*: muncul di aksen dan cahaya tipis, bukan membanjiri layar. Latar dan
  * permukaan tetap gelap agar konten tetap jadi bintang utamanya.
  */
-val KyoraBackground = Color(0xFF10172A)
+val KyoraBackground = Color(0xFF000000)
 val KyoraForeground = Color(0xFFF5F4F8)
 /**
  * Warna permukaan **diturunkan dari aksen**, bukan angka mati.

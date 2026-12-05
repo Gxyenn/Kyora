@@ -354,7 +354,11 @@ fun WatchScreen(
                                         streamHeaders = sv.headers.ifEmpty { ep.streamHeaders },
                                         serverTerpilih = sv.nomor,
                                     )
-                                    startPosition = currentPosition
+                                    // Posisi nyata dari pemutar (currentPosition hanya diperbarui tiap ~5 dtk).
+                                    startPosition = maxOf(
+                                        currentPosition,
+                                        com.kyora.app.player.PlayerHub.playerOrNull()?.currentPosition ?: 0L,
+                                    )
                                     menungguServer = true
                                     episode = baru
                                     PlayerHub.lastEpisode = baru
@@ -400,7 +404,10 @@ fun WatchScreen(
                             onPipChange = { inPip = it },
                             onSelectQuality = { chosen ->
                                 if (chosen.url != stream?.url) {
-                                    startPosition = currentPosition
+                                    startPosition = maxOf(
+                                        currentPosition,
+                                        com.kyora.app.player.PlayerHub.playerOrNull()?.currentPosition ?: 0L,
+                                    )
                                     selectedStream = chosen
                                     repo.preferQuality = chosen.quality
                                 }

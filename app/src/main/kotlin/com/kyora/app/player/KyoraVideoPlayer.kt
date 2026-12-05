@@ -543,7 +543,15 @@ fun KyoraVideoPlayer(
             return@LaunchedEffect
         }
         val sameMedia = lastMediaId == mediaId
-        pendingResumeAt = if (sameMedia && position > 0) position else startPositionMs
+        // Media sama (ganti server/kualitas/coba lagi): lanjut dari posisi pemutar yang sebenarnya,
+        // bukan `position` (state tampilan yang tidak diperbarui saat kontrol tersembunyi).
+        val posisiNyata = if (player.mediaItemCount > 0) player.currentPosition.coerceAtLeast(0L) else 0L
+        pendingResumeAt = when {
+            sameMedia && posisiNyata > 0L -> posisiNyata
+            sameMedia && position > 0L -> position
+            else -> startPositionMs
+        }
+        lastSavedAt = 0L
         pemulihanLanjutan = false
         lastMediaId = mediaId
         PlayerHub.loadedUrl = streamUrl
@@ -653,8 +661,12 @@ fun KyoraVideoPlayer(
 
             if (playing && dur > 0) {
                 val now = player.currentPosition
-                if (now - lastSavedAt > 5000) {
-                    lastSavedAt = now
+                // Jeda simpan diukur dengan jam dinding, BUKAN posisi video: posisi bisa mundur
+                // (lanjut dari riwayat, ganti server/episode), dan selisih posisi yang negatif
+                // membuat penyimpanan berhenti sampai video melewati menit episode sebelumnya.
+                val jam = android.os.SystemClock.elapsedRealtime()
+                if (pendingResumeAt == null && jam - lastSavedAt > 5000) {
+                    lastSavedAt = jam
                     onProgress(now, dur)
                 }
             }
@@ -785,7 +797,9 @@ fun KyoraVideoPlayer(
     DisposableEffect(Unit) {
         onDispose {
             runCatching {
-                if (duration > 0) onProgress(player.currentPosition, duration)
+                // Bila lompat ke menit lanjutan belum terjadi, posisi pemutar masih ~0: menyimpannya
+                // akan menimpa riwayat dengan menit yang salah.
+                if (duration > 0 && pendingResumeAt == null) onProgress(player.currentPosition, duration)
             }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity?.window?.let { window ->
@@ -1345,7 +1359,7 @@ fun KyoraVideoPlayer(
             onServer = { nomor ->
                 if (nomor != serverTerpilih) {
                     // Lanjut dari detik yang sama di server baru.
-                    pendingResumeAt = position
+                    pendingResumeAt = player.currentPosition.coerceAtLeast(position)
                     onSelectServer(nomor)
                 }
                 showSettings = false
