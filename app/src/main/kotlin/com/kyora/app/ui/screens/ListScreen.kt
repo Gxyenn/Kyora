@@ -71,6 +71,7 @@ fun ListScreen(
                 else -> PagedAnimeList(
                     pager = pager,
                     onOpen = onOpen,
+                    numbered = false,
                     onEndReached = { pager.loadMore() },
                 )
             }

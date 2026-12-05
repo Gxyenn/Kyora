@@ -579,6 +579,7 @@ fun ChatScreen(
                 .insetChatBawah()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
+            com.kyora.app.ui.components.ChatDock {
             // Lampiran menunggu dikirim — berada DI ATAS kolom tulis, dan belum terkirim.
             if (adaLampiran) {
                 Row(
@@ -626,6 +627,7 @@ fun ChatScreen(
                 jeda = cooldown.toInt(),
                 onKirim = { kirim() },
             )
+            }
 
             if (adaLampiran) {
                 Text(

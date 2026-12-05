@@ -149,7 +149,7 @@ fun SearchScreen(
                             radius = 5.dp,
                         )
                     }
-                    com.kyora.app.ui.components.AnimeListSkeleton(count = 8)
+                    com.kyora.app.ui.components.SkeletonGrid(count = 9)
                 }
 
                 pager.error != null -> ErrorState(

@@ -190,17 +190,34 @@ fun ChatKosong(judul: String, keterangan: String) {
     }
 }
 
+/**
+ * Satu wadah untuk lampiran, kutipan balasan, dan kolom tulis: satu permukaan solid dengan garis
+ * aksen, bukan tiga kotak bergaris yang bertumpuk.
+ */
+@Composable
+fun ChatDock(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val bentuk = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(bentuk)
+            .background(Color(0xFF121A2B))
+            .border(1.5.dp, chatAksen().copy(alpha = 0.55f), bentuk)
+            .padding(6.dp),
+        content = content,
+    )
+}
+
 /** Panel "Membalas …" di atas kolom tulis. */
 @Composable
 fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF121A2B))
-            .border(1.5.dp, chatAksen().copy(alpha = 0.55f), RoundedCornerShape(20.dp))
-            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(chatAksen().copy(alpha = 0.14f))
+            .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -257,10 +274,7 @@ fun ChatKolomTulis(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF121A2B))
-            .border(1.5.dp, chatAksen().copy(alpha = 0.55f), RoundedCornerShape(24.dp))
-            .padding(6.dp),
+            .padding(0.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)

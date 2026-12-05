@@ -85,7 +85,7 @@ fun DownloadEpisodeSheet(
         }
 
         Text(
-            "Kualitas",
+            "Resolusi",
             color = KyoraForeground,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -105,34 +105,6 @@ fun DownloadEpisodeSheet(
                         onClick = { kualitas = q },
                     )
                 }
-        }
-
-        Spacer(Modifier.height(9.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                KyoraIcons.CloudOff,
-                contentDescription = null,
-                tint = KyoraViolet,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(9.dp))
-            val dipakai = KyoraDownloads.pilihKualitas(tersedia, kualitas) ?: kualitas
-            Text(
-                "Akan diunduh: ${KyoraDownloads.labelKualitas(dipakai)}" +
-                    if (KyoraDownloads.peringkat(dipakai) != KyoraDownloads.peringkat(kualitas))
-                        " (${KyoraDownloads.catatanKualitas(kualitas, KyoraDownloads.labelKualitas(dipakai))})"
-                    else "",
-                color = KyoraForeground,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
         }
 
         Spacer(Modifier.height(12.dp))
@@ -155,7 +127,7 @@ fun DownloadEpisodeSheet(
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    "Unduh episode ini",
+                    "Unduh · $kualitas",
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -163,13 +135,5 @@ fun DownloadEpisodeSheet(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Berkas diambil dari server video yang sama dengan yang sedang diputar, lalu disimpan " +
-                "di perangkat. Berjalan di latar belakang — kamu bisa lanjut menonton.",
-            color = KyoraMutedForeground,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-        )
     }
 }

@@ -678,6 +678,7 @@ fun GlobalChatScreen(
                 return@Column
             }
 
+            com.kyora.app.ui.components.ChatDock {
             // Lampiran menunggu dikirim.
             if (adaLampiran) {
                 Row(
@@ -721,6 +722,7 @@ fun GlobalChatScreen(
                 jeda = cooldown,
                 onKirim = { kirim() },
             )
+            }
 
             // Keterangan hanya muncul saat relevan, supaya tidak menutupi percakapan.
             val keterangan = when {
