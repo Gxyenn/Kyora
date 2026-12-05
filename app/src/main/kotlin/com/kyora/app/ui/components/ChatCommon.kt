@@ -154,16 +154,7 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit, onUlang: () -> Unit = 
         Modifier
             .size(86.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF121A2B))
-            .border(
-                1.5.dp,
-                when {
-                    item.error != null -> KyoraRose
-                    item.url != null -> chatAksen()
-                    else -> KyoraBorder
-                },
-                RoundedCornerShape(18.dp),
-            ),
+            .background(Color(0xFF121A2B)),
     ) {
         AsyncImage(
             model = item.uri,
@@ -439,7 +430,6 @@ fun ChatBubble(
                         .padding(bottom = 6.dp)
                         .clip(RoundedCornerShape(50))
                         .background(warnaSorot.copy(alpha = 0.12f))
-                        .border(1.dp, warnaSorot.copy(alpha = 0.4f), RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -541,7 +531,7 @@ fun ChatBubble(
                                 Modifier
                                     .padding(bottom = if (adaGambar) 6.dp else 8.dp)
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .background(com.kyora.app.ui.theme.KyoraSecondary)
                                     .clickable { onOpenQuoted(replyId) }
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,

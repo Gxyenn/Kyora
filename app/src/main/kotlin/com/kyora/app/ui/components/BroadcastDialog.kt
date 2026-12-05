@@ -180,8 +180,7 @@ private fun BroadcastMark(popup: BroadcastPopup) {
             Modifier
                 .size(72.dp)
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KyoraBiruPopup)
-                .border(1.5.dp, com.kyora.app.ui.theme.KyoraBiruPopup, RoundedCornerShape(50)),
+                .background(com.kyora.app.ui.theme.KyoraBiruPopup),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(

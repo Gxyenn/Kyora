@@ -66,8 +66,7 @@ fun KyoraMascotCard(
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
-            .clip(shape)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, shape),
+            .clip(shape),
     )
 }
 
@@ -86,7 +85,7 @@ fun KyoraFaceAvatar(
             .size(size)
             .clip(CircleShape)
             .then(
-                if (border) Modifier.border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, CircleShape)
+                if (border) Modifier
                 else Modifier
             ),
     )

@@ -446,7 +446,6 @@ fun ProfileSettingsScreen(
                         .fillMaxWidth()
                         .clip(bentukKartu)
                         .background(KyoraCard)
-                        .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentukKartu)
                         .padding(bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -482,7 +481,6 @@ fun ProfileSettingsScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.42f))
-                                .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
                                 .clickable(enabled = !sibuk) { sheetBanner = true },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -549,8 +547,7 @@ fun ProfileSettingsScreen(
                         Row(
                             Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.07f))
-                                .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(50))
+                                .background(com.kyora.app.ui.theme.KyoraSecondary)
                                 .clickable {
                                     clipboard.setText(
                                         androidx.compose.ui.text.AnnotatedString(user?.publicId.orEmpty()),
@@ -634,7 +631,6 @@ fun ProfileSettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(com.kyora.app.ui.theme.KyoraSecondary)
-                            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(16.dp))
                             .padding(horizontal = 14.dp, vertical = 15.dp),
                     ) {
                         if (namaBaru.isEmpty()) {
@@ -704,12 +700,7 @@ fun ProfileSettingsScreen(
                                                 .clip(bentukKotak)
                                                 .background(
                                                     if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
-                                                    else Color.White.copy(alpha = 0.05f)
-                                                )
-                                                .border(
-                                                    if (terpilih) 2.dp else 1.dp,
-                                                    if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.10f),
-                                                    bentukKotak,
+                                                    else com.kyora.app.ui.theme.KyoraSecondary
                                                 )
                                                 .clickable {
                                                     if (terkunci) {
@@ -789,12 +780,7 @@ fun ProfileSettingsScreen(
                                                 .clip(bentukKotak)
                                                 .background(
                                                     if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
-                                                    else Color.White.copy(alpha = 0.05f)
-                                                )
-                                                .border(
-                                                    if (terpilih) 2.dp else 1.dp,
-                                                    if (terpilih) KyoraPrimary else Color.White.copy(alpha = 0.10f),
-                                                    bentukKotak,
+                                                    else com.kyora.app.ui.theme.KyoraSecondary
                                                 )
                                                 .clickable {
                                                     if (terkunci) {
@@ -1039,12 +1025,7 @@ private fun BannerOption(
             .clip(RoundedCornerShape(13.dp))
             .background(
                 if (terpilih) KyoraPrimary.copy(alpha = 0.18f)
-                else Color.White.copy(alpha = 0.06f)
-            )
-            .border(
-                1.dp,
-                if (terpilih) KyoraPrimary.copy(alpha = 0.55f) else KyoraBorder.copy(alpha = 0.55f),
-                RoundedCornerShape(13.dp),
+                else com.kyora.app.ui.theme.KyoraSecondary
             )
             .clickable(enabled = aktif) { onClick() }
             .padding(vertical = 10.dp),
@@ -1084,11 +1065,6 @@ private fun AksiSheet(
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(if (bahaya) KyoraRose.copy(alpha = 0.09f) else com.kyora.app.ui.theme.KyoraSecondary)
-            .border(
-                1.dp,
-                if (bahaya) KyoraRose.copy(alpha = 0.35f) else KyoraBorder.copy(alpha = 0.45f),
-                RoundedCornerShape(16.dp),
-            )
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1135,7 +1111,6 @@ private fun EditProfilTabs(pilihan: Int, onPilih: (Int) -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(KyoraCard)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
             .padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -1183,7 +1158,7 @@ private fun TombolFoto(
                 if (utama) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 else Modifier
                     .background(KyoraRose.copy(alpha = 0.10f))
-                    .border(1.dp, KyoraRose.copy(alpha = 0.40f), bentuk)
+
             )
             .clickable(enabled = aktif, onClick = onClick)
             .padding(vertical = 13.dp),
@@ -1208,11 +1183,6 @@ private fun PilihanWarna(
             .size(36.dp)
             .clip(CircleShape)
             .background(if (terpilih) warna.warna.copy(alpha = 0.22f) else Color.Transparent)
-            .border(
-                width = if (terpilih) 2.dp else 1.dp,
-                color = if (terpilih) warna.warna.copy(alpha = 0.9f) else com.kyora.app.ui.theme.KacaGaris,
-                shape = CircleShape,
-            )
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -1242,8 +1212,7 @@ private fun PilihanBentuk(
             Modifier
                 .size(width = 54.dp, height = 24.dp)
                 .clip(bentukTag)
-                .background(isianTag(warna))
-                .border(1.dp, if (terpilih) warna.copy(alpha = 0.85f) else tepiTag(warna), bentukTag),
+                .background(isianTag(warna)),
         )
         Spacer(Modifier.height(5.dp))
         Text(
@@ -1268,11 +1237,6 @@ private fun PilihanIkon(
             .size(40.dp)
             .clip(RoundedCornerShape(11.dp))
             .background(if (terpilih) warna.copy(alpha = 0.22f) else KyoraBorder.copy(alpha = 0.22f))
-            .border(
-                width = if (terpilih) 1.5.dp else 1.dp,
-                color = if (terpilih) warna.copy(alpha = 0.85f) else com.kyora.app.ui.theme.KacaGaris,
-                shape = RoundedCornerShape(11.dp),
-            )
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -1309,11 +1273,6 @@ private fun IkonPilihan(
                 .size(58.dp)
                 .clip(CircleShape)
                 .background(KyoraBorder.copy(alpha = 0.4f))
-                .border(
-                    if (terpilih) 2.5.dp else 1.dp,
-                    if (terpilih) KyoraPrimary else com.kyora.app.ui.theme.KacaGaris,
-                    CircleShape,
-                )
                 .clickable(enabled = aktif) { onClick() },
         ) {
             AsyncImage(

@@ -226,7 +226,6 @@ private fun ChatRow(item: InboxItem, unread: Boolean, onClick: () -> Unit) {
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (unread) KyoraPrimary.copy(alpha = 0.10f) else com.kyora.app.ui.theme.KacaIsi)
-            .border(1.dp, if (unread) KyoraPrimary.copy(alpha = 0.45f) else com.kyora.app.ui.theme.KacaGaris, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(11.dp)
             .then(Modifier.scale(1f)),

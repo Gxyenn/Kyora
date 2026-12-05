@@ -576,8 +576,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                             Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(KyoraPrimary.copy(alpha = 0.16f))
-                                .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(11.dp)),
+                                .background(KyoraPrimary.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -631,7 +630,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                                             translationY = (1f - muncul.value) * 8f
                                         }
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .background(com.kyora.app.ui.theme.KyoraSecondary)
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -688,7 +687,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                         Modifier
                             .size(width = w.dp, height = 7.dp)
                             .clip(CircleShape)
-                            .background(if (active) KyoraPrimary else Color.White.copy(alpha = 0.14f))
+                            .background(if (active) KyoraPrimary else com.kyora.app.ui.theme.KyoraSecondary)
                             .clickable { if (i <= step) step = i }
                     )
                 }
@@ -848,12 +847,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
                 Modifier
                     .size(22.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (accepted) KyoraPrimary else Color.Transparent)
-                    .border(
-                        1.5.dp,
-                        if (accepted) KyoraPrimary else com.kyora.app.ui.theme.KacaGaris,
-                        RoundedCornerShape(8.dp),
-                    ),
+                    .background(if (accepted) KyoraPrimary else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
                 if (accepted) {
@@ -1196,7 +1190,6 @@ private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) 
             .then(
                 if (enabled) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush) else Modifier,
             )
-            .border(1.dp, if (enabled) Color.Transparent else com.kyora.app.ui.theme.KacaGaris, shape)
             .clickable(interactionSource = sentuh, indication = null, enabled = enabled) { onClick() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

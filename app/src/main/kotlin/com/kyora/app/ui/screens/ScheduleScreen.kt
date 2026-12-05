@@ -272,15 +272,6 @@ private fun DayCapsule(
                 if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 else Modifier.background(KyoraCard)
             )
-            .border(
-                1.dp,
-                when {
-                    selected -> Color.White.copy(alpha = 0.35f)
-                    today -> KyoraPrimary
-                    else -> KyoraPrimary.copy(alpha = 0.20f)
-                },
-                shape,
-            )
             .kyoraClickable(onClick = onClick)
             .semantics {
                 this.selected = selected

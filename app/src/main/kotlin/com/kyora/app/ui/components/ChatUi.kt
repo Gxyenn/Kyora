@@ -310,7 +310,7 @@ fun ChatKolomTulis(
             label = "skalaKirim",
         )
         val warnaKirim by animateColorAsState(
-            if (bisaKirim) chatAksen() else Color.White.copy(alpha = 0.06f),
+            if (bisaKirim) chatAksen() else com.kyora.app.ui.theme.KyoraSecondary,
             label = "warnaKirim",
         )
         Box(

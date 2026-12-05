@@ -189,11 +189,6 @@ fun InfoChip(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(if (accent) KyoraPrimary.copy(alpha = 0.15f) else com.kyora.app.ui.theme.KacaIsi)
-            .border(
-                1.dp,
-                if (accent) KyoraPrimary.copy(alpha = 0.35f) else com.kyora.app.ui.theme.KacaGaris,
-                RoundedCornerShape(10.dp),
-            )
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -852,11 +847,6 @@ fun PillTab(
             .then(
                 if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 else Modifier.background(Color.Transparent)
-            )
-            .border(
-                1.dp,
-                if (selected) Color.White.copy(alpha = 0.40f) else KyoraPrimary.copy(alpha = 0.40f),
-                shape,
             )
             .kyoraClickableTight(onClick = onClick)
             .heightIn(min = 44.dp)

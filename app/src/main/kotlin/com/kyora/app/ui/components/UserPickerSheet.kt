@@ -247,7 +247,6 @@ fun TagBadge(tag: String, developer: Boolean = false) {
         Modifier
             .clip(CircleShape)
             .background(warna.copy(alpha = 0.16f))
-            .border(1.dp, warna.copy(alpha = 0.4f), CircleShape)
             .padding(horizontal = 7.dp, vertical = 1.dp),
     ) {
         Text(

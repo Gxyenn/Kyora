@@ -39,20 +39,20 @@ import androidx.compose.ui.unit.dp
  * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
  */
 val KacaCairIsi: Brush = Brush.verticalGradient(
-    0f to Color(0x17FFFFFF),
-    1f to Color(0x0DFFFFFF),
+    0f to Color(0xFF1C2539),
+    1f to Color(0xFF1A2337),
 )
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
 val KacaCairKilau: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Transparent)
 
 /** Lapisan 3 — garis tepi: hairline putih, sedikit lebih terang di sisi cahaya. */
-val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color(0x26FFFFFF), 1f to Color(0x14FFFFFF))
+val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Transparent)
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
 val KacaCairIsiTipis: Brush = Brush.verticalGradient(
-    0f to Color(0x12FFFFFF),
-    1f to Color(0x12FFFFFF),
+    0f to Color(0xFF1A2337),
+    1f to Color(0xFF1A2337),
 )
 
 /**
@@ -67,14 +67,14 @@ fun Modifier.kacaCair(
     elevasi: Dp = 18.dp,
     aksen: Color = KyoraPrimary,
     kilau: Boolean = true,
-    garis: Boolean = true,
+    garis: Boolean = false,
 ): Modifier {
     // AMOLED: tanpa bayangan; kedalaman datang dari permukaan solid + garis tipis.
     var m = this
         .clip(shape)
         .background(KacaCairIsi)
     if (kilau) m = m.background(KacaCairKilau)
-    if (garis) m = m.border(1.dp, KacaCairGaris, shape)
+    if (garis) m = m
     return m
 }
 
@@ -100,4 +100,4 @@ fun Modifier.kacaCairDatar(
 ): Modifier = this
     .clip(shape)
     .background(KacaCairIsiTipis)
-    .border(1.dp, KacaCairGaris, shape)
+

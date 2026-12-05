@@ -694,12 +694,6 @@ private fun EpisodeRow(
                     .background(
                         if (unduhanSiap) KyoraViolet.copy(alpha = 0.22f) else com.kyora.app.ui.theme.KacaIsi
                     )
-                    .border(
-                        1.dp,
-                        if (unduhanSiap) KyoraViolet.copy(alpha = 0.6f)
-                        else KyoraViolet.copy(alpha = 0.35f),
-                        RoundedCornerShape(12.dp),
-                    )
                     .clickable { onDownload() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -752,15 +746,6 @@ private fun EpisodeRow(
                         .size(ukuran)
                         .clip(RoundedCornerShape(15.dp))
                         .background(latar)
-                        .border(
-                            1.5.dp,
-                            when {
-                                isCurrent -> KyoraViolet
-                                sudah -> KyoraViolet.copy(alpha = 0.6f)
-                                else -> KyoraBorder
-                            },
-                            RoundedCornerShape(15.dp),
-                        )
                         .clickable { onSelect(ep) },
                     contentAlignment = Alignment.Center,
                 ) {

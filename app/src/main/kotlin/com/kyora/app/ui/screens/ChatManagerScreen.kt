@@ -524,15 +524,6 @@ private fun BarisOrang(
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(KyoraCard)
-            .border(
-                1.dp,
-                when {
-                    unread > 0 -> KyoraPrimary
-                    unggulan -> KyoraAccent.copy(alpha = 0.35f)
-                    else -> KyoraPrimary.copy(alpha = 0.12f)
-                },
-                RoundedCornerShape(24.dp),
-            )
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -142,7 +142,6 @@ fun BanScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(com.kyora.app.ui.theme.KacaBrush)
-                    .border(1.dp, KyoraRose.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                     .padding(15.dp),
             ) {
                 Text(

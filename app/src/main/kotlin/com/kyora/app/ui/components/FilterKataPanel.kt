@@ -265,11 +265,6 @@ fun FilterKataPanel() {
                                 if (nyalaKata) KyoraPrimary.copy(alpha = 0.13f)
                                 else Color.Transparent,
                             )
-                            .border(
-                                1.dp,
-                                (if (nyalaKata) KyoraPrimary else KyoraMutedForeground).copy(alpha = 0.35f),
-                                RoundedCornerShape(50),
-                            )
                             .clickable {
                                 if (nyalaKata) matiBawaan.add(kata) else matiBawaan.remove(kata)
                             }

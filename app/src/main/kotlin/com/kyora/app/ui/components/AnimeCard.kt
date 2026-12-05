@@ -322,8 +322,7 @@ fun AnimeListRow(
                     Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50)),
+                        .background(com.kyora.app.ui.theme.KyoraSecondary),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -349,7 +348,7 @@ private fun CardInfoTag(text: String) {
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(alpha = 0.07f))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
@@ -409,7 +408,7 @@ fun EpisodeBadge(number: String, overPoster: Boolean = false) {
     val shape = RoundedCornerShape(8.dp)
     val bg: androidx.compose.ui.graphics.Brush =
         if (overPoster) androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = 0.62f))
-        else androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.09f))
+        else androidx.compose.ui.graphics.SolidColor(com.kyora.app.ui.theme.KyoraSecondary)
     val fg = if (overPoster) Color.White else Color.White.copy(alpha = 0.86f)
     Box(
         Modifier

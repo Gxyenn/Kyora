@@ -272,8 +272,7 @@ internal fun FeaturedBrowseCard(
             // Latar kartu GELAP, bukan putih: dulu lapisan penutupnya memakai KyoraCard
             // (putih 8%) lalu alpha-nya dinaikkan lewat copy(alpha = 0.92f) — itu membuat
             // separuh kanan banner jadi cucian putih yang menutupi posternya.
-            .background(com.kyora.app.ui.theme.KyoraBackground)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, shape),
+            .background(com.kyora.app.ui.theme.KyoraBackground),
     ) {
         anime.poster?.let {
             AsyncImage(

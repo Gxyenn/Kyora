@@ -79,11 +79,6 @@ fun OfflineBanner(
             }
             .clip(RoundedCornerShape(16.dp))
             .background(com.kyora.app.ui.theme.KacaDialog)
-            .border(
-                1.dp,
-                com.kyora.app.ui.theme.KyoraHairline,
-                RoundedCornerShape(16.dp),
-            )
             .clickable(interactionSource = interaksi, indication = null) { onOpenDownloads() }
             .padding(start = 11.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

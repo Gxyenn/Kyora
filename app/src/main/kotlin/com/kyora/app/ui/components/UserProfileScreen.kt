@@ -387,7 +387,6 @@ private fun Chip(text: String, color: Color) {
         Modifier
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.16f))
-            .border(1.dp, color.copy(alpha = 0.42f), RoundedCornerShape(50))
             .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         Text(text, color = color, fontSize = 9.sp, fontWeight = FontWeight.Black)

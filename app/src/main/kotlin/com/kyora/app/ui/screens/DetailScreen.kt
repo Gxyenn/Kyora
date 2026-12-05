@@ -624,11 +624,6 @@ private fun InfoPill(
         Modifier
             .clip(RoundedCornerShape(50))
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(
-                1.dp,
-                if (accent) KyoraGold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.16f),
-                RoundedCornerShape(50),
-            )
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -707,11 +702,6 @@ private fun GlassButton(
             .clip(CircleShape)
             .background(
                 if (aktif) KyoraPrimary.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.42f)
-            )
-            .border(
-                1.dp,
-                if (aktif) KyoraPrimary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
-                CircleShape,
             )
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
@@ -1232,15 +1222,6 @@ private fun EpisodeRow(
             .background(
                 if (tersentuh || sedangLanjut) KyoraPrimary.copy(alpha = 0.10f)
                 else KyoraCard
-            )
-            .border(
-                1.dp,
-                when {
-                    sudah || sedangLanjut -> KyoraPrimary.copy(alpha = 0.50f)
-                    sebagian -> KyoraPrimary.copy(alpha = 0.32f)
-                    else -> com.kyora.app.ui.theme.KyoraHairlineSoft
-                },
-                bentuk,
             )
             .clickable { onClick() }
             .padding(10.dp),

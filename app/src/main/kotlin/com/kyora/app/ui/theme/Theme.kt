@@ -28,7 +28,7 @@ private val KyoraColors = darkColorScheme(
     onBackground = KyoraForeground,
     // Material tetap memakai permukaan gelap solid: popup/sheet bawaan Material butuh latar
     // yang tidak tembus, sedangkan kartu aplikasi memakai kaca putih tipis (KyoraCard).
-    surface = Color(0xFF121A2B),
+    surface = Color(0xFF141C2D),
     onSurface = KyoraForeground,
     surfaceVariant = KyoraMuted,
     onSurfaceVariant = KyoraMutedForeground,

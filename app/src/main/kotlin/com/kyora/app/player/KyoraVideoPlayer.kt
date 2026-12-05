@@ -1012,7 +1012,6 @@ fun KyoraVideoPlayer(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1180,7 +1179,6 @@ fun KyoraVideoPlayer(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
@@ -1459,7 +1457,6 @@ private fun TopControls(
                 .widthIn(max = 152.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
                 .clickable { if (isFullscreen) onFullscreen() else onBack() }
                 .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1515,7 +1512,6 @@ private fun TopControls(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.46f))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
                         .clickable { onCycleAspect() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1593,7 +1589,6 @@ private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> 
             .size(64.dp)
             .clip(RoundedCornerShape(50))
             .background(com.kyora.app.ui.theme.KyoraPrimary)
-            .border(1.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1628,7 +1623,6 @@ private fun SideButton(
             .alpha(alpha)
             .clip(RoundedCornerShape(50))
             .background(Color(0xFF121A2B).copy(alpha = 0.82f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
             .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1653,7 +1647,6 @@ private fun CircleIconButton(
             .size(size.dp)
             .clip(RoundedCornerShape(50))
             .background(Color(0xFF121A2B).copy(alpha = 0.82f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1741,7 +1734,6 @@ private fun TombolLewati(
                 .padding(end = 14.dp, bottom = 46.dp)
                 .clip(RoundedCornerShape(11.dp))
                 .background(Color.Black.copy(alpha = 0.68f))
-                .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(11.dp))
                 .clickable {
                     lewatiHingga = rentang.selesai
                     onLewati(rentang.selesai)
@@ -1815,7 +1807,6 @@ private fun TimeBar(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Black.copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
                 .padding(horizontal = 13.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1913,7 +1904,6 @@ private fun GelembungWaktu(
                 .width(LEBAR_WAKTU)
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.80f))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .padding(vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -2059,7 +2049,6 @@ private fun HudPill(label: String, fraction: Float, icon: ImageVector) {
         Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(Color.Black.copy(alpha = 0.52f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -2257,11 +2246,6 @@ private fun EpisodeSheet(
                             .size(width = 46.dp, height = 41.dp)
                             .clip(RoundedCornerShape(13.dp))
                             .background(com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.20f))
-                            .border(
-                                1.dp,
-                                com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.55f),
-                                RoundedCornerShape(13.dp),
-                            )
                             .clickable { onDownload() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2292,11 +2276,6 @@ private fun EpisodeSheet(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.18f))
-                        .border(
-                            1.dp,
-                            com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.45f),
-                            RoundedCornerShape(50),
-                        )
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
                     Text(
@@ -2340,12 +2319,6 @@ private fun EpisodeSheet(
                                             )
                                         )
                                     }
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) Color.Transparent
-                                    else Color.White.copy(alpha = 0.10f),
-                                    RoundedCornerShape(14.dp),
                                 )
                                 .clickable { onSelect(ep) }
                                 .padding(vertical = 13.dp),

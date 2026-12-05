@@ -216,11 +216,6 @@ fun DownloadPickerSheet(
                                 .size(cell)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KacaIsi)
-                                .border(
-                                    1.5.dp,
-                                    if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KacaGaris,
-                                    RoundedCornerShape(14.dp),
-                                )
                                 .clickable {
                                     terpilih = if (aktif) terpilih - ep.slug else terpilih + ep.slug
                                 },

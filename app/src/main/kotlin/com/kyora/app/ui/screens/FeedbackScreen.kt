@@ -270,11 +270,6 @@ fun FeedbackScreen(onBack: () -> Unit) {
                             Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (aktif) KyoraPrimary else KyoraBorder.copy(alpha = .35f))
-                                .border(
-                                    1.dp,
-                                    if (aktif) Color.Transparent else com.kyora.app.ui.theme.KacaGaris,
-                                    RoundedCornerShape(10.dp),
-                                )
                                 .clickable(enabled = !sibuk) { kategori = item }
                                 .padding(horizontal = 13.dp, vertical = 9.dp),
                         ) {
@@ -299,11 +294,6 @@ fun FeedbackScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(KyoraBackground.copy(alpha = .55f))
-                        .border(
-                            1.dp,
-                            if (isi.isNotBlank()) KyoraPrimary.copy(alpha = .45f) else com.kyora.app.ui.theme.KacaGaris,
-                            RoundedCornerShape(14.dp),
-                        )
                         .padding(13.dp),
                 ) {
                     BasicTextField(

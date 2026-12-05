@@ -255,12 +255,7 @@ fun BackgroundCropScreen(
                         fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (aktif) KyoraPrimary else Color.White.copy(alpha = 0.07f))
-                            .border(
-                                1.dp,
-                                if (aktif) KyoraPrimary else Color.White.copy(alpha = 0.14f),
-                                RoundedCornerShape(50),
-                            )
+                            .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KyoraSecondary)
                             .clickable { rasio = opsi }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     )

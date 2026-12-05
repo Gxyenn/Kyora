@@ -883,11 +883,6 @@ private fun Composer(
             .imePadding()
             .clip(RoundedCornerShape(14.dp))
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(
-                1.dp,
-                if (replyToName != null) KyoraPrimary.copy(alpha = 0.5f) else com.kyora.app.ui.theme.KacaGaris,
-                RoundedCornerShape(14.dp),
-            )
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {

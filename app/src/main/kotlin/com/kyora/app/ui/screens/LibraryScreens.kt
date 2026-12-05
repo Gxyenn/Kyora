@@ -113,7 +113,6 @@ fun LibraryScreen(
                         .size(44.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(KyoraRose.copy(alpha = 0.12f))
-                        .border(1.dp, KyoraRose.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                         .clickable { konfirmasiHapus = true },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -397,11 +396,6 @@ private fun ActionPill(
         Modifier
             .clip(RoundedCornerShape(12.dp))
             .background(if (danger) KyoraCard else KyoraPrimary.copy(alpha = 0.14f))
-            .border(
-                1.dp,
-                if (danger) com.kyora.app.ui.theme.KacaGaris else KyoraPrimary.copy(alpha = 0.35f),
-                RoundedCornerShape(12.dp),
-            )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

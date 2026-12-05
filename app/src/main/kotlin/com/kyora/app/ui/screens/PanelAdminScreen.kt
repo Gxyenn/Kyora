@@ -283,11 +283,6 @@ fun PanelAdminScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
                             .background(KyoraCard)
-                            .border(
-                                1.dp,
-                                (if (mode == "blokir") KyoraRose else KyoraPrimary).copy(alpha = 0.35f),
-                                RoundedCornerShape(22.dp),
-                            )
                             .padding(16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -671,11 +666,6 @@ private fun BarisPengguna(
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(if (dipilih) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard)
-            .border(
-                1.dp,
-                KyoraPrimary.copy(alpha = if (dipilih) 0.8f else 0.16f),
-                RoundedCornerShape(18.dp),
-            )
             .clickable { onTap() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
@@ -711,7 +701,6 @@ private fun BarisPengguna(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(warnaAksi.copy(alpha = 0.14f))
-                    .border(1.dp, warnaAksi.copy(alpha = 0.45f), RoundedCornerShape(50))
                     .padding(horizontal = 11.dp, vertical = 6.dp),
             )
         }
@@ -743,7 +732,6 @@ private fun PanelNote(teks: String, tipe: String) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .border(1.dp, tepi, RoundedCornerShape(12.dp))
             .padding(12.dp),
     ) {
         Text(teks, color = warna, fontSize = 11.sp, lineHeight = 15.sp)

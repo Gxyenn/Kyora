@@ -799,7 +799,6 @@ fun OwnerPanelScreen(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
                                                     .background(KyoraRose.copy(alpha = 0.12f))
-                                                    .border(1.dp, KyoraRose.copy(alpha = 0.4f), RoundedCornerShape(50))
                                                     .clickable(enabled = !busy) {
                                                         scope.launch {
                                                             busy = true
@@ -1004,7 +1003,6 @@ fun OwnerPanelScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(KyoraRose.copy(alpha = 0.10f))
-                                        .border(1.dp, KyoraRose.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1557,11 +1555,6 @@ private fun TabBar(
                             if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                             else Modifier.background(KyoraCard)
                         )
-                        .border(
-                            1.dp,
-                            KyoraPrimary.copy(alpha = if (aktif) 0.7f else 0.18f),
-                            RoundedCornerShape(50),
-                        )
                         .clickable { onSelect(t) }
                         .padding(horizontal = 18.dp, vertical = 13.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -1701,11 +1694,6 @@ private fun ListRow(
                 Modifier
                     .clip(RoundedCornerShape(50))
                     .background(if (trailingDanger) KyoraRose.copy(alpha = 0.14f) else KyoraPrimary.copy(alpha = 0.16f))
-                    .border(
-                        1.dp,
-                        if (trailingDanger) KyoraRose.copy(alpha = 0.5f) else KyoraPrimary.copy(alpha = 0.45f),
-                        RoundedCornerShape(50),
-                    )
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
                 Text(
@@ -1817,8 +1805,8 @@ private fun PanelField(
             unfocusedTextColor = KyoraForeground,
             focusedContainerColor = KyoraInput,
             unfocusedContainerColor = KyoraInput,
-            focusedBorderColor = KyoraPrimary,
-            unfocusedBorderColor = KyoraBorder,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
             cursorColor = KyoraPrimary,
             focusedLabelColor = KyoraPrimary,
             unfocusedLabelColor = KyoraMutedForeground,
@@ -1938,7 +1926,6 @@ private fun PanelNote(text: String) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, warna.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Column {
