@@ -39,8 +39,8 @@ import androidx.compose.ui.unit.dp
  * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
  */
 val KacaCairIsi: Brush = Brush.verticalGradient(
-    0f to Color(0xFF1A2338),
-    1f to Color(0xFF182135),
+    0f to Color(0xFF1F2A46),
+    1f to Color(0xFF1D2742),
 )
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
@@ -51,8 +51,8 @@ val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
 val KacaCairIsiTipis: Brush = Brush.verticalGradient(
-    0f to Color(0xFF182135),
-    1f to Color(0xFF182135),
+    0f to Color(0xFF1D2742),
+    1f to Color(0xFF1D2742),
 )
 
 /**
