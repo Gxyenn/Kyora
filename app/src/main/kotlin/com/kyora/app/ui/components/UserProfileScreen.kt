@@ -226,6 +226,8 @@ private fun ProfilIsi(
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 KyoraIdChip(profile.publicId, fontSize = 9f)
+                Spacer(Modifier.width(8.dp))
+                com.kyora.app.ui.components.LevelChip(profile.id, fontSize = 10f)
             }
         }
         Spacer(Modifier.height(10.dp))

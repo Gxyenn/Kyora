@@ -934,6 +934,23 @@ class KyoraRepo(context: Context) {
         get() = prefs.getInt(KEY_SERVER, 1).coerceIn(1, 3)
         set(v) = prefs.edit().putInt(KEY_SERVER, v.coerceIn(1, 3)).apply()
 
+    /** Header percakapan disembunyikan; diingat untuk semua layar chat. */
+    var headerChatTersembunyi: Boolean
+        get() = prefs.getBoolean("hide_chat_header", false)
+        set(v) = prefs.edit().putBoolean("hide_chat_header", v).apply()
+
+    var popupXp: Boolean
+        get() = prefs.getBoolean("popup_xp", true)
+        set(v) = prefs.edit().putBoolean("popup_xp", v).apply()
+
+    var popupLevel: Boolean
+        get() = prefs.getBoolean("popup_level", true)
+        set(v) = prefs.edit().putBoolean("popup_level", v).apply()
+
+    /** Detik tontonan yang belum diterima server. */
+    fun xpTertunda(userId: String): Int = prefs.getInt("xp_tertunda_$userId", 0)
+    fun setXpTertunda(userId: String, detik: Int) = prefs.edit().putInt("xp_tertunda_$userId", detik).apply()
+
     var autoplayNext: Boolean
         get() = prefs.getBoolean(KEY_AUTOPLAY, true)
         set(v) = prefs.edit().putBoolean(KEY_AUTOPLAY, v).apply()

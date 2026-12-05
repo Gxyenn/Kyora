@@ -442,7 +442,6 @@ fun KyoraVideoPlayer(
     var playerError by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableIntStateOf(0) }
     val urlDicoba = remember(mediaId) { mutableSetOf<String>() }
-    var diagnosa by remember { mutableStateOf<String?>(null) }
     var sudahMuatUlang by remember(mediaId) { mutableStateOf(false) }
     val scopeMuat = rememberCoroutineScope()
     val muatUlangSegar: () -> Unit = {
@@ -608,8 +607,6 @@ fun KyoraVideoPlayer(
                     }
                 }
 
-                diagnosa = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
-                    buatDiagnosa(error, streamUrl) else null
                 playerError = describePlayerError(error)
             }
 
@@ -1101,16 +1098,6 @@ fun KyoraVideoPlayer(
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = 10.5.sp,
                             lineHeight = 15.sp,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    diagnosa?.let { d ->
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            d,
-                            color = Color.White.copy(alpha = 0.45f),
-                            fontSize = 9.sp,
-                            lineHeight = 12.sp,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -2180,13 +2167,13 @@ private fun ResolusiSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                sv.nama,
+                                "Server ${sv.nomor}",
                                 color = Color.White.copy(alpha = if (pakai) 1f else 0.4f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                if (pakai) sv.penyedia else "Tidak tersedia",
+                                if (pakai) "Tersedia" else "Tidak tersedia",
                                 color = Color.White.copy(alpha = if (pakai) 0.7f else 0.35f),
                                 fontSize = 10.5.sp,
                             )
@@ -2432,18 +2419,6 @@ fun formatSpeed(speed: Float): String =
     else "%.2f".format(speed).trimEnd('0').trimEnd('.')
 
 fun formatSpeedLabel(speed: Float): String = "%.1fx".format(speed)
-
-/** Ringkasan teknis penolakan server video (host, header terkirim, jawaban server). */
-private fun buatDiagnosa(error: PlaybackException, url: String): String {
-    val e = error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
-    val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
-    val kirim = PlayerHub.headerAktif()
-    val ref = kirim.entries.firstOrNull { it.key.equals("Referer", true) }?.value.orEmpty()
-    val server = e?.headerFields?.entries
-        ?.firstOrNull { it.key.equals("Server", true) }?.value?.firstOrNull().orEmpty()
-    val badan = e?.responseBody?.let { String(it).replace(Regex("\\s+"), " ").take(60) }.orEmpty()
-    return "host=$host · ref=$ref · server=$server" + (if (badan.isNotBlank()) " · $badan" else "")
-}
 
 private fun describePlayerError(error: PlaybackException): String = when (error.errorCode) {
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,

@@ -431,6 +431,7 @@ fun GlobalChatScreen(
                     else -> "Obrolan bersama"
                 },
                 onBack = onBack,
+                bisaSembunyi = true,
                 avatar = {
                     Box(
                         Modifier
@@ -927,6 +928,7 @@ private fun PengumumanItem(
                     fontSize = 6.5f,
                     modifier = Modifier.padding(start = 4.dp),
                 )
+                com.kyora.app.ui.components.LevelChip(pesan.author.id, Modifier.padding(start = 4.dp), fontSize = 8f)
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pesan.author.isOwner,
                     role = pesan.author.role,

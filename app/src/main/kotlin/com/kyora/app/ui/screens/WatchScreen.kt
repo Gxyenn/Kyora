@@ -124,6 +124,26 @@ fun WatchScreen(
     // tersimpan saat aplikasi dibuat ulang.
     var currentSlug by rememberSaveable(episodeSlug) { mutableStateOf(episodeSlug) }
 
+    // XP: hitung detik selagi video benar-benar berjalan. Popup baru muncul setelah keluar dari
+    // layar ini; pindah episode tidak membuang komposisi, jadi tidak memicunya.
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1_000)
+            if (com.kyora.app.player.PlayerHub.playerOrNull()?.isPlaying == true) {
+                com.kyora.app.data.XpStore.catatDetik()
+            }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            var c: android.content.Context? = context
+            while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+            if ((c as? android.app.Activity)?.isChangingConfigurations != true) {
+                com.kyora.app.data.XpStore.selesaiSesi()
+            }
+        }
+    }
+
     var episode by remember { mutableStateOf<EpisodeDetail?>(null) }
     var anime by remember { mutableStateOf<AnimeDetail?>(null) }
     // Detail anime (sinopsis, poster, daftar episode) datang lewat permintaan kedua, setelah data

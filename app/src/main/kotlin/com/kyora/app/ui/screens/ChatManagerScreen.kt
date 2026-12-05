@@ -553,6 +553,8 @@ private fun BarisOrang(
                     Spacer(Modifier.width(4.dp))
                     com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 8f)
                 }
+                Spacer(Modifier.width(4.dp))
+                com.kyora.app.ui.components.LevelChip(id, fontSize = 8f)
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pemilik,
                     role = if (admin) com.kyora.app.data.UserRole.ADMIN

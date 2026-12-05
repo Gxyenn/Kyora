@@ -32,9 +32,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -84,7 +87,10 @@ fun ChatIconButton(
     }
 }
 
-/** Header percakapan: panel membulat berisi tombol kembali, identitas, dan aksi. */
+/**
+ * Header percakapan ringkas: kembali, avatar, nama, satu baris keterangan, dan aksi.
+ * Bila [bisaSembunyi], header dapat dilipat sehingga tinggal tombol kembali dan tombol tampilkan.
+ */
 @Composable
 fun ChatTopBar(
     judul: String,
@@ -92,27 +98,40 @@ fun ChatTopBar(
     subjudul: String? = null,
     onIdentitas: (() -> Unit)? = null,
     avatar: (@Composable () -> Unit)? = null,
-    lencana: @Composable () -> Unit = {},
-    /** `true` = online (titik hijau), `false` = offline (titik merah), `null` = tidak diketahui. */
+    /** `true` = online, `false` = offline, `null` = tidak diketahui. */
     online: Boolean? = null,
+    bisaSembunyi: Boolean = false,
     aksi: @Composable RowScope.() -> Unit = {},
 ) {
-    // Header ringkas: menyatu dengan latar (tanpa panel/slab), satu baris rapat.
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 38.dp)
-        Spacer(Modifier.width(4.dp))
+    val repo = com.kyora.app.KyoraApplication.repo
+    var tersembunyi by remember { mutableStateOf(bisaSembunyi && repo.headerChatTersembunyi) }
+    fun atur(sembunyi: Boolean) {
+        tersembunyi = sembunyi
+        repo.headerChatTersembunyi = sembunyi
+    }
+
+    val dasar = Modifier
+        .fillMaxWidth()
+        .statusBarsPadding()
+        .padding(horizontal = 10.dp, vertical = 4.dp)
+
+    if (tersembunyi) {
+        Row(dasar, verticalAlignment = Alignment.CenterVertically) {
+            ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 32.dp)
+            Spacer(Modifier.weight(1f))
+            TombolLipat("Tampilkan header", putar = 90f) { atur(false) }
+        }
+        return
+    }
+
+    Row(dasar, verticalAlignment = Alignment.CenterVertically) {
+        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
+        Spacer(Modifier.width(8.dp))
         Row(
             Modifier
                 .weight(1f)
                 // Tanpa clip: bingkai avatar (sayap/mahkota) harus tampil utuh, tidak terpotong.
-                .then(if (onIdentitas != null) Modifier.clickable(onClick = onIdentitas) else Modifier)
-                .padding(start = 6.dp),
+                .then(if (onIdentitas != null) Modifier.clickable(onClick = onIdentitas) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (avatar != null) {
@@ -123,37 +142,55 @@ fun ChatTopBar(
                 Text(
                     judul,
                     color = KyoraForeground,
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // Lencana di baris sendiri, di bawah nama.
-                Row(verticalAlignment = Alignment.CenterVertically) { lencana() }
-                if (online != null) {
+                val status = online?.let { if (it) "Online" else "Offline" }
+                val keterangan = listOfNotNull(status, subjudul).joinToString(" · ")
+                if (keterangan.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TitikStatus(online)
-                        Spacer(Modifier.width(5.dp))
+                        if (online != null) {
+                            TitikStatus(online, 7.dp)
+                            Spacer(Modifier.width(5.dp))
+                        }
                         Text(
-                            if (online) "Online" else "Offline",
-                            color = if (online) Color(0xFF22C55E) else Color(0xFFEF4444),
+                            keterangan,
+                            color = KyoraMutedForeground,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                if (subjudul != null) {
-                    Text(
-                        subjudul,
-                        color = KyoraMutedForeground,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }
         aksi()
+        if (bisaSembunyi) {
+            Spacer(Modifier.width(6.dp))
+            TombolLipat("Sembunyikan header", putar = -90f) { atur(true) }
+        }
+    }
+}
+
+/** Tombol panah atas/bawah untuk melipat header percakapan. */
+@Composable
+private fun TombolLipat(keterangan: String, putar: Float, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(KyoraPrimary.copy(alpha = 0.14f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            KyoraIcons.ChevronRight,
+            contentDescription = keterangan,
+            tint = KyoraForeground,
+            modifier = Modifier.size(18.dp).rotate(putar),
+        )
     }
 }
 
@@ -401,48 +438,5 @@ fun androidx.compose.foundation.layout.BoxScope.TitikStatusAvatar(
             .padding(2.dp),
     ) {
         TitikStatus(online, ukuran)
-    }
-}
-
-
-/**
- * Header ringkas untuk mode layar penuh: satu pil solid 48 dp yang melayang di bawah status bar,
- * sejajar dengan sisi kiri-kanan percakapan. Isinya hanya kembali, nama, dan keluar layar penuh.
- */
-@Composable
-fun ChatTopBarRingkas(
-    judul: String,
-    onBack: () -> Unit,
-    onKeluar: () -> Unit,
-    online: Boolean? = null,
-) {
-    val bentuk = RoundedCornerShape(50)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(bentuk)
-            .background(com.kyora.app.ui.theme.KyoraCard)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
-        Spacer(Modifier.width(10.dp))
-        Text(
-            judul,
-            color = KyoraForeground,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (online != null) {
-            Spacer(Modifier.width(8.dp))
-            TitikStatus(online)
-        }
-        Spacer(Modifier.weight(1f))
-        ChatIconButton(KyoraIcons.FullscreenExit, "Tampilkan header", onKeluar, ukuran = 36.dp)
     }
 }

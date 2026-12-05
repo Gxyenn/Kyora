@@ -13,7 +13,6 @@ import com.kyora.app.push.ChatAktif
 import com.kyora.app.ui.components.ChatKolomTulis
 import com.kyora.app.ui.components.ChatBalasBar
 import com.kyora.app.ui.components.ChatKosong
-import com.kyora.app.ui.components.ChatIconButton
 import com.kyora.app.ui.components.ChatTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -414,8 +413,7 @@ fun ChatScreen(
             ChatTopBar(
                 judul = namaLawan,
                 online = lawanOnline,
-                // Subjudul memakai email (bukan id mentah), dan hanya kalau memang ada. Email hanya
-                // dikirim server untuk Developer atau akun sendiri — untuk pengguna biasa kosong.
+                // Profil lengkap (ID, lencana) dibuka dengan mengetuk nama/avatar.
                 subjudul = when {
                     lawan?.role == com.kyora.app.data.UserRole.ADMIN -> "Admin Kyora"
                     else -> "Percakapan pribadi"
@@ -431,31 +429,7 @@ fun ChatScreen(
                             ?: lawan?.avatarFrame?.ifBlank { null },
                     )
                 },
-                lencana = {
-                    com.kyora.app.ui.components.KyoraIdChip(
-                        lawan?.publicId.orEmpty(),
-                        fontSize = 8f,
-                        modifier = Modifier.padding(end = 6.dp),
-                    )
-                    com.kyora.app.ui.components.LencanaPeran(
-                        isOwner = false,
-                        role = lawan?.role ?: com.kyora.app.data.UserRole.MEMBER,
-                        tag = lawan?.tag.orEmpty(),
-                        devTagStyle = lawan?.devTagStyle.orEmpty(),
-                        adminTagStyle = lawan?.adminTagStyle.orEmpty(),
-                        userId = peerId,
-                        jarakAwal = 0.dp,
-                    )
-                },
-                // Jalan pintas ke kartu profil.
-                aksi = {
-                    ChatIconButton(
-                        KyoraIcons.Person,
-                        "Profil $namaLawan",
-                        { onOpenProfile(peerId) },
-                        ukuran = 40.dp,
-                    )
-                },
+                bisaSembunyi = true,
             )
         }
 

@@ -572,6 +572,11 @@ private fun KyoraApp() {
             )
         }
 
+        // Popup XP / naik level, muncul setelah keluar dari pemutar.
+        com.kyora.app.data.XpStore.popup?.let { hasil ->
+            com.kyora.app.ui.components.PopupXp(hasil, animasiNaik = repo.popupLevel) { com.kyora.app.data.XpStore.popup = null }
+        }
+
         // Popup pengumuman di lapisan teratas, di atas layar mana pun.
         broadcast?.let { popup ->
             BroadcastDialog(

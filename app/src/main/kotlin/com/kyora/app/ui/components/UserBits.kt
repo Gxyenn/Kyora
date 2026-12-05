@@ -469,6 +469,8 @@ fun UserNameWithRole(
     adminTagStyle: String = "",
     /** ID publik singkat yang ditampilkan di samping nama. */
     publicId: String = "",
+    /** Id akun, untuk menampilkan level. */
+    userId: String = "",
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Lebar nama dibatasi `weight` DI SINI (bukan oleh pemanggil). Sebelumnya pemanggil yang
@@ -487,6 +489,9 @@ fun UserNameWithRole(
         if (publicId.isNotBlank()) {
             Spacer(Modifier.width(4.dp))
             KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
+        }
+        if (userId.isNotBlank()) {
+            LevelChip(userId, Modifier.padding(start = 4.dp), fontSize = 8f)
         }
         LencanaPeran(
             isOwner = isOwner,

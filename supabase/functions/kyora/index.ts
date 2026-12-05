@@ -51,6 +51,8 @@
  * ============================================================================================
  */
 
+import postgres from "npm:postgres@3.4.4";
+
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
@@ -351,6 +353,74 @@ function tanpaProksiIkon(value: any): any {
 }
 
 /* --------------------------------------------------------------------------------- REST ----- */
+
+/* ---------------------------------------------------------------------- skema level & XP ---- */
+// SQL tetap (salinan migrations/20261206_kyora_user_xp.sql), dijalankan sekali per instance.
+// Tidak ada masukan pengguna yang ikut ke dalamnya.
+const SKEMA_XP = `
+SELECT pg_advisory_xact_lock(20261206);
+-- Kyora: level & XP pengguna. Aman dijalankan berulang.
+CREATE TABLE IF NOT EXISTS public.user_xp (
+  user_id    text PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+  xp         bigint NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.user_xp ENABLE ROW LEVEL SECURITY;
+
+-- Menambah XP dari detik tontonan: 100 XP per menit. Detik yang diakui tidak boleh melebihi
+-- waktu nyata sejak klaim terakhir (maks 6 jam), jadi permintaan beruntun tidak menghasilkan XP.
+CREATE OR REPLACE FUNCTION public.kyora_add_xp(p_user text, p_seconds integer)
+RETURNS TABLE (total bigint, gained integer)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  terakhir timestamptz;
+  detik    integer;
+  tambah   integer;
+BEGIN
+  INSERT INTO public.user_xp (user_id, updated_at)
+  VALUES (p_user, now() - interval '1 hour')
+  ON CONFLICT (user_id) DO NOTHING;
+
+  SELECT x.updated_at INTO terakhir FROM public.user_xp x WHERE x.user_id = p_user FOR UPDATE;
+
+  detik := GREATEST(0, LEAST(p_seconds, floor(extract(epoch FROM now() - terakhir))::integer + 2, 21600));
+  tambah := detik * 100 / 60;
+
+  RETURN QUERY
+    UPDATE public.user_xp x
+       SET xp = x.xp + tambah, updated_at = now()
+     WHERE x.user_id = p_user
+    RETURNING x.xp, tambah;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.kyora_add_xp(text, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kyora_add_xp(text, integer) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaXpSiap: Promise<void> | null = null;
+
+function siapkanSkemaXp(): Promise<void> {
+  skemaXpSiap ??= (async () => {
+    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    try {
+      // Satu kiriman multi-pernyataan = satu transaksi.
+      await db.unsafe(SKEMA_XP);
+      // Beri PostgREST waktu memuat ulang skema.
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaXpSiap = null;
+    throw e;
+  });
+  return skemaXpSiap;
+}
 
 /**
  * Panggil PostgREST memakai service role key.
@@ -3489,6 +3559,34 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     /* ------------------------------------------------------------ kehadiran (online) ---- */
     // Ping ringan dari aplikasi yang sedang terbuka: hanya memperbarui last_seen_at.
+    /* ---------------------------------------------------------------------- level & XP ---- */
+    if (path === "/xp" && method === "GET") {
+      await siapkanSkemaXp();
+      const ids = (q.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50);
+      if (!ids.length) return ok({});
+      const found = await rows(`user_xp?select=user_id,xp&user_id=in.(${ids.map((v) => enc(v)).join(",")})`);
+      // Pengguna yang belum punya baris = 0 XP.
+      const hasil: Record<string, number> = Object.fromEntries(ids.map((v) => [v, 0]));
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) hasil[r.user_id] = Number(r.xp) || 0;
+      return ok(hasil);
+    }
+
+    if (path === "/xp/add" && method === "POST") {
+      await siapkanSkemaXp();
+      const payload = await readBody();
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const detik = Math.min(Math.max(Math.floor(Number(payload.seconds) || 0), 0), 21600);
+      const found = await rows("rpc/kyora_add_xp", {
+        method: "POST",
+        body: JSON.stringify({ p_user: me.sub, p_seconds: detik }),
+      });
+      // deno-lint-ignore no-explicit-any
+      const r = (found as any[])[0] ?? {};
+      return ok({ total: Number(r.total) || 0, gained: Number(r.gained) || 0 });
+    }
+
     if (path === "/presence/ping" && method === "POST") {
       const payload = await readBody();
       const me = await identify(req, payload.sub, payload.email);

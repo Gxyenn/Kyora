@@ -205,6 +205,9 @@ fun ProfileScreen(
                         onOpenSettings = onOpenProfileSettings,
                     )
                 }
+                item {
+                    com.kyora.app.ui.components.KartuLevel(repo.myId, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
             }
 
             item {
@@ -555,6 +558,7 @@ private fun IdentityCard(
                     KyoraIdChip(publicId, fontSize = 10f)
                 }
             }
+            com.kyora.app.ui.components.LevelChip(com.kyora.app.KyoraApplication.repo.myId, fontSize = 10f)
         }
 
         // ── Statistik: komponen [AngkaRingkas] yang sama dengan halaman profil orang lain,

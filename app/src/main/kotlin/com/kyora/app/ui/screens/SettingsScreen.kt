@@ -169,7 +169,7 @@ fun SettingsScreen(
             item {
                 KartuBagian(KyoraIcons.PlayCircle, "Server video", "Server yang dicoba lebih dulu") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1 to "Kurama", 2 to "Mirai", 3 to "Animeku").forEach { (n, nama) ->
+                        listOf(1, 2, 3).forEach { n ->
                             val terpilih = n == server
                             val bentuk = RoundedCornerShape(16.dp)
                             Column(
@@ -192,11 +192,6 @@ fun SettingsScreen(
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
-                                Text(
-                                    nama,
-                                    color = if (terpilih) Color.White.copy(alpha = 0.8f) else KyoraMutedForeground,
-                                    fontSize = 11.sp,
-                                )
                             }
                         }
                     }
@@ -218,6 +213,28 @@ fun SettingsScreen(
                         keterangan = "Lanjut otomatis saat video habis",
                         aktif = autoplay,
                     ) { autoplay = it; repo.autoplayNext = it }
+                }
+            }
+
+            item {
+                KartuBagian(KyoraIcons.Verified, "Level & XP", "100 XP per menit menonton, 1.000 XP per level") {
+                    var popXp by remember { mutableStateOf(repo.popupXp) }
+                    var popLevel by remember { mutableStateOf(repo.popupLevel) }
+                    com.kyora.app.ui.components.KartuLevel(repo.myId)
+                    Spacer(Modifier.height(8.dp))
+                    BarisSakelar(
+                        icon = KyoraIcons.Notif,
+                        judul = "Popup XP",
+                        keterangan = "Tampilkan XP yang didapat setelah keluar dari pemutar",
+                        aktif = popXp,
+                    ) { popXp = it; repo.popupXp = it }
+                    Spacer(Modifier.height(8.dp))
+                    BarisSakelar(
+                        icon = KyoraIcons.Verified,
+                        judul = "Animasi naik level",
+                        keterangan = "Perayaan saat levelmu naik",
+                        aktif = popLevel,
+                    ) { popLevel = it; repo.popupLevel = it }
                 }
             }
 

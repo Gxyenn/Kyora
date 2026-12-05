@@ -579,6 +579,18 @@ class KyoraCloud {
         parsePublicProfile(call("GET", "/people?id=${enc(id)}").optJSONObject("data"))
     }
 
+    /** XP beberapa pengguna sekaligus. */
+    suspend fun xpBanyak(ids: List<String>): Result<Map<String, Long>> = runCatching {
+        val data = call("GET", "/xp?ids=${enc(ids.joinToString(","))}").getJSONObject("data")
+        data.keys().asSequence().associateWith { data.optLong(it) }
+    }
+
+    /** Kirim detik tontonan; server yang menghitung XP-nya. */
+    suspend fun xpTambah(detik: Int): Result<HasilXp> = runCatching {
+        val data = call("POST", "/xp/add", JSONObject().put("seconds", detik)).getJSONObject("data")
+        HasilXp(data.optInt("gained"), data.optLong("total"))
+    }
+
     /** Ping kehadiran: menandai akun ini sedang online. */
     suspend fun pingKehadiran(): Result<Unit> = runCatching {
         call("POST", "/presence/ping", JSONObject())

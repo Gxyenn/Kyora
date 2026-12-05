@@ -709,6 +709,7 @@ private fun CommentItem(
                         devTagStyle = comment.author.devTagStyle,
                         adminTagStyle = comment.author.adminTagStyle,
                         publicId = comment.author.publicId,
+                        userId = comment.author.id,
                     )
                 }
 

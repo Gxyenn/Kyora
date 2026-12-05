@@ -410,6 +410,8 @@ fun ChatBubble(
                             Spacer(Modifier.width(5.dp))
                             KyoraIdChip(authorPublicId, fontSize = 7.5f)
                         }
+                        Spacer(Modifier.width(5.dp))
+                        LevelChip(authorId, fontSize = 8f)
                     }
                     LencanaPeran(
                         isOwner = authorIsOwner,
