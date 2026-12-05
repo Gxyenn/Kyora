@@ -288,13 +288,16 @@ class VelyApi(private val context: Context) {
         }
         val baru = runCatching {
             raw(
-                buildUrl("/detail/$slug", mapOf("refresh" to "true")) +
-                    "&_t=${System.currentTimeMillis()}",
+                buildUrl("/detail/$slug", mapOf("refresh" to "true", "_t" to System.currentTimeMillis().toString())),
                 forceRefresh = true,
                 simpan = false,
             )
         }.recoverCatching {
-            raw(url + "&_t=${System.currentTimeMillis()}", forceRefresh = true, simpan = false)
+            raw(
+                buildUrl("/detail/$slug", mapOf("_t" to System.currentTimeMillis().toString())),
+                forceRefresh = true,
+                simpan = false,
+            )
         }
         val obj = baru.getOrNull()
             ?: return@withContext detailTersimpan(slug) ?: throw baru.exceptionOrNull()!!
@@ -319,14 +322,15 @@ class VelyApi(private val context: Context) {
         // Kalau jalur segar gagal (kuota/timeout), jatuh ke jalur biasa supaya tetap ada hasil.
         val segar = runCatching {
             raw(
-                buildUrl("/episode/$slug", mapOf("refresh" to "true")) +
-                    "&_t=${System.currentTimeMillis()}",
+                buildUrl("/episode/$slug", mapOf("refresh" to "true", "_t" to System.currentTimeMillis().toString())),
                 forceRefresh = true,
                 simpan = false,
             ).getJSONObject("data")
         }
         val data = segar.getOrNull() ?: raw(
-            buildUrl("/episode/$slug", emptyMap()) + "&_t=${System.currentTimeMillis()}",
+            // `_t` HARUS lewat parameter: dulu ditempel "&_t=…" ke alamat tanpa "?", sehingga ikut
+            // menjadi bagian slug dan API membalas "Episode '…&_t=…' tidak ditemukan".
+            buildUrl("/episode/$slug", mapOf("_t" to System.currentTimeMillis().toString())),
             forceRefresh = true,
             simpan = false,
         ).getJSONObject("data")
