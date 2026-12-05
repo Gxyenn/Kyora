@@ -577,7 +577,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(KyoraPrimary.copy(alpha = 0.16f))
-                                .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+                                .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(11.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(

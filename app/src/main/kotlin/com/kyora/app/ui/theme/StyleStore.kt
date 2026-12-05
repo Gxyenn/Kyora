@@ -37,7 +37,7 @@ val KATALOG_AKSEN: List<Aksen> = listOf(
         // Violet khas Kyora — TIDAK dicampur putih ataupun hitam. Ujung gradien memakai
         // **putih transparan** (alpha rendah), bukan ungu pucat hasil campuran putih: begitu
         // digambar di atas latar gelap, gradiennya menyatu lembut dan ungunya tetap murni.
-        primary = 0xFFA78BFA.toInt(),
+        primary = 0xFF8B5CF6.toInt(),
         glowTop = 0xFF4C1D95.toInt(), glowBottom = 0xFF7C3AED.toInt(),
         actionFrom = 0xFF7C3AED.toInt(), actionTo = 0x59FFFFFF.toInt(),
         bannerFrom = 0xFF7C3AED.toInt(), bannerTo = 0x40FFFFFF.toInt(),

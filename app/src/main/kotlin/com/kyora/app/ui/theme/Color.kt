@@ -199,7 +199,7 @@ val KyoraBiruPopup = Color(0xFF7C3AED)
 val PaletGradien: List<List<Color>> = listOf(
     listOf(Color(0xFFFF8FB1), Color(0xFFE5388A)), // merah muda
     listOf(Color(0xFF6FE3F2), Color(0xFF2CA6C9)), // sian
-    listOf(Color(0xFFA78BFA), Color(0xFF6D28D9)), // violet
+    listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)), // violet
     listOf(Color(0xFFF0A6FF), Color(0xFFB44BC9)), // magenta
     listOf(Color(0xFFFFC661), Color(0xFFF2761E)), // amber
     listOf(Color(0xFFFFD86B), Color(0xFFD9A21B)), // emas

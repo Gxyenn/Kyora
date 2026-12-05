@@ -202,7 +202,7 @@ fun ChatDock(content: @Composable androidx.compose.foundation.layout.ColumnScope
             .fillMaxWidth()
             .clip(bentuk)
             .background(Color(0xFF121A2B))
-            .border(1.5.dp, chatAksen().copy(alpha = 0.55f), bentuk)
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .padding(6.dp),
         content = content,
     )
@@ -399,5 +399,49 @@ fun androidx.compose.foundation.layout.BoxScope.TitikStatusAvatar(
             .padding(2.dp),
     ) {
         TitikStatus(online, ukuran)
+    }
+}
+
+
+/**
+ * Header ringkas untuk mode layar penuh: satu pil solid 48 dp yang melayang di bawah status bar,
+ * sejajar dengan sisi kiri-kanan percakapan. Isinya hanya kembali, nama, dan keluar layar penuh.
+ */
+@Composable
+fun ChatTopBarRingkas(
+    judul: String,
+    onBack: () -> Unit,
+    onKeluar: () -> Unit,
+    online: Boolean? = null,
+) {
+    val bentuk = RoundedCornerShape(50)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(bentuk)
+            .background(Color(0xFF121A2B))
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            judul,
+            color = KyoraForeground,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (online != null) {
+            Spacer(Modifier.width(8.dp))
+            TitikStatus(online)
+        }
+        Spacer(Modifier.weight(1f))
+        ChatIconButton(KyoraIcons.FullscreenExit, "Tampilkan header", onKeluar, ukuran = 36.dp)
     }
 }

@@ -477,36 +477,16 @@ fun GlobalChatScreen(
                 },
             )
         } else {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(KyoraCard)
-                    .statusBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    room?.name ?: "Chat Global",
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                ChatIconButton(
-                    KyoraIcons.FullscreenExit,
-                    "Tampilkan header",
-                    { layarPenuh = false },
-                    ukuran = 36.dp,
-                )
-            }
+            // Header ringkas saat layar penuh: pil tunggal, bukan bilah penuh selebar layar.
+            com.kyora.app.ui.components.ChatTopBarRingkas(
+                judul = room?.name ?: "Chat Global",
+                onBack = onBack,
+                onKeluar = { layarPenuh = false },
+            )
         }
 
         // Pemilih room (kalau ada lebih dari satu).
-        if (rooms.size > 1) {
+        if (!layarPenuh && rooms.size > 1) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -876,7 +856,7 @@ private fun PengumumanItem(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(com.kyora.app.ui.theme.KacaBrush)
-                .border(1.dp, KyoraAccent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+                .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(18.dp))
                 .padding(horizontal = 15.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

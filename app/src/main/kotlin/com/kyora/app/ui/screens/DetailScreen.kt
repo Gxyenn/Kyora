@@ -816,7 +816,7 @@ private fun RelatedCard(anime: Anime, onClick: () -> Unit) {
             .width(106.dp)
             .clip(bentuk)
             .background(KyoraCard)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.25f), bentuk)
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .clickable { onClick() },
     ) {
         Box(Modifier.fillMaxWidth().height(146.dp)) {
@@ -1386,7 +1386,7 @@ private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(KyoraPrimary.copy(alpha = 0.12f))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,

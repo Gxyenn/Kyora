@@ -467,33 +467,13 @@ fun ChatScreen(
                 },
             )
         } else {
-            // Header ringkas saat layar penuh: ruang chat lebih lega.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(KyoraCard)
-                    .statusBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 36.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    namaLawan,
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                ChatIconButton(
-                    KyoraIcons.FullscreenExit,
-                    "Tampilkan header",
-                    { layarPenuh = false },
-                    ukuran = 36.dp,
-                )
-            }
+            // Header ringkas saat layar penuh: pil tunggal, bukan bilah penuh selebar layar.
+            com.kyora.app.ui.components.ChatTopBarRingkas(
+                judul = namaLawan,
+                onBack = onBack,
+                onKeluar = { layarPenuh = false },
+                online = lawanOnline,
+            )
         }
 
         LazyColumn(

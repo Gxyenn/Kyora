@@ -81,7 +81,7 @@ fun MiniPlayer(
             .clip(shape)
             // Dasar pekat supaya isi daftar di belakangnya tidak tembus.
             .background(Color(0xFF121A2B))
-            .border(1.5.dp, KyoraPrimary.copy(alpha = 0.55f), shape)
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, shape)
             .clickable { onExpand() },
     ) {
     Row(

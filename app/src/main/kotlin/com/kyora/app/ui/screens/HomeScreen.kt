@@ -460,7 +460,10 @@ fun KyoraSearchBar(onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(50))
+            // Solid (bukan kaca putih bergradien) supaya senada dengan kartu lain.
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF121A2B))
+            .border(1.dp, KyoraHairline, RoundedCornerShape(50))
             .clickable { onClick() }
             .heightIn(min = 52.dp)
             .padding(start = 18.dp, end = 6.dp),
@@ -482,9 +485,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(50))
-                // Tombol "Cari" kaca netral — senada bahasa chat global, tanpa blok aksen.
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                .background(KyoraPrimary)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
@@ -638,7 +639,7 @@ private fun ChatTicker(
             Modifier
                 .fillMaxWidth()
                 .clip(bentukKartu)
-                .background(KyoraCard)
+                .background(Color(0xFF121A2B))
                 .border(1.dp, KyoraHairline, bentukKartu)
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 11.dp),

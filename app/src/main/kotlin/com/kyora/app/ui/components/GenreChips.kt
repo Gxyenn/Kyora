@@ -102,7 +102,7 @@ fun AllGenresChip(onClick: () -> Unit) {
         Modifier
             .clip(RoundedCornerShape(50))
             .background(KyoraPrimary.copy(alpha = 0.14f))
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(50))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
