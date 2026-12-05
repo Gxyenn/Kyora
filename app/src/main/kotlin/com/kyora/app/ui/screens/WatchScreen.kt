@@ -134,6 +134,8 @@ fun WatchScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var selectedStream by remember { mutableStateOf<Stream?>(null) }
     var startPosition by remember { mutableLongStateOf(0L) }
+    // Benar selama server baru belum memutar; selama itu riwayat tidak ditulis.
+    var menungguServer by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
@@ -319,7 +321,37 @@ fun WatchScreen(
                                 episodeLabel = "Ep ${ep.episode ?: "-"}",
                             )
                         }
+                        // Pindah server: semua server sudah ada di respons episode, jadi cukup
+                        // mengganti daftar stream + header server itu. Posisi tontonan dibawa ke
+                        // server baru; pencatatan riwayat dijeda sampai server baru benar-benar
+                        // memutar, supaya posisi 0 / durasi sementara tidak menimpa riwayat.
+                        val gantiServer: (Int) -> Unit = { nomor ->
+                            ep.servers.firstOrNull { it.nomor == nomor }
+                                ?.takeIf { it.tersedia && it.streams.isNotEmpty() }
+                                ?.let { sv ->
+                                    val baru = ep.copy(
+                                        streams = sv.streams,
+                                        streamHeaders = sv.headers.ifEmpty { ep.streamHeaders },
+                                        serverTerpilih = sv.nomor,
+                                    )
+                                    startPosition = currentPosition
+                                    menungguServer = true
+                                    episode = baru
+                                    PlayerHub.lastEpisode = baru
+                                    KyoraDownloads.simpanStream(currentSlug, baru.streams)
+                                    repo.serverUtama = sv.nomor
+                                    val pref = repo.preferQuality
+                                    selectedStream =
+                                        baru.streams.firstOrNull { it.quality.equals(pref, true) }
+                                            ?: baru.streams.firstOrNull { it.quality == "720p" }
+                                            ?: baru.streams.firstOrNull()
+                                }
+                        }
                         KyoraVideoPlayer(
+                            servers = if (uriLokal != null) emptyList() else ep.servers,
+                            serverTerpilih = ep.serverTerpilih,
+                            onSelectServer = gantiServer,
+                            penyedia = ep.servers.firstOrNull { it.nomor == ep.serverTerpilih }?.penyedia.orEmpty(),
                             // Berkas lokal menang atas stream: kalau episodenya ada di perangkat,
                             // tidak ada permintaan jaringan sama sekali. Pemilih kualitas pun
                             // disembunyikan karena berkasnya sudah beresolusi pasti.
@@ -366,6 +398,15 @@ fun WatchScreen(
                                 if (slug != null) onBackToDetail(slug) else onBack()
                             },
                             onProgress = { pos, dur ->
+                              var abaikan = false
+                              if (menungguServer) {
+                                  // Server baru dianggap sudah memutar bila durasinya terbaca dan
+                                  // posisinya sudah dekat titik lanjut (atau mulai dari awal).
+                                  if (dur > 0L && (startPosition <= 1500L || kotlin.math.abs(pos - startPosition) < 6000L)) {
+                                      menungguServer = false
+                                  } else abaikan = true
+                              }
+                              if (!abaikan) {
                                 currentPosition = pos
                                 duration = dur
                                 val catatan = HistoryEntry(
@@ -391,6 +432,7 @@ fun WatchScreen(
                                     positionMs = pos,
                                     durationMs = dur,
                                 )
+                              }
                             },
                             onEnded = {
                                 val next = nextEpisodeSlug(episodes, currentSlug)
@@ -500,65 +542,6 @@ fun WatchScreen(
                                                     }
                                                     if (statusInfo.isNotBlank()) WatchInfoTag(statusInfo)
                                                     if (skorInfo.isNotBlank()) WatchInfoTag("★ $skorInfo")
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Pemilih server: satu respons memuat semua server, jadi berpindah server
-                                    // tinggal mengganti daftar stream (tanpa permintaan baru).
-                                    if (ep.servers.size > 1) {
-                                        Spacer(Modifier.height(16.dp))
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            ep.servers.forEach { sv ->
-                                                val aktifSv = sv.nomor == ep.serverTerpilih
-                                                val pakai = sv.tersedia && sv.streams.isNotEmpty()
-                                                val bentukSv = RoundedCornerShape(14.dp)
-                                                Column(
-                                                    Modifier
-                                                        .weight(1f)
-                                                        .clip(bentukSv)
-                                                        .background(
-                                                            when {
-                                                                aktifSv -> com.kyora.app.ui.theme.KyoraPrimary
-                                                                else -> com.kyora.app.ui.theme.KyoraSecondary
-                                                            }
-                                                        )
-                                                        .clickable(enabled = pakai && !aktifSv) {
-                                                            val baru = ep.copy(
-                                                                streams = sv.streams,
-                                                                streamHeaders = sv.headers.ifEmpty { ep.streamHeaders },
-                                                                serverTerpilih = sv.nomor,
-                                                            )
-                                                            episode = baru
-                                                            PlayerHub.lastEpisode = baru
-                                                            KyoraDownloads.simpanStream(currentSlug, baru.streams)
-                                                            val pref = repo.preferQuality
-                                                            selectedStream =
-                                                                baru.streams.firstOrNull { it.quality.equals(pref, true) }
-                                                                    ?: baru.streams.firstOrNull { it.quality == "720p" }
-                                                                    ?: baru.streams.firstOrNull()
-                                                        }
-                                                        .padding(vertical = 9.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                ) {
-                                                    Text(
-                                                        sv.nama,
-                                                        color = if (aktifSv) Color.White
-                                                        else if (pakai) KyoraForeground
-                                                        else KyoraMutedForeground.copy(alpha = 0.5f),
-                                                        fontSize = 12.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                    Text(
-                                                        if (pakai) sv.penyedia else "Tidak tersedia",
-                                                        color = if (aktifSv) Color.White.copy(alpha = 0.8f)
-                                                        else KyoraMutedForeground.copy(alpha = if (pakai) 1f else 0.5f),
-                                                        fontSize = 10.5.sp,
-                                                    )
                                                 }
                                             }
                                         }

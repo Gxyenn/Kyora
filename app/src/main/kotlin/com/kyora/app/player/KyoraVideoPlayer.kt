@@ -203,6 +203,12 @@ fun KyoraVideoPlayer(
      * `User-Agent` tidak pernah ditulis di kode, jadi tidak ikut tertanam di APK.
      */
     streamHeaders: Map<String, String> = emptyMap(),
+    /** Semua server episode ini; pemilihnya ada di panel pengaturan pemutar (≥ 2 server). */
+    servers: List<com.kyora.app.data.VideoServer> = emptyList(),
+    serverTerpilih: Int = 1,
+    onSelectServer: (Int) -> Unit = {},
+    /** Penyedia server aktif; menentukan header cadangan (hanya Kuramanime yang punya). */
+    penyedia: String = "",
     /**
      * Ambil ulang data episode dari API (URL stream membawa token yang bisa kedaluwarsa).
      * Dipanggil otomatis sekali saat server video menolak (403) dan oleh tombol "Coba Lagi".
@@ -520,6 +526,7 @@ fun KyoraVideoPlayer(
         isBuffering = true
         // Header harus terpasang SEBELUM media dimuat, karena ExoPlayer membacanya saat
         // membuka koneksi ke berkas video.
+        PlayerHub.penyedia = penyedia
         val headersChanged = PlayerHub.applyStreamHeaders(streamHeaders)
         // Kalau media yang sama sudah termuat (mis. kembali dari Mini Player ke layar Tonton),
         // jangan muat ulang — cukup lanjutkan pemutaran yang sedang berjalan. Kecuali headernya
@@ -570,7 +577,8 @@ fun KyoraVideoPlayer(
                 // Server video menolak (mis. 403 karena Referer): coba sekali otomatis dengan
                 // header cadangan (Referer situs asli) sebelum menyerah ke layar error.
                 if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                    !PlayerHub.headerPaksa
+                    !PlayerHub.headerPaksa &&
+                    PlayerHub.penyediaKurama()
                 ) {
                     PlayerHub.paksaHeaderCadangan()
                     playerError = null
@@ -1345,6 +1353,16 @@ fun KyoraVideoPlayer(
 
     if (showSettings) {
         ResolusiSheet(
+            servers = servers,
+            serverTerpilih = serverTerpilih,
+            onServer = { nomor ->
+                if (nomor != serverTerpilih) {
+                    // Lanjut dari detik yang sama di server baru.
+                    pendingResumeAt = position
+                    onSelectServer(nomor)
+                }
+                showSettings = false
+            },
             streams = streams,
             currentStreamUrl = streamUrl,
             onQuality = { stream ->
@@ -2124,6 +2142,9 @@ private fun PenandaTahan(maju: Boolean, modifier: Modifier = Modifier) {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ResolusiSheet(
+    servers: List<com.kyora.app.data.VideoServer>,
+    serverTerpilih: Int,
+    onServer: (Int) -> Unit,
     streams: List<Stream>,
     currentStreamUrl: String,
     onQuality: (Stream) -> Unit,
@@ -2143,6 +2164,37 @@ private fun ResolusiSheet(
                 .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
+            if (servers.size > 1) {
+                Text("Server", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    servers.forEach { sv ->
+                        val aktifSv = sv.nomor == serverTerpilih
+                        val pakai = sv.tersedia && sv.streams.isNotEmpty()
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (aktifSv) aksen else Color.White.copy(alpha = 0.07f))
+                                .clickable(enabled = pakai) { onServer(sv.nomor) }
+                                .padding(vertical = 11.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                sv.nama,
+                                color = Color.White.copy(alpha = if (pakai) 1f else 0.4f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                if (pakai) sv.penyedia else "Tidak tersedia",
+                                color = Color.White.copy(alpha = if (pakai) 0.7f else 0.35f),
+                                fontSize = 10.5.sp,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
             Text("Resolusi", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             Text(
                 "Tahan layar kanan untuk maju 2×, kiri untuk mundur 2×",

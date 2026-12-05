@@ -68,6 +68,15 @@ object PlayerHub {
     @Volatile
     private var streamHeaders: Map<String, String> = emptyMap()
 
+    /**
+     * Penyedia server video yang sedang dipakai ("Kuramanime", "Mirainime", "Animeku", …).
+     * Referer/Origin cadangan milik Kuramanime hanya dipakai untuk Kuramanime (atau bila penyedia
+     * tidak diketahui); server lain memakai header yang dikirim API untuk server itu apa adanya.
+     */
+    var penyedia: String = ""
+
+    fun penyediaKurama(): Boolean = penyedia.isBlank() || penyedia.contains("kurama", ignoreCase = true)
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -144,9 +153,11 @@ object PlayerHub {
             val ada = props.keys.firstOrNull { it.equals(nama, ignoreCase = true) }
             if (ada == null) props[nama] = nilai else if (timpa) props[ada] = nilai
         }
-        set("Referer", ApiConfig.STREAM_FALLBACK_REFERER, headerPaksa)
-        set("Origin", ApiConfig.STREAM_FALLBACK_REFERER.trimEnd('/'), headerPaksa)
-        if (headerPaksa) set("User-Agent", ApiConfig.STREAM_FALLBACK_USER_AGENT, true)
+        if (penyediaKurama()) {
+            set("Referer", ApiConfig.STREAM_FALLBACK_REFERER, headerPaksa)
+            set("Origin", ApiConfig.STREAM_FALLBACK_REFERER.trimEnd('/'), headerPaksa)
+            if (headerPaksa) set("User-Agent", ApiConfig.STREAM_FALLBACK_USER_AGENT, true)
+        }
         return props
     }
 
