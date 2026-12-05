@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -115,6 +116,35 @@ fun DownloadPickerSheet(
             return@KyoraSheet
         }
 
+        // ── Kualitas (di atas, supaya area pilih episode lebih lega) ───────────────────
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Kualitas",
+                color = KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(12.dp))
+            if (pilihanReal.isEmpty()) {
+                Text(
+                    "Belum tersedia dari sumber.",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.5.sp,
+                )
+            } else {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    pilihanReal.forEach { q ->
+                        PillTab(label = q, selected = q == kualitas, onClick = { kualitas = q })
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
         // ── Episode (tap / hold lalu geser untuk pilih cepat) ───────────────────────
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -140,58 +170,93 @@ fun DownloadPickerSheet(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Tahan lalu geser ke atas/bawah untuk pilih atau batal pilih.",
+            "Tahan lalu geser ke atas/bawah untuk pilih atau batal pilih. Geser balik untuk mengurungkan.",
             color = KyoraMutedForeground,
             fontSize = 10.sp,
         )
         Spacer(Modifier.height(10.dp))
 
-        // Daftar ringkas bergaya kartu episode di halaman Detail (poster + EP + judul), versi kecil.
-        val tinggiBaris = 54.dp
-        val jarak = 6.dp
+        val tinggiBaris = 66.dp
+        val jarak = 8.dp
         val density = androidx.compose.ui.platform.LocalDensity.current
+        val haptik = androidx.compose.ui.platform.LocalHapticFeedback.current
         val barisPx = with(density) { (tinggiBaris + jarak).toPx() }
-        val tepiGulirPx = with(density) { 36.dp.toPx() }
+        val tepiGulirPx = with(density) { 56.dp.toPx() }
         val gulir = rememberScrollState()
         var tinggiViewport by remember { mutableStateOf(0) }
 
-        // Hold lalu geser: SETIAP episode yang dilewati dibalik statusnya (terpilih → batal,
-        // belum → terpilih), masing-masing sekali per gerakan supaya tidak berkedip bolak-balik.
         val terpilihTerbaru by androidx.compose.runtime.rememberUpdatedState(terpilih)
         val tersediaTerbaru by androidx.compose.runtime.rememberUpdatedState(tersedia)
-        val dilewati = remember { mutableSetOf<Int>() }
 
-        fun indexDi(y: Float): Int =
-            (y / barisPx).toInt().takeIf { y >= 0f && it in tersediaTerbaru.indices } ?: -1
+        /*
+         * Seleksi rentang ala galeri:
+         *  - Episode tempat jari mulai menahan jadi JANGKAR; modenya = kebalikan status jangkar
+         *    (belum terpilih → mode pilih, sudah terpilih → mode batal pilih).
+         *  - Semua episode antara jangkar dan jari ikut mode itu. Geser balik → episode yang
+         *    keluar rentang kembali ke status awalnya. Jadi pilih DAN batal pilih bisa dalam satu
+         *    tahanan, tanpa perlu lepas lalu tahan lagi.
+         *  - "Berat tapi halus": jari harus masuk ~35% ke baris berikutnya sebelum pindah, dan
+         *    tiap perpindahan diberi getar ringan.
+         */
+        var jangkar by remember { mutableStateOf(-1) }
+        var posisi by remember { mutableStateOf(-1) }
+        var awal by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var modePilih by remember { mutableStateOf(true) }
 
-        fun balik(idx: Int) {
-            if (idx < 0 || !dilewati.add(idx)) return
-            val slug = tersediaTerbaru[idx].slug
-            terpilih = if (slug in terpilihTerbaru) terpilihTerbaru - slug else terpilihTerbaru + slug
+        fun terapkanRentang() {
+            val list = tersediaTerbaru
+            if (jangkar !in list.indices || posisi !in list.indices) return
+            val rentang = (minOf(jangkar, posisi)..maxOf(jangkar, posisi)).map { list[it].slug }.toSet()
+            terpilih = if (modePilih) awal + rentang else awal - rentang
         }
 
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 320.dp)
+                .heightIn(max = 460.dp)
                 .onSizeChanged { tinggiViewport = it.height }
                 .verticalScroll(gulir)
                 .pointerInput(tersedia) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { offset ->
-                            dilewati.clear()
-                            balik(indexDi(offset.y))
+                            val list = tersediaTerbaru
+                            val idx = (offset.y / barisPx).toInt()
+                            if (idx in list.indices) {
+                                jangkar = idx
+                                posisi = idx
+                                awal = terpilihTerbaru
+                                modePilih = list[idx].slug !in awal
+                                haptik.performHapticFeedback(
+                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                                )
+                                terapkanRentang()
+                            }
                         },
                         onDrag = { change, _ ->
+                            if (jangkar < 0) return@detectDragGesturesAfterLongPress
                             val y = change.position.y
-                            balik(indexDi(y))
-                            // Gulir otomatis saat jari mendekati tepi atas/bawah daftar.
+                            val ambang = barisPx * 0.35f
+                            var baru = posisi
+                            while (baru < tersediaTerbaru.lastIndex && y > (baru + 1) * barisPx + ambang) baru++
+                            while (baru > 0 && y < baru * barisPx - ambang) baru--
+                            if (baru != posisi) {
+                                posisi = baru
+                                haptik.performHapticFeedback(
+                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                )
+                                terapkanRentang()
+                            }
+                            // Gulir otomatis pelan, makin cepat makin dekat ke tepi (maks ~10px/frame).
                             val diLayar = y - gulir.value
-                            if (diLayar > tinggiViewport - tepiGulirPx) gulir.dispatchRawDelta(18f)
-                            else if (diLayar < tepiGulirPx) gulir.dispatchRawDelta(-18f)
+                            val bawah = diLayar - (tinggiViewport - tepiGulirPx)
+                            val atas = tepiGulirPx - diLayar
+                            when {
+                                bawah > 0f -> gulir.dispatchRawDelta((bawah / tepiGulirPx).coerceIn(0f, 1f) * 10f)
+                                atas > 0f -> gulir.dispatchRawDelta(-(atas / tepiGulirPx).coerceIn(0f, 1f) * 10f)
+                            }
                         },
-                        onDragEnd = { dilewati.clear() },
-                        onDragCancel = { dilewati.clear() },
+                        onDragEnd = { jangkar = -1; posisi = -1 },
+                        onDragCancel = { jangkar = -1; posisi = -1 },
                     )
                 },
             verticalArrangement = Arrangement.spacedBy(jarak),
@@ -200,26 +265,28 @@ fun DownloadPickerSheet(
                 val nomor = ep.number?.ifBlank { null }
                     ?: ep.slug.filter { it.isDigit() }.ifBlank { "?" }
                 val aktif = ep.slug in terpilih
+                val latar by androidx.compose.animation.animateColorAsState(
+                    if (aktif) KyoraPrimary.copy(alpha = 0.18f) else com.kyora.app.ui.theme.KyoraCard,
+                    animationSpec = androidx.compose.animation.core.tween(140),
+                    label = "pilihEp",
+                )
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .height(tinggiBaris)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (aktif) KyoraPrimary.copy(alpha = 0.20f)
-                            else com.kyora.app.ui.theme.KyoraCard
-                        )
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(latar)
                         .clickable {
                             terpilih = if (aktif) terpilih - ep.slug else terpilih + ep.slug
                         }
-                        .padding(5.dp),
+                        .padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         Modifier
                             .fillMaxHeight()
                             .aspectRatio(16f / 10f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(com.kyora.app.ui.theme.KyoraSecondary),
                     ) {
                         if (!detail.poster.isNullOrBlank()) {
@@ -243,20 +310,20 @@ fun DownloadPickerSheet(
                         Text(
                             "EP $nomor",
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(start = 6.dp, bottom = 4.dp),
+                                .padding(start = 7.dp, bottom = 5.dp),
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         ep.title.ifBlank { "Episode $nomor" },
                         color = KyoraForeground,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        lineHeight = 16.sp,
+                        lineHeight = 17.sp,
                         maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -264,8 +331,8 @@ fun DownloadPickerSheet(
                     Spacer(Modifier.width(8.dp))
                     Box(
                         Modifier
-                            .padding(end = 6.dp)
-                            .size(22.dp)
+                            .padding(end = 8.dp)
+                            .size(24.dp)
                             .clip(CircleShape)
                             .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KyoraBorder),
                         contentAlignment = Alignment.Center,
@@ -275,7 +342,7 @@ fun DownloadPickerSheet(
                                 KyoraIcons.CheckCircle,
                                 contentDescription = "Terpilih",
                                 tint = Color.White,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(15.dp),
                             )
                         }
                     }
@@ -283,26 +350,7 @@ fun DownloadPickerSheet(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        // ── Kualitas ────────────────────────────────────────────────────────────────
-        Text("Kualitas", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        if (pilihanReal.isEmpty()) {
-            Text(
-                "Kualitas belum tersedia dari sumber.",
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
-            )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pilihanReal.forEach { q ->
-                    PillTab(label = q, selected = q == kualitas, onClick = { kualitas = q })
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         Row(
             Modifier

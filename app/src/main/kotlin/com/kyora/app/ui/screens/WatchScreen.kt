@@ -49,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
@@ -524,7 +523,6 @@ fun WatchScreen(
                                             EpisodeRow(
                                                 episodes = episodes,
                                                 currentSlug = currentSlug,
-                                                poster = anime?.poster,
                                                 ditonton = ditonton,
                                                 onSelect = { switchEpisode(it.slug) },
                                                 onDownload = if (ep.streams.isNotEmpty()) {
@@ -670,8 +668,6 @@ private fun DownloadEntryRow(
 private fun EpisodeRow(
     episodes: List<Episode>,
     currentSlug: String,
-    /** Poster anime untuk gambar ubin episode. */
-    poster: String? = null,
     /** Episode yang pernah ditonton → entri riwayatnya. */
     ditonton: Map<String, com.kyora.app.data.HistoryEntry> = emptyMap(),
     onSelect: (Episode) -> Unit,
@@ -693,7 +689,7 @@ private fun EpisodeRow(
             // Ubin unduh DI LUAR area scroll: tidak pernah ikut kegeser/tersembunyi.
             Box(
                 Modifier
-                    .size(width = 48.dp, height = 70.dp)
+                    .size(52.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (unduhanSiap) KyoraViolet.copy(alpha = 0.22f) else com.kyora.app.ui.theme.KacaIsi
@@ -720,100 +716,104 @@ private fun EpisodeRow(
             val isCurrent = ep.slug == currentSlug
             val entri = ditonton[ep.slug]
             val sudah = entri != null && entri.durationMs > 0 && entri.progress >= 0.95f
+            // Episode yang baru sebagian ditonton: ubinnya **terisi setinggi progres sebenarnya**
+            // (50% = separuh ubin), bukan hanya tanda di ambang tertentu.
             val sebagian = entri != null && !sudah && entri.positionMs > 0 && entri.durationMs > 0
-            val nomor = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" }
 
-            // Ubin poster kecil — bahasa yang sama dengan kartu episode di halaman Detail.
-            val lebar by animateDpAsState(
-                targetValue = if (isCurrent) 124.dp else 112.dp,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                label = "epLebar",
+            // Ungu Kyora dipakai untuk SEMUA keadaan "pernah ditonton" — bukan hijau. Jadi
+            // sekilas mata langsung menangkap: ungu = sudah kulewati, abu = belum.
+            val latar by animateColorAsState(
+                targetValue = when {
+                    isCurrent -> KyoraViolet.copy(alpha = 0.38f)
+                    sudah -> KyoraViolet.copy(alpha = 0.22f)
+                    else -> com.kyora.app.ui.theme.KacaIsi
+                },
+                label = "epBg",
             )
-            Box(
-                Modifier
-                    .width(lebar)
-                    .aspectRatio(16f / 10f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(com.kyora.app.ui.theme.KyoraCard)
-                    .clickable { onSelect(ep) },
-            ) {
-                if (!poster.isNullOrBlank()) {
-                    AsyncImage(
-                        model = poster,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = androidx.compose.ui.BiasAlignment(0f, -0.4f),
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                // Gelap di bawah agar label terbaca; episode aktif diberi semburat aksen.
+            val teks by animateColorAsState(
+                targetValue = if (isCurrent) Color.White else KyoraForeground,
+                label = "epFg",
+            )
+            val ukuran by animateDpAsState(
+                targetValue = if (isCurrent) 52.dp else 48.dp,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "epUkuran",
+            )
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    if (isCurrent) KyoraViolet.copy(alpha = 0.35f) else Color.Transparent,
-                                    Color.Black.copy(alpha = 0.68f),
-                                )
+                        .size(ukuran)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(latar)
+                        .clickable { onSelect(ep) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // "Tanda watch" yang bersih: **lingkar progres** mengelilingi nomor episode.
+                    // 50% tontonan = lingkar terisi separuh. Nomor tidak pernah tertutup, jadi
+                    // tetap terbaca dan tema tidak dirusak oleh blok warna besar.
+                    if (sebagian && !isCurrent && entri != null) {
+                        val maju = entri.progress.coerceIn(0f, 1f)
+                        Canvas(
+                            Modifier
+                                .matchParentSize()
+                                .padding(2.dp),
+                        ) {
+                            val tebal = 2.5.dp.toPx()
+                            val geser = tebal / 2f
+                            val busur = Size(size.width - tebal, size.height - tebal)
+                            // Jalur dasar: samar, menandakan "pernah ditonton".
+                            drawArc(
+                                color = KyoraViolet.copy(alpha = 0.16f),
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(geser, geser),
+                                size = busur,
+                                style = Stroke(width = tebal, cap = StrokeCap.Round),
                             )
-                        ),
-                )
-                if (isCurrent) {
-                    Text(
-                        "DIPUTAR",
-                        color = Color.White,
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(5.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(KyoraViolet)
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                    )
-                } else if (sudah) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(5.dp)
-                            .size(16.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(KyoraViolet),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            KyoraIcons.CheckCircle,
-                            contentDescription = "Sudah ditonton",
-                            tint = Color.White,
-                            modifier = Modifier.size(11.dp),
-                        )
+                            // Bagian yang sudah ditonton.
+                            drawArc(
+                                color = KyoraViolet,
+                                startAngle = -90f,
+                                sweepAngle = 360f * maju,
+                                useCenter = false,
+                                topLeft = Offset(geser, geser),
+                                size = busur,
+                                style = Stroke(width = tebal, cap = StrokeCap.Round),
+                            )
+                        }
                     }
-                }
-                Text(
-                    "EP $nomor",
-                    color = Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 7.dp, bottom = 6.dp),
-                )
-                if (sebagian && entri != null) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .background(Color.White.copy(alpha = 0.25f)),
-                    ) {
+
+                    // Nomor episode SELALU terlihat, dalam keadaan apa pun.
+                    Text(
+                        text = ep.number ?: ep.title.filter { it.isDigit() }.ifBlank { "?" },
+                        color = teks,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+
+                    // Sudah ditonton: lencana centang bulat penuh di sudut, kontras tinggi.
+                    if (sudah && !isCurrent) {
                         Box(
                             Modifier
-                                .fillMaxWidth(entri.progress.coerceIn(0.03f, 0.98f))
-                                .height(3.dp)
-                                .background(KyoraViolet),
-                        )
+                                .align(Alignment.TopEnd)
+                                .offset(x = 4.dp, y = (-4).dp)
+                                .size(16.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(KyoraViolet)
+                                .border(1.5.dp, KyoraBackground, RoundedCornerShape(50)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                KyoraIcons.CheckCircle,
+                                contentDescription = "Sudah ditonton",
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
                     }
+
                 }
             }
         }

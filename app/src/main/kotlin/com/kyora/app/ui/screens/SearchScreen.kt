@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,22 +86,48 @@ fun SearchScreen(
     var submitted by rememberSaveable { mutableStateOf("") }
 
 
-    val pager = remember {
-        Pager<Anime> { page -> repo.api.search(submitted, page) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("kyora_search", android.content.Context.MODE_PRIVATE) }
+    var terakhir by remember {
+        mutableStateOf(prefs.getString("recent", "")!!.split('\n').filter { it.isNotBlank() })
+    }
+    fun simpanTerakhir(kata: String) {
+        if (kata.length < 2) return
+        terakhir = (listOf(kata) + terakhir.filterNot { it.equals(kata, ignoreCase = true) }).take(8)
+        prefs.edit().putString("recent", terakhir.joinToString("\n")).apply()
     }
 
-    LaunchedEffect(submitted) {
-        if (submitted.isBlank()) return@LaunchedEffect
-        pager.refresh()
+    // SATU pager per kata kunci. Dulu satu pager dipakai ulang untuk semua kata kunci dan hasil
+    // lama tidak dikosongkan saat memuat kata baru — akibatnya setelah mencari "A" lalu "B",
+    // layar tetap menampilkan hasil "A" (bug "balik ke situ lagi"). Sekarang tiap kata kunci
+    // punya state sendiri; pemuatan kata lama yang telat selesai jatuh ke objek yang sudah dibuang.
+    val pager = remember(submitted) {
+        val kata = submitted
+        Pager<Anime> { page -> repo.api.search(kata, page) }
     }
 
-    // Pencarian **tidak lagi berjalan sendiri** saat mengetik. Pengguna harus menekan tombol
-    // cari di keyboard (atau ikon cari). Efek sampingnya ikut hilang: daftar tidak lagi
-    // "nyangkut" pada kata kunci lama ketika pengguna kembali dari halaman detail.
-    //
-    // Di sini hanya ada satu tugas: kalau kolom dikosongkan, hasil lama ikut dibersihkan.
+    LaunchedEffect(pager) {
+        if (submitted.isNotBlank()) pager.refresh()
+    }
+
+    // Cari otomatis saat mengetik (tanpa Enter), dengan jeda singkat supaya tidak memanggil API
+    // di setiap huruf. Mengetik lagi sebelum jeda habis membatalkan hitungan sebelumnya.
     LaunchedEffect(query) {
-        if (query.isBlank() && submitted.isNotBlank()) submitted = ""
+        val kata = query.trim()
+        if (kata.isBlank()) {
+            submitted = ""
+            return@LaunchedEffect
+        }
+        if (kata.length < 2 || kata == submitted) return@LaunchedEffect
+        delay(450)
+        submitted = kata
+    }
+    // Simpan ke riwayat hanya bila hasilnya sempat tampil (bukan setiap ketikan antara).
+    LaunchedEffect(submitted, pager.items.isNotEmpty()) {
+        if (submitted.isNotBlank() && pager.items.isNotEmpty()) {
+            delay(1200)
+            simpanTerakhir(submitted)
+        }
     }
 
     Column(
@@ -115,29 +142,55 @@ fun SearchScreen(
         com.kyora.app.ui.components.KyoraCompactHeader(onBack = onBack) {
             SearchField(
                 value = query,
+                memuat = pager.loading,
                 onValueChange = { query = it },
                 onClear = { query = "" },
-                onSubmit = { submitted = query.trim() },
+                onSubmit = {
+                    val kata = query.trim()
+                    if (kata.isNotBlank()) {
+                        submitted = kata
+                        simpanTerakhir(kata)
+                    }
+                },
             )
         }
 
         Box(Modifier.fillMaxSize()) {
             when {
+                query.isBlank() && terakhir.isNotEmpty() -> RecentSearches(
+                    items = terakhir,
+                    onPick = { query = it; submitted = it },
+                    onClear = {
+                        terakhir = emptyList()
+                        prefs.edit().remove("recent").apply()
+                    },
+                )
+
                 query.isBlank() -> StateMessage(
                     title = "Cari anime favoritmu",
-                    subtitle = "Tulis judulnya, lalu tekan tombol cari di keyboard.",
+                    subtitle = "Ketik judulnya — hasil langsung muncul.",
                     icon = KyoraIcons.Search,
                 )
 
+                // Masih mengetik (belum lewat jeda / kurang dari 2 huruf): jangan tampilkan
+                // hasil kata kunci lama.
+                query.trim().length < 2 ->
+                    StateMessage(
+                        title = "Mencari…",
+                        subtitle = "Ketik minimal 2 huruf.",
+                        icon = KyoraIcons.Search,
+                    )
+
                 // Memuat: skeleton daftar hasil — kartu-kartu berbentuk sama dengan hasil asli
                 // (poster kecil + judul + tag). Judul "Hasil untuk …" sudah pasti, jadi tampil asli.
-                pager.loading && pager.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                // Kata kunci baru sedang menunggu jeda / dimuat: kerangka, BUKAN hasil kata lama.
+                query.trim() != submitted || (pager.loading && pager.items.isEmpty()) -> Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Hasil untuk \"$submitted\"",
+                            "Hasil untuk \"${query.trim()}\"",
                             color = KyoraForeground,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -165,7 +218,7 @@ fun SearchScreen(
 
                 // Hasil ditampilkan sebagai daftar satu baris: judul utuh dan keterangan
                 // (Episode, status) muat, berbeda dengan kisi tiga kolom yang memotong judul.
-                else -> PagedAnimeList(
+                else -> androidx.compose.runtime.key(submitted) { PagedAnimeList(
                     pager = pager,
                     onOpen = onOpen,
                     // Layar ini sudah punya padding 16dp sendiri, jadi sisi kiri/kanan kisi
@@ -191,7 +244,7 @@ fun SearchScreen(
                         }
                     },
                     onEndReached = { pager.loadMore() },
-                )
+                ) }
             }
         }
     }
@@ -200,47 +253,39 @@ fun SearchScreen(
 @Composable
 private fun SearchField(
     value: String,
+    memuat: Boolean,
     onValueChange: (String) -> Unit,
     onClear: () -> Unit,
     onSubmit: () -> Unit,
 ) {
+    val fokus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // Fokus otomatis: layar cari dibuka = langsung siap mengetik.
+    LaunchedEffect(Unit) { runCatching { fokus.requestFocus() } }
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(50))
-            .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+            .height(50.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(KyoraCard)
+            .padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(KyoraIcons.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        // Gaya teks dipakai bersama oleh placeholder dan input, sehingga kursor (blink) duduk
-        // rapi di garis yang sama dan tidak melewati batas bawah kolom pencarian.
-        val inputStyle = TextStyle(
-            color = KyoraForeground,
-            fontSize = 14.5.sp,
-            lineHeight = 20.sp,
-        )
-        Box(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 20.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (value.isEmpty()) {
-                Text(
-                    text = "Cari judul anime…",
-                    maxLines = 1,
-                    color = KyoraMutedForeground,
-                    style = inputStyle,
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            if (memuat) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = KyoraPrimary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(16.dp),
                 )
+            } else {
+                Icon(KyoraIcons.Search, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(19.dp))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        val inputStyle = com.kyora.app.ui.theme.kyoraFieldStyle(KyoraForeground, 14.5.sp, 20.sp)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text("Cari judul anime…", maxLines = 1, color = KyoraMutedForeground, style = inputStyle)
             }
             BasicTextField(
                 value = value,
@@ -254,25 +299,71 @@ private fun SearchField(
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                     onSearch = { onSubmit() },
                 ),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(fokus),
             )
         }
         if (value.isNotEmpty()) {
-            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
-                    .size(20.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(KyoraBorder.copy(alpha = 0.6f))
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(com.kyora.app.ui.theme.KyoraSecondary)
                     .clickable { onClear() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    KyoraIcons.Close,
-                    contentDescription = "Hapus",
-                    tint = KyoraForeground,
-                    modifier = Modifier.size(13.dp),
-                )
+                Icon(KyoraIcons.Close, contentDescription = "Hapus", tint = KyoraForeground, modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+/** Pencarian terakhir — chip yang bisa diketuk untuk mencari ulang. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RecentSearches(items: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Pencarian terakhir",
+                color = KyoraForeground,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "Hapus",
+                color = KyoraPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onClear() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items.forEach { kata ->
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraCard)
+                        .clickable { onPick(kata) }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        KyoraIcons.Search,
+                        contentDescription = null,
+                        tint = KyoraMutedForeground,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(kata, color = KyoraForeground, fontSize = 12.sp, maxLines = 1)
+                }
             }
         }
     }
