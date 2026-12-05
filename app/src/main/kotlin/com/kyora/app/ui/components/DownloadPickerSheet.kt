@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -135,101 +140,145 @@ fun DownloadPickerSheet(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Tahan lalu geser untuk pilih beberapa episode.",
+            "Tahan lalu geser ke atas/bawah untuk pilih atau batal pilih.",
             color = KyoraMutedForeground,
             fontSize = 10.sp,
         )
         Spacer(Modifier.height(10.dp))
 
-        val barisList = remember(tersedia) { tersedia.chunked(5) }
-        val cell = 50.dp
-        val gap = 8.dp
+        // Daftar ringkas bergaya kartu episode di halaman Detail (poster + EP + judul), versi kecil.
+        val tinggiBaris = 54.dp
+        val jarak = 6.dp
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val cellPx = with(density) { (cell + gap).toPx() }
-        val rowPx = with(density) { (cell + gap).toPx() }
-        // Mode geser: ditentukan saat long-press pertama (pilih / batal pilih), lalu diterapkan ke sel lain.
-        var dragModeSelect by remember { mutableStateOf(true) }
-        var dragLastIndex by remember { mutableStateOf(-1) }
+        val barisPx = with(density) { (tinggiBaris + jarak).toPx() }
+        val tepiGulirPx = with(density) { 36.dp.toPx() }
+        val gulir = rememberScrollState()
+        var tinggiViewport by remember { mutableStateOf(0) }
 
-        fun indexDariPosisi(x: Float, y: Float): Int {
-            val col = (x / cellPx).toInt().coerceIn(0, 4)
-            val row = (y / rowPx).toInt().coerceIn(0, (barisList.size - 1).coerceAtLeast(0))
-            val idx = row * 5 + col
-            return idx.takeIf { it in tersedia.indices } ?: -1
-        }
-        fun terapkan(index: Int) {
-            if (index < 0 || index == dragLastIndex) return
-            dragLastIndex = index
-            val slug = tersedia[index].slug
-            terpilih = if (dragModeSelect) terpilih + slug else terpilih - slug
-        }
-
-        // Gunakan referensi terbaru agar gesture tidak restart saat pilihan berubah.
+        // Hold lalu geser: SETIAP episode yang dilewati dibalik statusnya (terpilih → batal,
+        // belum → terpilih), masing-masing sekali per gerakan supaya tidak berkedip bolak-balik.
         val terpilihTerbaru by androidx.compose.runtime.rememberUpdatedState(terpilih)
         val tersediaTerbaru by androidx.compose.runtime.rememberUpdatedState(tersedia)
+        val dilewati = remember { mutableSetOf<Int>() }
+
+        fun indexDi(y: Float): Int =
+            (y / barisPx).toInt().takeIf { y >= 0f && it in tersediaTerbaru.indices } ?: -1
+
+        fun balik(idx: Int) {
+            if (idx < 0 || !dilewati.add(idx)) return
+            val slug = tersediaTerbaru[idx].slug
+            terpilih = if (slug in terpilihTerbaru) terpilihTerbaru - slug else terpilihTerbaru + slug
+        }
 
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 296.dp)
-                .verticalScroll(rememberScrollState())
+                .heightIn(max = 320.dp)
+                .onSizeChanged { tinggiViewport = it.height }
+                .verticalScroll(gulir)
                 .pointerInput(tersedia) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { offset ->
-                            val list = tersediaTerbaru
-                            val col = (offset.x / cellPx).toInt().coerceIn(0, 4)
-                            val row = (offset.y / rowPx).toInt().coerceIn(0, ((list.size + 4) / 5 - 1).coerceAtLeast(0))
-                            val idx = (row * 5 + col).takeIf { it in list.indices } ?: -1
-                            if (idx >= 0) {
-                                val slug = list[idx].slug
-                                dragModeSelect = slug !in terpilihTerbaru
-                                dragLastIndex = -1
-                                terpilih = if (dragModeSelect) terpilihTerbaru + slug else terpilihTerbaru - slug
-                                dragLastIndex = idx
-                            }
+                            dilewati.clear()
+                            balik(indexDi(offset.y))
                         },
                         onDrag = { change, _ ->
-                            val list = tersediaTerbaru
-                            val col = (change.position.x / cellPx).toInt().coerceIn(0, 4)
-                            val row = (change.position.y / rowPx).toInt().coerceIn(0, ((list.size + 4) / 5 - 1).coerceAtLeast(0))
-                            val idx = (row * 5 + col).takeIf { it in list.indices } ?: -1
-                            if (idx >= 0 && idx != dragLastIndex) {
-                                dragLastIndex = idx
-                                val slug = list[idx].slug
-                                terpilih = if (dragModeSelect) terpilihTerbaru + slug else terpilihTerbaru - slug
-                            }
+                            val y = change.position.y
+                            balik(indexDi(y))
+                            // Gulir otomatis saat jari mendekati tepi atas/bawah daftar.
+                            val diLayar = y - gulir.value
+                            if (diLayar > tinggiViewport - tepiGulirPx) gulir.dispatchRawDelta(18f)
+                            else if (diLayar < tepiGulirPx) gulir.dispatchRawDelta(-18f)
                         },
-                        onDragEnd = { dragLastIndex = -1 },
-                        onDragCancel = { dragLastIndex = -1 },
+                        onDragEnd = { dilewati.clear() },
+                        onDragCancel = { dilewati.clear() },
                     )
                 },
-            verticalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(jarak),
         ) {
-            barisList.forEach { baris ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    baris.forEach { ep ->
-                        val nomor = ep.number?.ifBlank { null }
-                            ?: ep.slug.filter { it.isDigit() }.ifBlank { "?" }
-                        val aktif = ep.slug in terpilih
+            tersedia.forEach { ep ->
+                val nomor = ep.number?.ifBlank { null }
+                    ?: ep.slug.filter { it.isDigit() }.ifBlank { "?" }
+                val aktif = ep.slug in terpilih
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(tinggiBaris)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (aktif) KyoraPrimary.copy(alpha = 0.20f)
+                            else com.kyora.app.ui.theme.KyoraCard
+                        )
+                        .clickable {
+                            terpilih = if (aktif) terpilih - ep.slug else terpilih + ep.slug
+                        }
+                        .padding(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(16f / 10f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(com.kyora.app.ui.theme.KyoraSecondary),
+                    ) {
+                        if (!detail.poster.isNullOrBlank()) {
+                            coil.compose.AsyncImage(
+                                model = detail.poster,
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = androidx.compose.ui.BiasAlignment(0f, -0.4f),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                         Box(
                             Modifier
-                                .size(cell)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KacaIsi)
-                                .clickable {
-                                    terpilih = if (aktif) terpilih - ep.slug else terpilih + ep.slug
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                nomor,
-                                color = if (aktif) Color.White else KyoraForeground,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                                .fillMaxSize()
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))
+                                    )
+                                ),
+                        )
+                        Text(
+                            "EP $nomor",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 6.dp, bottom = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        ep.title.ifBlank { "Episode $nomor" },
+                        color = KyoraForeground,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .padding(end = 6.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KyoraBorder),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (aktif) {
+                            Icon(
+                                KyoraIcons.CheckCircle,
+                                contentDescription = "Terpilih",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     }
-                    repeat(5 - baris.size) { Spacer(Modifier.size(cell)) }
                 }
             }
         }

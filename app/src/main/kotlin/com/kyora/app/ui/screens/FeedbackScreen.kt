@@ -294,6 +294,11 @@ fun FeedbackScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(KyoraBackground.copy(alpha = .55f))
+                        .border(
+                            1.dp,
+                            if (isi.isNotBlank()) KyoraPrimary.copy(alpha = .45f) else com.kyora.app.ui.theme.KyoraGarisForm,
+                            RoundedCornerShape(14.dp),
+                        )
                         .padding(13.dp),
                 ) {
                     BasicTextField(

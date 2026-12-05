@@ -765,6 +765,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
         Modifier
             .fillMaxWidth()
             .kacaCair(shape, elevasi = 14.dp)
+            .border(1.dp, com.kyora.app.ui.theme.KyoraGarisForm, shape)
             .padding(16.dp),
     ) {
         Text(
@@ -847,7 +848,12 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
                 Modifier
                     .size(22.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (accepted) KyoraPrimary else Color.Transparent),
+                    .background(if (accepted) KyoraPrimary else Color.Transparent)
+                    .border(
+                        1.5.dp,
+                        if (accepted) KyoraPrimary else com.kyora.app.ui.theme.KyoraGarisForm,
+                        RoundedCornerShape(8.dp),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (accepted) {

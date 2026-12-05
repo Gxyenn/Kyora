@@ -1622,7 +1622,7 @@ private fun SideButton(
             .size(48.dp)
             .alpha(alpha)
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF121A2B).copy(alpha = 0.82f))
+            .background(androidx.compose.ui.graphics.lerp(com.kyora.app.ui.theme.KyoraCard, com.kyora.app.ui.theme.KyoraPrimary, 0.22f))
             .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1646,7 +1646,7 @@ private fun CircleIconButton(
         Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF121A2B).copy(alpha = 0.82f))
+            .background(androidx.compose.ui.graphics.lerp(com.kyora.app.ui.theme.KyoraCard, com.kyora.app.ui.theme.KyoraPrimary, 0.22f))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
