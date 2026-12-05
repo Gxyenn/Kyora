@@ -12,16 +12,16 @@ Google** → masuk ke aplikasi, dengan bookmark, riwayat, dan komentar tersimpan
 
 ## Keadaan sekarang: aplikasi tetap jalan tanpa backend
 
-Katalog anime dipanggil **langsung** oleh aplikasi (endpoint penyedianya publik dan tanpa kunci),
-jadi aplikasi selalu bisa dipakai — menonton, cari, jadwal, detail, pemutar — tanpa server apa pun.
+Katalog anime **wajib lewat backend** (Edge Function `kyora`). API katalog VelyDocs sekarang
+**privat**: setiap permintaan harus memakai API key, dan kunci itu tidak boleh tertanam di APK.
 
-Backend (Edge Function di Supabase) hanya diperlukan untuk **komentar** dan **sinkronisasi akun**
-(bookmark & riwayat antar perangkat). Kalau belum di-deploy, bagian itu menampilkan pesan ramah
-dan sisa aplikasi tetap normal.
+Jadi backend (Edge Function di Supabase) diperlukan untuk **katalog**, **komentar**, dan
+**sinkronisasi akun** (bookmark & riwayat antar perangkat). `AccountConfig.CLOUD_BASE_URL` sudah
+terisi, dan fungsi `kyora` sudah di-deploy — jadi aplikasi siap dipakai setelah APK di-build ulang.
 
-> Sempat dicoba membuat katalog bergantung pada backend supaya alamat penyedia tidak ada di APK.
-> Hasilnya aplikasi mati total sebelum backend ada — pertukaran yang buruk, jadi dikembalikan.
-> Yang benar-benar sensitif (kredensial database) tetap tidak pernah menyentuh APK.
+> Alur katalog: APK → `.../functions/v1/kyora/anime/...` (header `x-kyora-token`) → Edge Function
+> menambahkan header `X-API-Key: KYORA_CATALOG_KEY` → VelyDocs. Kunci hanya ada di secret server,
+> tidak pernah di APK/repo. Parameter `source` **tidak** dikirim lagi karena kini membuat 404.
 
 ---
 
@@ -286,7 +286,9 @@ Semuanya boleh dikosongkan — nilai defaultnya sudah benar untuk Kyora.
 |---|---|---|
 | `KYORA_API_TOKEN` | (kosong) | token yang harus dikirim aplikasi lewat header `x-kyora-token` |
 | `KYORA_ADMIN_EMAILS` | `gxyenndev@gmail.com` | email yang otomatis dapat centang biru admin |
-| `KYORA_CATALOG_BASE` / `_PATH` / `_SOURCE` / `_KEY` | penyedia katalog Kyora | alamat, nama sumber, dan kunci API katalog |
+| `KYORA_CATALOG_BASE` / `_PATH` | `https://velydocs.ai.studio` · `/gxyenn/api/anime` | alamat & prefix penyedia katalog |
+| `KYORA_CATALOG_KEY` | (kosong → rute katalog balas 503) | **wajib**: kunci API katalog privat; hanya di secret server, tidak pernah di APK |
+| `KYORA_CATALOG_SOURCE` | — | **tidak dipakai lagi**; parameter `source` membuat penyedia balas 404 |
 
 ### 3.4 Tempel ke aplikasi
 
@@ -478,7 +480,10 @@ Checklist cepat:
 | Aplikasi menampilkan "Katalog belum aktif" | `CLOUD_BASE_URL` di `data/Social.kt` masih kosong, atau Edge Function belum di-deploy. |
 | Edge Function membalas `401` / `Missing authorization header` | *Enforce JWT Verification* masih aktif. Matikan di Settings fungsi (Langkah 3.1 poin 5), atau deploy dengan `--no-verify-jwt`. |
 | Edge Function `500 SUPABASE_URL / SERVICE_ROLE_KEY tidak tersedia` | Fungsi dideploy di luar Supabase, atau nama fungsinya bukan `kyora`. |
-| Katalog error 502 | Backend tidak bisa menjangkau penyedia katalog. Cek `KYORA_CATALOG_*` di `backend/.env`. |
+| Katalog error 502 | Backend tidak bisa menjangkau penyedia katalog. Cek `KYORA_CATALOG_BASE`/`_PATH` dan koneksi keluar server. |
+| Katalog error 503 (`KYORA_CATALOG_KEY kosong`) | Secret `KYORA_CATALOG_KEY` belum di-set di Supabase (Edge Functions → Secrets) atau env backend belum diisi. Isi lalu redeploy. |
+| Katalog error 401 dari penyedia | `KYORA_CATALOG_KEY` salah/kadaluarsa. Perbarui secret, lalu redeploy Edge Function. |
+| Katalog 404 padahal slug benar | Jangan pernah menambahkan `source` ke URL penyedia — parameter itu membuat 404. |
 | Tabel tidak ditemukan | `migrate.mjs` dijalankan ke database lain. `DATABASE_URL` harus diakhiri `/postgres`. |
 | Peran tidak jadi admin | Jalankan `UPDATE users SET role='admin' WHERE email='gxyenndev@gmail.com';`. |
 | `signingReport` tidak menemukan keystore | Pastikan `keystore.properties` ada di root project, bukan di dalam `app/`. |

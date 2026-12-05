@@ -12,7 +12,8 @@
  *    1. Password database tidak mungkin dirahasiakan di dalam APK.
  *    2. Keputusan yang tidak boleh dipercaya klien: siapa admin (dari email, bukan klaim klien),
  *       siapa yang boleh menghapus komentar, penggabungan riwayat, penyusunan pohon komentar.
- *    3. Proxy katalog: supaya alamat penyedia, nama sumber, dan kunci API tidak ikut ke APK.
+ *    3. Proxy katalog: supaya alamat penyedia dan kunci API (sekarang wajib, API privat)
+ *       tidak ikut ke APK.
  *
  *  Akses database lewat REST (PostgREST) memakai service role key — bukan koneksi TCP, sehingga
  *  tidak terpengaruh masalah IPv6 pada `db.<ref>.supabase.co`.
@@ -33,7 +34,8 @@
  *  Variabel lingkungan opsional (Edge Functions → Secrets):
  *       KYORA_API_TOKEN        token yang harus dikirim aplikasi (opsional)
  *       KYORA_ADMIN_EMAILS     daftar email admin, dipisah koma
- *       KYORA_CATALOG_*        BASE / PATH / SOURCE / KEY penyedia katalog
+ *       KYORA_CATALOG_*        BASE / PATH / KEY penyedia katalog
+ *                              (KEY wajib: API katalog sekarang privat)
  *
  *  ── Menguji tanpa deploy ───────────────────────────────────────────────────────────────────
  *  Berkas ini bisa dijalankan lokal dengan Deno, asalkan ada PostgREST yang menghadap database
@@ -146,7 +148,16 @@ const RELEASE_REFRESH_MS = 5 * 60 * 1000;
 
 const CATALOG_BASE = Deno.env.get("KYORA_CATALOG_BASE") ?? "https://velydocs.ai.studio";
 const CATALOG_PATH = Deno.env.get("KYORA_CATALOG_PATH") ?? "/gxyenn/api/anime";
-const CATALOG_SOURCE = Deno.env.get("KYORA_CATALOG_SOURCE") ?? "kuramanime";
+/**
+ * Kunci API penyedia katalog (VelyDocs). **Wajib** — API katalog sekarang privat.
+ *
+ * Hanya hidup di sini (secret `KYORA_CATALOG_KEY` di project Supabase), tidak pernah dikirim ke
+ * klien dan tidak pernah tertanam di APK. Kalau kosong, rute katalog membalas 503 alih-alih
+ * memanggil penyedia tanpa kunci (yang pasti 401).
+ *
+ * Catatan: parameter `source` TIDAK boleh dikirim lagi ke penyedia — sejak API privat, menyertakan
+ * `source` (nilai apa pun) membuat endpoint membalas 404.
+ */
 const CATALOG_KEY = Deno.env.get("KYORA_CATALOG_KEY") ?? "";
 
 const PORT = Number(Deno.env.get("PORT") ?? 8787);
@@ -677,12 +688,16 @@ async function pushScan() {
   // 1) Episode baru dari katalog.
   let terbaru: any[] = [];
   try {
+    // Tanpa `source` (penyebab 404 sejak API privat) dan tanpa `key` di query: kunci dikirim
+    // lewat header `X-API-Key`.
     const url = new URL(`${CATALOG_BASE}${CATALOG_PATH}/recent-updates`);
-    url.searchParams.set("source", CATALOG_SOURCE);
     url.searchParams.set("page", "1");
-    if (CATALOG_KEY) url.searchParams.set("key", CATALOG_KEY);
     const res = await fetch(url, {
-      headers: { accept: "application/json", "user-agent": "Kyora/1.0 (Android)" },
+      headers: {
+        accept: "application/json",
+        "user-agent": "Kyora/1.0 (Android)",
+        ...(CATALOG_KEY ? { "X-API-Key": CATALOG_KEY } : {}),
+      },
     });
     const data = await res.json();
     terbaru = Array.isArray(data?.data) ? data.data : [];
@@ -5043,20 +5058,35 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
 
     /* ----------------------------------------------------------------------- katalog ---- */
-    // Meneruskan /anime/* ke penyedia. Klien tidak boleh menimpa `source`/`key`.
+    // Meneruskan /anime/* ke penyedia katalog. API katalog sekarang PRIVAT: kunci wajib dan hanya
+    // hidup di secret server (`KYORA_CATALOG_KEY`).
+    //
+    // Aturan yang penting:
+    //   • JANGAN menambahkan `source` ke URL upstream — parameter itu (nilai apa pun) membuat
+    //     penyedia membalas 404 sejak API diprivatkan.
+    //   • Kunci dikirim lewat header `X-API-Key`, bukan query `key`.
+    //   • Query klien diteruskan apa adanya, kecuali `key`, `apikey`, dan `source`.
     if (path.startsWith("/anime/") && method === "GET") {
+      if (!CATALOG_KEY) {
+        return fail(
+          503,
+          "Katalog belum dikonfigurasi di server: secret KYORA_CATALOG_KEY kosong",
+        );
+      }
       const sub = path.slice("/anime/".length);
       const target = new URL(`${CATALOG_BASE}${CATALOG_PATH}/${sub}`);
       for (const [k, v] of q.entries()) {
-        if (k === "source" || k === "key") continue;
+        if (k === "source" || k === "key" || k === "apikey") continue;
         target.searchParams.append(k, v);
       }
-      target.searchParams.set("source", CATALOG_SOURCE);
-      if (CATALOG_KEY) target.searchParams.set("key", CATALOG_KEY);
 
       try {
         const upstream = await fetch(target, {
-          headers: { accept: "application/json", "user-agent": "Kyora/1.0 (Android)" },
+          headers: {
+            accept: "application/json",
+            "user-agent": "Kyora/1.0 (Android)",
+            "X-API-Key": CATALOG_KEY,
+          },
         });
         const text = await upstream.text();
         return new Response(text, {

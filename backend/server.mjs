@@ -46,7 +46,9 @@ const TEST_MODE = process.env.KYORA_TEST_MODE === "1";
  */
 const CATALOG_BASE = process.env.KYORA_CATALOG_BASE || "https://velydocs.ai.studio";
 const CATALOG_PATH = process.env.KYORA_CATALOG_PATH || "/gxyenn/api/anime";
-const CATALOG_SOURCE = process.env.KYORA_CATALOG_SOURCE || "kuramanime";
+// API katalog sekarang PRIVAT: kunci wajib. Disimpan hanya di env server (`KYORA_CATALOG_KEY`),
+// tidak pernah di APK. `KYORA_CATALOG_SOURCE` sudah tidak dipakai — parameter `source` justru
+// membuat penyedia membalas 404 sejak API diprivatkan.
 const CATALOG_KEY = process.env.KYORA_CATALOG_KEY || "";
 
 /** Email yang otomatis mendapat peran admin. Samakan dengan AccountConfig.ADMIN_EMAILS di app. */
@@ -1566,22 +1568,29 @@ const server = http.createServer(async (req, res) => {
     // Meneruskan /anime/* ke penyedia katalog. Aplikasi memanggil rute ini untuk semua data
     // anime (daftar, pencarian, genre, jadwal, detail, episode).
     //
-    // Klien TIDAK boleh menimpa `source` maupun `key` — keduanya hanya boleh datang dari server.
+    // Kunci katalog hanya datang dari server dan dikirim lewat header `X-API-Key`.
+    // `source` tidak pernah ditambahkan (penyebab 404) dan `key`/`apikey` dari klien dibuang.
     if (path.startsWith("/anime/") && method === "GET") {
+      if (!CATALOG_KEY) {
+        return fail(
+          res,
+          503,
+          "Katalog belum dikonfigurasi di server: env KYORA_CATALOG_KEY kosong",
+        );
+      }
       const sub = path.slice("/anime/".length);
       const target = new URL(`${CATALOG_BASE}${CATALOG_PATH}/${sub}`);
       for (const [k, v] of q.entries()) {
-        if (k === "source" || k === "key") continue;
+        if (k === "source" || k === "key" || k === "apikey") continue;
         target.searchParams.append(k, v);
       }
-      target.searchParams.set("source", CATALOG_SOURCE);
-      if (CATALOG_KEY) target.searchParams.set("key", CATALOG_KEY);
 
       try {
         const upstream = await fetch(target, {
           headers: {
             accept: "application/json",
             "user-agent": "Kyora/1.0 (Android)",
+            "X-API-Key": CATALOG_KEY,
           },
           signal: AbortSignal.timeout(30000),
         });

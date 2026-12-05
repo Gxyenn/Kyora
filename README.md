@@ -305,7 +305,16 @@ jadi membuangnya berarti membuang kuota dan tontonan offline yang sudah disiapka
 
 ## API yang dipakai
 
-Semua lewat `https://velydocs.ai.studio/gxyenn/api/anime`, default `source=kuramanime`.
+Aplikasi **tidak** memanggil penyedia langsung. Semua lewat proxy backend Kyora
+(`https://exroacinloirouierqkj.supabase.co/functions/v1/kyora/anime/...`), karena API katalog
+VelyDocs sekarang **privat** — setiap permintaan wajib memakai API key.
+
+Kuncinya disimpan sebagai **secret server** `KYORA_CATALOG_KEY` (Supabase Edge Function) dan/atau
+env `KYORA_CATALOG_KEY` di backend Node. Kunci **tidak pernah** ada di APK, README, `.env.example`,
+atau file repo mana pun. Dari aplikasi, key hanya dikirim server sebagai header `X-API-Key`.
+
+Parameter `source` **tidak dikirim lagi** — sejak API diprivatkan, `source` (nilai apa pun)
+membuat penyedia membalas **404**.
 
 | Endpoint | Dipakai untuk |
 |---|---|
@@ -320,20 +329,22 @@ Semua lewat `https://velydocs.ai.studio/gxyenn/api/anime`, default `source=kuram
 
 Dua endpoint sengaja tidak dipakai:
 
-- `random` — untuk `source=kuramanime` API membalas `"No anime found to pick from"`,
+- `random` — API membalas `"No anime found to pick from"`,
   jadi pengacakan diambil dari katalog `popular`.
 - `batch` — kuramanime tidak menyediakan batch; API membalas pesan yang menjelaskan itu.
 
-**Kunci API** diisi manual oleh pemilik aplikasi di `app/src/main/kotlin/com/kyora/app/data/VelyApi.kt`
-(konstanta `ApiConfig.API_KEY`).
-Sengaja **tidak ada di layar Setelan**: kunci itu milik pengembang, bukan isian pengguna.
-Kalau dibiarkan kosong, aplikasi tetap jalan dengan kuota publik (60 permintaan/menit);
-dengan kunci whitelist, kuota jauh lebih besar. Kunci dikirim sebagai query `key` sekaligus
-header `X-API-Key`.
+**Kunci API katalog bersifat rahasia server.** Nilainya di-set sebagai secret Supabase
+`KYORA_CATALOG_KEY` (Edge Functions → Secrets) dan, bila backend Node dipakai, sebagai env
+`KYORA_CATALOG_KEY` di hosting (`.env`, tidak di-commit). APK tidak memuat kunci apa pun:
 
-**Sumber data** dikunci di kode (`ApiConfig.DEFAULT_SOURCE`) dan tidak bisa diganti pengguna.
-Namanya juga tidak pernah ditampilkan di antarmuka — semua branding aplikasi memakai
-Gxyenn / VelyDocs.
+- `ApiConfig.CATALOG_BASE` = `AccountConfig.CLOUD_BASE_URL`, `CATALOG_PATH` = `/anime`
+- aplikasi hanya mengirim header `x-kyora-token` (token bersama APK ↔ backend, bukan kunci katalog)
+- Edge Function menambahkan `X-API-Key: KYORA_CATALOG_KEY` saat memanggil penyedia
+- bila `KYORA_CATALOG_KEY` kosong, proxy membalas **503** dengan pesan jelas
+
+Kunci sengaja **tidak ada di layar Setelan**: itu milik pengembang, bukan isian pengguna.
+Nama sumber data juga tidak pernah dikirim klien maupun ditampilkan di antarmuka — semua
+branding aplikasi memakai Gxyenn / VelyDocs.
 
 ---
 
@@ -386,19 +397,21 @@ tidak membuat policy (default menolak), dan mencabut hak `anon`/`authenticated`.
 Aplikasi **tidak pernah** menyimpan satu pun kredensial database — tidak ada connection string,
 password, maupun nama layanan di dalam APK, dan tidak ada di teks yang tampil ke pengguna.
 
-### Kenapa katalog dipanggil langsung
+### Kenapa katalog sekarang lewat backend
 
-Sempat dicoba: katalog diteruskan lewat backend supaya alamat penyedia tidak ikut ke APK.
-Hasilnya aplikasi **mati total** sebelum backend di-deploy — semua layar hanya menampilkan
-"Gagal memuat data". Itu pertukaran yang buruk, karena katalog adalah fitur inti sedangkan
-endpoint penyedia ini publik dan tanpa kunci (bukan kredensial). Jadi dikembalikan: katalog
-dipanggil langsung, aplikasi selalu bisa dipakai.
+Dulu katalog dipanggil langsung karena endpoint penyedia masih publik dan tanpa kunci. Itu
+**sudah tidak berlaku**: VelyDocs mewajibkan API key, sehingga kunci harus disimpan di server —
+kunci yang tertanam di APK bisa dibaca siapa pun yang membongkar APK.
 
-Backend tetap menjadi tempat satu-satunya untuk hal yang **benar-benar sensitif**: kredensial
-database tidak pernah menyentuh APK.
+Karena itu katalog sekarang **wajib** lewat proxy `/anime/*` di backend Kyora, yang menyimpan
+kunci sebagai secret `KYORA_CATALOG_KEY` dan meneruskannya sebagai header `X-API-Key`. Imbasnya
+Edge Function harus sudah di-deploy (dan memang sudah). Parameter `source` tidak pernah
+diteruskan, karena parameter itu kini membuat penyedia membalas 404.
 
-Rute proksi `/anime/*` tetap ada di backend kalau nanti ingin penyedia disembunyikan lagi —
-lihat komentar di `data/VelyApi.kt` (`ApiConfig`).
+Backend tetap menjadi tempat satu-satunya untuk hal yang **benar-benar sensitif**: kunci katalog
+dan kredensial database tidak pernah menyentuh APK.
+
+Detail teknisnya ada di komentar `ApiConfig` pada `data/VelyApi.kt`.
 
 Header video (`Referer`, `User-Agent`) juga tidak ditulis di kode: API mengirimnya per episode
 sebagai `stream_headers`, lalu pemutar memakainya.

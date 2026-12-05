@@ -11,7 +11,11 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Klien VelyDocs API (velydocs.ai.studio) — author: Gxyenn.
+ * Klien katalog VelyDocs — author: Gxyenn.
+ *
+ * Sejak API VelyDocs privat (wajib API key), semua permintaan diarahkan ke proxy backend Kyora
+ * (`.../functions/v1/kyora/anime/...`), bukan langsung ke `velydocs.ai.studio`. Kunci hanya
+ * hidup di secret server dan tidak pernah ada di APK.
  *
  * Semua request memakai satu OkHttpClient bersama supaya connection pool & HTTP/2 reuse
  * dipakai ulang. Response JSON di-cache dua lapis: memori (LruCache) dan disk
@@ -47,12 +51,20 @@ class VelyApi(private val context: Context) {
 
     /* ------------------------------------------------------------------ low level ---- */
 
+    /**
+     * Menyusun alamat proksi katalog di backend Kyora (bukan ke penyedia langsung).
+     *
+     * Parameter `source` TIDAK pernah dikirim: sejak penyedia katalog memakai API privat,
+     * menyertakan `source` (nilai apa pun) membuat endpoint membalas **404**. Nama sumber
+     * sekarang urusan server, bukan klien.
+     *
+     * Kunci katalog juga tidak pernah ikut dari sini — hanya hidup sebagai secret di server.
+     */
     private fun buildUrl(path: String, params: Map<String, String?>): String {
         val sb = StringBuilder(ApiConfig.CATALOG_BASE).append(ApiConfig.CATALOG_PATH).append(path)
         val q = mutableListOf<String>()
         params.forEach { (k, v) -> if (!v.isNullOrBlank()) q += "$k=${urlEncode(v)}" }
-        q += "source=${urlEncode(ApiConfig.CATALOG_SOURCE)}"
-        if (ApiConfig.CATALOG_KEY.isNotBlank()) q += "key=${urlEncode(ApiConfig.CATALOG_KEY)}"
+        if (q.isEmpty()) return sb.toString()
         return sb.append('?').append(q.joinToString("&")).toString()
     }
 
@@ -70,9 +82,10 @@ class VelyApi(private val context: Context) {
                 .header("Accept", "application/json")
                 .header("User-Agent", ApiConfig.API_USER_AGENT)
                 .apply { if (!simpan) header("Cache-Control", "no-cache") }
-                .apply {
-                    if (ApiConfig.CATALOG_KEY.isNotBlank()) header("X-API-Key", ApiConfig.CATALOG_KEY)
-                }
+                // Token bersama APK ↔ backend. Rute /anime/* ada di belakang gerbang token ini,
+                // jadi tanpanya proxy membalas 401. Ini BUKAN kunci katalog: kunci VelyDocs
+                // hanya hidup di secret server (`KYORA_CATALOG_KEY`).
+                .header("x-kyora-token", AccountConfig.CLOUD_API_TOKEN)
                 .build()
 
             val panggilan = try {
@@ -323,48 +336,36 @@ class ApiException(message: String) : Exception(message)
  * Konfigurasi klien katalog.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- *  KENAPA KATALOG DIPANGGIL LANGSUNG, BUKAN LEWAT BACKEND
+ *  KENAPA KATALOG LEWAT BACKEND, BUKAN LANGSUNG KE PENYEDIA
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- *  Sempat dicoba: katalog diteruskan lewat backend supaya alamat penyedia tidak ikut ke APK.
- *  Hasilnya aplikasi **mati total** kalau backend belum di-deploy — layar hanya menampilkan
- *  "Gagal memuat data" di semua halaman. Itu pertukaran yang buruk: katalog adalah fitur inti,
- *  sedangkan endpoint penyedia ini bersifat **publik dan tanpa kunci** — bukan kredensial.
+ *  Penyedia katalog (VelyDocs) sekarang **privat**: setiap permintaan wajib menyertakan API key.
+ *  Kunci yang tertanam di APK bisa dibaca siapa pun yang membongkar APK, jadi kunci itu tidak
+ *  boleh ada di sini sama sekali.
  *
- *  Jadi: katalog dipanggil langsung (aplikasi selalu bisa dipakai), sedangkan yang benar-benar
- *  sensitif — kredensial database — tetap tidak pernah menyentuh APK dan hanya hidup di server.
+ *  Karena itu seluruh permintaan katalog diarahkan ke Edge Function Kyora (`/anime/...`) yang
+ *  menyimpan kunci sebagai secret server `KYORA_CATALOG_KEY` dan meneruskannya sebagai header
+ *  `X-API-Key`. Konsekuensinya backend harus sudah di-deploy — dan memang sudah
+ *  (`AccountConfig.CLOUD_BASE_URL` terisi).
  *
- *  Kalau nanti kamu ingin penyedia disembunyikan lagi, backend sudah punya rute proksi katalog
- *  di `supabase/functions/kyora/index.ts`; cukup mengarahkan [CATALOG_BASE] ke alamat backend.
- *
- *  (Catatan: rute itu sengaja tidak ditulis lengkap dengan pola berkas di dalam komentar ini,
- *  karena deret garis-miring-bintang akan menutup komentar Kotlin lebih awal.)
+ *  Catatan penting soal penyedia: parameter `source` **tidak boleh** dikirim lagi. Sejak API
+ *  menjadi privat, menyertakan `source` (nilai apa pun) membuat endpoint membalas 404.
  *
  *  Yang TIDAK ada di sini: header `Referer`/`User-Agent` server video. Nilai itu dikirim API
  *  pada setiap episode (`stream_headers`) sehingga tidak pernah ditulis di kode.
  */
 object ApiConfig {
-    /** Alamat penyedia katalog. Endpoint publik, tanpa kredensial. */
-    const val CATALOG_BASE = "https://velydocs.ai.studio"
-    const val CATALOG_PATH = "/gxyenn/api/anime"
-    const val CATALOG_SOURCE = "kuramanime"
-
     /**
-     * Kunci API penyedia (VelyDocs).
+     * Alamat katalog: **backend Kyora sendiri**, bukan penyedia langsung.
      *
-     * Dengan kunci ini kuota permintaan jauh lebih besar daripada kuota publik (60/menit).
-     *
-     * Catatan jujur: nilai ini **ikut tertanam di APK**, jadi siapa pun yang membongkar APK bisa
-     * membacanya. Itu pertukaran yang disengaja oleh pemilik aplikasi: katalog dipanggil langsung
-     * dari perangkat supaya aplikasi tetap jalan tanpa backend, sedangkan kunci ini hanya
-     * menaikkan kuota — bukan kredensial akun. Kunci yang sama juga disimpan di samping server
-     * (`KYORA_CATALOG_KEY`) untuk jalur proksi, jadi bila suatu saat ingin disembunyikan lagi,
-     * cukup dikosongkan di sini dan dilayani lewat proksi.
+     * Sejak VelyDocs mewajibkan API key, penyedia tidak bisa lagi dipanggil dari perangkat:
+     * kunci yang tertanam di APK bisa dibaca siapa pun. Jadi seluruh permintaan katalog lewat
+     * Edge Function (`/anime/...`), dan kunci hanya ada di secret server.
      */
-    const val CATALOG_KEY: String = "vd-L4G8-EMUB-FTNT-NLA2-N8ULW4TVDSQZ"
+    const val CATALOG_BASE = AccountConfig.CLOUD_BASE_URL
+    const val CATALOG_PATH = "/anime"
 
     /** User-Agent aplikasi saat memanggil katalog. */
     const val API_USER_AGENT = "Kyora/1.0 (Android)"
-
     /**
      * User-Agent cadangan untuk permintaan berkas video: dipakai HANYA kalau API tidak
      * menyertakan `stream_headers`.
