@@ -500,6 +500,7 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun BarisOrang(
     id: String,
@@ -539,21 +540,21 @@ private fun BarisOrang(
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    nama,
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+            Text(
+                nama,
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 if (idPublik.isNotBlank()) {
-                    Spacer(Modifier.width(4.dp))
                     com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 8f)
                 }
-                Spacer(Modifier.width(4.dp))
                 com.kyora.app.ui.components.LevelChip(id, fontSize = 8f)
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pemilik,
@@ -564,6 +565,7 @@ private fun BarisOrang(
                     adminTagStyle = adminTagStyle,
                     fontSize = 7f,
                     userId = id,
+                    jarakAwal = 0.dp,
                 )
             }
             if (pesan != null) {

@@ -231,6 +231,7 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit, onUlang: () -> Unit = 
  *    satu carousel yang digeser, bukan beberapa pesan.
  *  • **Keterangan** menyatu di bawah foto, di dalam gelembung yang sama.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChatBubble(
     pesanId: String,
@@ -396,32 +397,32 @@ fun ChatBubble(
                         .clickable { onOpenAuthor() },
                     horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            authorName,
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
+                    Text(
+                        authorName,
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, if (dariAku) Alignment.End else Alignment.Start),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         if (authorPublicId.isNotBlank()) {
-                            Spacer(Modifier.width(5.dp))
                             KyoraIdChip(authorPublicId, fontSize = 7.5f)
                         }
-                        Spacer(Modifier.width(5.dp))
                         LevelChip(authorId, fontSize = 8f)
+                        LencanaPeran(
+                            isOwner = authorIsOwner,
+                            role = authorRole,
+                            tag = authorTag,
+                            devTagStyle = authorDevTagStyle,
+                            adminTagStyle = authorAdminTagStyle,
+                            userId = authorId,
+                            jarakAwal = 0.dp,
+                        )
                     }
-                    LencanaPeran(
-                        isOwner = authorIsOwner,
-                        role = authorRole,
-                        tag = authorTag,
-                        devTagStyle = authorDevTagStyle,
-                        adminTagStyle = authorAdminTagStyle,
-                        userId = authorId,
-                        jarakAwal = 0.dp,
-                    )
                 }
                 Spacer(Modifier.height(4.dp))
             }

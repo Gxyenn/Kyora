@@ -1,5 +1,9 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
@@ -449,6 +453,7 @@ fun KyoraIdChip(id: String, modifier: Modifier = Modifier, fontSize: Float = 8f)
 }
 
 /** Nama pengguna + centang biru bila (dan hanya bila) admin. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UserNameWithRole(
     name: String,
@@ -472,11 +477,8 @@ fun UserNameWithRole(
     /** Id akun, untuk menampilkan level. */
     userId: String = "",
 ) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // Lebar nama dibatasi `weight` DI SINI (bukan oleh pemanggil). Sebelumnya pemanggil yang
-        // memasang `weight`, dan pada komentar nama itu tidak pernah tergambar — karena barisnya
-        // sendiri tidak punya lebar yang pasti. Sekarang barisnya selalu selebar induknya, dan
-        // hanya teks yang mengambil sisa ruang, sehingga nama maupun centang selalu terlihat.
+    // Nama di barisnya sendiri; ID, level, dan lencana di bawahnya dan membungkus bila sempit.
+    Column(modifier.fillMaxWidth()) {
         Text(
             text = name,
             color = KyoraForeground,
@@ -484,23 +486,27 @@ fun UserNameWithRole(
             fontWeight = FontWeight.Bold,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
         )
-        if (publicId.isNotBlank()) {
-            Spacer(Modifier.width(4.dp))
-            KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (publicId.isNotBlank()) {
+                KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
+            }
+            if (userId.isNotBlank()) {
+                LevelChip(userId, fontSize = 8f)
+            }
+            LencanaPeran(
+                isOwner = isOwner,
+                role = role,
+                tag = tag,
+                devTagStyle = devTagStyle,
+                adminTagStyle = adminTagStyle,
+                fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
+                jarakAwal = 0.dp,
+            )
         }
-        if (userId.isNotBlank()) {
-            LevelChip(userId, Modifier.padding(start = 4.dp), fontSize = 8f)
-        }
-        LencanaPeran(
-            isOwner = isOwner,
-            role = role,
-            tag = tag,
-            devTagStyle = devTagStyle,
-            adminTagStyle = adminTagStyle,
-            fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
-        )
     }
 }
 

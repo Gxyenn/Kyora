@@ -404,6 +404,9 @@ NOTIFY pgrst, 'reload schema';
 
 let skemaXpSiap: Promise<void> | null = null;
 
+// 1.000 XP per level, mulai level 1.
+const XP_PEMILIK = (99999 - 1) * 1000;
+
 function siapkanSkemaXp(): Promise<void> {
   skemaXpSiap ??= (async () => {
     const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
@@ -3569,6 +3572,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const hasil: Record<string, number> = Object.fromEntries(ids.map((v) => [v, 0]));
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) hasil[r.user_id] = Number(r.xp) || 0;
+      // Developer utama selalu Lv.99999.
+      const akun = await rows(`users?select=id,email&id=in.(${ids.map((v) => enc(v)).join(",")})`);
+      // deno-lint-ignore no-explicit-any
+      for (const u of akun as any[]) {
+        if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) hasil[u.id] = XP_PEMILIK;
+      }
       return ok(hasil);
     }
 
@@ -3577,6 +3586,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const me = await identify(req, payload.sub);
       if (!me) return fail(401, "Login Google diperlukan");
+      if (OWNER_EMAILS.has(String(me.email ?? "").trim().toLowerCase())) {
+        return ok({ total: XP_PEMILIK, gained: 0 });
+      }
       const detik = Math.min(Math.max(Math.floor(Number(payload.seconds) || 0), 0), 21600);
       const found = await rows("rpc/kyora_add_xp", {
         method: "POST",

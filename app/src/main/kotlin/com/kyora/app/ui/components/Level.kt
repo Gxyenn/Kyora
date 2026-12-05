@@ -1,5 +1,8 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.State
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -53,62 +56,149 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /**
- * Tingkatan tampilan level. Makin tinggi: sudut ikon bertambah dan animasinya bertumpuk
- * (kilau napas → cincin → percikan mengorbit → warna pelangi).
+ * Level 1–50 masing-masing punya ikon sendiri: warna berganti tiap 5 level, jumlah sudut naik di
+ * dalam kelompok itu, dan ornamennya bertumpuk (cahaya → cincin → bintang kedua → satelit →
+ * sayap → mahkota → pancaran → pelangi). Di atas 50 memakai tampilan puncak.
  */
-private class Tingkat(val mulai: Int, val nama: String, val warna: Color, val sudut: Int, val efek: Int)
+private class Tingkat(val nama: String, val warna: Color)
 
 private val TINGKAT = listOf(
-    Tingkat(1, "Perunggu", Color(0xFFCD7F32), 3, 0),
-    Tingkat(5, "Perak", Color(0xFFB8C4D6), 4, 1),
-    Tingkat(10, "Emas", Color(0xFFFFC53D), 5, 2),
-    Tingkat(20, "Platinum", Color(0xFF3DE0D0), 6, 3),
-    Tingkat(35, "Berlian", Color(0xFF5AA9FF), 8, 4),
-    Tingkat(50, "Mitos", Color(0xFFFF5CA8), 10, 5),
+    Tingkat("Perunggu", Color(0xFFCD7F32)),
+    Tingkat("Besi", Color(0xFF9AA5B1)),
+    Tingkat("Perak", Color(0xFFD5DEEC)),
+    Tingkat("Emas", Color(0xFFFFC53D)),
+    Tingkat("Zamrud", Color(0xFF2FD27A)),
+    Tingkat("Platinum", Color(0xFF3DE0D0)),
+    Tingkat("Safir", Color(0xFF4C8DFF)),
+    Tingkat("Ametis", Color(0xFFB076FF)),
+    Tingkat("Rubi", Color(0xFFFF4D6D)),
+    Tingkat("Mitos", Color(0xFFFFD76A)),
 )
 
-private fun tingkat(level: Int) = TINGKAT.last { level >= it.mulai }
+private const val LEVEL_PUNCAK = 50
 
-/** Ikon level yang digambar langsung (tanpa berkas gambar). */
+private fun kelompok(level: Int) = (level.coerceIn(1, LEVEL_PUNCAK) - 1) / 5
+private fun tingkat(level: Int) = TINGKAT[kelompok(level)]
+
+/** Ikon level yang digambar langsung. [bergerak] = false untuk daftar koleksi supaya ringan. */
 @Composable
-fun IkonLevel(level: Int, ukuran: Dp, modifier: Modifier = Modifier) {
-    val t = tingkat(level)
-    val transisi = rememberInfiniteTransition(label = "level")
-    val putar = transisi.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(3_600, easing = LinearEasing)), label = "levelPutar",
-    )
-    val napas = transisi.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(1_100), RepeatMode.Reverse), label = "levelNapas",
-    )
+fun IkonLevel(level: Int, ukuran: Dp, modifier: Modifier = Modifier, bergerak: Boolean = true) {
+    val lv = level.coerceIn(1, LEVEL_PUNCAK)
+    val g = kelompok(level)
+    val puncak = level >= LEVEL_PUNCAK
+    val dasar = TINGKAT[g].warna
+    var putar: State<Float>? = null
+    var napas: State<Float>? = null
+    if (bergerak && g >= 1) {
+        val transisi = rememberInfiniteTransition(label = "level")
+        putar = transisi.animateFloat(
+            0f, 1f, infiniteRepeatable(tween(if (puncak) 7_000 else 9_000, easing = LinearEasing)), label = "levelPutar",
+        )
+        napas = transisi.animateFloat(
+            0f, 1f, infiniteRepeatable(tween(1_800), RepeatMode.Reverse), label = "levelNapas",
+        )
+    }
     Canvas(modifier.size(ukuran)) {
-        // Nilai animasi dibaca di fase gambar saja; tingkat dasar tidak membacanya sama sekali.
-        val p = if (t.efek >= 2) putar.value else 0f
-        val n = if (t.efek >= 1) napas.value else 0.5f
+        val p = putar?.value ?: 0f
+        val n = napas?.value ?: 0.5f
         val r = size.minDimension / 2f
-        val warna = if (t.efek >= 5) Color.hsv(p * 360f, 0.65f, 1f) else t.warna
-
-        fun bentuk(jari: Float, geser: Float) = Path().apply {
-            // Bintang: titik luar & dalam bergantian.
-            val titik = t.sudut * 2
-            repeat(titik) { i ->
-                val rr = if (i % 2 == 0) jari else jari * if (t.sudut < 5) 0.62f else 0.72f
-                val a = (i.toFloat() / titik + geser) * 6.2832f - 1.5708f
-                val x = center.x + rr * cos(a)
-                val y = center.y + rr * sin(a)
-                if (i == 0) moveTo(x, y) else lineTo(x, y)
+        val tau = 6.2832f
+        val warna = if (puncak) lerp(dasar, Color(0xFFFF7AD9), n) else dasar
+        fun titik(jari: Float, sudut: Float) = Offset(center.x + jari * cos(sudut), center.y + jari * sin(sudut))
+        fun bintang(jari: Float, ujung: Int, dalam: Float, geser: Float) = Path().apply {
+            repeat(ujung * 2) { i ->
+                val o = titik(if (i % 2 == 0) jari else jari * dalam, (i / (ujung * 2f) + geser) * tau - 1.5708f)
+                if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y)
             }
             close()
         }
 
-        if (t.efek >= 1) drawCircle(warna.copy(alpha = 0.12f + 0.22f * n), radius = r)
-        if (t.efek >= 3) drawPath(bentuk(r * 0.96f, -p / t.sudut * 2f), warna.copy(alpha = 0.55f), style = Stroke(r * 0.07f))
-        val skala = if (t.efek >= 2) 0.76f + 0.06f * n else 0.8f
-        drawPath(bentuk(r * skala, 0f), Brush.verticalGradient(listOf(Color.White, warna, warna.copy(alpha = 0.7f))))
-        drawCircle(warna, radius = r * 0.2f)
-        if (t.efek >= 4) {
-            repeat(if (t.efek >= 5) 5 else 3) { k ->
-                val a = (p + k / if (t.efek >= 5) 5f else 3f) * 6.2832f
-                drawCircle(Color.White, radius = r * 0.08f, center = Offset(center.x + r * 0.9f * cos(a), center.y + r * 0.9f * sin(a)))
+        if (g >= 1) {
+            drawCircle(Brush.radialGradient(listOf(warna.copy(alpha = 0.25f + 0.25f * n), Color.Transparent), radius = r), radius = r)
+        }
+        if (g >= 6) {
+            repeat(12) { i ->
+                val a = (i / 12f + p) * tau
+                drawLine(warna.copy(alpha = 0.55f), titik(r * 0.7f, a), titik(r * (if (i % 2 == 0) 1f else 0.86f), a), r * 0.035f)
+            }
+        }
+        if (g >= 4) {
+            // Sayap: tiga helai di tiap sisi.
+            listOf(-1f, 1f).forEach { sisi ->
+                repeat(3) { k ->
+                    val y = center.y - r * 0.28f + k * r * 0.22f
+                    val helai = Path().apply {
+                        moveTo(center.x + sisi * r * 0.35f, y)
+                        lineTo(center.x + sisi * r * (0.98f - k * 0.1f), y - r * (0.24f - k * 0.05f) - r * 0.04f * n)
+                        lineTo(center.x + sisi * r * 0.42f, y + r * 0.16f)
+                        close()
+                    }
+                    drawPath(helai, warna.copy(alpha = 0.85f - k * 0.18f))
+                }
+            }
+        }
+        if (g >= 2) drawCircle(warna.copy(alpha = 0.7f), radius = r * 0.7f, style = Stroke(r * 0.045f))
+
+        // Lambang utama: bentuk berbeda untuk tiap level dalam satu kelompok.
+        val urut = (lv - 1) % 5
+        val badan = bintang(r * 0.6f, 3 + urut, if (urut < 2) 0.55f else 0.72f, 0f)
+        if (g >= 3) drawPath(bintang(r * 0.66f, 3 + urut, 0.62f, 0.5f / (3 + urut) + p), warna.copy(alpha = 0.45f))
+        drawPath(badan, Brush.linearGradient(listOf(Color.White, warna, lerp(warna, Color.Black, 0.45f))))
+        drawPath(badan, Color.White.copy(alpha = 0.55f), style = Stroke(r * 0.025f))
+        drawPath(bintang(r * 0.2f, 2, 0.35f, 0f), Color.White.copy(alpha = 0.7f + 0.3f * n))
+
+        if (g >= 5) {
+            val mahkota = Path().apply {
+                val y = center.y - r * 0.62f
+                moveTo(center.x - r * 0.3f, y)
+                lineTo(center.x - r * 0.34f, y - r * 0.3f)
+                lineTo(center.x - r * 0.13f, y - r * 0.16f)
+                lineTo(center.x, y - r * 0.37f)
+                lineTo(center.x + r * 0.13f, y - r * 0.16f)
+                lineTo(center.x + r * 0.34f, y - r * 0.3f)
+                lineTo(center.x + r * 0.3f, y)
+                close()
+            }
+            drawPath(mahkota, Brush.verticalGradient(listOf(Color(0xFFFFF3C4), Color(0xFFFFB300))))
+        }
+        if (g >= 3) {
+            val jumlah = if (puncak) 6 else if (g >= 7) 4 else 2
+            repeat(jumlah) { k ->
+                drawCircle(Color.White, radius = r * 0.055f, center = titik(r * 0.88f, (-p * 2f + k / jumlah.toFloat()) * tau))
+            }
+        }
+        if (puncak) {
+            // Puncak: busur pelangi berputar mengelilingi lambang.
+            rotate(p * 360f) {
+                drawCircle(
+                    Brush.sweepGradient(
+                        listOf(Color(0xFFFF5CA8), Color(0xFFFFD76A), Color(0xFF3DE0D0), Color(0xFF7C8CFF), Color(0xFFFF5CA8)),
+                    ),
+                    radius = r * 0.96f,
+                    style = Stroke(r * 0.06f),
+                )
+            }
+        }
+    }
+}
+
+/** Koleksi ikon level 1–50; yang belum terbuka diredupkan. */
+@Composable
+fun KoleksiLevel(userId: String) {
+    val level = XpStore[userId]?.let { XpStore.level(it) } ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        (1..LEVEL_PUNCAK).chunked(5).forEach { baris ->
+            Text(tingkat(baris.first()).nama, color = tingkat(baris.first()).warna, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                baris.forEach { n ->
+                    Column(
+                        Modifier.graphicsLayer { alpha = if (level >= n) 1f else 0.28f },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        IkonLevel(n, 42.dp, bergerak = false)
+                        Text("$n", color = KyoraMutedForeground, fontSize = 9.sp)
+                    }
+                }
             }
         }
     }
@@ -139,56 +229,41 @@ private fun BarXp(xp: Long, warna: Color) {
     val isi = (xp % XpStore.XP_PER_LEVEL).toFloat() / XpStore.XP_PER_LEVEL
     val gerak = remember { Animatable(0f) }
     LaunchedEffect(isi) { gerak.animateTo(isi, tween(900)) }
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(gerak.value).clip(CircleShape).background(warna))
     }
 }
 
-/** Pratinjau level & XP untuk halaman profil dan pengaturan. */
+/** Pratinjau ringkas level & XP untuk halaman profil dan pengaturan. */
 @Composable
 fun KartuLevel(userId: String, modifier: Modifier = Modifier) {
     LaunchedEffect(userId) { XpStore.minta(userId) }
     val xp = XpStore[userId] ?: return
     val level = XpStore.level(xp)
     val t = tingkat(level)
-    val berikut = TINGKAT.firstOrNull { it.mulai > level }
-    Column(
+    Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(KyoraCard)
-            .padding(16.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IkonLevel(level, 56.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Level $level · ${t.nama}", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        IkonLevel(level, 38.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth()) {
                 Text(
-                    "${xp % XpStore.XP_PER_LEVEL} / ${XpStore.XP_PER_LEVEL} XP · total $xp",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.5.sp,
+                    "Lv.$level · ${t.nama}",
+                    color = KyoraForeground,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
                 )
+                Text("${xp % XpStore.XP_PER_LEVEL}/${XpStore.XP_PER_LEVEL} XP", color = KyoraMutedForeground, fontSize = 10.5.sp)
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        BarXp(xp, t.warna)
-        Spacer(Modifier.height(12.dp))
-        // Deretan tingkatan: yang belum terbuka diredupkan.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TINGKAT.forEach { s ->
-                Column(
-                    Modifier.graphicsLayer { alpha = if (level >= s.mulai) 1f else 0.35f },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    IkonLevel(s.mulai, 32.dp)
-                    Text("Lv.${s.mulai}", color = KyoraMutedForeground, fontSize = 9.sp)
-                }
-            }
-        }
-        if (berikut != null) {
-            Spacer(Modifier.height(8.dp))
-            Text("Tingkat ${berikut.nama} terbuka di Lv.${berikut.mulai}", color = KyoraMutedForeground, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            BarXp(xp, t.warna)
         }
     }
 }

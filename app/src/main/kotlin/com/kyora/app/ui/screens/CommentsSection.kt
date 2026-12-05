@@ -887,22 +887,7 @@ private fun Composer(
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        UserAvatar(avatar, name, 30.dp, frameStyle = frameStyle)
-        Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                UserNameWithRole(
-                    name,
-                    role,
-                    fontSize = 11f,
-                    tag = tag,
-                    publicId = publicId,
-                    isOwner = isOwner,
-                    devTagStyle = devTagStyle,
-                    adminTagStyle = adminTagStyle,
-                )
-            }
-
             // Penanda balasan: kecil, jelas, dan bisa ditutup.
             AnimatedVisibility(
                 visible = replyToName != null,

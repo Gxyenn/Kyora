@@ -81,7 +81,6 @@ fun LibraryScreen(
     var history by remember { mutableStateOf(repo.historyByAnime()) }
     var reload by remember { mutableStateOf(0) }
     // Tindakan menghapus tidak lagi langsung jalan saat ikonnya tersentuh; ada konfirmasi dulu.
-    var konfirmasiHapus by remember { mutableStateOf(false) }
 
     // Segarkan ketika halaman ini tampil lagi (mis. setelah menandai favorit di detail).
     //
@@ -100,31 +99,7 @@ fun LibraryScreen(
             .padding(horizontal = 16.dp)
     ) {
         // Ringkas: tanpa garis aksen dan tanpa keterangan "N bookmark" — judul saja.
-        com.kyora.app.ui.components.KyoraPageTitle(
-            title = "Koleksi",
-            ringkas = true,
-        ) {
-            // Aksi bersih-bersih pindah ke kanan atas dalam bentuk ikon — dulu berupa pil kecil
-            // di dasar daftar sehingga harus digulir dulu untuk ditemukan.
-            val adaIsi = if (tab == 0) favourites.isNotEmpty() else history.isNotEmpty()
-            if (adaIsi) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(KyoraRose.copy(alpha = 0.12f))
-                        .clickable { konfirmasiHapus = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        KyoraIcons.DeleteSweep,
-                        contentDescription = if (tab == 0) "Hapus semua bookmark" else "Bersihkan riwayat",
-                        tint = KyoraRose,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            }
-        }
+        com.kyora.app.ui.components.KyoraPageTitle(title = "Koleksi", ringkas = true)
 
         // Tab bersih tanpa garis/border biru: hanya latar lembut untuk yang terpilih.
         Row(
@@ -194,58 +169,6 @@ fun LibraryScreen(
 
                 }
             }
-        }
-
-        // Konfirmasi sebelum benar-benar dibersihkan — supaya salah sentuh tidak menghapus apa pun.
-        if (konfirmasiHapus) {
-            com.kyora.app.ui.components.KyoraAlertDialog(
-                onDismissRequest = { konfirmasiHapus = false },
-                containerColor = com.kyora.app.ui.theme.KacaDialog,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                title = {
-                    Text(
-                        if (tab == 0) "Hapus semua bookmark?" else "Bersihkan seluruh riwayat?",
-                        color = KyoraForeground,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                text = {
-                    Text(
-                        if (tab == 0) {
-                            "${favourites.size} bookmark akan dihapus dari akunmu. Tindakan ini tidak bisa dibatalkan."
-                        } else {
-                            "${history.size} riwayat tontonan akan dihapus dari akunmu. Tindakan ini tidak bisa dibatalkan."
-                        },
-                        color = KyoraMutedForeground,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
-                },
-                bahaya = true,
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            konfirmasiHapus = false
-                            if (tab == 0) {
-                                favourites.forEach { repo.toggleFavourite(it) }
-                                favourites = emptyList()
-                            } else {
-                                repo.clearHistory()
-                                history = emptyList()
-                            }
-                            reload++
-                        },
-                    ) {
-                        Text("Hapus", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { konfirmasiHapus = false }) {
-                        Text("Batal", color = KyoraMutedForeground)
-                    }
-                },
-            )
         }
     }
 }

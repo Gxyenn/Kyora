@@ -828,6 +828,7 @@ private fun cuplikanGlobal(m: GlobalMessage): String = when {
  * di tengah layar — seperti pemberitahuan resmi. Nama pengumum tetap ditampilkan supaya jelas
  * siapa yang mengumumkan.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PengumumanItem(
     pesan: GlobalMessage,
@@ -916,28 +917,32 @@ private fun PengumumanItem(
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    pesan.author.displayName,
-                    color = KyoraMutedForeground,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { onOpenProfile() },
-                )
-                com.kyora.app.ui.components.KyoraIdChip(
-                    pesan.author.publicId,
-                    fontSize = 6.5f,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-                com.kyora.app.ui.components.LevelChip(pesan.author.id, Modifier.padding(start = 4.dp), fontSize = 8f)
-                com.kyora.app.ui.components.LencanaPeran(
-                    isOwner = pesan.author.isOwner,
-                    role = pesan.author.role,
-                    tag = pesan.author.tag,
-                    devTagStyle = pesan.author.devTagStyle,
-                    adminTagStyle = pesan.author.adminTagStyle,
-                    fontSize = 7f,
-                    userId = pesan.author.id,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        pesan.author.displayName,
+                        color = KyoraMutedForeground,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onOpenProfile() },
+                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        com.kyora.app.ui.components.KyoraIdChip(pesan.author.publicId, fontSize = 6.5f)
+                        com.kyora.app.ui.components.LevelChip(pesan.author.id, fontSize = 8f)
+                        com.kyora.app.ui.components.LencanaPeran(
+                            isOwner = pesan.author.isOwner,
+                            role = pesan.author.role,
+                            tag = pesan.author.tag,
+                            devTagStyle = pesan.author.devTagStyle,
+                            adminTagStyle = pesan.author.adminTagStyle,
+                            fontSize = 7f,
+                            userId = pesan.author.id,
+                            jarakAwal = 0.dp,
+                        )
+                    }
+                }
                 if (pesan.createdAt > 0) {
                     Spacer(Modifier.width(7.dp))
                     Text(

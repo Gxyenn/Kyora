@@ -221,6 +221,17 @@ fun SettingsScreen(
                     var popXp by remember { mutableStateOf(repo.popupXp) }
                     var popLevel by remember { mutableStateOf(repo.popupLevel) }
                     com.kyora.app.ui.components.KartuLevel(repo.myId)
+                    Spacer(Modifier.height(10.dp))
+                    var lihatKoleksi by remember { mutableStateOf(false) }
+                    com.kyora.app.ui.components.ActionRow(
+                        label = if (lihatKoleksi) "Tutup koleksi ikon" else "Koleksi ikon Lv.1–50",
+                        icon = KyoraIcons.Verified,
+                        onClick = { lihatKoleksi = !lihatKoleksi },
+                    )
+                    if (lihatKoleksi) {
+                        Spacer(Modifier.height(8.dp))
+                        com.kyora.app.ui.components.KoleksiLevel(repo.myId)
+                    }
                     Spacer(Modifier.height(8.dp))
                     BarisSakelar(
                         icon = KyoraIcons.Notif,

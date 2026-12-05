@@ -1119,12 +1119,6 @@ class KyoraRepo(context: Context) {
         return entri.positionMs
     }
 
-    fun clearHistory() {
-        prefs.edit().remove(scoped(KEY_HISTORY)).apply()
-        currentUser?.let { user ->
-            if (cloud.configured) syncScope.launch { cloud.clearHistory(user.id) }
-        }
-    }
 
     /* -------------------------------------------------------------------- komentar ---- */
 
