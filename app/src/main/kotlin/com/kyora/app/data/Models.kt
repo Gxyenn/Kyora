@@ -56,6 +56,19 @@ data class DownloadQuality(val quality: String, val links: List<DownloadLink>)
 
 data class Nav(val prevEpisode: String?, val nextEpisode: String?)
 
+/**
+ * Satu server video dari respons episode (`servers[]`). Satu respons memuat semua server
+ * sekaligus, jadi berpindah server tidak butuh permintaan baru.
+ */
+data class VideoServer(
+    val nomor: Int,
+    val nama: String,
+    val penyedia: String,
+    val tersedia: Boolean,
+    val streams: List<Stream> = emptyList(),
+    val headers: Map<String, String> = emptyMap(),
+)
+
 /** Item anime generik — dipakai di grid mana pun (recent, ongoing, popular, search, genre, ...). */
 data class Anime(
     val title: String,
@@ -127,6 +140,10 @@ data class EpisodeDetail(
      * server video mana pun, karena nilai itu tidak boleh tertanam di APK).
      */
     val streamHeaders: Map<String, String> = emptyMap(),
+    /** Semua server yang dikirim API untuk episode ini (kosong pada format lama). */
+    val servers: List<VideoServer> = emptyList(),
+    /** Nomor server yang sedang dipakai [streams]. */
+    val serverTerpilih: Int = 1,
 )
 
 data class ScheduleDay(
@@ -159,7 +176,8 @@ internal fun parseAnime(o: JSONObject): Anime = Anime(
     slug = o.optString("slug").ifBlank { o.optString("anime_slug") },
     poster = o.optStr("poster"),
     type = o.optStr("type"),
-    quality = o.optStr("quality"),
+    // API baru memakai `format` (TV/Movie/ONA…) sebagai pengganti `quality`.
+    quality = o.optStr("quality") ?: o.optStr("format"),
     status = o.optStr("status"),
     score = o.optStr("score"),
     episode = o.optStr("episode"),
@@ -216,7 +234,7 @@ internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
     score = o.optStr("score"),
     status = o.optStr("status"),
     type = o.optStr("type"),
-    episodesTotal = o.optStr("episodes_total"),
+    episodesTotal = o.optStr("episodes_total") ?: o.optStr("total_episodes"),
     duration = o.optStr("duration"),
     season = o.optStr("season"),
     studio = o.optStr("studio"),
@@ -270,18 +288,66 @@ internal fun parseDownloads(a: JSONArray?): List<DownloadQuality> =
         if (links.isEmpty()) null else DownloadQuality(q, links)
     } ?: emptyList()
 
-internal fun parseEpisodeDetail(o: JSONObject): EpisodeDetail {
+/**
+ * Susun detail episode.
+ *
+ * Format baru VelyDocs: `servers[]` (tiap server membawa `streams[]` dan `headers` sendiri),
+ * `downloads[]` datar (`server`, `provider`, `host`, `quality`, `url`), dan `episode` berupa objek.
+ * Format lama (`streams` di tingkat atas, `download_qualities`, `stream_headers`) tetap dibaca.
+ *
+ * [serverPilihan] = server yang diminta pengguna; bila tidak tersedia/ tanpa stream, dipakai
+ * `selected_server` dari API, lalu server pertama yang punya stream.
+ */
+internal fun parseEpisodeDetail(o: JSONObject, serverPilihan: Int? = null): EpisodeDetail {
     val navObj = o.optJSONObject("navigation")
+    val epObj = o.optJSONObject("episode")
+    val animeObj = o.optJSONObject("anime")
+
+    val servers = o.optJSONArray("servers")?.jsonObjects()?.mapIndexed { i, sv ->
+        VideoServer(
+            nomor = sv.optInt("server", i + 1),
+            nama = sv.optStr("name") ?: "Server ${i + 1}",
+            penyedia = sv.optStr("provider") ?: "",
+            tersedia = sv.optBoolean("available", true),
+            streams = parseStreams(sv.optJSONArray("streams")),
+            headers = parseHeaders(sv.optJSONObject("headers")),
+        )
+    }.orEmpty()
+
+    val dipakai: VideoServer? = servers.firstOrNull { it.nomor == serverPilihan && it.streams.isNotEmpty() }
+        ?: servers.firstOrNull { it.nomor == o.optInt("selected_server", -1) && it.streams.isNotEmpty() }
+        ?: servers.firstOrNull { it.streams.isNotEmpty() }
+
+    val judulEpisode = o.optString("title")
+    val judulAnime = animeObj?.optStr("title")?.takeIf { it != judulEpisode }
     return EpisodeDetail(
-        title = o.optString("title"),
-        episode = o.optStr("episode"),
-        animeSlug = o.optJSONObject("anime")?.optStr("slug"),
-        animeTitle = o.optJSONObject("anime")?.optStr("title"),
-        streams = parseStreams(o.optJSONArray("streams")),
-        downloads = parseDownloads(o.optJSONArray("download_qualities")),
+        title = judulEpisode,
+        episode = epObj?.optStr("number") ?: o.optStr("episode"),
+        animeSlug = animeObj?.optStr("slug"),
+        animeTitle = judulAnime,
+        streams = dipakai?.streams ?: parseStreams(o.optJSONArray("streams")),
+        downloads = parseDownloadsDatar(o.optJSONArray("downloads"))
+            .ifEmpty { parseDownloads(o.optJSONArray("download_qualities")) },
         nav = navObj?.let { Nav(it.optStr("prev_episode"), it.optStr("next_episode")) },
-        streamHeaders = parseHeaders(o.optJSONObject("stream_headers")),
+        streamHeaders = dipakai?.headers?.takeIf { it.isNotEmpty() }
+            ?: parseHeaders(o.optJSONObject("stream_headers")),
+        servers = servers,
+        serverTerpilih = dipakai?.nomor ?: 1,
     )
+}
+
+/** `downloads[]` datar → dikelompokkan per kualitas, tiap host jadi satu link. */
+internal fun parseDownloadsDatar(a: JSONArray?): List<DownloadQuality> {
+    val baris = a?.jsonObjects().orEmpty()
+    return baris.groupBy { it.optStr("quality") ?: "" }
+        .mapNotNull { (q, items) ->
+            if (q.isBlank()) return@mapNotNull null
+            val links = items.mapNotNull {
+                val u = it.optString("url")
+                if (u.isBlank()) null else DownloadLink(u, it.optStr("host") ?: "Host")
+            }
+            if (links.isEmpty()) null else DownloadQuality(q, links)
+        }
 }
 
 internal fun parseSchedule(a: JSONArray?): List<ScheduleDay> =

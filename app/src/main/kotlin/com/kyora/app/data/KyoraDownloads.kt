@@ -504,7 +504,7 @@ object KyoraDownloads {
      * diketahui dari halaman detail dipakai sebagai cadangan supaya unduhan tidak langsung batal.
      */
     private suspend fun siapkanSumber(tugas: DownloadTask): Triple<String, Map<String, String>, String> {
-        val segar = runCatching { com.kyora.app.KyoraApplication.repo.api.episode(tugas.episodeSlug) }
+        val segar = runCatching { com.kyora.app.KyoraApplication.repo.api.episode(tugas.episodeSlug, com.kyora.app.KyoraApplication.repo.serverUtama) }
             .getOrNull()
         val headerEpisode = segar?.streamHeaders.orEmpty()
         val kandidat = segar?.streams?.takeIf { it.isNotEmpty() } ?: fallbackStreams(tugas)

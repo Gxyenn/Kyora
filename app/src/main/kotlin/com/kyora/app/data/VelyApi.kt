@@ -170,11 +170,19 @@ class VelyApi(private val context: Context) {
     }
 
     /** `ongoing` (dulu `recent-updates`, kini dihapus dari API) | `completed` | `popular` | `recommended` | `hype` | `anime-list` */
-    suspend fun list(action: String, page: Int = 1, refresh: Boolean = false): Page<Anime> =
-        (if (refresh) {
-            raw(buildUrl("/$action", mapOf("page" to page.toString())), forceRefresh = true)
-            paged("/$action", page)
-        } else paged("/$action", page)).tersaring()
+    suspend fun list(aksiMasuk: String, page: Int = 1, refresh: Boolean = false): Page<Anime> {
+        // Aksi lama dari tautan/notifikasi versi sebelumnya dipetakan ke endpoint yang masih ada.
+        val action = when (aksiMasuk) {
+            "recent-updates" -> "ongoing"
+            "hype" -> "popular"
+            "anime-list" -> "completed"
+            else -> aksiMasuk
+        }
+        // `recommended` di API baru diurutkan lewat `orderby` (rating = paling relevan).
+        val extra = if (action == "recommended") mapOf("orderby" to "rating") else emptyMap()
+        if (refresh) raw(buildUrl("/$action", extra + mapOf("page" to page.toString())), forceRefresh = true)
+        return paged("/$action", page, extra).tersaring()
+    }
 
     /**
      * Pencarian anime.
@@ -215,8 +223,33 @@ class VelyApi(private val context: Context) {
     suspend fun byType(slug: String, page: Int = 1): Page<Anime> =
         paged("/type/$slug", page).tersaring()
 
-    suspend fun byLetter(letter: String, page: Int = 1): Page<Anime> =
-        paged("/az/$letter", page).tersaring()
+    /**
+     * Endpoint `az` sudah tidak ada di API baru. Daftar huruf disusun dari pencarian, lalu
+     * disaring di sisi klien: hanya judul yang **diawali** huruf itu ("#" = diawali angka/simbol).
+     * Beberapa halaman pencarian dibaca sampai terkumpul cukup judul supaya layar tidak kosong.
+     */
+    suspend fun byLetter(letter: String, page: Int = 1): Page<Anime> = withContext(Dispatchers.IO) {
+        val huruf = letter.trim().take(1)
+        val kueri = if (huruf == "#" || huruf.isBlank()) "0" else huruf
+        fun cocok(a: Anime): Boolean {
+            val t = a.title.trim()
+            return if (huruf == "#" || huruf.isBlank()) t.firstOrNull()?.isLetter() == false
+            else t.startsWith(huruf, ignoreCase = true)
+        }
+        val hasil = mutableListOf<Anime>()
+        var p = page
+        var lanjut = true
+        var total = 0
+        var dibaca = 0
+        while (hasil.size < 12 && lanjut && dibaca < 4) {
+            val hal = paged("/search", p, mapOf("q" to kueri))
+            hasil += hal.items.filter(::cocok)
+            total = hal.totalPages
+            lanjut = hal.hasNext
+            p++; dibaca++
+        }
+        Page(items = hasil, page = page, totalPages = total, hasNext = lanjut).tersaring()
+    }
 
     suspend fun genres(): List<Genre> = withContext(Dispatchers.IO) {
         parseGenres(raw(buildUrl("/genres", emptyMap())).optJSONArray("data"))
@@ -278,7 +311,7 @@ class VelyApi(private val context: Context) {
      * kedaluwarsa, jadi responsnya **tidak pernah di-cache** — selalu diambil segar dari API.
      * Kalau di-cache, episode bisa terus memutar URL mati sampai cache dibersihkan.
      */
-    suspend fun episode(slug: String): EpisodeDetail = withContext(Dispatchers.IO) {
+    suspend fun episode(slug: String, server: Int? = null): EpisodeDetail = withContext(Dispatchers.IO) {
         // `refresh=true` membuat VelyDocs mengambil link stream BARU dari sumber (respons
         // `cached:false`). Tanpa ini API menyajikan cache yang bisa berumur berhari-hari, padahal
         // link bertandatangan di dalamnya hanya berlaku 1–8 jam → server video membalas
@@ -297,7 +330,7 @@ class VelyApi(private val context: Context) {
             forceRefresh = true,
             simpan = false,
         ).getJSONObject("data")
-        parseEpisodeDetail(data)
+        parseEpisodeDetail(data, server)
     }
 
     suspend fun schedule(): List<ScheduleDay> = withContext(Dispatchers.IO) {

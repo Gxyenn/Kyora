@@ -929,6 +929,11 @@ class KyoraRepo(context: Context) {
         get() = prefs.getString(KEY_QUALITY, "720p") ?: "720p"
         set(v) = prefs.edit().putString(KEY_QUALITY, v).apply()
 
+    /** Server video yang diutamakan (1–3). Bila tidak tersedia untuk sebuah episode, pemutar memilih server lain. */
+    var serverUtama: Int
+        get() = prefs.getInt(KEY_SERVER, 1).coerceIn(1, 3)
+        set(v) = prefs.edit().putInt(KEY_SERVER, v.coerceIn(1, 3)).apply()
+
     var autoplayNext: Boolean
         get() = prefs.getBoolean(KEY_AUTOPLAY, true)
         set(v) = prefs.edit().putBoolean(KEY_AUTOPLAY, v).apply()
@@ -1336,6 +1341,7 @@ class KyoraRepo(context: Context) {
 
     private companion object {
         const val KEY_QUALITY = "prefer_quality"
+        const val KEY_SERVER = "prefer_server"
         const val KEY_AUTOPLAY = "autoplay_next"
         const val KEY_GESTURES = "gestures"
         const val KEY_SPEED = "playback_speed"

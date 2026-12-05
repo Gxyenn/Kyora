@@ -165,7 +165,7 @@ fun WatchScreen(
         if (showSpinner) loading = !adaLokal
         error = null
         val slug = currentSlug
-        runCatching { repo.api.episode(slug) }
+        runCatching { repo.api.episode(slug, repo.serverUtama) }
             .onSuccess { ep ->
                 episode = ep
                 // Simpan supaya kembali dari Mini Player bisa memakai data ini lagi (tanpa muat ulang).
@@ -500,6 +500,65 @@ fun WatchScreen(
                                                     }
                                                     if (statusInfo.isNotBlank()) WatchInfoTag(statusInfo)
                                                     if (skorInfo.isNotBlank()) WatchInfoTag("★ $skorInfo")
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Pemilih server: satu respons memuat semua server, jadi berpindah server
+                                    // tinggal mengganti daftar stream (tanpa permintaan baru).
+                                    if (ep.servers.size > 1) {
+                                        Spacer(Modifier.height(16.dp))
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            ep.servers.forEach { sv ->
+                                                val aktifSv = sv.nomor == ep.serverTerpilih
+                                                val pakai = sv.tersedia && sv.streams.isNotEmpty()
+                                                val bentukSv = RoundedCornerShape(14.dp)
+                                                Column(
+                                                    Modifier
+                                                        .weight(1f)
+                                                        .clip(bentukSv)
+                                                        .background(
+                                                            when {
+                                                                aktifSv -> com.kyora.app.ui.theme.KyoraPrimary
+                                                                else -> com.kyora.app.ui.theme.KyoraSecondary
+                                                            }
+                                                        )
+                                                        .clickable(enabled = pakai && !aktifSv) {
+                                                            val baru = ep.copy(
+                                                                streams = sv.streams,
+                                                                streamHeaders = sv.headers.ifEmpty { ep.streamHeaders },
+                                                                serverTerpilih = sv.nomor,
+                                                            )
+                                                            episode = baru
+                                                            PlayerHub.lastEpisode = baru
+                                                            KyoraDownloads.simpanStream(currentSlug, baru.streams)
+                                                            val pref = repo.preferQuality
+                                                            selectedStream =
+                                                                baru.streams.firstOrNull { it.quality.equals(pref, true) }
+                                                                    ?: baru.streams.firstOrNull { it.quality == "720p" }
+                                                                    ?: baru.streams.firstOrNull()
+                                                        }
+                                                        .padding(vertical = 9.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                ) {
+                                                    Text(
+                                                        sv.nama,
+                                                        color = if (aktifSv) Color.White
+                                                        else if (pakai) KyoraForeground
+                                                        else KyoraMutedForeground.copy(alpha = 0.5f),
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                    Text(
+                                                        if (pakai) sv.penyedia else "Tidak tersedia",
+                                                        color = if (aktifSv) Color.White.copy(alpha = 0.8f)
+                                                        else KyoraMutedForeground.copy(alpha = if (pakai) 1f else 0.5f),
+                                                        fontSize = 10.5.sp,
+                                                    )
                                                 }
                                             }
                                         }
