@@ -1588,7 +1588,7 @@ private fun PlayButton(isPlaying: Boolean, isBuffering: Boolean, onClick: () -> 
         Modifier
             .size(64.dp)
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraPrimary)
+            .background(Color.Black.copy(alpha = 0.48f))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1622,7 +1622,7 @@ private fun SideButton(
             .size(48.dp)
             .alpha(alpha)
             .clip(RoundedCornerShape(50))
-            .background(androidx.compose.ui.graphics.lerp(com.kyora.app.ui.theme.KyoraCard, com.kyora.app.ui.theme.KyoraPrimary, 0.22f))
+            .background(Color.Black.copy(alpha = 0.42f))
             .kyoraClickableTight(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1646,7 +1646,7 @@ private fun CircleIconButton(
         Modifier
             .size(size.dp)
             .clip(RoundedCornerShape(50))
-            .background(androidx.compose.ui.graphics.lerp(com.kyora.app.ui.theme.KyoraCard, com.kyora.app.ui.theme.KyoraPrimary, 0.22f))
+            .background(Color.Black.copy(alpha = 0.42f))
             .kyoraClickableTight(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

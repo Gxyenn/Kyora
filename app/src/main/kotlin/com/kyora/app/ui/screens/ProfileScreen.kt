@@ -715,7 +715,7 @@ private fun SignedOutCard(onLogin: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF121A2B))
+            .background(com.kyora.app.ui.theme.KyoraCard)
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

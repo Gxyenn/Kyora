@@ -434,7 +434,7 @@ fun GlobalChatScreen(
                 avatar = {
                     Box(
                         Modifier
-                            .size(40.dp)
+                            .size(34.dp)
                             .clip(RoundedCornerShape(50))
                             .background(gradienChat()),
                         contentAlignment = Alignment.Center,
@@ -443,7 +443,7 @@ fun GlobalChatScreen(
                             if (room?.isAnnouncement == true) KyoraIcons.Campaign else KyoraIcons.Groups,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(17.dp),
                         )
                     }
                 },
@@ -451,7 +451,7 @@ fun GlobalChatScreen(
                     if (akuOwner && room != null && pesan.any { !it.deleted }) {
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(34.dp)
                                 .clip(RoundedCornerShape(13.dp))
                                 .background(KyoraRose.copy(alpha = 0.14f))
                                 .clickable { bersihkanRoom = true },

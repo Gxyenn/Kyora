@@ -80,7 +80,7 @@ fun MiniPlayer(
             .fillMaxWidth()
             .clip(shape)
             // Dasar pekat supaya isi daftar di belakangnya tidak tembus.
-            .background(Color(0xFF121A2B))
+            .background(com.kyora.app.ui.theme.KyoraCard)
             .clickable { onExpand() },
     ) {
     Row(

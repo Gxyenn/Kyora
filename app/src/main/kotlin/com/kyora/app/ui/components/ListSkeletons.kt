@@ -62,7 +62,7 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .padding(horizontal = 13.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF121A2B))
+            .background(com.kyora.app.ui.theme.KyoraCard)
             .padding(8.dp),
     ) {
         KyoraSkeleton(

@@ -154,7 +154,7 @@ fun LampiranPreview(item: Lampiran, onRemove: () -> Unit, onUlang: () -> Unit = 
         Modifier
             .size(86.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF121A2B)),
+            .background(com.kyora.app.ui.theme.KyoraCard),
     ) {
         AsyncImage(
             model = item.uri,

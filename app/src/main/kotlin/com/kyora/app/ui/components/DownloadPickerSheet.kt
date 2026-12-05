@@ -80,8 +80,11 @@ fun DownloadPickerSheet(
     // Pilihan kualitas = kualitas yang benar-benar tersedia menurut data unduhan API.
     val repo = com.kyora.app.KyoraApplication.repo
     var pilihanReal by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(episodeAwal?.slug) {
-        val slug = episodeAwal?.slug
+    // Dari Detail tidak ada episode aktif: pakai episode pertama yang tersedia sebagai acuan
+    // kualitas. Dulu ini kosong sehingga dari Detail selalu "Kualitas belum tersedia".
+    val slugAcuan = episodeAwal?.slug ?: tersedia.firstOrNull()?.slug
+    LaunchedEffect(slugAcuan) {
+        val slug = slugAcuan
         if (slug.isNullOrBlank()) return@LaunchedEffect
         val hasil = runCatching { repo.api.episode(slug) }.getOrNull()
         pilihanReal = hasil?.downloads
@@ -98,6 +101,10 @@ fun DownloadPickerSheet(
         ?: detail.quality?.filter { it.isDigit() }?.toIntOrNull()?.let { "${it}p" }
         ?: "720p"
     var kualitas by remember { mutableStateOf(kualitasAwal) }
+    // Kualitas default ikut data asli begitu termuat (bukan tetap "720p" yang belum tentu ada).
+    LaunchedEffect(pilihanReal) {
+        if (pilihanReal.isNotEmpty() && kualitas !in pilihanReal) kualitas = pilihanReal.first()
+    }
 
     KyoraSheet(onDismiss = onDismiss) {
         SheetHeader(
@@ -115,6 +122,11 @@ fun DownloadPickerSheet(
             )
             return@KyoraSheet
         }
+
+        // Tinggi sheet dibatasi; daftar episode yang mengalah (weight) dan bisa digulir, sehingga
+        // tombol Unduh SELALU utuh di bawah — tidak lagi gepeng/terpotong pada daftar panjang.
+        val tinggiLayar = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+        Column(Modifier.fillMaxWidth().heightIn(max = (tinggiLayar * 0.80f).dp)) {
 
         // ── Kualitas (di atas, supaya area pilih episode lebih lega) ───────────────────
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +225,7 @@ fun DownloadPickerSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 460.dp)
+                .weight(1f, fill = false)
                 .onSizeChanged { tinggiViewport = it.height }
                 .verticalScroll(gulir)
                 .pointerInput(tersedia) {
@@ -352,51 +364,45 @@ fun DownloadPickerSheet(
 
         Spacer(Modifier.height(14.dp))
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (terpilih.isEmpty()) "Pilih episode dulu" else "${terpilih.size} episode · $kualitas",
-                color = KyoraForeground,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
+        // Footer tetap: satu tombol berisi jumlah, kualitas, dan perkiraan ukuran.
         val aktif = terpilih.isNotEmpty()
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .height(56.dp)
+                .clip(RoundedCornerShape(50))
                 .background(if (aktif) KyoraPrimary else KyoraBorder)
                 .clickable(enabled = aktif) {
                     onConfirm(tersedia.filter { it.slug in terpilih }, kualitas)
                 }
-                .padding(vertical = 13.dp),
-            horizontalArrangement = Arrangement.Center,
+                .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 KyoraIcons.Download,
                 contentDescription = null,
                 tint = if (aktif) Color.White else KyoraMutedForeground,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                if (aktif) "Unduh ${terpilih.size} episode" else "Pilih episode dulu",
-                color = if (aktif) Color.White else KyoraMutedForeground,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (aktif) "Unduh ${terpilih.size} episode" else "Pilih episode dulu",
+                    color = if (aktif) Color.White else KyoraMutedForeground,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                if (aktif) {
+                    Text(
+                        "$kualitas · ±${perkiraanUkuran(terpilih.size, kualitas)}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
         }
     }
 }

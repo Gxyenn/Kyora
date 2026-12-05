@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -96,17 +97,16 @@ fun ChatTopBar(
     online: Boolean? = null,
     aksi: @Composable RowScope.() -> Unit = {},
 ) {
-    val bentuk = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
+    // Header ringkas: menyatu dengan latar (tanpa panel/slab), satu baris rapat.
     Row(
         Modifier
             .fillMaxWidth()
-            .background(KyoraCard, bentuk)
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 40.dp)
-        Spacer(Modifier.width(10.dp))
+        ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 38.dp)
+        Spacer(Modifier.width(4.dp))
         Row(
             Modifier
                 .weight(1f)
@@ -123,8 +123,8 @@ fun ChatTopBar(
                 Text(
                     judul,
                     color = KyoraForeground,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -196,12 +196,15 @@ fun ChatKosong(judul: String, keterangan: String) {
  */
 @Composable
 fun ChatDock(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val bentuk = RoundedCornerShape(24.dp)
+    // Dock melayang seperti navbar: kapsul solid sedikit lebih terang dari kartu, bayangan
+    // lembut (bukan garis tepi) supaya tampak mengapung di atas percakapan.
+    val bentuk = RoundedCornerShape(28.dp)
     Column(
         Modifier
             .fillMaxWidth()
+            .shadow(14.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(bentuk)
-            .background(Color(0xFF121A2B))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
             .padding(6.dp),
         content = content,
     )
@@ -420,7 +423,7 @@ fun ChatTopBarRingkas(
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(bentuk)
-            .background(Color(0xFF121A2B))
+            .background(com.kyora.app.ui.theme.KyoraCard)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

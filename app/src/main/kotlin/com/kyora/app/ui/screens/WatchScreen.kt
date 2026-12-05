@@ -692,7 +692,7 @@ private fun EpisodeRow(
                     .size(52.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (unduhanSiap) KyoraViolet.copy(alpha = 0.22f) else com.kyora.app.ui.theme.KacaIsi
+                        if (unduhanSiap) KyoraViolet.copy(alpha = 0.26f) else KyoraBorder
                     )
                     .clickable { onDownload() },
                 contentAlignment = Alignment.Center,
@@ -725,8 +725,9 @@ private fun EpisodeRow(
             val latar by animateColorAsState(
                 targetValue = when {
                     isCurrent -> KyoraViolet.copy(alpha = 0.38f)
-                    sudah -> KyoraViolet.copy(alpha = 0.22f)
-                    else -> com.kyora.app.ui.theme.KacaIsi
+                    sudah -> KyoraViolet.copy(alpha = 0.26f)
+                    // Satu tingkat di atas kartu pembungkus supaya ubin jelas terlihat.
+                    else -> KyoraBorder
                 },
                 label = "epBg",
             )

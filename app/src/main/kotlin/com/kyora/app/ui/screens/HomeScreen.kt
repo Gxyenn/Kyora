@@ -638,7 +638,7 @@ private fun ChatTicker(
             Modifier
                 .fillMaxWidth()
                 .clip(bentukKartu)
-                .background(Color(0xFF121A2B))
+                .background(com.kyora.app.ui.theme.KyoraCard)
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
