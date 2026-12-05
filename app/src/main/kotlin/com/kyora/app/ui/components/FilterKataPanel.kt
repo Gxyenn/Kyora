@@ -91,7 +91,6 @@ fun FilterKataPanel() {
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(22.dp))
             .padding(16.dp),
     ) {
         Text(
@@ -164,7 +163,6 @@ fun FilterKataPanel() {
                     .weight(1f)
                     .clip(RoundedCornerShape(15.dp))
                     .background(KyoraPrimary.copy(alpha = 0.07f))
-                    .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(15.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 BasicTextField(

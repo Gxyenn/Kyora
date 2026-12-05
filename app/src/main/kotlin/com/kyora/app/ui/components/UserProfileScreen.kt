@@ -260,7 +260,6 @@ private fun ProfilIsi(
                     .clip(RoundedCornerShape(50))
                     .background(KyoraCard)
                     // Garis hairline netral — senada kartu lain, bukan bingkai aksen tebal.
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                     .clickable { onEditProfile() }
                     .padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.Center,

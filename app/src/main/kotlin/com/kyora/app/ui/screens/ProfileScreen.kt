@@ -619,7 +619,6 @@ private fun MenuProfil(tiles: List<BentoTile>) {
             .padding(horizontal = 16.dp)
             .clip(bentuk)
             .background(com.kyora.app.ui.theme.PanelGelap)
-            .border(1.dp, com.kyora.app.ui.theme.PanelGaris, bentuk)
             .padding(10.dp),
         // Baris-baris terpisah seperti di Pengaturan, bukan satu daftar bergaris pemisah.
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -717,7 +716,6 @@ private fun SignedOutCard(onLogin: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(Color(0xFF121A2B))
-            .border(1.dp, KyoraHairline, RoundedCornerShape(24.dp))
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

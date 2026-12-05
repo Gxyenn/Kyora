@@ -202,7 +202,6 @@ fun ChatDock(content: @Composable androidx.compose.foundation.layout.ColumnScope
             .fillMaxWidth()
             .clip(bentuk)
             .background(Color(0xFF121A2B))
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .padding(6.dp),
         content = content,
     )
@@ -422,7 +421,6 @@ fun ChatTopBarRingkas(
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(bentuk)
             .background(Color(0xFF121A2B))
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

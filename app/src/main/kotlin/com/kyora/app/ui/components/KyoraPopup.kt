@@ -48,7 +48,6 @@ fun Modifier.permukaanPopup(): Modifier {
     return this
         .clip(bentuk)
         .background(KacaDialog)
-        .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
 }
 
 /** Garis kecil di puncak popup dan sheet — netral, tanpa warna aksen. */

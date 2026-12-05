@@ -162,8 +162,6 @@ fun ChatScreen(
     var hapusPercakapan by remember { mutableStateOf(false) }
     // Pesan yang sedang disorot setelah kutipannya diketuk.
     var sorotId by remember { mutableStateOf<String?>(null) }
-    // Mode layar penuh: sembunyikan header supaya ruang chat lebih lega.
-    var layarPenuh by remember { mutableStateOf(false) }
 
     /**
      * Lompat ke pesan yang dibalas.
@@ -412,7 +410,7 @@ fun ChatScreen(
     ) {
         val namaLawan = lawan?.displayName ?: peerName
 
-        if (!layarPenuh) {
+        run {
             ChatTopBar(
                 judul = namaLawan,
                 online = lawanOnline,
@@ -449,7 +447,7 @@ fun ChatScreen(
                         jarakAwal = 0.dp,
                     )
                 },
-                // Jalan pintas ke kartu profil + mode layar penuh.
+                // Jalan pintas ke kartu profil.
                 aksi = {
                     ChatIconButton(
                         KyoraIcons.Person,
@@ -457,22 +455,7 @@ fun ChatScreen(
                         { onOpenProfile(peerId) },
                         ukuran = 40.dp,
                     )
-                    Spacer(Modifier.width(6.dp))
-                    ChatIconButton(
-                        if (layarPenuh) KyoraIcons.FullscreenExit else KyoraIcons.Fullscreen,
-                        "Layar penuh",
-                        { layarPenuh = !layarPenuh },
-                        ukuran = 40.dp,
-                    )
                 },
-            )
-        } else {
-            // Header ringkas saat layar penuh: pil tunggal, bukan bilah penuh selebar layar.
-            com.kyora.app.ui.components.ChatTopBarRingkas(
-                judul = namaLawan,
-                onBack = onBack,
-                onKeluar = { layarPenuh = false },
-                online = lawanOnline,
             )
         }
 

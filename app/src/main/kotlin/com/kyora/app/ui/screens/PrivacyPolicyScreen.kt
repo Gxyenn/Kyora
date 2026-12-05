@@ -233,7 +233,6 @@ private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.Transparent)
-                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(12.dp))
                         .clickable { onBrowser() }
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                 ) {

@@ -63,7 +63,6 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
             .padding(horizontal = 13.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Color(0xFF121A2B))
-            .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp))
             .padding(8.dp),
     ) {
         KyoraSkeleton(

@@ -176,8 +176,6 @@ fun GlobalChatScreen(
     // Hitung mundur jeda: pesan (sesuai room) dan foto (setelah kirim 2 foto).
     var cooldown by remember { mutableIntStateOf(0) }
     var fotoCooldown by remember { mutableIntStateOf(0) }
-    // Mode layar penuh: sembunyikan header supaya ruang chat lebih lega.
-    var layarPenuh by remember { mutableStateOf(false) }
 
     /**
      * Batas jumlah pesan yang dimuat di layar: **50 pesan terbaru**.
@@ -424,7 +422,7 @@ fun GlobalChatScreen(
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
             .background(KyoraBackground),
     ) {
-        if (!layarPenuh) {
+        run {
             ChatTopBar(
                 judul = room?.name ?: "Chat Global",
                 subjudul = when {
@@ -450,14 +448,7 @@ fun GlobalChatScreen(
                     }
                 },
                 aksi = {
-                    ChatIconButton(
-                        KyoraIcons.Fullscreen,
-                        "Layar penuh",
-                        { layarPenuh = true },
-                        ukuran = 40.dp,
-                    )
                     if (akuOwner && room != null && pesan.any { !it.deleted }) {
-                        Spacer(Modifier.width(6.dp))
                         Box(
                             Modifier
                                 .size(40.dp)
@@ -476,17 +467,10 @@ fun GlobalChatScreen(
                     }
                 },
             )
-        } else {
-            // Header ringkas saat layar penuh: pil tunggal, bukan bilah penuh selebar layar.
-            com.kyora.app.ui.components.ChatTopBarRingkas(
-                judul = room?.name ?: "Chat Global",
-                onBack = onBack,
-                onKeluar = { layarPenuh = false },
-            )
         }
 
         // Pemilih room (kalau ada lebih dari satu).
-        if (!layarPenuh && rooms.size > 1) {
+        if (rooms.size > 1) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -856,7 +840,6 @@ private fun PengumumanItem(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(com.kyora.app.ui.theme.KacaBrush)
-                .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(18.dp))
                 .padding(horizontal = 15.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

@@ -168,7 +168,6 @@ fun AnimeInfoSheet(detail: AnimeDetail, onDismiss: () -> Unit) {
                         Modifier
                             .clip(RoundedCornerShape(50))
                             .background(com.kyora.app.ui.theme.KyoraSecondary)
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     ) {
                         Text(label, color = Color.White.copy(alpha = 0.55f), fontSize = 11.5.sp)

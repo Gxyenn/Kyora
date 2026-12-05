@@ -918,7 +918,6 @@ private fun Composer(
                         .padding(top = 6.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(KyoraPrimary.copy(alpha = 0.12f))
-                        .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(9.dp))
                         .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1026,7 +1025,6 @@ private fun LoginPrompt(onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,

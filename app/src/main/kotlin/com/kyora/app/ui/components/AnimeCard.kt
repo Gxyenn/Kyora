@@ -85,7 +85,6 @@ fun AnimeCard(
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(14.dp))
                 .background(KyoraCard)
-                .border(1.dp, com.kyora.app.ui.theme.KyoraHairlineSoft, RoundedCornerShape(14.dp))
         ) {
             val poster = anime.poster
             if (!poster.isNullOrBlank()) {
@@ -217,7 +216,6 @@ fun AnimeListRow(
             .kyoraClickable(onClick = onClick)
             .clip(shape)
             .background(Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)))
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, shape)
             .padding(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -465,7 +463,6 @@ fun EditorialAnimeCard(
                 .aspectRatio(3f / 4f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(KyoraCard)
-                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(10.dp))
         ) {
             val poster = anime.poster
             if (!poster.isNullOrBlank()) {

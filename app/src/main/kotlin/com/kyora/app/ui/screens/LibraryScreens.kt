@@ -302,7 +302,6 @@ private fun HistoryRow(
             .clip(RoundedCornerShape(18.dp))
             // Kartu transparan: mengikuti latar, bukan blok warna dengan gradasi.
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .clickable { onResume() }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,

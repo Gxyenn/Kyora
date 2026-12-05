@@ -256,7 +256,6 @@ internal fun KartuBagian(
             .fillMaxWidth()
             .clip(bentuk)
             .background(com.kyora.app.ui.theme.PanelGelap)
-            .border(1.dp, com.kyora.app.ui.theme.PanelGaris, bentuk)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

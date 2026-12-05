@@ -54,7 +54,7 @@ var KyoraMutedForeground = Color(0xFFA1ADC4)
  * Gelembung pesan sendiri dan cahaya latar chat memakai warna ini. Karena seluruh aplikasi
  * beraksen violet, warna ini menyatu dengan sisa antarmuka, bukan warna terpisah.
  */
-val KyoraChatFrom = Color(0xFF7C3AED)
+val KyoraChatFrom = Color(0xFF8B5CF6)
 val KyoraChatTo = KyoraChatFrom
 val KyoraChatAccent = Color(0xFF8B5CF6)
 

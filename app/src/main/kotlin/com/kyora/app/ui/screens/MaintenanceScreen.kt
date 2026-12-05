@@ -226,7 +226,6 @@ fun MaintenanceBanner(state: MaintenanceState, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(KyoraAccent.copy(alpha = 0.10f))
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

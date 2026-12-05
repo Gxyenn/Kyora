@@ -238,12 +238,7 @@ private fun ChipJelajah(
         maxLines = 1,
         modifier = modifier
             .clip(shape)
-            .background(if (selected) com.kyora.app.ui.theme.KyoraPrimary else androidx.compose.ui.graphics.Color(0xFF121A2B))
-            .border(
-                1.dp,
-                if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f) else com.kyora.app.ui.theme.KyoraHairline,
-                shape,
-            )
+            .background(if (selected) com.kyora.app.ui.theme.KyoraPrimary else com.kyora.app.ui.theme.KyoraSecondary)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     )

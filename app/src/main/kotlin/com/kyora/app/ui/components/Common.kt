@@ -95,7 +95,6 @@ fun GlassPanel(
             // Kilau + garis refraksi: panel mengambang (navbar, sheet, kontrol pemutar) juga
             // ikut bahasa kaca cair, bukan hanya kartu di dalam layar.
             .background(com.kyora.app.ui.theme.KacaCairKilau)
-            .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, shape)
     ) { content() }
 }
 

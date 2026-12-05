@@ -816,7 +816,6 @@ private fun RelatedCard(anime: Anime, onClick: () -> Unit) {
             .width(106.dp)
             .clip(bentuk)
             .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .clickable { onClick() },
     ) {
         Box(Modifier.fillMaxWidth().height(146.dp)) {
@@ -982,7 +981,6 @@ private fun InfoPanel(d: AnimeDetail) {
                 Modifier
                     .clip(RoundedCornerShape(50))
                     .background(com.kyora.app.ui.theme.KacaBrush)
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1143,7 +1141,6 @@ private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 if (selected) com.kyora.app.ui.theme.KyoraPilihanBrush
                 else com.kyora.app.ui.theme.KacaBrush,
             )
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(50))
             .clickable { onClick() }
             .padding(horizontal = 15.dp, vertical = 8.dp)
     ) {
@@ -1386,7 +1383,6 @@ private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(KyoraPrimary.copy(alpha = 0.12f))
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,

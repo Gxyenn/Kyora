@@ -632,7 +632,6 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                                         }
                                         .clip(RoundedCornerShape(50))
                                         .background(Color.White.copy(alpha = 0.05f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {

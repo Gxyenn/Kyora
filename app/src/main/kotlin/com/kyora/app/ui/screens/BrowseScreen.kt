@@ -405,7 +405,6 @@ private fun MiniGlassChip(label: String) {
         Modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Color.Black.copy(alpha = 0.42f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
             .padding(horizontal = 7.dp, vertical = 2.5.dp)
     ) {
         Text(

@@ -466,7 +466,6 @@ fun WatchScreen(
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .background(KyoraCard)
-                                                .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
                                                 .padding(10.dp),
                                             verticalAlignment = Alignment.Top,
                                         ) {
@@ -957,7 +956,6 @@ private fun WatchInfoCardSkeleton() {
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(18.dp))
             .padding(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -1079,5 +1077,4 @@ private fun Modifier.kartuTonton(): Modifier = this
     .fillMaxWidth()
     .clip(RoundedCornerShape(22.dp))
     .background(KyoraCard)
-    .border(1.dp, com.kyora.app.ui.theme.KyoraHairlineSoft, RoundedCornerShape(22.dp))
     .padding(14.dp)

@@ -214,7 +214,6 @@ fun ChatManagerScreen(
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(50))
                 .background(KyoraInput)
-                .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(50))
                 .padding(horizontal = 18.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -431,7 +430,6 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(24.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -634,7 +632,6 @@ private fun BarisRoom(room: GlobalRoom, onClick: () -> Unit) {
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(24.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

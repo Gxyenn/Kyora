@@ -392,7 +392,7 @@ fun OwnerPanelScreen(
                 Column {
                     Text(entry.email, color = KyoraMutedForeground, fontSize = 11.sp)
                     Spacer(Modifier.height(10.dp))
-                    Text("ALASAN", color = KyoraPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                    Text("ALASAN", color = KyoraRose, fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         entry.reason.ifBlank { "Tidak ada alasan yang dituliskan." },
@@ -793,13 +793,13 @@ fun OwnerPanelScreen(
                                             )
                                             Text(
                                                 "Tolak",
-                                                color = KyoraPrimary,
+                                                color = KyoraRose,
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
-                                                    .background(KyoraPrimary.copy(alpha = 0.12f))
-                                                    .border(1.dp, KyoraPrimary.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                                    .background(KyoraRose.copy(alpha = 0.12f))
+                                                    .border(1.dp, KyoraRose.copy(alpha = 0.4f), RoundedCornerShape(50))
                                                     .clickable(enabled = !busy) {
                                                         scope.launch {
                                                             busy = true
@@ -878,7 +878,6 @@ fun OwnerPanelScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(KyoraPrimary.copy(alpha = 0.10f))
-                                        .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(12.dp))
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -895,7 +894,7 @@ fun OwnerPanelScreen(
                                             .clickable { kandidatAdmin = null },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(KyoraIcons.Close, contentDescription = "Batal", tint = KyoraPrimary, modifier = Modifier.size(14.dp))
+                                        Icon(KyoraIcons.Close, contentDescription = "Batal", tint = KyoraRose, modifier = Modifier.size(14.dp))
                                     }
                                 }
 
@@ -991,7 +990,7 @@ fun OwnerPanelScreen(
                             if (banUntuk == null) {
                                 Button(
                                     onClick = { pilihBan = true },
-                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -1004,15 +1003,15 @@ fun OwnerPanelScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(KyoraPrimary.copy(alpha = 0.10f))
-                                        .border(1.dp, KyoraPrimary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                        .background(KyoraRose.copy(alpha = 0.10f))
+                                        .border(1.dp, KyoraRose.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     UserAvatar(banUntuk?.avatarUrl, banUntuk?.name ?: "", size = 30.dp, frameStyle = banUntuk?.avatarFrame?.ifBlank { null })
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text("Memblokir ${banUntuk?.name}", color = KyoraPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Memblokir ${banUntuk?.name}", color = KyoraRose, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         Text(banUntuk?.email ?: "", color = KyoraMutedForeground, fontSize = 10.sp)
                                     }
                                     Box(
@@ -1022,7 +1021,7 @@ fun OwnerPanelScreen(
                                             .clickable { banUntuk = null; alasanBan = "" },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(KyoraIcons.Close, contentDescription = "Batal", tint = KyoraPrimary, modifier = Modifier.size(14.dp))
+                                        Icon(KyoraIcons.Close, contentDescription = "Batal", tint = KyoraRose, modifier = Modifier.size(14.dp))
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -1058,7 +1057,7 @@ fun OwnerPanelScreen(
                                         }
                                     },
                                     enabled = alasanBan.isNotBlank() && banUntuk != null,
-                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -1098,7 +1097,6 @@ fun OwnerPanelScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(KyoraInput.copy(alpha = 0.5f))
-                                        .border(1.dp, com.kyora.app.ui.theme.KacaGarisBrush, RoundedCornerShape(14.dp))
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -1124,7 +1122,7 @@ fun OwnerPanelScreen(
                                             Icon(
                                                 KyoraIcons.Close,
                                                 contentDescription = "Hapus tautan",
-                                                tint = KyoraPrimary,
+                                                tint = KyoraRose,
                                                 modifier = Modifier.size(15.dp),
                                             )
                                         }
@@ -1158,7 +1156,6 @@ fun OwnerPanelScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(KyoraPrimary.copy(alpha = 0.12f))
-                                    .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(12.dp))
                                     .clickable { sosialLinks = sosialLinks + SocialLink() }
                                     .padding(vertical = 11.dp),
                                 horizontalArrangement = Arrangement.Center,
@@ -1431,7 +1428,7 @@ fun OwnerPanelScreen(
                                         konfirmasiHapus = ""
                                         hapusDialog = true
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraRose),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -1519,7 +1516,7 @@ private fun IdentityCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary)
+                        .background(KyoraRose)
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
@@ -1588,14 +1585,14 @@ private fun TabBar(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (permintaanCount > 99) "99+" else "$permintaanCount",
-                            color = if (aktif) Color.White else KyoraPrimary,
+                            color = if (aktif) Color.White else KyoraRose,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Black,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     if (aktif) Color.White.copy(alpha = 0.22f)
-                                    else KyoraPrimary.copy(alpha = 0.16f)
+                                    else KyoraRose.copy(alpha = 0.16f)
                                 )
                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                         )
@@ -1620,7 +1617,6 @@ private fun PanelSection(
             .fillMaxWidth()
             .clip(bentuk)
             .background(KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
@@ -1685,12 +1681,12 @@ private fun ListRow(
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (it == "DIBLOKIR") KyoraPrimary.copy(alpha = 0.16f) else KyoraAccent.copy(alpha = 0.16f))
+                        .background(if (it == "DIBLOKIR") KyoraRose.copy(alpha = 0.16f) else KyoraAccent.copy(alpha = 0.16f))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {
                     Text(
                         it,
-                        color = if (it == "DIBLOKIR") KyoraPrimary else KyoraAccent,
+                        color = if (it == "DIBLOKIR") KyoraRose else KyoraAccent,
                         fontSize = 7.5.sp,
                         fontWeight = FontWeight.Black,
                     )
@@ -1704,17 +1700,17 @@ private fun ListRow(
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (trailingDanger) KyoraPrimary.copy(alpha = 0.14f) else KyoraPrimary.copy(alpha = 0.16f))
+                    .background(if (trailingDanger) KyoraRose.copy(alpha = 0.14f) else KyoraPrimary.copy(alpha = 0.16f))
                     .border(
                         1.dp,
-                        if (trailingDanger) KyoraPrimary.copy(alpha = 0.5f) else KyoraPrimary.copy(alpha = 0.45f),
+                        if (trailingDanger) KyoraRose.copy(alpha = 0.5f) else KyoraPrimary.copy(alpha = 0.45f),
                         RoundedCornerShape(50),
                     )
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
                 Text(
                     trailingLabel,
-                    color = if (trailingDanger) KyoraPrimary else KyoraPrimary,
+                    color = if (trailingDanger) KyoraRose else KyoraPrimary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1936,7 +1932,7 @@ private fun SaveButton(busy: Boolean, onClick: () -> Unit) {
 private fun PanelNote(text: String) {
     val hurufKecil = text.lowercase()
     val galat = listOf("login google", "diperlukan", "gagal", "tidak", "sabar", "error").any { hurufKecil.contains(it) }
-    val warna = if (galat) KyoraPrimary else KyoraSuccess
+    val warna = if (galat) KyoraRose else KyoraSuccess
     Box(
         Modifier
             .fillMaxWidth()

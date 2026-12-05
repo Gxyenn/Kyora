@@ -1,5 +1,6 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraSecondary
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,12 +77,8 @@ fun GenreChip(
     val shape = RoundedCornerShape(50)
     Box(
         Modifier
-            .kacaCairTipis(shape, elevasi = if (selected) 10.dp else 4.dp)
-            .then(
-                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPilihanBrush)
-                else Modifier
-            )
-            .border(1.dp, com.kyora.app.ui.theme.KacaCairGaris, shape)
+            .clip(shape)
+            .background(if (selected) KyoraPrimary else KyoraSecondary)
             .kyoraClickableTight(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -101,8 +98,7 @@ fun AllGenresChip(onClick: () -> Unit) {
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(KyoraPrimary.copy(alpha = 0.14f))
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(50))
+            .background(KyoraPrimary.copy(alpha = 0.18f))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

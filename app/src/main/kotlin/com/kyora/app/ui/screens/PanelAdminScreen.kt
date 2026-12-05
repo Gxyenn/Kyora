@@ -159,7 +159,7 @@ fun PanelAdminScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(if (mode == "blokir") SolidColor(KyoraPrimary) else KyoraPrimaryBrush)
+                        .background(if (mode == "blokir") SolidColor(KyoraRose) else KyoraPrimaryBrush)
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -222,7 +222,6 @@ fun PanelAdminScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
                         .background(KyoraCard)
-                        .border(1.dp, KacaGaris, RoundedCornerShape(20.dp))
                         .padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -260,7 +259,6 @@ fun PanelAdminScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .background(KyoraCard)
-                            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(20.dp))
                             .padding(16.dp),
                     ) {
                         Text(
@@ -287,7 +285,7 @@ fun PanelAdminScreen(
                             .background(KyoraCard)
                             .border(
                                 1.dp,
-                                (if (mode == "blokir") KyoraPrimary else KyoraPrimary).copy(alpha = 0.35f),
+                                (if (mode == "blokir") KyoraRose else KyoraPrimary).copy(alpha = 0.35f),
                                 RoundedCornerShape(22.dp),
                             )
                             .padding(16.dp),
@@ -425,7 +423,6 @@ fun PanelAdminScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .background(KyoraCard)
-                            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(20.dp))
                             .padding(14.dp),
                     ) {
                         Text(
@@ -470,7 +467,7 @@ fun PanelAdminScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     "Batalkan",
-                                    color = KyoraPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    color = KyoraRose, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
                                         .clickable(enabled = !sibuk) {
@@ -500,7 +497,6 @@ fun PanelAdminScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
                         .background(KyoraCard)
-                        .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(50))
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -579,7 +575,7 @@ private fun TabPilihan(
                 if (!aktif) {
                     SolidColor(Color.Transparent)
                 } else if (bahaya) {
-                    SolidColor(KyoraPrimary)
+                    SolidColor(KyoraRose)
                 } else {
                     KyoraPrimaryBrush
                 }
@@ -621,7 +617,6 @@ private fun KyoraField(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(com.kyora.app.ui.theme.KyoraSecondary)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 14.dp),
         decorationBox = { inner ->
             if (nilai.isBlank()) Text(hint, color = KyoraMutedForeground, fontSize = 11.sp)
@@ -638,7 +633,7 @@ private fun TombolUtama(
     bahaya: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val warna = if (bahaya) KyoraPrimary else KyoraPrimary
+    val warna = if (bahaya) KyoraRose else KyoraPrimary
     Box(
         Modifier
             .fillMaxWidth()
@@ -669,7 +664,7 @@ private fun BarisPengguna(
     dipilih: Boolean,
     onTap: () -> Unit,
 ) {
-    val warnaAksi = if (mode == "blokir") KyoraPrimary else KyoraPrimary
+    val warnaAksi = if (mode == "blokir") KyoraRose else KyoraPrimary
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -740,7 +735,7 @@ private fun PillKecil(teks: String, warna: Color) {
 private fun PanelNote(teks: String, tipe: String) {
     val (bg, tepi, warna) = when (tipe) {
         "sukses" -> Triple(Color(0xFF16302A), Color(0xFF2E7D5B), Color(0xFF7BE3AE))
-        "galat" -> Triple(KyoraPrimary.copy(alpha = 0.10f), KyoraPrimary.copy(alpha = 0.5f), KyoraPrimary)
+        "galat" -> Triple(KyoraRose.copy(alpha = 0.10f), KyoraRose.copy(alpha = 0.5f), KyoraRose)
         else -> Triple(KyoraCard, KyoraBorder.copy(alpha = 0.6f), KyoraMutedForeground)
     }
     Box(

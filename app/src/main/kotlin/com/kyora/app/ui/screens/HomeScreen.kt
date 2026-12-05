@@ -463,7 +463,6 @@ fun KyoraSearchBar(onClick: () -> Unit) {
             // Solid (bukan kaca putih bergradien) supaya senada dengan kartu lain.
             .clip(RoundedCornerShape(50))
             .background(Color(0xFF121A2B))
-            .border(1.dp, KyoraHairline, RoundedCornerShape(50))
             .clickable { onClick() }
             .heightIn(min = 52.dp)
             .padding(start = 18.dp, end = 6.dp),
@@ -640,7 +639,6 @@ private fun ChatTicker(
                 .fillMaxWidth()
                 .clip(bentukKartu)
                 .background(Color(0xFF121A2B))
-                .border(1.dp, KyoraHairline, bentukKartu)
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -757,7 +755,6 @@ private fun GenrePill(
         Modifier
             .clip(bentuk)
             .background(if (unggulan) KyoraPrimary.copy(alpha = 0.14f) else KyoraCard)
-            .border(1.dp, com.kyora.app.ui.theme.KyoraHairline, bentuk)
             .clickable { onClick() }
             .padding(start = 14.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
