@@ -238,7 +238,7 @@ fun HomeScreen(
         val pertama = !HomeFeed.pernahDimuat
         HomeFeed.pernahDimuat = true
         coroutineScope {
-            val r = async { loadSection(recent, "recent-updates", pertama) }
+            val r = async { loadSection(recent, "ongoing", pertama) }
             val s = async { loadSection(selesai, "completed", pertama) }
             val g = async { runCatching { repo.api.genres() }.getOrDefault(HomeFeed.genres) }
             r.await(); s.await()
@@ -252,7 +252,7 @@ fun HomeScreen(
         while (true) {
             delay(90_000)
             coroutineScope {
-                launch { loadSection(recent, "recent-updates", false) }
+                launch { loadSection(recent, "ongoing", false) }
                 launch { loadSection(selesai, "completed", false) }
             }
         }
@@ -302,7 +302,7 @@ fun HomeScreen(
                 }
             }
 
-            // Hero banner: sumbernya UPDATE TERBARU (bukan populer), sudah bisa digeser manual.
+            // Hero banner: sumbernya daftar ONGOING (bukan populer), sudah bisa digeser manual.
             val heroSlides = recent.items.take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
                 item { Reveal(delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
@@ -338,7 +338,7 @@ fun HomeScreen(
                 title = "Update Terbaru",
                 icon = KyoraIcons.NewReleases,
                 delayMs = 300,
-                onSeeAll = { onSeeAll("recent-updates") },
+                onSeeAll = { onSeeAll("ongoing") },
                 onRetry = { reloadToken++ },
                 onOpenAnime = onOpenAnime,
             )

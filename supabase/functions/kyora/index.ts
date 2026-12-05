@@ -674,8 +674,9 @@ function dataPengirim(row: any, peran: string): Record<string, string> {
 /**
  * Pemindaian berkala: cek episode baru dari katalog, lalu rilis aplikasi baru.
  *
- * Sumber episode baru adalah endpoint `recent-updates` penyedia katalog. Id update disimpan
- * sebagai penanda; yang belum pernah terlihat itulah yang dikirim sebagai notifikasi
+ * Sumber episode baru adalah daftar `ongoing` penyedia katalog (endpoint `recent-updates` sudah
+ * dihapus dari API). Penanda unik tiap episode adalah `episode_slug` — atau `<slug>#<episode>`
+ * bila kosong. Penanda yang belum pernah terlihat itulah yang dikirim sebagai notifikasi
  * (maksimal 5 per pemindaian supaya tidak membanjiri).
  */
 async function pushScan() {
@@ -683,14 +684,33 @@ async function pushScan() {
 
   const stateRows = await rows("app_settings?select=value&key=eq.push_state");
   const state: any = stateRows[0]?.value ?? {};
-  const sebelumnya: string[] = Array.isArray(state.last_updates) ? state.last_updates : [];
+  // `last_episodes` adalah nama baru; `last_updates` dibaca sebagai fallback supaya isi state
+  // lama tidak hilang saat pemindaian pertama setelah perubahan ini.
+  const punyaEpisodes = Array.isArray(state.last_episodes);
+  const sebelumnya: string[] = punyaEpisodes
+    ? state.last_episodes
+    : (Array.isArray(state.last_updates) ? state.last_updates : []);
+  // State lama berisi id update (bukan penanda episode), jadi isinya tidak akan cocok dengan
+  // penanda mana pun. Pemindaian pertama setelah perubahan ini hanya dipakai sebagai baseline,
+  // supaya tidak memunculkan rentetan notifikasi palsu.
+  const migrasiState = !punyaEpisodes && sebelumnya.length > 0;
+
+  /** Penanda unik satu episode: `episode_slug`, atau `<slug>#<episode>` bila kosong. */
+  // deno-lint-ignore no-explicit-any
+  const penanda = (x: any): string => {
+    const eps = String(x?.episode_slug ?? "").trim();
+    if (eps) return eps;
+    const slug = String(x?.slug ?? "").trim();
+    return slug ? `${slug}#${String(x?.episode ?? "").trim()}` : "";
+  };
 
   // 1) Episode baru dari katalog.
   let terbaru: any[] = [];
   try {
     // Tanpa `source` (penyebab 404 sejak API privat) dan tanpa `key` di query: kunci dikirim
     // lewat header `X-API-Key`.
-    const url = new URL(`${CATALOG_BASE}${CATALOG_PATH}/recent-updates`);
+    // `recent-updates` sudah tidak ada di API; daftar `ongoing` memuat episode terbaru.
+    const url = new URL(`${CATALOG_BASE}${CATALOG_PATH}/ongoing`);
     url.searchParams.set("page", "1");
     const res = await fetch(url, {
       headers: {
@@ -705,10 +725,22 @@ async function pushScan() {
     console.error("[kyora] scan katalog gagal:", (err as Error).message);
   }
 
-  const ids = terbaru.map((x) => String(x?.update_id ?? "")).filter(Boolean);
+  // Kumpulkan penanda sekali jalan: penanda yang sudah pernah dilihat dilewati, dan penanda
+  // ganda di dalam satu halaman tidak dikirim dua kali.
+  const dilihat = new Set(sebelumnya);
+  const ids: string[] = [];
+  const baru: any[] = [];
+  for (const item of terbaru) {
+    const p = penanda(item);
+    if (!p) continue;
+    ids.push(p);
+    if (dilihat.has(p)) continue;
+    dilihat.add(p);
+    baru.push(item);
+  }
+
   let animeBaru = 0;
-  if (sebelumnya.length && ids.length) {
-    const baru = terbaru.filter((x) => !sebelumnya.includes(String(x?.update_id ?? "")));
+  if (sebelumnya.length && baru.length && !migrasiState) {
     for (const item of baru.slice(0, 5)) {
       const judul = `Episode baru · ${String(item?.title ?? "Anime")}`;
       const isi = item?.episode
@@ -751,15 +783,16 @@ async function pushScan() {
     rilisBaru = true;
   }
 
-  const baru = {
-    last_updates: ids.slice(0, 60),
+  const stateBaru = {
+    // Simpan maksimal 500 penanda terakhir supaya baris app_settings tidak terus membesar.
+    last_episodes: ids.slice(0, 500),
     last_version: versiTerbaru || versiLama,
     updated_at: new Date().toISOString(),
   };
   await rows("app_settings?on_conflict=key", {
     method: "POST",
     headers: MERGE,
-    body: JSON.stringify({ key: "push_state", value: baru, updated_at: new Date().toISOString() }),
+    body: JSON.stringify({ key: "push_state", value: stateBaru, updated_at: new Date().toISOString() }),
   });
 
   return { id_dilihat: ids.length, anime_baru: animeBaru, rilis_baru: rilisBaru, versi: versiTerbaru };

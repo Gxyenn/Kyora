@@ -26,8 +26,9 @@ import kotlinx.coroutines.launch
 
 /** Judul manusiawi untuk setiap aksi katalog VelyDocs. */
 fun actionTitle(action: String): String = when (action) {
+    "ongoing" -> "Update Terbaru"
+    // Alias lama: tautan/notifikasi versi sebelumnya masih bisa membawa action ini.
     "recent-updates" -> "Update Terbaru"
-    "ongoing" -> "Ongoing"
     "popular" -> "Populer"
     "recommended" -> "Rekomendasi"
     "completed" -> "Selesai"

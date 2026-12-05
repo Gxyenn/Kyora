@@ -943,7 +943,7 @@ private fun KyoraShell(
                 route = Routes.LIST,
                 arguments = listOf(navArgument("action") { type = NavType.StringType }),
             ) { entry ->
-                val action = entry.arguments?.getString("action") ?: "recent-updates"
+                val action = entry.arguments?.getString("action") ?: "ongoing"
                 ListScreen(
                     action = action,
                     onOpen = { nav.navigate(Routes.detail(it.slug)) },

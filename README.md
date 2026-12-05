@@ -318,7 +318,7 @@ membuat penyedia membalas **404**.
 
 | Endpoint | Dipakai untuk |
 |---|---|
-| `recent-updates`, `ongoing`, `popular`, `recommended`, `completed`, `hype`, `anime-list` | daftar katalog |
+| `ongoing`, `popular`, `recommended`, `completed`, `hype`, `anime-list` | daftar katalog |
 | `search?q=` | pencarian |
 | `genres`, `genre/{slug}` | filter genre |
 | `type/{slug}` | filter tipe |
@@ -327,8 +327,11 @@ membuat penyedia membalas **404**.
 | `detail/{slug}` | halaman detail |
 | `episode/{slug}` | **sumber video** (daftar `streams` MP4) + `download_qualities` |
 
-Dua endpoint sengaja tidak dipakai:
+Beberapa endpoint sengaja tidak dipakai:
 
+- `recent-updates` — sudah **dihapus dari API** (membalas 404 dan tidak lagi tercantum di
+  `/home`). Beranda, deep link notifikasi, dan daftar "Update Terbaru" sekarang memakai
+  `ongoing`.
 - `random` — API membalas `"No anime found to pick from"`,
   jadi pengacakan diambil dari katalog `popular`.
 - `batch` — kuramanime tidak menyediakan batch; API membalas pesan yang menjelaskan itu.
@@ -345,6 +348,12 @@ Dua endpoint sengaja tidak dipakai:
 Kunci sengaja **tidak ada di layar Setelan**: itu milik pengembang, bukan isian pengguna.
 Nama sumber data juga tidak pernah dikirim klien maupun ditampilkan di antarmuka — semua
 branding aplikasi memakai Gxyenn / VelyDocs.
+
+**Notifikasi episode baru** dideteksi dari daftar `ongoing?page=1`: setiap item punya
+`episode_slug` (mis. `kr-5231__…__episode-11`) yang dipakai sebagai penanda unik — atau
+`<slug>#<episode>` bila kosong. Pemindaian `/push/scan` membandingkan penanda itu dengan state
+`push_state.last_episodes` (maksimal 500 penanda terakhir) dan hanya mengirim notifikasi untuk
+penanda yang belum pernah terlihat, maksimal 5 per pemindaian.
 
 ---
 

@@ -169,7 +169,7 @@ class VelyApi(private val context: Context) {
         return copy(items = sisa, hasNext = hasNext && sisa.isNotEmpty())
     }
 
-    /** `recent-updates` | `ongoing` | `completed` | `popular` | `recommended` | `hype` | `anime-list` */
+    /** `ongoing` (dulu `recent-updates`, kini dihapus dari API) | `completed` | `popular` | `recommended` | `hype` | `anime-list` */
     suspend fun list(action: String, page: Int = 1, refresh: Boolean = false): Page<Anime> =
         (if (refresh) {
             raw(buildUrl("/$action", mapOf("page" to page.toString())), forceRefresh = true)
