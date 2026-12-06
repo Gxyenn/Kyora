@@ -957,11 +957,11 @@ class KyoraRepo(context: Context) {
         set(v) = prefs.edit().putBoolean("popup_level", v).apply()
 
     /** Peringkat donatur Saweria untuk periode `all`, `month`, atau `week`. */
-    fun leaderboardDonasi(period: String): Result<List<DonationLeaderEntry>> =
+    suspend fun leaderboardDonasi(period: String): Result<List<DonationLeaderEntry>> =
         cloud.leaderboardDonasi(period)
 
     /** Peringkat Level (XP). Developer utama sudah dikecualikan di server. */
-    fun leaderboardLevel(limit: Int = 100): Result<List<LevelLeaderEntry>> =
+    suspend fun leaderboardLevel(limit: Int = 100): Result<List<LevelLeaderEntry>> =
         cloud.leaderboardLevel(limit)
 
     /** Detik tontonan yang belum diterima server. */

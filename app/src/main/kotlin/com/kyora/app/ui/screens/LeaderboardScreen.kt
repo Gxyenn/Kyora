@@ -162,7 +162,10 @@ fun LeaderboardScreen(onBack: () -> Unit) {
                         LoadingDots()
                     }
 
-                    galat != null -> ErrorState(galat!!) { percobaan++ }
+                    galat != null -> ErrorState(
+                        message = galat!!,
+                        onRetry = { percobaan++ },
+                    )
 
                     daftar.isEmpty() -> StateMessage(
                         title = "Belum ada donasi",
@@ -201,7 +204,10 @@ fun LeaderboardScreen(onBack: () -> Unit) {
                         LoadingDots()
                     }
 
-                    galatLevel != null -> ErrorState(galatLevel!!) { percobaanLevel++ }
+                    galatLevel != null -> ErrorState(
+                        message = galatLevel!!,
+                        onRetry = { percobaanLevel++ },
+                    )
 
                     daftarLevel.isEmpty() -> StateMessage(
                         title = "Belum ada penonton berlevel",
