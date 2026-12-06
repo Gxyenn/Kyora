@@ -71,7 +71,7 @@ import com.kyora.app.ui.components.OfflineBanner
 import com.kyora.app.ui.components.OfflinePopup
 import com.kyora.app.ui.components.KyoraTab
 import com.kyora.app.ui.screens.AzBrowseScreen
-import com.kyora.app.ui.screens.BrowseScreen
+import com.kyora.app.ui.screens.ExploreScreen
 import com.kyora.app.ui.screens.BanScreen
 import com.kyora.app.ui.components.UserProfileScreen
 import com.kyora.app.ui.screens.ChatManagerScreen
@@ -1251,7 +1251,7 @@ private fun MainPagerScreen(
                 onOpenGlobalChat = onOpenGlobalChat,
             )
 
-            KyoraTab.BROWSE.ordinal -> BrowseScreen(onOpen = onOpenAnime)
+            KyoraTab.BROWSE.ordinal -> ExploreScreen()
 
             KyoraTab.SCHEDULE.ordinal -> ScheduleScreen(onOpen = onOpenAnime, onBack = null)
 

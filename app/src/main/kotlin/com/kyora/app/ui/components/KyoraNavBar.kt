@@ -50,7 +50,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
  */
 enum class KyoraTab(val route: String, val title: String, val icon: ImageVector) {
     HOME("home", "Home", KyoraIcons.Home),
-    BROWSE("browse", "Jelajah", KyoraIcons.Apps),
+    BROWSE("browse", "Explore", KyoraIcons.Apps),
     SCHEDULE("schedule", "Jadwal", KyoraIcons.CalendarMonth),
     LIBRARY("library", "Koleksi", KyoraIcons.Bookmark),
     PROFILE("profile", "Profil", KyoraIcons.Person),
