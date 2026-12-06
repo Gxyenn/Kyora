@@ -13,6 +13,7 @@ import org.json.JSONObject
  * | `broadcast` | popup pengumuman yang muncul saat aplikasi dibuka |
  * | `social` | tautan media sosial pemilik aplikasi |
  * | `update` | info rilis terbaru dari GitHub Release (diisi backend, bukan diketik manual) |
+ * | `donation` | tautan Saweria (`saweria_url`) untuk tombol Donate |
  *
  * Semuanya **opsional**: bila backend tidak bisa dihubungi, nilai bawaannya membuat aplikasi
  * berjalan normal — tidak ada satu pun yang boleh membuat aplikasi tidak bisa dipakai.
@@ -26,6 +27,8 @@ data class RemoteConfig(
     val avatarIcons: List<AvatarIcon> = emptyList(),
     /** Filter kata kasar Chat Global — bisa diatur admin & Developer. */
     val chatFilter: ChatFilterState = ChatFilterState(),
+    /** Tautan donasi Saweria (kunci `donation`). */
+    val donation: DonationConfig = DonationConfig(),
     val update: AppUpdate? = null,
 ) {
     companion object {
@@ -40,6 +43,7 @@ data class RemoteConfig(
                 devComment = DevComment.from(o.optJSONObject("broadcast")),
                 avatarIcons = AvatarIcon.from(o.optJSONObject("avatar_icons")),
                 chatFilter = ChatFilterState.from(o.optJSONObject("chat_filter")),
+                donation = DonationConfig.from(o.optJSONObject("donation")),
                 update = AppUpdate.from(o.optJSONObject("update")),
             )
         }
@@ -88,6 +92,29 @@ data class ChatFilterState(
                 baseWords = daftar(o, "base_words"),
                 baseWordsShort = daftar(o, "base_words_short"),
             )
+        }
+    }
+}
+
+/**
+ * Tautan donasi Saweria.
+ *
+ * Disimpan di `app_settings` dengan kunci `donation`:
+ *     { "saweria_url": "https://saweria.co/<username>" }
+ *
+ * Tautan **tidak pernah ditebak** dari nama pengguna. Bila kosong, tombol Donate tetap tampil
+ * tetapi dialog menjelaskan bahwa donasi belum dibuka dan tombol buka Saweria dinonaktifkan.
+ */
+data class DonationConfig(
+    val saweriaUrl: String = "",
+) {
+    /** Benar bila admin/Developer sudah mengisi tautan Saweria. */
+    val tersedia: Boolean get() = saweriaUrl.isNotBlank()
+
+    companion object {
+        fun from(o: JSONObject?): DonationConfig {
+            if (o == null) return DonationConfig()
+            return DonationConfig(saweriaUrl = o.optString("saweria_url", "").trim())
         }
     }
 }
