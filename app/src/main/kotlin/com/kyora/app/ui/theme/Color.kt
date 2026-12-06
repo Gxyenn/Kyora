@@ -109,7 +109,7 @@ val KyoraSheetBorder = Color.Transparent
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
 val GlassSurface = Color(0xFF282E3F)
 val GlassSurfaceSoft = Color(0x24FFFFFF)
-val GlassNavSurface = Color(0xFA172036)
+val GlassNavSurface = Color(0xFF282E3F)
 val GlassBorder = Color.Transparent
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
