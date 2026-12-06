@@ -104,6 +104,7 @@ import com.kyora.app.ui.theme.KyoraActionFrom
 import com.kyora.app.ui.theme.KyoraActionTo
 import com.kyora.app.ui.theme.KyoraBannerFrom
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.liquidKaca
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraAccent
@@ -261,8 +262,8 @@ fun HomeScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .kyoraAmbientGlow()
     ) {
+        com.kyora.app.ui.theme.LiquidBackdrop()
         LazyColumn(
             Modifier.fillMaxSize(),
             // Posisi gulir beranda juga dipertahankan saat membuka detail lalu kembali.
@@ -461,8 +462,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             // Solid (bukan kaca putih bergradien) supaya senada dengan kartu lain.
-            .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraCard)
+            .liquidKaca(RoundedCornerShape(50))
             .clickable { onClick() }
             .heightIn(min = 52.dp)
             .padding(start = 18.dp, end = 6.dp),
@@ -471,7 +471,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Icon(
             imageVector = KyoraIcons.Search,
             contentDescription = null,
-            tint = KyoraPrimary,
+            tint = com.kyora.app.ui.theme.LiquidGlass.palet.aksen,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(11.dp))
@@ -484,7 +484,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(50))
-                .background(KyoraPrimary)
+                .background(com.kyora.app.ui.theme.LiquidGlass.palet.aksen)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
@@ -637,8 +637,7 @@ private fun ChatTicker(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(bentukKartu)
-                .background(com.kyora.app.ui.theme.KyoraCard)
+                .liquidKaca(bentukKartu)
                 .clickable { onOpenChat() }
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -753,8 +752,7 @@ private fun GenrePill(
     val bentuk = RoundedCornerShape(50)
     Row(
         Modifier
-            .clip(bentuk)
-            .background(if (unggulan) KyoraPrimary.copy(alpha = 0.14f) else KyoraCard)
+            .liquidKaca(bentuk, if (unggulan) 1.6f else 1f)
             .clickable { onClick() }
             .padding(start = 14.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
