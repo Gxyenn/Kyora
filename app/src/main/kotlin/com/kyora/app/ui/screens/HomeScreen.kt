@@ -316,7 +316,7 @@ fun HomeScreen(
             }
 
             // Hero banner: sumbernya daftar ONGOING (bukan populer), sudah bisa digeser manual.
-            val heroSlides = recent.items.take(HERO_SLIDES)
+            val heroSlides = recent.items.filterNot { repo.filterDewasa.tertutup(it.slug) }.take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
                 item { Reveal(delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
@@ -454,7 +454,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 18.dp),
                     )
-                    else -> AnimeGridStatic(state.items, onOpen = onOpenAnime)
+                    else -> AnimeGridStatic(state.items.filterNot { repo.filterDewasa.tertutup(it.slug) }, onOpen = onOpenAnime)
                 }
                 Spacer(Modifier.height(22.dp))
             }
