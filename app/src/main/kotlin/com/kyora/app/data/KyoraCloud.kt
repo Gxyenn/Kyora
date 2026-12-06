@@ -605,6 +605,19 @@ class KyoraCloud {
         }
     }
 
+    /**
+     * Leaderboard Level (XP). Publik seperti leaderboard donatur.
+     *
+     * Developer utama sudah dibuang di server, jadi daftar ini aman ditampilkan apa adanya.
+     */
+    suspend fun leaderboardLevel(limit: Int = 100): Result<List<LevelLeaderEntry>> = runCatching {
+        val data = call("GET", "/leaderboard/level?limit=$limit").optJSONObject("data")
+        val isi = data?.optJSONArray("entries") ?: JSONArray()
+        (0 until isi.length()).mapNotNull { i ->
+            isi.optJSONObject(i)?.let { LevelLeaderEntry.from(it) }
+        }
+    }
+
     /** Ping kehadiran: menandai akun ini sedang online. */
     suspend fun pingKehadiran(): Result<Unit> = runCatching {
         call("POST", "/presence/ping", JSONObject())

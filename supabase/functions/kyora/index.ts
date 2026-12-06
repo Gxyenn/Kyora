@@ -2357,6 +2357,10 @@ const SAWERIA_WEBHOOK_TOKEN =
 const CACHE_DONASI_MS = 30_000;
 const cacheDonasi = new Map<string, { at: number; data: unknown[] }>();
 
+/** Cache leaderboard Level (XP), batasnya sama dengan leaderboard donatur. */
+const CACHE_LEVEL_MS = 30_000;
+const cacheLevel = new Map<string, { at: number; data: unknown[] }>();
+
 /** Ubah byte menjadi hex huruf kecil. */
 function keHex(buf: ArrayBuffer): string {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -3722,6 +3726,47 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }));
       cacheDonasi.set(period, { at: Date.now(), data: entries });
       return ok({ period, entries });
+    }
+
+    /* ---------------------------------------------------------------- leaderboard level ---- */
+    /**
+     * Peringkat Level (XP). **Publik**, seperti leaderboard donatur.
+     *
+     * Developer utama tidak pernah masuk peringkat:
+     *   • `kyora_level_leaderboard` sudah membuang `is_developer = true` dan `tag = 'Developer'`,
+     *   • email di `OWNER_EMAILS` dikirim sebagai `p_exclude_emails`, karena akun pemilik
+     *     selalu berlevel Lv.99999 dan akan menutupi puncak peringkat.
+     *
+     * Query: `limit` (bawaan 100, maksimal 200). Email tidak pernah ikut dikembalikan.
+     */
+    if (path === "/leaderboard/level" && method === "GET") {
+      const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 100), 200));
+      const kunci = `lv:${batas}`;
+      const cached = cacheLevel.get(kunci);
+      if (cached && Date.now() - cached.at < CACHE_LEVEL_MS) {
+        return ok({ entries: cached.data });
+      }
+      const found = await rows("rpc/kyora_level_leaderboard", {
+        method: "POST",
+        body: JSON.stringify({
+          p_limit: batas,
+          p_exclude_emails: Array.from(OWNER_EMAILS),
+        }),
+      });
+      // deno-lint-ignore no-explicit-any
+      const entries = (found as any[]).map((r) => ({
+        rank: Number(r.rank) || 0,
+        user_id: r.user_id ? String(r.user_id) : "",
+        username: String(r.username ?? "Penonton").trim() || "Penonton",
+        avatar_url: proxyAvatar(r.avatar_url),
+        public_id: r.public_id === null || r.public_id === undefined ? "" : String(r.public_id),
+        xp: Number(r.xp) || 0,
+        level: Number(r.level) || 1,
+        tier: String(r.tier ?? "Stone"),
+        tier_index: Number(r.tier_index) || 0,
+      }));
+      cacheLevel.set(kunci, { at: Date.now(), data: entries });
+      return ok({ entries });
     }
 
     /**

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.DonationLeaderEntry
+import com.kyora.app.data.LevelLeaderEntry
 import com.kyora.app.data.KyoraUser
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraAlertDialog
@@ -68,7 +69,8 @@ import com.kyora.app.ui.theme.KyoraViolet
  * Halaman **Leaderboard**.
  *
  * Tab pertama (Donatur) menampilkan peringkat pendukung developer utama lewat Saweria. Tab kedua
- * (Level) masih berupa kerangka — isinya menyusul setelah leaderboard XP disiapkan.
+ * (Level) menampilkan peringkat XP tontonan — akun Developer utama sudah dibuang server, jadi
+ * yang tampil murni penonton.
  *
  * Semua data donatur berasal dari endpoint publik `/leaderboard/donations`; halaman ini tidak
  * memerlukan login, sama seperti donasinya sendiri. Tombol Donate tetap boleh ditekan tanpa
@@ -85,6 +87,11 @@ fun LeaderboardScreen(onBack: () -> Unit) {
     var percobaan by remember { mutableIntStateOf(0) }
     var dialogDonasi by remember { mutableStateOf(false) }
 
+    var daftarLevel by remember { mutableStateOf<List<LevelLeaderEntry>>(emptyList()) }
+    var memuatLevel by remember { mutableStateOf(false) }
+    var galatLevel by remember { mutableStateOf<String?>(null) }
+    var percobaanLevel by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(tab, periode, percobaan) {
         if (tab != 0) return@LaunchedEffect
         memuat = true
@@ -93,6 +100,17 @@ fun LeaderboardScreen(onBack: () -> Unit) {
             .onSuccess { daftar = it }
             .onFailure { galat = it.message ?: "Tidak bisa memuat leaderboard" }
         memuat = false
+    }
+
+    // Tab Level punya pemuatan sendiri supaya membuka Donatur tidak menunggu XP.
+    LaunchedEffect(tab, percobaanLevel) {
+        if (tab != 1) return@LaunchedEffect
+        memuatLevel = true
+        galatLevel = null
+        repo.leaderboardLevel()
+            .onSuccess { daftarLevel = it }
+            .onFailure { galatLevel = it.message ?: "Tidak bisa memuat leaderboard level" }
+        memuatLevel = false
     }
 
     Column(
@@ -112,7 +130,7 @@ fun LeaderboardScreen(onBack: () -> Unit) {
         TombolDonate { dialogDonasi = true }
         Spacer(Modifier.height(12.dp))
 
-        // Dua tab: Donatur (aktif) dan Level (kerangka).
+        // Dua tab: Donatur dan Level.
         Row(
             Modifier
                 .padding(horizontal = 16.dp)
@@ -177,12 +195,43 @@ fun LeaderboardScreen(onBack: () -> Unit) {
                 }
             }
         } else {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                StateMessage(
-                    title = "Segera hadir",
-                    subtitle = "Leaderboard Level akan menampilkan penonton dengan XP tertinggi.",
-                    icon = KyoraIcons.Star,
-                )
+            Box(Modifier.weight(1f)) {
+                when {
+                    memuatLevel -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        LoadingDots()
+                    }
+
+                    galatLevel != null -> ErrorState(galatLevel!!) { percobaanLevel++ }
+
+                    daftarLevel.isEmpty() -> StateMessage(
+                        title = "Belum ada penonton berlevel",
+                        subtitle = "Tonton episode untuk mengumpulkan XP dan masuk peringkat.",
+                        icon = KyoraIcons.Star,
+                    )
+
+                    else -> LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 40.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item {
+                            Text(
+                                "Peringkat dari XP tontonan. Akun Developer tidak ikut diperingkat.",
+                                color = KyoraMutedForeground,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(bottom = 2.dp),
+                            )
+                        }
+                        items(daftarLevel, key = { "${it.rank}-${it.userId}" }) { entri ->
+                            KartuLevel(entri)
+                        }
+                    }
+                }
             }
         }
     }
@@ -569,3 +618,140 @@ private fun warnaPeringkat(rank: Int): Color = when (rank) {
 /** Format angka ala Indonesia: 1234567 → "1.234.567". */
 private fun formatRupiah(nilai: Long): String =
     java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(nilai)
+
+/**
+ * Satu kartu di tab **Level**.
+ *
+ * Isinya: peringkat, avatar, username, chip ID Kyora, tier + level, dan total XP. Email tidak
+ * pernah ditampilkan — server memang tidak mengirimnya.
+ */
+@Composable
+private fun KartuLevel(entri: LevelLeaderEntry) {
+    val bentuk = RoundedCornerShape(18.dp)
+    val aksen = warnaTier(entri.tierIndex)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(bentuk)
+            .background(KyoraCard)
+            .border(
+                width = if (entri.rank <= 3) 1.dp else 0.dp,
+                color = if (entri.rank <= 3) aksen.copy(alpha = 0.45f) else Color.Transparent,
+                shape = bentuk,
+            )
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(aksen.copy(alpha = if (entri.rank <= 3) 0.22f else 0.10f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (entri.rank <= 3) {
+                Icon(
+                    KyoraIcons.Star,
+                    contentDescription = "Peringkat ${entri.rank}",
+                    tint = warnaPeringkat(entri.rank),
+                    modifier = Modifier.size(16.dp),
+                )
+            } else {
+                Text(
+                    "${entri.rank}",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+
+        UserAvatar(
+            avatarUrl = entri.avatarUrl.ifBlank { null },
+            name = entri.username,
+            size = 40.dp,
+        )
+        Spacer(Modifier.width(11.dp))
+
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    entri.username,
+                    color = KyoraForeground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (entri.publicId.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "ID ${entri.publicId}",
+                        color = KyoraPrimary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraPrimary.copy(alpha = 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    entri.tier,
+                    color = aksen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(aksen.copy(alpha = 0.16f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Lv.${entri.level}",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                formatRupiah(entri.xp),
+                color = if (entri.rank <= 3) aksen else KyoraForeground,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.End,
+            )
+            Text(
+                "XP",
+                color = KyoraMutedForeground,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** Warna tier, mengikuti urutan `XpStore.BATAS_TIER` (0 = Stone … 9 = Eternal). */
+private fun warnaTier(indeks: Int): Color = when (indeks) {
+    0 -> Color(0xFF9AA3B2)
+    1 -> Color(0xFFE08A45)
+    2 -> Color(0xFFCBD5E6)
+    3 -> KyoraGold
+    4 -> Color(0xFF2FD27A)
+    5 -> Color(0xFF4FB8FF)
+    6 -> Color(0xFFB076FF)
+    7 -> Color(0xFFFF4D6D)
+    8 -> Color(0xFFFF9F43)
+    else -> Color(0xFFB794FF)
+}

@@ -402,3 +402,36 @@ data class DonationLeaderEntry(
         )
     }
 }
+
+/**
+ * Satu baris **Leaderboard Level** (peringkat XP tontonan).
+ *
+ * `level` dan `tier` dihitung server dari XP dengan aturan yang sama seperti [XpStore]:
+ * `level = xp / 1000 + 1`, tier mengikuti [XpStore.BATAS_TIER]. Akun Developer utama tidak
+ * pernah dikirim server, jadi daftar ini murni penonton.
+ */
+data class LevelLeaderEntry(
+    val rank: Int,
+    val userId: String = "",
+    val username: String,
+    val avatarUrl: String = "",
+    val publicId: String = "",
+    val xp: Long = 0L,
+    val level: Int = 1,
+    val tier: String = "Stone",
+    val tierIndex: Int = 0,
+) {
+    companion object {
+        fun from(o: JSONObject): LevelLeaderEntry = LevelLeaderEntry(
+            rank = o.optInt("rank"),
+            userId = o.optString("user_id"),
+            username = o.optString("username").ifBlank { "Penonton" },
+            avatarUrl = o.optString("avatar_url"),
+            publicId = o.optString("public_id"),
+            xp = o.optLong("xp"),
+            level = o.optInt("level", 1),
+            tier = o.optString("tier").ifBlank { "Stone" },
+            tierIndex = o.optInt("tier_index"),
+        )
+    }
+}
