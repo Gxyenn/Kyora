@@ -99,6 +99,15 @@ class KyoraHiddenFilter(
      */
     val versi: MutableState<Int> = mutableIntStateOf(0)
 
+    /**
+     * Dinaikkan saat judul yang tadi **ditahan** (belum selesai dinilai) ternyata aman.
+     * Layar daftar membacanya untuk memuat ulang, supaya judul aman yang sempat ditahan muncul.
+     */
+    val versiLepas: MutableState<Int> = mutableIntStateOf(0)
+
+    /** Judul yang ditahan dari layar karena belum ada putusan. */
+    private val ditahan: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** Kunci tunggal penyegaran daftar genre; banyak layar bisa memanggil [siapkan] bersamaan. */
     private val kunci = Mutex()
 
@@ -153,10 +162,14 @@ class KyoraHiddenFilter(
         if (usia.startsWith("rx")) return true
         if (usia.contains("hentai")) return true
 
-        if (detail.title.trimStart().startsWith(PENANDA_18)) return true
+        if (judulDewasa(detail.title)) return true
 
         return ditandaiEksplisit(detail.explicit)
     }
+
+    /** Judul berpenanda `[18+]` (daftar maupun detail) langsung dianggap dewasa. */
+    private fun judulDewasa(judul: String): Boolean =
+        judul.trimStart().startsWith(PENANDA_18) || judul.contains(PENANDA_18)
 
     /** Satu genre dianggap dewasa bila slug-nya terdaftar, atau namanya memuat kata itu. */
     private fun ituDewasa(genre: Genre): Boolean {
@@ -188,7 +201,9 @@ class KyoraHiddenFilter(
      * [saringLengkap] supaya judul baru ikut dinilai.
      */
     fun saring(list: List<Anime>): List<Anime> {
-        if (slugs.isEmpty() || list.isEmpty()) return list
+        if (list.isEmpty()) return list
+        list.filter { judulDewasa(it.title) }.forEach { catat(it.slug, true) }
+        if (slugs.isEmpty()) return list
         val hasil = list.filterNot { slugs.contains(it.slug) }
         val dibuang = list.size - hasil.size
         if (dibuang > 0) jumlahDisembunyikan += dibuang
@@ -205,6 +220,9 @@ class KyoraHiddenFilter(
     suspend fun saringLengkap(list: List<Anime>): List<Anime> {
         if (list.isEmpty()) return list
 
+        // Penanda `[18+]` di judul daftar: putusan instan tanpa jaringan.
+        list.filter { judulDewasa(it.title) }.forEach { catat(it.slug, true) }
+
         val tersisa = list.filterNot { slugs.contains(it.slug) }
         val dibuang = list.size - tersisa.size
         if (dibuang > 0) jumlahDisembunyikan += dibuang
@@ -216,9 +234,14 @@ class KyoraHiddenFilter(
         // Dijalankan di [lingkup], bukan di lingkup pemanggil: kalau batas waktu di bawah lewat,
         // penilaian yang belum selesai tetap berjalan sampai tuntas.
         val kerja = belumDinilai.map { anime -> lingkup.async { nilai(anime.slug) } }
-        withTimeoutOrNull(BATAS_TUNGGU_MS) { kerja.awaitAll() }
+        withTimeoutOrNull(BATAS_NILAI_MS) { kerja.awaitAll() }
 
-        return tersisa.filterNot { slugs.contains(it.slug) }
+        // GAGAL TERTUTUP: judul yang masih belum ada putusannya **ditahan**, bukan ditampilkan.
+        // Dulu mereka lolos dan baru hilang beberapa detik kemudian — itulah "filter jebol".
+        // Begitu dinilai aman, [versiLepas] naik dan layar memuat ulang sehingga judulnya muncul.
+        val hasil = tersisa.filter { it.slug.isBlank() || aman.contains(it.slug) }
+        tersisa.filterNot { it in hasil }.forEach { ditahan.add(it.slug) }
+        return hasil.filterNot { slugs.contains(it.slug) }
     }
 
     /**
@@ -268,6 +291,7 @@ class KyoraHiddenFilter(
                     true
                 }
             }
+            ditahan.remove(slug)
             if (baru) {
                 jumlahDisembunyikan += 1
                 simpan(KEY_DEWASA, slugs)
@@ -279,6 +303,7 @@ class KyoraHiddenFilter(
                 if (aman.size > MAKS_AMAN) aman.clear()
             }
             simpan(KEY_AMAN, aman)
+            if (ditahan.remove(slug)) versiLepas.value += 1
         }
     }
 
@@ -338,7 +363,10 @@ class KyoraHiddenFilter(
         private const val BATAS_TUNGGU_MS = 2_500L
 
         /** Berapa permintaan detail yang boleh berjalan bersamaan saat menilai. */
-        private const val KONKURENSI = 6
+        private const val KONKURENSI = 10
+
+        /** Batas menunggu penilaian judul baru sebelum daftar digambar (judul sisanya ditahan). */
+        private const val BATAS_NILAI_MS = 8_000L
 
         /** Batas jumlah slug yang disimpan sebagai "sudah dinilai aman". */
         private const val MAKS_AMAN = 20_000

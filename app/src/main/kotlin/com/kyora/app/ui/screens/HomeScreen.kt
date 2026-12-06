@@ -247,6 +247,18 @@ fun HomeScreen(
         }
     }
 
+    // Judul aman yang tadi ditahan penyaring (belum selesai dinilai) dimunculkan lewat muat ulang.
+    val versiLepas = repo.filterDewasa.versiLepas.value
+    LaunchedEffect(versiLepas) {
+        if (versiLepas > 0) {
+            delay(1_500)
+            coroutineScope {
+                launch { loadSection(recent, "ongoing", false) }
+                launch { loadSection(selesai, "completed", false) }
+            }
+        }
+    }
+
     // Penyegaran berkala: selama beranda terbuka, daftar ikut terbarui sendiri kalau API punya
     // data baru. Isinya hanya diperbarui di tempat — tidak dikosongkan lebih dulu.
     LaunchedEffect(reloadToken) {

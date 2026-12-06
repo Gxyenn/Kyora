@@ -34,7 +34,8 @@ class KyoraMessagingService : FirebaseMessagingService() {
         // dulu hanya `"episode"` yang diperiksa, sehingga notifikasi judul dewasa lolos begitu
         // saja. Balasan komentar (`komentar`) dan chat (`chat`) memang tidak disaring.
         val jenisEpisode = jenis.isBlank() || jenis == "anime" || jenis == "episode"
-        if (jenisEpisode && isDewasa(this, data)) {
+        val teksNotif = listOfNotNull(pesan.notification?.title, pesan.notification?.body, data["title"], data["body"])
+        if (jenisEpisode && (teksNotif.any { it.contains("[18+]") } || isDewasa(this, data))) {
             // Judul dewasa: jangan tampilkan notifikasi sama sekali.
             return
         }
@@ -80,9 +81,16 @@ class KyoraMessagingService : FirebaseMessagingService() {
         val animeSlug = (data["slug"] ?: "").trim()
         if (animeSlug.isNotBlank() && slugs.contains(animeSlug)) return true
 
+        // Slug episode berbentuk `5039__judul-anime__episode-2` (atau `judul-anime-episode-12`).
+        // Semua kandidat slug anime diperiksa, bukan hanya satu bentuk.
         val episodeSlug = (data["episode"] ?: "").trim()
         if (episodeSlug.isBlank()) return false
-        val dariEpisode = episodeSlug.substringBefore("-episode-")
-        return dariEpisode.isNotBlank() && slugs.contains(dariEpisode)
+        val kandidat = buildSet {
+            add(episodeSlug.substringBefore("__episode-"))
+            add(episodeSlug.substringBefore("-episode-"))
+            episodeSlug.split("__").filter { it.isNotBlank() && !it.startsWith("episode-") }
+                .let { bagian -> bagian.forEach { add(it) }; if (bagian.size > 1) add(bagian.joinToString("__")) }
+        }
+        return kandidat.any { it.isNotBlank() && slugs.contains(it) }
     }
 }
