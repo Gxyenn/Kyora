@@ -215,7 +215,7 @@ fun AnimeListRow(
             .padding(horizontal = 13.dp)
             .kyoraClickable(onClick = onClick)
             .clip(shape)
-            .background(Brush.horizontalGradient(listOf(KyoraSecondary, KyoraCard)))
+            .background(KyoraCard)
             .padding(8.dp),
         verticalAlignment = Alignment.Top,
     ) {

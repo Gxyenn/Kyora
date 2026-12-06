@@ -267,10 +267,8 @@ fun ActionRow(
                 .size(30.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        if (danger) listOf(Color(0xFFFF6B6B), Color(0xFFC92A2A))
-                        else com.kyora.app.ui.theme.gradienDari(label),
-                    ),
+                    if (danger) Color(0xFFEF4444)
+                    else com.kyora.app.ui.theme.gradienDari(label).first(),
                 ),
             contentAlignment = Alignment.Center,
         ) {

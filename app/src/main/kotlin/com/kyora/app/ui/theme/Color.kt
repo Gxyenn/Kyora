@@ -197,7 +197,8 @@ val KyoraTagIsi: Color
 val KyoraTagTeks: Color
     get() = androidx.compose.ui.graphics.lerp(KyoraPrimary, Color.White, 0.45f)
 
-val KyoraBiruPopup = Color(0xFF7C3AED)
+val KyoraBiruPopup: Color
+    get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary)
 
 /**
  * Palet gradien ikon — **aneka warna** lagi, seperti versi awal Kyora.
