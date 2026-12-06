@@ -474,9 +474,9 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
             1f to Color(0xFF040406),
         )
         // kyora: semburat ungu hanya di bagian atas, lalu rata di warna latar.
+        // Dibuat rata supaya warnanya SAMA dengan splash/login (yang berlatar KyoraBackground polos).
         else -> Brush.verticalGradient(
-            0f to KyoraBackground.lerpMenuju(atas, 0.20f),
-            0.32f to KyoraBackground,
+            0f to KyoraBackground,
             1f to KyoraBackground,
         )
     }
@@ -503,6 +503,7 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
     val gaya = StyleStore.aktif.value
     val aksen = gaya.aksen
     val efek = gaya.efek
+    val waktuGelembung = rememberWaktuGelembung()
 
     // Satu denyut bersama untuk seluruh partikel — hanya satu Canvas yang digambar ulang.
     val waktu by rememberInfiniteTransition(label = "latarAplikasi").animateFloat(
@@ -529,6 +530,10 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
         // Latar dipilih di sini, bukan oleh masing-masing layar — jadi pilihan tema berlaku di
         // SEMUA layar, bukan hanya yang kebetulan memakainya.
         drawRect(brush = kyoraBackdropBrush())
+
+        // Gelembung lembut yang sama persis dengan splash/login (jam bersama, jadi tidak melompat
+        // saat layar berganti). Hanya bila pengguna tidak memilih efek latar lain.
+        if (efek.id == "mati") gambarGelembung(waktuGelembung.value)
 
         // Latar bawaan "Kyora" sengaja TIDAK diberi cahaya ungu: pengguna meminta latar hitam
         // bersih tanpa gradasi ungu. Cahaya ambient hanya digambar untuk gaya latar lain,
