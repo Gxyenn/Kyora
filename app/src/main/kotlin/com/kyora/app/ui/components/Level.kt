@@ -104,7 +104,7 @@ private fun DrawScope.at(r: Float, x: Float, y: Float) = Offset(center.x + r * x
 private fun DrawScope.titik(jari: Float, sudut: Float) =
     Offset(center.x + jari * cos(sudut), center.y + jari * sin(sudut))
 
-private fun poli(vararg o: Offset): Path = Path().apply {
+private fun poli(o: List<Offset>): Path = Path().apply {
     o.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
     close()
 }
@@ -150,25 +150,25 @@ private fun gelap(c: Color, k: Float = 0.5f) = lerp(c, Color.Black, k)
 
 /** Stone: batu bersisi, tanpa animasi. */
 private fun DrawScope.gambarBatu(r: Float, t: Tier) {
-    val badan = poli(
+    val badan = poli(listOf(
         at(r, -0.62f, 0.22f), at(r, -0.48f, -0.2f), at(r, -0.12f, -0.5f),
         at(r, 0.32f, -0.42f), at(r, 0.62f, -0.04f), at(r, 0.52f, 0.38f), at(r, 0.05f, 0.52f),
-    )
+    ))
     drawPath(
         badan,
         Brush.linearGradient(listOf(t.aksen, t.warna, gelap(t.warna, 0.55f)), start = at(r, -0.5f, -0.5f), end = at(r, 0.5f, 0.55f)),
     )
-    drawPath(poli(at(r, -0.48f, -0.2f), at(r, -0.12f, -0.5f), at(r, 0.05f, 0f)), Color.White.copy(alpha = 0.22f))
-    drawPath(poli(at(r, 0.05f, 0f), at(r, 0.32f, -0.42f), at(r, 0.62f, -0.04f)), Color.White.copy(alpha = 0.1f))
-    drawPath(poli(at(r, 0.05f, 0f), at(r, 0.52f, 0.38f), at(r, 0.05f, 0.52f)), Color.Black.copy(alpha = 0.22f))
+    drawPath(poli(listOf(at(r, -0.48f, -0.2f), at(r, -0.12f, -0.5f), at(r, 0.05f, 0f))), Color.White.copy(alpha = 0.22f))
+    drawPath(poli(listOf(at(r, 0.05f, 0f), at(r, 0.32f, -0.42f), at(r, 0.62f, -0.04f))), Color.White.copy(alpha = 0.1f))
+    drawPath(poli(listOf(at(r, 0.05f, 0f), at(r, 0.52f, 0.38f), at(r, 0.05f, 0.52f))), Color.Black.copy(alpha = 0.22f))
     drawPath(badan, Color.White.copy(alpha = 0.35f), style = Stroke(r * 0.03f))
 }
 
 /** Satu batang logam (sisi atas + sisi depan). Dipakai Bronze, Silver, dan Gold. */
 private fun DrawScope.batang(r: Float, dx: Float, dy: Float, s: Float, warna: Color, aksen: Color, q: Float) {
     fun k(x: Float, y: Float) = at(r, dx + s * x, dy + s * y)
-    val atas = poli(k(-0.42f, -0.22f), k(0.42f, -0.22f), k(0.66f, 0.10f), k(-0.66f, 0.10f))
-    val depan = poli(k(-0.66f, 0.10f), k(0.66f, 0.10f), k(0.52f, 0.40f), k(-0.52f, 0.40f))
+    val atas = poli(listOf(k(-0.42f, -0.22f), k(0.42f, -0.22f), k(0.66f, 0.10f), k(-0.66f, 0.10f)))
+    val depan = poli(listOf(k(-0.66f, 0.10f), k(0.66f, 0.10f), k(0.52f, 0.40f), k(-0.52f, 0.40f)))
     drawPath(depan, Brush.linearGradient(listOf(warna, gelap(warna)), start = k(0f, 0.10f), end = k(0f, 0.40f)))
     drawPath(atas, Brush.linearGradient(listOf(aksen, warna), start = k(0f, -0.22f), end = k(0f, 0.10f)))
     drawLine(Color.White.copy(alpha = 0.7f), k(-0.66f, 0.10f), k(0.66f, 0.10f), r * 0.02f)
@@ -203,15 +203,15 @@ private fun DrawScope.gambarGold(r: Float, t: Tier, p: Float, q: Float) {
 private fun DrawScope.gambarEmerald(r: Float, t: Tier, n: Float, q: Float) {
     val luar = (0 until 6).map { titik(r * 0.66f, (it / 6f) * TAU - 1.5708f) }
     val dalam = (0 until 6).map { titik(r * 0.34f, (it / 6f) * TAU - 1.5708f) }
-    val badan = poli(*luar.toTypedArray())
+    val badan = poli(luar)
     drawPath(badan, Brush.linearGradient(listOf(t.aksen, t.warna, gelap(t.warna, 0.55f)), start = at(r, -0.5f, -0.6f), end = at(r, 0.5f, 0.6f)))
     repeat(6) { i ->
         val j = (i + 1) % 6
-        val sisi = poli(luar[i], luar[j], dalam[j], dalam[i])
+        val sisi = poli(listOf(luar[i], luar[j], dalam[j], dalam[i]))
         drawPath(sisi, (if (i % 2 == 0) Color.White else Color.Black).copy(alpha = if (i % 2 == 0) 0.18f else 0.16f))
     }
-    drawPath(poli(*dalam.toTypedArray()), Color.White.copy(alpha = 0.18f + 0.18f * n))
-    drawPath(poli(*dalam.toTypedArray()), Color.White.copy(alpha = 0.5f), style = Stroke(r * 0.02f))
+    drawPath(poli(dalam), Color.White.copy(alpha = 0.18f + 0.18f * n))
+    drawPath(poli(dalam), Color.White.copy(alpha = 0.5f), style = Stroke(r * 0.02f))
     drawPath(badan, Color.White.copy(alpha = 0.6f), style = Stroke(r * 0.03f))
     kilatan(badan, r, q)
 }
@@ -219,11 +219,11 @@ private fun DrawScope.gambarEmerald(r: Float, t: Tier, n: Float, q: Float) {
 /** Berlian potongan brilian; dipakai Sapphire dan Eternal. */
 private fun DrawScope.berlian(r: Float, s: Float, dy: Float, warna: Color, aksen: Color, q: Float) {
     fun k(x: Float, y: Float) = at(r, s * x, dy + s * y)
-    val badan = poli(k(-0.34f, -0.46f), k(0.34f, -0.46f), k(0.6f, -0.14f), k(0f, 0.56f), k(-0.6f, -0.14f))
+    val badan = poli(listOf(k(-0.34f, -0.46f), k(0.34f, -0.46f), k(0.6f, -0.14f), k(0f, 0.56f), k(-0.6f, -0.14f)))
     drawPath(badan, Brush.linearGradient(listOf(aksen, warna, gelap(warna, 0.5f)), start = k(-0.5f, -0.5f), end = k(0.5f, 0.55f)))
-    drawPath(poli(k(-0.34f, -0.46f), k(0f, -0.46f), k(-0.2f, -0.14f)), Color.White.copy(alpha = 0.35f))
-    drawPath(poli(k(0f, -0.46f), k(0.34f, -0.46f), k(0.2f, -0.14f)), Color.Black.copy(alpha = 0.1f))
-    drawPath(poli(k(-0.2f, -0.14f), k(0.2f, -0.14f), k(0f, 0.56f)), Color.White.copy(alpha = 0.16f))
+    drawPath(poli(listOf(k(-0.34f, -0.46f), k(0f, -0.46f), k(-0.2f, -0.14f))), Color.White.copy(alpha = 0.35f))
+    drawPath(poli(listOf(k(0f, -0.46f), k(0.34f, -0.46f), k(0.2f, -0.14f))), Color.Black.copy(alpha = 0.1f))
+    drawPath(poli(listOf(k(-0.2f, -0.14f), k(0.2f, -0.14f), k(0f, 0.56f))), Color.White.copy(alpha = 0.16f))
     drawLine(Color.White.copy(alpha = 0.55f), k(-0.6f, -0.14f), k(0.6f, -0.14f), r * 0.02f)
     drawLine(Color.White.copy(alpha = 0.35f), k(-0.2f, -0.14f), k(0f, 0.56f), r * 0.015f)
     drawLine(Color.White.copy(alpha = 0.35f), k(0.2f, -0.14f), k(0f, 0.56f), r * 0.015f)
