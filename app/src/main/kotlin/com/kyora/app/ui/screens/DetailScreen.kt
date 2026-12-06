@@ -800,6 +800,8 @@ private fun RelatedRail(list: List<Anime>, onOpen: (Anime) -> Unit) {
 /** Poster dengan hubungan/tipe di atasnya, skor di pojok bawah, dan judul di bawah poster. */
 @Composable
 private fun RelatedCard(anime: Anime, onClick: () -> Unit) {
+    // Judul dewasa tidak pernah digambar (lihat AnimeCard).
+    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
     val bentuk = RoundedCornerShape(14.dp)
     Column(
         Modifier
@@ -1389,6 +1391,8 @@ private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit)
 
 @Composable
 private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
+    // Judul dewasa tidak pernah digambar (lihat AnimeCard).
+    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
     Row(
         Modifier
             .fillMaxWidth()

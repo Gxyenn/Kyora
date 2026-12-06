@@ -251,13 +251,40 @@ class KyoraHiddenFilter(
      * langkah ini judul dewasa masih bisa muncul di bagian "Terkait" atau "Rekomendasi" pada
      * halaman anime yang sepenuhnya aman.
      */
-    fun saringDetail(detail: AnimeDetail): AnimeDetail {
-        if (slugs.isEmpty()) return detail
+    suspend fun saringDetail(detail: AnimeDetail): AnimeDetail {
+        if (detail.related.isEmpty() && detail.recommendations.isEmpty()) return detail
+        // Dinilai sekaligus lewat [saringLengkap], bukan [saring]: judul dewasa yang BELUM
+        // dikenal tidak boleh lolos hanya karena belum ada di daftar. Dua daftar digabung agar
+        // menunggunya satu kali (maks [BATAS_TUNGGU_MS]), bukan dua kali berturutan.
+        val layak = saringLengkap(detail.related + detail.recommendations)
+            .mapTo(HashSet()) { it.slug }
         return detail.copy(
-            related = saring(detail.related),
-            recommendations = saring(detail.recommendations),
+            related = detail.related.filter { it.slug in layak },
+            recommendations = detail.recommendations.filter { it.slug in layak },
         )
     }
+
+    /**
+     * Putusan **satu** judul, menunggu penilaiannya selesai.
+     *
+     * Hasilnya `true` = dewasa, `false` = aman, `null` = belum bisa dipastikan (jaringan/API
+     * gagal). Dipakai jalur yang tidak punya kartu untuk "menghilang belakangan" — terutama
+     * notifikasi push: begitu ditampilkan, ia tidak bisa ditarik kembali, jadi judul yang belum
+     * dikenal harus dinilai **sebelum** notifikasinya dibuat.
+     */
+    suspend fun periksa(slug: String): Boolean? {
+        val s = slug.trim()
+        if (s.isBlank()) return null
+        if (s in slugs) return true
+        if (s in aman) return false
+        val detail = runCatching { api.detail(s) }.getOrNull() ?: return null
+        val dewasa = tersembunyiDetail(detail)
+        catat(s, dewasa)
+        return dewasa
+    }
+
+    /** Apakah anime pemilik episode ini tersembunyi. Slug episode: `judul-anime-episode-12`. */
+    fun tertutupEpisode(episodeSlug: String): Boolean = tertutup(slugAnimeDariEpisode(episodeSlug))
 
     /* ------------------------------------------------------------------ penilaian ---- */
 
@@ -379,5 +406,9 @@ class KyoraHiddenFilter(
 
         /** Genre yang seluruh judulnya disembunyikan. */
         val KATEGORI_DEWASA = setOf("hentai")
+
+        /** Slug anime dari slug episode: `judul-anime-episode-12` → `judul-anime`. */
+        fun slugAnimeDariEpisode(episodeSlug: String): String =
+            episodeSlug.trim().substringBefore("-episode-")
     }
 }

@@ -5,9 +5,12 @@ import android.content.SharedPreferences
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.kyora.app.KyoraApplication
+import com.kyora.app.data.KyoraHiddenFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Penerima notifikasi Firebase Cloud Messaging.
@@ -33,13 +36,6 @@ class KyoraMessagingService : FirebaseMessagingService() {
         // Function), sedangkan penanda lama memakai `"episode"`. Keduanya harus dikenali —
         // dulu hanya `"episode"` yang diperiksa, sehingga notifikasi judul dewasa lolos begitu
         // saja. Balasan komentar (`komentar`) dan chat (`chat`) memang tidak disaring.
-        val jenisEpisode = jenis.isBlank() || jenis == "anime" || jenis == "episode"
-        val teksNotif = listOfNotNull(pesan.notification?.title, pesan.notification?.body, data["title"], data["body"])
-        if (jenisEpisode && (teksNotif.any { it.contains("[18+]") } || isDewasa(this, data))) {
-            // Judul dewasa: jangan tampilkan notifikasi sama sekali.
-            return
-        }
-
         val judul = pesan.notification?.title
             ?: data["title"]
             ?: "Kyora"
@@ -47,6 +43,13 @@ class KyoraMessagingService : FirebaseMessagingService() {
             ?: data["body"]
             ?: data["message"]
             ?: "Ada kabar baru di Kyora."
+
+        val jenisEpisode = jenis.isBlank() || jenis == "anime" || jenis == "episode"
+        if (jenisEpisode && perluDisembunyikan(this, data, judul, isi)) {
+            // Judul dewasa: jangan tampilkan notifikasi sama sekali.
+            return
+        }
+
         // `data` membawa tujuan notifikasi (jenis, episode/komentar, atau id pengirim chat).
         // Diteruskan apa adanya supaya mengetuk notifikasi membuka layar yang benar.
         PushNotifier.tampilkan(this, judul, isi, data)
@@ -62,7 +65,44 @@ class KyoraMessagingService : FirebaseMessagingService() {
     }
 
     /**
-     * Benar bila notifikasi ini milik judul dewasa.
+     * Keputusan akhir: notifikasi episode ini dibuang atau tidak.
+     *
+     * Notifikasi yang sudah tampil tidak bisa ditarik kembali, jadi — berbeda dengan kartu di
+     * layar yang bisa menghilang belakangan — penilaiannya harus selesai **sebelum** ditampilkan.
+     * Dulu hanya daftar slug di cache yang dicek, padahal daftar itu cuma berisi judul yang
+     * sudah pernah dinilai: episode baru dari judul dewasa yang belum dikenal lolos begitu saja.
+     *
+     *  1. Slug sudah ada di daftar dewasa → buang (tanpa jaringan).
+     *  2. Teks notifikasi memuat penanda dewasa (`[18+]`, `hentai`) → buang.
+     *  3. Judul belum dikenal → dinilai lewat halaman detailnya. Gagal/timeout dianggap **tidak
+     *     aman**: lebih baik satu notifikasi tertunda daripada konten dewasa bocor.
+     */
+    private fun perluDisembunyikan(
+        context: Context,
+        data: Map<String, String>,
+        judul: String,
+        isi: String,
+    ): Boolean {
+        if (isDewasa(context, data)) return true
+
+        val teks = "$judul $isi".lowercase()
+        if (teks.contains("[18+]") || teks.contains("hentai")) return true
+
+        val slug = (data["slug"] ?: "").trim()
+            .ifBlank { KyoraHiddenFilter.slugAnimeDariEpisode(data["episode"] ?: "") }
+        if (slug.isBlank()) return false // tidak ada yang bisa dinilai (bukan kabar judul tertentu)
+
+        // FCM memberi layanan ini sekitar 10 detik; sisakan ruang untuk menampilkan notifikasi.
+        val putusan = runCatching {
+            runBlocking {
+                withTimeoutOrNull(BATAS_NILAI_MS) { KyoraApplication.repo.filterDewasa.periksa(slug) }
+            }
+        }.getOrNull()
+        return putusan != false
+    }
+
+    /**
+     * Benar bila notifikasi ini milik judul dewasa **yang sudah dikenal**.
      *
      * Daftar slug-nya dibaca dari SharedPreferences yang diisi [KyoraHiddenFilter].
      *
@@ -92,5 +132,10 @@ class KyoraMessagingService : FirebaseMessagingService() {
                 .let { bagian -> bagian.forEach { add(it) }; if (bagian.size > 1) add(bagian.joinToString("__")) }
         }
         return kandidat.any { it.isNotBlank() && slugs.contains(it) }
+    }
+
+    private companion object {
+        /** Batas menunggu penilaian satu judul sebelum notifikasi dianggap tidak aman. */
+        const val BATAS_NILAI_MS = 7_000L
     }
 }

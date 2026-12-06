@@ -316,7 +316,12 @@ fun HomeScreen(
             }
 
             // Hero banner: sumbernya daftar ONGOING (bukan populer), sudah bisa digeser manual.
-            val heroSlides = recent.items.filterNot { repo.filterDewasa.tertutup(it.slug) }.take(HERO_SLIDES)
+            // Judul dewasa dibuang di sini, bukan dibiarkan digambar kosong: kalau slide-nya
+            // tetap ada, pager menyisakan halaman kosong. `tertutup` membaca versi penyaring, jadi
+            // slide ikut hilang begitu sebuah judul baru selesai dinilai dewasa.
+            val heroSlides = recent.items
+                .filterNot { repo.filterDewasa.tertutup(it.slug) }
+                .take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
                 item { Reveal(delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }

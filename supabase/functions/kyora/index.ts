@@ -987,8 +987,13 @@ async function pushScan() {
 
   let animeBaru = 0;
   if (sebelumnya.length && baru.length && !migrasiState) {
-    for (const item of baru.slice(0, 5)) {
-      if (await judulDewasaServer(item)) continue; // jangan kirim notifikasi konten dewasa
+    // Judul dewasa tidak pernah dikirim sebagai notifikasi. Kandidat dinilai berurutan (maks 12)
+    // dan hanya 5 aman pertama yang dikirim. Gagal menilai = dianggap dewasa (fail-closed).
+    let terkirim = 0;
+    for (const item of baru.slice(0, 12)) {
+      if (terkirim >= 5) break;
+      if (await judulDewasaServer(item)) continue;
+      terkirim++;
       const judul = `Episode baru · ${String(item?.title ?? "Anime")}`;
       const isi = item?.episode
         ? `${String(item.episode)} sudah bisa ditonton di Kyora`

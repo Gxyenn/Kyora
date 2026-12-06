@@ -1086,6 +1086,8 @@ class KyoraRepo(context: Context) {
      */
     fun historyByAnime(limit: Int = 60): List<HistoryEntry> =
         history(500)
+            // Hanya disaring saat ditampilkan; data aslinya tidak dihapus (lihat `history`).
+            .filterNot { filterDewasa.tersembunyi(it.animeSlug) }
             .groupBy { it.animeSlug }
             .mapNotNull { (_, daftar) ->
                 // Episode tertinggi menang; bila nomornya sama, yang paling baru diperbarui menang.

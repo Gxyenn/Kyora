@@ -120,7 +120,7 @@ fun LeaderboardScreen(onBack: () -> Unit) {
     ) {
         KyoraPageTitle(
             title = "Leaderboard",
-            subtitle = "Dukungan untuk developer utama",
+            subtitle = if (tab == 0) "Dukungan untuk developer utama" else "Peringkat XP dari waktu menonton",
             onBack = onBack,
             modifier = Modifier.padding(horizontal = 16.dp),
             ringkas = true,
