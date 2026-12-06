@@ -110,6 +110,21 @@ fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color = Color.White, aksenD
     val h = size.height
     val w = size.width
 
+    // Dua gumpal cahaya putih sangat lembut (netral, tanpa warna) yang melayang pelan. Memberi
+    // kaca di atasnya variasi terang-gelap untuk "dibiaskan", sehingga efek kacanya terlihat.
+    val g1 = 0.5f + 0.5f * sin(t * 0.21f)
+    val g2 = 0.5f + 0.5f * sin(t * 0.17f + 2f)
+    val c1 = Offset(w * (0.18f + 0.55f * g1), h * (0.16f + 0.10f * g2))
+    drawCircle(
+        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent), c1, h * 0.42f),
+        radius = h * 0.42f, center = c1,
+    )
+    val c2 = Offset(w * (0.85f - 0.5f * g2), h * (0.78f + 0.12f * g1))
+    drawCircle(
+        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.055f), Color.Transparent), c2, h * 0.38f),
+        radius = h * 0.38f, center = c2,
+    )
+
     // Debu cahaya: titik kecil yang berkedip pelan.
     DAFTAR_DEBU.forEach { d ->
         val y = ((d.awal + t * d.laju) % 1f) * h

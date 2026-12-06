@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,65 +40,72 @@ import androidx.compose.ui.unit.dp
  * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
  */
 val KacaCairIsi: Brush = Brush.verticalGradient(
-    0f to Color(0xFF182138),
-    1f to Color(0xFF172036),
+    0f to Color(0x2BFFFFFF),
+    0.45f to Color(0x17FFFFFF),
+    1f to Color(0x10FFFFFF),
 )
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
-val KacaCairKilau: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Transparent)
+val KacaCairKilau: Brush = Brush.linearGradient(
+    0f to Color(0x24FFFFFF),
+    0.38f to Color(0x08FFFFFF),
+    1f to Color.Transparent,
+    start = Offset.Zero,
+    end = Offset(900f, 900f),
+)
 
-/** Lapisan 3 — garis tepi: hairline putih, sedikit lebih terang di sisi cahaya. */
-val KacaCairGaris: Brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Transparent)
+/** Lapisan 3 — garis tepi: terang di sisi cahaya, hampir hilang di tengah, menyala tipis di seberang. */
+val KacaCairGaris: Brush = Brush.linearGradient(
+    0f to Color(0x6BFFFFFF),
+    0.5f to Color(0x14FFFFFF),
+    1f to Color(0x33FFFFFF),
+    start = Offset.Zero,
+    end = Offset(700f, 700f),
+)
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
 val KacaCairIsiTipis: Brush = Brush.verticalGradient(
-    0f to Color(0xFF172036),
-    1f to Color(0xFF172036),
+    0f to Color(0x1FFFFFFF),
+    1f to Color(0x12FFFFFF),
 )
 
 /**
- * Permukaan kaca cair lengkap: bayangan lembut berwarna aksen, isi bergradien, kilau, dan garis
- * refraksi. Dipakai untuk kartu utama supaya seluruh aplikasi punya satu bahasa "kaca".
- *
- * Urutan modifier penting: `shadow` dipasang **sebelum** `clip` agar bayangannya tidak terpotong,
- * sedangkan seluruh lapisan kaca dipasang sebelum `padding` pemanggil.
+ * Permukaan kaca (glassmorphism): isi putih tembus pandang bergradien, kilau miring, dan garis
+ * tepi bergradasi. Latar hidup di belakangnya tetap terlihat menembus. Tanpa bayangan — bayangan
+ * di balik permukaan tembus pandang justru tampak kotor.
  */
 fun Modifier.kacaCair(
     shape: Shape = RoundedCornerShape(22.dp),
     elevasi: Dp = 18.dp,
     aksen: Color = KyoraPrimary,
     kilau: Boolean = true,
-    garis: Boolean = false,
+    garis: Boolean = true,
 ): Modifier {
-    // AMOLED: tanpa bayangan; kedalaman datang dari permukaan solid + garis tipis.
     var m = this
         .clip(shape)
         .background(KacaCairIsi)
     if (kilau) m = m.background(KacaCairKilau)
-    if (garis) m = m
+    if (garis) m = m.border(0.8.dp, KacaCairGaris, shape)
     return m
 }
 
 /**
- * Varian ringan untuk elemen kecil (chip, baris daftar, ubin ikon): tetap bergradien dan
- * berbingkai refraksi, tetapi tanpa kilau dan dengan bayangan tipis — supaya daftar panjang tidak
- * terlihat "berat".
+ * Varian ringan untuk elemen kecil (chip, baris daftar, ubin ikon): kaca tipis berbingkai halus,
+ * tanpa kilau — supaya daftar panjang tidak terlihat "berat".
  */
 fun Modifier.kacaCairTipis(
     shape: Shape = RoundedCornerShape(16.dp),
     elevasi: Dp = 6.dp,
     aksen: Color = KyoraPrimary,
-): Modifier = kacaCair(
-    shape = shape,
-    elevasi = elevasi,
-    aksen = aksen,
-    kilau = false,
-)
+): Modifier = this
+    .clip(shape)
+    .background(KacaCairIsiTipis)
+    .border(0.7.dp, KacaCairGaris, shape)
 
-/** Kaca datar tanpa bayangan — untuk panel yang menempel (mis. di dalam sheet). */
+/** Kaca datar — untuk panel yang menempel (mis. di dalam sheet). */
 fun Modifier.kacaCairDatar(
     shape: Shape = RoundedCornerShape(18.dp),
 ): Modifier = this
     .clip(shape)
     .background(KacaCairIsiTipis)
-
+    .border(0.7.dp, Color(0x24FFFFFF), shape)
