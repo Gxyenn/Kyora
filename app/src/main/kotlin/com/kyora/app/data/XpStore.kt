@@ -15,6 +15,9 @@ import kotlinx.coroutines.launch
 data class HasilXp(val tambah: Int, val total: Long) {
     val level: Int get() = XpStore.level(total)
     val naikLevel: Boolean get() = level > XpStore.level(total - tambah)
+
+    /** True bila level baru ini membuka tier (judul + logo) yang lebih tinggi. */
+    val naikTier: Boolean get() = XpStore.indeksTier(level) > XpStore.indeksTier(XpStore.level(total - tambah))
 }
 
 /**
@@ -23,9 +26,25 @@ data class HasilXp(val tambah: Int, val total: Long) {
  */
 object XpStore {
     const val XP_PER_LEVEL = 1000L
+
+    /** 100 XP per menit tonton (sama dengan fungsi `kyora_add_xp` di server). */
+    const val XP_PER_MENIT = 100L
     private const val MIN_DETIK_POPUP = 60
 
     fun level(xp: Long): Int = (xp / XP_PER_LEVEL).toInt() + 1
+
+    /**
+     * Level pertama tiap tier: Stone, Bronze, Silver, Gold, Emerald, Sapphire, Amethyst,
+     * Ruby Star, Celestial, Eternal. Tier terakhir terbuka selamanya (tanpa batas atas).
+     */
+    val BATAS_TIER = intArrayOf(1, 50, 100, 400, 1500, 5500, 10_000, 25_000, 75_000, 150_000)
+
+    /** Indeks tier (0 = Stone … 9 = Eternal) untuk sebuah level. */
+    fun indeksTier(level: Int): Int {
+        var hasil = 0
+        for (i in BATAS_TIER.indices) if (level >= BATAS_TIER[i]) hasil = i
+        return hasil
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val repo get() = KyoraApplication.repo

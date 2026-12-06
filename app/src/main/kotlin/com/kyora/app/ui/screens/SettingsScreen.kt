@@ -229,15 +229,14 @@ fun SettingsScreen(
                     var popLevel by remember { mutableStateOf(repo.popupLevel) }
                     com.kyora.app.ui.components.KartuLevel(repo.myId)
                     Spacer(Modifier.height(10.dp))
-                    var lihatKoleksi by remember { mutableStateOf(false) }
+                    var lihatTier by remember { mutableStateOf(false) }
                     com.kyora.app.ui.components.ActionRow(
-                        label = if (lihatKoleksi) "Tutup koleksi ikon" else "Koleksi ikon Lv.1–50",
+                        label = "Lihat tier & progres level",
                         icon = KyoraIcons.Verified,
-                        onClick = { lihatKoleksi = !lihatKoleksi },
+                        onClick = { lihatTier = true },
                     )
-                    if (lihatKoleksi) {
-                        Spacer(Modifier.height(8.dp))
-                        com.kyora.app.ui.components.KoleksiLevel(repo.myId)
+                    if (lihatTier) {
+                        com.kyora.app.ui.components.DialogLevel(repo.myId) { lihatTier = false }
                     }
                     Spacer(Modifier.height(8.dp))
                     BarisSakelar(
