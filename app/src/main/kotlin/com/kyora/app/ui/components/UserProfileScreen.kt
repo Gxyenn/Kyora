@@ -62,6 +62,7 @@ fun UserProfileScreen(
         Modifier
             .fillMaxSize()
             .background(com.kyora.app.ui.theme.KyoraBackground)
+            .latarGelembung()
             // Menyerap sentuhan supaya halaman di bawahnya tidak ikut tertekan.
             .clickable(
                 interactionSource = androidx.compose.runtime.remember {

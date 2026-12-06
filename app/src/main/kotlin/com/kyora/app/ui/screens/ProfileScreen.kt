@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarGelembung
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.background
@@ -150,6 +151,7 @@ fun ProfileScreen(
         Modifier
             .fillMaxSize()
             .background(com.kyora.app.ui.components.kyoraBackdropBrush())
+            .latarGelembung()
     ) {
         LazyColumn(
             Modifier.fillMaxSize(),

@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarGelembung
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -146,6 +147,7 @@ fun OwnerPanelScreen(
             Modifier
                 .fillMaxSize()
                 .background(KyoraBackground)
+                .latarGelembung()
                 .statusBarsPadding(),
         ) {
             KyoraTopBar(title = "Panel Developer", onBack = onBack)
@@ -164,6 +166,7 @@ fun OwnerPanelScreen(
             Modifier
                 .fillMaxSize()
                 .background(KyoraBackground)
+                .latarGelembung()
                 .statusBarsPadding(),
         ) {
             KyoraTopBar(title = "Panel Developer", onBack = onBack)
@@ -595,6 +598,7 @@ fun OwnerPanelScreen(
         Modifier
             .fillMaxSize()
             .background(KyoraBackground)
+            .latarGelembung()
             // Saat keyboard muncul, isi panel naik — kolom yang sedang diisi (di bagian bawah
             // tab) tetap terlihat, bukan tertutup keyboard.
             .imePadding(),

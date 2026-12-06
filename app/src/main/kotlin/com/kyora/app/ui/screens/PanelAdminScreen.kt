@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarGelembung
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -144,6 +145,7 @@ fun PanelAdminScreen(
         Modifier
             .fillMaxSize()
             .background(KyoraBackground)
+            .latarGelembung()
             .statusBarsPadding(),
     ) {
         KyoraTopBar(title = "Panel Admin", onBack = onBack)

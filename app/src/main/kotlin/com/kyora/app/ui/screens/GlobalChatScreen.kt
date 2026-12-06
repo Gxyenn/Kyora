@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarGelembung
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.DisposableEffect
 import com.kyora.app.ui.theme.KyoraBackground
@@ -420,7 +421,8 @@ fun GlobalChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .background(KyoraBackground),
+            .background(KyoraBackground)
+            .latarGelembung(),
     ) {
         run {
             ChatTopBar(

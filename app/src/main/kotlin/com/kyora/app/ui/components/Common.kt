@@ -533,7 +533,7 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
 
         // Gelembung lembut yang sama persis dengan splash/login (jam bersama, jadi tidak melompat
         // saat layar berganti). Hanya bila pengguna tidak memilih efek latar lain.
-        if (efek.id == "mati") gambarGelembung(waktuGelembung.value)
+        if (efek.id == "mati") gambarGelembung(waktuGelembung.value, Color(aksen.primary), Color(aksen.glowTop))
 
         // Latar bawaan "Kyora" sengaja TIDAK diberi cahaya ungu: pengguna meminta latar hitam
         // bersih tanpa gradasi ungu. Cahaya ambient hanya digambar untuk gaya latar lain,
