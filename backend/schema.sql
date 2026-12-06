@@ -142,7 +142,10 @@ INSERT INTO public.app_settings (key, value) VALUES
     ('maintenance', '{"enabled": false}'::jsonb),
     ('broadcast',   '{"enabled": false}'::jsonb),
     ('social',      '{}'::jsonb),
-    ('update',      '{"version": "1.0", "versionCode": 1, "mandatory": false}'::jsonb)
+    ('update',      '{"version": "1.0", "versionCode": 1, "mandatory": false}'::jsonb),
+    -- Tautan halaman Saweria untuk tombol Donate. Stream key TIDAK di sini —
+    -- itu secret `SAWERIA_WEBHOOK_TOKEN` di Edge Functions.
+    ('donation',    '{"saweria_url": "https://saweria.co/Gxyenn"}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 
 -- ---------------------------------------------------------------------------- hierarki admin ----
