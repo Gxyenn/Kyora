@@ -459,7 +459,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 18.dp),
                     )
-                    else -> AnimeGridStatic(state.items.filterNot { repo.filterDewasa.tertutup(it.slug) }, onOpen = onOpenAnime)
+                    else -> AnimeGridStatic(state.items.filterNot { KyoraApplication.repo.filterDewasa.tertutup(it.slug) }, onOpen = onOpenAnime)
                 }
                 Spacer(Modifier.height(22.dp))
             }
