@@ -333,15 +333,35 @@ Saweria** (`Saweria-Callback-Signature`), bukan polling API.
 
 **a. Jalankan migrasi**
 
-Tempel isi [`supabase/migrations/20261206_kyora_saweria_donations.sql`](../supabase/migrations/20261206_kyora_saweria_donations.sql)
-ke Supabase → **SQL Editor** → **Run** (aman dijalankan berulang), atau lewat CLI:
+Tempel isi kedua berkas migrasi berikut ke Supabase → **SQL Editor** → **Run** (keduanya aman
+dijalankan berulang), atau lewat CLI:
 
 ```bash
 supabase db push
 ```
 
-Migrasi membuat tabel `public.saweria_donations` (unik pada `external_id`, jadi webhook ganda
-tidak dihitung dua kali) dan fungsi `public.kyora_donation_leaderboard(period)`.
+- [`supabase/migrations/20261206_kyora_saweria_donations.sql`](../supabase/migrations/20261206_kyora_saweria_donations.sql)
+  — tabel `public.saweria_donations` (unik pada `external_id`, jadi webhook ganda tidak dihitung
+  dua kali) dan fungsi leaderboard versi pertama.
+- [`supabase/migrations/20261206_kyora_donation_link.sql`](../supabase/migrations/20261206_kyora_donation_link.sql)
+  — kolom penautan `user_id`, `link_status`, `link_source`, backfill donasi lama, dan **fungsi
+  leaderboard baru** yang hanya menampilkan donasi tertaut.
+
+Setelah migrasi, fungsi `public.kyora_donation_leaderboard(period)` hanya mengembalikan baris
+dengan `link_status = 'verified'`, digabung per `user_id`, memakai username akun (fallback nama),
+avatar, dan `public_id`. Maksimal 100 baris.
+
+**Aturan penautan (wajib dua-duanya)**
+
+Donasi hanya masuk leaderboard bila:
+
+1. kolom **nama/username** pada form Saweria diisi **ID Kyora** donatur (`public_id`; boleh
+   ditulis `12`, `#12`, atau `ID 12`), **dan**
+2. **email** donatur di Saweria **sama** dengan email akun Kyora (case-insensitive, trim).
+
+Kalau hanya ID yang cocok tetapi email berbeda, donasi **tidak** ditautkan dan **tidak** tampil
+di leaderboard — ini mencegah orang memakai ID orang lain. Donasi tanpa ID / ID salah / email
+berbeda tetap disimpan di `saweria_donations` untuk moderasi, hanya tidak tampil publik.
 
 **b. Isi secret Edge Function**
 
@@ -359,7 +379,19 @@ mencatat donasi tanpa verifikasi).
 supabase functions deploy kyora --no-verify-jwt
 ```
 
-**d. Pasang URL webhook di Saweria**
+**d. Isi tautan Saweria di pengaturan**
+
+Tautan Saweria **tidak ditebak** oleh aplikasi. Isi lewat Panel (atau `PUT /settings`) dengan
+kunci `donation`:
+
+```json
+{ "saweria_url": "https://saweria.co/<username>" }
+```
+
+Bila `saweria_url` kosong, tombol **Donate** tetap tampil tetapi dialog menampilkan
+"Donasi belum dibuka" dan tombol buka Saweria nonaktif. Jangan memakai URL cadangan karangan.
+
+**e. Pasang URL webhook di Saweria**
 
 Buka dashboard Saweria → **Overlays → Alert Settings → HTTP Webhook**, lalu isi:
 
@@ -368,13 +400,16 @@ https://<project-ref>.supabase.co/functions/v1/kyora/webhook/saweria
 ```
 
 Kirim satu donasi uji. Balasan `200 { "data": { "ok": true, ... } }` berarti donasi tersimpan.
+Untuk menguji penautan, isi kolom nama dengan `ID <public_id>` dan email dengan email akun.
+Balasan juga memuat `linked: true` bila donasi berhasil ditautkan.
 
-**e. Endpoint yang tersedia**
+**f. Endpoint yang tersedia**
 
 | Route | Akses | Guna |
 |---|---|---|
-| `GET /leaderboard/donations?period=all\|month\|week` | publik | peringkat donatur (maks 100), di-cache 30 detik |
-| `POST /webhook/saweria` | tanda tangan Saweria / token | menerima & menyimpan donasi |
+| `GET /leaderboard/donations?period=all\|month\|week` | publik | peringkat donatur tertaut (maks 100), di-cache 30 detik |
+| `GET /leaderboard/donations/pending?limit=50` | Developer/admin | daftar donasi belum tertaut (tanpa email) untuk moderasi |
+| `POST /webhook/saweria` | tanda tangan Saweria / token | menerima, menyimpan, dan menautkan donasi |
 | `POST /leaderboard/donations/hide` | Developer/admin | menyembunyikan donasi spam (`{ "id": "...", "hidden": true }`) |
 
 Payload resmi Saweria yang diparse: `version`, `created_at`, `id`, `amount_raw`, `cut`,
