@@ -103,14 +103,14 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  * Sedikit terangkat dari latar dan diberi garis tipis supaya panelnya tetap terlihat,
  * tanpa menyatu dengan halaman.
  */
-val KyoraSheetSurface = Color(0xE6141C31)
-val KyoraSheetBorder = Color(0x2EFFFFFF)
+val KyoraSheetSurface = Color(0xFF282E3F)
+val KyoraSheetBorder = Color.Transparent
 
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
-val GlassSurface = Color(0xB3141C31)
+val GlassSurface = Color(0xFF282E3F)
 val GlassSurfaceSoft = Color(0x24FFFFFF)
-val GlassNavSurface = Color(0xD9141C31)
-val GlassBorder = Color(0x26FFFFFF)
+val GlassNavSurface = Color(0xFA172036)
+val GlassBorder = Color.Transparent
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
  *  Tema global (Opsi A) — bahasa visual "kaca & cahaya".
@@ -130,8 +130,8 @@ val KyoraGlowTop = Color(0xFF4C1D95)
 val KyoraGlowBottom = KyoraGlowTop
 
 /** Hairline putih untuk tepi kartu kaca — 8–15% saja, sesuai referensi. Netral, tanpa rona biru. */
-val KyoraHairline = Color(0x29FFFFFF)
-val KyoraHairlineSoft = Color(0x14FFFFFF)
+val KyoraHairline = Color.Transparent
+val KyoraHairlineSoft = Color.Transparent
 
 /** Gradien banner/hero: violet bercahaya (kiri → kanan). */
 val KyoraBannerFrom = Color(0xFF7C3AED)
@@ -178,14 +178,14 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
  */
 val PanelGelap = Color(0x1AFFFFFF)
 val PanelIsi = Color(0x14FFFFFF)
-val PanelGaris = Color(0x24FFFFFF)
+val PanelGaris = Color.Transparent
 
 /** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
 val KacaIsi = Color(0x1AFFFFFF)
-val KacaGaris = Color(0x2EFFFFFF)
+val KacaGaris = Color.Transparent
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
-val KacaDialog = Color(0xE6141C31)
+val KacaDialog = Color(0xFF282E3F)
 
 /** Biru pekat polos untuk isi popup: tombol, ikon, dan penanda. Tanpa gradien atau kilap putih. */
 /** Garis lembut khusus kontrol form (checkbox, kolom isian) — satu-satunya tempat garis dipakai. */
