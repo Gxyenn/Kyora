@@ -124,16 +124,9 @@ fun WatchScreen(
     // tersimpan saat aplikasi dibuat ulang.
     var currentSlug by rememberSaveable(episodeSlug) { mutableStateOf(episodeSlug) }
 
-    // XP: hitung detik selagi video benar-benar berjalan. Popup baru muncul setelah keluar dari
-    // layar ini; pindah episode tidak membuang komposisi, jadi tidak memicunya.
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(1_000)
-            if (com.kyora.app.player.PlayerHub.playerOrNull()?.isPlaying == true) {
-                com.kyora.app.data.XpStore.catatDetik()
-            }
-        }
-    }
+    // XP: detik dihitung di level aplikasi (MainActivity) supaya mini player ikut terhitung.
+    // Meninggalkan layar ini hanya mengirim XP ke server; popup baru tampil setelah mini player
+    // ditutup. Pindah episode (next) langsung menampilkan popup bila sudah cukup menonton.
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             var c: android.content.Context? = context
@@ -250,6 +243,7 @@ fun WatchScreen(
         // ada jeda membingungkan antara menekan tombol dan video berganti.
         val tujuan = anime?.episodes?.firstOrNull { it.slug == slug }
         switching = tujuan?.let { "Episode ${it.number ?: "-"}" } ?: "episode baru"
+        com.kyora.app.data.XpStore.selesaiSesi(segera = true)
         currentSlug = slug
         currentPosition = 0L
         duration = 0L

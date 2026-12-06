@@ -572,6 +572,22 @@ private fun KyoraApp() {
             )
         }
 
+        // Penghitung XP level aplikasi: jalan selama video benar-benar diputar, di layar Tonton
+        // maupun mini player.
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(1_000)
+                if (PlayerHub.nowPlaying != null && PlayerHub.playerOrNull()?.isPlaying == true) {
+                    com.kyora.app.data.XpStore.catatDetik()
+                }
+            }
+        }
+        // Mini player ditutup (pemutar sepenuhnya hilang) → kirim sisa XP dan tampilkan popup.
+        val pemutarAda = PlayerHub.nowPlaying != null
+        LaunchedEffect(pemutarAda) {
+            if (!pemutarAda) com.kyora.app.data.XpStore.selesaiSesi()
+        }
+
         // Popup XP / naik level, muncul setelah keluar dari pemutar.
         com.kyora.app.data.XpStore.popup?.let { hasil ->
             com.kyora.app.ui.components.PopupXp(hasil, animasiNaik = repo.popupLevel) { com.kyora.app.data.XpStore.popup = null }

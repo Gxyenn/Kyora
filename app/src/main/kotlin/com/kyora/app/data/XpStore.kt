@@ -34,7 +34,6 @@ object XpStore {
     private val diambil = HashMap<String, Long>()
     private val antrean = LinkedHashSet<String>()
     private var pengambilanJalan = false
-    private var detikSesi = 0
 
     /** Popup yang menunggu ditampilkan. */
     var popup by mutableStateOf<HasilXp?>(null)
@@ -64,37 +63,64 @@ object XpStore {
         }
     }
 
-    /** Dipanggil tiap satu detik video benar-benar diputar. */
+    /** Detik tontonan yang belum pernah ditampilkan lewat popup. */
+    private var detikBelumPopup = 0
+
+    /** Hasil yang sudah diterima server tetapi menunggu pemutar (termasuk mini player) ditutup. */
+    private var menunggu by mutableStateOf<HasilXp?>(null)
+
+    /**
+     * Dipanggil tiap satu detik video benar-benar diputar — di layar Tonton MAUPUN di mini player,
+     * karena penghitungnya dipasang di level aplikasi, bukan di satu layar.
+     */
     fun catatDetik() {
         val uid = repo.myId
         if (uid.isBlank()) return
-        detikSesi++
+        detikBelumPopup++
         repo.setXpTertunda(uid, repo.xpTertunda(uid) + 1)
     }
 
     /**
-     * Dipanggil saat pengguna keluar dari pemutar (bukan saat pindah episode).
-     * Popup hanya muncul bila sesi ini lebih dari satu menit.
+     * Kirim detik yang terkumpul ke server, lalu putuskan apakah popup boleh tampil.
+     *
+     * Popup TIDAK muncul per menit. Ia hanya muncul:
+     *  - [segera] = true: saat pindah ke episode berikutnya (pemutar masih berjalan), atau
+     *  - saat pemutar benar-benar tertutup (layar Tonton ditinggalkan DAN mini player sudah
+     *    ditutup). Meninggalkan layar Tonton dengan mini player yang masih jalan tidak memicunya.
+     * Syaratnya sama: sudah menonton minimal satu menit sejak popup terakhir.
      */
-    fun selesaiSesi() {
-        val lamaSesi = detikSesi
-        detikSesi = 0
+    fun selesaiSesi(segera: Boolean = false) {
         val uid = repo.myId
         if (uid.isBlank()) return
         val detik = repo.xpTertunda(uid)
-        if (detik < 10) return
+        if (detik < 10) {
+            tampilkanBilaBoleh(segera)
+            return
+        }
         repo.setXpTertunda(uid, 0)
         scope.launch {
             repo.cloud.xpTambah(detik)
                 .onSuccess { hasil ->
                     peta[uid] = hasil.total
-                    if (lamaSesi >= MIN_DETIK_POPUP && hasil.tambah > 0) {
-                        val boleh = if (hasil.naikLevel) repo.popupLevel || repo.popupXp else repo.popupXp
-                        if (boleh) popup = hasil
+                    if (hasil.tambah > 0) {
+                        val lama = menunggu
+                        menunggu = HasilXp((lama?.tambah ?: 0) + hasil.tambah, hasil.total)
                     }
+                    tampilkanBilaBoleh(segera)
                 }
                 // Gagal (mis. tanpa internet): detiknya disimpan untuk dicoba lagi.
                 .onFailure { repo.setXpTertunda(uid, repo.xpTertunda(uid) + detik) }
         }
+    }
+
+    private fun tampilkanBilaBoleh(segera: Boolean) {
+        val m = menunggu ?: return
+        if (detikBelumPopup < MIN_DETIK_POPUP) return
+        val pemutarTutup = com.kyora.app.player.PlayerHub.nowPlaying == null
+        if (!segera && !pemutarTutup) return
+        menunggu = null
+        detikBelumPopup = 0
+        val boleh = if (m.naikLevel) repo.popupLevel || repo.popupXp else repo.popupXp
+        if (boleh) popup = m
     }
 }
