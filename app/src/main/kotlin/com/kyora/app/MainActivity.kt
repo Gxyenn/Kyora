@@ -396,6 +396,9 @@ private fun KyoraApp() {
         // Aura pembuka dipasang SEKALI di sini untuk splash → langkah penyambut → login, jadi
         // cahayanya mengalir terus dan tidak terpotong saat layar berganti.
 
+        // Gelembung lembut berjatuhan di belakang semua layar.
+        com.kyora.app.ui.components.BubbleFall()
+
         androidx.compose.animation.AnimatedContent(
             targetState = gate,
             transitionSpec = {
