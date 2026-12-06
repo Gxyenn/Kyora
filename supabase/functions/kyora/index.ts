@@ -426,6 +426,145 @@ function siapkanSkemaXp(): Promise<void> {
 }
 
 /**
+ * Skema donasi Saweria — dijalankan sendiri saat rute donasi pertama kali dipakai.
+ *
+ * Isinya sama dengan tiga migrasi di `supabase/migrations/`:
+ *   • 20261206_kyora_saweria_donations.sql (tabel + leaderboard versi awal)
+ *   • 20261206_kyora_donation_link.sql    (kolom penautan + leaderboard versi baru)
+ *   • 20261207_kyora_donation_setting.sql (isi `app_settings.donation.saweria_url`)
+ * Semua pernyataan idempotent, jadi aman dijalankan berulang dan tidak menimpa data.
+ *
+ * Kenapa di sini: kalau hanya mengandalkan migrasi, rute donasi akan 500 (PGRST202)
+ * sampai ada yang menjalankan `supabase db push`. Function ini menutup celah itu.
+ */
+const SKEMA_DONASI = `
+SELECT pg_advisory_xact_lock(202612061);
+CREATE TABLE IF NOT EXISTS public.saweria_donations (
+  id           text        PRIMARY KEY DEFAULT (gen_random_uuid()::text),
+  external_id  text        NOT NULL UNIQUE,
+  donor_name   text        NOT NULL DEFAULT '',
+  donor_email  text        NOT NULL DEFAULT '',
+  amount       bigint      NOT NULL DEFAULT 0 CHECK (amount >= 0),
+  message      text        NOT NULL DEFAULT '',
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  verified     boolean     NOT NULL DEFAULT true,
+  hidden       boolean     NOT NULL DEFAULT false,
+  raw          jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS saweria_donations_created_idx ON public.saweria_donations (created_at DESC);
+CREATE INDEX IF NOT EXISTS saweria_donations_donor_idx   ON public.saweria_donations (lower(donor_name));
+CREATE INDEX IF NOT EXISTS saweria_donations_visible_idx ON public.saweria_donations (hidden, created_at DESC);
+ALTER TABLE public.saweria_donations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.saweria_donations FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.saweria_donations TO service_role;
+
+ALTER TABLE public.saweria_donations
+  ADD COLUMN IF NOT EXISTS user_id     text,
+  ADD COLUMN IF NOT EXISTS link_status text NOT NULL DEFAULT 'none',
+  ADD COLUMN IF NOT EXISTS link_source text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS saweria_donations_user_idx ON public.saweria_donations (user_id);
+
+DROP FUNCTION IF EXISTS public.kyora_donation_leaderboard(text);
+CREATE FUNCTION public.kyora_donation_leaderboard(p_period text DEFAULT 'all')
+RETURNS TABLE (
+  rank             bigint,
+  donor_key        text,
+  donor_name       text,
+  total            bigint,
+  donation_count   bigint,
+  last_donation_at timestamptz,
+  last_message     text,
+  user_id          text,
+  avatar_url       text,
+  public_id        integer,
+  last_donation_id text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $fungsi$
+  WITH dasar AS (
+    SELECT d.*
+      FROM public.saweria_donations d
+     WHERE d.link_status = 'verified'
+       AND d.user_id IS NOT NULL
+       AND d.hidden = false
+       AND d.verified = true
+       AND CASE lower(coalesce(p_period, 'all'))
+             WHEN 'week'  THEN d.created_at >= date_trunc('week', now())
+             WHEN 'month' THEN d.created_at >= date_trunc('month', now())
+             ELSE true
+           END
+  ),
+  agregat AS (
+    SELECT d.user_id AS uid,
+           sum(d.amount)::bigint      AS total,
+           count(*)::bigint           AS jumlah,
+           max(d.created_at)          AS terakhir,
+           (array_agg(d.message ORDER BY d.created_at DESC))[1] AS pesan,
+           (array_agg(d.id      ORDER BY d.created_at DESC))[1] AS id_terakhir
+      FROM dasar d
+     GROUP BY d.user_id
+  ),
+  berperingkat AS (
+    SELECT row_number() OVER (ORDER BY a.total DESC, a.terakhir ASC, a.uid ASC) AS peringkat, a.*
+      FROM agregat a
+  )
+  SELECT b.peringkat,
+         b.uid,
+         COALESCE(nullif(btrim(u.username), ''), nullif(btrim(u.name), ''), 'Donatur'),
+         b.total,
+         b.jumlah,
+         b.terakhir,
+         COALESCE(b.pesan, ''),
+         b.uid,
+         u.avatar_url,
+         u.public_id,
+         b.id_terakhir
+    FROM berperingkat b
+    LEFT JOIN public.users u ON u.id = b.uid
+   ORDER BY b.peringkat
+   LIMIT 100;
+$fungsi$;
+
+REVOKE ALL ON FUNCTION public.kyora_donation_leaderboard(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kyora_donation_leaderboard(text) TO service_role;
+
+INSERT INTO public.app_settings (key, value, updated_at)
+VALUES ('donation', '{"saweria_url":"https://saweria.co/Gxyenn"}'::jsonb, now())
+ON CONFLICT (key) DO UPDATE
+   SET value = COALESCE(public.app_settings.value, '{}'::jsonb)
+               || CASE WHEN COALESCE(public.app_settings.value ->> 'saweria_url', '') = ''
+                       THEN '{"saweria_url":"https://saweria.co/Gxyenn"}'::jsonb
+                       ELSE '{}'::jsonb END,
+       updated_at = now();
+
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaDonasiSiap: Promise<void> | null = null;
+
+/** Pastikan tabel & fungsi leaderboard donasi ada. Dipanggil rute donasi yang mana pun. */
+function siapkanSkemaDonasi(): Promise<void> {
+  skemaDonasiSiap ??= (async () => {
+    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_DONASI);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaDonasiSiap = null;
+    throw e;
+  });
+  return skemaDonasiSiap;
+}
+
+
+/**
  * Panggil PostgREST memakai service role key.
  *
  * Service role melewati Row Level Security, sama seperti role `postgres` yang dipakai backend
@@ -3702,6 +3841,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * supaya aplikasi boleh menyegarkan sesering apa pun tanpa membebani database.
      */
     if (path === "/leaderboard/donations" && method === "GET") {
+      await siapkanSkemaDonasi();
       const diminta = String(q.get("period") ?? "all").trim().toLowerCase();
       const period = diminta === "month" || diminta === "week" ? diminta : "all";
       const cached = cacheDonasi.get(period);
@@ -3821,6 +3961,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * Idempoten lewat `external_id` (ID transaksi Saweria). Pengiriman ulang tidak menambah total.
      */
     if (path === "/webhook/saweria" && method === "POST") {
+      await siapkanSkemaDonasi();
       if (!SAWERIA_WEBHOOK_TOKEN) {
         return fail(
           503,
@@ -3962,6 +4103,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * untuk memeriksa donasi yang namanya salah tulis sehingga tidak muncul di leaderboard.
      */
     if (path === "/leaderboard/donations/pending" && method === "GET") {
+      await siapkanSkemaDonasi();
       const who = await identify(req, q.get("sub"), q.get("email"));
       if (!who) return fail(401, "Login Google diperlukan");
       if (!(await bolehPanelAdmin(who))) {
@@ -3986,6 +4128,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     /** Sembunyikan / tampilkan kembali satu donasi (moderasi spam). Khusus Developer/admin. */
     if (path === "/leaderboard/donations/hide" && method === "POST") {
+      await siapkanSkemaDonasi();
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
