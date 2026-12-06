@@ -279,16 +279,6 @@ fun ProfileScreen(
                 }
                 MenuProfil(menu)
             }
-
-            item {
-                Text(
-                    "Kyora · dibuat oleh Gxyenn",
-                    color = KyoraMutedForeground.copy(alpha = 0.6f),
-                    fontSize = 11.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
         }
     }
 

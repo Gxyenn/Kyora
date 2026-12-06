@@ -263,11 +263,6 @@ fun PagedAnimeGrid(
                     // Halaman berikutnya sedang diambil: memakai penanda yang sama dengan
                     // halaman detail (potret + cincin), ukuran kecil karena hanya penanda tambahan.
                     pager.loadingMore -> KyoraFaceLoadingRing(size = 46.dp)
-                    !pager.hasMore && pager.items.isNotEmpty() -> Text(
-                        "— akhir daftar —",
-                        color = com.kyora.app.ui.theme.KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
                 }
             }
         }
@@ -369,11 +364,6 @@ fun PagedAnimeList(
                     // Halaman berikutnya sedang diambil: memakai penanda yang sama dengan
                     // halaman detail (potret + cincin), ukuran kecil karena hanya penanda tambahan.
                     pager.loadingMore -> KyoraFaceLoadingRing(size = 46.dp)
-                    !pager.hasMore && pager.items.isNotEmpty() -> Text(
-                        "— akhir daftar —",
-                        color = com.kyora.app.ui.theme.KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
                 }
             }
         }
