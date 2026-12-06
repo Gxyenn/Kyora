@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,24 +81,10 @@ fun LiquidBackdrop(modifier: Modifier = Modifier, palet: LiquidPalet = LiquidGla
     )
 }
 
-/** Kaca liquid: isi putih tembus pandang, tepi atas terang (pantulan), tepi bawah redup. */
+/** Kartu kaca datar (gaya Koleksi): isi putih transparan rata, tanpa gradasi, tanpa garis tepi. */
 fun Modifier.liquidKaca(
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(18.dp),
     terang: Float = 1f,
 ): Modifier = this
     .clip(shape)
-    .background(
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = (0.20f * terang).coerceAtMost(1f)),
-            1f to Color.White.copy(alpha = (0.07f * terang).coerceAtMost(1f)),
-        ),
-    )
-    .border(
-        1.dp,
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.55f),
-            0.5f to Color.White.copy(alpha = 0.10f),
-            1f to Color.White.copy(alpha = 0.22f),
-        ),
-        shape,
-    )
+    .background(Color.White.copy(alpha = (0.10f * terang).coerceAtMost(1f)))

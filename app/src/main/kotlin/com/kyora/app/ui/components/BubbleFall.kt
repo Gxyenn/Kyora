@@ -110,21 +110,6 @@ fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color = Color.White, aksenD
     val h = size.height
     val w = size.width
 
-    // Dua gumpal cahaya putih sangat lembut (netral, tanpa warna) yang melayang pelan. Memberi
-    // kaca di atasnya variasi terang-gelap untuk "dibiaskan", sehingga efek kacanya terlihat.
-    val g1 = 0.5f + 0.5f * sin(t * 0.21f)
-    val g2 = 0.5f + 0.5f * sin(t * 0.17f + 2f)
-    val c1 = Offset(w * (0.18f + 0.55f * g1), h * (0.16f + 0.10f * g2))
-    drawCircle(
-        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent), c1, h * 0.42f),
-        radius = h * 0.42f, center = c1,
-    )
-    val c2 = Offset(w * (0.85f - 0.5f * g2), h * (0.78f + 0.12f * g1))
-    drawCircle(
-        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.055f), Color.Transparent), c2, h * 0.38f),
-        radius = h * 0.38f, center = c2,
-    )
-
     // Debu cahaya: titik kecil yang berkedip pelan.
     DAFTAR_DEBU.forEach { d ->
         val y = ((d.awal + t * d.laju) % 1f) * h
@@ -136,16 +121,16 @@ fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color = Color.White, aksenD
     DAFTAR_GELEMBUNG.forEach { b ->
         val r = b.radiusDp * dp
         val siklus = h + 4f * r
-        val y = ((b.awal * siklus + t * b.kecepatanDp * dp) % siklus) - 2f * r +
-            sin(t * b.frek * 0.7f + b.fase) * 3f * dp
-        val x = b.x * w + sin(t * b.frek + b.fase) * b.ayun * dp
+        // Naik pelan dan lurus (tanpa getar vertikal); hanya ayunan kiri-kanan yang halus.
+        val y = h + r - ((b.awal * siklus + t * b.kecepatanDp * 0.7f * dp) % siklus)
+        val x = b.x * w + sin(t * b.frek * 0.6f + b.fase) * b.ayun * dp
         // Memudar halus di dekat tepi atas dan bawah layar.
         val jarak = (minOf(y + 2f * r, h - y + 2f * r) / (h * 0.20f)).coerceIn(0f, 1f)
         val a = b.alpha * jarak * jarak * (3f - 2f * jarak) // smoothstep: pudar sangat halus
         if (a <= 0.01f) return@forEach
         val pusat = Offset(x, y)
         // Bentuk sedikit bergoyang seperti gelembung sungguhan.
-        val g = 0.035f * sin(t * b.goyang + b.fase)
+        val g = 0.012f * sin(t * b.goyang * 0.5f + b.fase)
         scale(scaleX = 1f + g, scaleY = 1f - g, pivot = pusat) {
             // Badan: bening di tengah, makin berwarna ke tepi.
             drawCircle(

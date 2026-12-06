@@ -39,35 +39,16 @@ import androidx.compose.ui.unit.dp
  * halaman. Kini latar tembus: warna khas halaman (semburat ungu, bintang, sampul) tetap terlihat,
  * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
  */
-val KacaCairIsi: Brush = Brush.verticalGradient(
-    0f to Color(0x2BFFFFFF),
-    0.45f to Color(0x17FFFFFF),
-    1f to Color(0x10FFFFFF),
-)
+val KacaCairIsi: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x1AFFFFFF))
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
-val KacaCairKilau: Brush = Brush.linearGradient(
-    0f to Color(0x24FFFFFF),
-    0.38f to Color(0x08FFFFFF),
-    1f to Color.Transparent,
-    start = Offset.Zero,
-    end = Offset(900f, 900f),
-)
+val KacaCairKilau: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
 
 /** Lapisan 3 — garis tepi: terang di sisi cahaya, hampir hilang di tengah, menyala tipis di seberang. */
-val KacaCairGaris: Brush = Brush.linearGradient(
-    0f to Color(0x6BFFFFFF),
-    0.5f to Color(0x14FFFFFF),
-    1f to Color(0x33FFFFFF),
-    start = Offset.Zero,
-    end = Offset(700f, 700f),
-)
+val KacaCairGaris: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
-val KacaCairIsiTipis: Brush = Brush.verticalGradient(
-    0f to Color(0x1FFFFFFF),
-    1f to Color(0x12FFFFFF),
-)
+val KacaCairIsiTipis: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x14FFFFFF))
 
 /**
  * Permukaan kaca (glassmorphism): isi putih tembus pandang bergradien, kilau miring, dan garis
@@ -84,8 +65,6 @@ fun Modifier.kacaCair(
     var m = this
         .clip(shape)
         .background(KacaCairIsi)
-    if (kilau) m = m.background(KacaCairKilau)
-    if (garis) m = m.border(0.8.dp, KacaCairGaris, shape)
     return m
 }
 
@@ -100,7 +79,6 @@ fun Modifier.kacaCairTipis(
 ): Modifier = this
     .clip(shape)
     .background(KacaCairIsiTipis)
-    .border(0.7.dp, KacaCairGaris, shape)
 
 /** Kaca datar — untuk panel yang menempel (mis. di dalam sheet). */
 fun Modifier.kacaCairDatar(
@@ -108,4 +86,3 @@ fun Modifier.kacaCairDatar(
 ): Modifier = this
     .clip(shape)
     .background(KacaCairIsiTipis)
-    .border(0.7.dp, Color(0x24FFFFFF), shape)

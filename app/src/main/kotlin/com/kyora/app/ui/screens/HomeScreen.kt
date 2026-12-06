@@ -262,8 +262,8 @@ fun HomeScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .kyoraAmbientGlow()
     ) {
-        com.kyora.app.ui.theme.LiquidBackdrop()
         LazyColumn(
             Modifier.fillMaxSize(),
             // Posisi gulir beranda juga dipertahankan saat membuka detail lalu kembali.
@@ -471,7 +471,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Icon(
             imageVector = KyoraIcons.Search,
             contentDescription = null,
-            tint = com.kyora.app.ui.theme.LiquidGlass.palet.aksen,
+            tint = KyoraPrimary,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(11.dp))
@@ -484,7 +484,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.LiquidGlass.palet.aksen)
+                .background(KyoraPrimary)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
@@ -752,7 +752,7 @@ private fun GenrePill(
     val bentuk = RoundedCornerShape(50)
     Row(
         Modifier
-            .liquidKaca(bentuk, if (unggulan) 1.6f else 1f)
+            .liquidKaca(bentuk, if (unggulan) 1.5f else 1f)
             .clickable { onClick() }
             .padding(start = 14.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
