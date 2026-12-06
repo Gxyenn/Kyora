@@ -25,7 +25,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Latar hidup Kyora: **gelembung kaca berlapis kedalaman** + cahaya aksen yang bernapas pelan.
+ * Latar hidup Kyora: **gelembung kaca berlapis kedalaman** + debu berkilau.
  *
  * Tiga lapis supaya terasa punya ruang (parallax): lapis jauh kecil, pelan, nyaris tak terlihat;
  * lapis tengah; lapis dekat besar dengan tepi berwarna-warni (seperti film sabun) dan kilau
@@ -87,10 +87,7 @@ private val DAFTAR_DEBU: List<Debu> = List(14) { i ->
 private val MULAI_NS = System.nanoTime()
 private fun detikSekarang(): Float = (System.nanoTime() - MULAI_NS) / 1_000_000_000f
 
-private val TEPI = Color(0xFFBFD0FF)
-private val CYAN = Color(0xFF9FE8FF)
-private val UNGU = Color(0xFFC9ADFF)
-private val MERAH_MUDA = Color(0xFFFFBDE6)
+private val TEPI = Color.White
 
 /**
  * Detik animasi, diperbarui tiap frame. Dibaca hanya di fase gambar (di dalam lambda
@@ -108,24 +105,10 @@ fun rememberWaktuGelembung(): State<Float> {
 }
 
 /** Gambar seluruh latar hidup: cahaya aksen, debu berkilau, lalu gelembung dari jauh ke dekat. */
-fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color, aksenDalam: Color) {
+fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color = Color.White, aksenDalam: Color = Color.White) {
     val dp = density
-    val w = size.width
     val h = size.height
-
-    // Cahaya aksen yang bernapas pelan — dua gumpal, bergeser berlawanan arah.
-    val gerak = 0.5f + 0.5f * sin(t * 0.33f)
-    val napas = 0.80f + 0.20f * sin(t * 0.55f + 1f)
-    val atas = Offset(w * (0.22f + 0.5f * gerak), h * (0.10f + 0.05f * gerak))
-    drawCircle(
-        brush = Brush.radialGradient(listOf(aksenDalam.copy(alpha = 0.15f * napas), Color.Transparent), atas, h * 0.55f),
-        radius = h * 0.55f, center = atas,
-    )
-    val bawah = Offset(w * (0.82f - 0.38f * gerak), h * (0.97f - 0.05f * gerak))
-    drawCircle(
-        brush = Brush.radialGradient(listOf(aksenTerang.copy(alpha = 0.09f * napas), Color.Transparent), bawah, h * 0.5f),
-        radius = h * 0.5f, center = bawah,
-    )
+    val w = size.width
 
     // Debu cahaya: titik kecil yang berkedip pelan.
     DAFTAR_DEBU.forEach { d ->
@@ -154,8 +137,8 @@ fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color, aksenDalam: Color) {
                 brush = Brush.radialGradient(
                     colors = listOf(
                         TEPI.copy(alpha = 0f),
-                        TEPI.copy(alpha = 0.025f * a),
-                        TEPI.copy(alpha = (if (b.lapis == 0) 0.07f else 0.10f) * a),
+                        TEPI.copy(alpha = 0.02f * a),
+                        TEPI.copy(alpha = (if (b.lapis == 0) 0.05f else 0.075f) * a),
                     ),
                     center = pusat, radius = r,
                 ),
@@ -164,20 +147,11 @@ fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color, aksenDalam: Color) {
             if (b.lapis == 0) {
                 drawCircle(TEPI.copy(alpha = 0.08f * a), r, pusat, style = Stroke(0.7f * dp))
             } else {
-                // Tepi warna-warni (film sabun) yang berputar sangat pelan.
-                val tebal = (if (b.lapis == 2) 1.2f else 0.9f) * dp
-                rotate(degrees = t * b.putar, pivot = pusat) {
-                    drawCircle(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(
-                                CYAN.copy(alpha = 0.26f * a), UNGU.copy(alpha = 0.26f * a),
-                                MERAH_MUDA.copy(alpha = 0.18f * a), CYAN.copy(alpha = 0.26f * a),
-                            ),
-                            center = pusat,
-                        ),
-                        radius = r, center = pusat, style = Stroke(tebal),
-                    )
-                }
+                // Tepi tipis putih netral (tanpa warna).
+                drawCircle(
+                    Color.White.copy(alpha = (if (b.lapis == 2) 0.17f else 0.13f) * a),
+                    r, pusat, style = Stroke((if (b.lapis == 2) 1.1f else 0.9f) * dp),
+                )
                 // Pantulan melengkung di kiri atas + pantulan tipis di kanan bawah.
                 val sisi = Size(r * 1.64f, r * 1.64f)
                 drawArc(
