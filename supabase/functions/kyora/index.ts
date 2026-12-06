@@ -3732,12 +3732,18 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /**
      * Peringkat Level (XP). **Publik**, seperti leaderboard donatur.
      *
-     * Developer utama tidak pernah masuk peringkat:
-     *   • `kyora_level_leaderboard` sudah membuang `is_developer = true` dan `tag = 'Developer'`,
-     *   • email di `OWNER_EMAILS` dikirim sebagai `p_exclude_emails`, karena akun pemilik
-     *     selalu berlevel Lv.99999 dan akan menutupi puncak peringkat.
+     * Sengaja TIDAK memakai fungsi SQL/RPC baru: datanya diambil langsung dari `user_xp`
+     * yang disambung ke `users`, lalu level/tier dihitung di sini dengan aturan yang sama
+     * seperti aplikasi (`XpStore.level`: level = xp / 1000 + 1, tier mengikuti BATAS_TIER).
+     * Dengan begitu rute ini langsung hidup setelah function di-deploy — tidak menunggu migrasi.
      *
-     * Query: `limit` (bawaan 100, maksimal 200). Email tidak pernah ikut dikembalikan.
+     * Developer utama tidak pernah masuk peringkat:
+     *   • `is_developer = true`,
+     *   • `tag` bernilai "Developer" (jaring pengaman bila kolomnya belum ter-set),
+     *   • email di `OWNER_EMAILS` — akun pemilik selalu Lv.99999 dan akan menutupi puncak.
+     *
+     * Email hanya dipakai untuk penyaringan, tidak pernah ikut dikembalikan.
+     * Query: `limit` (bawaan 100, maksimal 200).
      */
     if (path === "/leaderboard/level" && method === "GET") {
       const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 100), 200));
@@ -3746,25 +3752,56 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (cached && Date.now() - cached.at < CACHE_LEVEL_MS) {
         return ok({ entries: cached.data });
       }
-      const found = await rows("rpc/kyora_level_leaderboard", {
-        method: "POST",
-        body: JSON.stringify({
-          p_limit: batas,
-          p_exclude_emails: Array.from(OWNER_EMAILS),
-        }),
-      });
+      await siapkanSkemaXp();
+      // Ambil lebih banyak dari yang diminta: sebagian baris akan dibuang karena akun
+      // Developer/pemilik, dan kita tetap ingin daftar penuh sampai `batas`.
+      const ambil = Math.min(batas * 2 + 20, 400);
+      const found = await rows(
+        `user_xp?select=xp,user_id,users!inner(id,username,name,avatar_url,public_id,tag,is_developer,email)` +
+          `&xp=gt.0&order=xp.desc&limit=${ambil}`,
+      );
+
+      const BATAS_TIER = [1, 50, 100, 400, 1500, 5500, 10_000, 25_000, 75_000, 150_000];
+      const TIER = [
+        "Stone", "Bronze", "Silver", "Gold", "Emerald",
+        "Sapphire", "Amethyst", "Ruby Star", "Celestial", "Eternal",
+      ];
       // deno-lint-ignore no-explicit-any
-      const entries = (found as any[]).map((r) => ({
-        rank: Number(r.rank) || 0,
-        user_id: r.user_id ? String(r.user_id) : "",
-        username: String(r.username ?? "Penonton").trim() || "Penonton",
-        avatar_url: proxyAvatar(r.avatar_url),
-        public_id: r.public_id === null || r.public_id === undefined ? "" : String(r.public_id),
-        xp: Number(r.xp) || 0,
-        level: Number(r.level) || 1,
-        tier: String(r.tier ?? "Stone"),
-        tier_index: Number(r.tier_index) || 0,
-      }));
+      const entries: any[] = [];
+      let peringkat = 0;
+      let xpSebelum = -1;
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) {
+        const u = r.users ?? {};
+        if (u.is_developer === true) continue;
+        if (String(u.tag ?? "").trim().toLowerCase() === "developer") continue;
+        if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
+        const xp = Number(r.xp) || 0;
+        if (xp <= 0) continue;
+
+        // Peringkat kompetisi: XP sama mendapat peringkat sama (1,2,2,3 …).
+        if (xp !== xpSebelum) {
+          peringkat = entries.length + 1;
+          xpSebelum = xp;
+        }
+        const level = Math.floor(xp / 1000) + 1;
+        let tierIndex = 0;
+        for (let i = 0; i < BATAS_TIER.length; i++) if (level >= BATAS_TIER[i]) tierIndex = i;
+
+        entries.push({
+          rank: peringkat,
+          user_id: String(r.user_id ?? ""),
+          username:
+            String(u.username ?? "").trim() || String(u.name ?? "").trim() || "Penonton",
+          avatar_url: proxyAvatar(u.avatar_url),
+          public_id: u.public_id === null || u.public_id === undefined ? "" : String(u.public_id),
+          xp,
+          level,
+          tier: TIER[tierIndex],
+          tier_index: tierIndex,
+        });
+        if (entries.length >= batas) break;
+      }
       cacheLevel.set(kunci, { at: Date.now(), data: entries });
       return ok({ entries });
     }
