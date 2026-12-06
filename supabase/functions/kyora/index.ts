@@ -130,7 +130,7 @@ const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
 
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
-const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter"]);
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter", "donation"]);
 
 /** Kunci pengaturan yang hanya boleh diubah Developer (sensitif). */
 const SETTING_KEYS_DEV = new Set(["maintenance", "avatar_icons", "update"]);
@@ -2407,6 +2407,22 @@ function angkaDonasi(v: unknown): number {
   return s ? Math.max(0, Math.round(Number(s))) : 0;
 }
 
+/**
+ * Ambil ID Kyora (public_id) dari kolom nama donatur Saweria.
+ *
+ * Bentuk yang diterima: `12`, `#12`, `ID 12`, atau `id12` — setelah `#`, kata "ID", dan spasi
+ * dibuang, sisanya harus angka murni. Nama bebas seperti "Budi 12" tidak dianggap ID supaya
+ * orang tidak bisa menautkan donasi ke akun lain hanya karena namanya memuat angka.
+ */
+function publicIdDariNama(nama: string): string {
+  const bersih = nama
+    .replace(/#/g, "")
+    .trim()
+    .replace(/^id\s*/i, "")
+    .replace(/\s+/g, "");
+  return /^[0-9]{1,9}$/.test(bersih) ? bersih : "";
+}
+
 /** Waktu donasi: ISO dari Saweria, atau sekarang bila tidak bisa dibaca. */
 function tanggalDonasi(v: unknown): string {
   const s = teksField(v);
@@ -3789,6 +3805,28 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Tanpa ID transaksi, bentuk sidik jari payload sebagai ID supaya pengiriman ulang tetap
       // dianggap donasi yang sama (bukan donasi baru).
       const externalId = idTransaksi || `auto-${await sha256Hex(JSON.stringify(badan))}`;
+
+      // ── Penautan ke akun Kyora ──
+      // Hanya bila kolom nama berisi ID Kyora DAN email donatur sama dengan email akun.
+      // Salah satu saja tidak cukup: mencegah orang memakai ID orang lain.
+      let userId: string | null = null;
+      let linkStatus = "none";
+      let linkSource = "";
+      const idKyora = publicIdDariNama(nama);
+      const emailDonatur = email.trim().toLowerCase();
+      if (idKyora && emailDonatur) {
+        const calon = await rows(
+          `users?select=id,email&public_id=eq.${enc(idKyora)}&limit=1`,
+        );
+        // deno-lint-ignore no-explicit-any
+        const akun = (calon as any[])[0];
+        if (akun && String(akun.email ?? "").trim().toLowerCase() === emailDonatur) {
+          userId = String(akun.id);
+          linkStatus = "verified";
+          linkSource = "webhook:name+email";
+        }
+      }
+
       const masuk = await rows("saweria_donations?on_conflict=external_id", {
         method: "POST",
         headers: {
@@ -3805,12 +3843,63 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           created_at: tanggalDonasi(ambilField(badan, "created_at", "createdAt", "timestamp", "time")),
           verified: true,
           hidden: false,
+          user_id: userId,
+          link_status: linkStatus,
+          link_source: linkSource,
           raw: badan,
           updated_at: new Date().toISOString(),
         }),
       });
+
+      // Webhook yang dikirim ulang diabaikan oleh `on_conflict`. Bila donasi lama belum tertaut
+      // sementara payload ini cocok, lengkapi tautannya tanpa mengubah nominal/pesan.
+      if (!masuk.length && linkStatus === "verified") {
+        await rows(
+          `saweria_donations?external_id=eq.${enc(externalId)}&link_status=eq.none`,
+          {
+            method: "PATCH",
+            headers: REPR,
+            body: JSON.stringify({
+              user_id: userId,
+              link_status: linkStatus,
+              link_source: linkSource,
+              updated_at: new Date().toISOString(),
+            }),
+          },
+        ).catch(() => []);
+      }
+
       cacheDonasi.clear();
-      return ok({ ok: true, external_id: externalId, baru: masuk.length > 0 });
+      return ok({ ok: true, external_id: externalId, baru: masuk.length > 0, linked: linkStatus === "verified" });
+    }
+
+    /**
+     * Daftar donasi yang BELUM tertaut ke akun Kyora — alat moderasi Developer/admin.
+     *
+     * Hanya donasi terbaru dengan `link_status != 'verified'`, tanpa email donatur. Dipakai
+     * untuk memeriksa donasi yang namanya salah tulis sehingga tidak muncul di leaderboard.
+     */
+    if (path === "/leaderboard/donations/pending" && method === "GET") {
+      const who = await identify(req, q.get("sub"), q.get("email"));
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanelAdmin(who))) {
+        return fail(403, "Hanya Developer atau admin yang boleh melihat donasi tertunda");
+      }
+      const batas = Math.min(Math.max(Number(q.get("limit")) || 50, 1), 200);
+      const ditemukan = await rows(
+        `saweria_donations?select=id,donor_name,amount,message,created_at,link_status` +
+          `&link_status=neq.verified&order=created_at.desc&limit=${batas}`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const entries = (ditemukan as any[]).map((r) => ({
+        id: String(r.id ?? ""),
+        donor_name: String(r.donor_name ?? ""),
+        amount: Number(r.amount) || 0,
+        message: String(r.message ?? ""),
+        created_at: ms(r.created_at),
+        link_status: String(r.link_status ?? "none"),
+      }));
+      return ok({ entries });
     }
 
     /** Sembunyikan / tampilkan kembali satu donasi (moderasi spam). Khusus Developer/admin. */
