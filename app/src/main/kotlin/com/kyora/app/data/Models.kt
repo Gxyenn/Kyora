@@ -360,3 +360,78 @@ internal fun parseSchedule(a: JSONArray?): List<ScheduleDay> =
             items = parseAnimeList(d.optJSONArray("items")),
         )
     } ?: emptyList()
+
+/**
+ * Satu baris Leaderboard Donatur Saweria.
+ *
+ * `total` adalah akumulasi donasi pada periode yang dipilih (semua / bulan ini / minggu ini).
+ * `userId` terisi hanya bila nama donatur bisa dipetakan ke akun Kyora — kalau tidak, kartu
+ * tetap tampil memakai inisial nama donatur.
+ */
+data class DonationLeaderEntry(
+    val rank: Int,
+    val donorName: String,
+    val total: Long,
+    val count: Int,
+    val lastDonationAt: Long = 0L,
+    val lastMessage: String = "",
+    val userId: String = "",
+    val avatarUrl: String = "",
+    val publicId: String = "",
+) {
+    val initials: String
+        get() = donorName.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .take(2)
+            .map { it.first().uppercaseChar() }
+            .joinToString("")
+            .ifBlank { "?" }
+
+    companion object {
+        fun from(o: JSONObject): DonationLeaderEntry = DonationLeaderEntry(
+            rank = o.optInt("rank"),
+            donorName = o.optString("donor_name").ifBlank { "Donatur" },
+            total = o.optLong("total"),
+            count = o.optInt("count"),
+            lastDonationAt = o.optLong("last_donation_at"),
+            lastMessage = o.optString("last_message"),
+            userId = o.optString("user_id"),
+            avatarUrl = o.optString("avatar_url"),
+            publicId = o.optString("public_id"),
+        )
+    }
+}
+
+/**
+ * Satu baris **Leaderboard Level** (peringkat XP tontonan).
+ *
+ * `level` dan `tier` dihitung server dari XP dengan aturan yang sama seperti [XpStore]:
+ * `level = xp / 1000 + 1`, tier mengikuti [XpStore.BATAS_TIER]. Akun Developer utama tidak
+ * pernah dikirim server, jadi daftar ini murni penonton.
+ */
+data class LevelLeaderEntry(
+    val rank: Int,
+    val userId: String = "",
+    val username: String,
+    val avatarUrl: String = "",
+    val publicId: String = "",
+    val xp: Long = 0L,
+    val level: Int = 1,
+    val tier: String = "Stone",
+    val tierIndex: Int = 0,
+) {
+    companion object {
+        fun from(o: JSONObject): LevelLeaderEntry = LevelLeaderEntry(
+            rank = o.optInt("rank"),
+            userId = o.optString("user_id"),
+            username = o.optString("username").ifBlank { "Penonton" },
+            avatarUrl = o.optString("avatar_url"),
+            publicId = o.optString("public_id"),
+            xp = o.optLong("xp"),
+            level = o.optInt("level", 1),
+            tier = o.optString("tier").ifBlank { "Stone" },
+            tierIndex = o.optInt("tier_index"),
+        )
+    }
+}

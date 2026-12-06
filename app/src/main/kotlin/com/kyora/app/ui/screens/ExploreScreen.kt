@@ -42,6 +42,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 
 /** Status sebuah fitur di Explore. */
 private enum class StatusFitur(val label: String) {
+    TERSEDIA("Tersedia"),
     PENGEMBANGAN("Dalam pengembangan"),
 }
 
@@ -51,20 +52,22 @@ private class FiturExplore(
     val ikon: ImageVector,
     val warna: Color,
     val status: StatusFitur,
+    /** Benar bila kartu sudah punya layar tujuan. */
+    val siap: Boolean = false,
 )
 
 /**
- * Fitur komunitas yang akan hadir di Explore. Baru kerangka tombolnya: belum ada tab tujuan,
- * jadi diketuk hanya memunculkan pemberitahuan. Saat fiturnya siap, ganti [status] dan arahkan
- * kartunya ke layar yang sesuai.
+ * Fitur komunitas di Explore. Kartu yang belum punya layar tujuan hanya memunculkan
+ * pemberitahuan; yang sudah siap diarahkan lewat [ExploreScreen].
  */
 private val FITUR = listOf(
     FiturExplore(
         judul = "Leaderboard",
-        keterangan = "Peringkat penonton teratas berdasarkan level dan XP",
+        keterangan = "Peringkat pendukung developer utama lewat Saweria",
         ikon = KyoraIcons.Star,
         warna = Color(0xFFFFC53D),
-        status = StatusFitur.PENGEMBANGAN,
+        status = StatusFitur.TERSEDIA,
+        siap = true,
     ),
     FiturExplore(
         judul = "Afinitas",
@@ -80,7 +83,7 @@ private val FITUR = listOf(
  * Jelajah anime yang lama; katalog anime tetap bisa dibuka lewat Beranda, Cari, Genre, Tipe, dan A–Z.
  */
 @Composable
-fun ExploreScreen() {
+fun ExploreScreen(onOpenLeaderboard: () -> Unit = {}) {
     val context = LocalContext.current
     LazyColumn(
         modifier = Modifier
@@ -106,7 +109,11 @@ fun ExploreScreen() {
         }
         items(FITUR) { fitur ->
             KartuFitur(fitur) {
-                Toast.makeText(context, "${fitur.judul} sedang dalam pengembangan", Toast.LENGTH_SHORT).show()
+                if (fitur.siap) {
+                    onOpenLeaderboard()
+                } else {
+                    Toast.makeText(context, "${fitur.judul} sedang dalam pengembangan", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

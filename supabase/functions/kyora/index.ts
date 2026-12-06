@@ -130,7 +130,7 @@ const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
 
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
-const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter"]);
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter", "donation"]);
 
 /** Kunci pengaturan yang hanya boleh diubah Developer (sensitif). */
 const SETTING_KEYS_DEV = new Set(["maintenance", "avatar_icons", "update"]);
@@ -424,6 +424,145 @@ function siapkanSkemaXp(): Promise<void> {
   });
   return skemaXpSiap;
 }
+
+/**
+ * Skema donasi Saweria — dijalankan sendiri saat rute donasi pertama kali dipakai.
+ *
+ * Isinya sama dengan tiga migrasi di `supabase/migrations/`:
+ *   • 20261206_kyora_saweria_donations.sql (tabel + leaderboard versi awal)
+ *   • 20261206_kyora_donation_link.sql    (kolom penautan + leaderboard versi baru)
+ *   • 20261207_kyora_donation_setting.sql (isi `app_settings.donation.saweria_url`)
+ * Semua pernyataan idempotent, jadi aman dijalankan berulang dan tidak menimpa data.
+ *
+ * Kenapa di sini: kalau hanya mengandalkan migrasi, rute donasi akan 500 (PGRST202)
+ * sampai ada yang menjalankan `supabase db push`. Function ini menutup celah itu.
+ */
+const SKEMA_DONASI = `
+SELECT pg_advisory_xact_lock(202612061);
+CREATE TABLE IF NOT EXISTS public.saweria_donations (
+  id           text        PRIMARY KEY DEFAULT (gen_random_uuid()::text),
+  external_id  text        NOT NULL UNIQUE,
+  donor_name   text        NOT NULL DEFAULT '',
+  donor_email  text        NOT NULL DEFAULT '',
+  amount       bigint      NOT NULL DEFAULT 0 CHECK (amount >= 0),
+  message      text        NOT NULL DEFAULT '',
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  verified     boolean     NOT NULL DEFAULT true,
+  hidden       boolean     NOT NULL DEFAULT false,
+  raw          jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS saweria_donations_created_idx ON public.saweria_donations (created_at DESC);
+CREATE INDEX IF NOT EXISTS saweria_donations_donor_idx   ON public.saweria_donations (lower(donor_name));
+CREATE INDEX IF NOT EXISTS saweria_donations_visible_idx ON public.saweria_donations (hidden, created_at DESC);
+ALTER TABLE public.saweria_donations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.saweria_donations FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.saweria_donations TO service_role;
+
+ALTER TABLE public.saweria_donations
+  ADD COLUMN IF NOT EXISTS user_id     text,
+  ADD COLUMN IF NOT EXISTS link_status text NOT NULL DEFAULT 'none',
+  ADD COLUMN IF NOT EXISTS link_source text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS saweria_donations_user_idx ON public.saweria_donations (user_id);
+
+DROP FUNCTION IF EXISTS public.kyora_donation_leaderboard(text);
+CREATE FUNCTION public.kyora_donation_leaderboard(p_period text DEFAULT 'all')
+RETURNS TABLE (
+  rank             bigint,
+  donor_key        text,
+  donor_name       text,
+  total            bigint,
+  donation_count   bigint,
+  last_donation_at timestamptz,
+  last_message     text,
+  user_id          text,
+  avatar_url       text,
+  public_id        integer,
+  last_donation_id text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $fungsi$
+  WITH dasar AS (
+    SELECT d.*
+      FROM public.saweria_donations d
+     WHERE d.link_status = 'verified'
+       AND d.user_id IS NOT NULL
+       AND d.hidden = false
+       AND d.verified = true
+       AND CASE lower(coalesce(p_period, 'all'))
+             WHEN 'week'  THEN d.created_at >= date_trunc('week', now())
+             WHEN 'month' THEN d.created_at >= date_trunc('month', now())
+             ELSE true
+           END
+  ),
+  agregat AS (
+    SELECT d.user_id AS uid,
+           sum(d.amount)::bigint      AS total,
+           count(*)::bigint           AS jumlah,
+           max(d.created_at)          AS terakhir,
+           (array_agg(d.message ORDER BY d.created_at DESC))[1] AS pesan,
+           (array_agg(d.id      ORDER BY d.created_at DESC))[1] AS id_terakhir
+      FROM dasar d
+     GROUP BY d.user_id
+  ),
+  berperingkat AS (
+    SELECT row_number() OVER (ORDER BY a.total DESC, a.terakhir ASC, a.uid ASC) AS peringkat, a.*
+      FROM agregat a
+  )
+  SELECT b.peringkat,
+         b.uid,
+         COALESCE(nullif(btrim(u.username), ''), nullif(btrim(u.name), ''), 'Donatur'),
+         b.total,
+         b.jumlah,
+         b.terakhir,
+         COALESCE(b.pesan, ''),
+         b.uid,
+         u.avatar_url,
+         u.public_id,
+         b.id_terakhir
+    FROM berperingkat b
+    LEFT JOIN public.users u ON u.id = b.uid
+   ORDER BY b.peringkat
+   LIMIT 100;
+$fungsi$;
+
+REVOKE ALL ON FUNCTION public.kyora_donation_leaderboard(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kyora_donation_leaderboard(text) TO service_role;
+
+INSERT INTO public.app_settings (key, value, updated_at)
+VALUES ('donation', '{"saweria_url":"https://saweria.co/Gxyenn"}'::jsonb, now())
+ON CONFLICT (key) DO UPDATE
+   SET value = COALESCE(public.app_settings.value, '{}'::jsonb)
+               || CASE WHEN COALESCE(public.app_settings.value ->> 'saweria_url', '') = ''
+                       THEN '{"saweria_url":"https://saweria.co/Gxyenn"}'::jsonb
+                       ELSE '{}'::jsonb END,
+       updated_at = now();
+
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaDonasiSiap: Promise<void> | null = null;
+
+/** Pastikan tabel & fungsi leaderboard donasi ada. Dipanggil rute donasi yang mana pun. */
+function siapkanSkemaDonasi(): Promise<void> {
+  skemaDonasiSiap ??= (async () => {
+    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_DONASI);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaDonasiSiap = null;
+    throw e;
+  });
+  return skemaDonasiSiap;
+}
+
 
 /**
  * Panggil PostgREST memakai service role key.
@@ -2374,6 +2513,101 @@ async function pelajariLompatan(slug: string, episode: string) {
   return true;
 }
 
+/* ---------------------------------------------------------- leaderboard donatur ---- */
+
+/**
+ * Rahasia webhook Saweria.
+ *
+ * Saweria mengirim header `Saweria-Callback-Signature` berisi HMAC-SHA256 dari
+ * `{version}{id}{amount_raw}{donator_name}{donator_email}` dengan **stream key** sebagai kunci.
+ * Nilai `SAWERIA_WEBHOOK_TOKEN` dipakai sebagai kunci itu — isi dengan stream key Saweria.
+ * Bila kosong, endpoint webhook menolak dengan 503 supaya tidak ada donasi yang tercatat tanpa
+ * verifikasi.
+ */
+const SAWERIA_WEBHOOK_TOKEN =
+  (Deno.env.get("SAWERIA_WEBHOOK_TOKEN") ?? Deno.env.get("SAWERIA_STREAM_KEY") ?? "").trim();
+
+/** Cache singkat leaderboard publik — 30 detik, cukup menahan polling tanpa terasa basi. */
+const CACHE_DONASI_MS = 30_000;
+const cacheDonasi = new Map<string, { at: number; data: unknown[] }>();
+
+/** Cache leaderboard Level (XP), batasnya sama dengan leaderboard donatur. */
+const CACHE_LEVEL_MS = 30_000;
+const cacheLevel = new Map<string, { at: number; data: unknown[] }>();
+
+/** Ubah byte menjadi hex huruf kecil. */
+function keHex(buf: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(teks: string): Promise<string> {
+  return keHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(teks)));
+}
+
+async function hmacHex(kunci: string, teks: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(kunci),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  return keHex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(teks)));
+}
+
+/** Perbandingan string dengan waktu tetap — cukup untuk rahasia berukuran pendek. */
+function samaAman(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let beda = 0;
+  for (let i = 0; i < a.length; i++) beda |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return beda === 0;
+}
+
+/** Ambil nilai pertama yang ada dari beberapa kemungkinan nama field. */
+function ambilField(obj: Record<string, unknown> | null, ...kunci: string[]): unknown {
+  if (!obj) return undefined;
+  for (const k of kunci) {
+    const v = obj[k];
+    if (v !== undefined && v !== null && v !== "") return v;
+  }
+  return undefined;
+}
+
+function teksField(v: unknown): string {
+  if (v === undefined || v === null) return "";
+  return String(v).trim();
+}
+
+/** Nominal Rupiah: terima angka maupun string ("10.000", "Rp 10.000", "10000.0"). */
+function angkaDonasi(v: unknown): number {
+  if (typeof v === "number") return Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+  const s = String(v ?? "").replace(/[^0-9]/g, "");
+  return s ? Math.max(0, Math.round(Number(s))) : 0;
+}
+
+/**
+ * Ambil ID Kyora (public_id) dari kolom nama donatur Saweria.
+ *
+ * Bentuk yang diterima: `12`, `#12`, `ID 12`, atau `id12` — setelah `#`, kata "ID", dan spasi
+ * dibuang, sisanya harus angka murni. Nama bebas seperti "Budi 12" tidak dianggap ID supaya
+ * orang tidak bisa menautkan donasi ke akun lain hanya karena namanya memuat angka.
+ */
+function publicIdDariNama(nama: string): string {
+  const bersih = nama
+    .replace(/#/g, "")
+    .trim()
+    .replace(/^id\s*/i, "")
+    .replace(/\s+/g, "");
+  return /^[0-9]{1,9}$/.test(bersih) ? bersih : "";
+}
+
+/** Waktu donasi: ISO dari Saweria, atau sekarang bila tidak bisa dibaca. */
+function tanggalDonasi(v: unknown): string {
+  const s = teksField(v);
+  const t = s ? Date.parse(s) : NaN;
+  return Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString();
+}
+
 Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
 
@@ -2398,7 +2632,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   // `/img` juga dikecualikan: gambar dipanggil langsung oleh pemuat gambar di aplikasi (Coil),
   // yang tidak mengirim header token apa pun. Tanpa pengecualian ini, avatar selalu gagal tampil.
   if (
-    API_TOKEN && path !== "/push/scan" && path !== "/img" &&
+    API_TOKEN && path !== "/push/scan" && path !== "/img" && path !== "/webhook/saweria" &&
     req.headers.get("x-kyora-token") !== API_TOKEN
   ) {
     return fail(401, "Token tidak valid");
@@ -3632,6 +3866,321 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // deno-lint-ignore no-explicit-any
       const r = (found as any[])[0] ?? {};
       return ok({ total: Number(r.total) || 0, gained: Number(r.gained) || 0 });
+    }
+
+    /* ----------------------------------------------------------- leaderboard donatur ---- */
+    /**
+     * Peringkat donatur Saweria. **Publik** (tanpa login) karena isinya memang untuk dibagikan.
+     *
+     * Query: `period=all|month|week` (bawaan `all`). Hasil di-cache 30 detik di memori fungsi
+     * supaya aplikasi boleh menyegarkan sesering apa pun tanpa membebani database.
+     */
+    if (path === "/leaderboard/donations" && method === "GET") {
+      await siapkanSkemaDonasi();
+      const diminta = String(q.get("period") ?? "all").trim().toLowerCase();
+      const period = diminta === "month" || diminta === "week" ? diminta : "all";
+      const cached = cacheDonasi.get(period);
+      if (cached && Date.now() - cached.at < CACHE_DONASI_MS) {
+        return ok({ period, entries: cached.data });
+      }
+      const found = await rows("rpc/kyora_donation_leaderboard", {
+        method: "POST",
+        body: JSON.stringify({ p_period: period }),
+      });
+      // deno-lint-ignore no-explicit-any
+      const entries = (found as any[]).map((r) => ({
+        rank: Number(r.rank) || 0,
+        donor_name: String(r.donor_name ?? "Donatur").trim() || "Donatur",
+        total: Number(r.total) || 0,
+        count: Number(r.donation_count) || 0,
+        last_donation_at: ms(r.last_donation_at),
+        last_message: String(r.last_message ?? ""),
+        user_id: r.user_id ? String(r.user_id) : "",
+        avatar_url: proxyAvatar(r.avatar_url),
+        public_id: r.public_id === null || r.public_id === undefined ? "" : String(r.public_id),
+      }));
+      cacheDonasi.set(period, { at: Date.now(), data: entries });
+      return ok({ period, entries });
+    }
+
+    /* ---------------------------------------------------------------- leaderboard level ---- */
+    /**
+     * Peringkat Level (XP). **Publik**, seperti leaderboard donatur.
+     *
+     * Sengaja TIDAK memakai fungsi SQL/RPC baru: datanya diambil langsung dari `user_xp`
+     * yang disambung ke `users`, lalu level/tier dihitung di sini dengan aturan yang sama
+     * seperti aplikasi (`XpStore.level`: level = xp / 1000 + 1, tier mengikuti BATAS_TIER).
+     * Dengan begitu rute ini langsung hidup setelah function di-deploy — tidak menunggu migrasi.
+     *
+     * Developer utama tidak pernah masuk peringkat:
+     *   • `is_developer = true`,
+     *   • `tag` bernilai "Developer" (jaring pengaman bila kolomnya belum ter-set),
+     *   • email di `OWNER_EMAILS` — akun pemilik selalu Lv.99999 dan akan menutupi puncak.
+     *
+     * Email hanya dipakai untuk penyaringan, tidak pernah ikut dikembalikan.
+     * Query: `limit` (bawaan 100, maksimal 200).
+     */
+    if (path === "/leaderboard/level" && method === "GET") {
+      const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 100), 200));
+      const kunci = `lv:${batas}`;
+      const cached = cacheLevel.get(kunci);
+      if (cached && Date.now() - cached.at < CACHE_LEVEL_MS) {
+        return ok({ entries: cached.data });
+      }
+      await siapkanSkemaXp();
+      // Ambil lebih banyak dari yang diminta: sebagian baris akan dibuang karena akun
+      // Developer/pemilik, dan kita tetap ingin daftar penuh sampai `batas`.
+      const ambil = Math.min(batas * 2 + 20, 400);
+      const found = await rows(
+        `user_xp?select=xp,user_id,users!inner(id,username,name,avatar_url,public_id,tag,is_developer,email)` +
+          `&xp=gt.0&order=xp.desc&limit=${ambil}`,
+      );
+
+      const BATAS_TIER = [1, 50, 100, 400, 1500, 5500, 10_000, 25_000, 75_000, 150_000];
+      const TIER = [
+        "Stone", "Bronze", "Silver", "Gold", "Emerald",
+        "Sapphire", "Amethyst", "Ruby Star", "Celestial", "Eternal",
+      ];
+      // deno-lint-ignore no-explicit-any
+      const entries: any[] = [];
+      let peringkat = 0;
+      let xpSebelum = -1;
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) {
+        const u = r.users ?? {};
+        if (u.is_developer === true) continue;
+        if (String(u.tag ?? "").trim().toLowerCase() === "developer") continue;
+        if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
+        const xp = Number(r.xp) || 0;
+        if (xp <= 0) continue;
+
+        // Peringkat kompetisi: XP sama mendapat peringkat sama (1,2,2,3 …).
+        if (xp !== xpSebelum) {
+          peringkat = entries.length + 1;
+          xpSebelum = xp;
+        }
+        const level = Math.floor(xp / 1000) + 1;
+        let tierIndex = 0;
+        for (let i = 0; i < BATAS_TIER.length; i++) if (level >= BATAS_TIER[i]) tierIndex = i;
+
+        entries.push({
+          rank: peringkat,
+          user_id: String(r.user_id ?? ""),
+          username:
+            String(u.username ?? "").trim() || String(u.name ?? "").trim() || "Penonton",
+          avatar_url: proxyAvatar(u.avatar_url),
+          public_id: u.public_id === null || u.public_id === undefined ? "" : String(u.public_id),
+          xp,
+          level,
+          tier: TIER[tierIndex],
+          tier_index: tierIndex,
+        });
+        if (entries.length >= batas) break;
+      }
+      cacheLevel.set(kunci, { at: Date.now(), data: entries });
+      return ok({ entries });
+    }
+
+    /**
+     * Webhook donasi Saweria (HTTP Webhook / Advanced).
+     *
+     * Payload resmi (2022.01):
+     *   { version, created_at, id, type, amount_raw, cut,
+     *     donator_name, donator_email, donator_is_user, message }
+     *
+     * Verifikasi memakai `Saweria-Callback-Signature` (HMAC-SHA256 dengan stream key) sesuai
+     * dokumentasi Saweria. Sebagai cadangan, `x-saweria-token` / `?token=` juga diterima bila
+     * pengguna memasang URL webhook dengan token sendiri. Tanpa `SAWERIA_WEBHOOK_TOKEN` endpoint
+     * menolak 503 — lebih baik tidak mencatat daripada mencatat donasi palsu.
+     *
+     * Idempoten lewat `external_id` (ID transaksi Saweria). Pengiriman ulang tidak menambah total.
+     */
+    if (path === "/webhook/saweria" && method === "POST") {
+      await siapkanSkemaDonasi();
+      if (!SAWERIA_WEBHOOK_TOKEN) {
+        return fail(
+          503,
+          "Webhook Saweria belum diaktifkan: isi secret SAWERIA_WEBHOOK_TOKEN (stream key Saweria)",
+        );
+      }
+
+      const teks = await req.text();
+      let isi: unknown;
+      try {
+        isi = teks ? JSON.parse(teks) : {};
+      } catch {
+        return fail(400, "JSON webhook tidak valid");
+      }
+      const terbungkus = isi as Record<string, unknown>;
+      const badan = (terbungkus?.data && typeof terbungkus.data === "object"
+        ? terbungkus.data
+        : terbungkus) as Record<string, unknown>;
+
+      const nama = teksField(ambilField(
+        badan,
+        "donator_name",
+        "donor_name",
+        "name",
+        "donator",
+        "username",
+      ));
+      const email = teksField(ambilField(badan, "donator_email", "donor_email", "email"));
+      const jumlah = angkaDonasi(ambilField(badan, "amount_raw", "amount", "total", "nominal"));
+      const pesan = teksField(ambilField(badan, "message", "pesan", "note", "description"));
+      const idTransaksi = teksField(ambilField(
+        badan,
+        "id",
+        "transaction_id",
+        "trx_id",
+        "reference_id",
+        "invoice_id",
+      ));
+
+      // ── Verifikasi: signature Saweria lebih dulu, lalu shared secret eksplisit. ──
+      const tandaTangan = (req.headers.get("saweria-callback-signature") ?? "").trim().toLowerCase();
+      const versi = teksField(ambilField(badan, "version"));
+      const pesanTandaTangan = `${versi}${idTransaksi}${
+        teksField(ambilField(badan, "amount_raw", "amount", "total"))
+      }${nama}${email}`;
+      let sah = false;
+      if (tandaTangan) {
+        const dihitung = await hmacHex(SAWERIA_WEBHOOK_TOKEN, pesanTandaTangan);
+        sah = samaAman(dihitung, tandaTangan);
+      }
+      if (!sah) {
+        const dariHeader = (req.headers.get("x-saweria-token") ?? "").trim();
+        const dariQuery = String(q.get("token") ?? "").trim();
+        const dariBearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+        const dikirim = dariHeader || dariQuery || dariBearer;
+        sah = !!dikirim && samaAman(dikirim, SAWERIA_WEBHOOK_TOKEN);
+      }
+      if (!sah) return fail(401, "Tanda tangan webhook Saweria tidak sah");
+
+      if (!nama || jumlah <= 0) {
+        return fail(400, "Webhook tidak memuat nama donatur atau nominal donasi");
+      }
+
+      // Tanpa ID transaksi, bentuk sidik jari payload sebagai ID supaya pengiriman ulang tetap
+      // dianggap donasi yang sama (bukan donasi baru).
+      const externalId = idTransaksi || `auto-${await sha256Hex(JSON.stringify(badan))}`;
+
+      // ── Penautan ke akun Kyora ──
+      // Hanya bila kolom nama berisi ID Kyora DAN email donatur sama dengan email akun.
+      // Salah satu saja tidak cukup: mencegah orang memakai ID orang lain.
+      let userId: string | null = null;
+      let linkStatus = "none";
+      let linkSource = "";
+      const idKyora = publicIdDariNama(nama);
+      const emailDonatur = email.trim().toLowerCase();
+      if (idKyora && emailDonatur) {
+        const calon = await rows(
+          `users?select=id,email&public_id=eq.${enc(idKyora)}&limit=1`,
+        );
+        // deno-lint-ignore no-explicit-any
+        const akun = (calon as any[])[0];
+        if (akun && String(akun.email ?? "").trim().toLowerCase() === emailDonatur) {
+          userId = String(akun.id);
+          linkStatus = "verified";
+          linkSource = "webhook:name+email";
+        }
+      }
+
+      const masuk = await rows("saweria_donations?on_conflict=external_id", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Prefer": "resolution=ignore-duplicates,return=representation",
+        },
+        body: JSON.stringify({
+          id: externalId,
+          external_id: externalId,
+          donor_name: nama,
+          donor_email: email,
+          amount: jumlah,
+          message: pesan,
+          created_at: tanggalDonasi(ambilField(badan, "created_at", "createdAt", "timestamp", "time")),
+          verified: true,
+          hidden: false,
+          user_id: userId,
+          link_status: linkStatus,
+          link_source: linkSource,
+          raw: badan,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+
+      // Webhook yang dikirim ulang diabaikan oleh `on_conflict`. Bila donasi lama belum tertaut
+      // sementara payload ini cocok, lengkapi tautannya tanpa mengubah nominal/pesan.
+      if (!masuk.length && linkStatus === "verified") {
+        await rows(
+          `saweria_donations?external_id=eq.${enc(externalId)}&link_status=eq.none`,
+          {
+            method: "PATCH",
+            headers: REPR,
+            body: JSON.stringify({
+              user_id: userId,
+              link_status: linkStatus,
+              link_source: linkSource,
+              updated_at: new Date().toISOString(),
+            }),
+          },
+        ).catch(() => []);
+      }
+
+      cacheDonasi.clear();
+      return ok({ ok: true, external_id: externalId, baru: masuk.length > 0, linked: linkStatus === "verified" });
+    }
+
+    /**
+     * Daftar donasi yang BELUM tertaut ke akun Kyora — alat moderasi Developer/admin.
+     *
+     * Hanya donasi terbaru dengan `link_status != 'verified'`, tanpa email donatur. Dipakai
+     * untuk memeriksa donasi yang namanya salah tulis sehingga tidak muncul di leaderboard.
+     */
+    if (path === "/leaderboard/donations/pending" && method === "GET") {
+      await siapkanSkemaDonasi();
+      const who = await identify(req, q.get("sub"), q.get("email"));
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanelAdmin(who))) {
+        return fail(403, "Hanya Developer atau admin yang boleh melihat donasi tertunda");
+      }
+      const batas = Math.min(Math.max(Number(q.get("limit")) || 50, 1), 200);
+      const ditemukan = await rows(
+        `saweria_donations?select=id,donor_name,amount,message,created_at,link_status` +
+          `&link_status=neq.verified&order=created_at.desc&limit=${batas}`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const entries = (ditemukan as any[]).map((r) => ({
+        id: String(r.id ?? ""),
+        donor_name: String(r.donor_name ?? ""),
+        amount: Number(r.amount) || 0,
+        message: String(r.message ?? ""),
+        created_at: ms(r.created_at),
+        link_status: String(r.link_status ?? "none"),
+      }));
+      return ok({ entries });
+    }
+
+    /** Sembunyikan / tampilkan kembali satu donasi (moderasi spam). Khusus Developer/admin. */
+    if (path === "/leaderboard/donations/hide" && method === "POST") {
+      await siapkanSkemaDonasi();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!(await bolehPanelAdmin(who))) {
+        return fail(403, "Hanya Developer atau admin yang boleh menyembunyikan donasi");
+      }
+      const id = String(payload.id ?? payload.external_id ?? "").trim();
+      if (!id) return fail(400, "id donasi wajib");
+      const sembunyikan = payload.hidden !== false;
+      const diubah = await rows(`saweria_donations?id=eq.${enc(id)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ hidden: sembunyikan, updated_at: new Date().toISOString() }),
+      });
+      if (!diubah.length) return fail(404, "Donasi tidak ditemukan");
+      cacheDonasi.clear();
+      return ok({ ok: true, hidden: sembunyikan });
     }
 
     if (path === "/presence/ping" && method === "POST") {
