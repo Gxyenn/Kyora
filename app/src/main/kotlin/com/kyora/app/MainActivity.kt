@@ -81,6 +81,7 @@ import com.kyora.app.ui.screens.DownloadsScreen
 import com.kyora.app.ui.screens.GlobalChatScreen
 import com.kyora.app.ui.screens.GenreBrowseScreen
 import com.kyora.app.ui.screens.HomeScreen
+import com.kyora.app.ui.screens.LeaderboardScreen
 import com.kyora.app.ui.screens.LibraryScreen
 import com.kyora.app.ui.screens.ListScreen
 import com.kyora.app.ui.screens.LoginScreen
@@ -180,6 +181,8 @@ private object Routes {
     const val SYSTEM = "system"
     /** Unduhan: episode yang tersimpan di perangkat dan bisa ditonton tanpa internet. */
     const val UNDUHAN = "unduhan"
+    /** Leaderboard komunitas: peringkat donatur Saweria (tab Level menyusul). */
+    const val LEADERBOARD = "leaderboard"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
@@ -892,6 +895,7 @@ private fun KyoraShell(
                         nav.navigate(Routes.watch(episodeSlug, commentId))
                     },
                     onOpenDownloads = { nav.navigate(Routes.UNDUHAN) },
+                    onOpenLeaderboard = { nav.navigate(Routes.LEADERBOARD) },
                     terkunci = terkunci,
                 )
             }
@@ -1104,6 +1108,10 @@ private fun KyoraShell(
                     onBack = { nav.popBackStack() },
                 )
             }
+
+            composable(Routes.LEADERBOARD) {
+                LeaderboardScreen(onBack = { nav.popBackStack() })
+            }
         }
 
         // Tumpukan bawah: Mini Player (kalau ada yang diputar) di atas navbar.
@@ -1222,6 +1230,8 @@ private fun MainPagerScreen(
 
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
     onOpenDownloads: () -> Unit,
+    /** Membuka halaman Leaderboard (donatur Saweria). */
+    onOpenLeaderboard: () -> Unit,
     /** Benar bila geseran antar tab harus dimatikan (luring di halaman Unduhan). */
     terkunci: Boolean = false,
 ) {
@@ -1251,7 +1261,7 @@ private fun MainPagerScreen(
                 onOpenGlobalChat = onOpenGlobalChat,
             )
 
-            KyoraTab.BROWSE.ordinal -> ExploreScreen()
+            KyoraTab.BROWSE.ordinal -> ExploreScreen(onOpenLeaderboard = onOpenLeaderboard)
 
             KyoraTab.SCHEDULE.ordinal -> ScheduleScreen(onOpen = onOpenAnime, onBack = null)
 

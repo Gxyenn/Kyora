@@ -360,3 +360,45 @@ internal fun parseSchedule(a: JSONArray?): List<ScheduleDay> =
             items = parseAnimeList(d.optJSONArray("items")),
         )
     } ?: emptyList()
+
+/**
+ * Satu baris Leaderboard Donatur Saweria.
+ *
+ * `total` adalah akumulasi donasi pada periode yang dipilih (semua / bulan ini / minggu ini).
+ * `userId` terisi hanya bila nama donatur bisa dipetakan ke akun Kyora — kalau tidak, kartu
+ * tetap tampil memakai inisial nama donatur.
+ */
+data class DonationLeaderEntry(
+    val rank: Int,
+    val donorName: String,
+    val total: Long,
+    val count: Int,
+    val lastDonationAt: Long = 0L,
+    val lastMessage: String = "",
+    val userId: String = "",
+    val avatarUrl: String = "",
+    val publicId: String = "",
+) {
+    val initials: String
+        get() = donorName.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .take(2)
+            .map { it.first().uppercaseChar() }
+            .joinToString("")
+            .ifBlank { "?" }
+
+    companion object {
+        fun from(o: JSONObject): DonationLeaderEntry = DonationLeaderEntry(
+            rank = o.optInt("rank"),
+            donorName = o.optString("donor_name").ifBlank { "Donatur" },
+            total = o.optLong("total"),
+            count = o.optInt("count"),
+            lastDonationAt = o.optLong("last_donation_at"),
+            lastMessage = o.optString("last_message"),
+            userId = o.optString("user_id"),
+            avatarUrl = o.optString("avatar_url"),
+            publicId = o.optString("public_id"),
+        )
+    }
+}

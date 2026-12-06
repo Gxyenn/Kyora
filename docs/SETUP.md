@@ -326,6 +326,61 @@ cd backend && npm install && node --env-file=.env server.mjs
 bash ../tools/backend-smoke-test.sh   # 12 uji: profil, komentar, izin, bookmark, riwayat
 ```
 
+### 3.7 Leaderboard Donatur (Saweria)
+
+Fitur ini menampilkan peringkat pendukung developer utama. Sumber datanya **webhook resmi
+Saweria** (`Saweria-Callback-Signature`), bukan polling API.
+
+**a. Jalankan migrasi**
+
+Tempel isi [`supabase/migrations/20261206_kyora_saweria_donations.sql`](../supabase/migrations/20261206_kyora_saweria_donations.sql)
+ke Supabase → **SQL Editor** → **Run** (aman dijalankan berulang), atau lewat CLI:
+
+```bash
+supabase db push
+```
+
+Migrasi membuat tabel `public.saweria_donations` (unik pada `external_id`, jadi webhook ganda
+tidak dihitung dua kali) dan fungsi `public.kyora_donation_leaderboard(period)`.
+
+**b. Isi secret Edge Function**
+
+| Variabel | Wajib | Guna |
+|---|---|---|
+| `SAWERIA_WEBHOOK_TOKEN` | ya | **stream key** Saweria. Dipakai memverifikasi `Saweria-Callback-Signature` (HMAC-SHA256) sekaligus bisa dipakai sebagai shared secret lewat header `x-saweria-token` atau `?token=` |
+
+`SAWERIA_STREAM_KEY` juga dibaca sebagai nama alternatif. Tidak ada kredensial yang
+ditanam di kode atau APK. Tanpa token ini, `POST /webhook/saweria` menjawab **503** (menolak
+mencatat donasi tanpa verifikasi).
+
+**c. Deploy ulang Edge Function**
+
+```bash
+supabase functions deploy kyora --no-verify-jwt
+```
+
+**d. Pasang URL webhook di Saweria**
+
+Buka dashboard Saweria → **Overlays → Alert Settings → HTTP Webhook**, lalu isi:
+
+```
+https://<project-ref>.supabase.co/functions/v1/kyora/webhook/saweria
+```
+
+Kirim satu donasi uji. Balasan `200 { "data": { "ok": true, ... } }` berarti donasi tersimpan.
+
+**e. Endpoint yang tersedia**
+
+| Route | Akses | Guna |
+|---|---|---|
+| `GET /leaderboard/donations?period=all\|month\|week` | publik | peringkat donatur (maks 100), di-cache 30 detik |
+| `POST /webhook/saweria` | tanda tangan Saweria / token | menerima & menyimpan donasi |
+| `POST /leaderboard/donations/hide` | Developer/admin | menyembunyikan donasi spam (`{ "id": "...", "hidden": true }`) |
+
+Payload resmi Saweria yang diparse: `version`, `created_at`, `id`, `amount_raw`, `cut`,
+`donator_name`, `donator_email`, `message`. Parser juga menerima variasi
+`donor_name`/`name`, `amount`/`total`, `pesan`, dan `transaction_id`.
+
 ---
 
 ## Langkah 4 — Signature: keystore, password, dan SHA-1

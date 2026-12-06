@@ -591,6 +591,20 @@ class KyoraCloud {
         HasilXp(data.optInt("gained"), data.optLong("total"))
     }
 
+    /**
+     * Leaderboard donatur Saweria.
+     *
+     * `period` = `all` | `month` | `week`. Endpoint ini publik (tanpa login), tetapi tetap lewat
+     * [call] supaya token aplikasi dan penanganan galat jaringan sama dengan permintaan lain.
+     */
+    suspend fun leaderboardDonasi(period: String): Result<List<DonationLeaderEntry>> = runCatching {
+        val data = call("GET", "/leaderboard/donations?period=${enc(period)}").optJSONObject("data")
+        val isi = data?.optJSONArray("entries") ?: JSONArray()
+        (0 until isi.length()).mapNotNull { i ->
+            isi.optJSONObject(i)?.let { DonationLeaderEntry.from(it) }
+        }
+    }
+
     /** Ping kehadiran: menandai akun ini sedang online. */
     suspend fun pingKehadiran(): Result<Unit> = runCatching {
         call("POST", "/presence/ping", JSONObject())
