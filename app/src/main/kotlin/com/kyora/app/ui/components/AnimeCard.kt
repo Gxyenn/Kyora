@@ -152,7 +152,7 @@ fun AnimeCard(
         if (showTitle) {
             Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
                 Text(
-                    text = anime.title,
+                    text = com.kyora.app.data.judulTampil(anime.title),
                     color = KyoraForeground,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -276,7 +276,7 @@ fun AnimeListRow(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
-                    anime.title,
+                    com.kyora.app.data.judulTampil(anime.title),
                     color = KyoraForeground,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -505,7 +505,7 @@ fun EditorialAnimeCard(
         }
         Spacer(Modifier.height(9.dp))
         Text(
-            text = anime.title,
+            text = com.kyora.app.data.judulTampil(anime.title),
             color = KyoraForeground,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Bold,

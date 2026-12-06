@@ -213,6 +213,13 @@ fun SettingsScreen(
                         keterangan = "Lanjut otomatis saat video habis",
                         aktif = autoplay,
                     ) { autoplay = it; repo.autoplayNext = it }
+                    Spacer(Modifier.height(8.dp))
+                    BarisSakelar(
+                        icon = KyoraIcons.Verified,
+                        judul = "Judul English",
+                        keterangan = "Tampilkan judul anime dalam bahasa Inggris bila tersedia",
+                        aktif = com.kyora.app.data.JudulEnglish.aktif,
+                    ) { com.kyora.app.data.JudulEnglish.setAktif(it) }
                 }
             }
 

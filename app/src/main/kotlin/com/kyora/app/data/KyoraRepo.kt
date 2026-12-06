@@ -939,6 +939,15 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean("hide_chat_header", false)
         set(v) = prefs.edit().putBoolean("hide_chat_header", v).apply()
 
+    /** Tampilkan judul English (bila ada) di seluruh aplikasi. */
+    var judulEnglish: Boolean
+        get() = prefs.getBoolean("judul_english", false)
+        set(v) = prefs.edit().putBoolean("judul_english", v).apply()
+
+    /** Cache judul English per judul asli; terpisah supaya tidak membengkakkan prefs utama. */
+    val judulEnPrefs: SharedPreferences =
+        appContext.getSharedPreferences("kyora_judul_en", Context.MODE_PRIVATE)
+
     var popupXp: Boolean
         get() = prefs.getBoolean("popup_xp", true)
         set(v) = prefs.edit().putBoolean("popup_xp", v).apply()

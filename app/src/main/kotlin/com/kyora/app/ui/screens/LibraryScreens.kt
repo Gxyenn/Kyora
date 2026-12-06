@@ -246,7 +246,7 @@ private fun HistoryRow(
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                entry.animeTitle,
+                com.kyora.app.data.judulTampil(entry.animeTitle),
                 color = KyoraForeground,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
