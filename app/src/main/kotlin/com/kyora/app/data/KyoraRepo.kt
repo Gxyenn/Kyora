@@ -338,8 +338,35 @@ class KyoraRepo(context: Context) {
                 prefs.edit().remove(KEY_USER).apply()
             } else {
                 prefs.edit().putString(KEY_USER, value.toJson().toString()).apply()
+                // Setiap perubahan identitas langsung dicatat ke catatan lencana bersama. Dengan
+                // begitu bingkai/title yang baru dipakai langsung terlihat di semua permukaan
+                // (Profil, chat, komentar, "Lihat Profil") tanpa perlu memuat ulang layar.
+                catatLencanaSendiri(value)
             }
         }
+
+    /**
+     * Perbarui catatan lencana bersama untuk akun yang sedang login.
+     *
+     * Catatan ini dibaca lebih dulu daripada payload tiap layar, jadi kalau tidak diperbarui
+     * di sini, bingkai/title yang baru disimpan tetap tampil versi lama sampai ada muat ulang.
+     */
+    private fun catatLencanaSendiri(u: KyoraUser) {
+        if (u.id.isBlank()) return
+        ProfilLencana.catat(
+            u.id,
+            ProfilLencana.Info(
+                developer = u.isDeveloper || AccountConfig.isOwner(u.email),
+                role = u.role,
+                tag = u.tag,
+                devTagStyle = u.devTagStyle,
+                adminTagStyle = u.adminTagStyle,
+                bingkai = u.avatarFrame,
+                levelRank = u.levelRank,
+                donorRank = u.donorRank,
+            ),
+        )
+    }
 
     val isSignedIn: Boolean get() = currentUser != null
 
@@ -787,6 +814,8 @@ class KyoraRepo(context: Context) {
     suspend fun simpanGayaTagDev(style: String, sebagaiDev: Boolean = true): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
         return cloud.simpanGayaTagDev(style).map {
+            // `currentUser` mencatat ulang lencana bersama di setter-nya, jadi pita/title baru
+            // langsung terbaca oleh chat, komentar, dan halaman profil.
             currentUser = if (sebagaiDev) user.copy(devTagStyle = style) else user.copy(adminTagStyle = style)
         }
     }
@@ -794,7 +823,10 @@ class KyoraRepo(context: Context) {
     /** Simpan bingkai foto profil (khusus Developer & admin). */
     suspend fun simpanBingkaiFoto(style: String): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
-        return cloud.simpanBingkaiFoto(style).map { currentUser = user.copy(avatarFrame = style) }
+        return cloud.simpanBingkaiFoto(style).map {
+            // Sama seperti tag: cache lencana ikut diperbarui, jadi bingkai langsung terpakai.
+            currentUser = user.copy(avatarFrame = style)
+        }
     }
 
     /* --------------------------------------------------------------- lewati intro ---- */

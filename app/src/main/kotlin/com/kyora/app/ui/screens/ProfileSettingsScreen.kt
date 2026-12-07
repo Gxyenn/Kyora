@@ -93,6 +93,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.kyoraFieldStyle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.kyora.app.ui.theme.kacaCair
 
@@ -182,10 +183,60 @@ fun ProfileSettingsScreen(
     // Tab di Edit Profil: bagian foto/banner dan identitas/tag dipisah supaya tidak menumpuk.
     var editTab by remember { mutableStateOf(0) }
 
+    /**
+     * Bingkai & paket lencana (title) berlaku **seketika**: begitu dipilih, langsung dikirim ke
+     * server — tidak menunggu tombol Simpan. Pekerjaan terakhir disimpan di sini supaya ketukan
+     * beruntun hanya menjalankan satu permintaan terakhir (yang paling baru dipilih).
+     */
+    var pekerjaanLencana by remember { mutableStateOf<Job?>(null) }
+
+    /** Jalankan satu perubahan lencana; [sukses] dipanggil setelah server menerima. */
+    fun terapkanLencana(
+        kerja: suspend () -> Result<Unit>,
+        sukses: () -> Unit,
+        gagal: () -> Unit,
+    ) {
+        pekerjaanLencana?.cancel()
+        pekerjaanLencana = scope.launch {
+            galat = false
+            pesan = "Menerapkan…"
+            val hasil = kerja()
+            if (hasil.isSuccess) {
+                sukses()
+                pesan = "Langsung diterapkan."
+            } else {
+                gagal()
+                galat = true
+                pesan = hasil.exceptionOrNull()?.message ?: "Gagal menerapkan"
+            }
+        }
+    }
+
+    fun pakaiBingkai(kode: String) {
+        bingkaiDipilih = kode
+        if (kode == bingkaiTersimpan) return
+        terapkanLencana(
+            kerja = { repo.simpanBingkaiFoto(kode) },
+            sukses = { bingkaiTersimpan = kode },
+            gagal = { bingkaiDipilih = bingkaiTersimpan },
+        )
+    }
+
+    fun pakaiTag(gaya: com.kyora.app.ui.components.GayaTagDev) {
+        val kode = gaya.kode
+        tagDipilih = gaya
+        if (kode == tagTersimpan) return
+        terapkanLencana(
+            kerja = { repo.simpanGayaTagDev(kode, adalahDev) },
+            sukses = { tagTersimpan = kode },
+            gagal = { tagDipilih = gayaTagDev(tagTersimpan) },
+        )
+    }
+
+    // Bingkai & paket lencana TIDAK ikut di sini: keduanya tersimpan begitu dipilih (lihat
+    // pakaiBingkai/pakaiTag), jadi tidak pernah ada perubahan lencana yang tertinggal.
     val adaPerubahan = avatarDipilih != avatarTersimpan ||
         (namaBaru.trim().isNotEmpty() && namaBaru.trim() != namaTersimpan) ||
-        (bolehAturTag && tagDipilih.kode != tagTersimpan) ||
-        ((pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) && bingkaiDipilih != bingkaiTersimpan) ||
         backgroundDipilih != backgroundTersimpan || blurDipilih != blurTersimpan ||
         tipeDipilih != tipeTersimpan || skalaDipilih != skalaTersimpan ||
         geserXDipilih != geserXTersimpan || geserYDipilih != geserYTersimpan
@@ -663,8 +714,8 @@ fun ProfileSettingsScreen(
                     KartuBagian(
                         KyoraIcons.Verified,
                         "Paket Lencana",
-                        if (adalahDev) "Pilih satu paket lencana. Paket Developer lebih megah."
-                        else "Pilih satu paket lencana Admin. Paket Developer khusus Developer.",
+                        if (adalahDev) "Pilih satu paket. Langsung dipakai — tanpa tekan Simpan."
+                        else "Pilih satu paket Admin. Langsung dipakai — tanpa tekan Simpan.",
                     ) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                             TagDevBanner(
@@ -707,7 +758,7 @@ fun ProfileSettingsScreen(
                                                         galat = true
                                                         pesan = "Paket Developer hanya bisa dipakai Developer."
                                                     } else {
-                                                        tagDipilih = gayaTagDev(paket.kode)
+                                                        pakaiTag(gayaTagDev(paket.kode))
                                                     }
                                                 }
                                                 .padding(vertical = 12.dp),
@@ -750,7 +801,7 @@ fun ProfileSettingsScreen(
             // Bingkai foto - khusus Developer & admin. Banyak bingkai bisa dipakai sekaligus.
             if (bolehAturTag) {
                 item {
-                    KartuBagian(KyoraIcons.Image, "Bingkai Foto", "Pilih satu gaya bingkai untuk foto profilmu.") {
+                    KartuBagian(KyoraIcons.Image, "Bingkai Foto", "Pilih satu gaya bingkai. Langsung dipakai — tanpa tekan Simpan.") {
                         // Pratinjau: foto sendiri dengan bingkai yang sedang dipilih.
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             UserAvatar(
@@ -787,7 +838,7 @@ fun ProfileSettingsScreen(
                                                         galat = true
                                                         pesan = "Bingkai ini khusus Developer."
                                                     } else {
-                                                        bingkaiDipilih = b?.id.orEmpty()
+                                                        pakaiBingkai(b?.id.orEmpty())
                                                     }
                                                 }
                                                 .graphicsLayer { alpha = if (terkunci) 0.5f else 1f }

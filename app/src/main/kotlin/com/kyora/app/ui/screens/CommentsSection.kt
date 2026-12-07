@@ -251,7 +251,12 @@ fun CommentsSection(
                 avatar = me.avatarUrl,
                 name = me.displayName,
                 role = me.role,
-                frameStyle = me.avatarFrame.ifBlank { null },
+                frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
+                    me.id,
+                    me.avatarFrame,
+                    me.levelRank,
+                    me.donorRank,
+                ),
                 tag = me.tag,
                 publicId = me.publicId,
                 isOwner = com.kyora.app.data.AccountConfig.isOwner(me.email),
