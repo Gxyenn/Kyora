@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -171,6 +172,33 @@ class KyoraHiddenFilter(
     private fun judulDewasa(judul: String): Boolean =
         judul.trimStart().startsWith(PENANDA_18) || judul.contains(PENANDA_18)
 
+    /**
+     * Putusan instan dari data **daftar** itu sendiri (tanpa jaringan): judul berpenanda, genre
+     * `hentai` (API daftar kini membawa genre), atau `age_rating` berawalan `Rx`.
+     */
+    private fun dewasaDariDaftar(a: Anime): Boolean {
+        if (judulDewasa(a.title)) return true
+        if (a.genres.any { g -> KATEGORI_DEWASA.any { g.trim().lowercase().contains(it) } }) return true
+        val usia = a.ageRating?.trim()?.lowercase().orEmpty()
+        return usia.startsWith("rx") || usia.contains("hentai")
+    }
+
+    /**
+     * Tinjau satu judul yang sedang digambar. Dipanggil kartu (lewat `LaunchedEffect`), sehingga
+     * daftar yang tidak melewati [saringLengkap] — favorit, riwayat, apa pun — tetap dinilai dan
+     * kartunya hilang begitu putusannya masuk.
+     */
+    fun tinjau(anime: Anime) {
+        val slug = anime.slug
+        if (slug.isBlank() || slug in slugs) return
+        if (dewasaDariDaftar(anime)) { catat(slug, true); return }
+        if (slug in aman) return
+        lingkup.launch { nilai(slug) }
+    }
+
+    /** Versi [tinjau] untuk data yang hanya punya slug (riwayat, favorit). */
+    fun tinjauSlug(slug: String) = tinjau(Anime(title = "", slug = slug))
+
     /** Satu genre dianggap dewasa bila slug-nya terdaftar, atau namanya memuat kata itu. */
     private fun ituDewasa(genre: Genre): Boolean {
         if (genre.slug.trim().lowercase() in KATEGORI_DEWASA) return true
@@ -202,7 +230,7 @@ class KyoraHiddenFilter(
      */
     fun saring(list: List<Anime>): List<Anime> {
         if (list.isEmpty()) return list
-        list.filter { judulDewasa(it.title) }.forEach { catat(it.slug, true) }
+        list.filter { dewasaDariDaftar(it) }.forEach { catat(it.slug, true) }
         if (slugs.isEmpty()) return list
         val hasil = list.filterNot { slugs.contains(it.slug) }
         val dibuang = list.size - hasil.size
@@ -221,7 +249,7 @@ class KyoraHiddenFilter(
         if (list.isEmpty()) return list
 
         // Penanda `[18+]` di judul daftar: putusan instan tanpa jaringan.
-        list.filter { judulDewasa(it.title) }.forEach { catat(it.slug, true) }
+        list.filter { dewasaDariDaftar(it) }.forEach { catat(it.slug, true) }
 
         val tersisa = list.filterNot { slugs.contains(it.slug) }
         val dibuang = list.size - tersisa.size

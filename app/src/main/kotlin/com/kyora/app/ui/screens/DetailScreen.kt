@@ -569,7 +569,7 @@ private fun DetailHero(
                 .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = SHEET_OVERLAP + 14.dp),
         ) {
             Text(
-                com.kyora.app.data.judulTampil(d.title),
+                com.kyora.app.data.judulTampil(d),
                 color = Color.White,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -858,7 +858,7 @@ private fun RelatedCard(anime: Anime, onClick: () -> Unit) {
             }
         }
         Text(
-            com.kyora.app.data.judulTampil(anime.title),
+            com.kyora.app.data.judulTampil(anime),
             color = KyoraForeground,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
@@ -1403,7 +1403,7 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                com.kyora.app.data.judulTampil(anime.title),
+                com.kyora.app.data.judulTampil(anime),
                 color = KyoraForeground,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

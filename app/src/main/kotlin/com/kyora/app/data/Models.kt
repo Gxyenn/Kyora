@@ -83,6 +83,15 @@ data class Anime(
     val episodeSlug: String? = null,
     val source: String? = null,
     val relation: String? = null,
+    /** `title_english` dari API; kosong bila judul itu tidak punya padanan English. */
+    val titleEnglish: String? = null,
+    val synopsis: String? = null,
+    val genres: List<String> = emptyList(),
+    val studio: String? = null,
+    /** Tanggal rilis/tayang apa adanya dari API (sudah berupa teks siap tampil). */
+    val tanggal: String? = null,
+    /** `age_rating` bila ikut dikirim di daftar ("Rx: Hentai" = dewasa). */
+    val ageRating: String? = null,
 )
 
 data class Episode(
@@ -98,6 +107,7 @@ data class AnimeDetail(
     val slug: String,
     val poster: String? = null,
     val japaneseTitle: String? = null,
+    val titleEnglish: String? = null,
     val synopsis: String? = null,
     val score: String? = null,
     val status: String? = null,
@@ -185,7 +195,27 @@ internal fun parseAnime(o: JSONObject): Anime = Anime(
     episodeSlug = o.optStr("episode_slug"),
     source = o.optStr("source"),
     relation = o.optStr("relation"),
+    titleEnglish = o.optStr("title_english"),
+    synopsis = o.optStr("synopsis"),
+    genres = parseNamaGenre(o.opt("genres") ?: o.opt("genre")),
+    studio = o.optStr("studio") ?: o.optStr("studios"),
+    tanggal = o.optStr("aired") ?: o.optStr("released") ?: o.optStr("release_date")
+        ?: o.optStr("start_date") ?: o.optStr("updated_at"),
+    ageRating = o.optStr("age_rating"),
 )
+
+/** Genre bisa berupa array string, array objek `{name, slug}`, atau satu string dipisah koma. */
+private fun parseNamaGenre(v: Any?): List<String> = when (v) {
+    is JSONArray -> (0 until v.length()).mapNotNull { i ->
+        when (val e = v.opt(i)) {
+            is JSONObject -> e.optString("name").ifBlank { e.optString("slug") }
+            is String -> e
+            else -> null
+        }?.trim()?.trimEnd(',')?.takeIf { it.isNotBlank() }
+    }
+    is String -> v.split(',').map { it.trim() }.filter { it.isNotBlank() }
+    else -> emptyList()
+}
 
 internal fun parseAnimeList(a: JSONArray?): List<Anime> =
     a?.jsonObjects()?.map { parseAnime(it) } ?: emptyList()
@@ -230,6 +260,7 @@ internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
     slug = o.optString("slug"),
     poster = o.optStr("poster"),
     japaneseTitle = o.optStr("japanese_title"),
+    titleEnglish = o.optStr("title_english"),
     synopsis = o.optStr("synopsis"),
     score = o.optStr("score"),
     status = o.optStr("status"),

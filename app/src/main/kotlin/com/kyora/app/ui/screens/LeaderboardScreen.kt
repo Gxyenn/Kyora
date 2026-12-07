@@ -77,9 +77,9 @@ import com.kyora.app.ui.theme.KyoraViolet
  * login, tetapi dialog meminta pengguna masuk lebih dulu supaya ID Kyora-nya bisa ditautkan.
  */
 @Composable
-fun LeaderboardScreen(onBack: () -> Unit) {
+fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     val repo = KyoraApplication.repo
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(tabAwal.coerceIn(0, 1)) }
     var periode by rememberSaveable { mutableStateOf("all") }
     var daftar by remember { mutableStateOf<List<DonationLeaderEntry>>(emptyList()) }
     var memuat by remember { mutableStateOf(true) }
@@ -614,7 +614,7 @@ private fun KartuDonatur(entri: DonationLeaderEntry) {
 }
 
 /** Warna medali: emas, perak, perunggu; sisanya ungu netral. */
-private fun warnaPeringkat(rank: Int): Color = when (rank) {
+internal fun warnaPeringkat(rank: Int): Color = when (rank) {
     1 -> KyoraGold
     2 -> Color(0xFFC0C7D4)
     3 -> Color(0xFFCD7F32)
@@ -622,7 +622,7 @@ private fun warnaPeringkat(rank: Int): Color = when (rank) {
 }
 
 /** Format angka ala Indonesia: 1234567 → "1.234.567". */
-private fun formatRupiah(nilai: Long): String =
+internal fun formatRupiah(nilai: Long): String =
     java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(nilai)
 
 /**
@@ -749,7 +749,7 @@ private fun KartuLevel(entri: LevelLeaderEntry) {
 }
 
 /** Warna tier, mengikuti urutan `XpStore.BATAS_TIER` (0 = Stone … 9 = Eternal). */
-private fun warnaTier(indeks: Int): Color = when (indeks) {
+internal fun warnaTier(indeks: Int): Color = when (indeks) {
     0 -> Color(0xFF9AA3B2)
     1 -> Color(0xFFE08A45)
     2 -> Color(0xFFCBD5E6)

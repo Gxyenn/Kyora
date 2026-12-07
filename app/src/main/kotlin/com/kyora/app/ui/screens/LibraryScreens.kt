@@ -86,11 +86,15 @@ fun LibraryScreen(
     //
     // Sekaligus menarik dari database lebih dulu, supaya yang tampil adalah isi akun — bukan
     // hanya sisa simpanan lokal di perangkat ini.
+    // `versi` naik tiap kali ada judul dewasa baru ditemukan: riwayat disusun ulang supaya barisnya
+    // hilang. Favorit tidak perlu — barisnya digambar lewat AnimeListRow yang sudah menyaring.
+    val versiDewasa = repo.filterDewasa.versi.value
     LaunchedEffect(tab, reload, reloadKey) {
         repo.pullFromCloud()
         favourites = repo.favourites()
         history = repo.historyByAnime()
     }
+    LaunchedEffect(versiDewasa) { history = repo.historyByAnime() }
 
     Column(
         Modifier

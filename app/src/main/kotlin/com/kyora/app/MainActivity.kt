@@ -183,6 +183,9 @@ private object Routes {
     const val UNDUHAN = "unduhan"
     /** Leaderboard komunitas: peringkat donatur Saweria (tab Level menyusul). */
     const val LEADERBOARD = "leaderboard"
+    /** Rute Leaderboard dengan tab awal (0 = Donatur, 1 = Level). */
+    const val LEADERBOARD_POLA = "leaderboard?tab={tab}"
+    fun leaderboard(tab: Int) = "leaderboard?tab=$tab"
 
     fun list(action: String) = "list/$action"
     fun detail(slug: String) = "detail/$slug"
@@ -895,7 +898,7 @@ private fun KyoraShell(
                         nav.navigate(Routes.watch(episodeSlug, commentId))
                     },
                     onOpenDownloads = { nav.navigate(Routes.UNDUHAN) },
-                    onOpenLeaderboard = { nav.navigate(Routes.LEADERBOARD) },
+                    onOpenLeaderboard = { tab -> nav.navigate(Routes.leaderboard(tab)) },
                     terkunci = terkunci,
                 )
             }
@@ -1109,8 +1112,14 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.LEADERBOARD) {
-                LeaderboardScreen(onBack = { nav.popBackStack() })
+            composable(
+                Routes.LEADERBOARD_POLA,
+                arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
+            ) { entri ->
+                LeaderboardScreen(
+                    onBack = { nav.popBackStack() },
+                    tabAwal = entri.arguments?.getInt("tab") ?: 0,
+                )
             }
         }
 
@@ -1231,7 +1240,7 @@ private fun MainPagerScreen(
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
     onOpenDownloads: () -> Unit,
     /** Membuka halaman Leaderboard (donatur Saweria). */
-    onOpenLeaderboard: () -> Unit,
+    onOpenLeaderboard: (Int) -> Unit,
     /** Benar bila geseran antar tab harus dimatikan (luring di halaman Unduhan). */
     terkunci: Boolean = false,
 ) {

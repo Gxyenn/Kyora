@@ -1087,6 +1087,7 @@ class KyoraRepo(context: Context) {
     fun historyByAnime(limit: Int = 60): List<HistoryEntry> =
         history(500)
             // Hanya disaring saat ditampilkan; data aslinya tidak dihapus (lihat `history`).
+            .also { semua -> semua.map { it.animeSlug }.distinct().forEach { filterDewasa.tinjauSlug(it) } }
             .filterNot { filterDewasa.tersembunyi(it.animeSlug) }
             .groupBy { it.animeSlug }
             .mapNotNull { (_, daftar) ->
