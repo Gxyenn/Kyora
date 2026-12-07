@@ -675,7 +675,8 @@ private fun BarisPengguna(
             u.avatarUrl,
             u.name,
             size = 44.dp,
-            frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+            frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
+                u.id,
                 u.avatarFrame,
                 u.levelRank,
                 u.donorRank,

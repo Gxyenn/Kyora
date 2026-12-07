@@ -951,7 +951,8 @@ private fun PengumumanItem(
                         pesan.author.avatarUrl,
                         pesan.author.displayName,
                         size = 20.dp,
-                        frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                        frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
+                            pesan.author.id,
                             pesan.author.avatarFrame,
                             pesan.author.levelRank,
                             pesan.author.donorRank,

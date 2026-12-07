@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
+import com.kyora.app.data.ProfilLencana
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -160,6 +161,27 @@ fun bingkaiPeringkat(levelRank: Int, donorRank: Int): GayaBingkaiAvatar? =
  */
 fun kodeBingkaiEfektif(pilihan: String?, levelRank: Int, donorRank: Int): String? =
     bingkaiPeringkat(levelRank, donorRank)?.id ?: pilihan?.takeIf { it.isNotBlank() }
+
+/**
+ * Kode bingkai yang **benar-benar dipakai** seseorang, dibaca dari catatan lencana bersama.
+ *
+ * Catatan [ProfilLencana] menang atas data baris/payload yang mungkin basi: bila di sana tertulis
+ * tanpa bingkai (`""`) atau peringkat 0, tidak ada bingkai yang digambar — bingkai lama dari
+ * daftar percakapan tidak boleh "menempel" hanya karena sumbernya belum diperbarui.
+ * [cadangan] (bingkai dari payload pemanggil) hanya dipakai bila pengguna belum pernah dicatat.
+ */
+fun kodeBingkaiUntuk(
+    id: String,
+    cadangan: String?,
+    levelRank: Int = 0,
+    donorRank: Int = 0,
+): String? {
+    val catatan = ProfilLencana[id]
+    val pilihan = if (catatan != null) catatan.bingkai else cadangan
+    val level = catatan?.levelRank ?: levelRank
+    val donor = catatan?.donorRank ?: donorRank
+    return kodeBingkaiEfektif(pilihan, level, donor)
+}
 
 /** Alat gambar satu bingkai. [r] radius foto, [t] waktu 0..1; semua ukuran diturunkan dari [r]. */
 private class Pelukis(

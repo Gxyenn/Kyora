@@ -689,7 +689,8 @@ private fun CommentItem(
                     comment.author.displayName,
                     avatarSize,
                     // Bingkai peringkat menang atas bingkai pilihan selama penulisnya di top 3.
-                    frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                    frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
+                        comment.author.id,
                         comment.author.avatarFrame,
                         comment.author.levelRank,
                         comment.author.donorRank,

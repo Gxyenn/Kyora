@@ -430,16 +430,15 @@ fun ChatScreen(
                 onBack = onBack,
                 onIdentitas = { onOpenProfile(peerId) },
                 avatar = {
-                    val catatan = com.kyora.app.data.ProfilLencana[peerId]
                     UserAvatar(
                         lawan?.avatarUrl ?: peerAvatar,
                         namaLawan,
                         size = 34.dp,
-                        frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
-                            catatan?.bingkai?.takeIf { it.isNotBlank() }
-                                ?: lawan?.avatarFrame?.takeIf { it.isNotBlank() },
-                            catatan?.levelRank ?: lawan?.levelRank ?: 0,
-                            catatan?.donorRank ?: lawan?.donorRank ?: 0,
+                        frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
+                            peerId,
+                            lawan?.avatarFrame,
+                            lawan?.levelRank,
+                            lawan?.donorRank,
                         ),
                     )
                 },

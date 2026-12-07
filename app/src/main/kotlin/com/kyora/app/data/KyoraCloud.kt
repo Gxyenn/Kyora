@@ -1072,9 +1072,11 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
                     tag = o.optString("tag"),
                     devTagStyle = o.optString("dev_tag_style"),
                     adminTagStyle = o.optString("admin_tag_style"),
-                    // Pencarian di server lama tidak membawa bingkai: pertahankan yang sudah ada.
-                    bingkai = o.optString("avatar_frame")
-                        .ifBlank { ProfilLencana[id]?.bingkai.orEmpty() },
+                    // Hanya pertahankan bingkai lama bila server benar-benar tidak mengirim kolom
+                    // itu. Nilai kosong yang dikirim server berarti "tanpa bingkai" dan harus
+                    // menghapus bingkai lama — bukan mewarisinya dari cache.
+                    bingkai = if (o.has("avatar_frame")) o.optString("avatar_frame")
+                    else lama?.bingkai.orEmpty(),
                     levelRank = if (o.has("leader_level_rank")) o.optInt("leader_level_rank", 0)
                     else lama?.levelRank ?: 0,
                     donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)

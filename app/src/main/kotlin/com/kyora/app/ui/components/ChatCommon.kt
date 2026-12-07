@@ -10,7 +10,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
-import com.kyora.app.data.ProfilLencana
 import com.kyora.app.data.KyoraCloud
 import com.kyora.app.data.ImageUpload
 import androidx.compose.ui.platform.LocalContext
@@ -362,16 +361,13 @@ fun ChatBubble(
                             ) { onOpenAuthor() },
                     ) {
                         Box {
-                            val catatan = ProfilLencana[authorId]
                             UserAvatar(
                                 authorAvatar,
                                 authorName,
                                 size = 30.dp,
-                                frameStyle = kodeBingkaiEfektif(
-                                    catatan?.bingkai?.takeIf { it.isNotBlank() } ?: authorFrameStyle,
-                                    catatan?.levelRank ?: 0,
-                                    catatan?.donorRank ?: 0,
-                                ),
+                                // Bingkai hanya digambar bila memang dipakai; catatan bersama
+                                // (termasuk "tanpa bingkai") menang atas data baris yang basi.
+                                frameStyle = kodeBingkaiUntuk(authorId, authorFrameStyle),
                             )
                             TitikStatusAvatar(authorId, ukuran = 7.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
                         }

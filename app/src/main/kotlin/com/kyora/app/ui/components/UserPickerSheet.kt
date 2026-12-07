@@ -161,7 +161,8 @@ fun UserPickerSheet(
                         u.avatarUrl,
                         u.name,
                         size = 34.dp,
-                        frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                        frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
+                            u.id,
                             u.avatarFrame,
                             u.levelRank,
                             u.donorRank,
