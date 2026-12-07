@@ -1141,7 +1141,11 @@ private fun KyoraShell(
                     tinggiBilahBawah = with(density) { ukuran.height.toDp() }
                 }
                 .then(
-                    if (diChat) Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                    // Di layar chat, tumpukan (Mini Player) naik setinggi kolom tulis sehingga
+                    // Mini Player berada DI ATAS kolom input, tidak menutupi atau di bawahnya.
+                    if (diChat) Modifier
+                        .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                        .padding(bottom = com.kyora.app.ui.components.RuangBawah.kolomChat)
                     else Modifier
                 ),
         ) {
@@ -1181,18 +1185,25 @@ private fun KyoraShell(
             }
         }
 
-        // Popup chat mengambang kecil di dalam aplikasi (menghilang di Chat Manager, Chat Global, dll).
+        // Popup chat mengambang kecil di dalam aplikasi (hanya disembunyikan di Chat Manager).
+        // Popup bisa dibuka di semua halaman (Tonton, Chat, Sistem, dll.) — hanya disembunyikan
+        // di Chat Manager sendiri (dan layar masuk, tempat belum ada akun).
         val layarChatTersembunyi = route in setOf(
-            Routes.CHAT,
-            Routes.GLOBAL_CHAT,
             Routes.CHAT_MANAGER,
-            Routes.SYSTEM,
-            Routes.WATCH,
             Routes.LOGIN,
         )
         com.kyora.app.ui.components.FloatingChatPopupOverlay(
             visible = repo.isSignedIn && repo.chatPopupAktif && profileId == null && !layarChatTersembunyi,
-            bottomClearance = tinggiBilahBawah,
+            // Di layar chat, tumpukan bawah sudah memuat inset keyboard (dan overlay menambahkan
+            // `imePadding` sendiri), jadi jaraknya dihitung dari kolom tulis + Mini Player saja.
+            bottomClearance = if (diChat) {
+                val ekstraNav = with(density) {
+                    (WindowInsets.navigationBars.getBottom(density) - WindowInsets.ime.getBottom(density))
+                        .coerceAtLeast(0).toDp()
+                }
+                com.kyora.app.ui.components.RuangBawah.kolomChat +
+                    com.kyora.app.ui.components.RuangBawah.mini + ekstraNav
+            } else tinggiBilahBawah,
             onOpenProfile = { id -> profileId = id },
             onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
             onOpenSystem = { nav.navigate(Routes.SYSTEM) },

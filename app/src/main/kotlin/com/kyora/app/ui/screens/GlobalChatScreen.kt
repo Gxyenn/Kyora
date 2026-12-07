@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.kyora.app.ui.components.insetChatBawah
+import com.kyora.app.ui.components.ukurKolomTulis
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -658,6 +659,7 @@ fun GlobalChatScreen(
             Modifier
                 .fillMaxWidth()
                 .insetChatBawah()
+                .ukurKolomTulis()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             if (room?.isAnnouncement == true && !istimewa) {

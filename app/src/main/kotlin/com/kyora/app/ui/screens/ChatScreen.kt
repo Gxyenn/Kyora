@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.kyora.app.ui.components.insetChatBawah
+import com.kyora.app.ui.components.ukurKolomTulis
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -548,6 +549,7 @@ fun ChatScreen(
                 // terhitung dua kali dan tata letak chat berantakan. `union` mengambil yang
                 // terbesar: keyboard saat terbuka, navbar saat tertutup.
                 .insetChatBawah()
+                .ukurKolomTulis()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             com.kyora.app.ui.components.ChatDock {

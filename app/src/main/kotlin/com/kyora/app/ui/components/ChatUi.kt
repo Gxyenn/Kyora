@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.ui.icons.KyoraIcons
@@ -396,6 +397,29 @@ fun ChatKolomTulis(
  */
 object RuangBawah {
     var mini by androidx.compose.runtime.mutableStateOf(0.dp)
+
+    /**
+     * Tinggi kolom tulis layar chat (tanpa inset keyboard/navbar). Diisi oleh [ukurKolomTulis];
+     * MainActivity memakainya untuk menaruh Mini Player **tepat di atas kolom tulis**, bukan di
+     * bawahnya.
+     */
+    var kolomChat by androidx.compose.runtime.mutableStateOf(0.dp)
+}
+
+/**
+ * Melaporkan tinggi kolom tulis ke [RuangBawah.kolomChat] dan meresetnya saat layar chat ditutup.
+ * Dipasang SETELAH [insetChatBawah] supaya inset keyboard/navbar tidak ikut terhitung.
+ */
+@Composable
+fun Modifier.ukurKolomTulis(): Modifier {
+    if (LocalChatDalamPopup.current) return this
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { RuangBawah.kolomChat = 0.dp }
+    }
+    return this.onSizeChanged { ukuran ->
+        RuangBawah.kolomChat = with(density) { ukuran.height.toDp() }
+    }
 }
 
 /**
@@ -411,8 +435,9 @@ fun Modifier.insetChatBawah(): Modifier {
     if (LocalChatDalamPopup.current) return this
     val ime = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // Mini Player duduk di atas keyboard/navbar, jadi tingginya DITAMBAHKAN, bukan dibandingkan.
-    return this.padding(bottom = maxOf(ime, nav) + RuangBawah.mini)
+    // Mini Player kini duduk DI ATAS kolom tulis (lihat MainActivity), jadi kolom tulis tidak lagi
+    // menyisakan ruang untuknya: ia langsung menempel di atas keyboard/navbar.
+    return this.padding(bottom = maxOf(ime, nav))
 }
 
 

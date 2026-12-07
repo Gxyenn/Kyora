@@ -259,6 +259,13 @@ fun HomeScreen(
         }
     }
 
+    // Animasi masuk hanya untuk pembukaan pertama: jendelanya ditutup tak lama setelah beranda
+    // tampil, supaya menggulir tidak pernah memicu animasi lagi.
+    LaunchedEffect(Unit) {
+        delay(1500)
+        RevealBeranda.jendelaAwal = false
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -271,7 +278,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 108.dp),
         ) {
             item {
-                Reveal {
+                Reveal("header") {
                     HomeHeader(
                         onOpenChatManager = onOpenChatManager,
                         unread = repo.inbox.unread,
@@ -283,7 +290,7 @@ fun HomeScreen(
 
             // Kolom pencarian + chips filter jenis konten (Semua / Anime / Donghua).
             item {
-                Reveal(delayMs = 60) {
+                Reveal("cari", delayMs = 60) {
                     Column {
                         KyoraSearchBar(onClick = onSearch)
                         Spacer(Modifier.height(16.dp))
@@ -294,7 +301,7 @@ fun HomeScreen(
             // Header chat global: pesan terbaru berganti sendiri tiap ada chat baru di global.
             if (chatGlobal.isNotEmpty()) {
                 item {
-                    Reveal(delayMs = 40) {
+                    Reveal("ticker", delayMs = 40) {
                         Column {
                             ChatTicker(pesan = chatGlobal, onOpenChat = onOpenGlobalChat)
                             Spacer(Modifier.height(12.dp))
@@ -306,11 +313,11 @@ fun HomeScreen(
             // Hero banner: sumbernya daftar ONGOING (bukan populer), sudah bisa digeser manual.
             val heroSlides = recent.items.take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
-                item { Reveal(delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
+                item { Reveal("hero", delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
 
             item {
-                Reveal(delayMs = 180) {
+                Reveal("genreJudul", delayMs = 180) {
                     Column {
                         Spacer(Modifier.height(20.dp))
                         SectionHeader(
@@ -321,7 +328,7 @@ fun HomeScreen(
                 }
             }
             item {
-                Reveal(delayMs = 240) {
+                Reveal("genreBaris", delayMs = 240) {
                     Column {
                         GenreTileRow(
                             // Cukup 8 genre: pilnya membungkus, jadi jumlah ini setara ±3 baris.
@@ -389,33 +396,58 @@ fun HomeScreen(
 }
 
 /**
- * Memunculkan isi dengan animasi halus saat pertama kali tampil.
+ * Catatan animasi masuk beranda — hidup selama proses aplikasi, bukan selama item ada di layar.
  *
- * Dipakai di beranda supaya setiap bagian (header, pencarian, hero, genre, tiap seksi katalog)
- * tidak "melompat" muncul sekaligus: masing-masing masuk dengan fade + geser naik yang singkat,
- * dan diberi jeda bertingkat agar urutannya terasa mengalir, bukan berisik.
+ * Item `LazyColumn` dibuang dari komposisi saat keluar layar dan dibuat lagi saat digulir
+ * kembali. Kalau animasi masuk disimpan di dalam item, ia **terputar ulang setiap kali item
+ * muncul lagi** — terasa seperti daftar "berkedip" dan menahan gulir. Karena itu status
+ * "sudah dianimasikan" disimpan di sini.
+ */
+private object RevealBeranda {
+    /** Kunci bagian yang sudah beranimasi masuk sekali. */
+    val sudah = mutableSetOf<String>()
+
+    /**
+     * Hanya bagian yang sudah ada di komposisi awal beranda yang beranimasi. Setelah jendela
+     * singkat ini lewat, bagian yang baru muncul karena digulir langsung tampil tanpa animasi.
+     */
+    @Volatile
+    var jendelaAwal = true
+}
+
+/**
+ * Memunculkan isi dengan animasi halus **satu kali saja**, saat beranda pertama dibuka.
  *
- * Karena dipasang per-item di dalam daftar yang menggulir, bagian yang baru muncul saat digulir
- * pun ikut beranimasi — jadi beranda terasa hidup terus tanpa biaya besar: animasinya hanya
- * memakai alpha dan translasi (tanpa blur/bayangan).
+ * Tiap bagian (header, pencarian, hero, genre, seksi katalog) masuk dengan fade + geser naik yang
+ * singkat dan jeda bertingkat. Sesudahnya — saat digulir keluar lalu masuk lagi, atau bagian yang
+ * baru terlihat karena menggulir — isi langsung tampil apa adanya: tanpa animasi, tanpa menahan
+ * gulir. [kunci] harus unik per bagian.
  */
 @Composable
 private fun Reveal(
+    kunci: String,
     delayMs: Int = 0,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val perluAnimasi = remember { RevealBeranda.jendelaAwal && kunci !in RevealBeranda.sudah }
+    if (!perluAnimasi) {
+        Box(modifier) { content() }
+        return
+    }
     var tampil by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { tampil = true }
+    LaunchedEffect(Unit) {
+        tampil = true
+        RevealBeranda.sudah += kunci
+    }
     AnimatedVisibility(
         visible = tampil,
         enter = fadeIn(
-            tween(durationMillis = 420, delayMillis = delayMs, easing = EaseOutCubic)
+            tween(durationMillis = 360, delayMillis = delayMs, easing = EaseOutCubic)
         ) + slideInVertically(
-            animationSpec = tween(durationMillis = 460, delayMillis = delayMs, easing = EaseOutCubic),
-            initialOffsetY = { it / 5 },
+            animationSpec = tween(durationMillis = 400, delayMillis = delayMs, easing = EaseOutCubic),
+            initialOffsetY = { it / 6 },
         ),
-        exit = fadeOut(tween(120)),
         modifier = modifier,
     ) { content() }
 }
@@ -430,7 +462,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
     onOpenAnime: (Anime) -> Unit,
 ) {
     item {
-        Reveal(delayMs = delayMs) {
+        Reveal("seksi-$title", delayMs = delayMs) {
             Column {
                 SectionHeader(title = title, icon = icon, onSeeAll = onSeeAll)
                 when {
