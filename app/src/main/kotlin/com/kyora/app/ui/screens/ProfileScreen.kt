@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import com.kyora.app.ui.components.latarGelembung
+import com.kyora.app.ui.components.pudarBawahTransparan
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.background
@@ -414,7 +415,8 @@ private fun IdentityCard(
             ProfileBackdrop(
                 url = backgroundUrl,
                 blur = backgroundBlur,
-                modifier = Modifier.fillMaxWidth().height(232.dp),
+                modifier = Modifier.fillMaxWidth().height(232.dp)
+                    .pudarBawahTransparan(),
                 radius = 0.dp,
                 type = backgroundType,
                 scale = backgroundScale,
@@ -431,17 +433,14 @@ private fun IdentityCard(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.40f), Color.Transparent)),
                     ),
             )
-            // Pudar ke warna latar di bagian bawah supaya sampul menyatu dengan halaman.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, com.kyora.app.ui.theme.KyoraBackground),
-                        ),
-                    ),
+            // Tepi bawah di-blur lalu dipudarkan ke warna latar supaya sampul menyatu dengan halaman.
+            com.kyora.app.ui.components.PudarBawahSampul(
+                url = backgroundUrl,
+                type = backgroundType,
+                scale = backgroundScale,
+                shiftX = backgroundShiftX,
+                shiftY = backgroundShiftY,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
             Row(
                 Modifier

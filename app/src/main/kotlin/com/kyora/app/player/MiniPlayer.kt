@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -60,38 +61,17 @@ fun MiniPlayer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isPlaying by remember { mutableStateOf(player.isPlaying) }
-    var kemajuan by remember { mutableStateOf(0f) }
-    LaunchedEffect(player) {
-        while (true) {
-            val playing = player.isPlaying
-            if (isPlaying != playing) isPlaying = playing
-            val durasi = player.duration
-            kemajuan = if (durasi > 0) {
-                (player.currentPosition.toFloat() / durasi).coerceIn(0f, 1f)
-            } else 0f
-            delay(400)
-        }
-    }
-
-    val shape = RoundedCornerShape(22.dp)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            // Dasar pekat supaya isi daftar di belakangnya tidak tembus.
-            .background(com.kyora.app.ui.theme.KyoraCard)
-            .clickable { onExpand() },
-    ) {
-    Row(
-        Modifier.fillMaxWidth().padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    // Hanya video: tanpa judul, tombol putar, maupun garis kemajuan. Satu-satunya kontrol adalah
+    // tombol tutup kecil di pojok. Mengetuk video membuka kembali layar Tonton.
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Box(
             Modifier
-                .size(width = 100.dp, height = 58.dp)
-                .clip(RoundedCornerShape(15.dp))
+                .fillMaxWidth(0.56f)
+                .aspectRatio(16f / 9f)
+                .clip(shape)
                 .background(Color.Black)
+                .clickable { onExpand() },
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -105,84 +85,23 @@ fun MiniPlayer(
                 onRelease = { it.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.Close,
+                    contentDescription = "Tutup",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
-
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                nowPlaying.title,
-                color = KyoraForeground,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                nowPlaying.episodeLabel,
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(Modifier.width(6.dp))
-        MiniButton(
-            icon = if (isPlaying) KyoraIcons.Pause else KyoraIcons.PlayArrow,
-            label = if (isPlaying) "Jeda" else "Putar",
-            utama = true,
-            onClick = { if (player.isPlaying) player.pause() else player.play() },
-        )
-        Spacer(Modifier.width(4.dp))
-        MiniButton(
-            icon = KyoraIcons.Close,
-            label = "Tutup",
-            onClick = onClose,
-        )
-    }
-    // Garis kemajuan pemutaran.
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 7.dp)
-            .height(3.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.12f)),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(kemajuan)
-                .height(3.dp)
-                .background(KyoraPrimary),
-        )
-    }
-    }
-}
-
-@Composable
-private fun MiniButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    utama: Boolean = false,
-) {
-    Box(
-        Modifier
-            .size(if (utama) 44.dp else 40.dp)
-            .clip(RoundedCornerShape(50))
-            .then(
-                if (utama) Modifier.background(KyoraPrimary)
-                else Modifier.background(Color.White.copy(alpha = 0.07f))
-            )
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (utama) Color.White else KyoraMutedForeground,
-            modifier = Modifier.size(if (utama) 22.dp else 18.dp),
-        )
     }
 }

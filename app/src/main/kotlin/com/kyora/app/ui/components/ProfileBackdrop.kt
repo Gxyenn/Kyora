@@ -8,6 +8,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -228,3 +236,95 @@ private fun terapkanCropVideo(
     )
     tv.setTransform(m)
 }
+
+
+/**
+ * Tepi bawah sampul profil yang **menyatu** dengan latar halaman.
+ *
+ * Dua lapis: (1) salinan sampul yang di-blur, muncul bertahap ke arah bawah (di-mask), supaya
+ * tepi bawah gambar yang tajam jadi lembut; (2) gradien ke warna latar dengan banyak titik
+ * (eased) — gradien dua titik biasa meninggalkan "garis" samar di ujungnya. Lapisan blur
+ * dilewati untuk video (memproses video berlapis terlalu berat) dan di Android < 12 blur
+ * tidak berefek, sehingga hanya gradien yang tampil.
+ *
+ * Letakkan di dasar kotak sampul (`Alignment.BottomCenter`); [tinggiSampul] = tinggi
+ * [ProfileBackdrop] di atasnya supaya salinan blur sejajar dengan sampul aslinya.
+ */
+@Composable
+fun PudarBawahSampul(
+    url: String?,
+    type: String,
+    scale: Float,
+    shiftX: Float,
+    shiftY: Float,
+    modifier: Modifier = Modifier,
+    tinggi: Dp = 150.dp,
+    tinggiSampul: Dp = 232.dp,
+) {
+    Box(modifier.fillMaxWidth().height(tinggi).clipToBounds()) {
+        if (!url.isNullOrBlank() && type != "video") {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        // Mask: transparan di atas, penuh di bawah.
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.40f to Color.Black.copy(alpha = 0.65f),
+                                0.70f to Color.Black.copy(alpha = 0.45f),
+                                0.88f to Color.Black.copy(alpha = 0.12f),
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) {
+                SubcomposeAsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .requiredHeight(tinggiSampul)
+                        .graphicsLayer {
+                            scaleX = 1.16f * scale
+                            scaleY = 1.16f * scale
+                            translationX = shiftX * size.width
+                            translationY = shiftY * size.height
+                        }
+                        .blur(22.dp),
+                    loading = {},
+                )
+            }
+        }
+    }
+}
+
+
+/**
+ * Memudarkan **tepi bawah** konten (sampul profil, termasuk video) jadi benar-benar transparan,
+ * bukan berubah ke satu warna tertentu. Dengan begitu sampul menyatu dengan latar halaman apa pun
+ * (gradasi ungu, hitam, tema lain) dan tidak meninggalkan garis. Titik-titiknya dibuat bertahap
+ * (eased) supaya tidak ada pita samar di ujung gradien.
+ */
+fun Modifier.pudarBawahTransparan(mulai: Float = 0.42f): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Black,
+                mulai to Color.Black,
+                mulai + (1f - mulai) * 0.25f to Color.Black.copy(alpha = 0.86f),
+                mulai + (1f - mulai) * 0.50f to Color.Black.copy(alpha = 0.58f),
+                mulai + (1f - mulai) * 0.75f to Color.Black.copy(alpha = 0.26f),
+                mulai + (1f - mulai) * 0.90f to Color.Black.copy(alpha = 0.07f),
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }

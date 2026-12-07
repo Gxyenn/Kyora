@@ -69,6 +69,8 @@ import com.kyora.app.data.HistoryEntry
 import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.data.KyoraWatchHistory
 import com.kyora.app.data.SkipTimes
+import com.kyora.app.data.pilihServerDanStream
+import com.kyora.app.data.pilihStreamTerdekat
 import com.kyora.app.data.Stream
 import com.kyora.app.data.UnduhanPermintaan
 import com.kyora.app.player.KyoraVideoPlayer
@@ -181,7 +183,10 @@ fun WatchScreen(
         error = null
         val slug = currentSlug
         runCatching { repo.api.episode(slug, repo.serverUtama) }
-            .onSuccess { ep ->
+            .onSuccess { ep0 ->
+                // Kualitas default dicari di SEMUA server: server utama dulu, lalu server lain;
+                // baru kalau tak ada satu pun yang punya, turun/naik ke kualitas terdekat.
+                val (ep, dipilih) = pilihServerDanStream(ep0, repo.preferQuality, repo.serverUtama)
                 episode = ep
                 // Simpan supaya kembali dari Mini Player bisa memakai data ini lagi (tanpa muat ulang).
                 PlayerHub.lastEpisode = ep
@@ -191,10 +196,7 @@ fun WatchScreen(
                 // Posisi melanjutkan diambil dari catatan lokal lebih dulu, lalu server sebagai
                 // cadangan; yang lebih jauh dipakai supaya tontonan tidak pernah "mundur".
                 startPosition = maxOf(KyoraWatchHistory.posisi(slug), repo.resumePosition(slug))
-                val preferred = repo.preferQuality
-                selectedStream = ep.streams.firstOrNull { it.quality.equals(preferred, true) }
-                    ?: ep.streams.firstOrNull { it.quality == "720p" }
-                    ?: ep.streams.firstOrNull()
+                selectedStream = dipilih ?: ep.streams.firstOrNull()
                 ep.animeSlug?.let { animeSlug ->
                     // Lewat `repo.detailAnime`, bukan `repo.api.detail`: jalur itu menolak judul
                     // dewasa (mengembalikan null) dan menyaring daftar terkait/rekomendasinya.
@@ -358,11 +360,10 @@ fun WatchScreen(
                                     PlayerHub.lastEpisode = baru
                                     KyoraDownloads.simpanStream(currentSlug, baru.streams)
                                     repo.serverUtama = sv.nomor
-                                    val pref = repo.preferQuality
-                                    selectedStream =
-                                        baru.streams.firstOrNull { it.quality.equals(pref, true) }
-                                            ?: baru.streams.firstOrNull { it.quality == "720p" }
-                                            ?: baru.streams.firstOrNull()
+                                    // Server dipilih pengguna sendiri: tetap di server ini, kualitas
+                                    // dicocokkan ke default (persis, atau yang terdekat).
+                                    selectedStream = pilihStreamTerdekat(baru.streams, repo.preferQuality)
+                                        ?: baru.streams.firstOrNull()
                                 }
                         }
                         KyoraVideoPlayer(
@@ -402,8 +403,10 @@ fun WatchScreen(
                                         currentPosition,
                                         com.kyora.app.player.PlayerHub.playerOrNull()?.currentPosition ?: 0L,
                                     )
+                                    // Pilihan di pemutar hanya berlaku untuk tontonan ini; default
+                                    // di Pengaturan tidak ikut tertimpa (dulu jadi sebab kualitas
+                                    // "kembali ke 720p/tertinggi" walau default sudah 360p).
                                     selectedStream = chosen
-                                    repo.preferQuality = chosen.quality
                                 }
                             },
                             onSelectEpisode = { switchEpisode(it.slug) },
@@ -527,9 +530,9 @@ fun WatchScreen(
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(18.dp))
+                                                .clip(RoundedCornerShape(22.dp))
                                                 .background(KyoraCard)
-                                                .padding(10.dp),
+                                                .padding(15.dp),
                                             verticalAlignment = Alignment.Top,
                                         ) {
                                             if (!posterInfo.isNullOrBlank()) {
@@ -538,24 +541,24 @@ fun WatchScreen(
                                                     contentDescription = judulInfo,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier
-                                                        .size(width = 76.dp, height = 108.dp)
-                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .size(width = 104.dp, height = 148.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
                                                         .background(KyoraBorder.copy(alpha = 0.3f)),
                                                 )
-                                                Spacer(Modifier.width(10.dp))
+                                                Spacer(Modifier.width(14.dp))
                                             }
                                             Column(Modifier.weight(1f)) {
                                                 Text(
                                                     sinopsis.ifBlank { "Deskripsi belum tersedia untuk judul ini." },
                                                     color = KyoraMutedForeground,
-                                                    fontSize = 10.8.sp,
-                                                    lineHeight = 15.sp,
-                                                    maxLines = 4,
+                                                    fontSize = 12.8.sp,
+                                                    lineHeight = 18.sp,
+                                                    maxLines = 6,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
-                                                Spacer(Modifier.height(7.dp))
+                                                Spacer(Modifier.height(10.dp))
                                                 Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     if (rilis.isNotBlank()) {
@@ -578,7 +581,7 @@ fun WatchScreen(
                                         WatchEpisodeListSkeleton()
                                     } else if (episodes.isNotEmpty()) {
                                         Spacer(Modifier.height(24.dp))
-                                        Column(Modifier.kartuTonton()) {
+                                        Column(Modifier.kartuTabelEpisode()) {
                                             com.kyora.app.ui.components.SectionHeader(
                                                 title = "Daftar Episode (${episodes.size})",
                                                 icon = KyoraIcons.PlaylistPlay,
@@ -772,7 +775,7 @@ private fun EpisodeRow(
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = PaddingValues(vertical = 2.dp),
+            contentPadding = PaddingValues(vertical = 12.dp),
             modifier = Modifier.weight(1f),
         ) {
         items(episodes, key = { it.slug }) { ep ->
@@ -1003,24 +1006,24 @@ private fun WatchInfoCardSkeleton() {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(KyoraCard)
-            .padding(10.dp),
+            .padding(15.dp),
         verticalAlignment = Alignment.Top,
     ) {
         com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.size(width = 76.dp, height = 108.dp),
-            radius = 9.dp,
+            Modifier.size(width = 104.dp, height = 148.dp),
+            radius = 14.dp,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             // 4 baris deskripsi (tinggi baris 15dp seperti aslinya).
-            repeat(4) { i ->
+            repeat(6) { i ->
                 com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.fillMaxWidth(if (i == 3) 0.55f else 1f).height(10.dp),
-                    radius = 5.dp,
+                    Modifier.fillMaxWidth(if (i == 5) 0.55f else 1f).height(12.dp),
+                    radius = 6.dp,
                 )
-                if (i < 3) Spacer(Modifier.height(5.dp))
+                if (i < 5) Spacer(Modifier.height(6.dp))
             }
             Spacer(Modifier.height(7.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1041,13 +1044,13 @@ private fun WatchInfoCardSkeleton() {
  */
 @Composable
 private fun WatchEpisodeListSkeleton() {
-    Column(Modifier.kartuTonton()) {
+    Column(Modifier.kartuTabelEpisode()) {
         com.kyora.app.ui.components.SectionHeader(
             title = "Daftar Episode",
             icon = KyoraIcons.PlaylistPlay,
         )
         Row(
-            Modifier.padding(vertical = 2.dp),
+            Modifier.padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             com.kyora.app.ui.components.KyoraSkeleton(Modifier.size(52.dp), radius = 12.dp)
@@ -1127,3 +1130,10 @@ private fun Modifier.kartuTonton(): Modifier = this
     .clip(RoundedCornerShape(22.dp))
     .background(KyoraCard)
     .padding(14.dp)
+
+/** Tabel episode lebih lega: kartu pembungkusnya lebih besar (ubin episode tetap berukuran sama). */
+private fun Modifier.kartuTabelEpisode(): Modifier = this
+    .fillMaxWidth()
+    .clip(RoundedCornerShape(26.dp))
+    .background(KyoraCard)
+    .padding(horizontal = 18.dp, vertical = 20.dp)
