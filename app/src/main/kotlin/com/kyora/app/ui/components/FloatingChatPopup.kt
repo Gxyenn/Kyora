@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.onClick as semanticsOnClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,7 +94,7 @@ private sealed interface LayarPopup {
  * - Gelembungnya menampilkan jumlah pesan belum dibaca (Global, Pribadi, Pengumuman).
  * - Gelembung bisa digeser; **tekan lama** untuk menyembunyikannya. Yang tersisa hanya tab tipis di
  *   tepi kanan layar — ketuk untuk memunculkannya lagi (juga bisa dari Pengaturan Chat).
- * - Isi popup **memakai layar chat yang sudah ada** (Chat Manager → Global / Pribadi) dengan ukuran
+ * - Isi popup **memakai layar chat yang sudah ada** (Chat Manager → Global / Pribadi), seluruh UI-nya
  *   disesuaikan — bukan tab buatan sendiri, dan tidak membuka layar baru di navigasi aplikasi.
  *   Fitur Pengaturan sengaja dihilangkan di dalam popup.
  */
@@ -122,6 +124,11 @@ fun FloatingChatPopupOverlay(
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
 
+    // Posisi jendela popup yang bisa diseret lewat gagang di bagian atasnya (diingat selama
+    // aplikasi hidup, jadi jendela terbuka lagi di tempat terakhir).
+    var jendelaX by remember { mutableFloatStateOf(0f) }
+    var jendelaY by remember { mutableFloatStateOf(0f) }
+
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -134,12 +141,18 @@ fun FloatingChatPopupOverlay(
         val minOffsetX = -(maxW - bubblePx - with(density) { 28.dp.toPx() }).coerceAtLeast(0f)
         val minOffsetY = -(maxH - bubblePx - with(density) { (bottomClearance + 24.dp).toPx() }).coerceAtLeast(0f)
 
-        // Jendela dibuat ringkas supaya tidak mengganggu: ±52% tinggi layar (maks. 400dp), dan
-        // tidak melewati ruang yang tersisa di atas bilah bawah.
-        val tinggiJendela = (maxHeight * 0.52f)
-            .coerceAtMost(400.dp)
+        // Jendela dibuat sangat ringkas: ±44% tinggi layar (maks. 330dp) dan lebar maks. 252dp,
+        // serta tidak melewati ruang yang tersisa di atas bilah bawah.
+        val tinggiJendela = (maxHeight * 0.44f)
+            .coerceAtMost(330.dp)
             .coerceAtMost(maxHeight - bottomClearance - 48.dp)
-            .coerceAtLeast(260.dp)
+            .coerceAtLeast(220.dp)
+        val lebarJendela = (maxWidth - 24.dp).coerceAtMost(252.dp)
+
+        // Batas seret jendela: tetap di dalam layar (jangkar jendela = kanan-bawah).
+        val minJendelaX = (-(maxW - with(density) { lebarJendela.toPx() } - with(density) { 24.dp.toPx() })).coerceAtMost(0f)
+        val minJendelaY = (-(maxH - with(density) { tinggiJendela.toPx() } -
+            with(density) { (bottomClearance + 10.dp + 40.dp).toPx() })).coerceAtMost(0f)
 
         // Gelembung kecil mengambang saat popup sedang tertutup.
         AnimatedVisibility(
@@ -208,7 +221,13 @@ fun FloatingChatPopupOverlay(
                         ) { /* cegah ketuk tembus */ },
                 ) {
                     PopupChatHost(
+                        lebar = lebarJendela,
                         tinggi = tinggiJendela,
+                        modifier = Modifier.offset { IntOffset(jendelaX.roundToInt(), jendelaY.roundToInt()) },
+                        onSeret = { dx, dy ->
+                            jendelaX = (jendelaX + dx).coerceIn(minJendelaX, 0f)
+                            jendelaY = (jendelaY + dy).coerceIn(minJendelaY, 0f)
+                        },
                         onTutup = { terbuka = false },
                         onOpenProfile = { id -> terbuka = false; onOpenProfile(id) },
                         onOpenFeedback = { terbuka = false; onOpenFeedback() },
@@ -378,57 +397,94 @@ private fun TabMunculkanIkon(
  */
 @Composable
 private fun PopupChatHost(
+    lebar: Dp,
     tinggi: Dp,
+    modifier: Modifier = Modifier,
+    onSeret: (Float, Float) -> Unit,
     onTutup: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenSystem: () -> Unit,
 ) {
     var layar by remember { mutableStateOf<LayarPopup>(LayarPopup.Manager) }
-    val bentuk = RoundedCornerShape(22.dp)
+    val bentuk = RoundedCornerShape(20.dp)
+    val seretTerbaru by rememberUpdatedState(onSeret)
 
     BackHandler {
         if (layar is LayarPopup.Manager) onTutup() else layar = LayarPopup.Manager
     }
 
-    Box(
-        Modifier
-            .widthIn(max = 312.dp)
-            .fillMaxWidth()
+    Column(
+        modifier
+            .width(lebar)
             .height(tinggi)
-            .shadow(16.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(14.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(bentuk)
             .background(LatarKyora)
             .border(1.dp, Color.White.copy(alpha = 0.14f), bentuk)
             .consumeWindowInsets(WindowInsets.systemBars),
     ) {
-        CompositionLocalProvider(LocalChatDalamPopup provides true) {
-            Crossfade(targetState = layar, animationSpec = tween(160), label = "layarPopup") { l ->
-                when (l) {
-                    is LayarPopup.Manager -> ChatManagerScreen(
-                        onBack = onTutup,
-                        onOpenChat = { peer, nama, avatar -> layar = LayarPopup.Pribadi(peer, nama, avatar) },
-                        onOpenGlobal = { roomId -> layar = LayarPopup.Global(roomId) },
-                        onOpenFeedback = onOpenFeedback,
-                        onOpenSystem = onOpenSystem,
-                        dalamPopup = true,
-                    )
+        // Gagang seret: tahan lalu geser untuk memindahkan jendela popup.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(18.dp)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        seretTerbaru(drag.x, drag.y)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .width(34.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.32f)),
+            )
+        }
 
-                    is LayarPopup.Global -> GlobalChatScreen(
-                        initialRoomId = l.roomId,
-                        onBack = { layar = LayarPopup.Manager },
-                        onOpenProfile = onOpenProfile,
-                    )
+        // Seluruh UI di dalam popup ikut mengecil secara proporsional (ukuran, jarak, dan teks),
+        // sehingga tata letak aslinya tetap utuh dan tidak terpotong di jendela yang lebih kecil.
+        val d = LocalDensity.current
+        val skala = SKALA_UI_POPUP
+        CompositionLocalProvider(
+            LocalDensity provides Density(d.density * skala, d.fontScale),
+            LocalChatDalamPopup provides true,
+        ) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                Crossfade(targetState = layar, animationSpec = tween(160), label = "layarPopup") { l ->
+                    when (l) {
+                        is LayarPopup.Manager -> ChatManagerScreen(
+                            onBack = onTutup,
+                            onOpenChat = { peer, nama, avatar -> layar = LayarPopup.Pribadi(peer, nama, avatar) },
+                            onOpenGlobal = { roomId -> layar = LayarPopup.Global(roomId) },
+                            onOpenFeedback = onOpenFeedback,
+                            onOpenSystem = onOpenSystem,
+                            dalamPopup = true,
+                        )
 
-                    is LayarPopup.Pribadi -> ChatScreen(
-                        peerId = l.peerId,
-                        peerName = l.nama.ifBlank { "Pengguna" },
-                        peerAvatar = l.avatar?.takeIf { it.isNotBlank() },
-                        onBack = { layar = LayarPopup.Manager },
-                        onOpenProfile = onOpenProfile,
-                    )
+                        is LayarPopup.Global -> GlobalChatScreen(
+                            initialRoomId = l.roomId,
+                            onBack = { layar = LayarPopup.Manager },
+                            onOpenProfile = onOpenProfile,
+                        )
+
+                        is LayarPopup.Pribadi -> ChatScreen(
+                            peerId = l.peerId,
+                            peerName = l.nama.ifBlank { "Pengguna" },
+                            peerAvatar = l.avatar?.takeIf { it.isNotBlank() },
+                            onBack = { layar = LayarPopup.Manager },
+                            onOpenProfile = onOpenProfile,
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+/** Skala isi popup: 0.8 = seluruh UI chat di dalam popup tampil 80% dari ukuran normalnya. */
+private const val SKALA_UI_POPUP = 0.8f

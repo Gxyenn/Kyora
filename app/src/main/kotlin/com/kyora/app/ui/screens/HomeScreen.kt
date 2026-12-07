@@ -18,6 +18,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -301,7 +303,7 @@ fun HomeScreen(
             // Header chat global: pesan terbaru berganti sendiri tiap ada chat baru di global.
             if (chatGlobal.isNotEmpty()) {
                 item {
-                    Reveal("ticker", delayMs = 40) {
+                    Reveal("ticker", delayMs = 40, gaya = GayaReveal.DariKiri) {
                         Column {
                             ChatTicker(pesan = chatGlobal, onOpenChat = onOpenGlobalChat)
                             Spacer(Modifier.height(12.dp))
@@ -313,11 +315,11 @@ fun HomeScreen(
             // Hero banner: sumbernya daftar ONGOING (bukan populer), sudah bisa digeser manual.
             val heroSlides = recent.items.take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
-                item { Reveal("hero", delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
+                item { Reveal("hero", delayMs = 120, gaya = GayaReveal.Zoom) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
 
             item {
-                Reveal("genreJudul", delayMs = 180) {
+                Reveal("genreJudul", delayMs = 180, gaya = GayaReveal.DariKiri) {
                     Column {
                         Spacer(Modifier.height(20.dp))
                         SectionHeader(
@@ -427,6 +429,7 @@ private object RevealBeranda {
 private fun Reveal(
     kunci: String,
     delayMs: Int = 0,
+    gaya: GayaReveal = GayaReveal.Naik,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -442,15 +445,45 @@ private fun Reveal(
     }
     AnimatedVisibility(
         visible = tampil,
-        enter = fadeIn(
-            tween(durationMillis = 360, delayMillis = delayMs, easing = EaseOutCubic)
-        ) + slideInVertically(
-            animationSpec = tween(durationMillis = 400, delayMillis = delayMs, easing = EaseOutCubic),
-            initialOffsetY = { it / 6 },
-        ),
+        enter = when (gaya) {
+            // Naik: fade + geser naik singkat (header, pencarian, seksi katalog).
+            GayaReveal.Naik -> fadeIn(
+                tween(durationMillis = 360, delayMillis = delayMs, easing = EaseOutCubic)
+            ) + slideInVertically(
+                animationSpec = tween(durationMillis = 400, delayMillis = delayMs, easing = EaseOutCubic),
+                initialOffsetY = { it / 6 },
+            )
+            // Zoom: banner membesar halus dari 92% sambil memudar masuk, sedikit lebih lambat
+            // supaya terasa sebagai elemen utama.
+            GayaReveal.Zoom -> fadeIn(
+                tween(durationMillis = 480, delayMillis = delayMs, easing = EaseOutCubic)
+            ) + scaleIn(
+                animationSpec = tween(durationMillis = 560, delayMillis = delayMs, easing = EaseOutCubic),
+                initialScale = 0.92f,
+            ) + slideInVertically(
+                animationSpec = tween(durationMillis = 520, delayMillis = delayMs, easing = EaseOutCubic),
+                initialOffsetY = { it / 12 },
+            )
+            // Dari samping: ticker chat & judul seksi menyelinap dari tepi kiri/kanan.
+            GayaReveal.DariKiri -> fadeIn(
+                tween(durationMillis = 360, delayMillis = delayMs, easing = EaseOutCubic)
+            ) + slideInHorizontally(
+                animationSpec = tween(durationMillis = 420, delayMillis = delayMs, easing = EaseOutCubic),
+                initialOffsetX = { -it / 5 },
+            )
+            GayaReveal.DariKanan -> fadeIn(
+                tween(durationMillis = 360, delayMillis = delayMs, easing = EaseOutCubic)
+            ) + slideInHorizontally(
+                animationSpec = tween(durationMillis = 420, delayMillis = delayMs, easing = EaseOutCubic),
+                initialOffsetX = { it / 5 },
+            )
+        },
         modifier = modifier,
     ) { content() }
 }
+
+/** Jenis animasi masuk untuk [Reveal] di beranda. */
+private enum class GayaReveal { Naik, Zoom, DariKiri, DariKanan }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
     state: SectionState,
