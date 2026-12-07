@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * **Tag peringkat Leaderboard** — kapsul kecil "JUARA 1/2/3" dan "TOP DONATUR" untuk pemegang
- * top 1–3 di papan Level maupun papan Donatur.
+ * **Tag peringkat Leaderboard** — kapsul kecil "TOP LEVEL 1/2/3" dan "TOP DONATUR 1/2/3" untuk
+ * pemegang top 1–3 di papan Level maupun papan Donatur.
  *
  * Aturannya:
  *
@@ -55,15 +55,15 @@ fun gayaTagPapan(papan: PapanPeringkat, rank: Int): String = when (papan) {
 /** Teks pita milik peringkat di [papan]. Kosong bila bukan top 3. */
 fun teksTagPapan(papan: PapanPeringkat, rank: Int): String = when (papan) {
     PapanPeringkat.LEVEL -> when (rank) {
-        1 -> "JUARA 1"
-        2 -> "JUARA 2"
-        3 -> "JUARA 3"
+        1 -> "TOP LEVEL 1"
+        2 -> "TOP LEVEL 2"
+        3 -> "TOP LEVEL 3"
         else -> ""
     }
     PapanPeringkat.DONATUR -> when (rank) {
-        1 -> "TOP DONATUR"
-        2 -> "DONATUR 2"
-        3 -> "DONATUR 3"
+        1 -> "TOP DONATUR 1"
+        2 -> "TOP DONATUR 2"
+        3 -> "TOP DONATUR 3"
         else -> ""
     }
 }

@@ -892,7 +892,7 @@ private fun KartuPeringkat(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                // Tag peringkat "JUARA/TOP DONATUR" — hanya untuk tiga teratas, gayanya
+                // Tag peringkat "TOP LEVEL/TOP DONATUR" — hanya untuk tiga teratas, gayanya
                 // mengikuti posisi (top 1 megah, top 2 sedang, top 3 sederhana).
                 if (papan != null) {
                     Spacer(Modifier.width(6.dp))

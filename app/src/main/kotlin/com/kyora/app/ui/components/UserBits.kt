@@ -177,7 +177,7 @@ private fun Lambang(
  *
  * Developer = pemilik asli atau berlabel "Developer". Label tanpa peran tampil sebagai pita netral.
  *
- * Pemegang top 1–3 Leaderboard juga mendapat **tag peringkat** (JUARA/TOP DONATUR) di samping
+ * Pemegang top 1–3 Leaderboard juga mendapat **tag peringkat** (TOP LEVEL/TOP DONATUR) di samping
  * pita perannya — gayanya mengikuti posisi terbaru di papan, dan hanya SATU tag yang dipakai
  * (papan Donatur menang bila dobel). Bila [userId] diisi, peringkat dibaca dari catatan lencana
  * yang sudah disamakan antar layar — termasuk peringkat 0, supaya tag/bingkai peringkat langsung
