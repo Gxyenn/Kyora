@@ -692,6 +692,30 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
     val id = o.optString("id")
     if (id.isBlank()) return null
     if (o.has("online")) Kehadiran.catat(id, o.optBoolean("online", false))
+    // Simpan juga ke catatan lencana bersama. Profil publik adalah sumber yang paling lengkap,
+    // jadi membuka profil seseorang sekaligus menyegarkan badge/bingkai di semua layar lain.
+    // Kolom yang tidak dikirim server lama tidak menghapus nilai yang sudah tercatat.
+    val lama = ProfilLencana[id]
+    ProfilLencana.catat(
+        id,
+        ProfilLencana.Info(
+            developer = o.optBoolean("is_developer", false) || o.optBoolean("is_owner", false),
+            role = if (o.has("role")) UserRole.fromWire(o.optString("role"))
+            else lama?.role ?: UserRole.MEMBER,
+            tag = if (o.has("tag")) o.optString("tag") else lama?.tag.orEmpty(),
+            devTagStyle = if (o.has("dev_tag_style")) o.optString("dev_tag_style")
+            else lama?.devTagStyle.orEmpty(),
+            adminTagStyle = if (o.has("admin_tag_style")) o.optString("admin_tag_style")
+            else lama?.adminTagStyle.orEmpty(),
+            bingkai = if (o.has("avatar_frame")) o.optString("avatar_frame")
+            else lama?.bingkai.orEmpty(),
+            levelRank = if (o.has("leader_level_rank")) o.optInt("leader_level_rank", 0)
+            else lama?.levelRank ?: 0,
+            donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
+            else lama?.donorRank ?: 0,
+        ),
+        lengkapDeveloper = o.has("is_developer") || o.has("is_owner"),
+    )
     return PublicProfile(
         id = id,
         name = o.optString("name").ifBlank { "Pengguna" },

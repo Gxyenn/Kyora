@@ -145,6 +145,23 @@ fun ProfileScreen(
     // keluar-masuk aplikasi.
     LaunchedEffect(repo.currentUser) {
         user = repo.currentUser
+        // Profil sendiri juga mengisi catatan lencana bersama — sumber lain (chat, komentar,
+        // leaderboard) bisa datang tanpa kolom peran/gaya, jadi data dari sini yang terlengkap.
+        user?.let { u ->
+            com.kyora.app.data.ProfilLencana.catat(
+                u.id,
+                com.kyora.app.data.ProfilLencana.Info(
+                    developer = u.isDeveloper || com.kyora.app.data.AccountConfig.isOwner(u.email),
+                    role = u.role,
+                    tag = u.tag,
+                    devTagStyle = u.devTagStyle,
+                    adminTagStyle = u.adminTagStyle,
+                    bingkai = u.avatarFrame,
+                    levelRank = u.levelRank,
+                    donorRank = u.donorRank,
+                ),
+            )
+        }
     }
 
     Box(
@@ -185,19 +202,23 @@ fun ProfileScreen(
                 }
             } else {
                 item {
+                    // Catatan lencana bersama menang atas kolom `user` yang mungkin belum lengkap
+                    // (mis. hasil sinkron lama tanpa peran/gaya). Bila belum ada, pakai data user.
+                    val catatan = user?.let { com.kyora.app.data.ProfilLencana[it.id] }
                     IdentityCard(
+                        userId = user!!.id,
                         name = user!!.displayName,
                         email = user!!.email,
                         avatarUrl = user!!.avatarUrl,
-                        avatarFrame = user!!.avatarFrame,
-                        role = user!!.role,
-                        tag = user!!.tag,
-                        isDeveloper = user!!.isDeveloper,
-                        devTagStyle = user!!.devTagStyle,
-                        adminTagStyle = user!!.adminTagStyle,
+                        avatarFrame = catatan?.bingkai ?: user!!.avatarFrame,
+                        role = catatan?.role ?: user!!.role,
+                        tag = catatan?.tag ?: user!!.tag,
+                        isDeveloper = catatan?.developer ?: user!!.isDeveloper,
+                        devTagStyle = catatan?.devTagStyle ?: user!!.devTagStyle,
+                        adminTagStyle = catatan?.adminTagStyle ?: user!!.adminTagStyle,
                         publicId = user!!.publicId,
-                        levelRank = user!!.levelRank,
-                        donorRank = user!!.donorRank,
+                        levelRank = catatan?.levelRank ?: user!!.levelRank,
+                        donorRank = catatan?.donorRank ?: user!!.donorRank,
                         backgroundUrl = user!!.backgroundUrl,
                         backgroundBlur = user!!.backgroundBlur,
                         backgroundType = user!!.backgroundType,
@@ -373,6 +394,8 @@ private fun GlassPill(label: String?, icon: androidx.compose.ui.graphics.vector.
 
 @Composable
 private fun IdentityCard(
+    /** Id akun — dipakai membaca catatan lencana yang sudah disamakan antar layar. */
+    userId: String = "",
     name: String,
     email: String,
     avatarUrl: String?,
@@ -469,7 +492,8 @@ private fun IdentityCard(
                     name,
                     size = 80.dp,
                     // Bingkai peringkat menang atas bingkai pilihan sendiri selama di top 3.
-                    frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                    frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
+                        userId,
                         avatarFrame,
                         levelRank,
                         donorRank,
@@ -497,7 +521,8 @@ private fun IdentityCard(
             if (sebagaiDeveloper) {
                 Spacer(Modifier.width(6.dp))
                 DevBadge(size = 18.dp, gaya = devTagStyle)
-            } else if (role == UserRole.ADMIN) {
+            } else if (role == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank())) {
+                // Admin tanpa label/gaya pita tidak diberi badge — dulu selalu muncul badge ADMIN.
                 Spacer(Modifier.width(6.dp))
                 AdminBadge(size = 18.dp)
             }
@@ -522,16 +547,18 @@ private fun IdentityCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (sebagaiDeveloper || role == UserRole.ADMIN) {
-                val akun = com.kyora.app.KyoraApplication.repo.currentUser
+            if (sebagaiDeveloper ||
+                (role == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
+            ) {
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = sebagaiDeveloper,
                     role = role,
-                    tag = akun?.tag.orEmpty(),
+                    tag = tag,
                     devTagStyle = devTagStyle,
-                    adminTagStyle = akun?.adminTagStyle.orEmpty(),
+                    adminTagStyle = adminTagStyle,
                     fontSize = 10f,
                     denganMedali = false,
+                    userId = userId,
                     jarakAwal = 0.dp,
                     levelRank = levelRank,
                     donorRank = donorRank,

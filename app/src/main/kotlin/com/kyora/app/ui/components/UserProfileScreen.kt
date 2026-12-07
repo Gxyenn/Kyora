@@ -106,6 +106,16 @@ private fun ProfilIsi(
     onChat: () -> Unit,
     onEditProfile: () -> Unit,
 ) {
+    // Data lencana bersama menang atas payload profil yang bisa tidak lengkap (beberapa sumber
+    // hanya mengirim peran tanpa gaya/bingkai). Bila belum tercatat, pakai nilai dari profil.
+    val catatan = com.kyora.app.data.ProfilLencana[profile.id]
+    val devEfektif = catatan?.developer ?: (profile.isDeveloper || profile.isOwner)
+    val adminEfektif = (catatan?.role ?: profile.role) == com.kyora.app.data.UserRole.ADMIN
+    val tagEfektif = catatan?.tag ?: profile.tag
+    val devTagStyleEfektif = catatan?.devTagStyle ?: profile.devTagStyle
+    val adminTagStyleEfektif = catatan?.adminTagStyle ?: profile.adminTagStyle
+    val levelRankEfektif = catatan?.levelRank ?: profile.levelRank
+    val donorRankEfektif = catatan?.donorRank ?: profile.donorRank
     Column(
         Modifier
             .fillMaxSize()
@@ -173,8 +183,10 @@ private fun ProfilIsi(
                     profile.avatarUrl,
                     profile.displayName,
                     size = 80.dp,
-                    // Bingkai peringkat menang atas bingkai pilihan sendiri selama di top 3.
-                    frameStyle = kodeBingkaiEfektif(
+                    // Bingkai peringkat menang atas bingkai pilihan sendiri selama di top 3;
+                    // bingkai yang tidak dipakai tidak pernah digambar (termasuk dari cache basi).
+                    frameStyle = kodeBingkaiUntuk(
+                        profile.id,
                         profile.avatarFrame,
                         profile.levelRank,
                         profile.donorRank,
@@ -199,10 +211,11 @@ private fun ProfilIsi(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (profile.isOwner || profile.isDeveloper) {
+            if (devEfektif) {
                 Spacer(Modifier.width(6.dp))
-                DevBadge(size = 18.dp, gaya = profile.devTagStyle)
-            } else if (profile.isAdmin) {
+                DevBadge(size = 18.dp, gaya = devTagStyleEfektif)
+            } else if (adminEfektif && (tagEfektif.isNotBlank() || adminTagStyleEfektif.isNotBlank())) {
+                // Admin tanpa label/gaya pita tidak diberi badge sama sekali.
                 Spacer(Modifier.width(6.dp))
                 AdminBadge(size = 18.dp)
             }
@@ -227,7 +240,18 @@ private fun ProfilIsi(
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            RoleChips(profile)
+            RoleChips(
+                userId = profile.id,
+                isOwner = profile.isOwner,
+                isDeveloper = devEfektif,
+                isAdmin = adminEfektif,
+                role = catatan?.role ?: profile.role,
+                tag = tagEfektif,
+                devTagStyle = devTagStyleEfektif,
+                adminTagStyle = adminTagStyleEfektif,
+                levelRank = levelRankEfektif,
+                donorRank = donorRankEfektif,
+            )
         }
 
         // ── Angka ringkas (semuanya data asli) ──────────────────────────────────────────
@@ -362,27 +386,39 @@ private fun lamaBergabung(createdAt: Long): Pair<String, String> {
  * kustomnya), dan member biasa selalu tampil MEMBER.
  */
 @Composable
-private fun RoleChips(profile: PublicProfile) {
-    if (profile.isOwner || profile.isAdmin || profile.isDeveloper) {
+private fun RoleChips(
+    userId: String,
+    isOwner: Boolean,
+    isDeveloper: Boolean,
+    isAdmin: Boolean,
+    role: com.kyora.app.data.UserRole,
+    tag: String,
+    devTagStyle: String,
+    adminTagStyle: String,
+    levelRank: Int,
+    donorRank: Int,
+) {
+    if (isOwner || isDeveloper || (isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank()))) {
         LencanaPeran(
-            isOwner = profile.isOwner || profile.isDeveloper,
-            role = profile.role,
-            tag = profile.tag,
-            devTagStyle = profile.devTagStyle,
-            adminTagStyle = profile.adminTagStyle,
+            isOwner = isOwner || isDeveloper,
+            role = role,
+            tag = tag,
+            devTagStyle = devTagStyle,
+            adminTagStyle = adminTagStyle,
             fontSize = 9f,
             denganMedali = false,
-            levelRank = profile.levelRank,
-            donorRank = profile.donorRank,
+            userId = userId,
+            levelRank = levelRank,
+            donorRank = donorRank,
         )
         return
     }
     // Member biasa: tag peringkat Leaderboard (bila memegang top 1–3), selain itu MEMBER biasa.
-    val tagRank = tagPeringkat(profile.levelRank, profile.donorRank)
+    val tagRank = tagPeringkat(levelRank, donorRank)
     if (tagRank != null) {
         TagPeringkat(papan = tagRank.first, rank = tagRank.second, fontSize = 9f)
     } else {
-        Chip(profile.tag.ifBlank { "MEMBER" }, KyoraMutedForeground)
+        Chip(tag.ifBlank { "MEMBER" }, KyoraMutedForeground)
     }
 }
 
