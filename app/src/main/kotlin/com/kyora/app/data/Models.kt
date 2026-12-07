@@ -245,6 +245,20 @@ internal fun parseGenres(a: JSONArray?): List<Genre> =
         }
     } ?: emptyList()
 
+/**
+ * Genre dari kunci `genres`/`genre` dalam bentuk apa pun: array (objek atau string) **atau satu
+ * string dipisah koma**. Dulu hanya array yang dibaca, jadi judul yang genrenya berupa teks
+ * ("Action, Hentai") terbaca tanpa genre sama sekali dan lolos dari penyaring dewasa.
+ */
+internal fun parseGenresFleksibel(v: Any?): List<Genre> = when (v) {
+    is JSONArray -> parseGenres(v)
+    is String -> v.split(',', ';', '/').mapNotNull { n ->
+        val bersih = n.trim()
+        if (bersih.isBlank()) null else Genre(bersih, slugGenre(bersih))
+    }
+    else -> emptyList()
+}
+
 private fun slugGenre(nama: String): String =
     nama.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
@@ -303,7 +317,7 @@ internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
     animeId = o.optStr("anime_id"),
     batch = o.optStr("batch"),
     explicit = o.optStr("explicit"),
-    genres = parseGenres(o.optJSONArray("genres")),
+    genres = parseGenresFleksibel(o.opt("genres") ?: o.opt("genre")),
     episodes = parseEpisodes(o.optJSONArray("episodes")),
     related = parseAnimeList(o.optJSONArray("related_anime")),
     recommendations = parseAnimeList(o.optJSONArray("recommendations")),

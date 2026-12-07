@@ -1,6 +1,22 @@
 package com.kyora.app.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -183,12 +199,38 @@ private class BarisPapan(
 private val EMAS = Color(0xFFFFC53D)
 
 /**
- * Banner Leaderboard di Explore: langsung memperlihatkan peringkat, tanpa perlu membuka halaman.
+ * Satu set waktu untuk seluruh banner, supaya semua gerakan terasa sepadan:
+ * perpindahan halaman cepat (420 md), warna/label berganti singkat (280 md), dan halaman
+ * berganti sendiri tiap 3,8 detik. Tidak ada animasi yang lebih lambat dari itu.
+ */
+private const val JEDA_OTOMATIS_MS = 3_800L
+private const val DURASI_PINDAH_MS = 420
+private const val DURASI_CEPAT_MS = 280
+private const val DURASI_PUTAR_MS = 3_600
+
+private val TINGGI_PODIUM = 188.dp
+
+/** Posisi kilau bintang kecil di atas podium: (x, y) sebagai pecahan ukuran, dan fase kedipnya. */
+private val KILAU_BINTANG = listOf(
+    floatArrayOf(0.10f, 0.14f, 0.0f),
+    floatArrayOf(0.29f, 0.42f, 1.7f),
+    floatArrayOf(0.50f, 0.06f, 3.1f),
+    floatArrayOf(0.71f, 0.34f, 4.2f),
+    floatArrayOf(0.91f, 0.12f, 5.5f),
+    floatArrayOf(0.19f, 0.66f, 2.4f),
+    floatArrayOf(0.84f, 0.62f, 0.9f),
+)
+
+/**
+ * Banner Leaderboard di Explore: **podium tiga teratas** (1-2-3) dengan efek hidup.
  *
- * Dua halaman — **Donatur** lalu **Level** — berpindah sendiri tiap beberapa detik dengan
- * geseran halus (bisa juga digeser manual; hitungan mundur mulai ulang setelah itu). Warna
- * bingkai ikut berganti emas → ungu. Mengetuk banner membuka halaman Leaderboard langsung di
- * tab yang sedang terlihat.
+ * Dua halaman — **Donatur** lalu **Level** — berpindah sendiri tiap beberapa detik (bisa juga
+ * digeser manual; hitungan mundur mulai ulang setelah itu). Warna bingkai ikut berganti emas →
+ * ungu. Mengetuk banner membuka halaman Leaderboard langsung di tab yang sedang terlihat.
+ *
+ * Perbaikan: halaman yang berpindah kini memudar dan mengecil halus (bukan terpotong di tepi),
+ * dan kotak gelap di dalam banner saat bergeser hilang karena bayangan elevasi diganti cahaya
+ * luar (lihat [bingkaiMewah]).
  */
 @Composable
 private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
@@ -205,34 +247,34 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     val pager = rememberPagerState(pageCount = { 2 })
     // Berpindah otomatis; kunci `currentPage` membuat hitungan mulai ulang setelah geseran manual.
     LaunchedEffect(pager.currentPage) {
-        delay(4500)
+        delay(JEDA_OTOMATIS_MS)
         if (!pager.isScrollInProgress) {
             pager.animateScrollToPage(
                 (pager.currentPage + 1) % 2,
-                animationSpec = tween(durationMillis = 650),
+                animationSpec = tween(durationMillis = DURASI_PINDAH_MS, easing = EaseOutCubic),
             )
         }
     }
 
     val aksen by animateColorAsState(
         if (pager.currentPage == 0) EMAS else KyoraPrimary,
-        animationSpec = tween(500),
+        animationSpec = tween(DURASI_CEPAT_MS),
         label = "aksenBanner",
     )
-    val bentuk = RoundedCornerShape(26.dp)
+    val bentuk = RoundedCornerShape(28.dp)
     Column(
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .bingkaiMewah(aksen = aksen, bentuk = bentuk, tebal = 1.5.dp, cahaya = 12.dp)
+            .bingkaiMewah(aksen = aksen, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
             .clip(bentuk)
             .background(
                 Brush.verticalGradient(
-                    listOf(aksen.copy(alpha = 0.18f), KyoraCard),
+                    listOf(aksen.copy(alpha = 0.24f), aksen.copy(alpha = 0.06f), KyoraCard),
                 )
             )
             .kyoraClickable { onBuka(pager.currentPage) }
-            .padding(vertical = 14.dp),
+            .padding(top = 14.dp, bottom = 12.dp),
     ) {
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
@@ -248,7 +290,7 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
                 letterSpacing = 1.sp,
             )
             Spacer(Modifier.width(10.dp))
-            Crossfade(targetState = pager.currentPage, animationSpec = tween(450), label = "labelBanner") { h ->
+            Crossfade(targetState = pager.currentPage, animationSpec = tween(DURASI_CEPAT_MS), label = "labelBanner") { h ->
                 Text(
                     if (h == 0) "DONATUR" else "LEVEL",
                     color = aksen,
@@ -263,9 +305,16 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
             Spacer(Modifier.weight(1f))
             Text("Lihat semua ›", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { halaman ->
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxWidth(),
+        ) { halaman ->
+            // 0 = halaman ini di tengah, 1 = sudah sepenuhnya di luar. Dipakai memudarkan dan
+            // mengecilkan halaman yang sedang bergeser supaya peralihannya mulus.
+            val jarak = abs((pager.currentPage - halaman) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
             val baris: List<BarisPapan>? = if (halaman == 0) {
                 donasi?.map {
                     BarisPapan(
@@ -283,21 +332,31 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
                     )
                 }
             }
-            IsiPapan(baris, kosong = if (halaman == 0) "Belum ada donasi" else "Belum ada peringkat level")
+            Box(
+                Modifier.graphicsLayer {
+                    alpha = 1f - jarak * 0.9f
+                    val skala = 1f - 0.05f * jarak
+                    scaleX = skala
+                    scaleY = skala
+                },
+            ) {
+                PodiumHalaman(baris, kosong = if (halaman == 0) "Belum ada donasi" else "Belum ada peringkat level")
+            }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
         ) {
             repeat(2) { i ->
                 val aktif = pager.currentPage == i
+                val lebar by animateDpAsState(if (aktif) 18.dp else 6.dp, tween(DURASI_CEPAT_MS), label = "titik$i")
                 Box(
                     Modifier
                         .padding(horizontal = 3.dp)
                         .height(6.dp)
-                        .width(if (aktif) 18.dp else 6.dp)
+                        .width(lebar)
                         .clip(RoundedCornerShape(50))
                         .background(if (aktif) aksen else KyoraMutedForeground.copy(alpha = 0.35f)),
                 )
@@ -306,14 +365,10 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     }
 }
 
-/**
- * Isi satu halaman banner: lima peringkat teratas sebagai baris seragam (lencana, avatar, nama,
- * nilai). Semua baris setinggi sama, urut dari peringkat 1 ke bawah — tanpa podium, supaya
- * susunannya selalu terbaca berurutan.
- */
+/** Isi satu halaman banner: podium tiga teratas, atau keterangan saat memuat / kosong. */
 @Composable
-private fun IsiPapan(baris: List<BarisPapan>?, kosong: String) {
-    Box(Modifier.fillMaxWidth().height(44.dp * JUMLAH_BARIS + 6.dp * (JUMLAH_BARIS - 1))) {
+private fun PodiumHalaman(baris: List<BarisPapan>?, kosong: String) {
+    Box(Modifier.fillMaxWidth().height(TINGGI_PODIUM)) {
         when {
             baris == null -> Text(
                 "Memuat…",
@@ -327,49 +382,182 @@ private fun IsiPapan(baris: List<BarisPapan>?, kosong: String) {
                 fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center),
             )
-            else -> Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                baris.sortedBy { it.rank }.take(JUMLAH_BARIS).forEach { b -> BarisBanner(b) }
-            }
+            else -> Podium(baris.sortedBy { it.rank }.take(3))
         }
     }
 }
 
-private const val JUMLAH_BARIS = 5
+/**
+ * Podium 2 · 1 · 3. Juara satu di tengah, paling tinggi: cincin emas berputar, halo berdenyut,
+ * dan bintang di atas avatar. Balok podium naik berurutan saat pertama muncul, lalu kilau
+ * diagonal menyapunya tanpa henti. Hanya satu jam (`waktu`) yang menggerakkan semuanya, jadi
+ * seluruh efek selaras dan ringan.
+ */
+@Composable
+private fun Podium(top: List<BarisPapan>) {
+    val waktu by rememberInfiniteTransition(label = "podium").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(DURASI_PUTAR_MS, easing = LinearEasing)),
+        label = "waktuPodium",
+    )
+    val naik = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { naik.animateTo(1f, tween(DURASI_PINDAH_MS + 120, easing = EaseOutCubic)) }
+
+    // Kemajuan masuk per kolom: tengah lebih dulu, lalu kiri, lalu kanan.
+    fun kemajuan(jeda: Float): Float = ((naik.value - jeda) / (1f - jeda)).coerceIn(0f, 1f)
+
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            KILAU_BINTANG.forEach { k ->
+                val denyut = sin(waktu * 2f * PI.toFloat() + k[2]) * 0.5f + 0.5f
+                val pusat = Offset(size.width * k[0], size.height * k[1])
+                val r = (2.5f + 3f * denyut).dp.toPx()
+                val a = 0.12f + 0.55f * denyut
+                drawLine(Color.White.copy(alpha = a), Offset(pusat.x - r, pusat.y), Offset(pusat.x + r, pusat.y), strokeWidth = 1.2f)
+                drawLine(Color.White.copy(alpha = a), Offset(pusat.x, pusat.y - r), Offset(pusat.x, pusat.y + r), strokeWidth = 1.2f)
+                drawCircle(Color(0xFFFFE9A8).copy(alpha = a * 0.8f), 1.3.dp.toPx(), pusat)
+            }
+        }
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            KolomPodium(top.getOrNull(1), 2, kemajuan(0.15f), waktu, Modifier.weight(0.92f))
+            KolomPodium(top.getOrNull(0), 1, kemajuan(0f), waktu, Modifier.weight(1.12f))
+            KolomPodium(top.getOrNull(2), 3, kemajuan(0.30f), waktu, Modifier.weight(0.92f))
+        }
+    }
+}
 
 @Composable
-private fun BarisBanner(b: BarisPapan) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(com.kyora.app.ui.theme.KyoraSecondary)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun KolomPodium(
+    b: BarisPapan?,
+    posisi: Int,
+    kemajuan: Float,
+    waktu: Float,
+    modifier: Modifier = Modifier,
+) {
+    val medali = warnaPeringkat(posisi)
+    val juara = posisi == 1
+    val ukuranAvatar = if (juara) 58.dp else 46.dp
+    val tinggiBalok = when (posisi) {
+        1 -> 60.dp
+        2 -> 44.dp
+        else -> 34.dp
+    }
+    val denyut = sin(waktu * 2f * PI.toFloat()) * 0.5f + 0.5f
+
+    Column(
+        modifier.graphicsLayer { alpha = kemajuan },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        LencanaPeringkat(b.rank, ukuran = 26.dp)
-        Spacer(Modifier.width(9.dp))
-        UserAvatar(avatarUrl = b.avatar.ifBlank { null }, name = b.nama, size = 30.dp)
-        Spacer(Modifier.width(9.dp))
+        if (juara) {
+            Icon(
+                KyoraIcons.Star,
+                contentDescription = null,
+                tint = medali,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer {
+                        val d = 1f + 0.16f * denyut
+                        scaleX = d
+                        scaleY = d
+                        translationY = -3f * denyut
+                    },
+            )
+        }
+        Box(Modifier.size(ukuranAvatar + 10.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val tebal = (if (juara) 3.dp else 2.dp).toPx()
+                if (juara) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(medali.copy(alpha = 0.20f + 0.25f * denyut), Color.Transparent),
+                            radius = size.minDimension * 0.78f,
+                        ),
+                        radius = size.minDimension * 0.78f,
+                    )
+                }
+                rotate(degrees = if (juara) waktu * 360f else 0f) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                medali,
+                                medali.copy(alpha = 0.18f),
+                                Color.White.copy(alpha = 0.95f),
+                                medali.copy(alpha = 0.18f),
+                                medali,
+                            ),
+                        ),
+                        radius = size.minDimension / 2f - tebal / 2f,
+                        style = Stroke(tebal),
+                    )
+                }
+            }
+            if (b != null) {
+                UserAvatar(avatarUrl = b.avatar.ifBlank { null }, name = b.nama, size = ukuranAvatar)
+            } else {
+                Box(
+                    Modifier
+                        .size(ukuranAvatar)
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraMutedForeground.copy(alpha = 0.14f)),
+                )
+            }
+        }
         Text(
-            b.nama,
+            b?.nama ?: "—",
             color = KyoraForeground,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = if (juara) 13.sp else 12.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
         )
-        Spacer(Modifier.width(8.dp))
         Text(
-            b.nilai,
-            color = if (b.rank <= 3) b.aksen else KyoraForeground,
-            fontSize = 14.sp,
+            b?.nilai ?: "",
+            color = medali,
+            fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
+        val bentukBalok = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+        Box(
+            Modifier
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .height(tinggiBalok * kemajuan)
+                .clip(bentukBalok)
+                .background(Brush.verticalGradient(listOf(medali.copy(alpha = 0.55f), medali.copy(alpha = 0.08f))))
+                .border(1.dp, Brush.verticalGradient(listOf(medali.copy(alpha = 0.85f), Color.Transparent)), bentukBalok)
+                .drawWithContent {
+                    drawContent()
+                    // Kilau diagonal yang menyapu balok; tiap posisi punya fase berbeda.
+                    val x = ((waktu + posisi * 0.23f) % 1f) * size.width * 2.2f - size.width * 0.6f
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent),
+                            start = Offset(x - 40f, 0f),
+                            end = Offset(x + 40f, size.height),
+                        ),
+                    )
+                },
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Text(
+                "$posisi",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
     }
 }

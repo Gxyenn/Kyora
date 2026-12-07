@@ -9,7 +9,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
@@ -190,7 +194,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                             top = 8.dp,
                             bottom = 40.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         item {
                             Text(
@@ -232,7 +236,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                             top = 8.dp,
                             bottom = 40.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         item {
                             Text(
@@ -580,8 +584,35 @@ internal fun Modifier.bingkaiMewah(
         tileMode = TileMode.Repeated,
     )
     return this
-        .shadow(cahaya, bentuk, ambientColor = aksen, spotColor = aksen)
+        .cahayaLuar(aksen, bentuk, cahaya)
         .border(tebal, sikat, bentuk)
+}
+
+/**
+ * Cahaya di **luar** bentuk saja.
+ *
+ * Pengganti `Modifier.shadow`: bayangan elevasi ikut tergambar di dalam bentuk dan tembus lewat
+ * latar kaca yang transparan, sehingga muncul kotak gelap di dalam kartu (terlihat jelas saat
+ * banner Explore berpindah halaman). Di sini cahaya digambar sebagai cincin-cincin tipis yang
+ * hanya menempati area di luar tepi, jadi bagian dalam kartu tidak pernah tersentuh.
+ */
+private fun Modifier.cahayaLuar(
+    warna: Color,
+    bentuk: Shape,
+    radius: androidx.compose.ui.unit.Dp,
+): Modifier = this.drawBehind {
+    val lapis = 8
+    val langkah = radius.toPx() / lapis
+    if (langkah <= 0f) return@drawBehind
+    for (k in 1..lapis) {
+        val sisa = 1f - (k - 1) / lapis.toFloat()
+        val inflate = (k - 0.5f) * langkah
+        val ukuran = Size(size.width + inflate * 2f, size.height + inflate * 2f)
+        val garis = bentuk.createOutline(ukuran, layoutDirection, this)
+        translate(left = -inflate, top = -inflate) {
+            drawOutline(garis, color = warna.copy(alpha = 0.34f * sisa * sisa), style = Stroke(langkah))
+        }
+    }
 }
 
 /**
@@ -625,7 +656,7 @@ private fun KartuPeringkat(
     tier: String? = null,
     info: @Composable () -> Unit = {},
 ) {
-    val bentuk = RoundedCornerShape(22.dp)
+    val bentuk = RoundedCornerShape(18.dp)
     val latar = if (rank <= 3) {
         Brush.horizontalGradient(listOf(aksen.copy(alpha = if (rank == 1) 0.24f else 0.16f), KyoraCard, KyoraCard))
     } else {
@@ -647,23 +678,23 @@ private fun KartuPeringkat(
             .then(bingkai)
             .clip(bentuk)
             .background(latar)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LencanaPeringkat(rank)
-        Spacer(Modifier.width(11.dp))
+        LencanaPeringkat(rank, ukuran = 28.dp)
+        Spacer(Modifier.width(9.dp))
         UserAvatar(
             avatarUrl = avatarUrl.ifBlank { null },
             name = nama,
-            size = 44.dp,
+            size = 36.dp,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
 
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 nama,
                 color = KyoraForeground,
-                fontSize = 15.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -676,45 +707,45 @@ private fun KartuPeringkat(
                     Text(
                         tier,
                         color = aksen,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(aksen.copy(alpha = 0.16f))
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
                 if (publicId.isNotBlank()) {
                     Text(
                         "ID $publicId",
                         color = com.kyora.app.ui.theme.KyoraTagTeks,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(com.kyora.app.ui.theme.KyoraTagIsi)
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
             info()
         }
 
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 nilai,
                 color = if (rank <= 3) aksen else KyoraForeground,
-                fontSize = 15.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.End,
             )
             Text(
                 satuan,
                 color = KyoraMutedForeground,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 textAlign = TextAlign.End,
             )
         }

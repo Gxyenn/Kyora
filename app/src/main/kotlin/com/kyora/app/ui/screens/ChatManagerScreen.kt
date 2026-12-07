@@ -203,7 +203,7 @@ fun ChatManagerScreen(
         Modifier
             .fillMaxSize()
             // Latar tema, sama seperti layar lain. Sebelumnya layar ini datar.
-            .background(KyoraBackground)
+            .background(com.kyora.app.ui.components.LatarKyora)
             .latarGelembung(),
     ) {
         ChatTopBar(judul = "Chat", onBack = onBack)

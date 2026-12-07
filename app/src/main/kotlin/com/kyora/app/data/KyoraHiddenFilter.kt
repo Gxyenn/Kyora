@@ -87,7 +87,17 @@ class KyoraHiddenFilter(
      * berulang kali. Daftar inilah yang membuat biayanya sekali saja per judul.
      */
     private val aman: MutableSet<String> =
-        prefs.getStringSet(KEY_AMAN, emptySet()).orEmpty().toMutableSet()
+        prefs.getStringSet(KEY_AMAN, emptySet()).orEmpty().toMutableSet().also { kumpulan ->
+            // Putusan "aman" yang dibuat sebelum parser genre diperbaiki bisa keliru (genre
+            // berbentuk teks terbaca kosong). Dibuang satu kali supaya semua judul dinilai ulang.
+            if (prefs.getInt(KEY_VERSI, 0) < VERSI_PENILAIAN) {
+                kumpulan.clear()
+                prefs.edit().remove(KEY_AMAN).putInt(KEY_VERSI, VERSI_PENILAIAN).apply()
+            }
+        }
+
+    /** Judul yang halaman detailnya belum memuat informasi: dianggap aman hanya selama sesi ini. */
+    private val amanSesi: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Judul yang sedang dinilai — supaya judul yang sama tidak diminta dua kali bersamaan. */
     private val sedangDinilai: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -165,8 +175,24 @@ class KyoraHiddenFilter(
 
         if (judulDewasa(detail.title)) return true
 
+        // Sinyal tambahan: sebagian judul hanya menyebut "hentai" di kolom tema/demografi/tipe
+        // atau pada judul dan slug-nya sendiri, padahal daftar genrenya kosong.
+        if (listOf(detail.theme, detail.demographic, detail.type).any { mengandungHentai(it) }) return true
+        if (mengandungHentai(detail.title) || mengandungHentai(detail.slug)) return true
+
         return ditandaiEksplisit(detail.explicit)
     }
+
+    /** Apakah teks memuat kata `hentai` (huruf besar/kecil tidak berpengaruh). */
+    private fun mengandungHentai(teks: String?): Boolean =
+        teks != null && KATEGORI_DEWASA.any { teks.contains(it, ignoreCase = true) }
+
+    /**
+     * Apakah halaman detail memuat informasi yang cukup untuk dinilai: ada genre atau peringkat
+     * usia. Putusan "aman" dari halaman yang kosong informasi tidak boleh disimpan permanen.
+     */
+    private fun adaInformasi(detail: AnimeDetail): Boolean =
+        detail.genres.isNotEmpty() || !detail.ageRating.isNullOrBlank()
 
     /** Judul berpenanda `[18+]` (daftar maupun detail) langsung dianggap dewasa. */
     private fun judulDewasa(judul: String): Boolean =
@@ -178,6 +204,7 @@ class KyoraHiddenFilter(
      */
     private fun dewasaDariDaftar(a: Anime): Boolean {
         if (judulDewasa(a.title)) return true
+        if (mengandungHentai(a.slug)) return true
         if (a.genres.any { g -> KATEGORI_DEWASA.any { g.trim().lowercase().contains(it) } }) return true
         val usia = a.ageRating?.trim()?.lowercase().orEmpty()
         return usia.startsWith("rx") || usia.contains("hentai")
@@ -192,7 +219,7 @@ class KyoraHiddenFilter(
         val slug = anime.slug
         if (slug.isBlank() || slug in slugs) return
         if (dewasaDariDaftar(anime)) { catat(slug, true); return }
-        if (slug in aman) return
+        if (slug in aman || slug in amanSesi) return
         lingkup.launch { nilai(slug) }
     }
 
@@ -256,7 +283,9 @@ class KyoraHiddenFilter(
         if (dibuang > 0) jumlahDisembunyikan += dibuang
         if (tersisa.isEmpty()) return tersisa
 
-        val belumDinilai = tersisa.filter { it.slug.isNotBlank() && !aman.contains(it.slug) }
+        val belumDinilai = tersisa.filter {
+            it.slug.isNotBlank() && !aman.contains(it.slug) && it.slug !in amanSesi
+        }
         if (belumDinilai.isEmpty()) return tersisa
 
         // Dijalankan di [lingkup], bukan di lingkup pemanggil: kalau batas waktu di bawah lewat,
@@ -267,7 +296,7 @@ class KyoraHiddenFilter(
         // GAGAL TERTUTUP: judul yang masih belum ada putusannya **ditahan**, bukan ditampilkan.
         // Dulu mereka lolos dan baru hilang beberapa detik kemudian — itulah "filter jebol".
         // Begitu dinilai aman, [versiLepas] naik dan layar memuat ulang sehingga judulnya muncul.
-        val hasil = tersisa.filter { it.slug.isBlank() || aman.contains(it.slug) }
+        val hasil = tersisa.filter { it.slug.isBlank() || aman.contains(it.slug) || it.slug in amanSesi }
         tersisa.filterNot { it in hasil }.forEach { ditahan.add(it.slug) }
         return hasil.filterNot { slugs.contains(it.slug) }
     }
@@ -307,6 +336,7 @@ class KyoraHiddenFilter(
         if (s in aman) return false
         val detail = runCatching { api.detail(s) }.getOrNull() ?: return null
         val dewasa = tersembunyiDetail(detail)
+        if (!dewasa && !adaInformasi(detail)) return null // belum bisa dipastikan
         catat(s, dewasa)
         return dewasa
     }
@@ -323,12 +353,20 @@ class KyoraHiddenFilter(
      * pada pemuatan berikutnya (bukan dianggap aman).
      */
     private suspend fun nilai(slug: String) {
-        if (slug.isBlank() || slug in slugs || slug in aman) return
+        if (slug.isBlank() || slug in slugs || slug in aman || slug in amanSesi) return
         if (!sedangDinilai.add(slug)) return // sudah ada yang menilai judul ini
         try {
             batas.withPermit {
                 val detail = runCatching { api.detail(slug) }.getOrNull() ?: return@withPermit
-                catat(slug, tersembunyiDetail(detail))
+                val dewasa = tersembunyiDetail(detail)
+                if (!dewasa && !adaInformasi(detail)) {
+                    // Halaman tanpa genre/usia: tidak bisa dipastikan. Tampilkan untuk sesi ini
+                    // saja, tanpa disimpan, supaya dinilai ulang saat informasinya sudah ada.
+                    amanSesi.add(slug)
+                    if (ditahan.remove(slug)) versiLepas.value += 1
+                } else {
+                    catat(slug, dewasa)
+                }
             }
         } finally {
             sedangDinilai.remove(slug)
@@ -413,6 +451,10 @@ class KyoraHiddenFilter(
     companion object {
         private const val KEY_DEWASA = "slug_dewasa"
         private const val KEY_AMAN = "slug_aman"
+        private const val KEY_VERSI = "versi_penilaian"
+
+        /** Dinaikkan setiap kali aturan penilaian berubah, agar putusan lama dinilai ulang. */
+        private const val VERSI_PENILAIAN = 2
 
         /** Batas menunggu penilaian/penyegaran sebelum layar digambar. */
         private const val BATAS_TUNGGU_MS = 2_500L

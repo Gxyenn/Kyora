@@ -201,8 +201,13 @@ class VelyApi(private val context: Context) {
         return paged("/search", page, mapOf("q" to bersih), forceRefresh = true).tersaring()
     }
 
-    suspend fun byGenre(slug: String, page: Int = 1): Page<Anime> =
-        paged("/genre/$slug", page).tersaring()
+    suspend fun byGenre(slug: String, page: Int = 1): Page<Anime> {
+        // Genre dewasa tidak pernah dibuka lewat jalur mana pun (chip, tautan, riwayat).
+        if (slug.trim().lowercase() in KyoraHiddenFilter.KATEGORI_DEWASA) {
+            return Page(items = emptyList(), page = page, totalPages = 0, hasNext = false)
+        }
+        return paged("/genre/$slug", page).tersaring()
+    }
 
     /**
      * Hanya slug-nya, seluruh halaman — dipakai [KyoraHiddenFilter] untuk mengumpulkan judul
@@ -315,6 +320,8 @@ class VelyApi(private val context: Context) {
      * Kalau di-cache, episode bisa terus memutar URL mati sampai cache dibersihkan.
      */
     suspend fun episode(slug: String, server: Int? = null): EpisodeDetail = withContext(Dispatchers.IO) {
+        // Episode judul dewasa tidak bisa dibuka lewat riwayat, tautan, atau unduhan.
+        if (penyaring?.tertutupEpisode(slug) == true) throw ApiException("Konten tidak tersedia")
         // `refresh=true` membuat VelyDocs mengambil link stream BARU dari sumber (respons
         // `cached:false`). Tanpa ini API menyajikan cache yang bisa berumur berhari-hari, padahal
         // link bertandatangan di dalamnya hanya berlaku 1–8 jam → server video membalas
@@ -334,7 +341,9 @@ class VelyApi(private val context: Context) {
             forceRefresh = true,
             simpan = false,
         ).getJSONObject("data")
-        parseEpisodeDetail(data, server)
+        val hasil = parseEpisodeDetail(data, server)
+        if (hasil.animeSlug?.let { penyaring?.tersembunyi(it) } == true) throw ApiException("Konten tidak tersedia")
+        hasil
     }
 
     suspend fun schedule(): List<ScheduleDay> = withContext(Dispatchers.IO) {

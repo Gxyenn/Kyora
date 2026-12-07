@@ -421,7 +421,7 @@ fun GlobalChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .background(KyoraBackground)
+            .background(com.kyora.app.ui.components.LatarKyora)
             .latarGelembung(),
     ) {
         run {

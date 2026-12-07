@@ -532,32 +532,15 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
     return this.drawWithContent {
         // Latar dipilih di sini, bukan oleh masing-masing layar — jadi pilihan tema berlaku di
         // SEMUA layar, bukan hanya yang kebetulan memakainya.
-        drawRect(brush = kyoraBackdropBrush())
+        //
+        // Warna latar SELALU sama dengan layar pembuka (splash → login): gradasi [LatarKyora].
+        // Dulu tiap layar dalam aplikasi memakai gaya latar sendiri sehingga warnanya berbeda
+        // dari pembuka; sekarang satu sumber warna untuk semuanya.
+        drawRect(brush = LatarKyora)
 
         // Gelembung lembut yang sama persis dengan splash/login (jam bersama, jadi tidak melompat
         // saat layar berganti). Hanya bila pengguna tidak memilih efek latar lain.
         if (efek.id == "mati") gambarGelembung(waktuGelembung.value, Color(aksen.primary), Color(aksen.glowTop))
-
-        // Latar bawaan "Kyora" sengaja TIDAK diberi cahaya ungu: pengguna meminta latar hitam
-        // bersih tanpa gradasi ungu. Cahaya ambient hanya digambar untuk gaya latar lain,
-        // sementara EFEK partikel tetap berjalan apa pun latarnya.
-        if (gaya.latar.id != "kyora") {
-            val lembut = size.minDimension * 0.95f
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(aksen.glowTop).copy(alpha = 0.12f), Color.Transparent),
-                    center = Offset(size.width * 0.95f, -size.height * 0.04f),
-                    radius = lembut,
-                ),
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(aksen.glowBottom).copy(alpha = 0.08f), Color.Transparent),
-                    center = Offset(size.width * 0.04f, size.height * 1.03f),
-                    radius = lembut * 0.9f,
-                ),
-            )
-        }
 
         // Partikel. Sebelumnya komponen efek ini tidak pernah dipanggil di layar mana pun,
         // jadi animasi apa pun yang dipilih pengguna tidak pernah terlihat.
