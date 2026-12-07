@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +57,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -77,6 +80,7 @@ import com.kyora.app.ui.theme.GlassSurface
 import com.kyora.app.ui.theme.KacaCairIsi
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.chatAksen
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** Layar yang sedang tampil di dalam popup: daftar (Chat Manager), room global, atau chat pribadi. */
@@ -93,7 +97,10 @@ private sealed interface LayarPopup {
  * - Otomatis menghilang saat pengguna berada di dalam layar Chat Manager, Chat Global, DM, dll.
  * - Gelembungnya menampilkan jumlah pesan belum dibaca (Global, Pribadi, Pengumuman).
  * - Gelembung bisa digeser; **tekan lama** untuk menyembunyikannya. Yang tersisa hanya tab tipis di
- *   tepi kanan layar — ketuk untuk memunculkannya lagi (juga bisa dari Pengaturan Chat).
+ *   tepi kanan layar — ketuk untuk memunculkannya lagi.
+ * - **Otomatis**: ikon menyembunyikan diri setelah beberapa detik tidak disentuh, dan jendela
+ *   popup menutup sendiri setelah lama tidak ada sentuhan (atau saat mengetuk area gelap di
+ *   luarnya). Tidak perlu pengaturan manual apa pun.
  * - Isi popup **memakai layar chat yang sudah ada** (Chat Manager → Global / Pribadi), seluruh UI-nya
  *   disesuaikan — bukan tab buatan sendiri, dan tidak membuka layar baru di navigasi aplikasi.
  *   Fitur Pengaturan sengaja dihilangkan di dalam popup.
@@ -120,6 +127,29 @@ fun FloatingChatPopupOverlay(
     val totalUnread = unread.dm + unread.global + unread.globalChat
     val disembunyi = repo.chatIkonDisembunyikan
 
+    // Setiap sentuhan (ketuk/seret) di area popup mengulang hitungan idle, jadi auto-hide hanya
+    // bekerja saat pengguna memang tidak sedang memakai popup.
+    var sentuhan by remember { mutableIntStateOf(0) }
+    val kepadatan = LocalDensity.current
+    // Selama keyboard terbuka, pengguna sedang menulis — jendela tidak boleh menutup sendiri.
+    val imeTerbuka = WindowInsets.ime.getBottom(kepadatan) > 0
+
+    // Ikon menyingkir sendiri setelah tidak dipakai; popup yang terbuka juga menutup sendiri.
+    // Tab tipis di tepi kanan (dan ketukan pada tab itu) tetap jadi jalan kembali.
+    LaunchedEffect(terbuka, disembunyi, sentuhan, imeTerbuka) {
+        if (disembunyi) return@LaunchedEffect
+        if (terbuka) {
+            if (imeTerbuka) return@LaunchedEffect
+            delay(JEDA_POPUP_OTOMATIS_MS)
+            terbuka = false
+            delay(JEDA_IKON_OTOMATIS_MS)
+            repo.chatIkonDisembunyikan = true
+        } else {
+            delay(JEDA_IKON_OTOMATIS_MS)
+            repo.chatIkonDisembunyikan = true
+        }
+    }
+
     // Posisi gelembung yang bisa digeser di dalam layar.
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
@@ -132,6 +162,14 @@ fun FloatingChatPopupOverlay(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.type == PointerEventType.Press) sentuhan++
+                    }
+                }
+            }
             .imePadding(),
     ) {
         val density = LocalDensity.current
@@ -488,3 +526,9 @@ private fun PopupChatHost(
 
 /** Skala isi popup: 0.8 = seluruh UI chat di dalam popup tampil 80% dari ukuran normalnya. */
 private const val SKALA_UI_POPUP = 0.8f
+
+/** Lama ikon dibiarkan tampil tanpa disentuh sebelum menyembunyikan diri (ms). */
+private const val JEDA_IKON_OTOMATIS_MS = 8_000L
+
+/** Lama jendela popup dibiarkan terbuka tanpa sentuhan sebelum menutup sendiri (ms). */
+private const val JEDA_POPUP_OTOMATIS_MS = 30_000L
