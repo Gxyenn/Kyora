@@ -409,3 +409,13 @@ ALTER TABLE public.episode_comments ADD COLUMN IF NOT EXISTS pinned boolean NOT 
 CREATE INDEX IF NOT EXISTS comments_pinned_idx ON public.episode_comments (episode_slug, pinned);
 CREATE UNIQUE INDEX IF NOT EXISTS episode_comments_one_pinned
     ON public.episode_comments (episode_slug) WHERE pinned;
+
+-- ------------------------------------------------ peringkat Leaderboard (bingkai & tag) ----
+-- Pemegang top 1–3 di Leaderboard Level dan Leaderboard Donatur otomatis memakai bingkai dan
+-- tag milik posisinya. Kolomnya berisi ANGKA peringkat (1..3; 0 = bukan top 3) yang dihitung
+-- server setiap papan dimuat, jadi bila pengguna turun dari top 1 ke top 2, nilai kolomnya
+-- berubah menjadi 2 dan bingkai/tag yang sedang dipakai ikut berganti menjadi versi top 2.
+-- Kolom ini tidak pernah ditulis klien dan tidak pernah digabung ke `avatar_frame`, sehingga
+-- tidak pernah bertumpuk atau tersangkut setelah posisi di papan lepas.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS leader_level_rank INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS leader_donor_rank INTEGER NOT NULL DEFAULT 0;

@@ -1048,6 +1048,10 @@ data class AppUser(
     val publicId: String = "",
     val devTagStyle: String = "",
     val adminTagStyle: String = "",
+    /** Peringkat Leaderboard Level (1..3, 0 = bukan top 3). */
+    val levelRank: Int = 0,
+    /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
+    val donorRank: Int = 0,
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -1059,6 +1063,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
         val o = a.optJSONObject(i) ?: return@mapNotNull null
         if (o.has("is_developer") && o.has("dev_tag_style")) {
             val id = o.optString("id")
+            val lama = ProfilLencana[id]
             ProfilLencana.catat(
                 id,
                 ProfilLencana.Info(
@@ -1070,6 +1075,10 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
                     // Pencarian di server lama tidak membawa bingkai: pertahankan yang sudah ada.
                     bingkai = o.optString("avatar_frame")
                         .ifBlank { ProfilLencana[id]?.bingkai.orEmpty() },
+                    levelRank = if (o.has("leader_level_rank")) o.optInt("leader_level_rank", 0)
+                    else lama?.levelRank ?: 0,
+                    donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
+                    else lama?.donorRank ?: 0,
                 ),
             )
         }
@@ -1087,6 +1096,8 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             username = o.optString("username"),
             avatarFrame = o.optString("avatar_frame"),
             publicId = o.optString("public_id"),
+            levelRank = o.optInt("leader_level_rank", 0),
+            donorRank = o.optInt("leader_donor_rank", 0),
         )
     }
 }

@@ -688,7 +688,12 @@ private fun CommentItem(
                     comment.author.avatarUrl,
                     comment.author.displayName,
                     avatarSize,
-                    frameStyle = comment.author.avatarFrame.ifBlank { null },
+                    // Bingkai peringkat menang atas bingkai pilihan selama penulisnya di top 3.
+                    frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                        comment.author.avatarFrame,
+                        comment.author.levelRank,
+                        comment.author.donorRank,
+                    ),
                 )
             }
             Spacer(Modifier.width(10.dp))

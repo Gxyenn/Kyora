@@ -157,7 +157,16 @@ fun UserPickerSheet(
                         .padding(vertical = 9.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    UserAvatar(u.avatarUrl, u.name, size = 34.dp, frameStyle = u.avatarFrame.ifBlank { null })
+                    UserAvatar(
+                        u.avatarUrl,
+                        u.name,
+                        size = 34.dp,
+                        frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                            u.avatarFrame,
+                            u.levelRank,
+                            u.donorRank,
+                        ),
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(

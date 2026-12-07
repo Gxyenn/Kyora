@@ -71,8 +71,11 @@ import com.kyora.app.ui.components.KyoraAlertDialog
 import com.kyora.app.ui.components.permukaanPopup
 import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.LoadingDots
+import com.kyora.app.ui.components.PapanPeringkat
 import com.kyora.app.ui.components.StateMessage
+import com.kyora.app.ui.components.TagPeringkat
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.bingkaiPapan
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraCard
@@ -202,6 +205,8 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                         it.rank, it.donorName, it.avatarUrl,
                                         "Rp${formatRupiah(it.total)}", "${it.count}x donasi",
                                         warnaPeringkat(it.rank),
+                                        // Bingkai & tag peringkat papan Donatur (gaya berbeda dari Level).
+                                        bingkai = bingkaiPapan(PapanPeringkat.DONATUR, it.rank)?.id,
                                     )
                                 },
                             )
@@ -251,6 +256,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                         it.rank, it.username, it.avatarUrl,
                                         "Lv.${it.level}", "${formatRupiah(it.xp)} XP",
                                         warnaTier(it.tierIndex),
+                                        bingkai = bingkaiPapan(PapanPeringkat.LEVEL, it.rank)?.id,
                                     )
                                 },
                             )
@@ -711,6 +717,7 @@ private fun KartuDonatur(entri: DonationLeaderEntry) {
         aksen = warnaPeringkat(entri.rank),
         nilai = "Rp${formatRupiah(entri.total)}",
         satuan = "${entri.count}x donasi",
+        papan = if (entri.rank <= 3) PapanPeringkat.DONATUR else null,
         info = {
             if (entri.lastMessage.isNotBlank()) {
                 Text(
@@ -834,6 +841,8 @@ private fun KartuPeringkat(
     nilai: String,
     satuan: String,
     tier: String? = null,
+    /** Papan pemilik peringkat ini — menentukan bingkai & tag peringkat top 1–3. */
+    papan: PapanPeringkat? = null,
     info: @Composable () -> Unit = {},
 ) {
     val bentuk = RoundedCornerShape(18.dp)
@@ -867,18 +876,29 @@ private fun KartuPeringkat(
             avatarUrl = avatarUrl.ifBlank { null },
             name = nama,
             size = 36.dp,
+            // Bingkai peringkat top 1–3: papan Level dan Donatur punya keluarga gaya sendiri.
+            frameStyle = papan?.let { bingkaiPapan(it, rank)?.id },
         )
         Spacer(Modifier.width(10.dp))
 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                nama,
-                color = KyoraForeground,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    nama,
+                    color = KyoraForeground,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                // Tag peringkat "JUARA/TOP DONATUR" — hanya untuk tiga teratas, gayanya
+                // mengikuti posisi (top 1 megah, top 2 sedang, top 3 sederhana).
+                if (papan != null) {
+                    Spacer(Modifier.width(6.dp))
+                    TagPeringkat(papan = papan, rank = rank, fontSize = 7f)
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -956,6 +976,7 @@ private fun KartuLevel(entri: LevelLeaderEntry) {
         nilai = "Lv.${entri.level}",
         satuan = "${formatRupiah(entri.xp)} XP",
         tier = entri.tier,
+        papan = if (entri.rank <= 3) PapanPeringkat.LEVEL else null,
     )
 }
 

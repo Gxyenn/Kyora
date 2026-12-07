@@ -89,6 +89,19 @@ enum class GayaBingkaiAvatar(
     SINGGASANA("dev_singgasana", "Singgasana", listOf(Color(0xFFFFF7D6), Color(0xFFFFC53D), Color(0xFFB7791F), Color(0xFFFFFFFF)), sayap = Sayap.BULU, atas = Atas.MAHKOTA, partikel = Partikel.KRISTAL, cincin = Cincin.LAUREL, khususDev = true),
     DEWA_NAGA("dev_dewanaga", "Dewa Naga", listOf(Color(0xFFFFE08A), Color(0xFFFF5A36), Color(0xFF7F1D1D), Color(0xFFFFB347)), sayap = Sayap.NAGA, atas = Atas.TANDUK, partikel = Partikel.BARA, cincin = Cincin.API, khususDev = true),
     SEMESTA("dev_semesta", "Semesta", listOf(Color(0xFFBAE6FD), Color(0xFF818CF8), Color(0xFFC026D3), Color(0xFFFFFFFF)), sayap = Sayap.BILAH, atas = Atas.HALO, partikel = Partikel.KOMET, cincin = Cincin.GANDA, khususDev = true),
+
+    // ── Peringkat Leaderboard Level (XP): top 1 paling megah → top 3 sederhana ────────────────
+    // Bukan pilihan pengguna: dipasang otomatis selama ia memegang posisi di papan. Bila ia
+    // turun peringkat, kode bingkai yang dikirim server ikut berubah (mis. top 1 → top 2),
+    // sehingga bingkai yang sedang dipakai berganti sendiri menjadi versi peringkat barunya.
+    LEGENDA_LEVEL("peringkat_level_1", "Legenda", listOf(Color(0xFFFFF7D6), Color(0xFFFFC53D), Color(0xFFB45309)), sayap = Sayap.BULU, atas = Atas.MAHKOTA, partikel = Partikel.KRISTAL, cincin = Cincin.LAUREL),
+    ELIT_LEVEL("peringkat_level_2", "Elit", listOf(Color(0xFFF8FAFC), Color(0xFF94A3B8), Color(0xFF67E8F9)), atas = Atas.MAHKOTA, partikel = Partikel.KRISTAL, cincin = Cincin.GANDA),
+    PERUNGGU_LEVEL("peringkat_level_3", "Perunggu", listOf(Color(0xFFFFE0B2), Color(0xFFCD7F32), Color(0xFF8C5A2B)), partikel = Partikel.KOMET, cincin = Cincin.POLOS),
+
+    // ── Peringkat Leaderboard Donatur: keluarga gaya berbeda (emerald/hati) ───────────────────
+    DERMA_AGUNG("peringkat_donatur_1", "Derma Agung", listOf(Color(0xFFA7F3D0), Color(0xFF10B981), Color(0xFFFDE68A)), sayap = Sayap.BULU, atas = Atas.HALO, partikel = Partikel.HATI, cincin = Cincin.LAUREL),
+    DERMA_ELIT("peringkat_donatur_2", "Derma", listOf(Color(0xFF2DD4BF), Color(0xFF0EA5E9), Color(0xFFF9A8D4)), partikel = Partikel.HATI, cincin = Cincin.SEGMEN),
+    DERMA_INTAN("peringkat_donatur_3", "Derma Intan", listOf(Color(0xFFFDA4AF), Color(0xFFF43F5E), Color(0xFFFECDD3)), partikel = Partikel.KERLIP, cincin = Cincin.POLOS),
 }
 
 /** Perbandingan kotak bingkai terhadap foto; sisa ruangnya dipakai ornamen (mahkota, sayap). */
@@ -102,6 +115,51 @@ fun bingkaiAvatarAktif(kode: String?): GayaBingkaiAvatar? =
     (kode ?: "").trim().lowercase()
         .split(",")
         .firstNotNullOfOrNull { id -> GayaBingkaiAvatar.entries.firstOrNull { it.id == id.trim() } }
+
+/** Papan skor yang peringkatnya dipetakan menjadi bingkai/tag: Leaderboard **Level** atau **Donatur**. */
+enum class PapanPeringkat { LEVEL, DONATUR }
+
+/**
+ * Bingkai milik peringkat [rank] (1..3) di papan [papan]; `null` bila bukan top 3.
+ *
+ * Gaya disesuaikan per posisi: top 1 paling bagus, top 2 sedang, top 3 sederhana — dan karena
+ * pemetaan ini dibaca dari peringkat TERKINI, bingkai yang sedang dipakai otomatis berubah
+ * menjadi versi peringkat baru bila posisi pemiliknya bergeser di papan.
+ */
+fun bingkaiPapan(papan: PapanPeringkat, rank: Int): GayaBingkaiAvatar? = when (papan) {
+    PapanPeringkat.LEVEL -> when (rank) {
+        1 -> GayaBingkaiAvatar.LEGENDA_LEVEL
+        2 -> GayaBingkaiAvatar.ELIT_LEVEL
+        3 -> GayaBingkaiAvatar.PERUNGGU_LEVEL
+        else -> null
+    }
+    PapanPeringkat.DONATUR -> when (rank) {
+        1 -> GayaBingkaiAvatar.DERMA_AGUNG
+        2 -> GayaBingkaiAvatar.DERMA_ELIT
+        3 -> GayaBingkaiAvatar.DERMA_INTAN
+        else -> null
+    }
+}
+
+/**
+ * Bingkai peringkat yang berlaku untuk sebuah pengguna, tanpa bertumpuk.
+ *
+ * Bila ia memegang dua peringkat sekaligus (mis. top donatur DAN top penonton), hanya SATU
+ * bingkai yang dipakai — papan Donatur lebih diprioritaskan karena lebih jarang. Bingkai
+ * papan lain tetap terlihat di halaman leaderboardnya masing-masing.
+ */
+fun bingkaiPeringkat(levelRank: Int, donorRank: Int): GayaBingkaiAvatar? =
+    bingkaiPapan(PapanPeringkat.DONATUR, donorRank)
+        ?: bingkaiPapan(PapanPeringkat.LEVEL, levelRank)
+
+/**
+ * Bingkai efektif yang digambar di foto profil: bingkai peringkat MENANG atas bingkai pilihan
+ * sendiri selama pemiliknya berada di top 3. Bingkai pilihan sendiri tidak hilang — ia hanya
+ * digantikan sementara, dan kembali otomatis begitu peringkatnya lepas (tidak pernah
+ * ditimpa/ditulis ke data pengguna, jadi tidak ada bingkai yang "tersangkut").
+ */
+fun kodeBingkaiEfektif(pilihan: String?, levelRank: Int, donorRank: Int): String? =
+    bingkaiPeringkat(levelRank, donorRank)?.id ?: pilihan?.takeIf { it.isNotBlank() }
 
 /** Alat gambar satu bingkai. [r] radius foto, [t] waktu 0..1; semua ukuran diturunkan dari [r]. */
 private class Pelukis(

@@ -411,6 +411,7 @@ async function withTx(fn) {
 
 const USER_COLUMNS = `id, email, name, avatar_url, username, role, tag, is_developer,
                      dev_tag_style, admin_tag_style, avatar_frame, google_avatar,
+                     leader_level_rank, leader_donor_rank,
                      (extract(epoch from created_at) * 1000)::int8 AS created_at,
                      (extract(epoch from name_changed_at) * 1000)::int8 AS name_change_available_at`;
 

@@ -17,6 +17,14 @@ object ProfilLencana {
         val devTagStyle: String,
         val adminTagStyle: String,
         val bingkai: String,
+        /**
+         * Peringkat **Leaderboard Level** (1..3, 0 = bukan top 3) — dihitung server dan
+         * selalu ikut posisi terbaru di papan, jadi bingkai/tag peringkat otomatis berganti
+         * bila pemiliknya turun/naik peringkat.
+         */
+        val levelRank: Int = 0,
+        /** Peringkat **Leaderboard Donatur** (1..3, 0 = bukan top 3). */
+        val donorRank: Int = 0,
     )
 
     private val peta = mutableStateMapOf<String, Info>()

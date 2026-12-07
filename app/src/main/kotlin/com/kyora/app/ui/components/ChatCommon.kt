@@ -362,13 +362,16 @@ fun ChatBubble(
                             ) { onOpenAuthor() },
                     ) {
                         Box {
+                            val catatan = ProfilLencana[authorId]
                             UserAvatar(
                                 authorAvatar,
                                 authorName,
                                 size = 30.dp,
-                                frameStyle = ProfilLencana[authorId]?.bingkai
-                                    ?.ifBlank { null }
-                                    ?: authorFrameStyle.ifBlank { null },
+                                frameStyle = kodeBingkaiEfektif(
+                                    catatan?.bingkai?.takeIf { it.isNotBlank() } ?: authorFrameStyle,
+                                    catatan?.levelRank ?: 0,
+                                    catatan?.donorRank ?: 0,
+                                ),
                             )
                             TitikStatusAvatar(authorId, ukuran = 7.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
                         }

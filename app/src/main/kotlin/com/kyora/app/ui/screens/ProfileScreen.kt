@@ -196,6 +196,8 @@ fun ProfileScreen(
                         devTagStyle = user!!.devTagStyle,
                         adminTagStyle = user!!.adminTagStyle,
                         publicId = user!!.publicId,
+                        levelRank = user!!.levelRank,
+                        donorRank = user!!.donorRank,
                         backgroundUrl = user!!.backgroundUrl,
                         backgroundBlur = user!!.backgroundBlur,
                         backgroundType = user!!.backgroundType,
@@ -381,6 +383,10 @@ private fun IdentityCard(
     devTagStyle: String = "",
     adminTagStyle: String = "",
     publicId: String = "",
+    /** Peringkat Leaderboard Level (1..3) milik akun ini. */
+    levelRank: Int = 0,
+    /** Peringkat Leaderboard Donatur (1..3) milik akun ini. */
+    donorRank: Int = 0,
     backgroundUrl: String = "",
     backgroundBlur: Boolean = false,
     backgroundType: String = "image",
@@ -458,7 +464,17 @@ private fun IdentityCard(
                     .size(116.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                UserAvatar(avatarUrl, name, size = 80.dp, frameStyle = avatarFrame.ifBlank { null })
+                UserAvatar(
+                    avatarUrl,
+                    name,
+                    size = 80.dp,
+                    // Bingkai peringkat menang atas bingkai pilihan sendiri selama di top 3.
+                    frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                        avatarFrame,
+                        levelRank,
+                        donorRank,
+                    ),
+                )
             }
         }
         Spacer(Modifier.height(64.dp))
@@ -517,6 +533,16 @@ private fun IdentityCard(
                     fontSize = 10f,
                     denganMedali = false,
                     jarakAwal = 0.dp,
+                    levelRank = levelRank,
+                    donorRank = donorRank,
+                )
+            } else if (com.kyora.app.ui.components.tagPeringkat(levelRank, donorRank) != null) {
+                // Member biasa yang memegang top 1–3 Leaderboard: tag peringkatnya tetap tampil.
+                val tagRank = com.kyora.app.ui.components.tagPeringkat(levelRank, donorRank)!!
+                com.kyora.app.ui.components.TagPeringkat(
+                    papan = tagRank.first,
+                    rank = tagRank.second,
+                    fontSize = 10f,
                 )
             } else {
                 Text(

@@ -173,7 +173,12 @@ private fun ProfilIsi(
                     profile.avatarUrl,
                     profile.displayName,
                     size = 80.dp,
-                    frameStyle = profile.avatarFrame.ifBlank { null },
+                    // Bingkai peringkat menang atas bingkai pilihan sendiri selama di top 3.
+                    frameStyle = kodeBingkaiEfektif(
+                        profile.avatarFrame,
+                        profile.levelRank,
+                        profile.donorRank,
+                    ),
                 )
             }
         }
@@ -367,10 +372,18 @@ private fun RoleChips(profile: PublicProfile) {
             adminTagStyle = profile.adminTagStyle,
             fontSize = 9f,
             denganMedali = false,
+            levelRank = profile.levelRank,
+            donorRank = profile.donorRank,
         )
         return
     }
-    Chip(profile.tag.ifBlank { "MEMBER" }, KyoraMutedForeground)
+    // Member biasa: tag peringkat Leaderboard (bila memegang top 1–3), selain itu MEMBER biasa.
+    val tagRank = tagPeringkat(profile.levelRank, profile.donorRank)
+    if (tagRank != null) {
+        TagPeringkat(papan = tagRank.first, rank = tagRank.second, fontSize = 9f)
+    } else {
+        Chip(profile.tag.ifBlank { "MEMBER" }, KyoraMutedForeground)
+    }
 }
 
 @Composable

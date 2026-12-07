@@ -154,6 +154,10 @@ data class ChatPartner(
     val avatarFrame: String = "",
     val devTagStyle: String = "",
     val adminTagStyle: String = "",
+    /** Peringkat Leaderboard Level (1..3, 0 = bukan top 3). */
+    val levelRank: Int = 0,
+    /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
+    val donorRank: Int = 0,
 ) {
     /** Nama tampilan: username menang atas nama Google, seperti di seluruh aplikasi. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -200,6 +204,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
             arr.optJSONObject(i)?.let { o ->
                 if (o.has("online")) Kehadiran.catat(o.optString("id"), o.optBoolean("online", false))
                 if (o.has("avatar_frame") && o.has("dev_tag_style")) {
+                    val lama = ProfilLencana[o.optString("id")]
                     ProfilLencana.catat(
                         o.optString("id"),
                         ProfilLencana.Info(
@@ -209,6 +214,11 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                             devTagStyle = o.optString("dev_tag_style"),
                             adminTagStyle = o.optString("admin_tag_style"),
                             bingkai = o.optString("avatar_frame"),
+                            // Sumber lama belum mengirim peringkat: pertahankan yang sudah ada.
+                            levelRank = if (o.has("leader_level_rank")) o.optInt("leader_level_rank", 0)
+                            else lama?.levelRank ?: 0,
+                            donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
+                            else lama?.donorRank ?: 0,
                         ),
                         lengkapDeveloper = o.has("is_developer"),
                     )
@@ -229,6 +239,8 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     avatarFrame = o.optString("avatar_frame"),
                     devTagStyle = o.optString("dev_tag_style"),
                     adminTagStyle = o.optString("admin_tag_style"),
+                    levelRank = o.optInt("leader_level_rank", 0),
+                    donorRank = o.optInt("leader_donor_rank", 0),
                 )
             }
         }
@@ -479,6 +491,10 @@ data class ChatPeer(
     val avatarFrame: String = "",
     val devTagStyle: String = "",
     val adminTagStyle: String = "",
+    /** Peringkat Leaderboard Level (1..3, 0 = bukan top 3). */
+    val levelRank: Int = 0,
+    /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
+    val donorRank: Int = 0,
 ) {
     /** Nama tampilan: username menang atas nama Google, sama seperti di seluruh aplikasi. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -503,6 +519,10 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
                 adminTagStyle = if (o.has("admin_tag_style")) o.optString("admin_tag_style")
                 else lama?.adminTagStyle.orEmpty(),
                 bingkai = o.optString("avatar_frame"),
+                levelRank = if (o.has("leader_level_rank")) o.optInt("leader_level_rank", 0)
+                else lama?.levelRank ?: 0,
+                donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
+                else lama?.donorRank ?: 0,
             ),
             lengkapDeveloper = o.has("is_developer"),
         )
@@ -519,6 +539,8 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
         avatarFrame = o.optString("avatar_frame"),
         devTagStyle = o.optString("dev_tag_style"),
         adminTagStyle = o.optString("admin_tag_style"),
+        levelRank = o.optInt("leader_level_rank", 0),
+        donorRank = o.optInt("leader_donor_rank", 0),
     )
 }
 
@@ -551,6 +573,10 @@ data class PublicProfile(
     val devTagStyle: String = "",
     /** Bingkai foto profil (khusus Developer & admin). */
     val avatarFrame: String = "",
+    /** Peringkat Leaderboard Level (1..3, 0 = bukan top 3). */
+    val levelRank: Int = 0,
+    /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
+    val donorRank: Int = 0,
     /** Foto latar kartu profil (semua pengguna). */
     val backgroundUrl: String = "",
     val backgroundBlur: Boolean = false,
@@ -679,6 +705,8 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         adminTagStyle = o.optString("admin_tag_style"),
         devTagStyle = o.optString("dev_tag_style"),
         avatarFrame = o.optString("avatar_frame"),
+        levelRank = o.optInt("leader_level_rank", 0),
+        donorRank = o.optInt("leader_donor_rank", 0),
         backgroundUrl = o.optString("background_url"),
         backgroundBlur = o.optBoolean("background_blur", false),
         backgroundType = o.optString("background_type").ifBlank { "image" },

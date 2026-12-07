@@ -108,11 +108,25 @@ fun UserAvatar(
 
 @Composable
 fun UserAvatar(user: KyoraUser, size: Dp = 40.dp, modifier: Modifier = Modifier) =
-    UserAvatar(user.avatarUrl, user.displayName, size, modifier, user.avatarFrame.ifBlank { null })
+    UserAvatar(
+        user.avatarUrl,
+        user.displayName,
+        size,
+        modifier,
+        // Bingkai peringkat menang atas bingkai pilihan sendiri selama pemiliknya di top 3;
+        // bingkai pilihan tidak hilang, hanya digantikan sementara (tidak pernah bertumpuk).
+        kodeBingkaiEfektif(user.avatarFrame, user.levelRank, user.donorRank),
+    )
 
 @Composable
 fun UserAvatar(author: CommentAuthor, size: Dp = 40.dp, modifier: Modifier = Modifier) =
-    UserAvatar(author.avatarUrl, author.name, size, modifier, author.avatarFrame.ifBlank { null })
+    UserAvatar(
+        author.avatarUrl,
+        author.name,
+        size,
+        modifier,
+        kodeBingkaiEfektif(author.avatarFrame, author.levelRank, author.donorRank),
+    )
 
 /** Lencana **admin**: perisai bergradien biru dengan bintang putih. */
 @Composable
@@ -244,6 +258,11 @@ private fun Lambang(
  * beranda, profil, dan daftar percakapan. Dipanggil di dalam `Row`, di sebelah nama.
  *
  * Developer = pemilik asli atau berlabel "Developer". Label tanpa peran tampil sebagai pita netral.
+ *
+ * Pemegang top 1–3 Leaderboard juga mendapat **tag peringkat** (JUARA/TOP DONATUR) di samping
+ * pita perannya — gayanya mengikuti posisi terbaru di papan, dan hanya SATU tag yang dipakai
+ * (papan Donatur menang bila dobel). Bila [userId] diisi, peringkat dibaca dari catatan lencana
+ * yang sudah disamakan antar layar.
  */
 @Composable
 fun LencanaPeran(
@@ -258,6 +277,10 @@ fun LencanaPeran(
     userId: String = "",
     /** Jarak di kiri lencana; `0.dp` bila lencana berdiri di barisnya sendiri. */
     jarakAwal: Dp = 4.dp,
+    /** Peringkat Leaderboard Level (1..3); diabaikan bila [userId] punya catatan lengkap. */
+    levelRank: Int = 0,
+    /** Peringkat Leaderboard Donatur (1..3); diabaikan bila [userId] punya catatan lengkap. */
+    donorRank: Int = 0,
 ) {
     val catatan = com.kyora.app.data.ProfilLencana[userId]
     @Suppress("NAME_SHADOWING")
@@ -266,10 +289,14 @@ fun LencanaPeran(
     val devTagStyle = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
     @Suppress("NAME_SHADOWING")
     val adminTagStyle = catatan?.adminTagStyle?.ifBlank { null } ?: adminTagStyle
+    // Peringkat dari catatan yang lengkap menang; sumber tanpa peringkat tidak menghapusnya.
+    val levelRankEfektif = catatan?.levelRank?.takeIf { it > 0 } ?: levelRank
+    val donorRankEfektif = catatan?.donorRank?.takeIf { it > 0 } ?: donorRank
     val developer = isOwner || catatan?.developer == true ||
         tag.trim().equals("developer", ignoreCase = true)
     val admin = (catatan?.role ?: role) == UserRole.ADMIN
-    if (!developer && !admin && tag.isBlank()) return
+    val tagPeringkatAktif = tagPeringkat(levelRankEfektif, donorRankEfektif)
+    if (!developer && !admin && tag.isBlank() && tagPeringkatAktif == null) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(jarakAwal))
         if (denganMedali && (developer || admin)) {
@@ -290,6 +317,14 @@ fun LencanaPeran(
             fontSize = fontSize,
             megah = developer,
         )
+        if (tagPeringkatAktif != null) {
+            Spacer(Modifier.width(4.dp))
+            TagPeringkat(
+                papan = tagPeringkatAktif.first,
+                rank = tagPeringkatAktif.second,
+                fontSize = fontSize,
+            )
+        }
     }
 }
 

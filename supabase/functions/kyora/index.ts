@@ -568,6 +568,12 @@ SELECT pg_advisory_xact_lock(20261208);
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS dev_tag_style   TEXT NOT NULL DEFAULT '';
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS admin_tag_style TEXT NOT NULL DEFAULT '';
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_frame    TEXT NOT NULL DEFAULT '';
+-- Peringkat papan skor (Leaderboard). 0 = bukan top 3; 1..3 = posisi di papan.
+-- Nilainya DIHITUNG SERVER setiap kali leaderboard dimuat, jadi bila pengguna turun dari
+-- top 1 ke top 2, kolomnya otomatis berubah menjadi 2 — dan bingkai/tag yang sedang dipakai
+-- ikut berganti menjadi versi peringkat itu (lihat fungsi perbaruiPeringkatPapan).
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS leader_level_rank INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS leader_donor_rank INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS public.anime_mal (
   anime_slug TEXT        PRIMARY KEY,
@@ -1890,6 +1896,10 @@ const mapUser = (r: any) => ({
   admin_tag_style: r.admin_tag_style ?? "",
   // Bingkai foto profil (khusus Developer & admin, diatur dari Panel Admin / Pengaturan profil).
   avatar_frame: bingkaiSah(r),
+  // Peringkat Leaderboard (0 = bukan top 3). Aplikasi memetakannya menjadi bingkai & tag
+  // peringkat — otomatis berganti bila posisi di papan berubah.
+  leader_level_rank: Number(r.leader_level_rank) || 0,
+  leader_donor_rank: Number(r.leader_donor_rank) || 0,
   // Background kartu profil (semua pengguna). Gambar/GIF diproksi supaya alamat penyimpanan
   // tidak bocor; video memakai URL asli karena pemutar butuh akses langsung (range request).
   background_url: r.background_type === "video"
@@ -2216,6 +2226,8 @@ const mapComment = (r: any) => ({
     dev_tag_style: r.author?.dev_tag_style ?? "",
     admin_tag_style: r.author?.admin_tag_style ?? "",
     avatar_frame: bingkaiSah(r.author),
+    leader_level_rank: Number(r.author?.leader_level_rank) || 0,
+    leader_donor_rank: Number(r.author?.leader_donor_rank) || 0,
     is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
   },
   replies: [] as unknown[],
@@ -2586,6 +2598,78 @@ async function pelajariLompatan(slug: string, episode: string) {
  */
 const SAWERIA_WEBHOOK_TOKEN =
   (Deno.env.get("SAWERIA_WEBHOOK_TOKEN") ?? Deno.env.get("SAWERIA_STREAM_KEY") ?? "").trim();
+
+/**
+ * Bingkai & tag **peringkat Leaderboard**.
+ *
+ * Pemegang posisi top 1–3 di papan Level maupun papan Donatur otomatis memakai bingkai dan tag
+ * milik posisinya — SELAMA ia berada di posisi itu. Semuanya dihitung server (bukan pilihan
+ * pengguna), disimpan sebagai ANGKA peringkat di `users.leader_level_rank` /
+ * `users.leader_donor_rank`, lalu dipetakan aplikasi menjadi gaya bingkai/tag peringkat:
+ *
+ *   • top 1  → gaya paling megah (emas + mahkota + sayap),
+ *   • top 2  → gaya sedang (perak/es),
+ *   • top 3  → gaya sederhana (perunggu).
+ *
+ * Konsekuensinya otomatis sesuai yang diinginkan:
+ *   • turun dari top 1 ke top 2 → bingkai/tag yang sedang dipakai berubah sendiri menjadi
+ *     versi top 2 (nilainya memang peringkat, bukan gaya beku),
+ *   • keluar dari top 3 → bingkai/tag peringkat hilang dan bingkai pilihan sendiri kembali,
+ *   • bingkai peringkat tidak pernah ditulis ke kolom `avatar_frame`, jadi tidak pernah
+ *     bertumpuk atau tersangkut permanen (tidak "kepaké") — ia murni ikut posisi.
+ */
+type PeringkatPapan = { id: string; rank: number };
+
+/**
+ * Sinkronkan kolom peringkat dengan papan terbaru.
+ *
+ * Dipanggil dua leaderboard publik setiap kali cache-nya dihitung ulang (bukan saat jawaban
+ * datang dari cache, supaya tidak menguras database untuk permintaan yang datang tiap 30 detik).
+ * Hanya baris yang nilainya benar-benar berubah yang ditulis, jadi biayanya hampir nol.
+ */
+async function perbaruiPeringkatPapan(
+  levelTop: PeringkatPapan[],
+  donorTop: PeringkatPapan[],
+): Promise<void> {
+  const levelBaru = new Map<string, number>(levelTop.map((e) => [e.id, e.rank]));
+  const donorBaru = new Map<string, number>(donorTop.map((e) => [e.id, e.rank]));
+  // Pemegang lama juga wajib dicek: mereka bisa saja sudah turun dari top 3 dan harus
+  // dihapus peringkatnya (0) supaya bingkai/tag peringkatnya lepas otomatis.
+  const pemegang = await rows(
+    "users?select=id,leader_level_rank,leader_donor_rank&or=(leader_level_rank.gt.0,leader_donor_rank.gt.0)",
+  );
+  const semuaId = new Set<string>([
+    ...levelBaru.keys(),
+    ...donorBaru.keys(),
+    // deno-lint-ignore no-explicit-any
+    ...(pemegang as any[]).map((p) => String(p.id)),
+  ]);
+  // deno-lint-ignore no-explicit-any
+  const petaLama = new Map<string, any>((pemegang as any[]).map((p) => [String(p.id), p]));
+  for (const id of semuaId) {
+    if (!id) continue;
+    const lama = petaLama.get(id);
+    const lv = levelBaru.get(id) ?? 0;
+    const dn = donorBaru.get(id) ?? 0;
+    const lvLama = Number(lama?.leader_level_rank ?? 0) || 0;
+    const dnLama = Number(lama?.leader_donor_rank ?? 0) || 0;
+    if (lv === lvLama && dn === dnLama) continue;
+    await rows(`users?id=eq.${enc(id)}`, {
+      method: "PATCH",
+      headers: REPR,
+      body: JSON.stringify({ leader_level_rank: lv, leader_donor_rank: dn }),
+    });
+  }
+}
+
+/** Top-3 dari daftar leaderboard: hanya baris berperingkat 1..3 dan ber-id pengguna. */
+function topTiga(entries: { rank: number; userId?: string; user_id?: string }[]): PeringkatPapan[] {
+  // deno-lint-ignore no-explicit-any
+  return (entries as any[])
+    .filter((e) => e.rank >= 1 && e.rank <= 3)
+    .map((e) => ({ id: String(e.userId ?? e.user_id ?? ""), rank: e.rank }))
+    .filter((e) => e.id);
+}
 
 /** Cache singkat leaderboard publik — 30 detik, cukup menahan polling tanpa terasa basi. */
 const CACHE_DONASI_MS = 30_000;
@@ -3070,7 +3154,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const found = await rows(
         `episode_comments?episode_slug=eq.${enc(episode)}` +
           `&select=id,episode_slug,anime_slug,parent_id,body,created_at,updated_at,pinned,` +
-          `author:users(id,public_id,name,avatar_url,role,email,username,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame)` +
+          `author:users(id,public_id,name,avatar_url,role,email,username,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank)` +
           `&order=created_at.asc`,
       );
 
@@ -3211,6 +3295,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         dev_tag_style: me.row?.dev_tag_style ?? "",
         admin_tag_style: me.row?.admin_tag_style ?? "",
         avatar_frame: bingkaiSah(me.row),
+        leader_level_rank: Number(me.row?.leader_level_rank) || 0,
+        leader_donor_rank: Number(me.row?.leader_donor_rank) || 0,
         is_owner: OWNER_EMAILS.has(String(me.id.email ?? "").trim().toLowerCase()),
       };
       return ok(created);
@@ -3482,7 +3568,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // nama/username/ID publik, jadi email tidak dibutuhkan — dan tidak boleh ikut terbaca.
       const lengkap = await bolehLangsung(who);
       const found = await rows(
-        "users?select=id,public_id,email,name,username,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&order=created_at.desc&limit=500",
+        "users?select=id,public_id,email,name,username,avatar_url,role,created_at,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank&order=created_at.desc&limit=500",
       );
       const daftar = (found as any[])
         // Akun sendiri tidak ikut ditampilkan: daftar ini dipakai untuk memilih akun yang akan
@@ -3504,6 +3590,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           dev_tag_style: r.dev_tag_style ?? "",
           admin_tag_style: r.admin_tag_style ?? "",
           avatar_frame: bingkaiSah(r),
+          leader_level_rank: Number(r.leader_level_rank) || 0,
+          leader_donor_rank: Number(r.leader_donor_rank) || 0,
         }))
         .filter((u) =>
           !cari ||
@@ -3667,7 +3755,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const profilPeta = new Map<string, any>();
       if (lawanIds.length) {
         const profil = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,last_seen_at&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,leader_level_rank,leader_donor_rank,last_seen_at&id=in.(${lawanIds.map((v) => enc(v)).join(",")})`,
         );
         // deno-lint-ignore no-explicit-any
         for (const u of profil as any[]) profilPeta.set(String(u.id), u);
@@ -3697,6 +3785,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             role: resolveRole(u?.email, u?.role),
             tag: u?.tag ?? "",
             avatar_frame: bingkaiSah(u),
+            leader_level_rank: Number(u?.leader_level_rank) || 0,
+            leader_donor_rank: Number(u?.leader_donor_rank) || 0,
             is_developer: u ? isDeveloperRow(u) : false,
             dev_tag_style: u?.dev_tag_style ?? "",
             admin_tag_style: u?.admin_tag_style ?? "",
@@ -3790,7 +3880,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const bolehEmail = false;
       const found = await rows(
-        "users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,last_seen_at,created_at" +
+        "users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,leader_level_rank,leader_donor_rank,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
       );
       const daftar = (found as any[])
@@ -3808,6 +3898,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           dev_tag_style: u.dev_tag_style ?? "",
           admin_tag_style: u.admin_tag_style ?? "",
           avatar_frame: bingkaiSah(u),
+          leader_level_rank: Number(u.leader_level_rank) || 0,
+          leader_donor_rank: Number(u.leader_donor_rank) || 0,
         }))
         .filter((u) => {
           if (!cari) return true;
@@ -3848,11 +3940,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // `id` boleh berupa id internal (subjek Google) ATAU ID publik 1–9 digit. Pengguna
       // biasanya hanya tahu ID pendeknya, jadi keduanya diterima.
       let found = await rows(
-        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,background_scale,background_shift_x,background_shift_y,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
+        `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,background_url,background_blur,background_type,background_scale,background_shift_x,background_shift_y,created_at,last_seen_at&id=eq.${enc(id)}&limit=1`,
       );
       if (!found.length && /^\d{1,9}$/.test(id)) {
         found = await rows(
-          `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,background_url,background_blur,background_type,background_scale,background_shift_x,background_shift_y,created_at,last_seen_at&public_id=eq.${enc(id)}&limit=1`,
+          `users?select=id,public_id,email,name,username,avatar_url,role,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,background_url,background_blur,background_type,background_scale,background_shift_x,background_shift_y,created_at,last_seen_at&public_id=eq.${enc(id)}&limit=1`,
         );
       }
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
@@ -3879,6 +3971,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         dev_tag_style: u.dev_tag_style ?? "",
         admin_tag_style: u.admin_tag_style ?? "",
         avatar_frame: bingkaiSah(u),
+        leader_level_rank: Number(u.leader_level_rank) || 0,
+        leader_donor_rank: Number(u.leader_donor_rank) || 0,
         background_url: u.background_type === "video"
           ? unproxyAvatar(String(u.background_url ?? ""))
           : proxyAvatar(u.background_url),
@@ -3969,6 +4063,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         public_id: r.public_id === null || r.public_id === undefined ? "" : String(r.public_id),
       }));
       cacheDonasi.set(period, { at: Date.now(), data: entries });
+      // Sinkron peringkat top 3 dijalankan ringan & tidak boleh menggagalkan jawaban.
+      await denganBatas(
+        perbaruiPeringkatPapan([], topTiga(entries)).catch(() => {}),
+        3_000,
+      );
       return ok({ period, entries });
     }
 
@@ -4047,6 +4146,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (entries.length >= batas) break;
       }
       cacheLevel.set(kunci, { at: Date.now(), data: entries });
+      // Sinkron peringkat top 3 papan Level — prinsipnya sama dengan papan Donatur.
+      await denganBatas(
+        perbaruiPeringkatPapan(topTiga(entries), []).catch(() => {}),
+        3_000,
+      );
       return ok({ entries });
     }
 
@@ -4309,7 +4413,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
       if (!id) return fail(400, "Parameter id wajib");
-      const found = await rows(`users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style&id=eq.${enc(id)}&limit=1`);
+      const found = await rows(`users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,leader_level_rank,leader_donor_rank&id=eq.${enc(id)}&limit=1`);
       if (!found.length) return fail(404, "Pengguna tidak ditemukan");
       const u = found[0];
       // Email hanya untuk dirinya sendiri — tidak untuk Developer maupun admin.
@@ -4327,6 +4431,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         is_developer: isDeveloperRow(u),
         dev_tag_style: u.dev_tag_style ?? "",
         admin_tag_style: u.admin_tag_style ?? "",
+        leader_level_rank: Number(u.leader_level_rank) || 0,
+        leader_donor_rank: Number(u.leader_donor_rank) || 0,
       });
     }
 
@@ -4761,7 +4867,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const limit = Math.min(Number(q.get("limit") ?? 60) || 60, 150);
       const found = await rows(
         `global_messages?room_id=eq.${enc(roomId)}` +
-          `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,last_seen_at)` +
+          `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,last_seen_at)` +
           `&order=created_at.desc&limit=${limit}`,
       );
       // Lengkapi cuplikan pesan yang dibalas (termasuk bila pesan asalnya lebih lama dari batas).
@@ -5395,7 +5501,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(403, "Hanya Developer atau Admin yang boleh melihat daftar admin");
       }
       const found = await rows(
-        "users?select=id,public_id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame&role=eq.admin&order=created_at.asc",
+        "users?select=id,public_id,email,name,avatar_url,role,added_by,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank&role=eq.admin&order=created_at.asc",
       );
       // deno-lint-ignore no-explicit-any
       return ok((found as any[]).map((r) => ({

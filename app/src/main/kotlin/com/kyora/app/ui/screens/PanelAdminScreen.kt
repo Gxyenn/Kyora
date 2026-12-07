@@ -671,7 +671,16 @@ private fun BarisPengguna(
             .clickable { onTap() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
-        UserAvatar(u.avatarUrl, u.name, size = 44.dp, frameStyle = u.avatarFrame.ifBlank { null })
+        UserAvatar(
+            u.avatarUrl,
+            u.name,
+            size = 44.dp,
+            frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                u.avatarFrame,
+                u.levelRank,
+                u.donorRank,
+            ),
+        )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

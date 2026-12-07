@@ -951,7 +951,11 @@ private fun PengumumanItem(
                         pesan.author.avatarUrl,
                         pesan.author.displayName,
                         size = 20.dp,
-                        frameStyle = pesan.author.avatarFrame.ifBlank { null },
+                        frameStyle = com.kyora.app.ui.components.kodeBingkaiEfektif(
+                            pesan.author.avatarFrame,
+                            pesan.author.levelRank,
+                            pesan.author.donorRank,
+                        ),
                     )
                 }
                 Spacer(Modifier.width(6.dp))

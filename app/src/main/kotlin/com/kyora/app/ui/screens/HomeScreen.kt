@@ -591,9 +591,10 @@ private fun HomeHeader(
             modifier = Modifier.weight(1f),
         ) {
             // Avatar akun sendiri (bukan logo Kyora): foto profil bila ada, else wajah Kyora.
+            // Pakai overload KyoraUser supaya bingkai peringkat Leaderboard ikut terpasang.
             Box(Modifier.clickable { onNotif() }) {
                 if (pengguna?.avatarUrl != null) {
-                    UserAvatar(pengguna.avatarUrl, pengguna.displayName, size = 38.dp, frameStyle = pengguna.avatarFrame.ifBlank { null })
+                    UserAvatar(pengguna, size = 38.dp)
                 } else {
                     com.kyora.app.ui.components.KyoraFaceAvatar(size = 38.dp)
                 }
@@ -709,7 +710,7 @@ private fun ChatTicker(
         ) {
             // Tanpa clip di sekeliling avatar: bingkainya harus tampil utuh.
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                UserAvatar(chat.author.avatarUrl, chat.author.name, size = 36.dp, frameStyle = chat.author.avatarFrame.ifBlank { null })
+                UserAvatar(chat.author, size = 36.dp)
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
