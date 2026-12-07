@@ -894,6 +894,11 @@ class KyoraRepo(context: Context) {
 
     /* -------------------------------------------------------------------- settings ---- */
 
+    /** Kecepatan putar tetap pemutar (1.0 = normal); dipakai sampai pengguna mengubahnya. */
+    var kecepatanTetap: Float
+        get() = prefs.getFloat(KEY_KECEPATAN, 1f).coerceIn(0.25f, 3f)
+        set(v) = prefs.edit().putFloat(KEY_KECEPATAN, v).apply()
+
     var preferQuality: String
         get() = prefs.getString(KEY_QUALITY, "720p") ?: "720p"
         set(v) = prefs.edit().putString(KEY_QUALITY, v).apply()
@@ -925,13 +930,43 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean("popup_level", true)
         set(v) = prefs.edit().putBoolean("popup_level", v).apply()
 
+    /**
+     * Cache leaderboard di memori: satu salinan dipakai bersama banner Explore dan halaman
+     * Leaderboard, jadi membuka/menutup halaman tidak memanggil server berulang-ulang. Data cache
+     * tampil seketika; baru kalau sudah lewat [TTL_PAPAN_MS] (atau diminta `paksa`) diambil ulang.
+     */
+    class HasilPapan<T>(val data: List<T>, val diambilPada: Long, val limit: Int = 0) {
+        val segar: Boolean get() = System.currentTimeMillis() - diambilPada < TTL_PAPAN_MS
+    }
+
+    private val cacheDonasi = HashMap<String, HasilPapan<DonationLeaderEntry>>()
+    private var cacheLevel: HasilPapan<LevelLeaderEntry>? = null
+
+    /** Salinan cache donatur (mungkin sudah basi — cek `segar`), atau null bila belum pernah dimuat. */
+    fun cacheLeaderboardDonasi(period: String): HasilPapan<DonationLeaderEntry>? =
+        synchronized(cacheDonasi) { cacheDonasi[period] }
+
+    /** Salinan cache level yang cukup untuk [limit] baris, atau null. */
+    fun cacheLeaderboardLevel(limit: Int = 100): HasilPapan<LevelLeaderEntry>? =
+        cacheLevel?.takeIf { it.limit >= limit || it.data.size < it.limit }
+
     /** Peringkat donatur Saweria untuk periode `all`, `month`, atau `week`. */
-    suspend fun leaderboardDonasi(period: String): Result<List<DonationLeaderEntry>> =
-        cloud.leaderboardDonasi(period)
+    suspend fun leaderboardDonasi(period: String, paksa: Boolean = false): Result<List<DonationLeaderEntry>> {
+        val c = cacheLeaderboardDonasi(period)
+        if (!paksa && c != null && c.segar) return Result.success(c.data)
+        return cloud.leaderboardDonasi(period).onSuccess { baru ->
+            synchronized(cacheDonasi) { cacheDonasi[period] = HasilPapan(baru, System.currentTimeMillis()) }
+        }
+    }
 
     /** Peringkat Level (XP). Developer utama sudah dikecualikan di server. */
-    suspend fun leaderboardLevel(limit: Int = 100): Result<List<LevelLeaderEntry>> =
-        cloud.leaderboardLevel(limit)
+    suspend fun leaderboardLevel(limit: Int = 100, paksa: Boolean = false): Result<List<LevelLeaderEntry>> {
+        val c = cacheLeaderboardLevel(limit)
+        if (!paksa && c != null && c.segar) return Result.success(c.data.take(limit))
+        return cloud.leaderboardLevel(limit).onSuccess { baru ->
+            cacheLevel = HasilPapan(baru, System.currentTimeMillis(), limit)
+        }
+    }
 
     /** Detik tontonan yang belum diterima server. */
     fun xpTertunda(userId: String): Int = prefs.getInt("xp_tertunda_$userId", 0)
@@ -1338,6 +1373,9 @@ class KyoraRepo(context: Context) {
 
     private companion object {
         const val KEY_QUALITY = "prefer_quality"
+        /** Cache leaderboard dianggap segar selama 3 menit. */
+        const val TTL_PAPAN_MS = 3 * 60 * 1000L
+        const val KEY_KECEPATAN = "kecepatan_tetap"
         const val KEY_SERVER = "prefer_server"
         const val KEY_AUTOPLAY = "autoplay_next"
         const val KEY_GESTURES = "gestures"

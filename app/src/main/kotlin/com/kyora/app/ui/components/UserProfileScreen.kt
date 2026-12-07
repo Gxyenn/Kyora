@@ -124,17 +124,14 @@ private fun ProfilIsi(
                 shiftX = profile.backgroundShiftX,
                 shiftY = profile.backgroundShiftY,
             )
-            // Pudar ke warna latar di bagian bawah supaya sampul menyatu dengan halaman.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.Transparent, com.kyora.app.ui.theme.KyoraBackground),
-                        ),
-                    ),
+            // Tepi bawah di-blur lalu dipudarkan ke warna latar supaya sampul menyatu dengan halaman.
+            PudarBawahSampul(
+                url = profile.backgroundUrl,
+                type = profile.backgroundType,
+                scale = profile.backgroundScale,
+                shiftX = profile.backgroundShiftX,
+                shiftY = profile.backgroundShiftY,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
             Box(
                 Modifier

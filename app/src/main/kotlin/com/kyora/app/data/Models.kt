@@ -501,3 +501,61 @@ data class LevelLeaderEntry(
         )
     }
 }
+
+/** Angka resolusi dari label kualitas ("360p" -> 360). 0 bila tidak ada angkanya ("Auto"). */
+internal fun angkaResolusi(q: String?): Int = q?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+
+/**
+ * Pilih stream dari satu daftar sesuai kualitas yang diminta: persis sama kalau ada, kalau tidak
+ * yang paling mendekati (selisih terkecil; seri -> yang lebih rendah supaya hemat data).
+ */
+internal fun pilihStreamTerdekat(streams: List<Stream>, pref: String): Stream? {
+    if (streams.isEmpty()) return null
+    streams.firstOrNull { it.quality.equals(pref, true) }?.let { return it }
+    val target = angkaResolusi(pref)
+    val berangka = streams.filter { angkaResolusi(it.quality) > 0 }
+    if (target <= 0 || berangka.isEmpty()) return streams.first()
+    return berangka.minWithOrNull(
+        compareBy<Stream> { kotlin.math.abs(angkaResolusi(it.quality) - target) }
+            .thenBy { angkaResolusi(it.quality) }
+    )
+}
+
+/**
+ * Pilih server + stream untuk kualitas default pengguna.
+ *
+ * Urutan: (1) server utama kalau punya kualitas persis itu; (2) server lain mana pun yang
+ * punya kualitas persis itu; (3) baru kalau tidak ada satu server pun yang punya, turun/naik ke
+ * kualitas terdekat — di server utama dulu, lalu server lain. Hasilnya EpisodeDetail yang
+ * sudah diarahkan ke server terpilih beserta stream-nya.
+ */
+internal fun pilihServerDanStream(ep: EpisodeDetail, pref: String, utama: Int): Pair<EpisodeDetail, Stream?> {
+    val layak = ep.servers.filter { it.tersedia && it.streams.isNotEmpty() }
+    if (layak.isEmpty()) return ep to pilihStreamTerdekat(ep.streams, pref)
+    val urut = layak.sortedBy { if (it.nomor == utama) -1 else it.nomor }
+    var sv: VideoServer? = null
+    var st: Stream? = null
+    for (kandidat in urut) {
+        val cocok = kandidat.streams.firstOrNull { it.quality.equals(pref, true) }
+        if (cocok != null) { sv = kandidat; st = cocok; break }
+    }
+    if (st == null) {
+        val target = angkaResolusi(pref)
+        val semua = urut.flatMap { s -> s.streams.map { s to it } }
+        val dekat = if (target > 0 && semua.any { angkaResolusi(it.second.quality) > 0 }) {
+            semua.filter { angkaResolusi(it.second.quality) > 0 }.minWithOrNull(
+                compareBy<Pair<VideoServer, Stream>> { kotlin.math.abs(angkaResolusi(it.second.quality) - target) }
+                    .thenBy { angkaResolusi(it.second.quality) }
+                    .thenBy { urut.indexOf(it.first) }
+            )
+        } else semua.firstOrNull()
+        sv = dekat?.first; st = dekat?.second
+    }
+    if (sv == null || st == null) return ep to pilihStreamTerdekat(ep.streams, pref)
+    if (sv.nomor == ep.serverTerpilih) return ep to st
+    return ep.copy(
+        streams = sv.streams,
+        streamHeaders = sv.headers.ifEmpty { ep.streamHeaders },
+        serverTerpilih = sv.nomor,
+    ) to st
+}

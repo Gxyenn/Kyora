@@ -109,24 +109,41 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     var galatLevel by remember { mutableStateOf<String?>(null) }
     var percobaanLevel by remember { mutableIntStateOf(0) }
 
+    // Cache dulu: data yang sudah pernah dimuat tampil seketika tanpa spinner. Server hanya
+    // dipanggil bila cache basi (>3 menit), belum ada, atau pengguna menekan "Coba lagi".
     LaunchedEffect(tab, periode, percobaan) {
         if (tab != 0) return@LaunchedEffect
-        memuat = true
+        val cache = repo.cacheLeaderboardDonasi(periode)
         galat = null
-        repo.leaderboardDonasi(periode)
+        if (cache != null) {
+            daftar = cache.data
+            memuat = false
+            if (cache.segar && percobaan == 0) return@LaunchedEffect
+        } else {
+            daftar = emptyList()
+            memuat = true
+        }
+        repo.leaderboardDonasi(periode, paksa = true)
             .onSuccess { daftar = it }
-            .onFailure { galat = it.message ?: "Tidak bisa memuat leaderboard" }
+            .onFailure { if (cache == null) galat = it.message ?: "Tidak bisa memuat leaderboard" }
         memuat = false
     }
 
     // Tab Level punya pemuatan sendiri supaya membuka Donatur tidak menunggu XP.
     LaunchedEffect(tab, percobaanLevel) {
         if (tab != 1) return@LaunchedEffect
-        memuatLevel = true
+        val cache = repo.cacheLeaderboardLevel()
         galatLevel = null
-        repo.leaderboardLevel()
+        if (cache != null) {
+            daftarLevel = cache.data
+            memuatLevel = false
+            if (cache.segar && percobaanLevel == 0) return@LaunchedEffect
+        } else {
+            memuatLevel = true
+        }
+        repo.leaderboardLevel(paksa = true)
             .onSuccess { daftarLevel = it }
-            .onFailure { galatLevel = it.message ?: "Tidak bisa memuat leaderboard level" }
+            .onFailure { if (cache == null) galatLevel = it.message ?: "Tidak bisa memuat leaderboard level" }
         memuatLevel = false
     }
 
@@ -199,6 +216,10 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
+                        // Banner podium 1-2-3, sama seperti banner di Explore.
+                        item(key = "podium-donasi") {
+                            BannerPodiumLeaderboard(0, barisPodiumDonasi(daftar))
+                        }
                         item {
                             Text(
                                 "Terima kasih untuk semua yang sudah mendukung Kyora.",
@@ -241,6 +262,10 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
+                        // Banner podium 1-2-3, sama seperti banner di Explore.
+                        item(key = "podium-level") {
+                            BannerPodiumLeaderboard(1, barisPodiumLevel(daftarLevel))
+                        }
                         item {
                             Text(
                                 "Peringkat dari XP tontonan. Akun Developer tidak ikut diperingkat.",

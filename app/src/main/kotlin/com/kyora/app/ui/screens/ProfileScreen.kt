@@ -431,17 +431,14 @@ private fun IdentityCard(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.40f), Color.Transparent)),
                     ),
             )
-            // Pudar ke warna latar di bagian bawah supaya sampul menyatu dengan halaman.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, com.kyora.app.ui.theme.KyoraBackground),
-                        ),
-                    ),
+            // Tepi bawah di-blur lalu dipudarkan ke warna latar supaya sampul menyatu dengan halaman.
+            com.kyora.app.ui.components.PudarBawahSampul(
+                url = backgroundUrl,
+                type = backgroundType,
+                scale = backgroundScale,
+                shiftX = backgroundShiftX,
+                shiftY = backgroundShiftY,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
             Row(
                 Modifier

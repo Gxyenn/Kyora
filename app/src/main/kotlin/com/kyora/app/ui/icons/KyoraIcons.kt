@@ -192,6 +192,16 @@ object KyoraIcons {
         )
     }
 
+    /** `speed` — Material Symbols rounded, filled. */
+    val Speed: ImageVector by lazy {
+        materialIcon(
+            name = "Speed",
+            pathData = listOf(
+            "M418-340q24 24 62 23.5t56-27.5l224-336-336 224q-27 18-28.5 55t22.5 61Zm62-460q59 0 113.5 16.5T696-734l-76 48q-33-17-68.5-25.5T480-720q-133 0-226.5 93.5T160-400q0 42 11.5 83t32.5 77h552q23-38 33.5-79t10.5-85q0-36-8.5-70T766-540l48-76q30 51 45 108t15 118q0 55-13.5 107T826-296q-11 20-28 32t-39 12H202q-22 0-39-12t-28-32q-30-48-44.5-100T80-400q0-83 31.5-156T197-683q54-54 127-85.5T480-800Z",
+            ),
+        )
+    }
+
     /** `history` — Material Symbols rounded, filled. */
     val History: ImageVector by lazy {
         materialIcon(

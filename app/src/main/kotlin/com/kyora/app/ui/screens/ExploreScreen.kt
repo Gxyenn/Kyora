@@ -188,7 +188,7 @@ private fun KartuFitur(fitur: FiturExplore, onClick: () -> Unit) {
 }
 
 /** Satu baris peringkat di banner, sudah diseragamkan untuk Donatur maupun Level. */
-private class BarisPapan(
+internal class BarisPapan(
     val rank: Int,
     val nama: String,
     val avatar: String,
@@ -237,11 +237,18 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     val repo = KyoraApplication.repo
     var donasi by remember { mutableStateOf<List<DonationLeaderEntry>?>(null) }
     var level by remember { mutableStateOf<List<LevelLeaderEntry>?>(null) }
+    // Cache dulu (tampil seketika, tanpa kerangka "Memuat…"); server hanya dipanggil bila basi.
     LaunchedEffect(Unit) {
-        repo.leaderboardDonasi("all").onSuccess { donasi = it }.onFailure { donasi = emptyList() }
+        repo.cacheLeaderboardDonasi("all")?.let { donasi = it.data }
+        repo.leaderboardDonasi("all")
+            .onSuccess { donasi = it }
+            .onFailure { if (donasi == null) donasi = emptyList() }
     }
     LaunchedEffect(Unit) {
-        repo.leaderboardLevel(10).onSuccess { level = it }.onFailure { level = emptyList() }
+        repo.cacheLeaderboardLevel(10)?.let { level = it.data.take(10) }
+        repo.leaderboardLevel(10)
+            .onSuccess { level = it }
+            .onFailure { if (level == null) level = emptyList() }
     }
 
     val dDonasi = donasi
@@ -263,7 +270,8 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
 @Composable
 private fun BannerKerangka(
     tab: Int,
-    onKlik: () -> Unit,
+    onKlik: (() -> Unit)?,
+    padH: androidx.compose.ui.unit.Dp = 16.dp,
     isi: @Composable ColumnScope.() -> Unit,
 ) {
     val aksen by animateColorAsState(
@@ -274,7 +282,7 @@ private fun BannerKerangka(
     val bentuk = RoundedCornerShape(28.dp)
     Column(
         Modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = padH)
             .fillMaxWidth()
             .bingkaiMewah(aksen = aksen, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
             .clip(bentuk)
@@ -283,7 +291,7 @@ private fun BannerKerangka(
                     listOf(aksen.copy(alpha = 0.24f), aksen.copy(alpha = 0.06f), KyoraCard),
                 )
             )
-            .kyoraClickable(onClick = onKlik)
+            .then(if (onKlik != null) Modifier.kyoraClickable(onClick = onKlik) else Modifier)
             .padding(top = 14.dp, bottom = 12.dp),
     ) {
         Row(
@@ -316,17 +324,21 @@ private fun BannerKerangka(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
-            Text(
-                "Lihat semua ›",
-                color = KyoraMutedForeground,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
-            )
+            if (onKlik != null) {
+                Text(
+                    "Lihat semua ›",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
         }
         Spacer(Modifier.height(8.dp))
         isi()
@@ -619,5 +631,39 @@ private fun KolomPodium(
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
+    }
+}
+
+
+/** Ubah daftar donatur / level jadi baris podium. */
+internal fun barisPodiumDonasi(daftar: List<DonationLeaderEntry>): List<BarisPapan> = daftar.map {
+    BarisPapan(
+        it.rank, it.donorName, it.avatarUrl,
+        "Rp${com.kyora.app.ui.screens.formatRupiah(it.total)}", "${it.count}x donasi",
+        warnaPeringkat(it.rank),
+    )
+}
+
+internal fun barisPodiumLevel(daftar: List<LevelLeaderEntry>): List<BarisPapan> = daftar.map {
+    BarisPapan(
+        it.rank, it.username, it.avatarUrl,
+        "Lv.${it.level}", "${com.kyora.app.ui.screens.formatRupiah(it.xp)} XP",
+        warnaTier(it.tierIndex),
+    )
+}
+
+/**
+ * Banner podium 1-2-3 yang sama dengan banner Explore, dipakai di dalam halaman Leaderboard
+ * (tanpa "Lihat semua" dan tidak bisa diketuk). [tab] 0 = Donatur (emas), 1 = Level (ungu).
+ */
+@Composable
+internal fun BannerPodiumLeaderboard(
+    tab: Int,
+    baris: List<BarisPapan>,
+    padH: androidx.compose.ui.unit.Dp = 0.dp,
+) {
+    BannerKerangka(tab = tab, onKlik = null, padH = padH) {
+        PodiumHalaman(baris, kosong = "Belum ada peringkat")
+        Spacer(Modifier.height(6.dp))
     }
 }
