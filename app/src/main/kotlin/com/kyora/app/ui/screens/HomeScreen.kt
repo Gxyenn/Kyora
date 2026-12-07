@@ -247,18 +247,6 @@ fun HomeScreen(
         }
     }
 
-    // Judul aman yang tadi ditahan penyaring (belum selesai dinilai) dimunculkan lewat muat ulang.
-    val versiLepas = repo.filterDewasa.versiLepas.value
-    LaunchedEffect(versiLepas) {
-        if (versiLepas > 0) {
-            delay(1_500)
-            coroutineScope {
-                launch { loadSection(recent, "ongoing", false) }
-                launch { loadSection(selesai, "completed", false) }
-            }
-        }
-    }
-
     // Penyegaran berkala: selama beranda terbuka, daftar ikut terbarui sendiri kalau API punya
     // data baru. Isinya hanya diperbarui di tempat — tidak dikosongkan lebih dulu.
     LaunchedEffect(reloadToken) {
@@ -316,12 +304,7 @@ fun HomeScreen(
             }
 
             // Hero banner: sumbernya daftar ONGOING (bukan populer), sudah bisa digeser manual.
-            // Judul dewasa dibuang di sini, bukan dibiarkan digambar kosong: kalau slide-nya
-            // tetap ada, pager menyisakan halaman kosong. `tertutup` membaca versi penyaring, jadi
-            // slide ikut hilang begitu sebuah judul baru selesai dinilai dewasa.
-            val heroSlides = recent.items
-                .filterNot { repo.filterDewasa.tertutup(it.slug) }
-                .take(HERO_SLIDES)
+            val heroSlides = recent.items.take(HERO_SLIDES)
             if (heroSlides.isNotEmpty()) {
                 item { Reveal(delayMs = 120) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
@@ -459,7 +442,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 18.dp),
                     )
-                    else -> AnimeGridStatic(state.items.filterNot { KyoraApplication.repo.filterDewasa.tertutup(it.slug) }, onOpen = onOpenAnime)
+                    else -> AnimeGridStatic(state.items, onOpen = onOpenAnime)
                 }
                 Spacer(Modifier.height(22.dp))
             }

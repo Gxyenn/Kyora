@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +68,7 @@ import com.kyora.app.data.LevelLeaderEntry
 import com.kyora.app.data.KyoraUser
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.KyoraAlertDialog
+import com.kyora.app.ui.components.permukaanPopup
 import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.LoadingDots
 import com.kyora.app.ui.components.StateMessage
@@ -327,9 +330,9 @@ private fun TombolDonate(onClick: () -> Unit) {
 /**
  * Popup **wajib** sebelum donasi.
  *
- * Pengguna melihat ID Kyora-nya, menyalinnya, lalu mencentang persetujuan bahwa ID itu akan
- * ditempel di kolom nama Saweria dan email donasi sama dengan email akun. Tombol buka Saweria
- * baru aktif setelah centang terisi dan `saweria_url` sudah diisi admin di server.
+ * Disusun sebagai tiga langkah bernomor supaya jelas apa yang harus dilakukan: (1) salin ID
+ * Kyora, (2) tempel di kolom nama Saweria, (3) pakai email yang sama dengan akun. Tombol buka
+ * Saweria baru aktif setelah centang persetujuan terisi dan `saweria_url` sudah diisi admin.
  */
 @Composable
 private fun DialogDonasi(
@@ -340,134 +343,242 @@ private fun DialogDonasi(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var setuju by remember { mutableStateOf(false) }
+    var tersalin by remember { mutableStateOf(false) }
     val idKyora = user?.publicId.orEmpty()
     val adaTautan = saweriaUrl.startsWith("http://") || saweriaUrl.startsWith("https://")
     val bisaBuka = user != null && idKyora.isNotBlank() && adaTautan && setuju
+    val merah = Color(0xFFFF6B9D)
 
-    KyoraAlertDialog(
+    // Tanda "Tersalin" hilang sendiri setelah sebentar.
+    LaunchedEffect(tersalin) {
+        if (tersalin) {
+            kotlinx.coroutines.delay(1_800)
+            tersalin = false
+        }
+    }
+
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Donasi lewat Saweria") },
-        dismissButton = {
-            Text(
-                "Tutup",
-                color = Color.White,
-                modifier = Modifier
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        },
-        confirmButton = {
-            Text(
-                "Buka Saweria",
-                color = if (bisaBuka) Color.White else Color.White.copy(alpha = 0.55f),
-                modifier = Modifier
-                    .clickable(enabled = bisaBuka) {
-                        if (!bisaBuka) return@clickable
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(saweriaUrl)))
-                        }
-                        onDismiss()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        },
-        text = {
-            Column {
-                if (user == null) {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .permukaanPopup()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            // Kepala: ikon hati bercahaya, judul, dan satu kalimat penjelas.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(merah.copy(alpha = 0.40f), merah.copy(alpha = 0.12f))))
+                        .border(1.dp, merah.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(KyoraIcons.Favorite, contentDescription = null, tint = merah, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Dukung Kyora", color = KyoraForeground, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "Masuk ke akun Kyora dulu supaya donasimu bisa tertaut ke leaderboard.",
+                        "Donasi lewat Saweria dan tampil di leaderboard",
                         color = KyoraMutedForeground,
                         fontSize = 12.sp,
-                        lineHeight = 18.sp,
+                        lineHeight = 16.sp,
                     )
-                } else {
-                    Text(
-                        "Tempel ID Kyora ini di kolom nama/username pada form Saweria:",
-                        color = KyoraMutedForeground,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
-                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
+            if (user == null) {
+                Text(
+                    "Masuk ke akun Kyora dulu supaya donasimu bisa tertaut ke leaderboard.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(KyoraCard)
+                        .padding(14.dp),
+                )
+            } else {
+                LangkahDonasi(1, "Salin ID Kyora-mu") {
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(KyoraCard)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "ID ${idKyora.ifBlank { "—" }}",
+                            idKyora.ifBlank { "—" },
                             color = KyoraForeground,
-                            fontSize = 15.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            "Salin",
-                            color = KyoraPrimary,
+                            if (tersalin) "Tersalin ✓" else "Salin",
+                            color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (tersalin) Color(0xFF22C55E) else KyoraPrimary)
                                 .clickable(enabled = idKyora.isNotBlank()) {
                                     clipboard.setText(AnnotatedString(idKyora))
+                                    tersalin = true
                                 }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                LangkahDonasi(2, "Tempel di kolom nama/username pada form Saweria") {}
+                Spacer(Modifier.height(12.dp))
+                LangkahDonasi(3, "Pakai email yang sama dengan akunmu") {
                     Text(
-                        "Email donasi harus SAMA dengan email akun Kyora: ${maskEmail(user.email)}. " +
-                            "Bila email berbeda, donasi tidak akan tertaut ke leaderboard.",
+                        maskEmail(user.email),
+                        color = KyoraForeground,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Bila email berbeda, donasi tidak tertaut ke leaderboard.",
                         color = KyoraMutedForeground,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
                     )
                 }
+            }
 
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Pesan donasi bebas diisi dan akan tampil di kartu leaderboard publik.",
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+            )
+
+            if (!adaTautan) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Pesan donasi bebas diisi dan akan tampil di kartu leaderboard publik.",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
+                    "Donasi belum dibuka.",
+                    color = KyoraGold,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraGold.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
+            }
 
-                if (!adaTautan) {
-                    Spacer(Modifier.height(10.dp))
+            if (user != null && idKyora.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { setuju = !setuju }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = setuju,
+                        onCheckedChange = { setuju = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = KyoraPrimary,
+                            uncheckedColor = KyoraMutedForeground,
+                        ),
+                    )
                     Text(
-                        "Donasi belum dibuka.",
-                        color = KyoraGold,
-                        fontSize = 12.sp,
+                        "Saya sudah menaruh ID Kyora di kolom nama dan memakai email akun yang sama.",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.KyoraSecondary)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Tutup", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    Modifier
+                        .weight(1.4f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.KyoraBiruPopup.copy(alpha = if (bisaBuka) 1f else 0.4f))
+                        .clickable(enabled = bisaBuka) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(saweriaUrl)))
+                            }
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Buka Saweria",
+                        color = Color.White.copy(alpha = if (bisaBuka) 1f else 0.6f),
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
-
-                if (user != null && idKyora.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = setuju,
-                            onCheckedChange = { setuju = it },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = KyoraPrimary,
-                                uncheckedColor = KyoraMutedForeground,
-                            ),
-                        )
-                        Text(
-                            "Saya menaruh ID Kyora di kolom nama dan memakai email akun yang sama.",
-                            color = KyoraMutedForeground,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                        )
-                    }
-                }
             }
-        },
-    )
+        }
+    }
+}
+
+/** Satu langkah bernomor di popup donasi: lencana nomor, judul, dan isi opsional di bawahnya. */
+@Composable
+private fun LangkahDonasi(
+    nomor: Int,
+    judul: String,
+    isi: @Composable ColumnScope.() -> Unit,
+) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(50))
+                .background(KyoraPrimary.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("$nomor", color = KyoraPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                judul,
+                color = KyoraForeground,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            isi()
+        }
+    }
 }
 
 /** Samarkan email: `budi@gmail.com` → `bu***@gmail.com`. */

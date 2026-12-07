@@ -117,11 +117,7 @@ fun NotificationSheet(
         }
 
         SectionLabel("Komentar")
-        // Balasan di episode judul dewasa tidak ditampilkan: barisnya memuat nama episode, dan
-        // mengetuknya membuka halaman yang memang sudah diblokir. `tertutupEpisode` membaca versi
-        // penyaring, jadi baris ikut hilang begitu judulnya selesai dinilai.
-        val saringan = com.kyora.app.KyoraApplication.repo.filterDewasa
-        val balasan = state.replies.filterNot { saringan.tertutupEpisode(it.refSlug) }
+        val balasan = state.replies
         if (balasan.isEmpty()) {
             Text(
                 "Belum ada balasan komentar. Setiap kali komentarmu dibalas, kabarnya muncul di sini.",

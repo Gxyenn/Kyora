@@ -415,12 +415,11 @@ private val INTRO_STEPS = listOf(
         KyoraIcons.Verified,
         "KEBIJAKAN",
         "Konten aman & privasi",
-        "Konten dewasa (hentai) otomatis disembunyikan dari beranda, pencarian, dan notifikasi. " +
-            "Data minim: hanya nama, email, dan foto Google untuk akun. Komentar dimoderasi. " +
+        "Data minim: hanya nama, email, dan foto Google untuk akun. Komentar dimoderasi. " +
             "Kamu kendali notifikasi & cache kapan saja di Pengaturan.",
         poin = listOf(
             KyoraIcons.Lock to "Data minim",
-            KyoraIcons.Verified to "Konten disaring",
+            KyoraIcons.Verified to "Komentar dimoderasi",
             KyoraIcons.Notif to "Kamu yang atur",
         ),
     ),

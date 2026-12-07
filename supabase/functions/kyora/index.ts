@@ -891,40 +891,6 @@ function dataPengirim(row: any, peran: string): Record<string, string> {
  * bila kosong. Penanda yang belum pernah terlihat itulah yang dikirim sebagai notifikasi
  * (maksimal 5 per pemindaian supaya tidak membanjiri).
  */
-/**
- * Apakah judul ini konten dewasa (hentai)? Diperiksa lewat halaman detail katalog.
- * GAGAL TERTUTUP: bila detail tidak bisa diambil, dianggap dewasa supaya notifikasi tidak
- * terkirim — lebih baik telat daripada notifikasi hentai sampai ke semua pengguna.
- */
-// deno-lint-ignore no-explicit-any
-async function judulDewasaServer(item: any): Promise<boolean> {
-  const judul = String(item?.title ?? "");
-  if (judul.includes("[18+]")) return true;
-  const slug = String(item?.slug ?? "").trim();
-  if (!slug) return true;
-  try {
-    const res = await fetch(`${CATALOG_BASE}${CATALOG_PATH}/detail/${encodeURIComponent(slug)}`, {
-      headers: {
-        accept: "application/json",
-        "user-agent": "Kyora/1.0 (Android)",
-        ...(CATALOG_KEY ? { "X-API-Key": CATALOG_KEY } : {}),
-      },
-    });
-    if (!res.ok) return true;
-    const d = (await res.json())?.data ?? {};
-    // deno-lint-ignore no-explicit-any
-    const genre = (Array.isArray(d.genres) ? d.genres : []).some((g: any) => {
-      const t = typeof g === "string" ? g : `${g?.slug ?? ""} ${g?.name ?? ""}`;
-      return t.toLowerCase().includes("hentai");
-    });
-    const usia = String(d.age_rating ?? "").trim().toLowerCase();
-    return genre || usia.startsWith("rx") || usia.includes("hentai") ||
-      String(d.title ?? "").includes("[18+]");
-  } catch {
-    return true;
-  }
-}
-
 async function pushScan() {
   if (!FCM_SIAP) return { error: "fcm_belum_dikonfigurasi" };
 
@@ -987,13 +953,8 @@ async function pushScan() {
 
   let animeBaru = 0;
   if (sebelumnya.length && baru.length && !migrasiState) {
-    // Judul dewasa tidak pernah dikirim sebagai notifikasi. Kandidat dinilai berurutan (maks 12)
-    // dan hanya 5 aman pertama yang dikirim. Gagal menilai = dianggap dewasa (fail-closed).
-    let terkirim = 0;
-    for (const item of baru.slice(0, 12)) {
-      if (terkirim >= 5) break;
-      if (await judulDewasaServer(item)) continue;
-      terkirim++;
+    // Maksimal 5 notifikasi episode baru per pemindaian supaya tidak membanjiri.
+    for (const item of baru.slice(0, 5)) {
       const judul = `Episode baru · ${String(item?.title ?? "Anime")}`;
       const isi = item?.episode
         ? `${String(item.episode)} sudah bisa ditonton di Kyora`

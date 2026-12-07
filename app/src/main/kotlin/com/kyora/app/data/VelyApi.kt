@@ -149,26 +149,6 @@ class VelyApi(private val context: Context) {
 
     /* ------------------------------------------------------------------ endpoints ---- */
 
-    /**
-     * Penyaring konten dewasa, dipasang oleh repo setelah dibuat. Bila tidak terpasang
-     * (null), daftar dilewatkan apa adanya.
-     */
-    internal var penyaring: KyoraHiddenFilter? = null
-
-    /**
-     * Terapkan [KyoraHiddenFilter.saring] pada satu halaman hasil.
-     *
-     * [KyoraHiddenFilter.siapkan] dipanggil lebih dulu. Pada pemasangan baru daftar judul dewasa
-     * belum ada di cache, dan tanpa menunggu sebentar judul itu sempat tampil di layar pertama.
-     * Setelah cache terisi (pemakaian berikutnya) panggilan ini langsung kembali tanpa jeda.
-     */
-    private suspend fun Page<Anime>.tersaring(): Page<Anime> {
-        val f = penyaring ?: return this
-        f.siapkan()
-        val sisa = f.saringLengkap(items)
-        return copy(items = sisa, hasNext = hasNext && sisa.isNotEmpty())
-    }
-
     /** `ongoing` (dulu `recent-updates`, kini dihapus dari API) | `completed` | `popular` | `recommended` | `hype` | `anime-list` */
     suspend fun list(aksiMasuk: String, page: Int = 1, refresh: Boolean = false): Page<Anime> {
         // Aksi lama dari tautan/notifikasi versi sebelumnya dipetakan ke endpoint yang masih ada.
@@ -181,7 +161,7 @@ class VelyApi(private val context: Context) {
         // `recommended` di API baru diurutkan lewat `orderby` (rating = paling relevan).
         val extra = if (action == "recommended") mapOf("orderby" to "rating") else emptyMap()
         if (refresh) raw(buildUrl("/$action", extra + mapOf("page" to page.toString())), forceRefresh = true)
-        return paged("/$action", page, extra).tersaring()
+        return paged("/$action", page, extra)
     }
 
     /**
@@ -196,37 +176,16 @@ class VelyApi(private val context: Context) {
     suspend fun search(q: String, page: Int = 1): Page<Anime> {
         val bersih = q.trim()
         if (bersih.isBlank()) return Page(items = emptyList(), page = page, totalPages = 0, hasNext = false)
-        val pertama = paged("/search", page, mapOf("q" to bersih)).tersaring()
+        val pertama = paged("/search", page, mapOf("q" to bersih))
         if (pertama.items.isNotEmpty() || page > 1) return pertama
-        return paged("/search", page, mapOf("q" to bersih), forceRefresh = true).tersaring()
+        return paged("/search", page, mapOf("q" to bersih), forceRefresh = true)
     }
 
-    suspend fun byGenre(slug: String, page: Int = 1): Page<Anime> {
-        // Genre dewasa tidak pernah dibuka lewat jalur mana pun (chip, tautan, riwayat).
-        if (slug.trim().lowercase() in KyoraHiddenFilter.KATEGORI_DEWASA) {
-            return Page(items = emptyList(), page = page, totalPages = 0, hasNext = false)
-        }
-        return paged("/genre/$slug", page).tersaring()
-    }
-
-    /**
-     * Hanya slug-nya, seluruh halaman — dipakai [KyoraHiddenFilter] untuk mengumpulkan judul
-     * yang harus disembunyikan. Tanpa parse poster dsb, cukup slug mentahnya.
-     */
-    suspend fun allSlugsOfGenre(slug: String): Set<String> = withContext(Dispatchers.IO) {
-        val hasil = mutableSetOf<String>()
-        var page = 1
-        while (page <= 12) {
-            val p = paged("/genre/$slug", page)
-            p.items.forEach { if (it.slug.isNotBlank()) hasil += it.slug }
-            if (!p.hasNext || p.items.isEmpty()) break
-            page++
-        }
-        hasil
-    }
+    suspend fun byGenre(slug: String, page: Int = 1): Page<Anime> =
+        paged("/genre/$slug", page)
 
     suspend fun byType(slug: String, page: Int = 1): Page<Anime> =
-        paged("/type/$slug", page).tersaring()
+        paged("/type/$slug", page)
 
     /**
      * Endpoint `az` sudah tidak ada di API baru. Daftar huruf disusun dari pencarian, lalu
@@ -253,14 +212,11 @@ class VelyApi(private val context: Context) {
             lanjut = hal.hasNext
             p++; dibaca++
         }
-        Page(items = hasil, page = page, totalPages = total, hasNext = lanjut).tersaring()
+        Page(items = hasil, page = page, totalPages = total, hasNext = lanjut)
     }
 
     suspend fun genres(): List<Genre> = withContext(Dispatchers.IO) {
         parseGenres(raw(buildUrl("/genres", emptyMap())).optJSONArray("data"))
-            // Genre dewasa tidak ditampilkan sama sekali di layar Jelajah, supaya isinya tidak
-            // bisa ditelusuri lewat chip genre.
-            .filterNot { it.slug.lowercase() in KyoraHiddenFilter.KATEGORI_DEWASA }
             // Urut abjad: daftar dari API tidak berurutan, sehingga chip terasa acak.
             .sortedBy { it.name.lowercase() }
     }
@@ -320,8 +276,6 @@ class VelyApi(private val context: Context) {
      * Kalau di-cache, episode bisa terus memutar URL mati sampai cache dibersihkan.
      */
     suspend fun episode(slug: String, server: Int? = null): EpisodeDetail = withContext(Dispatchers.IO) {
-        // Episode judul dewasa tidak bisa dibuka lewat riwayat, tautan, atau unduhan.
-        if (penyaring?.tertutupEpisode(slug) == true) throw ApiException("Konten tidak tersedia")
         // `refresh=true` membuat VelyDocs mengambil link stream BARU dari sumber (respons
         // `cached:false`). Tanpa ini API menyajikan cache yang bisa berumur berhari-hari, padahal
         // link bertandatangan di dalamnya hanya berlaku 1–8 jam → server video membalas
@@ -341,21 +295,11 @@ class VelyApi(private val context: Context) {
             forceRefresh = true,
             simpan = false,
         ).getJSONObject("data")
-        val hasil = parseEpisodeDetail(data, server)
-        if (hasil.animeSlug?.let { penyaring?.tersembunyi(it) } == true) throw ApiException("Konten tidak tersedia")
-        hasil
+        parseEpisodeDetail(data, server)
     }
 
     suspend fun schedule(): List<ScheduleDay> = withContext(Dispatchers.IO) {
-        val days = parseSchedule(raw(buildUrl("/schedule", emptyMap())).optJSONArray("data"))
-        val f = penyaring
-        if (f == null) return@withContext days
-        // Jadwal juga menunggu daftar siap, supaya judul dewasa tidak sempat muncul di sana.
-        f.siapkan()
-        return@withContext days.map { day ->
-            val tersaring = f.saringLengkap(day.items)
-            day.copy(items = tersaring, count = tersaring.size)
-        }
+        parseSchedule(raw(buildUrl("/schedule", emptyMap())).optJSONArray("data"))
     }
 
     /**

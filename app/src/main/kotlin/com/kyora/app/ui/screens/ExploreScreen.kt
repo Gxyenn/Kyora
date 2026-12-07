@@ -41,6 +41,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -224,13 +225,12 @@ private val KILAU_BINTANG = listOf(
 /**
  * Banner Leaderboard di Explore: **podium tiga teratas** (1-2-3) dengan efek hidup.
  *
- * Dua halaman — **Donatur** lalu **Level** — berpindah sendiri tiap beberapa detik (bisa juga
- * digeser manual; hitungan mundur mulai ulang setelah itu). Warna bingkai ikut berganti emas →
- * ungu. Mengetuk banner membuka halaman Leaderboard langsung di tab yang sedang terlihat.
- *
- * Perbaikan: halaman yang berpindah kini memudar dan mengecil halus (bukan terpotong di tepi),
- * dan kotak gelap di dalam banner saat bergeser hilang karena bayangan elevasi diganti cahaya
- * luar (lihat [bingkaiMewah]).
+ * Halaman yang tampil mengikuti data: **Donatur hanya muncul bila sudah ada donatur**, dan
+ * ditaruh paling depan; **Level** menyusul (atau jadi satu-satunya halaman bila belum ada
+ * donasi). Banner baru digambar setelah kedua daftar selesai dimuat, jadi tidak ada halaman
+ * kosong yang sempat tampil lalu bergeser sendiri saat Explore dibuka. Dengan dua halaman,
+ * banner berpindah sendiri tiap beberapa detik (bisa juga digeser manual); dengan satu halaman
+ * ia diam. Mengetuk banner membuka Leaderboard di tab yang sedang terlihat.
  */
 @Composable
 private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
@@ -244,20 +244,30 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
         repo.leaderboardLevel(10).onSuccess { level = it }.onFailure { level = emptyList() }
     }
 
-    val pager = rememberPagerState(pageCount = { 2 })
-    // Berpindah otomatis; kunci `currentPage` membuat hitungan mulai ulang setelah geseran manual.
-    LaunchedEffect(pager.currentPage) {
-        delay(JEDA_OTOMATIS_MS)
-        if (!pager.isScrollInProgress) {
-            pager.animateScrollToPage(
-                (pager.currentPage + 1) % 2,
-                animationSpec = tween(durationMillis = DURASI_PINDAH_MS, easing = EaseOutCubic),
-            )
-        }
+    val dDonasi = donasi
+    val dLevel = level
+    if (dDonasi == null || dLevel == null) {
+        BannerKerangka(tab = 1, onKlik = {}) { PodiumHalaman(null, kosong = "") }
+        return
     }
+    // 0 = Donatur, 1 = Level. Donatur hanya bila ada isinya; bila keduanya kosong, tampilkan
+    // keterangan kosong milik Level.
+    val halaman = buildList {
+        if (dDonasi.isNotEmpty()) add(0)
+        if (dLevel.isNotEmpty()) add(1)
+    }.ifEmpty { listOf(1) }
+    BannerIsi(halaman, dDonasi, dLevel, onBuka)
+}
 
+/** Bingkai banner (judul, label tab, "Lihat semua") dengan isi yang diberikan pemanggil. */
+@Composable
+private fun BannerKerangka(
+    tab: Int,
+    onKlik: () -> Unit,
+    isi: @Composable ColumnScope.() -> Unit,
+) {
     val aksen by animateColorAsState(
-        if (pager.currentPage == 0) EMAS else KyoraPrimary,
+        if (tab == 0) EMAS else KyoraPrimary,
         animationSpec = tween(DURASI_CEPAT_MS),
         label = "aksenBanner",
     )
@@ -273,7 +283,7 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
                     listOf(aksen.copy(alpha = 0.24f), aksen.copy(alpha = 0.06f), KyoraCard),
                 )
             )
-            .kyoraClickable { onBuka(pager.currentPage) }
+            .kyoraClickable(onClick = onKlik)
             .padding(top = 14.dp, bottom = 12.dp),
     ) {
         Row(
@@ -285,38 +295,81 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
             Text(
                 "LEADERBOARD",
                 color = KyoraForeground,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                softWrap = false,
             )
-            Spacer(Modifier.width(10.dp))
-            Crossfade(targetState = pager.currentPage, animationSpec = tween(DURASI_CEPAT_MS), label = "labelBanner") { h ->
+            Spacer(Modifier.width(8.dp))
+            Crossfade(targetState = tab, animationSpec = tween(DURASI_CEPAT_MS), label = "labelBanner") { h ->
                 Text(
                     if (h == 0) "DONATUR" else "LEVEL",
                     color = aksen,
-                    fontSize = 10.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(aksen.copy(alpha = 0.16f))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            Text("Lihat semua ›", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Lihat semua ›",
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
         }
         Spacer(Modifier.height(8.dp))
+        isi()
+    }
+}
 
+@Composable
+private fun BannerIsi(
+    halaman: List<Int>,
+    donasi: List<DonationLeaderEntry>,
+    level: List<LevelLeaderEntry>,
+    onBuka: (Int) -> Unit,
+) {
+    val banyak = halaman.size
+    val pager = rememberPagerState(pageCount = { banyak })
+    val tabAktif = halaman[pager.currentPage.coerceIn(0, banyak - 1)]
+
+    // Berpindah otomatis hanya bila ada lebih dari satu halaman; kunci `currentPage` membuat
+    // hitungan mulai ulang setelah geseran manual.
+    if (banyak > 1) {
+        LaunchedEffect(pager.currentPage) {
+            delay(JEDA_OTOMATIS_MS)
+            if (!pager.isScrollInProgress) {
+                pager.animateScrollToPage(
+                    (pager.currentPage + 1) % banyak,
+                    animationSpec = tween(durationMillis = DURASI_PINDAH_MS, easing = EaseOutCubic),
+                )
+            }
+        }
+    }
+
+    BannerKerangka(tab = tabAktif, onKlik = { onBuka(tabAktif) }) {
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = 1,
+            userScrollEnabled = banyak > 1,
             modifier = Modifier.fillMaxWidth(),
-        ) { halaman ->
+        ) { indeks ->
             // 0 = halaman ini di tengah, 1 = sudah sepenuhnya di luar. Dipakai memudarkan dan
             // mengecilkan halaman yang sedang bergeser supaya peralihannya mulus.
-            val jarak = abs((pager.currentPage - halaman) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-            val baris: List<BarisPapan>? = if (halaman == 0) {
-                donasi?.map {
+            val jarak = abs((pager.currentPage - indeks) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+            val baris: List<BarisPapan>? = if (halaman[indeks] == 0) {
+                donasi.map {
                     BarisPapan(
                         it.rank, it.donorName, it.avatarUrl,
                         "Rp${com.kyora.app.ui.screens.formatRupiah(it.total)}", "${it.count}x donasi",
@@ -324,7 +377,7 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
                     )
                 }
             } else {
-                level?.map {
+                level.map {
                     BarisPapan(
                         it.rank, it.username, it.avatarUrl,
                         "Lv.${it.level}", "${com.kyora.app.ui.screens.formatRupiah(it.xp)} XP",
@@ -340,27 +393,34 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
                     scaleY = skala
                 },
             ) {
-                PodiumHalaman(baris, kosong = if (halaman == 0) "Belum ada donasi" else "Belum ada peringkat level")
+                PodiumHalaman(baris, kosong = "Belum ada peringkat level")
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            repeat(2) { i ->
-                val aktif = pager.currentPage == i
-                val lebar by animateDpAsState(if (aktif) 18.dp else 6.dp, tween(DURASI_CEPAT_MS), label = "titik$i")
-                Box(
-                    Modifier
-                        .padding(horizontal = 3.dp)
-                        .height(6.dp)
-                        .width(lebar)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (aktif) aksen else KyoraMutedForeground.copy(alpha = 0.35f)),
-                )
+        if (banyak > 1) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                repeat(banyak) { i ->
+                    val aktif = pager.currentPage == i
+                    val lebar by animateDpAsState(if (aktif) 18.dp else 6.dp, tween(DURASI_CEPAT_MS), label = "titik$i")
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(6.dp)
+                            .width(lebar)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (aktif) (if (tabAktif == 0) EMAS else KyoraPrimary)
+                                else KyoraMutedForeground.copy(alpha = 0.35f)
+                            ),
+                    )
+                }
             }
+        } else {
+            Spacer(Modifier.height(6.dp))
         }
     }
 }

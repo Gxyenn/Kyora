@@ -56,12 +56,6 @@ class KyoraRepo(context: Context) {
 
     val api = VelyApi(appContext)
 
-    /**
-     * Penyaring konten dewasa: judul hentai disembunyikan dari seluruh daftar dan detailnya
-     * ditolak. Pembaruan daftarnya berjalan sendiri di latar saat aplikasi dibuka.
-     */
-    val filterDewasa = KyoraHiddenFilter(appContext, api).also { api.penyaring = it }
-
     /** Klien backend Supabase. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
     val cloud = KyoraCloud()
 
@@ -104,38 +98,13 @@ class KyoraRepo(context: Context) {
 
         // Begitu ada satu permintaan yang berhasil, tanda "perlu masuk ulang" langsung dibersihkan.
         cloud.onSessionValid = { if (perluMasukUlang) perluMasukUlang = false }
-
-        // Daftar judul dewasa diambil di latar saat aplikasi dibuka. Layar pertama tidak lagi
-        // menunggu di sini, tetapi setiap daftar anime yang hendak digambar akan menunggu lewat
-        // `KyoraHiddenFilter.siapkan()` — jadi judul dewasa tidak sempat terlihat walau ini masih
-        // berjalan (lihat penjelasan di KyoraHiddenFilter).
-        syncScope.launch { runCatching { filterDewasa.segarkan() } }
     }
 
-    /**
-     * Ambil detail anime dengan penyaring konten dewasa.
-     *
-     * Mengembalikan `null` bila judulnya termasuk yang disembunyikan — baik karena slug-nya ada di
-     * daftar cache, maupun karena metadata API (genre/usia) menandainya dewasa. Halaman detail
-     * memakai ini supaya judul tersembunyi tidak bisa dibuka lewat tautan dalam aplikasi.
-     */
-    suspend fun detailAnime(slug: String): AnimeDetail? {
-        val d = api.detailTerbaru(slug)
-        if (filterDewasa.tersembunyiDetail(d)) return null
-        // Daftar "Terkait" & "Rekomendasi" dikirim di dalam respons yang sama dan **tidak** lewat
-        // `VelyApi.penyaring`, jadi keduanya harus disaring di sini — kalau tidak, judul dewasa
-        // masih bisa muncul di halaman anime yang sepenuhnya aman.
-        filterDewasa.siapkan()
-        return filterDewasa.saringDetail(d)
-    }
+    /** Ambil detail anime terbaru dari katalog. */
+    suspend fun detailAnime(slug: String): AnimeDetail? = api.detailTerbaru(slug)
 
-    /** Detail dari simpanan perangkat (sudah disaring), untuk ditampilkan sambil menunggu. */
-    suspend fun detailTersimpan(slug: String): AnimeDetail? {
-        val d = api.detailTersimpan(slug) ?: return null
-        if (filterDewasa.tersembunyiDetail(d)) return null
-        filterDewasa.siapkan()
-        return filterDewasa.saringDetail(d)
-    }
+    /** Detail dari simpanan perangkat, untuk ditampilkan sambil menunggu. */
+    suspend fun detailTersimpan(slug: String): AnimeDetail? = api.detailTersimpan(slug)
 
     /**
      * Membuat ulang token sesi dari akun Google yang tersimpan di perangkat.
@@ -1086,9 +1055,6 @@ class KyoraRepo(context: Context) {
      */
     fun historyByAnime(limit: Int = 60): List<HistoryEntry> =
         history(500)
-            // Hanya disaring saat ditampilkan; data aslinya tidak dihapus (lihat `history`).
-            .also { semua -> semua.map { it.animeSlug }.distinct().forEach { filterDewasa.tinjauSlug(it) } }
-            .filterNot { filterDewasa.tersembunyi(it.animeSlug) }
             .groupBy { it.animeSlug }
             .mapNotNull { (_, daftar) ->
                 // Episode tertinggi menang; bila nomornya sama, yang paling baru diperbarui menang.

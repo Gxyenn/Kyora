@@ -68,15 +68,6 @@ fun AnimeCard(
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
 ) {
-    // Judul dewasa tidak pernah digambar.
-    //
-    // Pemeriksaan di sini — bukan hanya saat daftar dimuat — membuat kartu **langsung hilang**
-    // begitu penyaring menandai judulnya dewasa. Penilaian judul baru berjalan di latar karena
-    // halaman detailnya butuh sekitar dua detik; `tertutup` membaca versi penyaring, sehingga
-    // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
-    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
-    androidx.compose.runtime.LaunchedEffect(anime.slug) { KyoraApplication.repo.filterDewasa.tinjau(anime) }
-
     Column(
         modifier
             // Tanpa kotak/kaca: poster langsung di atas latar hitam.
@@ -202,14 +193,6 @@ fun AnimeListRow(
     modifier: Modifier = Modifier,
     index: Int? = null,
 ) {
-    // Judul dewasa tidak pernah digambar.
-    //
-    // Pemeriksaan di sini — bukan hanya saat daftar dimuat — membuat kartu **langsung hilang**
-    // begitu penyaring menandai judulnya dewasa. `tertutup` membaca versi penyaring, sehingga
-    // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
-    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
-    androidx.compose.runtime.LaunchedEffect(anime.slug) { KyoraApplication.repo.filterDewasa.tinjau(anime) }
-
     val shape = RoundedCornerShape(26.dp)
     val judul = com.kyora.app.data.judulTampil(anime)
     val jumlahEps = (anime.totalEpisodes ?: EpisodeBadgeText(anime.episode))
@@ -456,15 +439,6 @@ fun EditorialAnimeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Judul dewasa tidak pernah digambar.
-    //
-    // Pemeriksaan di sini — bukan hanya saat daftar dimuat — membuat kartu **langsung hilang**
-    // begitu penyaring menandai judulnya dewasa. Penilaian judul baru berjalan di latar karena
-    // halaman detailnya butuh sekitar dua detik; `tertutup` membaca versi penyaring, sehingga
-    // Compose menggambar ulang kartu ini begitu hasil penilaian masuk.
-    if (KyoraApplication.repo.filterDewasa.tertutup(anime.slug)) return
-    androidx.compose.runtime.LaunchedEffect(anime.slug) { KyoraApplication.repo.filterDewasa.tinjau(anime) }
-
     Column(
         modifier
             .clip(RoundedCornerShape(10.dp))
