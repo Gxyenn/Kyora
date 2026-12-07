@@ -12,10 +12,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -38,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +57,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.onClick as semanticsOnClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -64,6 +71,8 @@ import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.screens.ChatManagerScreen
 import com.kyora.app.ui.screens.ChatScreen
 import com.kyora.app.ui.screens.GlobalChatScreen
+import com.kyora.app.ui.theme.GlassSurface
+import com.kyora.app.ui.theme.KacaCairIsi
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.chatAksen
 import kotlin.math.roundToInt
@@ -81,6 +90,8 @@ private sealed interface LayarPopup {
  * - Diaktifkan melalui Pengaturan di Chat Manager (`repo.chatPopupAktif`).
  * - Otomatis menghilang saat pengguna berada di dalam layar Chat Manager, Chat Global, DM, dll.
  * - Gelembungnya menampilkan jumlah pesan belum dibaca (Global, Pribadi, Pengumuman).
+ * - Gelembung bisa digeser; **tekan lama** untuk menyembunyikannya. Yang tersisa hanya tab tipis di
+ *   tepi kanan layar — ketuk untuk memunculkannya lagi (juga bisa dari Pengaturan Chat).
  * - Isi popup **memakai layar chat yang sudah ada** (Chat Manager → Global / Pribadi) dengan ukuran
  *   disesuaikan — bukan tab buatan sendiri, dan tidak membuka layar baru di navigasi aplikasi.
  *   Fitur Pengaturan sengaja dihilangkan di dalam popup.
@@ -105,6 +116,7 @@ fun FloatingChatPopupOverlay(
 
     val unread = repo.unread
     val totalUnread = unread.dm + unread.global + unread.globalChat
+    val disembunyi = repo.chatIkonDisembunyikan
 
     // Posisi gelembung yang bisa digeser di dalam layar.
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -116,20 +128,22 @@ fun FloatingChatPopupOverlay(
             .imePadding(),
     ) {
         val density = LocalDensity.current
-        val bubblePx = with(density) { 54.dp.toPx() }
+        val bubblePx = with(density) { 44.dp.toPx() }
         val maxW = with(density) { maxWidth.toPx() }
         val maxH = with(density) { maxHeight.toPx() }
         val minOffsetX = -(maxW - bubblePx - with(density) { 28.dp.toPx() }).coerceAtLeast(0f)
         val minOffsetY = -(maxH - bubblePx - with(density) { (bottomClearance + 24.dp).toPx() }).coerceAtLeast(0f)
 
-        // Tinggi jendela: ±78% layar, tetapi tidak melewati ruang yang tersisa di atas bilah bawah.
-        val tinggiJendela = (maxHeight * 0.78f)
+        // Jendela dibuat ringkas supaya tidak mengganggu: ±52% tinggi layar (maks. 400dp), dan
+        // tidak melewati ruang yang tersisa di atas bilah bawah.
+        val tinggiJendela = (maxHeight * 0.52f)
+            .coerceAtMost(400.dp)
             .coerceAtMost(maxHeight - bottomClearance - 48.dp)
-            .coerceAtLeast(320.dp)
+            .coerceAtLeast(260.dp)
 
         // Gelembung kecil mengambang saat popup sedang tertutup.
         AnimatedVisibility(
-            visible = !terbuka,
+            visible = !terbuka && !disembunyi,
             enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.7f),
             exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.7f),
             modifier = Modifier
@@ -148,6 +162,23 @@ fun FloatingChatPopupOverlay(
                         }
                     },
                 onClick = { terbuka = true },
+                onLongPress = { repo.chatIkonDisembunyikan = true },
+            )
+        }
+
+        // Saat ikon disembunyikan: tab tipis di tepi kanan, sejajar tinggi gelembung terakhir.
+        AnimatedVisibility(
+            visible = !terbuka && disembunyi,
+            enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it },
+            exit = fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { it },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(bottom = bottomClearance + 10.dp + 7.dp),
+        ) {
+            TabMunculkanIkon(
+                adaPesan = totalUnread > 0,
+                modifier = Modifier.offset { IntOffset(0, offsetY.roundToInt()) },
+                onClick = { repo.chatIkonDisembunyikan = false },
             )
         }
 
@@ -161,7 +192,7 @@ fun FloatingChatPopupOverlay(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.46f))
+                    .background(Color.Black.copy(alpha = 0.16f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -169,7 +200,7 @@ fun FloatingChatPopupOverlay(
             ) {
                 Box(
                     Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.BottomEnd)
                         .padding(start = 12.dp, end = 12.dp, bottom = bottomClearance + 10.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -190,32 +221,37 @@ fun FloatingChatPopupOverlay(
 }
 
 /**
- * Gelembung popup: kotak membulat bergaya kaca dengan gradien aksen chat, kilau tipis di tepi atas,
- * dan cahaya lembut berwarna aksen. Saat ada pesan baru, sebuah cincin halus memancar dari
- * gelembung dan lencana angka muncul di pojok kanan atas.
+ * Gelembung popup: kartu membulat bergaya kaca putih transparan seperti kartu lain di aplikasi,
+ * tetapi khusus ikon ini dibuat "beku" (berlapis dasar gelap pekat-tipis) supaya tidak terlalu
+ * tembus pandang di atas konten. Tanpa bayangan/garis, sama seperti kartu kaca lainnya.
+ * Saat ada pesan baru, cincin halus memancar dari gelembung dan lencana angka muncul di pojok
+ * kanan atas. Ketuk = buka, tekan lama = sembunyikan.
  */
 @Composable
 private fun FloatingChatBubbleButton(
     totalUnread: Int,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLongPress: () -> Unit,
 ) {
     val ada = totalUnread > 0
     val aksen = chatAksen()
-    val bentuk = RoundedCornerShape(20.dp)
+    val bentuk = RoundedCornerShape(16.dp)
+    val klikTerbaru by rememberUpdatedState(onClick)
+    val tahanTerbaru by rememberUpdatedState(onLongPress)
     val gelombang by rememberInfiniteTransition(label = "popupBubble").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1700), RepeatMode.Restart),
         label = "popupBubbleRing",
     )
-    Box(modifier.size(70.dp)) {
+    Box(modifier.size(58.dp)) {
         if (ada) {
             // Cincin yang memancar keluar lalu memudar.
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .size(54.dp)
+                    .size(44.dp)
                     .graphicsLayer {
                         val skala = 1f + gelombang * 0.38f
                         scaleX = skala
@@ -228,71 +264,101 @@ private fun FloatingChatBubbleButton(
         Box(
             Modifier
                 .align(Alignment.Center)
-                .size(54.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = bentuk,
-                    ambientColor = aksen.copy(alpha = 0.55f),
-                    spotColor = aksen,
-                )
+                .size(44.dp)
                 .clip(bentuk)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            lerp(aksen, Color.White, 0.22f),
-                            aksen,
-                            lerp(aksen, Color(0xFF0B1020), 0.38f),
-                        ),
-                    ),
-                )
-                .border(
-                    1.dp,
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f)),
-                    ),
-                    bentuk,
-                )
-                .clickable(onClick = onClick),
+                // Dasar beku: membuat kaca tidak terlalu transparan di atas daftar/poster.
+                .background(GlassSurface.copy(alpha = 0.62f))
+                // Putih transparan khas kartu kaca Kyora.
+                .background(KacaCairIsi)
+                .semantics { semanticsOnClick(label = "Buka popup chat") { klikTerbaru(); true } }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { klikTerbaru() },
+                        onLongPress = { tahanTerbaru() },
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
-            // Kilau lembut di separuh atas supaya terkesan kaca.
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(24.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
-                        ),
-                    ),
-            )
             Icon(
                 KyoraIcons.ChatBubble,
                 contentDescription = "Buka popup chat",
-                tint = Color.White,
-                modifier = Modifier.size(25.dp),
+                tint = Color.White.copy(alpha = 0.94f),
+                modifier = Modifier.size(21.dp),
             )
         }
         if (ada) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
-                    .heightIn(min = 21.dp)
-                    .widthIn(min = 21.dp)
-                    .shadow(4.dp, RoundedCornerShape(50))
+                    .padding(top = 3.dp, end = 3.dp)
+                    .heightIn(min = 18.dp)
+                    .widthIn(min = 18.dp)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraRose)
-                    .border(2.dp, Color(0xFF12172A), RoundedCornerShape(50))
-                    .padding(horizontal = 5.dp),
+                    .border(1.5.dp, Color(0xFF12172A), RoundedCornerShape(50))
+                    .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (totalUnread > 99) "99+" else "$totalUnread",
                     color = Color.White,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Black,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Tab tipis di tepi kanan layar saat ikon disembunyikan. Sengaja kecil dan samar supaya tidak
+ * mengganggu, tetapi tetap mudah diketuk (area sentuh lebih tinggi dari tampilannya). Titik kecil
+ * muncul bila ada pesan belum dibaca.
+ */
+@Composable
+private fun TabMunculkanIkon(
+    adaPesan: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val bentuk = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
+    Box(
+        modifier
+            .height(56.dp)
+            .width(26.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = "Munculkan ikon chat",
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Box(
+            Modifier
+                .height(40.dp)
+                .width(16.dp)
+                .clip(bentuk)
+                .background(GlassSurface.copy(alpha = 0.62f))
+                .background(KacaCairIsi),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.ChevronRight,
+                contentDescription = "Munculkan ikon chat",
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .size(14.dp)
+                    .graphicsLayer { rotationZ = 180f },
+            )
+            if (adaPesan) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 4.dp, start = 3.dp)
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraRose),
                 )
             }
         }
@@ -319,7 +385,7 @@ private fun PopupChatHost(
     onOpenSystem: () -> Unit,
 ) {
     var layar by remember { mutableStateOf<LayarPopup>(LayarPopup.Manager) }
-    val bentuk = RoundedCornerShape(26.dp)
+    val bentuk = RoundedCornerShape(22.dp)
 
     BackHandler {
         if (layar is LayarPopup.Manager) onTutup() else layar = LayarPopup.Manager
@@ -327,10 +393,10 @@ private fun PopupChatHost(
 
     Box(
         Modifier
-            .widthIn(max = 420.dp)
+            .widthIn(max = 312.dp)
             .fillMaxWidth()
             .height(tinggi)
-            .shadow(24.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(16.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(bentuk)
             .background(LatarKyora)
             .border(1.dp, Color.White.copy(alpha = 0.14f), bentuk)

@@ -505,6 +505,46 @@ fun ChatManagerScreen(
                             ),
                         )
                     }
+                    // Ikon popup bisa disembunyikan (tekan lama ikonnya); di sini ia bisa dimunculkan lagi.
+                    if (popupAktif) {
+                        val ikonTampil = !repo.chatIkonDisembunyikan
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(KyoraCard)
+                                .clickable { repo.chatIkonDisembunyikan = ikonTampil }
+                                .padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Tampilkan ikon popup",
+                                    color = KyoraForeground,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Matikan untuk menyembunyikan ikon. Tab kecil di tepi layar tetap ada untuk memunculkannya lagi.",
+                                    color = KyoraMutedForeground,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(
+                                checked = ikonTampil,
+                                onCheckedChange = { repo.chatIkonDisembunyikan = !it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = KyoraPrimary,
+                                    uncheckedThumbColor = KyoraMutedForeground,
+                                    uncheckedTrackColor = KyoraBorder,
+                                ),
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {

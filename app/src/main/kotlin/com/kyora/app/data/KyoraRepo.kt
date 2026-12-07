@@ -917,6 +917,18 @@ class KyoraRepo(context: Context) {
             prefs.edit().putBoolean(KEY_CHAT_POPUP, v).apply()
         }
 
+    /**
+     * Ikon popup chat disembunyikan (ditekan lama) — yang tersisa hanya tab tipis di tepi layar
+     * untuk memunculkannya lagi. Diingat antar sesi.
+     */
+    private var _chatIkonDisembunyikan by mutableStateOf(prefs.getBoolean(KEY_CHAT_IKON_SEMBUNYI, false))
+    var chatIkonDisembunyikan: Boolean
+        get() = _chatIkonDisembunyikan
+        set(v) {
+            _chatIkonDisembunyikan = v
+            prefs.edit().putBoolean(KEY_CHAT_IKON_SEMBUNYI, v).apply()
+        }
+
     /** Tampilkan judul English (bila ada) di seluruh aplikasi. */
     var judulEnglish: Boolean
         get() = prefs.getBoolean("judul_english", false)
@@ -1415,6 +1427,7 @@ class KyoraRepo(context: Context) {
         const val KEY_LAST_COMMENT = "last_comment_at"
         const val KEY_LAST_CHAT = "last_chat_at"
         const val KEY_CHAT_POPUP = "chat_popup_enabled"
+        const val KEY_CHAT_IKON_SEMBUNYI = "chat_popup_icon_hidden"
 
         /** Harus sama dengan JEDA_KOMENTAR_DETIK di backend. */
         const val COMMENT_COOLDOWN_DETIK = 12L

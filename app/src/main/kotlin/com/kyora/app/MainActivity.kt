@@ -1185,11 +1185,13 @@ private fun KyoraShell(
             }
         }
 
-        // Popup chat mengambang kecil di dalam aplikasi (hanya disembunyikan di Chat Manager).
-        // Popup bisa dibuka di semua halaman (Tonton, Chat, Sistem, dll.) — hanya disembunyikan
-        // di Chat Manager sendiri (dan layar masuk, tempat belum ada akun).
+        // Popup chat mengambang kecil di dalam aplikasi. Ikonnya tidak ditampilkan di layar yang
+        // sudah berisi chat (Chat Manager, chat pribadi, chat global) maupun layar masuk, tempat
+        // belum ada akun.
         val layarChatTersembunyi = route in setOf(
             Routes.CHAT_MANAGER,
+            Routes.CHAT,
+            Routes.GLOBAL_CHAT,
             Routes.LOGIN,
         )
         com.kyora.app.ui.components.FloatingChatPopupOverlay(
