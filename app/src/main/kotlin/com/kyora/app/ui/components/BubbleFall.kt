@@ -32,7 +32,7 @@ import kotlin.random.Random
  * Tiap partikel naik pelan dengan ayunan kiri-kanan tipis, memudar di tepi atas/bawah layar, dan
  * berkedip dengan fase sendiri. Alfanya rendah supaya isi layar tetap yang utama.
  */
-private class Partikel(
+private class TitikDebu(
     val x: Float,          // posisi horizontal dasar (0..1 lebar)
     val awal: Float,       // titik awal siklus vertikal (0..1)
     val radiusDp: Float,
@@ -52,12 +52,12 @@ private val WARNA_PARTIKEL = listOf(
     Color(0xFFB4B8FF),
 )
 
-private val DAFTAR_PARTIKEL: List<Partikel> = List(56) { i ->
+private val DAFTAR_PARTIKEL: List<TitikDebu> = List(56) { i ->
     val r = Random(i * 7919 + 31)
     // Sebaran ukuran condong kecil: kebanyakan titik halus, segelintir yang besar dan berhalo.
     val u = r.nextFloat()
     val radius = 0.8f + u * u * u * 3.4f
-    Partikel(
+    TitikDebu(
         x = r.nextFloat(),
         awal = r.nextFloat(),
         radiusDp = radius,

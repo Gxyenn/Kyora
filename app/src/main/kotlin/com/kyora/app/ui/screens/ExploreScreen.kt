@@ -313,7 +313,7 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
  */
 @Composable
 private fun IsiPapan(baris: List<BarisPapan>?, kosong: String) {
-    Box(Modifier.fillMaxWidth().height(JUMLAH_BARIS * 44.dp + (JUMLAH_BARIS - 1) * 6.dp)) {
+    Box(Modifier.fillMaxWidth().height(44.dp * JUMLAH_BARIS + 6.dp * (JUMLAH_BARIS - 1))) {
         when {
             baris == null -> Text(
                 "Memuat…",
