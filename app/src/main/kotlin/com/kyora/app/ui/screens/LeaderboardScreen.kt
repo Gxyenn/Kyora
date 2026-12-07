@@ -135,7 +135,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
             Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(50))
                 .background(KyoraCard)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -263,32 +263,38 @@ private fun TombolDonate(onClick: () -> Unit) {
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.linearGradient(listOf(KyoraPrimary, KyoraViolet)),
-            )
+            .clip(RoundedCornerShape(22.dp))
+            .background(KyoraCard)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            KyoraIcons.Favorite,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(9.dp))
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(KyoraPrimary.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.Favorite,
+                contentDescription = null,
+                tint = KyoraPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 "Donate",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
+                color = KyoraForeground,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 "Dukung Kyora lewat Saweria",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 11.sp,
+                color = KyoraMutedForeground,
+                fontSize = 12.sp,
             )
         }
         Text(
@@ -296,6 +302,10 @@ private fun TombolDonate(onClick: () -> Unit) {
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(KyoraPrimary)
+                .padding(horizontal = 16.dp, vertical = 7.dp),
         )
     }
 }
@@ -466,7 +476,7 @@ private fun TabLeaderboard(
 ) {
     Box(
         modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(50))
             .background(if (aktif) KyoraPrimary else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp),
@@ -499,117 +509,152 @@ private fun ChipPeriode(label: String, aktif: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun KartuDonatur(entri: DonationLeaderEntry) {
-    val bentuk = RoundedCornerShape(18.dp)
-    val aksen = warnaPeringkat(entri.rank)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(bentuk)
-            .background(KyoraCard)
-            .border(
-                width = if (entri.rank <= 3) 1.dp else 0.dp,
-                color = if (entri.rank <= 3) aksen.copy(alpha = 0.45f) else Color.Transparent,
-                shape = bentuk,
-            )
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Peringkat: medali untuk tiga teratas, angka biasa untuk sisanya.
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(50))
-                .background(aksen.copy(alpha = if (entri.rank <= 3) 0.22f else 0.10f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (entri.rank <= 3) {
-                Icon(
-                    KyoraIcons.Star,
-                    contentDescription = "Peringkat ${entri.rank}",
-                    tint = aksen,
-                    modifier = Modifier.size(16.dp),
-                )
-            } else {
-                Text(
-                    "${entri.rank}",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-
-        // Avatar akun tertaut; bila tidak ada foto, UserAvatar menampilkan inisial.
-        UserAvatar(
-            avatarUrl = entri.avatarUrl.ifBlank { null },
-            name = entri.donorName,
-            size = 40.dp,
-        )
-        Spacer(Modifier.width(11.dp))
-
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    entri.donorName,
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (entri.publicId.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "ID ${entri.publicId}",
-                        color = KyoraPrimary,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(KyoraPrimary.copy(alpha = 0.16f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-                if (entri.rank <= 3) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "#${entri.rank}",
-                        color = aksen,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "${entri.count} kali donasi",
-                color = KyoraMutedForeground,
-                fontSize = 11.5.sp,
-            )
+    KartuPeringkat(
+        rank = entri.rank,
+        nama = entri.donorName,
+        avatarUrl = entri.avatarUrl,
+        publicId = entri.publicId,
+        aksen = warnaPeringkat(entri.rank),
+        nilai = "Rp${formatRupiah(entri.total)}",
+        satuan = "${entri.count}x donasi",
+        info = {
             if (entri.lastMessage.isNotBlank()) {
-                Spacer(Modifier.height(5.dp))
                 Text(
                     "\u201C${entri.lastMessage}\u201D",
-                    color = KyoraMutedForeground.copy(alpha = 0.85f),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        },
+    )
+}
+
+/**
+ * Lencana peringkat bersama (kartu, banner Explore): tiga teratas berupa lingkaran penuh warna
+ * medali, sisanya lingkaran kaca netral berisi angka. Tanpa bingkai.
+ */
+@Composable
+internal fun LencanaPeringkat(rank: Int, ukuran: androidx.compose.ui.unit.Dp = 34.dp) {
+    val medali = rank in 1..3
+    Box(
+        Modifier
+            .size(ukuran)
+            .clip(RoundedCornerShape(50))
+            .background(if (medali) warnaPeringkat(rank) else com.kyora.app.ui.theme.KyoraSecondary),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "$rank",
+            color = if (medali) Color(0xFF14161C) else KyoraMutedForeground,
+            fontSize = (ukuran.value * 0.40f).sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+    }
+}
+
+/**
+ * Kartu peringkat bersama untuk tab Donatur dan Level.
+ *
+ * Gaya Kyora: latar [KyoraCard] membulat, **tanpa border**. Tiga teratas dibedakan lewat semburat
+ * warna medali yang memudar dari kiri, bukan garis tepi.
+ */
+@Composable
+private fun KartuPeringkat(
+    rank: Int,
+    nama: String,
+    avatarUrl: String,
+    publicId: String,
+    aksen: Color,
+    nilai: String,
+    satuan: String,
+    tier: String? = null,
+    info: @Composable () -> Unit = {},
+) {
+    val bentuk = RoundedCornerShape(22.dp)
+    val latar = if (rank <= 3) {
+        Brush.horizontalGradient(listOf(aksen.copy(alpha = 0.16f), KyoraCard, KyoraCard))
+    } else {
+        Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(bentuk)
+            .background(latar)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LencanaPeringkat(rank)
+        Spacer(Modifier.width(11.dp))
+        UserAvatar(
+            avatarUrl = avatarUrl.ifBlank { null },
+            name = nama,
+            size = 44.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                nama,
+                color = KyoraForeground,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (tier != null) {
+                    Text(
+                        tier,
+                        color = aksen,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(aksen.copy(alpha = 0.16f))
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                }
+                if (publicId.isNotBlank()) {
+                    Text(
+                        "ID $publicId",
+                        color = com.kyora.app.ui.theme.KyoraTagTeks,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            info()
         }
 
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "Rp${formatRupiah(entri.total)}",
-            color = if (entri.rank <= 3) aksen else KyoraForeground,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.End,
-        )
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                nilai,
+                color = if (rank <= 3) aksen else KyoraForeground,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.End,
+            )
+            Text(
+                satuan,
+                color = KyoraMutedForeground,
+                fontSize = 11.sp,
+                textAlign = TextAlign.End,
+            )
+        }
     }
 }
 
@@ -625,127 +670,19 @@ internal fun warnaPeringkat(rank: Int): Color = when (rank) {
 internal fun formatRupiah(nilai: Long): String =
     java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(nilai)
 
-/**
- * Satu kartu di tab **Level**.
- *
- * Isinya: peringkat, avatar, username, chip ID Kyora, tier + level, dan total XP. Email tidak
- * pernah ditampilkan — server memang tidak mengirimnya.
- */
+/** Satu kartu di tab **Level**. Email tidak pernah ditampilkan — server memang tidak mengirimnya. */
 @Composable
 private fun KartuLevel(entri: LevelLeaderEntry) {
-    val bentuk = RoundedCornerShape(18.dp)
-    val aksen = warnaTier(entri.tierIndex)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(bentuk)
-            .background(KyoraCard)
-            .border(
-                width = if (entri.rank <= 3) 1.dp else 0.dp,
-                color = if (entri.rank <= 3) aksen.copy(alpha = 0.45f) else Color.Transparent,
-                shape = bentuk,
-            )
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(50))
-                .background(aksen.copy(alpha = if (entri.rank <= 3) 0.22f else 0.10f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (entri.rank <= 3) {
-                Icon(
-                    KyoraIcons.Star,
-                    contentDescription = "Peringkat ${entri.rank}",
-                    tint = warnaPeringkat(entri.rank),
-                    modifier = Modifier.size(16.dp),
-                )
-            } else {
-                Text(
-                    "${entri.rank}",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-
-        UserAvatar(
-            avatarUrl = entri.avatarUrl.ifBlank { null },
-            name = entri.username,
-            size = 40.dp,
-        )
-        Spacer(Modifier.width(11.dp))
-
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    entri.username,
-                    color = KyoraForeground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (entri.publicId.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "ID ${entri.publicId}",
-                        color = KyoraPrimary,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(KyoraPrimary.copy(alpha = 0.16f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    entri.tier,
-                    color = aksen,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(aksen.copy(alpha = 0.16f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Lv.${entri.level}",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                formatRupiah(entri.xp),
-                color = if (entri.rank <= 3) aksen else KyoraForeground,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.End,
-            )
-            Text(
-                "XP",
-                color = KyoraMutedForeground,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
+    KartuPeringkat(
+        rank = entri.rank,
+        nama = entri.username,
+        avatarUrl = entri.avatarUrl,
+        publicId = entri.publicId,
+        aksen = warnaTier(entri.tierIndex),
+        nilai = "Lv.${entri.level}",
+        satuan = "${formatRupiah(entri.xp)} XP",
+        tier = entri.tier,
+    )
 }
 
 /** Warna tier, mengikuti urutan `XpStore.BATAS_TIER` (0 = Stone … 9 = Eternal). */

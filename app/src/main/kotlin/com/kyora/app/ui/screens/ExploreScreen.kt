@@ -227,10 +227,9 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
             .clip(bentuk)
             .background(
                 Brush.verticalGradient(
-                    listOf(aksen.copy(alpha = 0.20f), KyoraCard),
+                    listOf(aksen.copy(alpha = 0.16f), KyoraCard),
                 )
             )
-            .border(1.dp, aksen.copy(alpha = 0.40f), bentuk)
             .kyoraClickable { onBuka(pager.currentPage) }
             .padding(vertical = 14.dp),
     ) {
@@ -306,10 +305,14 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     }
 }
 
-/** Isi satu halaman banner: podium top 3, lalu peringkat 4–5 sebagai baris. */
+/**
+ * Isi satu halaman banner: lima peringkat teratas sebagai baris seragam (lencana, avatar, nama,
+ * nilai). Semua baris setinggi sama, urut dari peringkat 1 ke bawah — tanpa podium, supaya
+ * susunannya selalu terbaca berurutan.
+ */
 @Composable
 private fun IsiPapan(baris: List<BarisPapan>?, kosong: String) {
-    Box(Modifier.fillMaxWidth().height(196.dp)) {
+    Box(Modifier.fillMaxWidth().height(JUMLAH_BARIS * 44.dp + (JUMLAH_BARIS - 1) * 6.dp)) {
         when {
             baris == null -> Text(
                 "Memuat…",
@@ -323,103 +326,49 @@ private fun IsiPapan(baris: List<BarisPapan>?, kosong: String) {
                 fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center),
             )
-            else -> Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-                val podium = baris.take(3)
-                // Susunan podium: 2 – 1 – 3, juara satu di tengah dan lebih besar.
-                val urutan = listOfNotNull(podium.getOrNull(1), podium.getOrNull(0), podium.getOrNull(2))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    urutan.forEach { b -> KolomPodium(b, Modifier.weight(1f)) }
-                }
-                Spacer(Modifier.height(8.dp))
-                baris.drop(3).take(2).forEach { b ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "${b.rank}",
-                            color = KyoraMutedForeground,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.width(22.dp),
-                        )
-                        UserAvatar(avatarUrl = b.avatar.ifBlank { null }, name = b.nama, size = 24.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            b.nama,
-                            color = KyoraForeground,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(b.nilai, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
+            else -> Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                baris.sortedBy { it.rank }.take(JUMLAH_BARIS).forEach { b -> BarisBanner(b) }
             }
         }
     }
 }
 
+private const val JUMLAH_BARIS = 5
+
 @Composable
-private fun KolomPodium(b: BarisPapan, modifier: Modifier = Modifier) {
-    val juara = b.rank == 1
-    val warna = warnaPeringkat(b.rank)
-    val bentuk = RoundedCornerShape(18.dp)
-    Column(
-        modifier
-            .clip(bentuk)
-            .background(warna.copy(alpha = if (juara) 0.14f else 0.08f))
-            .border(1.dp, warna.copy(alpha = if (juara) 0.55f else 0.30f), bentuk)
-            .padding(horizontal = 6.dp, vertical = if (juara) 12.dp else 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun BarisBanner(b: BarisPapan) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            UserAvatar(
-                avatarUrl = b.avatar.ifBlank { null },
-                name = b.nama,
-                size = if (juara) 54.dp else 42.dp,
-            )
-            Text(
-                "${b.rank}",
-                color = Color(0xFF14161C),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(warna)
-                    .padding(top = 2.dp),
-            )
-        }
-        Spacer(Modifier.height(6.dp))
+        LencanaPeringkat(b.rank, ukuran = 26.dp)
+        Spacer(Modifier.width(9.dp))
+        UserAvatar(avatarUrl = b.avatar.ifBlank { null }, name = b.nama, size = 30.dp)
+        Spacer(Modifier.width(9.dp))
         Text(
             b.nama,
             color = KyoraForeground,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(8.dp))
         Text(
             b.nilai,
-            color = warna,
-            fontSize = if (juara) 14.sp else 12.sp,
+            color = if (b.rank <= 3) b.aksen else KyoraForeground,
+            fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
-        )
-        Text(
-            b.keterangan,
-            color = KyoraMutedForeground,
-            fontSize = 9.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

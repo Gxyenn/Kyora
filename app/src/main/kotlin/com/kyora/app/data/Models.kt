@@ -222,12 +222,31 @@ private fun parseNamaGenre(v: Any?): List<String> = when (v) {
 internal fun parseAnimeList(a: JSONArray?): List<Anime> =
     a?.jsonObjects()?.map { parseAnime(it) } ?: emptyList()
 
+/**
+ * Genre dari API: bisa objek `{name, slug}` (bentuk lama) atau **string polos** (`"Action"`,
+ * bentuk baru). Versi sebelumnya hanya membaca objek, sehingga genre berbentuk string terbuang
+ * dan penyaring hentai — yang memeriksa genre halaman detail — tidak pernah menemukan apa pun.
+ */
 internal fun parseGenres(a: JSONArray?): List<Genre> =
-    a?.jsonObjects()?.mapNotNull {
-        val n = it.optString("name").trim().trimEnd(',')
-        val s = it.optString("slug")
-        if (s.isBlank()) null else Genre(n.ifBlank { s }, s)
+    a?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            when (val e = arr.opt(i)) {
+                is JSONObject -> {
+                    val n = e.optString("name").trim().trimEnd(',')
+                    val sl = e.optString("slug").ifBlank { slugGenre(n) }
+                    if (sl.isBlank()) null else Genre(n.ifBlank { sl }, sl)
+                }
+                is String -> {
+                    val n = e.trim().trimEnd(',')
+                    if (n.isBlank()) null else Genre(n, slugGenre(n))
+                }
+                else -> null
+            }
+        }
     } ?: emptyList()
+
+private fun slugGenre(nama: String): String =
+    nama.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
 internal fun parseEpisodes(a: JSONArray?): List<Episode> =
     a?.jsonObjects()?.mapNotNull {
