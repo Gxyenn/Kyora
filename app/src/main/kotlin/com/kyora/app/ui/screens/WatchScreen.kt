@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -151,6 +152,7 @@ fun WatchScreen(
     var menungguServer by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
+    var playbackSpeed by remember { mutableFloatStateOf(repo.playbackSpeed.coerceIn(0.5f, 2f)) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var showDownload by remember { mutableStateOf(false) }
     // Mode popup (Picture-in-Picture): pemutar memenuhi jendela kecil dan halaman bawah
@@ -182,19 +184,21 @@ fun WatchScreen(
         val slug = currentSlug
         runCatching { repo.api.episode(slug, repo.serverUtama) }
             .onSuccess { ep ->
-                episode = ep
+                val (epTerpilih, streamTerpilih) = com.kyora.app.data.pilihResolusiDanServer(
+                    ep = ep,
+                    preferredQuality = repo.preferQuality,
+                    preferredServer = repo.serverUtama,
+                )
+                episode = epTerpilih
                 // Simpan supaya kembali dari Mini Player bisa memakai data ini lagi (tanpa muat ulang).
-                PlayerHub.lastEpisode = ep
+                PlayerHub.lastEpisode = epTerpilih
                 // Daftar stream dicatat supaya pengunduh bisa memakainya kalau endpoint episode
                 // sedang tidak bisa dihubungi.
-                KyoraDownloads.simpanStream(slug, ep.streams)
+                KyoraDownloads.simpanStream(slug, epTerpilih.streams)
                 // Posisi melanjutkan diambil dari catatan lokal lebih dulu, lalu server sebagai
                 // cadangan; yang lebih jauh dipakai supaya tontonan tidak pernah "mundur".
                 startPosition = maxOf(KyoraWatchHistory.posisi(slug), repo.resumePosition(slug))
-                val preferred = repo.preferQuality
-                selectedStream = ep.streams.firstOrNull { it.quality.equals(preferred, true) }
-                    ?: ep.streams.firstOrNull { it.quality == "720p" }
-                    ?: ep.streams.firstOrNull()
+                selectedStream = streamTerpilih
                 ep.animeSlug?.let { animeSlug ->
                     // Lewat `repo.detailAnime`, bukan `repo.api.detail`: jalur itu menolak judul
                     // dewasa (mengembalikan null) dan menyaring daftar terkait/rekomendasinya.
@@ -257,6 +261,7 @@ fun WatchScreen(
     LaunchedEffect(episodeSlug) {
         // Rute berubah (dibuka dari detail/riwayat): keluar dari layar penuh.
         fullscreen = false
+        playbackSpeed = repo.playbackSpeed.coerceIn(0.5f, 2f)
 
         // Kalau episode ini memang sedang diputar (mis. kembali dari Mini Player), pakai data yang
         // sudah ada dan **jangan muat ulang** — supaya tidak muncul "Menyiapkan stream…" lagi dan
@@ -267,7 +272,7 @@ fun WatchScreen(
             episode = epTerakhir
             anime = PlayerHub.lastAnime
             selectedStream = epTerakhir.streams.firstOrNull { it.url == PlayerHub.loadedUrl }
-                ?: epTerakhir.streams.firstOrNull()
+                ?: com.kyora.app.data.pilihStreamUntukKualitas(epTerakhir.streams, repo.preferQuality)
             startPosition = 0L
             currentPosition = 0L
             duration = 0L
@@ -358,13 +363,16 @@ fun WatchScreen(
                                     PlayerHub.lastEpisode = baru
                                     KyoraDownloads.simpanStream(currentSlug, baru.streams)
                                     repo.serverUtama = sv.nomor
-                                    val pref = repo.preferQuality
-                                    selectedStream =
-                                        baru.streams.firstOrNull { it.quality.equals(pref, true) }
-                                            ?: baru.streams.firstOrNull { it.quality == "720p" }
-                                            ?: baru.streams.firstOrNull()
+                                    selectedStream = com.kyora.app.data.pilihStreamUntukKualitas(
+                                        baru.streams,
+                                        repo.preferQuality,
+                                    )
                                 }
                         }
+                        val nextSlug = nextEpisodeSlug(episodes, currentSlug)
+                            ?: ep.nav?.nextEpisode?.takeIf { it.isNotBlank() }
+                        val prevSlug = prevEpisodeSlug(episodes, currentSlug)
+                            ?: ep.nav?.prevEpisode?.takeIf { it.isNotBlank() }
                         KyoraVideoPlayer(
                             servers = if (uriLokal != null) emptyList() else ep.servers,
                             serverTerpilih = ep.serverTerpilih,
@@ -384,6 +392,11 @@ fun WatchScreen(
                             episodeLabel = "Ep ${ep.episode ?: "-"}",
                             switchingLabel = switching,
                             startPositionMs = startPosition,
+                            playbackSpeed = playbackSpeed,
+                            onPlaybackSpeedChange = { speed ->
+                                playbackSpeed = speed
+                                repo.playbackSpeed = speed
+                            },
                             mediaId = currentSlug,
                             animeSlug = ep.animeSlug,
                             animeTitle = anime?.title ?: ep.animeTitle,
@@ -391,8 +404,8 @@ fun WatchScreen(
                             currentEpisodeNumber = ep.episode,
                             episodes = episodes,
                             currentEpisodeSlug = currentSlug,
-                            hasNext = nextEpisodeSlug(episodes, currentSlug) != null,
-                            hasPrev = prevEpisodeSlug(episodes, currentSlug) != null,
+                            hasNext = nextSlug != null,
+                            hasPrev = prevSlug != null,
                             isFullscreen = fullscreen,
                             onFullscreenChange = { fullscreen = it },
                             onPipChange = { inPip = it },
@@ -408,10 +421,10 @@ fun WatchScreen(
                             },
                             onSelectEpisode = { switchEpisode(it.slug) },
                             onNext = {
-                                nextEpisodeSlug(episodes, currentSlug)?.let { switchEpisode(it) }
+                                nextSlug?.let { switchEpisode(it) }
                             },
                             onPrev = {
-                                prevEpisodeSlug(episodes, currentSlug)?.let { switchEpisode(it) }
+                                prevSlug?.let { switchEpisode(it) }
                             },
                             onBack = {
                                 // Di luar layar penuh, tombol kembali menuju detail anime ini.
@@ -456,8 +469,7 @@ fun WatchScreen(
                               }
                             },
                             onEnded = {
-                                val next = nextEpisodeSlug(episodes, currentSlug)
-                                if (next != null && repo.autoplayNext) switchEpisode(next)
+                                if (nextSlug != null && repo.autoplayNext) switchEpisode(nextSlug)
                             },
                             skipTimes = skipTimes,
                             // Tombol lewati intro dimatikan permanen.

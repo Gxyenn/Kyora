@@ -236,6 +236,8 @@ fun KyoraVideoPlayer(
      */
     switchingLabel: String? = null,
     startPositionMs: Long,
+    playbackSpeed: Float = 1f,
+    onPlaybackSpeedChange: (Float) -> Unit = {},
     mediaId: String = "",
     episodes: List<Episode>,
     currentEpisodeSlug: String?,
@@ -488,6 +490,7 @@ fun KyoraVideoPlayer(
     }
 
     var showSettings by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
     // Panel unduhan dibuka dari satu baris "Download" di dalam panel pengaturan, supaya panel itu
     // tidak dipenuhi daftar kualitas dan server.
     var showDownloadSheet by remember { mutableStateOf(false) }
@@ -539,6 +542,7 @@ fun KyoraVideoPlayer(
             // Pemutar sudah berjalan; jangan tinggalkan penanda "memuat", karena tidak akan ada
             // perubahan status baru yang membersihkannya — inilah penyebab spinner muncul lagi
             // saat kembali dari Mini Player.
+            if (tahanMaju == null) player.setPlaybackSpeed(playbackSpeed)
             isBuffering = player.playbackState == Player.STATE_BUFFERING
             return@LaunchedEffect
         }
@@ -557,7 +561,7 @@ fun KyoraVideoPlayer(
         PlayerHub.loadedUrl = streamUrl
         PlayerHub.loadedMediaId = mediaId
         player.setMediaItem(MediaItem.fromUri(Uri.parse(streamUrl)))
-        player.setPlaybackSpeed(1f)
+        player.setPlaybackSpeed(playbackSpeed)
         player.prepare()
         player.playWhenReady = true
     }
@@ -641,6 +645,9 @@ fun KyoraVideoPlayer(
     // Ticker sengaja hanya menulis state kalau nilainya benar-benar berubah, dan posisi/waktu
     // buffer hanya diperbarui saat kontrol tampil. Tanpa ini, seluruh pemutar ikut dikomposisi
     // ulang tiap 250 ms walau kontrol tertutup — sumber frame drop saat menggulir halaman.
+    val currentOnEnded by rememberUpdatedState(onEnded)
+    var selesaiTertangani by remember(mediaId, streamUrl) { mutableStateOf(false) }
+
     LaunchedEffect(player) {
         while (true) {
             val state = player.playbackState
@@ -670,6 +677,23 @@ fun KyoraVideoPlayer(
                     onProgress(now, dur)
                 }
             }
+
+            if (state == Player.STATE_ENDED &&
+                !selesaiTertangani &&
+                playerError == null &&
+                switchingLabel == null &&
+                player.mediaItemCount > 0 &&
+                PlayerHub.loadedMediaId == mediaId
+            ) {
+                selesaiTertangani = true
+                val akhirMs = dur.coerceAtLeast(player.currentPosition.coerceAtLeast(0L))
+                if (akhirMs > 0L && pendingResumeAt == null) {
+                    onProgress(akhirMs, akhirMs)
+                }
+                currentOnEnded()
+            } else if (state == Player.STATE_READY && playing) {
+                selesaiTertangani = false
+            }
             delay(TICK_MS)
         }
     }
@@ -683,15 +707,15 @@ fun KyoraVideoPlayer(
         }
     }
 
-    // Kecepatan hanya berubah selama layar ditahan; begitu dilepas kembali normal.
-    LaunchedEffect(player, tahanMaju) {
+    // Kecepatan hanya naik ke 2× sementara layar ditahan; begitu dilepas kembali ke kecepatan tetap pilihan pengguna.
+    LaunchedEffect(player, tahanMaju, playbackSpeed) {
         when (tahanMaju) {
-            null -> player.setPlaybackSpeed(1f)
+            null -> player.setPlaybackSpeed(playbackSpeed)
             true -> try {
                 player.setPlaybackSpeed(2f)
                 kotlinx.coroutines.awaitCancellation()
             } finally {
-                player.setPlaybackSpeed(1f)
+                player.setPlaybackSpeed(playbackSpeed)
             }
             // ExoPlayer tidak bisa memutar terbalik, jadi mundur 2× dilakukan dengan lompatan kecil.
             false -> {
@@ -706,6 +730,7 @@ fun KyoraVideoPlayer(
                     }
                     kotlinx.coroutines.awaitCancellation()
                 } finally {
+                    player.setPlaybackSpeed(playbackSpeed)
                     player.playWhenReady = tadiMain
                 }
             }
@@ -734,25 +759,16 @@ fun KyoraVideoPlayer(
         posisiTerakhir = sekarang
     }
 
-    LaunchedEffect(controlsVisible, isPlaying, locked, showSettings, showEpisodes) {
-        if (controlsVisible && isPlaying && !locked && !showSettings && !showEpisodes) {
+    LaunchedEffect(controlsVisible, isPlaying, locked, showSettings, showEpisodes, showSpeedSheet) {
+        if (controlsVisible && isPlaying && !locked && !showSettings && !showEpisodes && !showSpeedSheet) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
         }
     }
 
-    // Saat masuk/keluar layar penuh: tampilkan kontrol lagi (mode Fit/Fill TIDAK di-reset —
-    // pilihan pengguna dipertahankan antara mode biasa dan layar penuh), dan naikkan resolusi
-    // ke yang tertinggi saat masuk layar penuh supaya gambar tetap tajam.
+    // Saat masuk/keluar layar penuh: tampilkan kontrol lagi tanpa mengubah resolusi pilihan pengguna.
     LaunchedEffect(isFullscreen) {
         controlsVisible = true
-        if (!isFullscreen) return@LaunchedEffect
-        val currentRank = qualityRank(streams.firstOrNull { it.url == streamUrl }?.quality)
-        val best = streams.maxByOrNull { qualityRank(it.quality) } ?: return@LaunchedEffect
-        if (best.url != streamUrl && qualityRank(best.quality) > currentRank) {
-            pendingResumeAt = position
-            onSelectQuality(best)
-        }
     }
 
     LaunchedEffect(gestureHud) {
@@ -1244,10 +1260,12 @@ fun KyoraVideoPlayer(
                         onBack = onBack,
                         onToggleLock = { locked = !locked },
                         onEpisodes = { showEpisodes = true },
+                        onSpeed = { showSpeedSheet = true },
                         onSettings = { showSettings = true },
                         onCycleAspect = cycleAspect,
                         onFullscreen = { onFullscreenChange(!isFullscreen) },
                         aspect = aspect,
+                        playbackSpeed = playbackSpeed,
                     )
 
                     Box(
@@ -1377,6 +1395,18 @@ fun KyoraVideoPlayer(
         )
     }
 
+    if (showSpeedSheet) {
+        KecepatanSheet(
+            currentSpeed = playbackSpeed,
+            onSelectSpeed = { speed ->
+                onPlaybackSpeedChange(speed)
+                player.setPlaybackSpeed(speed)
+                showSpeedSheet = false
+            },
+            onDismiss = { showSpeedSheet = false },
+        )
+    }
+
     // Unduhan dari dalam pemutar.
     //
     // Sebelumnya berkas diambil lewat `DownloadManager` ke folder Downloads publik, sehingga Kyora
@@ -1458,10 +1488,12 @@ private fun TopControls(
     onBack: () -> Unit,
     onToggleLock: () -> Unit,
     onEpisodes: () -> Unit,
+    onSpeed: () -> Unit,
     onSettings: () -> Unit,
     onCycleAspect: () -> Unit,
     onFullscreen: () -> Unit,
     aspect: AspectMode,
+    playbackSpeed: Float,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -1471,13 +1503,13 @@ private fun TopControls(
         // bersamaan dengan Spacer berweight membuat ruangnya terbagi dua dan judul terpotong.
         Row(
             Modifier
-                // Dibuat lebih pendek supaya deretan ikon (popup, pengaturan, layar penuh)
+                // Dibuat ringkas supaya deretan kontrol (rasio, kecepatan, pengaturan, layar penuh)
                 // tidak terpotong di perangkat berlayar sempit.
-                .widthIn(max = 152.dp)
+                .widthIn(max = 132.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.42f))
                 .clickable { if (isFullscreen) onFullscreen() else onBack() }
-                .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                .padding(start = 5.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -1494,7 +1526,7 @@ private fun TopControls(
                     modifier = Modifier.size(14.dp),
                 )
             }
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = episodeLabel?.let { "$it · $title" } ?: title,
                 color = Color.White,
@@ -1508,7 +1540,7 @@ private fun TopControls(
         Spacer(Modifier.weight(1f))
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isFullscreen) {
@@ -1528,28 +1560,56 @@ private fun TopControls(
             // Fit/Fill: tampil di semua mode sebagai pil teks yang jelas (bukan hanya ikon),
             // supaya pengguna langsung tahu mode yang aktif — termasuk di Watch mode biasa.
             Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.46f))
-                        .clickable { onCycleAspect() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        KyoraIcons.AspectRatio,
-                        contentDescription = "Ukuran layar",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp),
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.46f))
+                    .clickable { onCycleAspect() }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.AspectRatio,
+                    contentDescription = "Ukuran layar",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    aspect.label.uppercase(),
+                    color = Color.White,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
+                )
+            }
+            // Pil kecepatan tetap: menyala dengan warna aksen tema bila bukan 1×.
+            val kecepatanAktif = kotlin.math.abs(playbackSpeed - 1f) > 0.01f
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (kecepatanAktif) com.kyora.app.ui.theme.warnaAksen().copy(alpha = 0.88f)
+                        else Color.Black.copy(alpha = 0.46f),
                     )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        aspect.label.uppercase(),
-                        color = Color.White,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.4.sp,
-                    )
-                }
+                    .clickable { onSpeed() }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.Speed,
+                    contentDescription = "Kecepatan tetap",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "${formatSpeed(playbackSpeed)}×",
+                    color = Color.White,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.3.sp,
+                )
+            }
             CircleIconButton(
                 icon = KyoraIcons.Settings,
                 label = "Resolusi",
@@ -2197,11 +2257,6 @@ private fun ResolusiSheet(
                 Spacer(Modifier.height(6.dp))
             }
             Text("Resolusi", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                "Tahan layar kanan untuk maju 2×, kiri untuk mundur 2×",
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 11.sp,
-            )
             if (streams.isEmpty()) {
                 Text(
                     "Episode ini tidak menyediakan pilihan resolusi.",
@@ -2237,6 +2292,132 @@ private fun ResolusiSheet(
                             else -> ""
                         },
                         color = Color.White.copy(alpha = if (terpilih) 0.9f else 0.5f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        Modifier
+                            .size(20.dp)
+                            .clip(CircleShapePlayer)
+                            .background(if (terpilih) Color.White else Color.White.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (terpilih) {
+                            Icon(KyoraIcons.CheckCircle, "Dipilih", tint = aksen, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val KECEPATAN_OPSI = listOf(
+    0.5f to "Lambat",
+    0.75f to "Agak lambat",
+    1f to "Normal",
+    1.25f to "Agak cepat",
+    1.5f to "Cepat",
+    1.75f to "Lebih cepat",
+    2f to "Maksimal",
+)
+
+/** Panel pemilih kecepatan pemutaran tetap — selaras dengan tema & sheet resolusi Kyora. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun KecepatanSheet(
+    currentSpeed: Float,
+    onSelectSpeed: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val aksen = com.kyora.app.ui.theme.warnaAksen()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
+        scrimColor = Color.Black.copy(alpha = 0.6f),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(aksen.copy(alpha = 0.20f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Speed,
+                        contentDescription = null,
+                        tint = aksen,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Kecepatan Tetap",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        "Tersimpan otomatis selama menonton",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(aksen.copy(alpha = 0.12f))
+                    .border(1.dp, aksen.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    KyoraIcons.Info,
+                    contentDescription = null,
+                    tint = aksen,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Tahan layar kanan untuk maju 2×, kiri untuk mundur 2×",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                )
+            }
+            KECEPATAN_OPSI.forEach { (nilai, ket) ->
+                val terpilih = kotlin.math.abs(nilai - currentSpeed) < 0.01f
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (terpilih) aksen else Color.White.copy(alpha = 0.07f))
+                        .clickable { onSelectSpeed(nilai) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${formatSpeed(nilai)}×",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        ket,
+                        color = Color.White.copy(alpha = if (terpilih) 0.9f else 0.55f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
