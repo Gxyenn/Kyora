@@ -3,9 +3,14 @@ package com.kyora.app.ui.components
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -438,5 +443,44 @@ fun androidx.compose.foundation.layout.BoxScope.TitikStatusAvatar(
             .padding(2.dp),
     ) {
         TitikStatus(online, ukuran)
+    }
+}
+
+/**
+ * Tombol bulat mengambang untuk kembali ke pesan paling bawah saat pengguna menggulir ke atas.
+ * Dipisah ke fungsi tingkat atas supaya pemanggilan di dalam `Box` yang berada di dalam `Column`
+ * tidak bentrok dengan receiver implisit `ColumnScope.AnimatedVisibility` (dipakai di ChatScreen,
+ * GlobalChatScreen, dan FloatingChatPopup).
+ */
+@Composable
+fun ChatScrollBottomButton(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 38.dp,
+    onClick: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.8f),
+        exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.8f),
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier
+                .size(size)
+                .shadow(10.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(CircleShape)
+                .background(com.kyora.app.ui.theme.KacaDialog)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.KeyboardArrowDown,
+                contentDescription = "Ke pesan terbaru",
+                tint = KyoraForeground,
+                modifier = Modifier.size(size * 0.53f),
+            )
+        }
     }
 }

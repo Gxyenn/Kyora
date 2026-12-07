@@ -78,7 +78,6 @@ import com.kyora.app.data.censorImageBody
 import com.kyora.app.data.ringkasPesan
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
-import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
@@ -702,20 +701,18 @@ private fun FloatingChatWindow(
                             }
                         }
 
-                        androidx.compose.animation.AnimatedVisibility(
+                        ChatScrollBottomButton(
                             visible = !diBawah,
-                            enter = fadeIn(tween(150)) + scaleIn(tween(150)),
-                            exit = fadeOut(tween(120)) + scaleOut(tween(120)),
+                            size = 32.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(8.dp),
-                        ) {
-                            PopupScrollBottomButton {
+                            onClick = {
                                 scope.launch {
                                     if (itemsList.isNotEmpty()) listState.animateScrollToItem(itemsList.lastIndex)
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
 
@@ -909,20 +906,18 @@ private fun FloatingChatWindow(
                                 }
                             }
 
-                            androidx.compose.animation.AnimatedVisibility(
+                            ChatScrollBottomButton(
                                 visible = !diBawah,
-                                enter = fadeIn(tween(150)) + scaleIn(tween(150)),
-                                exit = fadeOut(tween(120)) + scaleOut(tween(120)),
+                                size = 32.dp,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(8.dp),
-                            ) {
-                                PopupScrollBottomButton {
+                                onClick = {
                                     scope.launch {
                                         if (dmMessages.isNotEmpty()) listState.animateScrollToItem(dmMessages.lastIndex)
                                     }
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                 }
@@ -1173,26 +1168,5 @@ private fun PopupMessageItem(
                 lineHeight = 15.sp,
             )
         }
-    }
-}
-
-@Composable
-private fun PopupScrollBottomButton(onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(32.dp)
-            .shadow(8.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(CircleShape)
-            .background(KyoraCard)
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            KyoraIcons.KeyboardArrowDown,
-            contentDescription = "Ke bawah",
-            tint = KyoraForeground,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
