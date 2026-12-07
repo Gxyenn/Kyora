@@ -954,8 +954,6 @@ private fun PengumumanItem(
                         frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                             pesan.author.id,
                             pesan.author.avatarFrame,
-                            pesan.author.levelRank,
-                            pesan.author.donorRank,
                         ),
                     )
                 }

@@ -678,8 +678,6 @@ private fun BarisPengguna(
             frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                 u.id,
                 u.avatarFrame,
-                u.levelRank,
-                u.donorRank,
             ),
         )
         Spacer(Modifier.width(10.dp))

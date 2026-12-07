@@ -88,9 +88,7 @@ fun UserAvatar(user: KyoraUser, size: Dp = 40.dp, modifier: Modifier = Modifier)
         user.displayName,
         size,
         modifier,
-        // Bingkai peringkat menang atas bingkai pilihan sendiri selama pemiliknya di top 3;
-        // bingkai pilihan tidak hilang, hanya digantikan sementara (tidak pernah bertumpuk).
-        kodeBingkaiUntuk(user.id, user.avatarFrame, user.levelRank, user.donorRank),
+        kodeBingkaiUntuk(user.id, user.avatarFrame),
     )
 
 @Composable
@@ -100,7 +98,7 @@ fun UserAvatar(author: CommentAuthor, size: Dp = 40.dp, modifier: Modifier = Mod
         author.name,
         size,
         modifier,
-        kodeBingkaiUntuk(author.id, author.avatarFrame, author.levelRank, author.donorRank),
+        kodeBingkaiUntuk(author.id, author.avatarFrame),
     )
 
 /** Lencana **admin**: perisai bergradien biru dengan bintang putih. */

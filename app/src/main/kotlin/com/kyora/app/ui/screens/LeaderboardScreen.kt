@@ -75,7 +75,6 @@ import com.kyora.app.ui.components.PapanPeringkat
 import com.kyora.app.ui.components.StateMessage
 import com.kyora.app.ui.components.TagPeringkat
 import com.kyora.app.ui.components.UserAvatar
-import com.kyora.app.ui.components.bingkaiPapan
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraCard
@@ -205,8 +204,6 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                         it.rank, it.donorName, it.avatarUrl,
                                         "Rp${formatRupiah(it.total)}", "${it.count}x donasi",
                                         warnaPeringkat(it.rank),
-                                        // Bingkai & tag peringkat papan Donatur (gaya berbeda dari Level).
-                                        bingkai = bingkaiPapan(PapanPeringkat.DONATUR, it.rank)?.id,
                                     )
                                 },
                             )
@@ -256,7 +253,6 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                         it.rank, it.username, it.avatarUrl,
                                         "Lv.${it.level}", "${formatRupiah(it.xp)} XP",
                                         warnaTier(it.tierIndex),
-                                        bingkai = bingkaiPapan(PapanPeringkat.LEVEL, it.rank)?.id,
                                     )
                                 },
                             )
@@ -841,7 +837,7 @@ private fun KartuPeringkat(
     nilai: String,
     satuan: String,
     tier: String? = null,
-    /** Papan pemilik peringkat ini — menentukan bingkai & tag peringkat top 1–3. */
+    /** Papan pemilik peringkat ini — menentukan tag peringkat top 1–3. */
     papan: PapanPeringkat? = null,
     info: @Composable () -> Unit = {},
 ) {
@@ -876,8 +872,6 @@ private fun KartuPeringkat(
             avatarUrl = avatarUrl.ifBlank { null },
             name = nama,
             size = 36.dp,
-            // Bingkai peringkat top 1–3: papan Level dan Donatur punya keluarga gaya sendiri.
-            frameStyle = papan?.let { bingkaiPapan(it, rank)?.id },
         )
         Spacer(Modifier.width(10.dp))
 

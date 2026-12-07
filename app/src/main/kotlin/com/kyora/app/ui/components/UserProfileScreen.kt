@@ -188,8 +188,6 @@ private fun ProfilIsi(
                     frameStyle = kodeBingkaiUntuk(
                         profile.id,
                         profile.avatarFrame,
-                        profile.levelRank,
-                        profile.donorRank,
                     ),
                 )
             }

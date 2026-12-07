@@ -254,8 +254,6 @@ fun CommentsSection(
                 frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                     me.id,
                     me.avatarFrame,
-                    me.levelRank,
-                    me.donorRank,
                 ),
                 tag = me.tag,
                 publicId = me.publicId,
@@ -697,8 +695,6 @@ private fun CommentItem(
                     frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                         comment.author.id,
                         comment.author.avatarFrame,
-                        comment.author.levelRank,
-                        comment.author.donorRank,
                     ),
                 )
             }

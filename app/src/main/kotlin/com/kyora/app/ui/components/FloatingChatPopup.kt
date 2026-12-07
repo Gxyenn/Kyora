@@ -160,17 +160,20 @@ fun FloatingChatPopupOverlay(
     var jendelaX by remember { mutableFloatStateOf(0f) }
     var jendelaY by remember { mutableFloatStateOf(0f) }
 
+    // Dipasang hanya pada gelembung, tab, dan jendela popup. JANGAN pada lapisan selayar: di Compose,
+    // lapisan teratas yang punya pointerInput menahan semua sentuhan ke aplikasi di bawahnya.
+    val catatSentuhan = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                if (e.type == PointerEventType.Press) sentuhan++
+            }
+        }
+    }
+
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent(PointerEventPass.Initial)
-                        if (e.type == PointerEventType.Press) sentuhan++
-                    }
-                }
-            }
             .imePadding(),
     ) {
         val density = LocalDensity.current
@@ -206,6 +209,7 @@ fun FloatingChatPopupOverlay(
                 totalUnread = totalUnread,
                 modifier = Modifier
                     .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                    .then(catatSentuhan)
                     .pointerInput(minOffsetX, minOffsetY) {
                         detectDragGestures { change, drag ->
                             change.consume()
@@ -229,7 +233,7 @@ fun FloatingChatPopupOverlay(
         ) {
             TabMunculkanIkon(
                 adaPesan = totalUnread > 0,
-                modifier = Modifier.offset { IntOffset(0, offsetY.roundToInt()) },
+                modifier = Modifier.offset { IntOffset(0, offsetY.roundToInt()) }.then(catatSentuhan),
                 onClick = { repo.chatIkonDisembunyikan = false },
             )
         }
@@ -244,6 +248,7 @@ fun FloatingChatPopupOverlay(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .then(catatSentuhan)
                     .background(Color.Black.copy(alpha = 0.16f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

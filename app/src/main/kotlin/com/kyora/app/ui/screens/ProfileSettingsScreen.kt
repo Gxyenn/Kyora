@@ -802,29 +802,13 @@ fun ProfileSettingsScreen(
             if (bolehAturTag) {
                 item {
                     KartuBagian(KyoraIcons.Image, "Bingkai Foto", "Pilih satu gaya bingkai. Langsung dipakai — tanpa tekan Simpan.") {
-                        // Bila pemiliknya sedang di top 1–3 Leaderboard, bingkai peringkat dipakai
-                        // otomatis dan menimpa pilihan sendiri. Dijelaskan di sini supaya tidak
-                        // terlihat seperti "bingkai tidak terpakai".
-                        val catatanSendiri = user?.let { com.kyora.app.data.ProfilLencana[it.id] }
-                        val bingkaiPeringkatAktif = com.kyora.app.ui.components.bingkaiPeringkat(
-                            catatanSendiri?.levelRank ?: user?.levelRank ?: 0,
-                            catatanSendiri?.donorRank ?: user?.donorRank ?: 0,
-                        )
-                        if (bingkaiPeringkatAktif != null) {
-                            Text(
-                                "Kamu sedang di peringkat atas Leaderboard, jadi bingkai “${bingkaiPeringkatAktif.nama}” dipakai otomatis sampai keluar dari top 3.",
-                                color = KyoraPrimary,
-                                fontSize = 10.5.sp,
-                                modifier = Modifier.padding(bottom = 12.dp),
-                            )
-                        }
                         // Pratinjau: foto sendiri dengan bingkai yang sedang dipilih.
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             UserAvatar(
                                 user?.avatarUrl,
                                 user?.displayName ?: "Kamu",
                                 size = 96.dp,
-                                frameStyle = bingkaiPeringkatAktif?.id ?: bingkaiDipilih.ifBlank { null },
+                                frameStyle = bingkaiDipilih.ifBlank { null },
                             )
                         }
                         Spacer(Modifier.height(16.dp))

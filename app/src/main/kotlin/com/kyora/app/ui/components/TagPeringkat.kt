@@ -70,7 +70,7 @@ fun teksTagPapan(papan: PapanPeringkat, rank: Int): String = when (papan) {
 
 /**
  * Tag peringkat yang berlaku di umum untuk sebuah pengguna: prioritas papan Donatur bila ia
- * memegang dua peringkat sekaligus (sama seperti aturan satu bingkai di [bingkaiPeringkat]).
+ * memegang dua peringkat sekaligus.
  * `null` bila ia tidak memegang top 3 mana pun.
  */
 fun tagPeringkat(levelRank: Int, donorRank: Int): Pair<PapanPeringkat, Int>? = when {

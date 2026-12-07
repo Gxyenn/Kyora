@@ -437,8 +437,6 @@ fun ChatScreen(
                         frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                             peerId,
                             lawan?.avatarFrame,
-                            lawan?.levelRank ?: 0,
-                            lawan?.donorRank ?: 0,
                         ),
                     )
                 },

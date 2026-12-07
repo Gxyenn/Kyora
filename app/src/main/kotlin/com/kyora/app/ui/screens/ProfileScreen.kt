@@ -495,8 +495,6 @@ private fun IdentityCard(
                     frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                         userId,
                         avatarFrame,
-                        levelRank,
-                        donorRank,
                     ),
                 )
             }

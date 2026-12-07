@@ -37,7 +37,6 @@ import com.kyora.app.data.DonationLeaderEntry
 import com.kyora.app.data.LevelLeaderEntry
 import com.kyora.app.ui.components.PapanPeringkat
 import com.kyora.app.ui.components.UserAvatar
-import com.kyora.app.ui.components.bingkaiPapan
 import com.kyora.app.ui.theme.KyoraPrimary
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -197,8 +196,6 @@ internal class BarisPapan(
     val nilai: String,
     val keterangan: String,
     val aksen: Color,
-    /** Kode bingkai peringkat (top 1–3) yang dipasang otomatis di podium. */
-    val bingkai: String? = null,
 )
 
 internal val EMAS = Color(0xFFFFC53D)
@@ -380,8 +377,6 @@ private fun BannerIsi(
                         it.rank, it.donorName, it.avatarUrl,
                         "Rp${com.kyora.app.ui.screens.formatRupiah(it.total)}", "${it.count}x donasi",
                         warnaPeringkat(it.rank),
-                        // Bingkai peringkat papan Donatur — gaya berbeda dari papan Level.
-                        bingkai = bingkaiPapan(PapanPeringkat.DONATUR, it.rank)?.id,
                     )
                 }
             } else {
@@ -390,7 +385,6 @@ private fun BannerIsi(
                         it.rank, it.username, it.avatarUrl,
                         "Lv.${it.level}", "${com.kyora.app.ui.screens.formatRupiah(it.xp)} XP",
                         warnaTier(it.tierIndex),
-                        bingkai = bingkaiPapan(PapanPeringkat.LEVEL, it.rank)?.id,
                     )
                 }
             }
@@ -567,12 +561,10 @@ private fun KolomPodium(
                 }
             }
             if (b != null) {
-                // Bingkai peringkat mengikuti posisi podium: juara satu memakai gaya top 1.
                 UserAvatar(
                     avatarUrl = b.avatar.ifBlank { null },
                     name = b.nama,
                     size = ukuranAvatar,
-                    frameStyle = b.bingkai,
                 )
             } else {
                 Box(
