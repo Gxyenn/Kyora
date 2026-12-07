@@ -3939,13 +3939,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /**
      * Peringkat donatur Saweria. **Publik** (tanpa login) karena isinya memang untuk dibagikan.
      *
-     * Query: `period=all|month|week` (bawaan `all`). Hasil di-cache 30 detik di memori fungsi
-     * supaya aplikasi boleh menyegarkan sesering apa pun tanpa membebani database.
+     * Selalu peringkat **keseluruhan**: total semua donasi tertaut per akun, terbesar di atas.
+     * Donasi ulang dengan ID Kyora + email yang sama menambah total akun itu (bukan baris baru).
+     * Parameter `period` sudah dihapus — nilai apa pun diabaikan (aplikasi lama tetap jalan).
+     * Hasil di-cache 30 detik di memori fungsi supaya aplikasi boleh menyegarkan sesering apa
+     * pun tanpa membebani database; cache dikosongkan saat ada donasi baru masuk.
      */
     if (path === "/leaderboard/donations" && method === "GET") {
       await siapkanSkemaDonasi();
-      const diminta = String(q.get("period") ?? "all").trim().toLowerCase();
-      const period = diminta === "month" || diminta === "week" ? diminta : "all";
+      const period = "all";
       const cached = cacheDonasi.get(period);
       if (cached && Date.now() - cached.at < CACHE_DONASI_MS) {
         return ok({ period, entries: cached.data });

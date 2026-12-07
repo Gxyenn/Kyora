@@ -539,33 +539,37 @@ fun WatchScreen(
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(18.dp))
+                                                .clip(RoundedCornerShape(com.kyora.app.ui.components.LIST_CARD_RADIUS))
                                                 .background(KyoraCard)
-                                                .padding(10.dp),
+                                                .padding(12.dp),
                                             verticalAlignment = Alignment.Top,
                                         ) {
                                             if (!posterInfo.isNullOrBlank()) {
+                                                // Ukuran poster sama dengan kartu daftar (LIST_POSTER_*).
                                                 AsyncImage(
                                                     model = posterInfo,
                                                     contentDescription = judulInfo,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier
-                                                        .size(width = 76.dp, height = 108.dp)
-                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .size(
+                                                            width = com.kyora.app.ui.components.LIST_POSTER_W,
+                                                            height = com.kyora.app.ui.components.LIST_POSTER_H,
+                                                        )
+                                                        .clip(RoundedCornerShape(12.dp))
                                                         .background(KyoraBorder.copy(alpha = 0.3f)),
                                                 )
-                                                Spacer(Modifier.width(10.dp))
+                                                Spacer(Modifier.width(12.dp))
                                             }
                                             Column(Modifier.weight(1f)) {
                                                 Text(
                                                     sinopsis.ifBlank { "Deskripsi belum tersedia untuk judul ini." },
                                                     color = KyoraMutedForeground,
-                                                    fontSize = 10.8.sp,
-                                                    lineHeight = 15.sp,
-                                                    maxLines = 4,
+                                                    fontSize = 12.5.sp,
+                                                    lineHeight = 18.sp,
+                                                    maxLines = 5,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
-                                                Spacer(Modifier.height(7.dp))
+                                                Spacer(Modifier.height(8.dp))
                                                 Row(
                                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -1015,30 +1019,33 @@ private fun WatchInfoCardSkeleton() {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(com.kyora.app.ui.components.LIST_CARD_RADIUS))
             .background(KyoraCard)
-            .padding(10.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         com.kyora.app.ui.components.KyoraSkeleton(
-            Modifier.size(width = 76.dp, height = 108.dp),
-            radius = 9.dp,
+            Modifier.size(
+                width = com.kyora.app.ui.components.LIST_POSTER_W,
+                height = com.kyora.app.ui.components.LIST_POSTER_H,
+            ),
+            radius = 12.dp,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            // 4 baris deskripsi (tinggi baris 15dp seperti aslinya).
-            repeat(4) { i ->
+            // 5 baris deskripsi (tinggi baris 18dp seperti aslinya).
+            repeat(5) { i ->
                 com.kyora.app.ui.components.KyoraSkeleton(
-                    Modifier.fillMaxWidth(if (i == 3) 0.55f else 1f).height(10.dp),
+                    Modifier.fillMaxWidth(if (i == 4) 0.55f else 1f).height(12.dp),
                     radius = 5.dp,
                 )
-                if (i < 3) Spacer(Modifier.height(5.dp))
+                if (i < 4) Spacer(Modifier.height(6.dp))
             }
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(56, 44, 34).forEach { w ->
+                listOf(60, 48, 38).forEach { w ->
                     com.kyora.app.ui.components.KyoraSkeleton(
-                        Modifier.size(width = w.dp, height = 15.dp),
+                        Modifier.size(width = w.dp, height = 18.dp),
                         radius = 50.dp,
                     )
                 }
@@ -1123,13 +1130,13 @@ private fun WatchInfoTag(text: String) {
     Text(
         text,
         color = com.kyora.app.ui.theme.KyoraTagTeks,
-        fontSize = 9.sp,
+        fontSize = 10.5.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(com.kyora.app.ui.theme.KyoraTagIsi)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
 

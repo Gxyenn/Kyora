@@ -222,7 +222,7 @@ private fun HistoryRow(
     entry: HistoryEntry,
     onResume: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(com.kyora.app.ui.components.LIST_CARD_RADIUS)
     Row(
         Modifier
             .fillMaxWidth()
@@ -232,12 +232,13 @@ private fun HistoryRow(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Poster penuh sampai tepi kiri & ikut lengkung kartu, sama gaya dengan AnimeListRow/AnimeCard.
+        // Poster penuh sampai tepi kiri & ikut lengkung kartu. Lebar dan lengkungnya sama dengan
+        // AnimeListRow (konstanta bersama), tingginya sedikit lebih rendah karena isinya lebih ringkas.
         Box(
             Modifier
-                .width(66.dp)
+                .width(com.kyora.app.ui.components.LIST_POSTER_W)
                 .fillMaxHeight()
-                .heightIn(min = 90.dp)
+                .heightIn(min = 116.dp)
                 .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
             val poster = entry.poster
@@ -286,58 +287,58 @@ private fun HistoryRow(
                 )
             }
         }
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(12.dp))
         Column(
             Modifier
                 .weight(1f)
-                .padding(vertical = 10.dp),
+                .padding(vertical = 12.dp),
         ) {
             Text(
                 com.kyora.app.data.judulTampil(entry.animeTitle),
                 color = KyoraForeground,
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 17.sp,
+                lineHeight = 19.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 entry.episodeTitle,
                 color = KyoraMutedForeground,
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(3.5.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraBorder)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(entry.progress)
-                        .height(3.5.dp)
+                        .height(4.dp)
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(5.dp))
             Text(
                 "${(entry.progress * 100).toInt()}% ditonton",
                 color = KyoraMutedForeground,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .padding(end = 10.dp)
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .padding(end = 12.dp)
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
                 .background(KyoraPrimary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -345,7 +346,7 @@ private fun HistoryRow(
                 KyoraIcons.PlayArrow,
                 contentDescription = "Lanjutkan",
                 tint = KyoraPrimary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

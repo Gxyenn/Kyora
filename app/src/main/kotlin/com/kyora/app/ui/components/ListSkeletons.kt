@@ -61,7 +61,7 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(horizontal = 13.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(LIST_CARD_RADIUS))
             .background(com.kyora.app.ui.theme.KyoraCard),
     ) {
         KyoraSkeleton(
@@ -70,8 +70,8 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
             dasar = DASAR_SKELETON_KARTU,
         )
         Column(
-            Modifier.weight(1f).height(LIST_POSTER_H).padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.weight(1f).height(LIST_POSTER_H).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 KyoraSkeleton(Modifier.size(width = 48.dp, height = 18.dp), radius = 9.dp, dasar = DASAR_SKELETON_KARTU)
@@ -81,7 +81,6 @@ fun AnimeListRowSkeleton(modifier: Modifier = Modifier) {
             KyoraSkeleton(Modifier.size(width = 56.dp, height = 18.dp), radius = 9.dp, dasar = DASAR_SKELETON_KARTU)
             KyoraSkeleton(Modifier.fillMaxWidth(0.5f).height(14.dp), radius = 5.dp, dasar = DASAR_SKELETON_KARTU)
             KyoraSkeleton(Modifier.fillMaxWidth().height(14.dp), radius = 5.dp, dasar = DASAR_SKELETON_KARTU)
-            KyoraSkeleton(Modifier.fillMaxWidth(0.85f).height(14.dp), radius = 5.dp, dasar = DASAR_SKELETON_KARTU)
         }
     }
 }

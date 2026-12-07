@@ -430,7 +430,7 @@ internal fun parseSchedule(a: JSONArray?): List<ScheduleDay> =
 /**
  * Satu baris Leaderboard Donatur Saweria.
  *
- * `total` adalah akumulasi donasi pada periode yang dipilih (semua / bulan ini / minggu ini).
+ * `total` adalah akumulasi **seluruh** donasi tertaut milik akun itu; donasi ulang menambah total.
  * `userId` terisi hanya bila nama donatur bisa dipetakan ke akun Kyora — kalau tidak, kartu
  * tetap tampil memakai inisial nama donatur.
  */

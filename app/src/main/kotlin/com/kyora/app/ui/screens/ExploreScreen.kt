@@ -188,7 +188,7 @@ private fun KartuFitur(fitur: FiturExplore, onClick: () -> Unit) {
 }
 
 /** Satu baris peringkat di banner, sudah diseragamkan untuk Donatur maupun Level. */
-private class BarisPapan(
+internal class BarisPapan(
     val rank: Int,
     val nama: String,
     val avatar: String,
@@ -197,7 +197,7 @@ private class BarisPapan(
     val aksen: Color,
 )
 
-private val EMAS = Color(0xFFFFC53D)
+internal val EMAS = Color(0xFFFFC53D)
 
 /**
  * Satu set waktu untuk seluruh banner, supaya semua gerakan terasa sepadan:
@@ -235,13 +235,15 @@ private val KILAU_BINTANG = listOf(
 @Composable
 private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     val repo = KyoraApplication.repo
-    var donasi by remember { mutableStateOf<List<DonationLeaderEntry>?>(null) }
-    var level by remember { mutableStateOf<List<LevelLeaderEntry>?>(null) }
+    // Data terakhir yang sudah dimuat dipakai langsung (tanpa "Memuat…"); server hanya ditanya
+    // lagi bila cache-nya sudah kedaluwarsa.
+    var donasi by remember { mutableStateOf(repo.donasiTersimpan()) }
+    var level by remember { mutableStateOf(repo.levelTersimpan(10)) }
     LaunchedEffect(Unit) {
-        repo.leaderboardDonasi("all").onSuccess { donasi = it }.onFailure { donasi = emptyList() }
+        repo.leaderboardDonasi().onSuccess { donasi = it }.onFailure { if (donasi == null) donasi = emptyList() }
     }
     LaunchedEffect(Unit) {
-        repo.leaderboardLevel(10).onSuccess { level = it }.onFailure { level = emptyList() }
+        repo.leaderboardLevel(10).onSuccess { level = it }.onFailure { if (level == null) level = emptyList() }
     }
 
     val dDonasi = donasi
@@ -427,7 +429,7 @@ private fun BannerIsi(
 
 /** Isi satu halaman banner: podium tiga teratas, atau keterangan saat memuat / kosong. */
 @Composable
-private fun PodiumHalaman(baris: List<BarisPapan>?, kosong: String) {
+internal fun PodiumHalaman(baris: List<BarisPapan>?, kosong: String) {
     Box(Modifier.fillMaxWidth().height(TINGGI_PODIUM)) {
         when {
             baris == null -> Text(

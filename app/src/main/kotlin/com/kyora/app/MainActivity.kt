@@ -1154,6 +1154,8 @@ private fun KyoraShell(
                     onExpand = { nav.navigate(Routes.watch(nowPlaying.episodeSlug)) },
                     onClose = { PlayerHub.close() },
                     modifier = Modifier
+                        // Jendela video kecil, menempel di kanan bawah.
+                        .align(Alignment.End)
                         // Diukur SEBELUM padding supaya jaraknya ikut dihitung.
                         .onSizeChanged { ukuran ->
                             com.kyora.app.ui.components.RuangBawah.mini =

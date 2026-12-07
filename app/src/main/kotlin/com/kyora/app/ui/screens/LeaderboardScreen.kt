@@ -97,36 +97,37 @@ import com.kyora.app.ui.theme.KyoraViolet
 fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     val repo = KyoraApplication.repo
     var tab by rememberSaveable { mutableIntStateOf(tabAwal.coerceIn(0, 1)) }
-    var periode by rememberSaveable { mutableStateOf("all") }
-    var daftar by remember { mutableStateOf<List<DonationLeaderEntry>>(emptyList()) }
-    var memuat by remember { mutableStateOf(true) }
+    // Daftar mulai dari cache (bila ada) supaya halaman langsung terisi tanpa "memuat"; server
+    // hanya ditanya lagi bila cache kedaluwarsa atau pengguna menekan "Segarkan".
+    var daftar by remember { mutableStateOf(repo.donasiTersimpan().orEmpty()) }
+    var memuat by remember { mutableStateOf(false) }
     var galat by remember { mutableStateOf<String?>(null) }
     var percobaan by remember { mutableIntStateOf(0) }
     var dialogDonasi by remember { mutableStateOf(false) }
 
-    var daftarLevel by remember { mutableStateOf<List<LevelLeaderEntry>>(emptyList()) }
+    var daftarLevel by remember { mutableStateOf(repo.levelTersimpan().orEmpty()) }
     var memuatLevel by remember { mutableStateOf(false) }
     var galatLevel by remember { mutableStateOf<String?>(null) }
     var percobaanLevel by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(tab, periode, percobaan) {
+    LaunchedEffect(tab, percobaan) {
         if (tab != 0) return@LaunchedEffect
-        memuat = true
+        memuat = daftar.isEmpty()
         galat = null
-        repo.leaderboardDonasi(periode)
+        repo.leaderboardDonasi(paksa = percobaan > 0)
             .onSuccess { daftar = it }
-            .onFailure { galat = it.message ?: "Tidak bisa memuat leaderboard" }
+            .onFailure { if (daftar.isEmpty()) galat = it.message ?: "Tidak bisa memuat leaderboard" }
         memuat = false
     }
 
     // Tab Level punya pemuatan sendiri supaya membuka Donatur tidak menunggu XP.
     LaunchedEffect(tab, percobaanLevel) {
         if (tab != 1) return@LaunchedEffect
-        memuatLevel = true
+        memuatLevel = daftarLevel.isEmpty()
         galatLevel = null
-        repo.leaderboardLevel()
+        repo.leaderboardLevel(paksa = percobaanLevel > 0)
             .onSuccess { daftarLevel = it }
-            .onFailure { galatLevel = it.message ?: "Tidak bisa memuat leaderboard level" }
+            .onFailure { if (daftarLevel.isEmpty()) galatLevel = it.message ?: "Tidak bisa memuat leaderboard level" }
         memuatLevel = false
     }
 
@@ -162,15 +163,6 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
         }
 
         if (tab == 0) {
-            Spacer(Modifier.height(12.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(PERIODE) { (nilai, label) ->
-                    ChipPeriode(label, periode == nilai) { periode = nilai }
-                }
-            }
             Spacer(Modifier.height(4.dp))
 
             Box(Modifier.weight(1f)) {
@@ -199,16 +191,25 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        item {
-                            Text(
-                                "Terima kasih untuk semua yang sudah mendukung Kyora.",
-                                color = KyoraMutedForeground,
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.sp,
-                                modifier = Modifier.padding(bottom = 2.dp),
+                        // Tiga teratas tetap tampil sebagai banner podium seperti di Explore;
+                        // kartu di bawahnya mulai dari peringkat 4.
+                        item(key = "banner-donatur") {
+                            BannerTiga(
+                                label = "DONATUR",
+                                aksen = EMAS,
+                                baris = daftar.map {
+                                    BarisPapan(
+                                        it.rank, it.donorName, it.avatarUrl,
+                                        "Rp${formatRupiah(it.total)}", "${it.count}x donasi",
+                                        warnaPeringkat(it.rank),
+                                    )
+                                },
                             )
                         }
-                        items(daftar, key = { "${it.rank}-${it.donorName}" }) { entri ->
+                        item(key = "catatan-donatur") {
+                            CatatanDaftar("Terima kasih untuk semua yang sudah mendukung Kyora.") { percobaan++ }
+                        }
+                        items(daftar.filter { it.rank > 3 }, key = { "${it.rank}-${it.donorName}" }) { entri ->
                             KartuDonatur(entri)
                         }
                     }
@@ -241,16 +242,25 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        item {
-                            Text(
-                                "Peringkat dari XP tontonan. Akun Developer tidak ikut diperingkat.",
-                                color = KyoraMutedForeground,
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.sp,
-                                modifier = Modifier.padding(bottom = 2.dp),
+                        item(key = "banner-level") {
+                            BannerTiga(
+                                label = "LEVEL",
+                                aksen = KyoraPrimary,
+                                baris = daftarLevel.map {
+                                    BarisPapan(
+                                        it.rank, it.username, it.avatarUrl,
+                                        "Lv.${it.level}", "${formatRupiah(it.xp)} XP",
+                                        warnaTier(it.tierIndex),
+                                    )
+                                },
                             )
                         }
-                        items(daftarLevel, key = { "${it.rank}-${it.userId}" }) { entri ->
+                        item(key = "catatan-level") {
+                            CatatanDaftar("Peringkat dari XP tontonan. Akun Developer tidak ikut diperingkat.") {
+                                percobaanLevel++
+                            }
+                        }
+                        items(daftarLevel.filter { it.rank > 3 }, key = { "${it.rank}-${it.userId}" }) { entri ->
                             KartuLevel(entri)
                         }
                     }
@@ -268,11 +278,86 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     }
 }
 
-private val PERIODE = listOf(
-    "all" to "Semua",
-    "month" to "Bulan ini",
-    "week" to "Minggu ini",
-)
+/**
+ * Banner podium tiga teratas di halaman Leaderboard — gaya yang sama dengan banner Explore
+ * (bingkai mewah, semburat warna, podium 2 · 1 · 3), hanya tanpa pager karena satu tab satu banner.
+ */
+@Composable
+private fun BannerTiga(label: String, aksen: Color, baris: List<BarisPapan>) {
+    val bentuk = RoundedCornerShape(28.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .bingkaiMewah(aksen = aksen, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
+            .clip(bentuk)
+            .background(
+                Brush.verticalGradient(
+                    listOf(aksen.copy(alpha = 0.24f), aksen.copy(alpha = 0.06f), KyoraCard),
+                ),
+            )
+            .padding(top = 14.dp, bottom = 10.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(KyoraIcons.Star, contentDescription = null, tint = aksen, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "TOP 3",
+                color = KyoraForeground,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label,
+                color = aksen,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(aksen.copy(alpha = 0.16f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        PodiumHalaman(baris, kosong = "")
+    }
+}
+
+/** Baris keterangan di atas daftar, dengan tombol kecil untuk menyegarkan data secara manual. */
+@Composable
+private fun CatatanDaftar(teks: String, onSegarkan: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            teks,
+            color = KyoraMutedForeground,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Segarkan",
+            color = KyoraPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(KyoraPrimary.copy(alpha = 0.14f))
+                .clickable(onClick = onSegarkan)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
 
 @Composable
 private fun TombolDonate(onClick: () -> Unit) {
@@ -614,22 +699,6 @@ private fun TabLeaderboard(
             fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
         )
     }
-}
-
-@Composable
-private fun ChipPeriode(label: String, aktif: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (aktif) Color.White else KyoraMutedForeground,
-        fontSize = 12.sp,
-        fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (aktif) KyoraPrimary else KyoraCard)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    )
 }
 
 @Composable

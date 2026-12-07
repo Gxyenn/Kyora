@@ -934,13 +934,56 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean("popup_level", true)
         set(v) = prefs.edit().putBoolean("popup_level", v).apply()
 
-    /** Peringkat donatur Saweria untuk periode `all`, `month`, atau `week`. */
-    suspend fun leaderboardDonasi(period: String): Result<List<DonationLeaderEntry>> =
-        cloud.leaderboardDonasi(period)
+    /**
+     * Cache leaderboard di memori, dipakai bersama banner Explore dan halaman Leaderboard.
+     *
+     * Selama cache masih segar ([UMUR_CACHE_LEADERBOARD_MS]) server tidak ditanya lagi, jadi
+     * membuka-tutup Explore/Leaderboard tidak memuat ulang terus. Penyegaran manual memakai
+     * `paksa = true`. Data lama tetap boleh ditampilkan lebih dulu lewat [donasiTersimpan] dan
+     * [levelTersimpan] sementara data baru dimuat.
+     */
+    private class CacheDaftar<T>(val at: Long, val limit: Int, val data: List<T>)
+
+    @Volatile private var cacheDonasi: CacheDaftar<DonationLeaderEntry>? = null
+    @Volatile private var cacheLevel: CacheDaftar<LevelLeaderEntry>? = null
+    private val UMUR_CACHE_LEADERBOARD_MS = 120_000L
+
+    /** Daftar donatur terakhir yang berhasil dimuat (boleh sudah lama), atau null bila belum ada. */
+    fun donasiTersimpan(): List<DonationLeaderEntry>? = cacheDonasi?.data
+
+    /** Daftar Level terakhir yang berhasil dimuat (boleh sudah lama), atau null bila belum ada. */
+    fun levelTersimpan(limit: Int = 100): List<LevelLeaderEntry>? =
+        cacheLevel?.takeIf { it.limit >= limit }?.data?.take(limit)
+
+    /** Peringkat donatur Saweria, diurutkan dari total donasi terbesar. */
+    suspend fun leaderboardDonasi(paksa: Boolean = false): Result<List<DonationLeaderEntry>> {
+        val c = cacheDonasi
+        if (!paksa && c != null && System.currentTimeMillis() - c.at < UMUR_CACHE_LEADERBOARD_MS) {
+            return Result.success(c.data)
+        }
+        return cloud.leaderboardDonasi("all").onSuccess {
+            cacheDonasi = CacheDaftar(System.currentTimeMillis(), 0, it)
+        }
+    }
 
     /** Peringkat Level (XP). Developer utama sudah dikecualikan di server. */
-    suspend fun leaderboardLevel(limit: Int = 100): Result<List<LevelLeaderEntry>> =
-        cloud.leaderboardLevel(limit)
+    suspend fun leaderboardLevel(limit: Int = 100, paksa: Boolean = false): Result<List<LevelLeaderEntry>> {
+        val c = cacheLevel
+        if (!paksa && c != null && c.limit >= limit &&
+            System.currentTimeMillis() - c.at < UMUR_CACHE_LEADERBOARD_MS
+        ) {
+            return Result.success(c.data.take(limit))
+        }
+        return cloud.leaderboardLevel(limit).onSuccess {
+            val lama = cacheLevel
+            // Daftar kecil milik banner tidak boleh menimpa daftar lengkap yang masih segar.
+            val lamaMasihSegar = lama != null &&
+                System.currentTimeMillis() - lama.at < UMUR_CACHE_LEADERBOARD_MS
+            if (lama == null || limit >= lama.limit || !lamaMasihSegar) {
+                cacheLevel = CacheDaftar(System.currentTimeMillis(), limit, it)
+            }
+        }
+    }
 
     /** Detik tontonan yang belum diterima server. */
     fun xpTertunda(userId: String): Int = prefs.getInt("xp_tertunda_$userId", 0)

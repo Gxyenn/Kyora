@@ -172,8 +172,11 @@ fun AnimeCard(
 }
 
 /** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 108.dp
-internal val LIST_POSTER_H = 156.dp
+internal val LIST_POSTER_W = 92.dp
+internal val LIST_POSTER_H = 132.dp
+
+/** Lengkung kartu daftar (anime, riwayat) — satu nilai supaya semua kartu daftar seragam. */
+internal val LIST_CARD_RADIUS = 22.dp
 
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
@@ -193,7 +196,7 @@ fun AnimeListRow(
     modifier: Modifier = Modifier,
     index: Int? = null,
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(LIST_CARD_RADIUS)
     val judul = com.kyora.app.data.judulTampil(anime)
     val jumlahEps = (anime.totalEpisodes ?: EpisodeBadgeText(anime.episode))
         ?.trim()?.takeIf { it.isNotBlank() }
@@ -254,8 +257,8 @@ fun AnimeListRow(
             Modifier
                 .weight(1f)
                 .heightIn(min = LIST_POSTER_H)
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             val status = anime.status?.takeIf { it.isNotBlank() }
             val tanggal = anime.tanggal?.takeIf { it.isNotBlank() }
@@ -274,9 +277,9 @@ fun AnimeListRow(
             Text(
                 judul,
                 color = KyoraForeground,
-                fontSize = 18.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 22.sp,
+                lineHeight = 20.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -293,27 +296,27 @@ fun AnimeListRow(
                         Text(
                             it,
                             color = KyoraMutedForeground,
-                            fontSize = 14.sp,
+                            fontSize = 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                     if (studio != null && skor != null) {
-                        Text("  •  ", color = KyoraMutedForeground, fontSize = 14.sp)
+                        Text("  •  ", color = KyoraMutedForeground, fontSize = 12.5.sp)
                     }
                     skor?.let {
                         Icon(
                             KyoraIcons.Star,
                             contentDescription = "Skor",
                             tint = KyoraGold,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             formatScore(it),
                             color = KyoraForeground,
-                            fontSize = 14.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -323,9 +326,9 @@ fun AnimeListRow(
                 Text(
                     it,
                     color = KyoraMutedForeground,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    maxLines = 3,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
