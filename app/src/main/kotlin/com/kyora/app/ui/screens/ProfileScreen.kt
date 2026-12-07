@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import com.kyora.app.ui.components.latarGelembung
+import com.kyora.app.ui.components.pudarBawahTransparan
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.background
@@ -414,7 +415,8 @@ private fun IdentityCard(
             ProfileBackdrop(
                 url = backgroundUrl,
                 blur = backgroundBlur,
-                modifier = Modifier.fillMaxWidth().height(232.dp),
+                modifier = Modifier.fillMaxWidth().height(232.dp)
+                    .pudarBawahTransparan(),
                 radius = 0.dp,
                 type = backgroundType,
                 scale = backgroundScale,

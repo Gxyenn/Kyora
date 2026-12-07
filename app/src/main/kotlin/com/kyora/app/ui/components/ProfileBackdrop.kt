@@ -261,7 +261,6 @@ fun PudarBawahSampul(
     tinggi: Dp = 150.dp,
     tinggiSampul: Dp = 232.dp,
 ) {
-    val latar = com.kyora.app.ui.theme.KyoraBackground
     Box(modifier.fillMaxWidth().height(tinggi).clipToBounds()) {
         if (!url.isNullOrBlank() && type != "video") {
             Box(
@@ -274,8 +273,10 @@ fun PudarBawahSampul(
                         drawRect(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                0.45f to Color.Black.copy(alpha = 0.55f),
-                                1f to Color.Black,
+                                0.40f to Color.Black.copy(alpha = 0.65f),
+                                0.70f to Color.Black.copy(alpha = 0.45f),
+                                0.88f to Color.Black.copy(alpha = 0.12f),
+                                1f to Color.Transparent,
                             ),
                             blendMode = BlendMode.DstIn,
                         )
@@ -300,18 +301,30 @@ fun PudarBawahSampul(
                 )
             }
         }
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.30f to latar.copy(alpha = 0.30f),
-                        0.55f to latar.copy(alpha = 0.68f),
-                        0.78f to latar.copy(alpha = 0.92f),
-                        1f to latar,
-                    ),
-                ),
-        )
     }
 }
+
+
+/**
+ * Memudarkan **tepi bawah** konten (sampul profil, termasuk video) jadi benar-benar transparan,
+ * bukan berubah ke satu warna tertentu. Dengan begitu sampul menyatu dengan latar halaman apa pun
+ * (gradasi ungu, hitam, tema lain) dan tidak meninggalkan garis. Titik-titiknya dibuat bertahap
+ * (eased) supaya tidak ada pita samar di ujung gradien.
+ */
+fun Modifier.pudarBawahTransparan(mulai: Float = 0.42f): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Black,
+                mulai to Color.Black,
+                mulai + (1f - mulai) * 0.25f to Color.Black.copy(alpha = 0.86f),
+                mulai + (1f - mulai) * 0.50f to Color.Black.copy(alpha = 0.58f),
+                mulai + (1f - mulai) * 0.75f to Color.Black.copy(alpha = 0.26f),
+                mulai + (1f - mulai) * 0.90f to Color.Black.copy(alpha = 0.07f),
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }

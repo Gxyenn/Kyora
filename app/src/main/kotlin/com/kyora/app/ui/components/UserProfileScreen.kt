@@ -117,7 +117,8 @@ private fun ProfilIsi(
             ProfileBackdrop(
                 url = profile.backgroundUrl,
                 blur = profile.backgroundBlur,
-                modifier = Modifier.fillMaxWidth().height(232.dp),
+                modifier = Modifier.fillMaxWidth().height(232.dp)
+                    .pudarBawahTransparan(),
                 radius = 0.dp,
                 type = profile.backgroundType,
                 scale = profile.backgroundScale,

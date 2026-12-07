@@ -156,7 +156,7 @@ fun LibraryScreen(
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 128.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(history, key = { it.episodeSlug }) { entry ->
                         // Menekan kartu riwayat mana pun langsung melanjutkan ke episode itu di
@@ -221,17 +221,17 @@ private fun HistoryRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(22.dp))
             // Kartu transparan: mengikuti latar, bukan blok warna dengan gradasi.
             .background(com.kyora.app.ui.theme.KacaBrush)
             .clickable { onResume() }
-            .padding(12.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(width = 76.dp, height = 106.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .size(width = 104.dp, height = 146.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(KyoraBorder)
         ) {
             entry.poster?.let {
@@ -243,14 +243,14 @@ private fun HistoryRow(
                 )
             }
         }
-        Spacer(Modifier.width(13.dp))
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 com.kyora.app.data.judulTampil(entry.animeTitle),
                 color = KyoraForeground,
-                fontSize = 14.5.sp,
+                fontSize = 16.5.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 19.sp,
+                lineHeight = 22.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -258,20 +258,20 @@ private fun HistoryRow(
             Text(
                 entry.episodeTitle,
                 color = KyoraMutedForeground,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(7.dp)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraBorder)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(entry.progress)
-                        .height(5.dp)
+                        .height(7.dp)
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 )
@@ -280,13 +280,13 @@ private fun HistoryRow(
             Text(
                 "${(entry.progress * 100).toInt()}% ditonton",
                 color = KyoraMutedForeground,
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(42.dp)
+                .size(48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(KyoraPrimary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
@@ -295,7 +295,7 @@ private fun HistoryRow(
                 KyoraIcons.PlayArrow,
                 contentDescription = "Lanjutkan",
                 tint = KyoraPrimary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
     }

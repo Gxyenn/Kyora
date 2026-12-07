@@ -97,7 +97,7 @@ import com.kyora.app.ui.theme.KyoraViolet
 fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     val repo = KyoraApplication.repo
     var tab by rememberSaveable { mutableIntStateOf(tabAwal.coerceIn(0, 1)) }
-    var periode by rememberSaveable { mutableStateOf("all") }
+    val periode = "all"
     var daftar by remember { mutableStateOf<List<DonationLeaderEntry>>(emptyList()) }
     var memuat by remember { mutableStateOf(true) }
     var galat by remember { mutableStateOf<String?>(null) }
@@ -111,7 +111,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
 
     // Cache dulu: data yang sudah pernah dimuat tampil seketika tanpa spinner. Server hanya
     // dipanggil bila cache basi (>3 menit), belum ada, atau pengguna menekan "Coba lagi".
-    LaunchedEffect(tab, periode, percobaan) {
+    LaunchedEffect(tab, percobaan) {
         if (tab != 0) return@LaunchedEffect
         val cache = repo.cacheLeaderboardDonasi(periode)
         galat = null
@@ -179,16 +179,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
         }
 
         if (tab == 0) {
-            Spacer(Modifier.height(12.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(PERIODE) { (nilai, label) ->
-                    ChipPeriode(label, periode == nilai) { periode = nilai }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
 
             Box(Modifier.weight(1f)) {
                 when {
@@ -229,7 +220,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                 modifier = Modifier.padding(bottom = 2.dp),
                             )
                         }
-                        items(daftar, key = { "${it.rank}-${it.donorName}" }) { entri ->
+                        items(daftar.drop(3), key = { "${it.rank}-${it.donorName}" }) { entri ->
                             KartuDonatur(entri)
                         }
                     }
@@ -266,16 +257,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                         item(key = "podium-level") {
                             BannerPodiumLeaderboard(1, barisPodiumLevel(daftarLevel))
                         }
-                        item {
-                            Text(
-                                "Peringkat dari XP tontonan. Akun Developer tidak ikut diperingkat.",
-                                color = KyoraMutedForeground,
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.sp,
-                                modifier = Modifier.padding(bottom = 2.dp),
-                            )
-                        }
-                        items(daftarLevel, key = { "${it.rank}-${it.userId}" }) { entri ->
+                        items(daftarLevel.drop(3), key = { "${it.rank}-${it.userId}" }) { entri ->
                             KartuLevel(entri)
                         }
                     }
@@ -292,12 +274,6 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
         )
     }
 }
-
-private val PERIODE = listOf(
-    "all" to "Semua",
-    "month" to "Bulan ini",
-    "week" to "Minggu ini",
-)
 
 @Composable
 private fun TombolDonate(onClick: () -> Unit) {
@@ -639,22 +615,6 @@ private fun TabLeaderboard(
             fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
         )
     }
-}
-
-@Composable
-private fun ChipPeriode(label: String, aktif: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (aktif) Color.White else KyoraMutedForeground,
-        fontSize = 12.sp,
-        fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (aktif) KyoraPrimary else KyoraCard)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    )
 }
 
 @Composable
