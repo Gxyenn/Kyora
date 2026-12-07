@@ -1,5 +1,8 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
 /**
  * **Tag peringkat Leaderboard** — pita kecil "JUARA 1/2/3" dan "TOP DONATUR" untuk pemegang
  * top 1–3 di papan Level maupun papan Donatur.
