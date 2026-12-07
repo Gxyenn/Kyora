@@ -224,10 +224,11 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
+            .bingkaiMewah(aksen = aksen, bentuk = bentuk, tebal = 1.5.dp, cahaya = 12.dp)
             .clip(bentuk)
             .background(
                 Brush.verticalGradient(
-                    listOf(aksen.copy(alpha = 0.16f), KyoraCard),
+                    listOf(aksen.copy(alpha = 0.18f), KyoraCard),
                 )
             )
             .kyoraClickable { onBuka(pager.currentPage) }

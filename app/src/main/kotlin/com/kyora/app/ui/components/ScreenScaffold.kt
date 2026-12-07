@@ -195,13 +195,16 @@ fun PagedAnimeList(
     contentPadding: PaddingValues = PaddingValues(bottom = 108.dp),
     onEndReached: suspend () -> Unit,
 ) {
-    // Khusus Pencarian: kartu poster gaya Home (kisi 3 kolom). Layar lain memakai baris daftar.
-    PagedAnimeGrid(
+    // Pencarian dan Genre memakai kartu daftar yang sama dengan Browse/Jadwal. `numbered = false`
+    // memilih implementasi baris di bawah; `contentPadding` sudah tetap (bawah 108 dp).
+    PagedAnimeList(
         pager = pager,
         onOpen = onOpen,
         modifier = modifier,
+        listState = listState,
+        numbered = false,
         header = header,
-        contentPadding = contentPadding,
+        skipFirst = false,
         onEndReached = onEndReached,
     )
 }

@@ -2,7 +2,17 @@ package com.kyora.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -533,6 +543,48 @@ private fun KartuDonatur(entri: DonationLeaderEntry) {
 }
 
 /**
+ * Bingkai **mewah**: tepi berlapis logam dengan kilau yang menyapu pelan, ditambah cahaya halus
+ * di sekelilingnya. Warna dasar diambil dari [aksen] (medali atau tier), kilaunya putih hangat.
+ *
+ * Kilau digeser lewat gradien berulang (`TileMode.Repeated`) dengan jarak tetap dalam piksel,
+ * jadi tidak perlu tahu ukuran kartu. [bergerak] = false memberi bingkai logam statis.
+ */
+@Composable
+internal fun Modifier.bingkaiMewah(
+    aksen: Color,
+    bentuk: Shape,
+    tebal: androidx.compose.ui.unit.Dp = 1.5.dp,
+    bergerak: Boolean = true,
+    cahaya: androidx.compose.ui.unit.Dp = 10.dp,
+): Modifier {
+    val fase = if (bergerak) {
+        rememberInfiniteTransition(label = "kilauBingkai").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart),
+            label = "faseKilau",
+        ).value
+    } else 0f
+    val jarak = 900f
+    val kilau = Color(0xFFFFF4D6)
+    val sikat = Brush.linearGradient(
+        colors = listOf(
+            aksen.copy(alpha = 0.35f),
+            aksen,
+            kilau.copy(alpha = 0.95f),
+            aksen,
+            aksen.copy(alpha = 0.35f),
+        ),
+        start = Offset(fase * jarak, 0f),
+        end = Offset(fase * jarak + jarak, jarak * 0.45f),
+        tileMode = TileMode.Repeated,
+    )
+    return this
+        .shadow(cahaya, bentuk, ambientColor = aksen, spotColor = aksen)
+        .border(tebal, sikat, bentuk)
+}
+
+/**
  * Lencana peringkat bersama (kartu, banner Explore): tiga teratas berupa lingkaran penuh warna
  * medali, sisanya lingkaran kaca netral berisi angka. Tanpa bingkai.
  */
@@ -558,8 +610,8 @@ internal fun LencanaPeringkat(rank: Int, ukuran: androidx.compose.ui.unit.Dp = 3
 /**
  * Kartu peringkat bersama untuk tab Donatur dan Level.
  *
- * Gaya Kyora: latar [KyoraCard] membulat, **tanpa border**. Tiga teratas dibedakan lewat semburat
- * warna medali yang memudar dari kiri, bukan garis tepi.
+ * Gaya Kyora: latar [KyoraCard] membulat. Tiga teratas diberi semburat warna medali yang memudar
+ * dari kiri plus [bingkaiMewah] (tepi logam berkilau); peringkat lain polos tanpa bingkai.
  */
 @Composable
 private fun KartuPeringkat(
@@ -575,13 +627,24 @@ private fun KartuPeringkat(
 ) {
     val bentuk = RoundedCornerShape(22.dp)
     val latar = if (rank <= 3) {
-        Brush.horizontalGradient(listOf(aksen.copy(alpha = 0.16f), KyoraCard, KyoraCard))
+        Brush.horizontalGradient(listOf(aksen.copy(alpha = if (rank == 1) 0.24f else 0.16f), KyoraCard, KyoraCard))
     } else {
         Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
     }
+    // Tiga teratas diberi bingkai mewah: juara satu berkilau bergerak, dua dan tiga logam statis.
+    val bingkai = if (rank <= 3) {
+        Modifier.bingkaiMewah(
+            aksen = aksen,
+            bentuk = bentuk,
+            tebal = if (rank == 1) 1.8.dp else 1.2.dp,
+            bergerak = rank == 1,
+            cahaya = if (rank == 1) 12.dp else 6.dp,
+        )
+    } else Modifier
     Row(
         Modifier
             .fillMaxWidth()
+            .then(bingkai)
             .clip(bentuk)
             .background(latar)
             .padding(horizontal = 12.dp, vertical = 12.dp),

@@ -72,14 +72,14 @@ private fun BrowseScaffold(
         Box(Modifier.padding(bottom = 10.dp)) { chips() }
         Box(Modifier.weight(1f)) {
             when {
-                pager.loading -> com.kyora.app.ui.components.SkeletonGrid(count = 9)
+                pager.loading -> com.kyora.app.ui.components.AnimeListSkeleton(count = 6)
                 pager.error != null -> ErrorState(pager.error!!, onRetry)
                 pager.items.isEmpty() -> com.kyora.app.ui.components.StateMessage(title = emptyText)
-                else -> com.kyora.app.ui.components.PagedAnimeGrid(
+                else -> PagedAnimeList(
                     pager = pager,
                     onOpen = onOpen,
-                    // Padding 16 dp sudah dipasang oleh kolom induk.
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 108.dp),
+                    // Padding 16 dp sudah dipasang oleh kolom induk; baris daftar melebarkan dirinya.
+                    numbered = false,
                     onEndReached = { pager.loadMore() },
                 )
             }
