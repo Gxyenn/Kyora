@@ -624,16 +624,22 @@ class KyoraCloud {
         Unit
     }
 
-    /** Jumlah belum dibaca untuk lonceng (komentar) dan ikon Chat (DM + global). */
+    /** Jumlah belum dibaca untuk lonceng (komentar), ikon Chat, dan popup chat mengambang. */
     suspend fun unreadCounts(): Result<UnreadCounts> = runCatching {
         val data = call("GET", "/chat/unread").optJSONObject("data")
         val hasil = parseUnreadCounts(data)
-        // Chat Global tidak punya penanda — hanya Pengumuman. Server lama masih menghitung semua
-        // room, jadi angkanya dihitung ulang dari daftar room.
-        if (data?.has("announcement") == true) {
-            hasil.copy(global = data.optInt("announcement", 0))
+        if (data?.has("global_chat") == true) {
+            hasil
         } else {
-            hasil.copy(global = globalRooms().getOrNull()?.sumOf { it.unread } ?: 0)
+            val rooms = globalRooms().getOrNull()
+            if (rooms != null) {
+                hasil.copy(
+                    global = rooms.filter { it.isAnnouncement }.sumOf { it.unread },
+                    globalChat = rooms.filterNot { it.isAnnouncement }.sumOf { it.unread },
+                )
+            } else {
+                hasil
+            }
         }
     }
 

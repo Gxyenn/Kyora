@@ -657,6 +657,13 @@ private fun KyoraShell(
             kotlinx.coroutines.delay(30_000)
         }
     }
+    LaunchedEffect(appDepan, idAkunPing) {
+        if (!appDepan || idAkunPing == null) return@LaunchedEffect
+        while (true) {
+            runCatching { repo.refreshUnread() }
+            kotlinx.coroutines.delay(10_000)
+        }
+    }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (repo.isSignedIn) repo.pullFromCloud()
@@ -1126,9 +1133,13 @@ private fun KyoraShell(
         // Tumpukan bawah: Mini Player (kalau ada yang diputar) di atas navbar.
         // Di layar chat, Mini Player ikut naik bersama keyboard dan tetap di atas kolom tulis.
         val diChat = route == Routes.CHAT || route == Routes.GLOBAL_CHAT
+        var tinggiBilahBawah by remember { mutableStateOf(0.dp) }
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .onSizeChanged { ukuran ->
+                    tinggiBilahBawah = with(density) { ukuran.height.toDp() }
+                }
                 .then(
                     if (diChat) Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                     else Modifier
@@ -1165,6 +1176,23 @@ private fun KyoraShell(
                 )
             }
         }
+
+        // Popup chat mengambang kecil di dalam aplikasi (menghilang di Chat Manager, Chat Global, dll).
+        val layarChatTersembunyi = route in setOf(
+            Routes.CHAT,
+            Routes.GLOBAL_CHAT,
+            Routes.CHAT_MANAGER,
+            Routes.SYSTEM,
+            Routes.WATCH,
+            Routes.LOGIN,
+        )
+        com.kyora.app.ui.components.FloatingChatPopupOverlay(
+            visible = repo.isSignedIn && repo.chatPopupAktif && profileId == null && !layarChatTersembunyi,
+            bottomClearance = tinggiBilahBawah,
+            onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) { launchSingleTop = true } },
+            onOpenGlobalRoom = { roomId -> nav.bukaGlobal(roomId) },
+            onOpenPrivateChat = { peerId, name, avatar -> nav.bukaChat(peerId, name, avatar) },
+        )
 
         // Halaman profil tampil di lapisan paling atas, dari layar mana pun. Masuk dan keluar
         // dengan geser samping seperti halaman biasa (bukan popup bawah).

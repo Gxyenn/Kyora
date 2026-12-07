@@ -563,6 +563,100 @@ function siapkanSkemaDonasi(): Promise<void> {
   return skemaDonasiSiap;
 }
 
+const SKEMA_SYNC = `
+SELECT pg_advisory_xact_lock(20261208);
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS dev_tag_style   TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS admin_tag_style TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_frame    TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS public.anime_mal (
+  anime_slug TEXT        PRIMARY KEY,
+  mal_id     INTEGER,
+  durasi     INTEGER,
+  judul      TEXT        NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE public.anime_mal ADD COLUMN IF NOT EXISTS durasi INTEGER;
+
+CREATE TABLE IF NOT EXISTS public.skip_times (
+  id             UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
+  anime_slug     TEXT             NOT NULL,
+  episode_number TEXT             NOT NULL DEFAULT '',
+  op_start       DOUBLE PRECISION,
+  op_end         DOUBLE PRECISION,
+  ed_start       DOUBLE PRECISION,
+  ed_end         DOUBLE PRECISION,
+  sumber         TEXT             NOT NULL DEFAULT 'aniskip',
+  updated_at     TIMESTAMPTZ      NOT NULL DEFAULT now(),
+  UNIQUE (anime_slug, episode_number)
+);
+CREATE INDEX IF NOT EXISTS skip_times_slug_idx ON public.skip_times (anime_slug, episode_number);
+
+CREATE TABLE IF NOT EXISTS public.skip_seek_samples (
+  id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  anime_slug     TEXT        NOT NULL,
+  episode_number TEXT        NOT NULL DEFAULT '',
+  dari           INTEGER     NOT NULL,
+  ke             INTEGER     NOT NULL,
+  user_id        TEXT        NOT NULL DEFAULT '',
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS skip_seek_samples_ep_idx ON public.skip_seek_samples (anime_slug, episode_number, created_at DESC);
+
+ALTER TABLE public.anime_mal         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.skip_times        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.skip_seek_samples ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.anime_mal         FROM anon, authenticated;
+REVOKE ALL ON public.skip_times        FROM anon, authenticated;
+REVOKE ALL ON public.skip_seek_samples FROM anon, authenticated;
+
+DO $$
+DECLARE c_name text;
+BEGIN
+  SELECT conname INTO c_name
+  FROM pg_constraint
+  WHERE conrelid = 'public.global_messages'::regclass
+    AND contype = 'c'
+    AND pg_get_constraintdef(oid) ILIKE '%body%';
+  IF c_name IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE public.global_messages DROP CONSTRAINT %I', c_name);
+  END IF;
+  ALTER TABLE public.global_messages
+    ADD CONSTRAINT global_messages_body_check CHECK (char_length(body) BETWEEN 1 AND 2000);
+EXCEPTION WHEN undefined_table THEN
+  NULL;
+END $$;
+
+DO $$
+BEGIN
+  REVOKE ALL ON public.user_xp FROM anon, authenticated;
+EXCEPTION WHEN undefined_table THEN
+  NULL;
+END $$;
+
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaSyncSiap: Promise<void> | null = null;
+
+function siapkanSkemaSync(): Promise<void> {
+  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  if (!dbUrl) return Promise.resolve();
+  skemaSyncSiap ??= (async () => {
+    const db = postgres(dbUrl, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_SYNC);
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaSyncSiap = null;
+    throw e;
+  });
+  return skemaSyncSiap;
+}
+
 
 /**
  * Panggil PostgREST memakai service role key.
@@ -2644,6 +2738,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (!SUPABASE_URL || !SERVICE_KEY) {
       return fail(500, "SUPABASE_URL / SERVICE_ROLE_KEY tidak tersedia");
     }
+    await siapkanSkemaSync().catch(() => {});
 
 
     /* ------------------------------------------------------------------------ upload ---- */
@@ -2714,21 +2809,13 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const r = me.row ?? {};
       return ok({
-        id: me.id.sub,
-        // ID publik: dibaca dari baris tersimpan. Kalau baris ini belum punya (data lama),
-        // `identifyAndSave` di atas sudah membuatkannya lewat upsertUser.
-        public_id: r.public_id ?? "",
-        email: me.id.email,
-        name: r.name || me.id.name || "Pengguna",
-        username: r.username ?? "",
-        avatar_url: proxyAvatar(r.avatar_url ?? me.id.avatar ?? ""),
-        google_avatar: r.google_avatar ?? "",
-        role: resolveRole(me.id.email, r.role),
-        tag: r.tag ?? "",
-        is_developer: isDeveloperRow(r),
-        dev_tag_style: r.dev_tag_style ?? "",
-        admin_tag_style: r.admin_tag_style ?? "",
-        avatar_frame: bingkaiSah(r),
+        ...mapUser({
+          ...r,
+          id: me.id.sub,
+          email: me.id.email,
+          name: r.name || me.id.name || "Pengguna",
+          avatar_url: r.avatar_url ?? me.id.avatar ?? "",
+        }),
       });
     }
 
@@ -3114,9 +3201,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const created = mapComment(inserted[0]);
       created.author = {
         id: me.id.sub,
-        name: me.row?.name || "Pengguna",
+        name: namaTampil(me.row),
         avatar_url: proxyAvatar(me.row?.avatar_url),
         role: resolveRole(me.id.email, me.row?.role),
+        username: me.row?.username ?? "",
+        public_id: me.row?.public_id ?? "",
+        tag: me.row?.tag ?? "",
+        is_developer: isDeveloperRow(me.row),
+        dev_tag_style: me.row?.dev_tag_style ?? "",
+        admin_tag_style: me.row?.admin_tag_style ?? "",
+        avatar_frame: bingkaiSah(me.row),
+        is_owner: OWNER_EMAILS.has(String(me.id.email ?? "").trim().toLowerCase()),
       };
       return ok(created);
     }
@@ -3607,7 +3702,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             admin_tag_style: u?.admin_tag_style ?? "",
             online: sedangOnline(u?.last_seen_at),
             kind: r.kind === "feedback" ? "feedback" : "chat",
-            last: r.body ?? "",
+            last: proksikanGambar(r.body ?? ""),
             last_at: ms(r.created_at),
             unread: r.user_id === me.sub && !r.is_read ? 1 : 0,
           });
@@ -3631,9 +3726,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /**
      * Jumlah yang belum dibaca, dipisah per jenis.
      *
-     * Dipakai aplikasi untuk dua penanda berbeda: **lonceng** (komentar) dan **ikon Chat**
-     * (percakapan pribadi + chat global). Dengan satu panggilan, aplikasi tidak perlu tiga
-     * permintaan hanya untuk menggambar dua badge.
+     * Dipakai aplikasi untuk lonceng (komentar), ikon Chat, dan popup chat mengambang
+     * (percakapan pribadi + pengumuman + chat global).
      */
     if (path === "/chat/unread" && method === "GET") {
       const me = await identify(req, q.get("sub"), q.get("email"));
@@ -3653,11 +3747,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         );
         masukan = fb.length;
       }
-      // Chat global: pesan yang lebih baru daripada penanda "sudah dibaca" milik pengguna.
-      let global = 0;
+      // Chat global & pengumuman: pesan yang lebih baru daripada penanda "sudah dibaca" milik pengguna.
+      let announcement = 0;
+      let globalChat = 0;
       try {
-        // Hanya channel Pengumuman yang diberi penanda; Chat Global tidak punya notifikasi.
-        const rooms = await rows("global_rooms?select=id&is_active=eq.true&kind=eq.announcement&limit=50");
+        const rooms = await rows("global_rooms?select=id,kind&is_active=eq.true&limit=50");
         const peta = await petaBacaGlobal(me.sub);
         // deno-lint-ignore no-explicit-any
         for (const room of rooms as any[]) {
@@ -3666,12 +3760,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             `global_messages?room_id=eq.${enc(String(room.id))}&deleted_at=is.null&created_at=gt.${enc(sejak)}` +
               `&user_id=neq.${enc(me.sub)}&select=id&limit=200`,
           );
-          global += belum.length;
+          if (room.kind === "announcement") announcement += belum.length;
+          else globalChat += belum.length;
         }
       } catch {
-        global = 0;
+        announcement = 0;
+        globalChat = 0;
       }
-      return ok({ comments: komentar.length, dm: dm.length + masukan, global, announcement: global });
+      return ok({
+        comments: komentar.length,
+        dm: dm.length + masukan,
+        global: announcement,
+        announcement,
+        global_chat: globalChat,
+      });
     }
 
     /**
@@ -3729,7 +3831,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         )
         : [];
       return ok((persis.length ? persis : daftar).slice(0, cari ? 40 : 20));
-      return ok(daftar);
     }
 
     /**
@@ -4270,7 +4371,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!text) return fail(400, "Pesan tidak boleh kosong");
       // URL gambar (mis. hasil unggahan) lebih panjang dari teks biasa, jadi batasnya dilonggarkan
       // khusus untuk pesan yang berbentuk tautan.
-      const batas = text.startsWith("http") ? 2000 : 1000;
+      const batas = (text.startsWith("http") || text.startsWith("#img")) ? 2000 : 1000;
       if (text.length > batas) return fail(400, `Pesan terlalu panjang (maks ${batas})`);
 
       // Jeda anti-spam, ditegakkan server supaya tidak bisa dilewati dengan mengubah APK.
@@ -4482,35 +4583,59 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      *   • `room`         — semua pengguna boleh menulis, dengan jeda per-pesan (slow mode),
      *   • `announcement` — hanya Developer yang boleh menulis. Bagi pengguna lain isinya read-only.
      */
+    function cuplikanGlobalPesan(rawBody: string, deleted: boolean): { preview: string; is_foto: boolean } {
+      if (deleted) return { preview: "Pesan dihapus", is_foto: false };
+      const t = String(rawBody ?? "").trim();
+      if (!t) return { preview: "", is_foto: false };
+      if (
+        t.startsWith("#imgs ") ||
+        t.startsWith("#img ") ||
+        /^https?:\/\/.+\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(t)
+      ) {
+        const caption = t.startsWith("#imgs ")
+          ? t.split("\n").slice(1).join(" ").trim()
+          : "";
+        return { preview: caption || "Foto", is_foto: true };
+      }
+      return { preview: t.slice(0, 120), is_foto: false };
+    }
+
     // deno-lint-ignore no-explicit-any
-    const mapGlobalMessage = (r: any) => ({
-      id: r.id,
-      room_id: r.room_id,
-      user_id: r.user_id ?? "",
-      // Isi pesan yang sudah dihapus tidak pernah dikirim ke aplikasi — yang tersisa hanya
-      // penandanya, sehingga riwayat moderasi tetap ada tanpa teksnya beredar lagi.
-      body: r.deleted_at ? "" : (r.body ?? ""),
-      deleted: !!r.deleted_at,
-      reply_id: r.reply_id ?? "",
-      created_at: ms(r.created_at),
-      author: {
-        id: r.author?.id ?? r.user_id ?? "",
-        name: namaTampil(r.author),
-        username: r.author?.username ?? "",
-        public_id: r.author?.public_id ?? "",
-        avatar_url: proxyAvatar(r.author?.avatar_url),
-        role: resolveRole(r.author?.email, r.author?.role),
-        tag: r.author?.tag ?? "",
-        is_developer: isDeveloperRow(r.author),
-        dev_tag_style: r.author?.dev_tag_style ?? "",
-        // Gaya pita tag ADMIN ikut dikirim — tanpa ini, perubahan gaya badge admin tidak pernah
-        // terlihat di Chat Global (peta komentar sudah mengirimnya sejak awal).
-        admin_tag_style: r.author?.admin_tag_style ?? "",
-        avatar_frame: bingkaiSah(r.author),
-        online: sedangOnline(r.author?.last_seen_at),
-        is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
-      },
-    });
+    const mapGlobalMessage = (r: any, quoted?: any) => {
+      const infoBalasan = quoted
+        ? cuplikanGlobalPesan(String(quoted.body ?? ""), !!quoted.deleted_at)
+        : { preview: "", is_foto: false };
+      return {
+        id: r.id,
+        room_id: r.room_id,
+        user_id: r.user_id ?? "",
+        // Isi pesan yang sudah dihapus tidak pernah dikirim ke aplikasi — yang tersisa hanya
+        // penandanya, sehingga riwayat moderasi tetap ada tanpa teksnya beredar lagi.
+        body: r.deleted_at ? "" : proksikanGambar(r.body ?? ""),
+        deleted: !!r.deleted_at,
+        reply_id: r.reply_id ?? "",
+        reply_preview: infoBalasan.preview,
+        reply_is_foto: infoBalasan.is_foto,
+        created_at: ms(r.created_at),
+        author: {
+          id: r.author?.id ?? r.user_id ?? "",
+          name: namaTampil(r.author),
+          username: r.author?.username ?? "",
+          public_id: r.author?.public_id ?? "",
+          avatar_url: proxyAvatar(r.author?.avatar_url),
+          role: resolveRole(r.author?.email, r.author?.role),
+          tag: r.author?.tag ?? "",
+          is_developer: isDeveloperRow(r.author),
+          dev_tag_style: r.author?.dev_tag_style ?? "",
+          // Gaya pita tag ADMIN ikut dikirim — tanpa ini, perubahan gaya badge admin tidak pernah
+          // terlihat di Chat Global (peta komentar sudah mengirimnya sejak awal).
+          admin_tag_style: r.author?.admin_tag_style ?? "",
+          avatar_frame: bingkaiSah(r.author),
+          online: sedangOnline(r.author?.last_seen_at),
+          is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
+        },
+      };
+    };
 
     // deno-lint-ignore no-explicit-any
     const mapGlobalRoom = (r: any, unread: number) => ({
@@ -4558,6 +4683,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             headers: REPR,
             body: JSON.stringify([
               {
+                slug: "global",
                 name: "Obrolan Global",
                 description: "Room percakapan untuk semua pengguna Kyora.",
                 kind: "room",
@@ -4567,6 +4693,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
                 is_active: true,
               },
               {
+                slug: "pengumuman",
                 name: "Pengumuman",
                 description: "Info resmi dari Developer dan admin — hanya mereka yang bisa menulis.",
                 kind: "announcement",
@@ -4616,7 +4743,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const m = akhir.get(String(r.id));
         hasil.push({
           ...mapGlobalRoom(r, belum),
-          last_body: m ? (m.deleted_at ? "" : (m.body ?? "")) : "",
+          last_body: m ? (m.deleted_at ? "" : proksikanGambar(m.body ?? "")) : "",
           last_at: m ? ms(m.created_at) : 0,
         });
       }
@@ -4635,10 +4762,37 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,last_seen_at)` +
           `&order=created_at.desc&limit=${limit}`,
       );
+      // Lengkapi cuplikan pesan yang dibalas (termasuk bila pesan asalnya lebih lama dari batas).
+      // deno-lint-ignore no-explicit-any
+      const petaPesan = new Map<string, any>();
+      // deno-lint-ignore no-explicit-any
+      for (const r of found as any[]) petaPesan.set(String(r.id), r);
+      const replyIds = Array.from(
+        new Set(
+          // deno-lint-ignore no-explicit-any
+          (found as any[])
+            .map((r) => String(r.reply_id ?? ""))
+            .filter((rid) => rid && !petaPesan.has(rid)),
+        ),
+      ).slice(0, 50);
+      if (replyIds.length) {
+        try {
+          const ekstra = await rows(
+            `global_messages?select=id,body,deleted_at&id=in.(${replyIds.map(enc).join(",")})`,
+          );
+          // deno-lint-ignore no-explicit-any
+          for (const e of ekstra as any[]) petaPesan.set(String(e.id), e);
+        } catch {
+          // Abaikan bila lookup tambahan gagal; aplikasi tetap punya cadangan "Pesan".
+        }
+      }
       // `created_at.desc` dipakai untuk mengambil yang TERBARU; setelah itu urutannya dibalik
       // supaya aplikasi menerima urutan naik dan bisa langsung memasangnya di daftar.
       // deno-lint-ignore no-explicit-any
-      const pesan = (found as any[]).reverse().map(mapGlobalMessage);
+      const pesan = (found as any[]).reverse().map((r) => {
+        const rid = String(r.reply_id ?? "");
+        return mapGlobalMessage(r, rid ? petaPesan.get(rid) : undefined);
+      });
       return ok(pesan);
     }
 
@@ -4657,7 +4811,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const text = String(payload.body ?? "").trim();
       if (!roomId) return fail(400, "Parameter room wajib");
       if (!text) return fail(400, "Pesan tidak boleh kosong");
-      if (text.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
+      const batasGlobal = (text.startsWith("http") || text.startsWith("#img")) ? 2000 : 1000;
+      if (text.length > batasGlobal) return fail(400, `Pesan terlalu panjang (maks ${batasGlobal})`);
 
       const roomRows = await rows(`global_rooms?select=*&id=eq.${enc(roomId)}&limit=1`);
       if (!roomRows.length) return fail(404, "Room tidak ditemukan");

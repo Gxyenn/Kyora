@@ -608,6 +608,8 @@ data class GlobalMessage(
     /** Pesan yang dimoderasi: barisnya tetap ada, tetapi isinya tidak ditampilkan lagi. */
     val deleted: Boolean = false,
     val replyId: String = "",
+    val replyPreview: String = "",
+    val replyIsFoto: Boolean = false,
     val createdAt: Long = 0L,
     val author: CommentAuthor = CommentAuthor(id = "", name = "Pengguna"),
 ) {
@@ -647,14 +649,15 @@ data class GlobalMessage(
     val stableKey: String get() = "$id-$deleted"
 }
 
-/** Jumlah belum dibaca, dipisah per jenis — satu panggilan untuk dua badge. */
+/** Jumlah belum dibaca, dipisah per jenis — satu panggilan untuk lonceng, Chat, dan popup chat. */
 data class UnreadCounts(
     val comments: Int = 0,
     val dm: Int = 0,
     val global: Int = 0,
+    val globalChat: Int = 0,
 ) {
-    /** Total untuk ikon Chat (percakapan pribadi + chat global). */
-    val chat: Int get() = dm + global
+    /** Total untuk ikon Chat & popup mengambang (percakapan pribadi + pengumuman + chat global). */
+    val chat: Int get() = dm + global + globalChat
     val any: Boolean get() = comments > 0 || chat > 0
 }
 
@@ -704,8 +707,7 @@ internal fun parseGlobalRooms(a: JSONArray?): List<GlobalRoom> =
                     sortOrder = o.optInt("sort_order", 0),
                     slowSeconds = o.optInt("slow_seconds", 3),
                     isActive = o.optBoolean("is_active", true),
-                    // Hanya Pengumuman yang menampilkan jumlah belum dibaca.
-                    unread = if (o.optString("kind") == "announcement") o.optInt("unread", 0) else 0,
+                    unread = o.optInt("unread", 0),
                     lastBody = o.optString("last_body"),
                     lastAt = o.optLong("last_at", 0L),
                 )
@@ -724,6 +726,8 @@ internal fun parseGlobalMessages(a: JSONArray?): List<GlobalMessage> =
                     body = o.optString("body"),
                     deleted = o.optBoolean("deleted", false),
                     replyId = o.optString("reply_id"),
+                    replyPreview = o.optString("reply_preview"),
+                    replyIsFoto = o.optBoolean("reply_is_foto", false),
                     createdAt = o.optLong("created_at", 0L),
                     author = parseAuthor(o.optJSONObject("author")),
                 )
@@ -735,5 +739,6 @@ internal fun parseUnreadCounts(o: JSONObject?): UnreadCounts =
     UnreadCounts(
         comments = o?.optInt("comments", 0) ?: 0,
         dm = o?.optInt("dm", 0) ?: 0,
-        global = o?.optInt("global", 0) ?: 0,
+        global = o?.optInt("announcement", o.optInt("global", 0)) ?: 0,
+        globalChat = o?.optInt("global_chat", 0) ?: 0,
     )

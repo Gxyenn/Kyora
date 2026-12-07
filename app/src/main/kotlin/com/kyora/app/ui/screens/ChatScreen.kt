@@ -52,15 +52,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +77,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -162,6 +172,7 @@ fun ChatScreen(
     var hapusPercakapan by remember { mutableStateOf(false) }
     // Pesan yang sedang disorot setelah kutipannya diketuk.
     var sorotId by remember { mutableStateOf<String?>(null) }
+    var sorotToken by remember { mutableIntStateOf(0) }
 
     /**
      * Lompat ke pesan yang dibalas.
@@ -176,10 +187,14 @@ fun ChatScreen(
             return
         }
         scope.launch {
-            listState.animateScrollToItem(posisi)
+            val offset = -(listState.layoutInfo.viewportSize.height / 4)
+            listState.animateScrollToItem(posisi, offset)
+            val token = ++sorotToken
+            sorotId = null
+            delay(16)
             sorotId = id
             delay(2_600)
-            if (sorotId == id) sorotId = null
+            if (sorotToken == token) sorotId = null
         }
     }
 
@@ -435,64 +450,109 @@ fun ChatScreen(
             )
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (pesan.isEmpty()) {
-                item {
-                    ChatKosong(
-                        "Belum ada pesan",
-                        "Mulai percakapan dengan $namaLawan di bawah.",
+        val diBawah by remember(pesan.size) {
+            derivedStateOf {
+                if (pesan.isEmpty()) true
+                else {
+                    val info = listState.layoutInfo
+                    val terakhir = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    terakhir >= info.totalItemsCount - 2
+                }
+            }
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (pesan.isEmpty()) {
+                    item {
+                        ChatKosong(
+                            "Belum ada pesan",
+                            "Mulai percakapan dengan $namaLawan di bawah.",
+                        )
+                    }
+                }
+                items(pesan, key = { it.id }) { item ->
+                    // Arah ditentukan dari lawan bicara: percakapan ini hanya berisi dua orang, jadi
+                    // pesan yang BUKAN dari lawan bicara berarti pesan kita. Cara ini tahan terhadap
+                    // perbedaan id (mis. baris pengguna yang pernah berpindah id karena email sama),
+                    // sehingga pesan kita tidak pernah salah tampil di sisi kiri.
+                    val dariAku = if (item.fromId.isNotBlank()) item.fromId != peerId
+                    else item.fromId == aku?.id
+                    // Pesan yang dibalas dicari di daftar supaya kutipannya akurat — termasuk
+                    // menandai bahwa yang dibalas itu sebuah foto (agar kutipan menampilkan ikon).
+                    val kutipan = item.replyId.takeIf { it.isNotBlank() }
+                        ?.let { rid -> pesan.firstOrNull { it.id == rid } }
+                    // Identitas hanya muncul pada pesan pertama dari rentetan yang sama.
+                    val sebelumAku = pesan.getOrNull(pesan.indexOf(item) - 1)
+                    ChatBubble(
+                        pesanId = item.id,
+                        tampilkanIdentitas = sebelumAku?.fromId != item.fromId,
+                        authorId = item.fromId,
+                        authorName = if (dariAku && aku != null) aku.displayName else item.fromName,
+                        authorAvatar = if (dariAku && aku != null) aku.avatarUrl else item.fromAvatar,
+                        authorRole = if (dariAku && aku != null) aku.role else UserRole.fromWire(item.fromRole),
+                        authorTag = if (dariAku && aku != null) aku.tag else item.fromTag,
+                        authorIsOwner = dariAku && AccountConfig.isOwner(aku?.email),
+                        authorDevTagStyle = if (dariAku) aku?.devTagStyle.orEmpty() else lawan?.devTagStyle.orEmpty(),
+                        authorAdminTagStyle = if (dariAku) aku?.adminTagStyle.orEmpty() else lawan?.adminTagStyle.orEmpty(),
+                        authorFrameStyle = if (dariAku && aku != null) aku.avatarFrame else item.fromAvatarFrame,
+                        authorPublicId = if (dariAku) aku?.publicId.orEmpty() else lawan?.publicId.orEmpty(),
+                        tema = ThemeStore.aktif.value,
+                        images = item.images,
+                        caption = item.caption,
+                        createdAt = item.createdAt,
+                        dariAku = dariAku,
+                        replyId = item.replyId,
+                        replyPreview = kutipan?.let { cuplikan(it) } ?: item.replyPreview,
+                        replyIsFoto = kutipan?.images?.isNotEmpty() == true,
+                        tersorot = sorotId == item.id,
+                        sorotToken = sorotToken,
+                        onReply = { if (!item.id.startsWith("lokal-")) balas = item },
+                        onOpenImage = { url -> lihatPenuh = url },
+                        onOpenAuthor = { onOpenProfile(item.fromId) },
+                        onOpenQuoted = { id -> bukaKutipan(id) },
+                        // Setiap orang boleh menghapus pesannya sendiri; Developer boleh menghapus
+                        // pesan siapa pun. Server menegakkan aturan yang sama.
+                        // Hanya pesan sendiri yang bisa dihapus (server juga menolak pesan orang lain).
+                        onDelete = if (dariAku && !item.id.startsWith("lokal-")) ({ hapusPesan = item }) else null,
                     )
                 }
             }
-            items(pesan, key = { it.id }) { item ->
-                // Arah ditentukan dari lawan bicara: percakapan ini hanya berisi dua orang, jadi
-                // pesan yang BUKAN dari lawan bicara berarti pesan kita. Cara ini tahan terhadap
-                // perbedaan id (mis. baris pengguna yang pernah berpindah id karena email sama),
-                // sehingga pesan kita tidak pernah salah tampil di sisi kiri.
-                val dariAku = if (item.fromId.isNotBlank()) item.fromId != peerId
-                else item.fromId == aku?.id
-                // Pesan yang dibalas dicari di daftar supaya kutipannya akurat — termasuk
-                // menandai bahwa yang dibalas itu sebuah foto (agar kutipan menampilkan ikon).
-                val kutipan = item.replyId.takeIf { it.isNotBlank() }
-                    ?.let { rid -> pesan.firstOrNull { it.id == rid } }
-                // Identitas hanya muncul pada pesan pertama dari rentetan yang sama.
-                val sebelumAku = pesan.getOrNull(pesan.indexOf(item) - 1)
-                ChatBubble(
-                    pesanId = item.id,
-                    tampilkanIdentitas = sebelumAku?.fromId != item.fromId,
-                    authorId = item.fromId,
-                    authorName = if (dariAku && aku != null) aku.displayName else item.fromName,
-                    authorAvatar = if (dariAku && aku != null) aku.avatarUrl else item.fromAvatar,
-                    authorRole = if (dariAku && aku != null) aku.role else UserRole.fromWire(item.fromRole),
-                    authorTag = if (dariAku && aku != null) aku.tag else item.fromTag,
-                    authorIsOwner = dariAku && AccountConfig.isOwner(aku?.email),
-                    authorDevTagStyle = if (dariAku) aku?.devTagStyle.orEmpty() else lawan?.devTagStyle.orEmpty(),
-                    authorAdminTagStyle = if (dariAku) aku?.adminTagStyle.orEmpty() else lawan?.adminTagStyle.orEmpty(),
-                    authorFrameStyle = if (dariAku && aku != null) aku.avatarFrame else item.fromAvatarFrame,
-                    authorPublicId = if (dariAku) aku?.publicId.orEmpty() else lawan?.publicId.orEmpty(),
-                    tema = ThemeStore.aktif.value,
-                    images = item.images,
-                    caption = item.caption,
-                    createdAt = item.createdAt,
-                    dariAku = dariAku,
-                    replyId = item.replyId,
-                    replyPreview = kutipan?.let { cuplikan(it) } ?: item.replyPreview,
-                    replyIsFoto = kutipan?.images?.isNotEmpty() == true,
-                    tersorot = sorotId == item.id,
-                    onReply = { if (!item.id.startsWith("lokal-")) balas = item },
-                    onOpenImage = { url -> lihatPenuh = url },
-                    onOpenAuthor = { onOpenProfile(item.fromId) },
-                    onOpenQuoted = { id -> bukaKutipan(id) },
-                    // Setiap orang boleh menghapus pesannya sendiri; Developer boleh menghapus
-                    // pesan siapa pun. Server menegakkan aturan yang sama.
-                    // Hanya pesan sendiri yang bisa dihapus (server juga menolak pesan orang lain).
-                    onDelete = if (dariAku && !item.id.startsWith("lokal-")) ({ hapusPesan = item }) else null,
-                )
+
+            AnimatedVisibility(
+                visible = pesan.isNotEmpty() && !diBawah,
+                enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.8f),
+                exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.8f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 10.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .shadow(10.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .clip(CircleShape)
+                        .background(com.kyora.app.ui.theme.KacaDialog)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .clickable {
+                            scope.launch {
+                                if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.KeyboardArrowDown,
+                        contentDescription = "Ke pesan terbaru",
+                        tint = KyoraForeground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
 

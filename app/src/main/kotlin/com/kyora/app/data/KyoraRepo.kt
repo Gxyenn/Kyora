@@ -908,6 +908,15 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean("hide_chat_header", false)
         set(v) = prefs.edit().putBoolean("hide_chat_header", v).apply()
 
+    /** Popup chat mengambang kecil di dalam aplikasi (diatur dari Pengaturan Chat Manager). */
+    private var _chatPopupAktif by mutableStateOf(prefs.getBoolean(KEY_CHAT_POPUP, false))
+    var chatPopupAktif: Boolean
+        get() = _chatPopupAktif
+        set(v) {
+            _chatPopupAktif = v
+            prefs.edit().putBoolean(KEY_CHAT_POPUP, v).apply()
+        }
+
     /** Tampilkan judul English (bila ada) di seluruh aplikasi. */
     var judulEnglish: Boolean
         get() = prefs.getBoolean("judul_english", false)
@@ -1362,6 +1371,7 @@ class KyoraRepo(context: Context) {
         const val KEY_UPDATE_CHECKED_AT = "update_checked_at"
         const val KEY_LAST_COMMENT = "last_comment_at"
         const val KEY_LAST_CHAT = "last_chat_at"
+        const val KEY_CHAT_POPUP = "chat_popup_enabled"
 
         /** Harus sama dengan JEDA_KOMENTAR_DETIK di backend. */
         const val COMMENT_COOLDOWN_DETIK = 12L

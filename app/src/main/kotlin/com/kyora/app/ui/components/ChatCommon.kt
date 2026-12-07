@@ -264,6 +264,8 @@ fun ChatBubble(
     replyIsFoto: Boolean = false,
     /** Pesan ini sedang disorot (setelah kutipan diketuk). */
     tersorot: Boolean = false,
+    /** Token penanda untuk memicu ulang animasi sorotan bila kutipan yang sama diketuk lagi. */
+    sorotToken: Int = 0,
     /**
      * Tampilkan avatar + nama pengirim.
      *
@@ -300,7 +302,7 @@ fun ChatBubble(
     val loncat = remember(pesanId) { Animatable(1f) }
     val pancar = remember(pesanId) { Animatable(1f) }
     val nyala by animateFloatAsState(if (tersorot) 1f else 0f, tween(260), label = "nyalaSorot")
-    LaunchedEffect(tersorot) {
+    LaunchedEffect(tersorot, sorotToken) {
         if (!tersorot) {
             loncat.snapTo(1f)
             pancar.snapTo(1f)

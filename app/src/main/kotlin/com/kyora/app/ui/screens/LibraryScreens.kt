@@ -7,12 +7,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -21,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -218,76 +222,122 @@ private fun HistoryRow(
     entry: HistoryEntry,
     onResume: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            // Kartu transparan: mengikuti latar, bukan blok warna dengan gradasi.
-            .background(com.kyora.app.ui.theme.KacaBrush)
+            .clip(shape)
+            .background(KyoraCard)
             .clickable { onResume() }
-            .padding(12.dp),
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Poster penuh sampai tepi kiri & ikut lengkung kartu, sama gaya dengan AnimeListRow/AnimeCard.
         Box(
             Modifier
-                .size(width = 76.dp, height = 106.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(KyoraBorder)
+                .width(66.dp)
+                .fillMaxHeight()
+                .heightIn(min = 90.dp)
+                .background(KyoraBorder.copy(alpha = 0.25f)),
         ) {
-            entry.poster?.let {
+            val poster = entry.poster
+            if (poster.isNullOrBlank()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        KyoraIcons.BrokenImage,
+                        contentDescription = null,
+                        tint = KyoraMutedForeground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else {
                 AsyncImage(
-                    model = it,
+                    model = poster,
                     contentDescription = entry.animeTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-        }
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                com.kyora.app.data.judulTampil(entry.animeTitle),
-                color = KyoraForeground,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                entry.episodeTitle,
-                color = KyoraMutedForeground,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.height(10.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(34.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    "${(entry.progress * 100).toInt()}%",
+                    color = Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(vertical = 10.dp),
+        ) {
+            Text(
+                com.kyora.app.data.judulTampil(entry.animeTitle),
+                color = KyoraForeground,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                entry.episodeTitle,
+                color = KyoraMutedForeground,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.5.dp)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraBorder)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(entry.progress)
-                        .height(5.dp)
+                        .height(3.5.dp)
                         .clip(RoundedCornerShape(50))
                         .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 "${(entry.progress * 100).toInt()}% ditonton",
                 color = KyoraMutedForeground,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .padding(end = 10.dp)
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(KyoraPrimary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -295,7 +345,7 @@ private fun HistoryRow(
                 KyoraIcons.PlayArrow,
                 contentDescription = "Lanjutkan",
                 tint = KyoraPrimary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }

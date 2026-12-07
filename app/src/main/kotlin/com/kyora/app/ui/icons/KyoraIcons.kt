@@ -680,6 +680,16 @@ object KyoraIcons {
             ),
         )
     }
+
+    /** `keyboard_arrow_down` — Material Symbols rounded, filled. Untuk tombol kembali ke pesan terbaru. */
+    val KeyboardArrowDown: ImageVector by lazy {
+        materialIcon(
+            name = "KeyboardArrowDown",
+            pathData = listOf(
+                "M480-345q-8 0-15-2.5t-13-8.5L268-540q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-356q-6 6-13 8.5t-15 2.5Z",
+            ),
+        )
+    }
 }
 
 private fun materialIcon(name: String, pathData: List<String>): ImageVector =

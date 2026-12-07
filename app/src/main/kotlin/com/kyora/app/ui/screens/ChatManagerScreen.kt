@@ -36,7 +36,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -122,6 +125,7 @@ fun ChatManagerScreen(
     var results by remember { mutableStateOf<List<AppUser>>(emptyList()) }
     var sibuk by remember { mutableStateOf(threads.isEmpty()) }
     var galat by remember { mutableStateOf<String?>(null) }
+    var tampilPengaturan by remember { mutableStateOf(false) }
     // Kontak Developer selalu ada di paling atas, meski percakapannya belum pernah dimulai.
     var developer by remember { mutableStateOf(repo.cloud.cacheKontakDeveloper) }
     // Developer/admin melihat semua masukan di percakapan System, bukan sebagai DM.
@@ -206,7 +210,31 @@ fun ChatManagerScreen(
             .background(com.kyora.app.ui.components.LatarKyora)
             .latarGelembung(),
     ) {
-        ChatTopBar(judul = "Chat", onBack = onBack)
+        ChatTopBar(
+            judul = "Chat",
+            onBack = onBack,
+            aksi = {
+                Box {
+                    com.kyora.app.ui.components.ChatIconButton(
+                        ikon = KyoraIcons.Settings,
+                        keterangan = "Pengaturan chat",
+                        onClick = { tampilPengaturan = true },
+                        ukuran = 36.dp,
+                    )
+                    if (repo.chatPopupAktif) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(2.dp)
+                                .size(8.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(KyoraPrimary)
+                                .border(1.5.dp, KyoraCard, androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
+                }
+            },
+        )
         Spacer(Modifier.height(12.dp))
 
         // ---------------------------------------------------------------- kolom pencarian ----
@@ -408,6 +436,74 @@ fun ChatManagerScreen(
         }
 
         Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
+    }
+
+    if (tampilPengaturan) {
+        val popupAktif = repo.chatPopupAktif
+        com.kyora.app.ui.components.KyoraAlertDialog(
+            onDismissRequest = { tampilPengaturan = false },
+            title = { Text("Pengaturan Chat") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(KyoraCard)
+                            .clickable { repo.chatPopupAktif = !popupAktif }
+                            .padding(horizontal = 13.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(KyoraPrimary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                KyoraIcons.ChatBubble,
+                                contentDescription = null,
+                                tint = KyoraPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Popup chat kecil",
+                                color = KyoraForeground,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "Muncul di dalam app saat di luar layar chat, dengan titik & angka pesan baru (Global, Pribadi, Pengumuman).",
+                                color = KyoraMutedForeground,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = popupAktif,
+                            onCheckedChange = { repo.chatPopupAktif = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = KyoraPrimary,
+                                uncheckedThumbColor = KyoraMutedForeground,
+                                uncheckedTrackColor = KyoraBorder,
+                            ),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { tampilPengaturan = false }) {
+                    Text("Selesai", color = Color.White)
+                }
+            },
+        )
     }
 }
 
