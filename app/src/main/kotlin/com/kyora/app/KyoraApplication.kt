@@ -25,6 +25,15 @@ class KyoraApplication : Application(), ImageLoaderFactory {
      */
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
+            // Header browser + Referer satu-situs untuk gambar, supaya poster dari situs yang
+            // memasang perlindungan hotlink (mis. Animeku) tetap tampil.
+            .okHttpClient {
+                okhttp3.OkHttpClient.Builder()
+                    .addInterceptor(com.kyora.app.data.HeaderGambarInterceptor())
+                    .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+            }
             .components {
                 if (Build.VERSION.SDK_INT >= 28) {
                     add(coil.decode.ImageDecoderDecoder.Factory())

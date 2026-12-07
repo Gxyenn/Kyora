@@ -398,9 +398,17 @@ object RuangBawah {
     var mini by androidx.compose.runtime.mutableStateOf(0.dp)
 }
 
+/**
+ * `true` bila layar chat sedang disematkan di dalam popup chat mengambang. Popup sudah mengatur
+ * sendiri jarak keyboard/navbar/Mini Player di sekelilingnya, jadi [insetChatBawah] tidak boleh
+ * menambahkannya lagi (kalau tidak, ada ruang kosong ganda di bawah kolom tulis).
+ */
+val LocalChatDalamPopup = androidx.compose.runtime.compositionLocalOf { false }
+
 /** Inset bawah layar chat: keyboard atau navbar, ditambah tinggi Mini Player. */
 @Composable
 fun Modifier.insetChatBawah(): Modifier {
+    if (LocalChatDalamPopup.current) return this
     val ime = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Mini Player duduk di atas keyboard/navbar, jadi tingginya DITAMBAHKAN, bukan dibandingkan.

@@ -184,7 +184,7 @@ private fun JSONArray.jsonObjects(): List<JSONObject> =
 internal fun parseAnime(o: JSONObject): Anime = Anime(
     title = o.optString("title"),
     slug = o.optString("slug").ifBlank { o.optString("anime_slug") },
-    poster = o.optStr("poster"),
+    poster = normalisasiPoster(o.optStr("poster")),
     type = o.optStr("type"),
     // API baru memakai `format` (TV/Movie/ONA…) sebagai pengganti `quality`.
     quality = o.optStr("quality") ?: o.optStr("format"),
@@ -293,7 +293,7 @@ internal fun nomorEpisode(ep: Episode): Int =
 internal fun parseDetail(o: JSONObject): AnimeDetail = AnimeDetail(
     title = o.optString("title"),
     slug = o.optString("slug"),
-    poster = o.optStr("poster"),
+    poster = normalisasiPoster(o.optStr("poster")),
     japaneseTitle = o.optStr("japanese_title"),
     titleEnglish = o.optStr("title_english"),
     synopsis = o.optStr("synopsis"),

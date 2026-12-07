@@ -1153,6 +1153,8 @@ private fun KyoraShell(
                     player = player,
                     onExpand = { nav.navigate(Routes.watch(nowPlaying.episodeSlug)) },
                     onClose = { PlayerHub.close() },
+                    onPrev = nowPlaying.prevSlug?.let { slug -> { nav.navigate(Routes.watch(slug)) } },
+                    onNext = nowPlaying.nextSlug?.let { slug -> { nav.navigate(Routes.watch(slug)) } },
                     modifier = Modifier
                         // Jendela video kecil, menempel di kanan bawah.
                         .align(Alignment.End)
@@ -1191,9 +1193,9 @@ private fun KyoraShell(
         com.kyora.app.ui.components.FloatingChatPopupOverlay(
             visible = repo.isSignedIn && repo.chatPopupAktif && profileId == null && !layarChatTersembunyi,
             bottomClearance = tinggiBilahBawah,
-            onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) { launchSingleTop = true } },
-            onOpenGlobalRoom = { roomId -> nav.bukaGlobal(roomId) },
-            onOpenPrivateChat = { peerId, name, avatar -> nav.bukaChat(peerId, name, avatar) },
+            onOpenProfile = { id -> profileId = id },
+            onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
+            onOpenSystem = { nav.navigate(Routes.SYSTEM) },
         )
 
         // Halaman profil tampil di lapisan paling atas, dari layar mana pun. Masuk dan keluar

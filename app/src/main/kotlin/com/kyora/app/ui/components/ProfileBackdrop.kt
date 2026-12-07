@@ -17,6 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -94,8 +97,19 @@ fun ProfileBackdrop(
     scale: Float = 1f,
     shiftX: Float = 0f,
     shiftY: Float = 0f,
+    /**
+     * Tinggi zona pudar di tepi bawah. Bila > 0, sampul **memudar jadi transparan** (bukan ke warna
+     * solid) sehingga menyatu dengan background app apa pun — tanpa garis pemisah — dan bagian
+     * bawahnya sedikit diburamkan supaya peralihannya terasa lembut.
+     */
+    pudarBawah: Dp = 0.dp,
 ) {
-    Box(modifier.clip(RoundedCornerShape(radius)).background(fallback)) {
+    Box(
+        modifier
+            .pudarBawahAlfa(pudarBawah)
+            .clip(RoundedCornerShape(radius))
+            .background(fallback),
+    ) {
         if (!url.isNullOrBlank()) {
             // Skeleton selalu ada di belakang media: terlihat selama gambar/video dimuat, lalu
             // tertutup medianya sendiri.
@@ -126,6 +140,26 @@ fun ProfileBackdrop(
                     },
                 )
             }
+            // Lapisan blur khusus zona pudar: salinan gambar yang diburamkan kuat, hanya terlihat di
+            // bagian bawah (dimask), sehingga sampul "mencair" ke background alih-alih terpotong.
+            if (pudarBawah > 0.dp && type != "video") {
+                SubcomposeAsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            scaleX = 1.16f * scale
+                            scaleY = 1.16f * scale
+                            translationX = shiftX * size.width
+                            translationY = shiftY * size.height
+                        }
+                        .blur(22.dp)
+                        .maskBawahSaja(pudarBawah * 1.6f),
+                    loading = {},
+                )
+            }
             // Lapisan gelap: menjaga teks tetap kontras di atas media apa pun.
             Box(
                 Modifier
@@ -143,6 +177,49 @@ fun ProfileBackdrop(
         }
     }
 }
+
+/**
+ * Memudarkan tepi bawah menjadi **transparan** dengan kurva halus (bukan linear), supaya tidak ada
+ * pita/garis di mana sampul bertemu background app. Memakai lapisan offscreen + `DstIn`.
+ */
+private fun Modifier.pudarBawahAlfa(tinggi: Dp): Modifier =
+    if (tinggi <= 0.dp) this
+    else this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val t = tinggi.toPx().coerceAtMost(size.height)
+            val awal = (size.height - t) / size.height
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Black,
+                    awal to Color.Black,
+                    awal + (1f - awal) * 0.35f to Color.Black.copy(alpha = 0.78f),
+                    awal + (1f - awal) * 0.65f to Color.Black.copy(alpha = 0.34f),
+                    awal + (1f - awal) * 0.88f to Color.Black.copy(alpha = 0.08f),
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+/** Hanya menampilkan [tinggi] bagian paling bawah, dengan tepi atas yang memudar halus. */
+private fun Modifier.maskBawahSaja(tinggi: Dp): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val t = tinggi.toPx().coerceAtMost(size.height)
+            val awal = (size.height - t) / size.height
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    awal to Color.Transparent,
+                    1f to Color.Black,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 
 /**
  * Pemutar video latar: **bisu**, **berulang**, dan memenuhi area (zoom/crop).

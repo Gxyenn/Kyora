@@ -21,6 +21,9 @@ data class NowPlaying(
     val animeSlug: String?,
     val title: String,
     val episodeLabel: String,
+    /** Slug episode sebelumnya/berikutnya (bila ada) — dipakai tombol prev/next di Mini Player. */
+    val prevSlug: String? = null,
+    val nextSlug: String? = null,
 )
 
 /**

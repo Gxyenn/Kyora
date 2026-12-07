@@ -420,6 +420,7 @@ private fun IdentityCard(
                 scale = backgroundScale,
                 shiftX = backgroundShiftX,
                 shiftY = backgroundShiftY,
+                pudarBawah = 150.dp,
             )
             // Scrim atas supaya judul & pil terbaca di atas sampul terang.
             Box(
@@ -429,18 +430,6 @@ private fun IdentityCard(
                     .height(110.dp)
                     .background(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.40f), Color.Transparent)),
-                    ),
-            )
-            // Pudar ke warna latar di bagian bawah supaya sampul menyatu dengan halaman.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, com.kyora.app.ui.theme.KyoraBackground),
-                        ),
                     ),
             )
             Row(

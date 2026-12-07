@@ -332,12 +332,18 @@ fun WatchScreen(
                     if (stream != null || uriLokal != null) {
                         // Beri tahu PlayerHub apa yang sedang diputar, supaya Mini Player bisa
                         // menampilkan judul dan episode yang benar saat pengguna pindah halaman.
-                        LaunchedEffect(ep, anime, currentSlug) {
+                        val nextSlug = nextEpisodeSlug(episodes, currentSlug)
+                            ?: ep.nav?.nextEpisode?.takeIf { it.isNotBlank() }
+                        val prevSlug = prevEpisodeSlug(episodes, currentSlug)
+                            ?: ep.nav?.prevEpisode?.takeIf { it.isNotBlank() }
+                        LaunchedEffect(ep, anime, currentSlug, prevSlug, nextSlug) {
                             PlayerHub.nowPlaying = NowPlaying(
                                 episodeSlug = currentSlug,
                                 animeSlug = anime?.slug ?: ep.animeSlug,
                                 title = anime?.title ?: ep.animeTitle ?: ep.title,
                                 episodeLabel = "Ep ${ep.episode ?: "-"}",
+                                prevSlug = prevSlug,
+                                nextSlug = nextSlug,
                             )
                         }
                         // Pindah server: semua server sudah ada di respons episode, jadi cukup
@@ -369,10 +375,6 @@ fun WatchScreen(
                                     )
                                 }
                         }
-                        val nextSlug = nextEpisodeSlug(episodes, currentSlug)
-                            ?: ep.nav?.nextEpisode?.takeIf { it.isNotBlank() }
-                        val prevSlug = prevEpisodeSlug(episodes, currentSlug)
-                            ?: ep.nav?.prevEpisode?.takeIf { it.isNotBlank() }
                         KyoraVideoPlayer(
                             servers = if (uriLokal != null) emptyList() else ep.servers,
                             serverTerpilih = ep.serverTerpilih,

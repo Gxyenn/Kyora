@@ -106,6 +106,12 @@ fun ChatManagerScreen(
     onOpenFeedback: () -> Unit,
     /** Membuka percakapan **System** (daftar masukan) — khusus Developer/admin. */
     onOpenSystem: () -> Unit = {},
+    /**
+     * `true` saat layar ini disematkan di dalam popup chat mengambang. Di dalam popup tidak ada
+     * fitur Pengaturan (tombol gigi & dialog popup chat dihilangkan) — pengaturannya hanya bisa
+     * diubah dari layar Chat Manager penuh.
+     */
+    dalamPopup: Boolean = false,
 ) {
     val repo = KyoraApplication.repo
     val aku = repo.currentUser
@@ -214,23 +220,26 @@ fun ChatManagerScreen(
             judul = "Chat",
             onBack = onBack,
             aksi = {
-                Box {
-                    com.kyora.app.ui.components.ChatIconButton(
-                        ikon = KyoraIcons.Settings,
-                        keterangan = "Pengaturan chat",
-                        onClick = { tampilPengaturan = true },
-                        ukuran = 36.dp,
-                    )
-                    if (repo.chatPopupAktif) {
-                        Box(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(2.dp)
-                                .size(8.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(KyoraPrimary)
-                                .border(1.5.dp, KyoraCard, androidx.compose.foundation.shape.CircleShape),
+                // Di dalam popup chat, fitur Pengaturan sengaja tidak ditampilkan.
+                if (!dalamPopup) {
+                    Box {
+                        com.kyora.app.ui.components.ChatIconButton(
+                            ikon = KyoraIcons.Settings,
+                            keterangan = "Pengaturan chat",
+                            onClick = { tampilPengaturan = true },
+                            ukuran = 36.dp,
                         )
+                        if (repo.chatPopupAktif) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(2.dp)
+                                    .size(8.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(KyoraPrimary)
+                                    .border(1.5.dp, KyoraCard, androidx.compose.foundation.shape.CircleShape),
+                            )
+                        }
                     }
                 }
             },
@@ -438,7 +447,7 @@ fun ChatManagerScreen(
         Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
     }
 
-    if (tampilPengaturan) {
+    if (tampilPengaturan && !dalamPopup) {
         val popupAktif = repo.chatPopupAktif
         com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { tampilPengaturan = false },
