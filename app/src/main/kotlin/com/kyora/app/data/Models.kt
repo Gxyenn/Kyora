@@ -199,8 +199,10 @@ internal fun parseAnime(o: JSONObject): Anime = Anime(
     synopsis = o.optStr("synopsis"),
     genres = parseNamaGenre(o.opt("genres") ?: o.opt("genre")),
     studio = o.optStr("studio") ?: o.optStr("studios"),
-    tanggal = o.optStr("aired") ?: o.optStr("released") ?: o.optStr("release_date")
-        ?: o.optStr("start_date") ?: o.optStr("updated_at"),
+    // `aired` berbentuk "20 Jun 2026 s/d ?": yang ditampilkan hanya tanggal mulainya.
+    tanggal = (o.optStr("aired") ?: o.optStr("released") ?: o.optStr("release_date")
+        ?: o.optStr("start_date") ?: o.optStr("updated") ?: o.optStr("updated_at"))
+        ?.substringBefore(" s/d")?.trim()?.takeIf { it.isNotBlank() && it != "?" },
     ageRating = o.optStr("age_rating"),
 )
 
