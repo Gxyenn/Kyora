@@ -3,23 +3,15 @@ package com.kyora.app.ui.components
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.text.TextStyle
-import kotlin.math.PI
 import kotlin.math.hypot
-import kotlin.math.sin
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,21 +21,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -420,11 +408,14 @@ internal fun DrawScope.kerlipLencana(p: Offset, besar: Float, warna: Color = Col
 }
 
 /**
- * Pita tag DEVELOPER/ADMIN: sayap kecil yang mengepak di kedua ujung, pendar berdenyut, isian
- * gradien yang mengalir, kilau menyapu, garis tepi bercahaya, dan kerlip.
+ * Pita tag DEVELOPER/ADMIN yang **datar dan sederhana**: satu warna aksen, satu garis tepi tipis,
+ * tanpa sayap, kilau menyapu, pendar berdenyut, atau kerlip. Ukurannya kecil supaya tetap muat
+ * di samping nama (terbaca mulai 7 sp) dan tidak mengambil perhatian dari isi layar.
  *
- * [animasi] dimatikan di daftar pemilih gaya supaya tidak ada puluhan animasi berjalan sekaligus.
+ * Parameter [animasi] dan [megah] dipertahankan supaya pemanggil lama tetap kompatibel, tetapi
+ * tidak lagi mengubah tampilan — seluruh tag memakai bahasa visual yang sama.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun TagDevBanner(
     style: GayaTagDev,
@@ -432,125 +423,34 @@ fun TagDevBanner(
     teks: String = "DEVELOPER",
     fontSize: Float = 8.5f,
     animasi: Boolean = true,
-    /** `true` = megah (sayap + kerlip, untuk Developer); `false` = rapi (untuk Admin). */
     megah: Boolean = true,
 ) {
-    // Dibaca hanya saat menggambar, jadi animasinya tidak memicu recompose.
-    val waktu = waktuLencana(animasi)
-
     val bentuk = remember(style.bentuk) { BentukTag(style.bentuk) }
-    val temaAktif = style.tema?.takeIf { it.id != "klasik" }
     val warna = style.warna.warna
-    val kedua = warnaPasangan(warna, temaAktif)
-    val kuatPendar = if (megah) 0.7f + (temaAktif?.glow ?: 0.2f) else 0.45f
+    val isi = lerp(warna, Color.Black, 0.34f)
+    val tepi = lerp(warna, Color.White, 0.38f).copy(alpha = 0.62f)
+    val teksWarna = lerp(warna, Color.White, 0.70f)
 
     // Tinggi pita diperkirakan dari ukuran teksnya; dipakai untuk menghitung ruang ujung.
-    val tinggi = fontSize.dp + 7.dp
+    val tinggi = fontSize.dp + 6.dp
     val padUjung = tinggi * style.bentuk.padUjung
 
     Box(
-        modifier
-            // Ruang untuk sayap di kiri dan kanan.
-            .padding(horizontal = if (megah) tinggi * 0.95f else 0.dp)
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                val path = (bentuk.createOutline(size, layoutDirection, this) as Outline.Generic).path
-                val gelapA = lerp(warna, Color.Black, 0.12f)
-                val gelapB = lerp(kedua, Color.Black, 0.18f)
-                val terang = lerp(warna, Color.White, 0.45f)
-                onDrawWithContent {
-                    val t = waktu.value
-                    val dua = 2f * PI.toFloat()
-                    val napas = 0.5f + 0.5f * sin(dua * t * 3f)
-                    val kepak = sin(dua * t * 5f) * h * 0.10f
-
-                    // Sayap tiga helai di tiap ujung.
-                    if (megah) listOf(-1f, 1f).forEach { sisi ->
-                        val tepi = if (sisi < 0f) h * 0.22f else w - h * 0.22f
-                        // Dua lapis sayap, lima helai per lapis: besar dan bertumpuk.
-                        repeat(2) { lapis ->
-                            repeat(5) { i ->
-                                val pangkal = Offset(tepi, h * (0.30f + i * 0.12f))
-                                val panjang = (1.75f - i * 0.17f - lapis * 0.30f)
-                                val ujung = Offset(
-                                    tepi + sisi * h * panjang,
-                                    h * (-0.55f + i * 0.40f) + kepak * 1.6f * (1f - i * 0.15f),
-                                )
-                                val isi = when {
-                                    lapis == 1 -> Color.White
-                                    i == 0 -> terang
-                                    i < 3 -> kedua
-                                    else -> lerp(warna, kedua, 0.5f)
-                                }
-                                drawPath(jalurBulu(pangkal, ujung, h * (0.24f - lapis * 0.06f)), isi.copy(alpha = if (lapis == 1) 0.55f else 0.95f))
-                            }
-                        }
-                    }
-
-                    // Pendar berlapis yang berdenyut.
-                    listOf(6.dp to 0.10f, 3.5.dp to 0.20f, 1.8.dp to 0.38f).forEach { (tebal, a) ->
-                        drawPath(
-                            path,
-                            lerp(warna, kedua, napas).copy(alpha = (a * kuatPendar * (0.55f + 0.45f * napas)).coerceIn(0f, 1f)),
-                            style = Stroke(tebal.toPx()),
-                        )
-                    }
-
-                    // Isian gradien mengalir (periode cermin 2w, jadi sambungannya mulus).
-                    val geser = t * 4f * w
-                    drawPath(
-                        path,
-                        Brush.linearGradient(
-                            listOf(gelapA, gelapB, lerp(warna, kedua, 0.5f)),
-                            start = Offset(geser, 0f),
-                            end = Offset(geser + w, 0f),
-                            tileMode = TileMode.Mirror,
-                        ),
-                    )
-                    clipPath(path) {
-                        // Pantulan kaca di separuh atas.
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = 0.42f),
-                                0.5f to Color.White.copy(alpha = 0.08f),
-                                0.51f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.18f),
-                            ),
-                        )
-                        // Kilau miring yang menyapu dua kali per siklus.
-                        val x = ((t * 2f) % 1f) * (w * 2.4f) - w * 0.7f
-                        drawLine(Color.White.copy(alpha = 0.50f), Offset(x + h * 0.5f, -2f), Offset(x - h * 0.5f, h + 2f), h * 0.38f)
-                        drawLine(Color.White.copy(alpha = 0.30f), Offset(x + h * 1.1f, -2f), Offset(x + h * 0.1f, h + 2f), h * 0.12f)
-                    }
-                    // Garis tepi dengan cahaya yang berlari.
-                    drawPath(
-                        path,
-                        Brush.linearGradient(
-                            listOf(Color.White, terang.copy(alpha = 0.75f), kedua),
-                            start = Offset(-geser, 0f),
-                            end = Offset(-geser + w * 0.5f, h),
-                            tileMode = TileMode.Mirror,
-                        ),
-                        style = Stroke(1.2.dp.toPx()),
-                    )
-
-                    drawContent()
-
-                    // Kerlip bergantian di sekitar pita.
-                    if (megah) listOf(Offset(w * 0.14f, 0f), Offset(w * 0.86f, h * 0.06f), Offset(w * 0.64f, h)).forEachIndexed { i, o ->
-                        val nyala = sin(dua * (t * 4f + i / 3f)).coerceAtLeast(0f)
-                        kerlipLencana(o, h * 0.30f * nyala)
-                    }
-                }
-            },
+        modifier.drawWithCache {
+            val path = (bentuk.createOutline(size, layoutDirection, this) as Outline.Generic).path
+            onDrawWithContent {
+                drawPath(path, isi)
+                drawPath(path, tepi, style = Stroke(1.dp.toPx()))
+                drawContent()
+            }
+        },
     ) {
         Row(
             Modifier.padding(
-                start = 7.dp + padUjung,
-                end = 7.dp + padUjung,
-                top = 3.dp,
-                bottom = 3.dp,
+                start = 6.dp + padUjung,
+                end = 6.dp + padUjung,
+                top = 2.dp,
+                bottom = 2.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -558,26 +458,17 @@ fun TagDevBanner(
                 Icon(
                     imageVector = vektor,
                     contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size((fontSize + 1.5f).dp)
-                        .graphicsLayer {
-                            val skala = 1f + 0.14f * sin(2f * PI.toFloat() * waktu.value * 6f)
-                            scaleX = skala
-                            scaleY = skala
-                        },
+                    tint = teksWarna,
+                    modifier = Modifier.size((fontSize + 1f).dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(3.dp))
             }
             Text(
                 text = teks,
-                color = Color.White,
+                color = teksWarna,
                 fontSize = fontSize.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.7.sp,
-                style = TextStyle(
-                    shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
-                ),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.3.sp,
                 maxLines = 1,
             )
         }
