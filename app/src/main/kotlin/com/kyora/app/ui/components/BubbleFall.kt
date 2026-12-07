@@ -25,69 +25,55 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Latar hidup Kyora: **gelembung kaca berlapis kedalaman** + debu berkilau.
+ * Latar hidup Kyora: **partikel debu bintang** — titik-titik kecil putih keunguan yang melayang
+ * sangat pelan dan berkedip, sebagian besar berhalo lembut. Bukan gelembung: tidak ada tepi,
+ * pantulan, atau lingkaran kosong; hanya cahaya titik seperti langit malam.
  *
- * Tiga lapis supaya terasa punya ruang (parallax): lapis jauh kecil, pelan, nyaris tak terlihat;
- * lapis tengah; lapis dekat besar dengan tepi berwarna-warni (seperti film sabun) dan kilau
- * pantulan. Gelembung sedikit "bergoyang" bentuknya saat jatuh, memudar di tepi atas/bawah, dan
- * semua alfanya rendah — hidup, tetapi tidak merebut perhatian dari isi layar.
+ * Tiap partikel naik pelan dengan ayunan kiri-kanan tipis, memudar di tepi atas/bawah layar, dan
+ * berkedip dengan fase sendiri. Alfanya rendah supaya isi layar tetap yang utama.
  */
-private class Gelembung(
-    val lapis: Int,        // 0 jauh, 1 tengah, 2 dekat
+private class Partikel(
     val x: Float,          // posisi horizontal dasar (0..1 lebar)
     val awal: Float,       // titik awal siklus vertikal (0..1)
     val radiusDp: Float,
-    val kecepatanDp: Float, // dp/detik ke bawah
+    val kecepatanDp: Float, // dp/detik ke atas
     val ayun: Float,       // lebar ayunan kiri-kanan (dp)
     val frek: Float,       // kecepatan ayunan (rad/detik)
+    val kedip: Float,      // kecepatan kedip (rad/detik)
     val fase: Float,
     val alpha: Float,
-    val goyang: Float,     // kecepatan goyang bentuk (rad/detik)
-    val putar: Float,      // derajat/detik putaran warna tepi
+    val warna: Color,
 )
 
-private class Debu(val x: Float, val awal: Float, val radiusDp: Float, val laju: Float, val frek: Float, val fase: Float)
+private val WARNA_PARTIKEL = listOf(
+    Color(0xFFFFFFFF),
+    Color(0xFFE6E1FF),
+    Color(0xFFC9C2FF),
+    Color(0xFFB4B8FF),
+)
 
-private val DAFTAR_GELEMBUNG: List<Gelembung> = buildList {
-    fun tambah(lapis: Int, jumlah: Int, rMin: Float, rMaks: Float, vMin: Float, vMaks: Float, a: Float) {
-        repeat(jumlah) { i ->
-            val r = Random(lapis * 1_000 + i * 7919 + 13)
-            add(
-                Gelembung(
-                    lapis = lapis,
-                    x = r.nextFloat(),
-                    awal = r.nextFloat(),
-                    radiusDp = rMin + r.nextFloat() * (rMaks - rMin),
-                    kecepatanDp = vMin + r.nextFloat() * (vMaks - vMin),
-                    ayun = 5f + r.nextFloat() * 12f,
-                    frek = 0.22f + r.nextFloat() * 0.4f,
-                    fase = r.nextFloat() * (2 * PI).toFloat(),
-                    alpha = a * (0.75f + r.nextFloat() * 0.25f),
-                    goyang = 0.6f + r.nextFloat() * 0.8f,
-                    putar = (if (r.nextBoolean()) 1f else -1f) * (6f + r.nextFloat() * 10f),
-                ),
-            )
-        }
-    }
-    tambah(0, 9, 3f, 8f, 6f, 11f, 0.55f)
-    tambah(1, 7, 8f, 16f, 11f, 18f, 0.8f)
-    tambah(2, 4, 17f, 30f, 17f, 26f, 1f)
-}
-
-private val DAFTAR_DEBU: List<Debu> = List(14) { i ->
-    val r = Random(i * 104_729 + 7)
-    Debu(
-        x = r.nextFloat(), awal = r.nextFloat(), radiusDp = 0.6f + r.nextFloat() * 0.9f,
-        laju = 0.004f + r.nextFloat() * 0.006f, frek = 0.5f + r.nextFloat() * 1.1f,
+private val DAFTAR_PARTIKEL: List<Partikel> = List(56) { i ->
+    val r = Random(i * 7919 + 31)
+    // Sebaran ukuran condong kecil: kebanyakan titik halus, segelintir yang besar dan berhalo.
+    val u = r.nextFloat()
+    val radius = 0.8f + u * u * u * 3.4f
+    Partikel(
+        x = r.nextFloat(),
+        awal = r.nextFloat(),
+        radiusDp = radius,
+        kecepatanDp = 2.5f + r.nextFloat() * 6f,
+        ayun = 3f + r.nextFloat() * 9f,
+        frek = 0.15f + r.nextFloat() * 0.3f,
+        kedip = 0.35f + r.nextFloat() * 0.9f,
         fase = r.nextFloat() * (2 * PI).toFloat(),
+        alpha = 0.16f + r.nextFloat() * 0.26f,
+        warna = WARNA_PARTIKEL[r.nextInt(WARNA_PARTIKEL.size)],
     )
 }
 
 /** Jam bersama: semua layar membaca waktu yang sama, jadi gerakan tidak "melompat" saat layar berganti. */
 private val MULAI_NS = System.nanoTime()
 private fun detikSekarang(): Float = (System.nanoTime() - MULAI_NS) / 1_000_000_000f
-
-private val TEPI = Color.White
 
 /**
  * Detik animasi, diperbarui tiap frame. Dibaca hanya di fase gambar (di dalam lambda
@@ -104,71 +90,36 @@ fun rememberWaktuGelembung(): State<Float> {
     return waktu
 }
 
-/** Gambar seluruh latar hidup: cahaya aksen, debu berkilau, lalu gelembung dari jauh ke dekat. */
+/** Gambar seluruh latar hidup: partikel debu bintang dari jauh ke dekat (kecil → besar). */
 fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color = Color.White, aksenDalam: Color = Color.White) {
     val dp = density
     val h = size.height
     val w = size.width
 
-    // Debu cahaya: titik kecil yang berkedip pelan.
-    DAFTAR_DEBU.forEach { d ->
-        val y = ((d.awal + t * d.laju) % 1f) * h
-        val x = d.x * w + sin(t * 0.3f + d.fase) * 6f * dp
-        val kedip = 0.5f + 0.5f * sin(t * d.frek + d.fase)
-        drawCircle(Color.White.copy(alpha = 0.03f + 0.11f * kedip), d.radiusDp * dp, Offset(x, y))
-    }
-
-    DAFTAR_GELEMBUNG.forEach { b ->
-        val r = b.radiusDp * dp
-        val siklus = h + 4f * r
-        // Naik pelan dan lurus (tanpa getar vertikal); hanya ayunan kiri-kanan yang halus.
-        val y = h + r - ((b.awal * siklus + t * b.kecepatanDp * 0.7f * dp) % siklus)
-        val x = b.x * w + sin(t * b.frek * 0.6f + b.fase) * b.ayun * dp
+    DAFTAR_PARTIKEL.forEach { p ->
+        val r = p.radiusDp * dp
+        val siklus = h + 6f * r
+        // Naik pelan; setelah lewat tepi atas muncul lagi dari bawah.
+        val y = h + 3f * r - ((p.awal * siklus + t * p.kecepatanDp * dp) % siklus)
+        val x = p.x * w + sin(t * p.frek + p.fase) * p.ayun * dp
         // Memudar halus di dekat tepi atas dan bawah layar.
-        val jarak = (minOf(y + 2f * r, h - y + 2f * r) / (h * 0.20f)).coerceIn(0f, 1f)
-        val a = b.alpha * jarak * jarak * (3f - 2f * jarak) // smoothstep: pudar sangat halus
+        val jarak = (minOf(y + 2f * r, h - y + 2f * r) / (h * 0.16f)).coerceIn(0f, 1f)
+        val tepi = jarak * jarak * (3f - 2f * jarak)
+        val kedip = 0.55f + 0.45f * sin(t * p.kedip + p.fase)
+        val a = p.alpha * tepi * kedip
         if (a <= 0.01f) return@forEach
         val pusat = Offset(x, y)
-        // Bentuk sedikit bergoyang seperti gelembung sungguhan.
-        val g = 0.012f * sin(t * b.goyang * 0.5f + b.fase)
-        scale(scaleX = 1f + g, scaleY = 1f - g, pivot = pusat) {
-            // Badan: bening di tengah, makin berwarna ke tepi.
+        if (p.radiusDp > 2.0f) {
+            // Halo lembut untuk partikel besar.
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        TEPI.copy(alpha = 0f),
-                        TEPI.copy(alpha = 0.02f * a),
-                        TEPI.copy(alpha = (if (b.lapis == 0) 0.05f else 0.075f) * a),
-                    ),
-                    center = pusat, radius = r,
+                    colors = listOf(p.warna.copy(alpha = a * 0.55f), Color.Transparent),
+                    center = pusat, radius = r * 3.2f,
                 ),
-                radius = r, center = pusat,
+                radius = r * 3.2f, center = pusat,
             )
-            if (b.lapis == 0) {
-                drawCircle(TEPI.copy(alpha = 0.08f * a), r, pusat, style = Stroke(0.7f * dp))
-            } else {
-                // Tepi tipis putih netral (tanpa warna).
-                drawCircle(
-                    Color.White.copy(alpha = (if (b.lapis == 2) 0.17f else 0.13f) * a),
-                    r, pusat, style = Stroke((if (b.lapis == 2) 1.1f else 0.9f) * dp),
-                )
-                // Pantulan melengkung di kiri atas + pantulan tipis di kanan bawah.
-                val sisi = Size(r * 1.64f, r * 1.64f)
-                drawArc(
-                    color = Color.White.copy(alpha = 0.26f * a), startAngle = 200f, sweepAngle = 52f,
-                    useCenter = false, topLeft = Offset(x - r * 0.82f, y - r * 0.82f), size = sisi,
-                    style = Stroke(width = max(1f * dp, r * 0.07f), cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = Color.White.copy(alpha = 0.10f * a), startAngle = 22f, sweepAngle = 30f,
-                    useCenter = false, topLeft = Offset(x - r * 0.82f, y - r * 0.82f), size = sisi,
-                    style = Stroke(width = max(0.8f * dp, r * 0.045f), cap = StrokeCap.Round),
-                )
-                if (b.lapis == 2) {
-                    drawCircle(Color.White.copy(alpha = 0.20f * a), r * 0.09f, Offset(x - r * 0.46f, y - r * 0.46f))
-                }
-            }
         }
+        drawCircle(p.warna.copy(alpha = a), r, pusat)
     }
 }
 

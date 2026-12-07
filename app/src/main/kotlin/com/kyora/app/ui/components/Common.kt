@@ -471,14 +471,19 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
             0.30f to c(Color(0xFF060509)),
             1f to Color(0xFF040406),
         )
-        // kyora: semburat ungu hanya di bagian atas, lalu rata di warna latar.
-        // Dibuat rata supaya warnanya SAMA dengan splash/login (yang berlatar KyoraBackground polos).
-        else -> Brush.verticalGradient(
-            0f to KyoraBackground,
-            1f to KyoraBackground,
-        )
+        // kyora: gradasi indigo di atas yang memudar ke hampir-hitam keunguan di bawah — sama
+        // dengan splash/login. Dipakai juga sebagai latar akar aplikasi ([LatarKyora]).
+        else -> LatarKyora
     }
 }
+
+/** Gradasi latar bawaan Kyora (indigo → hampir hitam), sama di splash, login, dan semua layar. */
+val LatarKyora: Brush = Brush.verticalGradient(
+    0f to Color(0xFF29235A),
+    0.28f to Color(0xFF1D1944),
+    0.58f to Color(0xFF151322),
+    1f to Color(0xFF13111B),
+)
 
 /** Campur dua warna secara linear (dipakai agar latar klasik ikut warna aksen). */
 private fun Color.lerpMenuju(lain: Color, rasio: Float): Color = Color(

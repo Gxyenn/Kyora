@@ -395,7 +395,7 @@ private fun KyoraApp() {
 
     val gayaSekarang = com.kyora.app.ui.theme.StyleStore.aktif.value
     val temaLatarApp = com.kyora.app.ui.theme.temaChat(gayaSekarang.idTemaLatar)
-    Box(Modifier.fillMaxSize().background(KyoraBackground).latarTema(temaLatarApp, aktif = gayaSekarang.idTemaLatar != "kyora")) {
+    Box(Modifier.fillMaxSize().background(com.kyora.app.ui.components.LatarKyora).latarTema(temaLatarApp, aktif = gayaSekarang.idTemaLatar != "kyora")) {
         // Latar tema pilihan pengguna — mesin animasi yang SAMA dengan tema obrolan
         // (Modifier.latarTema menggambar efek di belakang konten, jadi tidak makan layout).
         //
