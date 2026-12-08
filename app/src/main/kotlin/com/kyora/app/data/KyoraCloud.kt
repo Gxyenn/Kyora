@@ -579,6 +579,17 @@ class KyoraCloud {
         parsePublicProfile(call("GET", "/people?id=${enc(id)}").optJSONObject("data"))
     }
 
+    /** Komentar terbaru + riwayat tonton satu pengguna (halaman profilnya). */
+    suspend fun aktivitasProfil(id: String): Result<AktivitasProfil?> = runCatching {
+        parseAktivitasProfil(call("GET", "/people/activity?id=${enc(id)}").optJSONObject("data"))
+    }
+
+    /** Pemilik akun menyalakan/mematikan aktivitas publik di profilnya. */
+    suspend fun setAktivitasPublik(publik: Boolean): Result<Unit> = runCatching {
+        call("POST", "/profile/activity-visibility", JSONObject().put("public", publik))
+        Unit
+    }
+
     /** XP beberapa pengguna sekaligus. */
     suspend fun xpBanyak(ids: List<String>): Result<Map<String, Long>> = runCatching {
         val data = call("GET", "/xp?ids=${enc(ids.joinToString(","))}").getJSONObject("data")

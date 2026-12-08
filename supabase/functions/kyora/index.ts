@@ -574,6 +574,9 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_frame    TEXT NOT NULL 
 -- ikut berganti menjadi versi peringkat itu (lihat fungsi perbaruiPeringkatPapan).
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS leader_level_rank INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS leader_donor_rank INTEGER NOT NULL DEFAULT 0;
+-- Aktivitas publik: komentar & riwayat tonton boleh dilihat orang lain di halaman profil.
+-- Pemilik akun bisa mematikannya; bawaannya terbuka.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS activity_public BOOLEAN NOT NULL DEFAULT TRUE;
 
 CREATE TABLE IF NOT EXISTS public.anime_mal (
   anime_slug TEXT        PRIMARY KEY,
@@ -4071,6 +4074,109 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         online: sedangOnline(u.last_seen_at),
         comments: komentar,
       });
+    }
+
+    /**
+     * Aktivitas publik satu pengguna untuk halaman profil: komentar terbaru dan riwayat tonton.
+     *
+     * `id` boleh id internal atau ID publik pendek (sama seperti `/people`). Pemilik akun bisa
+     * menyembunyikannya lewat `/profile/activity-visibility`; saat disembunyikan, orang lain
+     * hanya menerima `visible: false` tanpa isi. Pemilik akun selalu melihat miliknya sendiri.
+     *
+     * Judul/poster komentar tidak disimpan di tabel komentar, jadi dilengkapi dari riwayat tonton
+     * (anime_slug yang sama); bila tidak ada, aplikasi memakai nama dari slug.
+     */
+    if (path === "/people/activity" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(q.get("id") ?? "");
+      if (!id) return fail(400, "Parameter id wajib");
+      await siapkanSkemaDonasi();
+      let found = await rows(`users?select=id,activity_public&id=eq.${enc(id)}&limit=1`);
+      if (!found.length && /^\d{1,9}$/.test(id)) {
+        found = await rows(`users?select=id,activity_public&public_id=eq.${enc(id)}&limit=1`);
+      }
+      if (!found.length) return fail(404, "Pengguna tidak ditemukan");
+      // deno-lint-ignore no-explicit-any
+      const u = found[0] as any;
+      const uid = String(u.id);
+      const self = uid === me.sub;
+      const publik = u.activity_public !== false;
+      if (!self && !publik) {
+        return ok({ visible: false, is_public: false, comments: [], history: [] });
+      }
+      const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 40), 100));
+      const [komentar, riwayat] = await Promise.all([
+        rows(
+          `episode_comments?user_id=eq.${enc(uid)}&or=(pinned.is.false,pinned.is.null)` +
+            `&select=id,episode_slug,anime_slug,parent_id,body,created_at` +
+            `&order=created_at.desc&limit=${batas}`,
+        ),
+        rows(
+          `history?user_id=eq.${enc(uid)}&select=episode_slug,anime_slug,anime_title,` +
+            `episode_title,poster,position_ms,duration_ms,updated_at` +
+            `&order=updated_at.desc&limit=${batas}`,
+        ),
+      ]);
+      // Lengkapi judul & poster untuk komentar dari riwayat siapa pun (satu baris per anime).
+      // deno-lint-ignore no-explicit-any
+      const slugAnime = Array.from(new Set((komentar as any[]).map((c) => String(c.anime_slug ?? "")).filter(Boolean)))
+        .slice(0, 60);
+      // deno-lint-ignore no-explicit-any
+      const infoAnime = new Map<string, any>();
+      // deno-lint-ignore no-explicit-any
+      for (const h of riwayat as any[]) {
+        if (h.anime_slug && !infoAnime.has(h.anime_slug)) infoAnime.set(h.anime_slug, h);
+      }
+      const kurang = slugAnime.filter((s) => !infoAnime.has(s));
+      if (kurang.length) {
+        try {
+          const lain = await rows(
+            `history?anime_slug=in.(${kurang.map(enc).join(",")})&anime_title=neq.` +
+              `&select=anime_slug,anime_title,poster&limit=200`,
+          );
+          // deno-lint-ignore no-explicit-any
+          for (const h of lain as any[]) {
+            if (h.anime_slug && !infoAnime.has(h.anime_slug)) infoAnime.set(h.anime_slug, h);
+          }
+        } catch { /* judul hanyalah pelengkap */ }
+      }
+      return ok({
+        visible: true,
+        is_public: publik,
+        // deno-lint-ignore no-explicit-any
+        comments: (komentar as any[]).map((c) => {
+          const a = infoAnime.get(String(c.anime_slug ?? ""));
+          return {
+            id: c.id,
+            episode_slug: c.episode_slug,
+            anime_slug: c.anime_slug ?? "",
+            anime_title: a?.anime_title ?? "",
+            poster: a?.poster ?? "",
+            body: proksikanGambar(c.body ?? ""),
+            is_reply: !!c.parent_id,
+            created_at: ms(c.created_at),
+          };
+        }),
+        // deno-lint-ignore no-explicit-any
+        history: (riwayat as any[]).map((h) => ({ ...h, updated_at: ms(h.updated_at) })),
+      });
+    }
+
+    /** Pemilik akun menyalakan/mematikan aktivitas publik di profilnya. */
+    if (path === "/profile/activity-visibility" && method === "POST") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (typeof payload.public !== "boolean") return fail(400, "Field public (boolean) wajib");
+      await siapkanSkemaDonasi();
+      const baris = await rows(`users?id=eq.${enc(who.sub)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ activity_public: payload.public }),
+      });
+      if (!baris.length) return fail(404, "Profil tidak ditemukan");
+      return ok({ ok: true, is_public: payload.public });
     }
 
     /* ------------------------------------------------------------ kehadiran (online) ---- */

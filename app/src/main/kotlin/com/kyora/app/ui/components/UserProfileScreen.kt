@@ -56,6 +56,13 @@ fun UserProfileScreen(
     onBack: () -> Unit,
     onChat: () -> Unit,
     onEditProfile: () -> Unit = {},
+    /** Komentar + riwayat tonton pengguna ini; `null` = belum dimuat. */
+    aktivitas: com.kyora.app.data.AktivitasProfil? = null,
+    memuatAktivitas: Boolean = false,
+    /** Buka episode (dan komentar tertentu bila ada) dari daftar aktivitas. */
+    onBukaEpisode: (episodeSlug: String, komentarId: String?) -> Unit = { _, _ -> },
+    /** Pemilik akun menyalakan/mematikan aktivitas publik. */
+    onUbahAktivitasPublik: (Boolean) -> Unit = {},
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     Box(
@@ -93,7 +100,10 @@ fun UserProfileScreen(
                 }
             }
 
-            else -> ProfilIsi(profile, isSelf, onBack, onChat, onEditProfile)
+            else -> ProfilIsi(
+                profile, isSelf, onBack, onChat, onEditProfile,
+                aktivitas, memuatAktivitas, onBukaEpisode, onUbahAktivitasPublik,
+            )
         }
     }
 }
@@ -105,6 +115,10 @@ private fun ProfilIsi(
     onBack: () -> Unit,
     onChat: () -> Unit,
     onEditProfile: () -> Unit,
+    aktivitas: com.kyora.app.data.AktivitasProfil?,
+    memuatAktivitas: Boolean,
+    onBukaEpisode: (String, String?) -> Unit,
+    onUbahAktivitasPublik: (Boolean) -> Unit,
 ) {
     // Data lencana bersama menang atas payload profil yang bisa tidak lengkap (beberapa sumber
     // hanya mengirim peran tanpa gaya/bingkai). Bila belum tercatat, pakai nilai dari profil.
@@ -343,6 +357,17 @@ private fun ProfilIsi(
                 if (profile.online) "Sedang online" else waktuRingkas(profile.lastSeenAt).ifBlank { "belum tercatat" },
             )
         }
+
+        // ── Aktivitas: komentar di mana saja + riwayat tonton ───────────────────────────
+        Spacer(Modifier.height(22.dp))
+        AktivitasProfilSection(
+            aktivitas = aktivitas,
+            memuat = memuatAktivitas,
+            isSelf = isSelf,
+            namaPengguna = profile.displayName,
+            onBukaEpisode = onBukaEpisode,
+            onUbahPublik = onUbahAktivitasPublik,
+        )
         Spacer(Modifier.height(32.dp))
     }
 }

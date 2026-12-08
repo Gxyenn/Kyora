@@ -771,6 +771,16 @@ private fun KyoraShell(
     var profileId by remember { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<PublicProfile?>(null) }
     var profileError by remember { mutableStateOf<String?>(null) }
+    // Komentar + riwayat tonton pemilik profil yang sedang dibuka (dimuat sekali per profil).
+    var aktivitasProfil by remember { mutableStateOf<com.kyora.app.data.AktivitasProfil?>(null) }
+    var memuatAktivitas by remember { mutableStateOf(false) }
+    LaunchedEffect(profileId) {
+        val id = profileId ?: return@LaunchedEffect
+        aktivitasProfil = null
+        memuatAktivitas = true
+        repo.cloud.aktivitasProfil(id).onSuccess { aktivitasProfil = it }
+        memuatAktivitas = false
+    }
     LaunchedEffect(profileId) {
         val id = profileId ?: return@LaunchedEffect
         profile = null
@@ -1242,6 +1252,21 @@ private fun KyoraShell(
                     onEditProfile = {
                         profileId = null
                         nav.navigate(Routes.PROFILE_SETTINGS)
+                    },
+                    aktivitas = aktivitasProfil,
+                    memuatAktivitas = memuatAktivitas,
+                    onBukaEpisode = { episodeSlug, komentarId ->
+                        profileId = null
+                        nav.navigate(Routes.watch(episodeSlug, komentarId))
+                    },
+                    onUbahAktivitasPublik = { publik ->
+                        // Ubah dulu di layar supaya sakelar terasa instan; kembalikan bila gagal.
+                        val sebelum = aktivitasProfil
+                        aktivitasProfil = sebelum?.copy(isPublic = publik)
+                        scope.launch {
+                            repo.cloud.setAktivitasPublik(publik)
+                                .onFailure { aktivitasProfil = sebelum }
+                        }
                     },
                 )
             }

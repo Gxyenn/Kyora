@@ -794,3 +794,103 @@ internal fun parseUnreadCounts(o: JSONObject?): UnreadCounts =
         global = o?.optInt("announcement", o.optInt("global", 0)) ?: 0,
         globalChat = o?.optInt("global_chat", 0) ?: 0,
     )
+
+
+/* ------------------------------------------------------------------------------------------
+ * Aktivitas publik di halaman profil: komentar terbaru dan riwayat tonton satu pengguna.
+ * ------------------------------------------------------------------------------------------ */
+
+/** Satu komentar milik pengguna beserta anime/episode tempatnya ditulis. */
+data class ProfilKomentar(
+    val id: String,
+    val episodeSlug: String,
+    val animeSlug: String,
+    /** Kosong bila server tidak punya judulnya; pakai [judulTampil]. */
+    val animeTitle: String,
+    val poster: String,
+    val body: String,
+    val isReply: Boolean,
+    val createdAt: Long,
+) {
+    /** Judul anime; bila kosong, dibuat dari slug (`yozakura-san-chi-no-daisakusen` → Title Case). */
+    val judulTampil: String
+        get() = animeTitle.ifBlank {
+            animeSlug.ifBlank {
+                episodeSlug.split("__").let { if (it.size >= 2) it[1] else it[0] }
+            }.replace(Regex("-episode-\\d+.*$"), "")
+                .split('-').filter { it.isNotBlank() }
+                .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+        }
+
+    /** "Episode 4" bila slug episode memuat nomornya. */
+    val labelEpisode: String
+        get() = Regex("episode-(\\d+)").find(episodeSlug)?.groupValues?.get(1)
+            ?.let { "Episode $it" }.orEmpty()
+}
+
+/** Satu episode yang pernah ditonton pengguna. */
+data class ProfilRiwayat(
+    val episodeSlug: String,
+    val animeSlug: String,
+    val animeTitle: String,
+    val episodeTitle: String,
+    val poster: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long,
+) {
+    /** Progres 0..1 (0 bila durasi tidak diketahui). */
+    val progres: Float
+        get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
+
+data class AktivitasProfil(
+    /** `false` = pemilik menyembunyikan aktivitasnya dari orang lain. */
+    val visible: Boolean,
+    /** Status pengaturan milik akun itu (dipakai pemilik untuk sakelar). */
+    val isPublic: Boolean,
+    val komentar: List<ProfilKomentar>,
+    val riwayat: List<ProfilRiwayat>,
+)
+
+internal fun parseAktivitasProfil(o: JSONObject?): AktivitasProfil? {
+    if (o == null) return null
+    val komentar = o.optJSONArray("comments")?.let { a ->
+        (0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let { c ->
+                ProfilKomentar(
+                    id = c.optString("id"),
+                    episodeSlug = c.optString("episode_slug"),
+                    animeSlug = c.optString("anime_slug"),
+                    animeTitle = c.optString("anime_title"),
+                    poster = c.optString("poster"),
+                    body = c.optString("body"),
+                    isReply = c.optBoolean("is_reply", false),
+                    createdAt = c.optLong("created_at", 0L),
+                )
+            }
+        }
+    }.orEmpty()
+    val riwayat = o.optJSONArray("history")?.let { a ->
+        (0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let { h ->
+                ProfilRiwayat(
+                    episodeSlug = h.optString("episode_slug"),
+                    animeSlug = h.optString("anime_slug"),
+                    animeTitle = h.optString("anime_title"),
+                    episodeTitle = h.optString("episode_title"),
+                    poster = h.optString("poster"),
+                    positionMs = h.optLong("position_ms", 0L),
+                    durationMs = h.optLong("duration_ms", 0L),
+                    updatedAt = h.optLong("updated_at", 0L),
+                )
+            }
+        }
+    }.orEmpty()
+    return AktivitasProfil(
+        visible = o.optBoolean("visible", true),
+        isPublic = o.optBoolean("is_public", true),
+        komentar = komentar,
+        riwayat = riwayat,
+    )
+}
