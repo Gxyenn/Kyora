@@ -4747,6 +4747,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           // terlihat di Chat Global (peta komentar sudah mengirimnya sejak awal).
           admin_tag_style: r.author?.admin_tag_style ?? "",
           avatar_frame: bingkaiSah(r.author),
+          // Peringkat Leaderboard ikut dikirim — tanpa ini tag TOP LEVEL/DONATUR baru muncul
+          // setelah profil pengirim dibuka.
+          leader_level_rank: Number(r.author?.leader_level_rank) || 0,
+          leader_donor_rank: Number(r.author?.leader_donor_rank) || 0,
           online: sedangOnline(r.author?.last_seen_at),
           is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
         },
