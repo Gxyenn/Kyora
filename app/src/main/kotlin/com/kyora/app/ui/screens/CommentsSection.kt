@@ -717,6 +717,8 @@ private fun CommentItem(
                         adminTagStyle = comment.author.adminTagStyle,
                         publicId = comment.author.publicId,
                         userId = comment.author.id,
+                        levelRank = comment.author.levelRank,
+                        donorRank = comment.author.donorRank,
                     )
                 }
 

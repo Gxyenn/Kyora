@@ -2679,6 +2679,80 @@ function topTiga(entries: { rank: number; userId?: string; user_id?: string }[])
     .filter((e) => e.id);
 }
 
+/**
+ * Hitung ulang top 3 kedua papan langsung dari database lalu sinkronkan ke kolom `users`.
+ *
+ * Dipakai oleh [segarkanPeringkatBerkala] supaya tag peringkat naik/turun/hilang otomatis —
+ * tidak bergantung pada ada-tidaknya orang yang membuka layar Leaderboard. Aturannya sama
+ * persis dengan rute `/leaderboard/level` (Developer/pemilik tidak ikut, XP sama = peringkat
+ * sama) dan `/leaderboard/donations` (hanya donatur yang tertaut ke akun).
+ */
+async function hitungTopTiga(): Promise<{ level: PeringkatPapan[]; donor: PeringkatPapan[] }> {
+  await Promise.all([siapkanSkemaXp(), siapkanSkemaDonasi()]);
+  const [xpRows, donasiRows] = await Promise.all([
+    rows(
+      `user_xp?select=xp,user_id,users!inner(id,tag,is_developer,email)&xp=gt.0&order=xp.desc&limit=60`,
+    ),
+    rows("rpc/kyora_donation_leaderboard", {
+      method: "POST",
+      body: JSON.stringify({ p_period: "all" }),
+    }),
+  ]);
+  const level: PeringkatPapan[] = [];
+  let peringkat = 0;
+  let xpSebelum = -1;
+  let urutan = 0;
+  // deno-lint-ignore no-explicit-any
+  for (const r of xpRows as any[]) {
+    const u = r.users ?? {};
+    if (u.is_developer === true) continue;
+    if (String(u.tag ?? "").trim().toLowerCase() === "developer") continue;
+    if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
+    const xp = Number(r.xp) || 0;
+    if (xp <= 0) continue;
+    urutan++;
+    if (xp !== xpSebelum) {
+      peringkat = urutan;
+      xpSebelum = xp;
+    }
+    if (peringkat > 3) break;
+    const id = String(r.user_id ?? "");
+    if (id) level.push({ id, rank: peringkat });
+  }
+  // deno-lint-ignore no-explicit-any
+  const donor = topTiga((donasiRows as any[]).map((r) => ({
+    rank: Number(r.rank) || 0,
+    user_id: r.user_id ? String(r.user_id) : "",
+  })));
+  return { level, donor };
+}
+
+let peringkatTerakhirAt = 0;
+let peringkatSedangJalan: Promise<void> | null = null;
+
+/**
+ * Sinkron peringkat top 3 paling sering sekali per 45 detik per instance. Dipanggil dari rute
+ * yang menampilkan tag peringkat (komentar, Chat Global) sebelum membaca data penulis, jadi
+ * yang naik/turun peringkat langsung terlihat dan yang keluar dari top 3 kehilangan tagnya.
+ * Tidak pernah melempar galat dan menunggu paling lama 3 detik.
+ */
+async function segarkanPeringkatBerkala(): Promise<void> {
+  const sekarang = Date.now();
+  if (!peringkatSedangJalan && sekarang - peringkatTerakhirAt < 45_000) return;
+  if (!peringkatSedangJalan) {
+    peringkatTerakhirAt = sekarang;
+    peringkatSedangJalan = (async () => {
+      const { level, donor } = await hitungTopTiga();
+      await perbaruiPeringkatPapan(level, donor);
+    })()
+      .catch((err) => console.error("[kyora] sinkron peringkat gagal:", (err as Error).message))
+      .finally(() => {
+        peringkatSedangJalan = null;
+      });
+  }
+  await denganBatas(peringkatSedangJalan, 3_000);
+}
+
 /** Cache singkat leaderboard publik — 30 detik, cukup menahan polling tanpa terasa basi. */
 const CACHE_DONASI_MS = 30_000;
 const cacheDonasi = new Map<string, { at: number; data: unknown[] }>();
@@ -3159,6 +3233,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         console.error("[kyora] komentar dev gagal disiapkan:", (err as Error).message);
       }
 
+      await segarkanPeringkatBerkala();
       const found = await rows(
         `episode_comments?episode_slug=eq.${enc(episode)}` +
           `&select=id,episode_slug,anime_slug,parent_id,body,created_at,updated_at,pinned,` +
@@ -4877,6 +4952,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const roomId = String(q.get("room") ?? "");
       if (!roomId) return fail(400, "Parameter room wajib");
       const limit = Math.min(Number(q.get("limit") ?? 60) || 60, 150);
+      await segarkanPeringkatBerkala();
       const found = await rows(
         `global_messages?room_id=eq.${enc(roomId)}` +
           `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,last_seen_at)` +

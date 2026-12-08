@@ -347,8 +347,11 @@ fun UserNameWithRole(
     adminTagStyle: String = "",
     /** ID publik singkat yang ditampilkan di samping nama. */
     publicId: String = "",
-    /** Id akun, untuk menampilkan level. */
+    /** Id akun, untuk menampilkan level dan menyamakan lencana/peringkat antar layar. */
     userId: String = "",
+    /** Peringkat Leaderboard dari payload baris ini (dipakai bila belum ada catatan lencana). */
+    levelRank: Int = 0,
+    donorRank: Int = 0,
 ) {
     // Nama di barisnya sendiri; ID, level, dan lencana di bawahnya dan membungkus bila sempit.
     Column(modifier.fillMaxWidth()) {
@@ -378,6 +381,10 @@ fun UserNameWithRole(
                 adminTagStyle = adminTagStyle,
                 fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
                 jarakAwal = 0.dp,
+                // Tanpa userId/rank ini tag peringkat tidak pernah terbaca di komentar.
+                userId = userId,
+                levelRank = levelRank,
+                donorRank = donorRank,
             )
         }
     }
