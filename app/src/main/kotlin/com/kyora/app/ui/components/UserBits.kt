@@ -243,6 +243,7 @@ fun LencanaPeran(
                 // hanya dipakai bila title-nya kosong, bukan menimpa title yang sudah ada.
                 teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
                 fontSize = fontSize,
+                tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
             )
         }
         if (tagPeringkatAktif != null) {

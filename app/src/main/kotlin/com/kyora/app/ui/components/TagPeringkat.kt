@@ -1,6 +1,5 @@
 package com.kyora.app.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -9,6 +8,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
@@ -26,9 +28,8 @@ import androidx.compose.ui.unit.sp
  *   • keluar dari top 3 → [rank] di luar 1..3 dan tag **tidak digambar sama sekali**;
  *   • hanya SATU tag yang dipakai (tidak bertumpuk): bila seseorang memegang peringkat di dua
  *     papan sekaligus, papan Donatur yang ditampilkan di umum;
- *   • tampilannya sengaja **datar dan sederhana**: satu warna aksen, tanpa sayap, kerlip, atau
- *     gradien logam. Ini badge peringkat, bukan badge peran Developer/Admin — jadi tidak pernah
- *     memakai gaya pita peran.
+ *   • tampilannya **efek minim**: gradasi halus + kilau tipis, tanpa sayap atau kerlip. Ini badge
+ *     peringkat — tingkatnya di bawah pita Admin dan Developer.
  *
  * Tag ini dihitung server dari peringkat (kolom `leader_level_rank` / `leader_donor_rank`),
  * jadi tidak bisa dipasang manual dan tidak pernah tersangkut setelah posisi lepas.
@@ -96,6 +97,9 @@ fun warnaTagPeringkat(papan: PapanPeringkat, rank: Int): Color = when (papan) {
 /**
  * Pita tag peringkat. Tidak menggambar apa pun bila [rank] di luar 1..3 — pemanggil tidak perlu
  * memeriksa sendiri.
+ *
+ * Tingkatnya di bawah Admin: tanpa sayap/kerlip, hanya gradasi halus, pantulan kaca tipis, dan
+ * satu kilau pelan. Juara 1 sedikit lebih terang dan berkilau; juara 2–3 statis dan kalem.
  */
 @Composable
 fun TagPeringkat(
@@ -107,23 +111,53 @@ fun TagPeringkat(
     val teks = teksTagPapan(papan, rank)
     if (teks.isBlank()) return
     val aksen = warnaTagPeringkat(papan, rank)
-    // Juara 1 sedikit lebih tegas (isi & garis lebih pekat), tetapi bentuknya sama dengan posisi
-    // lain — tidak ada efek mewah yang membedakan secara berlebihan.
+    val kedua = lerp(aksen, Color(0xFFFFFFFF), 0.28f)
     val juara = rank == 1
-    val isi = aksen.copy(alpha = if (juara) 0.26f else 0.18f)
-    val garis = aksen.copy(alpha = if (juara) 0.70f else 0.50f)
+    val waktu = waktuLencana(animasi = juara)
+    val bentuk = RoundedCornerShape(50)
     Box(
         modifier
-            .clip(RoundedCornerShape(50))
-            .background(isi)
-            .border(1.dp, garis, RoundedCornerShape(50))
+            .clip(bentuk)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val gelapA = lerp(aksen, Color.Black, 0.30f)
+                val gelapB = lerp(kedua, Color.Black, 0.38f)
+                onDrawWithContent {
+                    drawRect(Brush.horizontalGradient(listOf(gelapA, gelapB)))
+                    // Pantulan kaca tipis di separuh atas.
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.26f),
+                            0.5f to Color.White.copy(alpha = 0.04f),
+                            0.51f to Color.Transparent,
+                        ),
+                    )
+                    if (juara) {
+                        val x = (waktu.value % 1f) * (w * 2.2f) - w * 0.6f
+                        drawLine(
+                            Color.White.copy(alpha = 0.32f),
+                            Offset(x + h * 0.4f, -1f), Offset(x - h * 0.4f, h + 1f), h * 0.34f,
+                        )
+                    }
+                    drawContent()
+                }
+            }
+            .border(
+                1.dp,
+                Brush.horizontalGradient(
+                    listOf(aksen.copy(alpha = if (juara) 0.95f else 0.65f), kedua.copy(alpha = if (juara) 0.95f else 0.65f)),
+                ),
+                bentuk,
+            )
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         Text(
             text = teks,
-            color = lerp(aksen, Color.White, 0.55f),
+            color = Color.White,
             fontSize = fontSize.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.3.sp,
             maxLines = 1,
         )
     }

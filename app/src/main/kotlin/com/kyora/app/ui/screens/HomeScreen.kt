@@ -735,6 +735,9 @@ private fun ChatTicker(
                         devTagStyle = author.devTagStyle,
                         adminTagStyle = author.adminTagStyle,
                         fontSize = 6.5f,
+                        userId = author.id,
+                        levelRank = author.levelRank,
+                        donorRank = author.donorRank,
                     )
                 }
                 Spacer(Modifier.height(3.dp))

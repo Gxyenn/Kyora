@@ -2628,19 +2628,22 @@ type PeringkatPapan = { id: string; rank: number };
  * Hanya baris yang nilainya benar-benar berubah yang ditulis, jadi biayanya hampir nol.
  */
 async function perbaruiPeringkatPapan(
-  levelTop: PeringkatPapan[],
-  donorTop: PeringkatPapan[],
+  levelTop: PeringkatPapan[] | null,
+  donorTop: PeringkatPapan[] | null,
 ): Promise<void> {
-  const levelBaru = new Map<string, number>(levelTop.map((e) => [e.id, e.rank]));
-  const donorBaru = new Map<string, number>(donorTop.map((e) => [e.id, e.rank]));
+  // `null` = papan itu TIDAK sedang dihitung ulang, jadi kolomnya tidak boleh disentuh.
+  // (Dulu papan lain dikirim sebagai `[]`, sehingga membuka papan Level menghapus semua
+  // peringkat Donatur dan sebaliknya — itulah sebabnya tag top 1 sering "hilang".)
+  const levelBaru = levelTop ? new Map<string, number>(levelTop.map((e) => [e.id, e.rank])) : null;
+  const donorBaru = donorTop ? new Map<string, number>(donorTop.map((e) => [e.id, e.rank])) : null;
   // Pemegang lama juga wajib dicek: mereka bisa saja sudah turun dari top 3 dan harus
   // dihapus peringkatnya (0) supaya bingkai/tag peringkatnya lepas otomatis.
   const pemegang = await rows(
     "users?select=id,leader_level_rank,leader_donor_rank&or=(leader_level_rank.gt.0,leader_donor_rank.gt.0)",
   );
   const semuaId = new Set<string>([
-    ...levelBaru.keys(),
-    ...donorBaru.keys(),
+    ...(levelBaru?.keys() ?? []),
+    ...(donorBaru?.keys() ?? []),
     // deno-lint-ignore no-explicit-any
     ...(pemegang as any[]).map((p) => String(p.id)),
   ]);
@@ -2649,15 +2652,20 @@ async function perbaruiPeringkatPapan(
   for (const id of semuaId) {
     if (!id) continue;
     const lama = petaLama.get(id);
-    const lv = levelBaru.get(id) ?? 0;
-    const dn = donorBaru.get(id) ?? 0;
     const lvLama = Number(lama?.leader_level_rank ?? 0) || 0;
     const dnLama = Number(lama?.leader_donor_rank ?? 0) || 0;
+    // Papan yang tidak dihitung ulang mempertahankan nilai lamanya.
+    const lv = levelBaru ? (levelBaru.get(id) ?? 0) : lvLama;
+    const dn = donorBaru ? (donorBaru.get(id) ?? 0) : dnLama;
     if (lv === lvLama && dn === dnLama) continue;
+    // Tulis hanya kolom yang benar-benar berubah.
+    const perubahan: Record<string, number> = {};
+    if (lv !== lvLama) perubahan.leader_level_rank = lv;
+    if (dn !== dnLama) perubahan.leader_donor_rank = dn;
     await rows(`users?id=eq.${enc(id)}`, {
       method: "PATCH",
       headers: REPR,
-      body: JSON.stringify({ leader_level_rank: lv, leader_donor_rank: dn }),
+      body: JSON.stringify(perubahan),
     });
   }
 }
@@ -4065,7 +4073,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       cacheDonasi.set(period, { at: Date.now(), data: entries });
       // Sinkron peringkat top 3 dijalankan ringan & tidak boleh menggagalkan jawaban.
       await denganBatas(
-        perbaruiPeringkatPapan([], topTiga(entries)).catch(() => {}),
+        perbaruiPeringkatPapan(null, topTiga(entries)).catch(() => {}),
         3_000,
       );
       return ok({ period, entries });
@@ -4148,7 +4156,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       cacheLevel.set(kunci, { at: Date.now(), data: entries });
       // Sinkron peringkat top 3 papan Level — prinsipnya sama dengan papan Donatur.
       await denganBatas(
-        perbaruiPeringkatPapan(topTiga(entries), []).catch(() => {}),
+        perbaruiPeringkatPapan(topTiga(entries), null).catch(() => {}),
         3_000,
       );
       return ok({ entries });
