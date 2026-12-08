@@ -1259,15 +1259,6 @@ private fun KyoraShell(
                         profileId = null
                         nav.navigate(Routes.watch(episodeSlug, komentarId))
                     },
-                    onUbahAktivitasPublik = { publik ->
-                        // Ubah dulu di layar supaya sakelar terasa instan; kembalikan bila gagal.
-                        val sebelum = aktivitasProfil
-                        aktivitasProfil = sebelum?.copy(isPublic = publik)
-                        scope.launch {
-                            repo.cloud.setAktivitasPublik(publik)
-                                .onFailure { aktivitasProfil = sebelum }
-                        }
-                    },
                 )
             }
         }

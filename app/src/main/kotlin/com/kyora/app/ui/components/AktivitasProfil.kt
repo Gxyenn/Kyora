@@ -5,6 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,18 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -37,35 +41,24 @@ import com.kyora.app.data.AktivitasProfil
 import com.kyora.app.data.ProfilKomentar
 import com.kyora.app.data.ProfilRiwayat
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.kacaCair
 
-/** Satu baris di tab "Semua": komentar atau tontonan, diurutkan menurut waktu. */
-private sealed interface ItemAktivitas {
-    val waktu: Long
-
-    data class Komentar(val k: ProfilKomentar) : ItemAktivitas {
-        override val waktu get() = k.createdAt
-    }
-
-    data class Tonton(val r: ProfilRiwayat) : ItemAktivitas {
-        override val waktu get() = r.updatedAt
-    }
-}
-
 private const val JUMLAH_AWAL = 8
 private const val TAMBAH_PER_KLIK = 10
 
 /**
- * Bagian **Aktivitas** di halaman profil: tab *Semua / Komentar / Riwayat*.
+ * Bagian aktivitas di halaman profil: tab *Komentar / Riwayat*.
  *
  *  • Komentar — di anime dan episode mana saja pengguna berkomentar; menekannya membuka episode
  *    itu langsung ke komentarnya.
  *  • Riwayat — episode yang pernah ditonton beserta progresnya; menekannya membuka episode.
- *  • Pemilik akun melihat sakelar "Aktivitas publik" untuk menyembunyikannya dari orang lain.
+ *
+ * Privasi aktivitas diatur di halaman Pengaturan, bukan di sini.
  *
  * [aktivitas] `null` = belum selesai dimuat (atau gagal): [memuat] membedakannya.
  */
@@ -73,58 +66,14 @@ private const val TAMBAH_PER_KLIK = 10
 fun AktivitasProfilSection(
     aktivitas: AktivitasProfil?,
     memuat: Boolean,
-    isSelf: Boolean,
     namaPengguna: String,
     onBukaEpisode: (episodeSlug: String, komentarId: String?) -> Unit,
-    onUbahPublik: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val jumlah = remember { mutableIntStateOf(JUMLAH_AWAL) }
 
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text(
-            "Aktivitas",
-            color = KyoraForeground,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.ExtraBold,
-        )
-        Spacer(Modifier.height(10.dp))
-
-        if (isSelf && aktivitas != null) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .kacaCair(RoundedCornerShape(16.dp), elevasi = 8.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    if (aktivitas.isPublic) KyoraIcons.LockOpen else KyoraIcons.Lock,
-                    contentDescription = null,
-                    tint = KyoraMutedForeground,
-                    modifier = Modifier.size(17.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Aktivitas publik",
-                        color = KyoraForeground,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        if (aktivitas.isPublic) "Orang lain bisa melihat komentar dan riwayat tontonanmu"
-                        else "Hanya kamu yang bisa melihat komentar dan riwayat tontonanmu",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
-                }
-                Switch(checked = aktivitas.isPublic, onCheckedChange = onUbahPublik)
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-
         when {
             aktivitas == null && memuat -> {
                 Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
@@ -141,10 +90,14 @@ fun AktivitasProfilSection(
 
             else -> {
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraCard)
+                        .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    listOf("Semua", "Komentar", "Riwayat").forEachIndexed { i, label ->
+                    listOf("Komentar", "Riwayat").forEachIndexed { i, label ->
                         PillTab(
                             label = label,
                             selected = tab == i,
@@ -152,37 +105,28 @@ fun AktivitasProfilSection(
                                 tab = i
                                 jumlah.intValue = JUMLAH_AWAL
                             },
+                            modifier = Modifier.weight(1f),
+                            icon = if (i == 0) KyoraIcons.Comment else KyoraIcons.History,
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
 
-                val semua: List<ItemAktivitas> = when (tab) {
-                    1 -> aktivitas.komentar.map { ItemAktivitas.Komentar(it) }
-                    2 -> aktivitas.riwayat.map { ItemAktivitas.Tonton(it) }
-                    else -> (aktivitas.komentar.map { ItemAktivitas.Komentar(it) } +
-                        aktivitas.riwayat.map { ItemAktivitas.Tonton(it) })
-                        .sortedByDescending { it.waktu }
-                }
-                if (semua.isEmpty()) {
+                val total = if (tab == 0) aktivitas.komentar.size else aktivitas.riwayat.size
+                if (total == 0) {
                     Kosong(
-                        if (tab == 2) KyoraIcons.History else KyoraIcons.Comment,
-                        when (tab) {
-                            1 -> "Belum ada komentar"
-                            2 -> "Belum ada riwayat tontonan"
-                            else -> "Belum ada aktivitas"
-                        },
+                        if (tab == 0) KyoraIcons.Comment else KyoraIcons.History,
+                        if (tab == 0) "Belum ada komentar" else "Belum ada riwayat tontonan",
                     )
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        semua.take(jumlah.intValue).forEach { item ->
-                            when (item) {
-                                is ItemAktivitas.Komentar -> KartuKomentar(item.k, onBukaEpisode)
-                                is ItemAktivitas.Tonton -> KartuTonton(item.r, onBukaEpisode)
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        if (tab == 0) {
+                            aktivitas.komentar.take(jumlah.intValue).forEach { KartuKomentar(it, onBukaEpisode) }
+                        } else {
+                            aktivitas.riwayat.take(jumlah.intValue).forEach { KartuTonton(it, onBukaEpisode) }
                         }
                     }
-                    if (semua.size > jumlah.intValue) {
+                    if (total > jumlah.intValue) {
                         Spacer(Modifier.height(10.dp))
                         Box(
                             Modifier
@@ -227,138 +171,155 @@ private fun Kosong(ikon: androidx.compose.ui.graphics.vector.ImageVector, teks: 
     }
 }
 
-@Composable
-private fun Poster(url: String, judul: String) {
-    Box(
-        Modifier
-            .size(width = 44.dp, height = 62.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.06f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (url.isBlank()) {
-            Icon(KyoraIcons.BrokenImage, null, tint = KyoraMutedForeground, modifier = Modifier.size(16.dp))
-        } else {
-            AsyncImage(
-                model = url,
-                contentDescription = judul,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(62.dp),
-            )
-        }
-    }
-}
-
 private fun lalu(epochMs: Long): String {
     val t = waktuRingkas(epochMs)
     return if (t.isBlank() || t == "baru saja") t else "$t lalu"
 }
 
+/** Kerangka kartu, senada kartu Riwayat di Koleksi: poster penuh sampai tepi kiri. */
 @Composable
-private fun KartuKomentar(k: ProfilKomentar, onBuka: (String, String?) -> Unit) {
+private fun KartuPoster(
+    poster: String,
+    judul: String,
+    lencana: String,
+    onClick: () -> Unit,
+    isi: @Composable ColumnScope.() -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(18.dp), elevasi = 8.dp)
-            .clickable { onBuka(k.episodeSlug, k.id) }
-            .padding(10.dp),
-        verticalAlignment = Alignment.Top,
+            .clip(RoundedCornerShape(LIST_CARD_RADIUS))
+            .background(KyoraCard)
+            .clickable { onClick() }
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Poster(k.poster, k.judulTampil)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                k.judulTampil,
-                color = KyoraForeground,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (k.isReply) KyoraIcons.Reply else KyoraIcons.Comment,
-                    contentDescription = null,
-                    tint = KyoraPrimary,
-                    modifier = Modifier.size(11.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    listOf(if (k.isReply) "Membalas" else "Komentar", k.labelEpisode, lalu(k.createdAt))
-                        .filter { it.isNotBlank() }
-                        .joinToString(" • "),
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        Box(
+            Modifier
+                .width(LIST_POSTER_W)
+                .fillMaxHeight()
+                .heightIn(min = 124.dp)
+                .background(KyoraBorder.copy(alpha = 0.25f)),
+        ) {
+            if (poster.isBlank()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(KyoraIcons.BrokenImage, null, tint = KyoraMutedForeground, modifier = Modifier.size(18.dp))
+                }
+            } else {
+                AsyncImage(
+                    model = poster,
+                    contentDescription = judul,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
                 )
             }
-            Spacer(Modifier.height(5.dp))
+            if (lencana.isNotBlank()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                            ),
+                        ),
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                ) {
+                    Text(lencana, color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 12.dp)) {
             Text(
-                // Komentar bergambar disimpan sebagai tautan; di daftar cukup penanda "[gambar]".
-                k.body.replace(Regex("https?://\\S+"), "[gambar]").trim(),
-                color = KyoraForeground.copy(alpha = 0.9f),
-                fontSize = 12.5.sp,
-                maxLines = 3,
+                com.kyora.app.data.judulTampil(judul),
+                color = KyoraForeground,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 19.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(3.dp))
+            isi()
         }
+    }
+}
+
+@Composable
+private fun KartuKomentar(k: ProfilKomentar, onBuka: (String, String?) -> Unit) {
+    KartuPoster(k.poster, k.judulTampil, lencana = "", onClick = { onBuka(k.episodeSlug, k.id) }) {
+        Text(
+            listOf(if (k.isReply) "Membalas" else "", k.labelEpisode, lalu(k.createdAt))
+                .filter { it.isNotBlank() }
+                .joinToString(" • "),
+            color = KyoraMutedForeground,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            // Komentar bergambar disimpan sebagai tautan; di daftar cukup penanda "[gambar]".
+            k.body.replace(Regex("https?://\\S+"), "[gambar]").trim(),
+            color = KyoraForeground.copy(alpha = 0.9f),
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 private fun KartuTonton(r: ProfilRiwayat, onBuka: (String, String?) -> Unit) {
     val judul = r.animeTitle.ifBlank { r.animeSlug.replace('-', ' ').ifBlank { r.episodeSlug } }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(18.dp), elevasi = 8.dp)
-            .clickable { onBuka(r.episodeSlug, null) }
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val persen = "${(r.progres * 100).toInt()}%"
+    KartuPoster(
+        r.poster,
+        judul,
+        lencana = if (r.durationMs > 0) persen else "",
+        onClick = { onBuka(r.episodeSlug, null) },
     ) {
-        Poster(r.poster, judul)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                judul,
-                color = KyoraForeground,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(KyoraIcons.PlayArrow, null, tint = KyoraPrimary, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    listOf("Menonton", r.episodeTitle.ifBlank { Regex("episode-(\\d+)").find(r.episodeSlug)?.groupValues?.get(1)?.let { "Episode $it" }.orEmpty() }, lalu(r.updatedAt))
-                        .filter { it.isNotBlank() }
-                        .joinToString(" • "),
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (r.durationMs > 0) {
-                Spacer(Modifier.height(8.dp))
+        Text(
+            listOf(
+                r.episodeTitle.ifBlank {
+                    Regex("episode-(\\d+)").find(r.episodeSlug)?.groupValues?.get(1)?.let { "Episode $it" }.orEmpty()
+                },
+                lalu(r.updatedAt),
+            ).filter { it.isNotBlank() }.joinToString(" • "),
+            color = KyoraMutedForeground,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (r.durationMs > 0) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraBorder),
+            ) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth(r.progres)
                         .height(4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.10f)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(r.progres.coerceAtLeast(0.02f))
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
-                    )
-                }
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                )
             }
+            Spacer(Modifier.height(5.dp))
+            Text("$persen ditonton", color = KyoraMutedForeground, fontSize = 11.sp)
         }
     }
 }

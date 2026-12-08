@@ -26,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -252,6 +253,58 @@ fun SettingsScreen(
                         keterangan = "Perayaan saat levelmu naik",
                         aktif = popLevel,
                     ) { popLevel = it; repo.popupLevel = it }
+                }
+            }
+
+            if (user != null) {
+                item {
+                    KartuBagian(KyoraIcons.Lock, "Privasi", "Atur yang bisa dilihat orang lain di profilmu") {
+                        // null = status dari server belum diketahui; sakelar baru tampil setelahnya.
+                        var publik by remember { mutableStateOf<Boolean?>(null) }
+                        var pesan by remember { mutableStateOf<String?>(null) }
+                        var menyimpan by remember { mutableStateOf(false) }
+                        var muatUlang by remember { mutableStateOf(0) }
+                        LaunchedEffect(user.id, muatUlang) {
+                            pesan = null
+                            publik = repo.cloud.aktivitasProfil(user.id).getOrNull()?.isPublic
+                            if (publik == null) pesan = "Gagal memuat pengaturan privasi."
+                        }
+                        val nilai = publik
+                        if (nilai != null) {
+                            BarisSakelar(
+                                icon = if (nilai) KyoraIcons.LockOpen else KyoraIcons.Lock,
+                                judul = "Aktivitas publik",
+                                keterangan = if (nilai) "Orang lain bisa melihat komentar dan riwayat tontonanmu"
+                                else "Hanya kamu yang bisa melihat komentar dan riwayat tontonanmu",
+                                aktif = nilai,
+                            ) { baru ->
+                                if (!menyimpan) {
+                                    menyimpan = true
+                                    pesan = null
+                                    publik = baru
+                                    scope.launch {
+                                        repo.cloud.setAktivitasPublik(baru).onFailure {
+                                            publik = !baru
+                                            pesan = "Gagal menyimpan. Coba lagi."
+                                        }
+                                        menyimpan = false
+                                    }
+                                }
+                            }
+                        } else if (pesan == null) {
+                            Text("Memuat…", color = KyoraMutedForeground, fontSize = 12.sp)
+                        } else {
+                            com.kyora.app.ui.components.ActionRow(
+                                label = "Coba lagi",
+                                icon = KyoraIcons.Lock,
+                                onClick = { muatUlang++ },
+                            )
+                        }
+                        pesan?.let {
+                            Spacer(Modifier.height(6.dp))
+                            Text(it, color = KyoraRose, fontSize = 11.sp)
+                        }
+                    }
                 }
             }
 

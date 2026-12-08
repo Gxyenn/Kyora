@@ -61,8 +61,6 @@ fun UserProfileScreen(
     memuatAktivitas: Boolean = false,
     /** Buka episode (dan komentar tertentu bila ada) dari daftar aktivitas. */
     onBukaEpisode: (episodeSlug: String, komentarId: String?) -> Unit = { _, _ -> },
-    /** Pemilik akun menyalakan/mematikan aktivitas publik. */
-    onUbahAktivitasPublik: (Boolean) -> Unit = {},
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     Box(
@@ -102,7 +100,7 @@ fun UserProfileScreen(
 
             else -> ProfilIsi(
                 profile, isSelf, onBack, onChat, onEditProfile,
-                aktivitas, memuatAktivitas, onBukaEpisode, onUbahAktivitasPublik,
+                aktivitas, memuatAktivitas, onBukaEpisode,
             )
         }
     }
@@ -118,7 +116,6 @@ private fun ProfilIsi(
     aktivitas: com.kyora.app.data.AktivitasProfil?,
     memuatAktivitas: Boolean,
     onBukaEpisode: (String, String?) -> Unit,
-    onUbahAktivitasPublik: (Boolean) -> Unit,
 ) {
     // Data lencana bersama menang atas payload profil yang bisa tidak lengkap (beberapa sumber
     // hanya mengirim peran tanpa gaya/bingkai). Bila belum tercatat, pakai nilai dari profil.
@@ -363,10 +360,8 @@ private fun ProfilIsi(
         AktivitasProfilSection(
             aktivitas = aktivitas,
             memuat = memuatAktivitas,
-            isSelf = isSelf,
             namaPengguna = profile.displayName,
             onBukaEpisode = onBukaEpisode,
-            onUbahPublik = onUbahAktivitasPublik,
         )
         Spacer(Modifier.height(32.dp))
     }
