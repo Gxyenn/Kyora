@@ -174,6 +174,9 @@ fun GlobalChatScreen(
     // Konfirmasi pembersihan seluruh room — hanya muncul untuk Developer Utama.
     var bersihkanRoom by remember { mutableStateOf(false) }
     var lihatPenuh by remember { mutableStateOf<String?>(null) }
+    var bukaStiker by remember { mutableStateOf(false) }
+    // Pesan yang sedang diubah; selama terisi, tombol kirim menyimpan perubahan.
+    var edit by remember { mutableStateOf<GlobalMessage?>(null) }
     var sorotId by remember { mutableStateOf<String?>(null) }
     // Hitung mundur jeda: pesan (sesuai room) dan foto (setelah kirim 2 foto).
     var cooldown by remember { mutableIntStateOf(0) }
@@ -193,8 +196,8 @@ fun GlobalChatScreen(
     val adaLampiran = lampiran.isNotEmpty()
     UnggahOtomatis(lampiran, repo.cloud)
     val semuaTerunggah = lampiran.all { it.url != null }
-    val bisaKirim = !mengirim && cooldown <= 0 && semuaTerunggah &&
-        (draft.isNotBlank() || adaLampiran)
+    val bisaKirim = if (edit != null) !mengirim && draft.isNotBlank()
+    else !mengirim && cooldown <= 0 && semuaTerunggah && (draft.isNotBlank() || adaLampiran)
 
     suspend fun muatPesan(id: String) {
         if (id.isBlank()) return
@@ -337,19 +340,42 @@ fun GlobalChatScreen(
         }
     }
 
-    fun kirim() {
-        if (!bisaKirim) return
+    fun simpanEdit(target: GlobalMessage) {
         val teks = draft.trim()
+        mengirim = true
+        galat = null
+        scope.launch {
+            repo.cloud.editGlobalMessage(target.id, teks)
+                .onSuccess {
+                    edit = null
+                    draft = ""
+                    muatPesan(roomId)
+                }
+                .onFailure { galat = it.message }
+            mengirim = false
+        }
+    }
+
+    fun kirim(stiker: String? = null) {
+        if (stiker == null) {
+            if (!bisaKirim) return
+            edit?.let { simpanEdit(it); return }
+        } else if (mengirim || cooldown > 0) {
+            return
+        }
+        // Stiker dikirim sendiri: draf teks dan lampiran yang belum terkirim tidak disentuh.
+        val teks = if (stiker == null) draft.trim() else ""
         val kutipan = balas
-        val akanKirim = lampiran.toList()
+        val akanKirim = if (stiker == null) lampiran.toList() else emptyList()
         val url = akanKirim.mapNotNull { it.url }
-        draft = ""
+        if (stiker == null) draft = ""
         balas = null
         mengirim = true
         galat = null
         scope.launch {
             // Satu pesan: gambar di baris pertama, keterangan menempel di bawahnya.
             val isi = when {
+                stiker != null -> InboxItem.StickerMark + stiker
                 url.isNotEmpty() -> {
                     val kepala = InboxItem.ImagesMark + url.joinToString("|")
                     if (teks.isNotBlank()) "$kepala\n$teks" else kepala
@@ -504,6 +530,9 @@ fun GlobalChatScreen(
                                 if (r.id != roomId) {
                                     roomId = r.id
                                     balas = null
+                                    if (edit != null) draft = ""
+                                    edit = null
+                                    bukaStiker = false
                                     lampiran.clear()
                                     cooldown = 0
                                 }
@@ -610,6 +639,16 @@ fun GlobalChatScreen(
                             authorFrameStyle = if (dariAku && aku != null) aku.avatarFrame else m.author.avatarFrame,
                             authorPublicId = if (dariAku && aku != null) aku.publicId else m.author.publicId,
                             tema = ThemeStore.aktif.value,
+                            sticker = m.sticker,
+                            edited = m.edited,
+                            onEdit = if (dariAku && !m.id.startsWith("lokal-") && m.caption.isNotBlank() && !m.deleted) {
+                                {
+                                    edit = m
+                                    balas = null
+                                    bukaStiker = false
+                                    draft = m.caption
+                                }
+                            } else null,
                             images = if (m.deleted) emptyList() else m.images,
                             caption = if (m.deleted) "" else m.caption,
                             deleted = m.deleted,
@@ -621,7 +660,15 @@ fun GlobalChatScreen(
                             replyIsFoto = (kutipan?.images?.isNotEmpty() == true) || (kutipan == null && m.replyIsFoto),
                             tersorot = sorotId == m.id,
                             sorotToken = sorotToken,
-                            onReply = { if (!m.id.startsWith("lokal-")) balas = m },
+                            onReply = {
+                            if (!m.id.startsWith("lokal-")) {
+                                if (edit != null) {
+                                    edit = null
+                                    draft = ""
+                                }
+                                balas = m
+                            }
+                        },
                             onOpenImage = { url -> lihatPenuh = url },
                             onOpenAuthor = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
                             onOpenQuoted = { id -> bukaKutipan(id) },
@@ -693,9 +740,30 @@ fun GlobalChatScreen(
                             item = item,
                             onRemove = { lampiran.remove(item) },
                             onUlang = { ulangiUnggah(lampiran, item) },
+                            onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
                         )
                     }
                 }
+            }
+
+            if (bukaStiker && edit == null) {
+                com.kyora.app.ui.components.StikerPanel { url ->
+                    bukaStiker = false
+                    kirim(url)
+                }
+            }
+
+            edit?.let { target ->
+                ChatBalasBar(
+                    nama = "",
+                    judul = "Mengedit pesan",
+                    cuplikan = target.caption,
+                    adaFoto = false,
+                    onBatal = {
+                        edit = null
+                        draft = ""
+                    },
+                )
             }
 
             // Kutipan pesan yang dibalas.
@@ -718,12 +786,13 @@ fun GlobalChatScreen(
                     else -> "Tulis pesan…"
                 },
                 // Lampiran dinonaktifkan selama jeda foto berjalan.
-                bisaLampir = fotoCooldown <= 0,
+                bisaLampir = edit == null && fotoCooldown <= 0,
                 onLampir = { pilihGambar.launch("image/*") },
                 bisaKirim = bisaKirim,
                 mengirim = mengirim,
-                jeda = cooldown,
+                jeda = if (edit != null) 0 else cooldown,
                 onKirim = { kirim() },
+                onStiker = if (edit == null && room?.isAnnouncement != true) ({ bukaStiker = !bukaStiker }) else null,
             )
             }
 
@@ -854,6 +923,7 @@ fun GlobalChatScreen(
 /** Cuplikan ringkas sebuah pesan global, untuk kutipan balasan dan daftar. */
 private fun cuplikanGlobal(m: GlobalMessage): String = when {
     m.deleted -> "Pesan dihapus"
+    m.sticker.isNotEmpty() -> "Stiker"
     m.images.size > 1 -> "${m.images.size} foto" + if (m.caption.isNotBlank()) " · ${m.caption.take(60)}" else ""
     m.images.size == 1 -> "Foto" + if (m.caption.isNotBlank()) " · ${m.caption.take(60)}" else ""
     else -> ringkasPesan(m.body)

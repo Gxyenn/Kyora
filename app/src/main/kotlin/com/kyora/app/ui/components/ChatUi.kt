@@ -255,7 +255,13 @@ fun ChatDock(content: @Composable androidx.compose.foundation.layout.ColumnScope
 
 /** Panel "Membalas …" di atas kolom tulis. */
 @Composable
-fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -> Unit) {
+fun ChatBalasBar(
+    nama: String,
+    cuplikan: String,
+    adaFoto: Boolean,
+    onBatal: () -> Unit,
+    judul: String = "Membalas $nama",
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -282,7 +288,7 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "Membalas $nama",
+                judul,
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -297,7 +303,7 @@ fun ChatBalasBar(nama: String, cuplikan: String, adaFoto: Boolean, onBatal: () -
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        ChatIconButton(KyoraIcons.Close, "Batal membalas", onBatal, ukuran = 32.dp)
+        ChatIconButton(KyoraIcons.Close, "Batal", onBatal, ukuran = 32.dp)
     }
 }
 
@@ -313,6 +319,8 @@ fun ChatKolomTulis(
     mengirim: Boolean,
     jeda: Int,
     onKirim: () -> Unit,
+    /** Tombol stiker; `null` = tidak ditampilkan. */
+    onStiker: (() -> Unit)? = null,
 ) {
     // Satu panel membulat: lampiran, teks, dan tombol kirim menyatu di dalamnya.
     Row(
@@ -323,6 +331,10 @@ fun ChatKolomTulis(
         verticalAlignment = Alignment.Bottom,
     ) {
         ChatIconButton(KyoraIcons.Image, "Lampirkan gambar", onLampir, ukuran = 40.dp, aktif = bisaLampir)
+        if (onStiker != null) {
+            Spacer(Modifier.width(6.dp))
+            ChatIconButton(KyoraIcons.Sticker, "Stiker", onStiker, ukuran = 40.dp)
+        }
         Spacer(Modifier.width(10.dp))
         Box(
             Modifier

@@ -646,10 +646,18 @@ fun KyoraVideoPlayer(
     // buffer hanya diperbarui saat kontrol tampil. Tanpa ini, seluruh pemutar ikut dikomposisi
     // ulang tiap 250 ms walau kontrol tertutup — sumber frame drop saat menggulir halaman.
     val currentOnEnded by rememberUpdatedState(onEnded)
-    var selesaiTertangani by remember(mediaId, streamUrl) { mutableStateOf(false) }
+    // Loop di bawah hidup selama pemutar hidup, jadi semua parameter yang berubah saat pindah
+    // episode harus dibaca lewat rememberUpdatedState. Tanpa ini loop terus memakai episode
+    // pertama dan auto next berhenti berfungsi setelah satu kali pindah.
+    val currentMediaId by rememberUpdatedState(mediaId)
+    val currentSwitching by rememberUpdatedState(switchingLabel)
+    val currentOnProgress by rememberUpdatedState(onProgress)
 
     LaunchedEffect(player) {
+        var mediaSelesai: String? = null
         while (true) {
+            // Benar hanya bila yang sedang diputar memang episode yang tampil di layar.
+            val mediaCocok = PlayerHub.loadedMediaId == currentMediaId
             val state = player.playbackState
             if (playbackState != state) playbackState = state
             val playing = player.isPlaying
@@ -666,7 +674,7 @@ fun KyoraVideoPlayer(
                 if (buffered != buf) buffered = buf
             }
 
-            if (playing && dur > 0) {
+            if (playing && dur > 0 && mediaCocok && currentSwitching == null) {
                 val now = player.currentPosition
                 // Jeda simpan diukur dengan jam dinding, BUKAN posisi video: posisi bisa mundur
                 // (lanjut dari riwayat, ganti server/episode), dan selisih posisi yang negatif
@@ -674,25 +682,25 @@ fun KyoraVideoPlayer(
                 val jam = android.os.SystemClock.elapsedRealtime()
                 if (pendingResumeAt == null && jam - lastSavedAt > 5000) {
                     lastSavedAt = jam
-                    onProgress(now, dur)
+                    currentOnProgress(now, dur)
                 }
             }
 
             if (state == Player.STATE_ENDED &&
-                !selesaiTertangani &&
+                mediaSelesai != currentMediaId &&
                 playerError == null &&
-                switchingLabel == null &&
+                currentSwitching == null &&
                 player.mediaItemCount > 0 &&
-                PlayerHub.loadedMediaId == mediaId
+                mediaCocok
             ) {
-                selesaiTertangani = true
+                mediaSelesai = currentMediaId
                 val akhirMs = dur.coerceAtLeast(player.currentPosition.coerceAtLeast(0L))
                 if (akhirMs > 0L && pendingResumeAt == null) {
-                    onProgress(akhirMs, akhirMs)
+                    currentOnProgress(akhirMs, akhirMs)
                 }
                 currentOnEnded()
             } else if (state == Player.STATE_READY && playing) {
-                selesaiTertangani = false
+                mediaSelesai = null
             }
             delay(TICK_MS)
         }
@@ -815,7 +823,9 @@ fun KyoraVideoPlayer(
             runCatching {
                 // Bila lompat ke menit lanjutan belum terjadi, posisi pemutar masih ~0: menyimpannya
                 // akan menimpa riwayat dengan menit yang salah.
-                if (duration > 0 && pendingResumeAt == null) onProgress(player.currentPosition, duration)
+                if (duration > 0 && pendingResumeAt == null && PlayerHub.loadedMediaId == currentMediaId) {
+                    currentOnProgress(player.currentPosition, duration)
+                }
             }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity?.window?.let { window ->

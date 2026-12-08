@@ -35,7 +35,12 @@ data class InboxItem(
     val fromTag: String = "",
     /** Bingkai foto pengirim (daftar id dipisah koma), kosong bila tanpa bingkai. */
     val fromAvatarFrame: String = "",
+    /** Isi pesan pernah diubah pengirimnya. */
+    val edited: Boolean = false,
 ) {
+    /** Alamat stiker, kosong bila pesan ini bukan stiker. */
+    val sticker: String get() = stikerDari(body)
+
     val isReply: Boolean get() = kind == "reply"
     val isReplying: Boolean get() = replyId.isNotBlank()
 
@@ -69,7 +74,7 @@ data class InboxItem(
             if (t.startsWith(ImagesMark)) {
                 return t.lineSequence().drop(1).joinToString("\n").trim()
             }
-            return if (images.isEmpty()) t else ""
+            return if (images.isEmpty() && sticker.isEmpty()) t else ""
         }
 
     /** Gambar pertama, untuk pemakaian ringkas (mis. pratinjau di daftar). */
@@ -84,6 +89,9 @@ data class InboxItem(
 
         /** Penanda pesan banyak gambar + keterangan opsional di baris berikutnya. */
         const val ImagesMark = "#imgs "
+
+        /** Penanda pesan stiker. */
+        const val StickerMark = "#stk "
     }
     val isChat: Boolean get() = kind == "chat"
 
@@ -103,6 +111,8 @@ data class InboxItem(
  */
 fun kunciBandingPesan(body: String): String {
     val utuh = body.trim()
+    // Alamat stiker juga ditulis ulang server menjadi tautan proksi.
+    if (utuh.startsWith(InboxItem.StickerMark)) return InboxItem.StickerMark
     val baris = utuh.lineSequence().toList()
     val kepala = baris.firstOrNull().orEmpty()
     val jumlahGambar = when {
@@ -114,6 +124,12 @@ fun kunciBandingPesan(body: String): String {
     if (jumlahGambar == 0) return utuh
     val keterangan = baris.drop(1).joinToString("\n").trim()
     return "#imgs:$jumlahGambar\n$keterangan"
+}
+
+fun stikerDari(body: String): String {
+    val t = body.trim()
+    if (!t.startsWith(InboxItem.StickerMark)) return ""
+    return t.removePrefix(InboxItem.StickerMark).trim().takeIf { it.startsWith("http") }.orEmpty()
 }
 
 /** Isi kotak masuk: daftar pesan + jumlah yang belum dibaca. */
@@ -183,6 +199,7 @@ internal fun parseInboxItem(o: JSONObject): InboxItem = InboxItem(
     fromEmail = o.optString("from_email"),
     fromTag = o.optString("from_tag"),
     fromAvatarFrame = o.optString("from_avatar_frame"),
+    edited = o.optBoolean("edited", false),
 )
 
 internal fun parseInbox(o: JSONObject?): InboxState {
@@ -438,6 +455,7 @@ internal fun parseBanList(a: JSONArray?): List<BanEntry> =
 fun censorImageBody(raw: String): String {
     val t = raw.trim()
     return when {
+        t.startsWith(InboxItem.StickerMark) -> "Stiker"
         t.startsWith(InboxItem.ImagesMark) -> {
             val jumlah = t.lineSequence().first().removePrefix(InboxItem.ImagesMark)
                 .split("|").count { it.trim().startsWith("http") }
@@ -638,7 +656,10 @@ data class GlobalMessage(
     val replyIsFoto: Boolean = false,
     val createdAt: Long = 0L,
     val author: CommentAuthor = CommentAuthor(id = "", name = "Pengguna"),
+    val edited: Boolean = false,
 ) {
+    val sticker: String get() = stikerDari(body)
+
     /**
      * Gambar dalam pesan ini.
      *
@@ -668,7 +689,7 @@ data class GlobalMessage(
             if (t.startsWith(InboxItem.ImagesMark)) {
                 return t.lineSequence().drop(1).joinToString("\n").trim()
             }
-            return if (images.isEmpty()) t else ""
+            return if (images.isEmpty() && sticker.isEmpty()) t else ""
         }
 
     /** Agar daftar ikut diperbarui saat status hapusnya berubah. */
@@ -782,6 +803,7 @@ internal fun parseGlobalMessages(a: JSONArray?): List<GlobalMessage> =
                     replyIsFoto = o.optBoolean("reply_is_foto", false),
                     createdAt = o.optLong("created_at", 0L),
                     author = parseAuthor(o.optJSONObject("author")),
+                    edited = o.optBoolean("edited", false),
                 )
             }
         }

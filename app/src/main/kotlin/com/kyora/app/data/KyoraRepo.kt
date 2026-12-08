@@ -1197,7 +1197,7 @@ class KyoraRepo(context: Context) {
     fun resumePosition(episodeSlug: String): Long {
         val entri = history(200).firstOrNull { it.episodeSlug == episodeSlug } ?: return 0L
         if (entri.positionMs <= 0L) return 0L
-        if (entri.durationMs > 0L && entri.positionMs >= entri.durationMs - 5_000L) return 0L
+        if (entri.durationMs > 0L && entri.positionMs >= (entri.durationMs * 0.95).toLong()) return 0L
         return entri.positionMs
     }
 

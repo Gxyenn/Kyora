@@ -644,6 +644,9 @@ EXCEPTION WHEN undefined_table THEN
   NULL;
 END $$;
 
+ALTER TABLE IF EXISTS public.inbox           ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS public.global_messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+
 NOTIFY pgrst, 'reload schema';
 `;
 
@@ -1427,6 +1430,7 @@ function kataTerlarangDengan(
 function rapikanCuplikan(raw: string | null | undefined): string {
   const t = String(raw ?? "").trim();
   if (!t) return "";
+  if (t.startsWith("#stk ")) return "Stiker";
   if (t.startsWith("#imgs") || t.startsWith("#img ")) return "📷 Foto";
   if (/^https?:\/\/\S+$/i.test(t)) return "📷 Foto";
   return t.slice(0, 160);
@@ -2177,7 +2181,7 @@ async function upsertUser(u: any) {
  * tidak ada risiko ketidakcocokan encoding yang bisa membuat semua foto gagal dimuat.
  */
 function proksikanGambar(body: string): string {
-  if (!body || (!body.includes("#imgs") && !body.includes("#img "))) return body;
+  if (!body || (!body.includes("#imgs") && !body.includes("#img ") && !body.startsWith("#stk "))) return body;
 
   const proksi = (u: string): string => {
     const url = u.trim();
@@ -2193,6 +2197,9 @@ function proksikanGambar(body: string): string {
         const isi = baris.slice("#imgs ".length);
         const urls = isi.split("|").map(proksi);
         return `#imgs ${urls.join("|")}`;
+      }
+      if (baris.startsWith("#stk ")) {
+        return `#stk ${proksi(baris.slice("#stk ".length))}`;
       }
       if (baris.startsWith("#img ")) {
         return `#img ${proksi(baris.slice("#img ".length))}`;
@@ -3698,6 +3705,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       kind: r.kind ?? "system",
       title: r.title ?? "",
       body: proksikanGambar(r.body ?? ""),
+      edited: !!r.edited_at,
       ref_id: r.ref_id ?? "",
       ref_slug: r.ref_slug ?? "",
       from_id: r.from_id ?? "",
@@ -4718,13 +4726,40 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await pushKeUser(
         kepada,
         `Pesan dari ${namaTampil(me.row)}`,
-        (text.startsWith("http") || text.startsWith("#img")) ? "Mengirim sebuah gambar" : text.slice(0, 150),
+        text.startsWith("#stk ") ? "Mengirim stiker"
+          : (text.startsWith("http") || text.startsWith("#img")) ? "Mengirim sebuah gambar" : text.slice(0, 150),
         {
           jenis: "chat",
           dari: me.id.sub,
           ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
         },
       );
+      return ok({ ok: true });
+    }
+
+    // Edit pesan pribadi milik sendiri. Foto yang menempel dipertahankan, hanya teksnya berubah.
+    if (path === "/inbox/chat" && method === "PUT") {
+      const payload = await readBody();
+      const me = await identifyAndSave(req, { sub: payload.sub, email: payload.email });
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "");
+      const teks = String(payload.text ?? "").trim();
+      if (!id || !teks) return fail(400, "id dan teks wajib");
+      if (teks.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
+      if (/^#(imgs?|stk) /.test(teks)) return fail(400, "Teks tidak valid");
+      const filter = `inbox?id=eq.${enc(id)}&from_id=eq.${enc(me.id.sub)}&kind=eq.chat`;
+      const asal = await rows(`${filter}&select=body&limit=1`);
+      if (!asal.length) return fail(403, "Hanya pesanmu sendiri yang bisa diedit");
+      const lama = String(asal[0].body ?? "");
+      if (lama.startsWith("#stk ")) return fail(400, "Stiker tidak bisa diedit");
+      const isi = /^#imgs? /.test(lama)
+        ? `${lama.split("\n")[0].replace(/^#img /, "#imgs ")}\n${teks}`
+        : teks;
+      await rows(filter, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ body: isi, edited_at: new Date().toISOString() }),
+      });
       return ok({ ok: true });
     }
 
@@ -4884,6 +4919,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (deleted) return { preview: "Pesan dihapus", is_foto: false };
       const t = String(rawBody ?? "").trim();
       if (!t) return { preview: "", is_foto: false };
+      if (t.startsWith("#stk ")) return { preview: "Stiker", is_foto: false };
       if (
         t.startsWith("#imgs ") ||
         t.startsWith("#img ") ||
@@ -4910,6 +4946,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         // penandanya, sehingga riwayat moderasi tetap ada tanpa teksnya beredar lagi.
         body: r.deleted_at ? "" : proksikanGambar(r.body ?? ""),
         deleted: !!r.deleted_at,
+        edited: !!r.edited_at,
         reply_id: r.reply_id ?? "",
         reply_preview: infoBalasan.preview,
         reply_is_foto: infoBalasan.is_foto,
@@ -5170,7 +5207,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // diperluas/dimatikan admin & Developer lewat pengaturan `chat_filter`; daftar dasar
       // selalu aktif.
       const saringan = await saringanChat();
-      if (saringan.enabled && cariKataKasarDengan(text, saringan.normal, saringan.pendek)) {
+      if (saringan.enabled && !/^#stk https?:\/\/\S+$/.test(text) && cariKataKasarDengan(text, saringan.normal, saringan.pendek)) {
         return fail(400, "Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
       }
 
@@ -5189,7 +5226,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (room.kind === "announcement") {
         const siaran = kirimKeSemua(
           `Pengumuman · ${String(room.name ?? "Kyora")}`,
-          text.startsWith("#img") ? "Ada foto pengumuman baru" : text.slice(0, 150),
+          text.startsWith("#stk ") ? "Ada stiker baru"
+            : text.startsWith("#img") ? "Ada foto pengumuman baru" : text.slice(0, 150),
           {
             jenis: "pengumuman",
             room: roomId,
@@ -5215,7 +5253,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             const kabar = pushKeUser(
               penerima,
               `${namaTampil(me.row)} membalas pesanmu`,
-              (text.startsWith("#img") || text.startsWith("http")) ? "Mengirim sebuah foto" : text.slice(0, 150),
+              text.startsWith("#stk ") ? "Mengirim stiker"
+                : (text.startsWith("#img") || text.startsWith("http")) ? "Mengirim sebuah foto" : text.slice(0, 150),
               {
                 jenis: "balasan_global",
                 room: roomId,
@@ -5234,6 +5273,36 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       // deno-lint-ignore no-explicit-any
       return ok({ ok: true, id: (inserted[0] as any)?.id ?? "" });
+    }
+
+    // Edit pesan global milik sendiri.
+    if (path === "/global/messages" && method === "PUT") {
+      const payload = await readBody();
+      const me = await identifyAndSave(req, { sub: payload.sub, email: payload.email });
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "");
+      const teks = String(payload.text ?? "").trim();
+      if (!id || !teks) return fail(400, "id dan teks wajib");
+      if (teks.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
+      if (/^#(imgs?|stk) /.test(teks)) return fail(400, "Teks tidak valid");
+      const filter = `global_messages?id=eq.${enc(id)}&user_id=eq.${enc(me.id.sub)}&deleted_at=is.null`;
+      const asal = await rows(`${filter}&select=body&limit=1`);
+      if (!asal.length) return fail(403, "Hanya pesanmu sendiri yang bisa diedit");
+      const lama = String(asal[0].body ?? "");
+      if (lama.startsWith("#stk ")) return fail(400, "Stiker tidak bisa diedit");
+      const saringan = await saringanChat();
+      if (saringan.enabled && cariKataKasarDengan(teks, saringan.normal, saringan.pendek)) {
+        return fail(400, "Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
+      }
+      const isi = /^#imgs? /.test(lama)
+        ? `${lama.split("\n")[0].replace(/^#img /, "#imgs ")}\n${teks}`
+        : teks;
+      await rows(filter, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ body: isi, edited_at: new Date().toISOString() }),
+      });
+      return ok({ ok: true });
     }
 
     /**

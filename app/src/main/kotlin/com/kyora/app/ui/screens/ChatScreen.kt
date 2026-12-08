@@ -157,6 +157,9 @@ fun ChatScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var balas by remember { mutableStateOf<InboxItem?>(null) }
     var lihatPenuh by remember { mutableStateOf<String?>(null) }
+    var bukaStiker by remember { mutableStateOf(false) }
+    // Pesan yang sedang diubah; selama terisi, tombol kirim menyimpan perubahan.
+    var edit by remember { mutableStateOf<InboxItem?>(null) }
     // Profil lawan bicara diambil dari server: nama, foto, email. Tanpa ini header bisa
     // menampilkan id mentah atau "Pengguna" saat percakapan dibuka dari notifikasi.
     var lawan by remember { mutableStateOf<ChatPeer?>(null) }
@@ -336,16 +339,38 @@ fun ChatScreen(
     // Masukan (feedback) kini bisa dilanjutkan sebagai percakapan biasa dengan Developer,
     // jadi tidak ada lagi penguncian kolom tulis di sini.
     val semuaTerunggah = lampiran.all { it.url != null }
-    val bisaKirim = !sending && cooldown <= 0 && semuaTerunggah &&
-        (draft.isNotBlank() || adaLampiran)
+    val bisaKirim = if (edit != null) !sending && draft.isNotBlank()
+    else !sending && cooldown <= 0 && semuaTerunggah && (draft.isNotBlank() || adaLampiran)
 
-    fun kirim() {
-        if (!bisaKirim) return
+    fun simpanEdit(target: InboxItem) {
         val teks = draft.trim()
+        sending = true
+        error = null
+        scope.launch {
+            repo.cloud.editChat(target.id, teks)
+                .onSuccess {
+                    edit = null
+                    draft = ""
+                    muat()
+                }
+                .onFailure { error = it.message }
+            sending = false
+        }
+    }
+
+    fun kirim(stiker: String? = null) {
+        if (stiker == null) {
+            if (!bisaKirim) return
+            edit?.let { simpanEdit(it); return }
+        } else if (sending || cooldown > 0) {
+            return
+        }
+        // Stiker dikirim sendiri: draf teks dan lampiran yang belum terkirim tidak disentuh.
+        val teks = if (stiker == null) draft.trim() else ""
         val kutipan: InboxItem? = balas
-        val akanDikirim = lampiran.toList()
+        val akanDikirim = if (stiker == null) lampiran.toList() else emptyList()
         val urlTerkumpul = akanDikirim.mapNotNull { it.url }
-        draft = ""
+        if (stiker == null) draft = ""
         balas = null
         sending = true
         error = null
@@ -357,6 +382,7 @@ fun ChatScreen(
             // gelembung berisi gambar yang bisa digeser dan satu keterangan di bawahnya — bukan
             // tiga pesan terpisah yang berjatuhan.
             val isi = when {
+                stiker != null -> InboxItem.StickerMark + stiker
                 urlTerkumpul.isNotEmpty() -> {
                     val kepala = InboxItem.ImagesMark + urlTerkumpul.joinToString("|")
                     if (teks.isNotBlank()) "$kepala\n$teks" else kepala
@@ -497,6 +523,16 @@ fun ChatScreen(
                         authorFrameStyle = if (dariAku && aku != null) aku.avatarFrame else item.fromAvatarFrame,
                         authorPublicId = if (dariAku) aku?.publicId.orEmpty() else lawan?.publicId.orEmpty(),
                         tema = ThemeStore.aktif.value,
+                        sticker = item.sticker,
+                        edited = item.edited,
+                        onEdit = if (dariAku && !item.id.startsWith("lokal-") && item.caption.isNotBlank()) {
+                            {
+                                edit = item
+                                balas = null
+                                bukaStiker = false
+                                draft = item.caption
+                            }
+                        } else null,
                         images = item.images,
                         caption = item.caption,
                         createdAt = item.createdAt,
@@ -506,7 +542,15 @@ fun ChatScreen(
                         replyIsFoto = kutipan?.images?.isNotEmpty() == true,
                         tersorot = sorotId == item.id,
                         sorotToken = sorotToken,
-                        onReply = { if (!item.id.startsWith("lokal-")) balas = item },
+                        onReply = {
+                            if (!item.id.startsWith("lokal-")) {
+                                if (edit != null) {
+                                    edit = null
+                                    draft = ""
+                                }
+                                balas = item
+                            }
+                        },
                         onOpenImage = { url -> lihatPenuh = url },
                         onOpenAuthor = { onOpenProfile(item.fromId) },
                         onOpenQuoted = { id -> bukaKutipan(id) },
@@ -569,9 +613,30 @@ fun ChatScreen(
                             item = item,
                             onRemove = { lampiran.remove(item) },
                             onUlang = { ulangiUnggah(lampiran, item) },
+                            onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
                         )
                     }
                 }
+            }
+
+            if (bukaStiker && edit == null) {
+                com.kyora.app.ui.components.StikerPanel { url ->
+                    bukaStiker = false
+                    kirim(url)
+                }
+            }
+
+            edit?.let { target ->
+                ChatBalasBar(
+                    nama = "",
+                    judul = "Mengedit pesan",
+                    cuplikan = target.caption,
+                    adaFoto = false,
+                    onBatal = {
+                        edit = null
+                        draft = ""
+                    },
+                )
             }
 
             // Kutipan pesan yang dibalas, dengan tombol batal.
@@ -595,12 +660,13 @@ fun ChatScreen(
                     adaLampiran -> "Tambahkan keterangan (opsional)…"
                     else -> "Tulis pesan…"
                 },
-                bisaLampir = !sending && lampiran.size < ImageUpload.MAKS_GAMBAR,
+                bisaLampir = edit == null && !sending && lampiran.size < ImageUpload.MAKS_GAMBAR,
                 onLampir = { pilihGambar.launch("image/*") },
                 bisaKirim = bisaKirim,
                 mengirim = sending,
-                jeda = cooldown.toInt(),
+                jeda = if (edit != null) 0 else cooldown.toInt(),
                 onKirim = { kirim() },
+                onStiker = if (edit == null) ({ bukaStiker = !bukaStiker }) else null,
             )
             }
 

@@ -260,6 +260,16 @@ object ImageUpload {
         }
     }
 
+    /** Unggah stiker jadi (PNG, supaya bagian transparannya tetap transparan). */
+    suspend fun uploadStiker(png: ByteArray): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            unggahDenganCadangan(
+                png.toRequestBody("image/png".toMediaType()),
+                "kyora_stiker_${System.currentTimeMillis()}.png",
+            ) {}
+        }
+    }
+
     suspend fun upload(
         context: Context,
         uri: Uri,

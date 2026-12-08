@@ -48,8 +48,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -142,18 +140,35 @@ fun ulangiUnggah(lampiran: SnapshotStateList<Lampiran>, item: Lampiran) {
     if (i >= 0) lampiran[i] = lampiran[i].copy(error = null, progres = 0f, percobaan = item.percobaan + 1)
 }
 
+/** Ganti foto sebuah lampiran (hasil potong); [UnggahOtomatis] mengunggahnya lagi. */
+fun gantiLampiran(lampiran: SnapshotStateList<Lampiran>, item: Lampiran, uri: Uri) {
+    val i = lampiran.indexOfFirst { it.uri == item.uri }
+    if (i >= 0) lampiran[i] = Lampiran(uri = uri, ukuran = java.io.File(uri.path.orEmpty()).length())
+}
+
 /**
  * Pratinjau lampiran di atas kolom tulis: cincin kemajuan selama diunggah, centang saat siap,
  * ketuk untuk mengulang bila gagal, dan tombol buang.
  */
 @Composable
-fun LampiranPreview(item: Lampiran, onRemove: () -> Unit, onUlang: () -> Unit = {}) {
+fun LampiranPreview(
+    item: Lampiran,
+    onRemove: () -> Unit,
+    onUlang: () -> Unit = {},
+    onCrop: (Uri) -> Unit = {},
+) {
+    var lihat by remember(item.uri) { mutableStateOf(false) }
+    if (lihat) {
+        // Memotong baru bisa setelah unggahan selesai; hasil potongan diunggah ulang otomatis.
+        PratinjauFoto(item.uri, onTutup = { lihat = false }, onCrop = if (item.url != null) onCrop else null)
+    }
     val progres by animateFloatAsState(item.progres, tween(300), label = "progresUnggah")
     Box(
         Modifier
             .size(86.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(com.kyora.app.ui.theme.KyoraCard),
+            .background(com.kyora.app.ui.theme.KyoraCard)
+            .clickable { lihat = true },
     ) {
         AsyncImage(
             model = item.uri,
@@ -277,7 +292,12 @@ fun ChatBubble(
     onOpenAuthor: () -> Unit = {},
     onOpenQuoted: (String) -> Unit = {},
     onDelete: (() -> Unit)? = null,
+    sticker: String = "",
+    edited: Boolean = false,
+    onEdit: (() -> Unit)? = null,
 ) {
+    val adaStiker = sticker.isNotBlank() && !deleted
+    val context = LocalContext.current
     val bentuk = RoundedCornerShape(
         topStart = if (dariAku) 22.dp else 6.dp,
         topEnd = 22.dp,
@@ -519,10 +539,11 @@ fun ChatBubble(
                             onLongClick = { menu = true },
                         )
                         // Warna sama untuk semua pengirim, tanpa garis tepi.
-                        .background(KyoraCard)
+                        // Stiker tampil lepas, tanpa gelembung.
+                        .background(if (adaStiker) Color.Transparent else KyoraCard)
                         .padding(
-                            horizontal = if (adaGambar) 4.dp else 14.dp,
-                            vertical = if (adaGambar) 4.dp else 9.dp,
+                            horizontal = if (adaStiker) 0.dp else if (adaGambar) 4.dp else 14.dp,
+                            vertical = if (adaStiker) 0.dp else if (adaGambar) 4.dp else 9.dp,
                         ),
                 ) {
                     Column(if (adaGambar && !deleted) Modifier.width(FOTO_LEBAR) else Modifier) {
@@ -575,6 +596,13 @@ fun ChatBubble(
                                 color = KyoraMutedForeground,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
+                            )
+                        } else if (adaStiker) {
+                            AsyncImage(
+                                model = sticker,
+                                contentDescription = "Stiker dari $authorName",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(136.dp),
                             )
                         } else {
                             if (images.size == 1) {
@@ -635,7 +663,7 @@ fun ChatBubble(
                         }
 
                         Text(
-                            waktuRingkas(createdAt),
+                            (if (edited && !deleted) "Edited · " else "") + waktuRingkas(createdAt),
                             color = KyoraMutedForeground,
                             fontSize = 9.5.sp,
                             modifier = Modifier
@@ -643,62 +671,6 @@ fun ChatBubble(
                                 .padding(top = 3.dp, end = if (adaGambar) 6.dp else 0.dp),
                         )
 
-                        // Daftar aksi tekan-lama.
-                        DropdownMenu(
-                            expanded = menu,
-                            onDismissRequest = { menu = false },
-                            containerColor = KyoraCard,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Balas", color = KyoraForeground, fontSize = 12.5.sp) },
-                                leadingIcon = {
-                                    Icon(
-                                        KyoraIcons.Reply,
-                                        contentDescription = null,
-                                        tint = chatAksen(),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                onClick = {
-                                    menu = false
-                                    onReply()
-                                },
-                            )
-                            if (caption.isNotBlank()) {
-                                DropdownMenuItem(
-                                    text = { Text("Salin teks", color = KyoraForeground, fontSize = 12.5.sp) },
-                                    leadingIcon = {
-                                        Icon(
-                                            KyoraIcons.ContentCopy,
-                                            contentDescription = null,
-                                            tint = KyoraMutedForeground,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        menu = false
-                                        papanKlip.setText(AnnotatedString(caption))
-                                    },
-                                )
-                            }
-                            if (onDelete != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Hapus", color = KyoraRose, fontSize = 12.5.sp) },
-                                    leadingIcon = {
-                                        Icon(
-                                            KyoraIcons.DeleteSweep,
-                                            contentDescription = null,
-                                            tint = KyoraRose,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        menu = false
-                                        onDelete()
-                                    },
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -707,6 +679,110 @@ fun ChatBubble(
         if (dariAku) {
             Spacer(Modifier.width(2.dp))
             fotoProfil()
+        }
+    }
+
+    if (menu) {
+        val tutup = { menu = false }
+        val cuplikan = when {
+            deleted -> deletedLabel
+            adaStiker -> "Stiker"
+            captionAman.isNotBlank() -> captionAman
+            else -> "Foto"
+        }
+        MenuPesan(
+            nama = if (dariAku) "Pesanmu" else authorName,
+            cuplikan = cuplikan,
+            sticker = if (adaStiker) sticker else "",
+            onTutup = tutup,
+            aksi = buildList {
+                add(AksiPesan("Balas", KyoraIcons.Reply) { onReply() })
+                if (!deleted && captionAman.isNotBlank()) {
+                    add(AksiPesan("Salin teks", KyoraIcons.ContentCopy) { papanKlip.setText(AnnotatedString(caption)) })
+                }
+                if (onEdit != null) add(AksiPesan("Edit pesan", KyoraIcons.Edit) { onEdit() })
+                if (adaStiker && !dariAku) {
+                    add(
+                        AksiPesan("Simpan stiker", KyoraIcons.Sticker) {
+                            StikerStore.simpan(context, sticker)
+                            android.widget.Toast.makeText(context, "Stiker disimpan", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                }
+                if (onDelete != null) add(AksiPesan("Hapus", KyoraIcons.DeleteSweep, bahaya = true) { onDelete() })
+            },
+        )
+    }
+}
+
+private class AksiPesan(
+    val label: String,
+    val ikon: androidx.compose.ui.graphics.vector.ImageVector,
+    val bahaya: Boolean = false,
+    val jalankan: () -> Unit,
+)
+
+/** Popup tekan-lama: cuplikan pesan di atas, daftar aksi di bawahnya. */
+@Composable
+private fun MenuPesan(
+    nama: String,
+    cuplikan: String,
+    sticker: String,
+    onTutup: () -> Unit,
+    aksi: List<AksiPesan>,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onTutup) {
+        Column(Modifier.fillMaxWidth().permukaanPopup().padding(12.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(KyoraCard)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (sticker.isNotBlank()) {
+                    AsyncImage(model = sticker, contentDescription = null, modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(nama, color = chatAksen(), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(
+                        cuplikan,
+                        color = KyoraForeground,
+                        fontSize = 12.5.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            aksi.forEach { a ->
+                val warna = if (a.bahaya) KyoraRose else KyoraForeground
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            onTutup()
+                            a.jalankan()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background((if (a.bahaya) KyoraRose else chatAksen()).copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(a.ikon, contentDescription = null, tint = warna, modifier = Modifier.size(17.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(a.label, color = warna, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }

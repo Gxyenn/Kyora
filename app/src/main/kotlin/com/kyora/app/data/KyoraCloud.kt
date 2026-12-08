@@ -692,6 +692,17 @@ class KyoraCloud {
             Unit
         }
 
+    /** Ubah teks pesan sendiri. Server mempertahankan foto yang menempel pada pesan itu. */
+    suspend fun editGlobalMessage(id: String, teks: String): Result<Unit> = runCatching {
+        call("PUT", "/global/messages", JSONObject().put("id", id).put("text", teks))
+        Unit
+    }
+
+    suspend fun editChat(id: String, teks: String): Result<Unit> = runCatching {
+        call("PUT", "/inbox/chat", JSONObject().put("id", id).put("text", teks))
+        Unit
+    }
+
     suspend fun deleteGlobalMessage(id: String): Result<Unit> = runCatching {
         call("DELETE", "/global/messages", JSONObject().put("id", id))
         Unit

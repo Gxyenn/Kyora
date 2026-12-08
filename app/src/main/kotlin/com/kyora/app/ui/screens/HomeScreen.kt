@@ -82,7 +82,6 @@ import com.kyora.app.data.Genre
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.AdminBadge
-import com.kyora.app.ui.components.AnimeGridStatic
 import com.kyora.app.ui.components.DevBadge
 import com.kyora.app.ui.components.ErrorState
 import com.kyora.app.ui.components.SectionHeader
@@ -135,6 +134,10 @@ private object HomeFeed {
     /** Seksi **Selesai** — dulu "Rekomendasi"; endpoint-nya katalog `completed`. */
     val selesai = SectionState()
     var genres by mutableStateOf<List<Genre>>(emptyList())
+    /** Rekomendasi dari anime terakhir ditonton; kosong = tampilkan seksi Selesai. */
+    var rekomendasi by mutableStateOf<List<Anime>>(emptyList())
+    var dasarRekomendasi by mutableStateOf("")
+    var kunciRekomendasi = ""
     /** Bernilai benar setelah pemuatan pertama selesai. */
     var pernahDimuat: Boolean = false
 }
@@ -236,6 +239,25 @@ fun HomeScreen(
     }
 
     var reloadToken by remember { mutableIntStateOf(0) }
+
+    // Rekomendasi hanya dihitung ulang kalau anime terakhir yang ditonton berganti.
+    LaunchedEffect(repo.currentUser?.id, reloadToken) {
+        val riwayat = repo.history(200)
+        val terakhir = riwayat.firstOrNull { it.animeSlug.isNotBlank() }
+        val kunci = terakhir?.animeSlug.orEmpty()
+        if (kunci == HomeFeed.kunciRekomendasi && HomeFeed.rekomendasi.isNotEmpty()) return@LaunchedEffect
+        if (kunci != HomeFeed.kunciRekomendasi) HomeFeed.rekomendasi = emptyList()
+        HomeFeed.kunciRekomendasi = kunci
+        if (terakhir == null) return@LaunchedEffect
+        runCatching { repo.detailAnime(kunci) }.getOrNull()?.let { detail ->
+            val ditonton = riwayat.mapTo(HashSet()) { it.animeSlug }
+            HomeFeed.dasarRekomendasi = terakhir.animeTitle.ifBlank { detail.title }
+            HomeFeed.rekomendasi = detail.recommendations.ifEmpty { detail.related }
+                .filterNot { it.slug in ditonton }
+                .distinctBy { it.slug }
+                .take(10)
+        }
+    }
 
     LaunchedEffect(reloadToken) {
         val pertama = !HomeFeed.pernahDimuat
@@ -343,24 +365,63 @@ fun HomeScreen(
                 }
             }
 
-            sectionBlock(
-                state = recent,
-                title = "Update Terbaru",
-                icon = KyoraIcons.NewReleases,
-                delayMs = 300,
-                onSeeAll = { onSeeAll("ongoing") },
-                onRetry = { reloadToken++ },
-                onOpenAnime = onOpenAnime,
-            )
-            sectionBlock(
-                state = selesai,
-                title = "Selesai",
-                icon = KyoraIcons.CheckCircle,
-                delayMs = 360,
-                onSeeAll = { onSeeAll("completed") },
-                onRetry = { reloadToken++ },
-                onOpenAnime = onOpenAnime,
-            )
+            item {
+                Reveal("seksi-update", delayMs = 300) {
+                    UpdateTerbaru(
+                        state = recent,
+                        onSeeAll = { onSeeAll("ongoing") },
+                        onRetry = { reloadToken++ },
+                        onOpenAnime = onOpenAnime,
+                    )
+                }
+            }
+
+            val rekomendasi = HomeFeed.rekomendasi
+            val pakaiRekomendasi = rekomendasi.isNotEmpty()
+            item {
+                Column {
+                    if (pakaiRekomendasi) {
+                        SectionHeader(title = "Rekomendasi", icon = KyoraIcons.Star, onSeeAll = null)
+                        Text(
+                            "Karena kamu menonton ${HomeFeed.dasarRekomendasi}",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
+                    } else {
+                        SectionHeader(
+                            title = "Selesai",
+                            icon = KyoraIcons.CheckCircle,
+                            onSeeAll = { onSeeAll("completed") },
+                        )
+                        when {
+                            selesai.loading -> SkeletonGrid(count = 6)
+                            selesai.error != null -> ErrorState(selesai.error!!) { reloadToken++ }
+                            selesai.items.isEmpty() -> Text(
+                                "Belum ada data",
+                                color = KyoraMutedForeground,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(vertical = 18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            val daftarBawah = when {
+                pakaiRekomendasi -> rekomendasi
+                selesai.loading || selesai.error != null -> emptyList()
+                else -> selesai.items.take(10)
+            }
+            items(daftarBawah.size) { i ->
+                val anime = daftarBawah[i]
+                com.kyora.app.ui.components.AnimeListRow(
+                    anime = anime,
+                    onClick = { onOpenAnime(anime) },
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+            }
         }
     }
 
@@ -485,32 +546,101 @@ private fun Reveal(
 /** Jenis animasi masuk untuk [Reveal] di beranda. */
 private enum class GayaReveal { Naik, Zoom, DariKiri, DariKanan }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.sectionBlock(
+/** Seksi **Update Terbaru**: kartu poster yang digeser ke samping. */
+@Composable
+private fun UpdateTerbaru(
     state: SectionState,
-    title: String,
-    icon: ImageVector,
-    delayMs: Int = 0,
     onSeeAll: () -> Unit,
     onRetry: () -> Unit,
     onOpenAnime: (Anime) -> Unit,
 ) {
-    item {
-        Reveal("seksi-$title", delayMs = delayMs) {
-            Column {
-                SectionHeader(title = title, icon = icon, onSeeAll = onSeeAll)
-                when {
-                    state.loading -> SkeletonGrid(count = 6)
-                    state.error != null -> ErrorState(state.error!!, onRetry)
-                    state.items.isEmpty() -> Text(
-                        "Belum ada data",
-                        color = KyoraMutedForeground,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(vertical = 18.dp),
-                    )
-                    else -> AnimeGridStatic(state.items, onOpen = onOpenAnime)
-                }
-                Spacer(Modifier.height(22.dp))
+    Column {
+        SectionHeader(title = "Update Terbaru", icon = KyoraIcons.NewReleases, onSeeAll = onSeeAll)
+        when {
+            state.loading -> SkeletonGrid(count = 3)
+            state.error != null -> ErrorState(state.error!!, onRetry)
+            state.items.isEmpty() -> Text(
+                "Belum ada data",
+                color = KyoraMutedForeground,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(vertical = 18.dp),
+            )
+            else -> androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            ) {
+                val daftar = state.items.take(18)
+                items(daftar.size) { i -> KartuUpdate(daftar[i]) { onOpenAnime(daftar[i]) } }
             }
+        }
+        Spacer(Modifier.height(22.dp))
+    }
+}
+
+@Composable
+private fun KartuUpdate(anime: Anime, onClick: () -> Unit) {
+    val judul = com.kyora.app.data.judulTampil(anime)
+    val episode = com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)
+    val skor = anime.score?.takeIf { it.isNotBlank() && it != "N/A" }
+    Box(
+        Modifier
+            .size(width = 150.dp, height = 214.dp)
+            .clip(RoundedCornerShape(com.kyora.app.ui.components.LIST_CARD_RADIUS))
+            .background(KyoraCard)
+            .clickable(onClick = onClick),
+    ) {
+        coil.compose.AsyncImage(
+            model = anime.poster,
+            contentDescription = judul,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0.5f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.92f),
+                    ),
+                ),
+        )
+        if (skor != null) {
+            Text(
+                "★ ${formatScore(skor)}",
+                color = KyoraGold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+            if (episode != null) {
+                Text(
+                    "EPS $episode",
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+                Spacer(Modifier.height(5.dp))
+            }
+            Text(
+                judul,
+                color = Color.White,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
