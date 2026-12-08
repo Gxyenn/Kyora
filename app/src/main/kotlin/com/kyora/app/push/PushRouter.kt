@@ -39,6 +39,21 @@ object PushRouter {
         val komentar: String = "",
         val dari: String = "",
         val room: String = "",
+        /**
+         * Perbaikan #4 — id pesan yang **harus dilihat**.
+         *
+         * Untuk balasan komentar isinya id balasan barunya; untuk Chat Global & pesan pribadi
+         * isinya balasan barunya juga (server mengirimnya sebagai `pesan`). Dengan ini mengetuk
+         * notifikasi tidak berhenti di "membuka ruangan", tetapi langsung melompat ke pesannya.
+         */
+        val pesan: String = "",
+        /**
+         * Perbaikan #4 — id pesan yang **dibalas** (milik kita).
+         *
+         * Dipakai sebagai cadangan bila [pesan] kosong (mis. notifikasi dari server versi lama),
+         * karena pesan yang dibalas itu yang paling ingin dilihat pengguna.
+         */
+        val dibalas: String = "",
     )
 
     /** Tujuan yang menunggu diproses lapisan navigasi. */
@@ -77,8 +92,10 @@ object PushRouter {
             komentar = baca("komentar"),
             dari = baca("dari"),
             room = baca("room"),
+            pesan = baca("pesan"),
+            dibalas = baca("dibalas"),
         )
-        listOf("jenis", "episode", "komentar", "dari", "room").forEach { nama ->
+        listOf("jenis", "episode", "komentar", "dari", "room", "pesan", "dibalas").forEach { nama ->
             i.removeExtra(EXTRA_PREFIX + nama)
             i.removeExtra(nama)
         }

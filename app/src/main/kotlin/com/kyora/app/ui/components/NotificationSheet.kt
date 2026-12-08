@@ -225,9 +225,13 @@ private fun ChatRow(item: InboxItem, unread: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (unread) KyoraPrimary.copy(alpha = 0.10f) else com.kyora.app.ui.theme.KacaIsi)
+            // Perbaikan #1: latar digambar dengan bentuk (tanpa `clip`) supaya foto berbingkai —
+            // termasuk bingkai Developer yang besar — tidak terpangkas.
+            .background(if (unread) KyoraPrimary.copy(alpha = 0.10f) else com.kyora.app.ui.theme.KacaIsi, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
+            // Perbaikan #1: `clip` dihilangkan supaya bingkai foto baris ini tidak terpotong lagi.
+            // Latar sorotannya tetap bersudut karena bentuknya ikut digambar (lihat `.background`
+            // di atas baris ini).
             .padding(11.dp)
             .then(Modifier.scale(1f)),
         verticalAlignment = Alignment.CenterVertically,
@@ -278,7 +282,9 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
+            // Perbaikan #1: `potong = false` — baris kaca ini memuat foto berbingkai, jadi
+            // isinya dibiarkan tumbuh keluar tanpa terpotong (latarnya tetap bersudut).
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp, potong = false)
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,

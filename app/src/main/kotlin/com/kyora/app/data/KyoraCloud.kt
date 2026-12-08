@@ -678,10 +678,23 @@ class KyoraCloud {
      * Batas **50 pesan** terbaru: cukup untuk membaca percakapan berjalan tanpa membebani
      * server maupun memori saat room sudah berisi ribuan pesan.
      */
-    suspend fun globalMessages(roomId: String, limit: Int = 50): Result<List<GlobalMessage>> = runCatching {
-        parseGlobalMessages(
-            call("GET", "/global/messages?room=${enc(roomId)}&limit=$limit").optJSONArray("data"),
-        )
+    /**
+     * Pesan sebuah room, terbaru lebih dulu.
+     *
+     * [sampai] (opsional) = id pesan jangkar. Bila diisi, server mengembalikan pesan sampai pesan
+     * itu ikut termuat — dipakai **Perbaikan #4** supaya pesan yang dibalas tetap ketemu meskipun
+     * umurnya sudah lewat dari jendela [limit] pesan terakhir, sehingga lompatannya tidak gagal.
+     */
+    suspend fun globalMessages(
+        roomId: String,
+        limit: Int = 50,
+        sampai: String? = null,
+    ): Result<List<GlobalMessage>> = runCatching {
+        val url = buildString {
+            append("/global/messages?room=${enc(roomId)}&limit=$limit")
+            if (!sampai.isNullOrBlank()) append("&pesan=${enc(sampai)}")
+        }
+        parseGlobalMessages(call("GET", url).optJSONArray("data"))
     }
 
     suspend fun sendGlobalMessage(roomId: String, body: String, replyId: String? = null): Result<Unit> =

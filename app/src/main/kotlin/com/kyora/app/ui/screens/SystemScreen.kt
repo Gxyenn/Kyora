@@ -210,8 +210,8 @@ private fun SystemCard(item: InboxItem) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(KyoraBorder.copy(alpha = 0.16f))
+                // Perbaikan #1: baris pengirim ini memuat foto (berbingkai bila ada) — tidak dipotong.
+                .background(KyoraBorder.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

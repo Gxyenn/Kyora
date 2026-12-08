@@ -133,6 +133,13 @@ fun GlobalChatScreen(
     initialRoomId: String?,
     onBack: () -> Unit,
     onOpenProfile: (String) -> Unit,
+    /**
+     * Perbaikan #4 — pesan yang harus dilihat begitu layar terbuka.
+     *
+     * Diisi saat layar ini dibuka dari notifikasi "pesanmu dibalas": pesan itu digulirkan ke
+     * tengah layar dan berdenyut sebentar, jadi pengguna tidak perlu mencari sendiri.
+     */
+    initialFocusId: String? = null,
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -199,7 +206,7 @@ fun GlobalChatScreen(
     val bisaKirim = if (edit != null) !mengirim && draft.isNotBlank()
     else !mengirim && cooldown <= 0 && semuaTerunggah && (draft.isNotBlank() || adaLampiran)
 
-    suspend fun muatPesan(id: String) {
+    suspend fun muatPesan(id: String, sampai: String? = null) {
         if (id.isBlank()) return
         // Selama id yang dipilih masih berupa slug bawaan (room asli dari server belum diketahui),
         // jangan panggil server — cukup tunggu sekejap sampai id aslinya tiba, daripada memunculkan
@@ -209,7 +216,7 @@ fun GlobalChatScreen(
         // karena data sudah pernah diambil. Setelah itu hasil terbaru menggantikannya.
         if (pesan.isEmpty()) pesan = batasi(repo.cloud.cachePesanGlobal(id).orEmpty())
         val nomor = ++urutan[0]
-        repo.cloud.globalMessages(id)
+        repo.cloud.globalMessages(id, sampai = sampai)
             .onSuccess { daftar ->
                 // Room sudah diganti, atau ada jawaban yang lebih baru: abaikan.
                 if (id != roomId || nomor < urutan[1]) return@onSuccess
@@ -294,8 +301,11 @@ fun GlobalChatScreen(
     // supaya layar tidak sempat menampilkan pesan paling lama. Setelah itu, pengguna yang sedang
     // membaca pesan lama tidak ditarik turun.
     var sudahKeBawah by remember(roomId) { mutableStateOf(false) }
+    // Perbaikan #4: selama lompatan ke pesan tujuan berlangsung, auto-scroll ditekan dulu.
+    // Tanpa ini, "selalu turun ke pesan terbaru" akan langsung menarik layar kembali ke bawah.
+    var janganAutoTurun by remember(roomId) { mutableStateOf(initialFocusId != null) }
     LaunchedEffect(pesan.lastOrNull()?.id, lampiran.size, roomId) {
-        if (pesan.isEmpty()) return@LaunchedEffect
+        if (pesan.isEmpty() || janganAutoTurun) return@LaunchedEffect
         val info = listState.layoutInfo
         val dekatBawah = (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 4
         if (!sudahKeBawah) {
@@ -338,6 +348,23 @@ fun GlobalChatScreen(
             delay(2_600)
             if (sorotToken == token) sorotId = null
         }
+    }
+
+    // Perbaikan #4 — datang dari notifikasi: lompat ke pesan yang dibalas.
+    // Kalau pesannya belum ada di jendela yang termuat, muat ulang sampai pesan itu ikut.
+    var fokusSelesai by remember(initialFocusId) { mutableStateOf(false) }
+    LaunchedEffect(initialFocusId, pesan) {
+        val target = initialFocusId ?: return@LaunchedEffect
+        if (fokusSelesai || pesan.isEmpty()) return@LaunchedEffect
+        if (pesan.none { it.id == target }) {
+            muatPesan(roomId, sampai = target)
+            return@LaunchedEffect
+        }
+        fokusSelesai = true
+        bukaKutipan(target)
+        // Beri waktu gulir + denyut sorotan selesai sebelum auto-scroll diizinkan lagi.
+        delay(4_000)
+        janganAutoTurun = false
     }
 
     fun simpanEdit(target: GlobalMessage) {

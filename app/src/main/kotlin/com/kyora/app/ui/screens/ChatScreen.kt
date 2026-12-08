@@ -135,6 +135,13 @@ fun ChatScreen(
     onBack: () -> Unit,
     /** Membuka kartu profil lawan bicara (peran, label, statistik, tombol chat). */
     onOpenProfile: (String) -> Unit = {},
+    /**
+     * Perbaikan #4 — pesan yang harus dilihat begitu percakapan terbuka.
+     *
+     * Dipakai saat notifikasi "pesanmu dibalas" diketuk: layar chat langsung menggulir ke pesan
+     * itu dan menyorotnya sebentar, jadi pengguna tidak perlu mencarinya sendiri.
+     */
+    initialFocusId: String? = null,
 ) {
     val repo = KyoraApplication.repo
     // Admin/Developer boleh menghapus pesan siapa pun; aturan yang sama ditegakkan server.
@@ -311,8 +318,10 @@ fun ChatScreen(
 
     // Turun ke pesan terbaru, kecuali pengguna sedang membaca pesan lama.
     var sudahKeBawah by remember(peerId) { mutableStateOf(false) }
+    // Perbaikan #4: selama lompatan ke pesan tujuan berlangsung, auto-scroll ditekan dulu.
+    var janganAutoTurun by remember(peerId) { mutableStateOf(initialFocusId != null) }
     LaunchedEffect(pesan.lastOrNull()?.id, lampiran.size) {
-        if (pesan.isEmpty()) return@LaunchedEffect
+        if (pesan.isEmpty() || janganAutoTurun) return@LaunchedEffect
         val info = listState.layoutInfo
         val dekatBawah = (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 4
         val milikku = pesan.last().fromId != peerId
@@ -322,6 +331,19 @@ fun ChatScreen(
         } else if (dekatBawah || milikku) {
             listState.animateScrollToItem(pesan.lastIndex)
         }
+    }
+
+    // Perbaikan #4 — datang dari notifikasi: lompat ke pesan yang dibalas, lalu sorot sebentar.
+    // `pesan` ikut jadi kunci supaya percobaan diulang setelah daftar percakapan selesai dimuat.
+    var fokusSelesai by remember(peerId) { mutableStateOf(false) }
+    LaunchedEffect(initialFocusId, pesan) {
+        val target = initialFocusId ?: return@LaunchedEffect
+        if (fokusSelesai || pesan.isEmpty()) return@LaunchedEffect
+        if (pesan.none { it.id == target }) return@LaunchedEffect
+        fokusSelesai = true
+        bukaKutipan(target)
+        delay(3_000)
+        janganAutoTurun = false
     }
 
     // Hitung mundur jeda kirim.

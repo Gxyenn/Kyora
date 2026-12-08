@@ -3344,23 +3344,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           );
           const kepada = String(induk[0]?.user_id ?? "");
           if (kepada && kepada !== me.id.sub) {
-            await rows("inbox", {
-              method: "POST",
-              headers: REPR,
-              body: JSON.stringify({
-                user_id: kepada,
-                kind: "reply",
-                title: namaTampil(me.row),
-                body: text.slice(0, 200),
-                ref_id: String(inserted[0]?.id ?? ""),
-                ref_slug: payload.episode_slug,
-                from_id: me.id.sub,
-                from_name: namaTampil(me.row),
-                from_avatar: me.row?.avatar_url ?? "",
-                from_role: resolveRole(me.id.email, me.row?.role),
-              }),
-            });
-            // Kabar ke HP, bukan hanya daftar notifikasi di dalam aplikasi.
+            // Notifikasi balasan komentar TIDAK lagi ditulis ke tabel `inbox`.
+            //
+            // Isinya hanya memberi tahu ("si A membalas komentarmu"), jadi tidak perlu ikut
+            // dihitung server, tidak disinkronkan antar perangkat, dan tidak menyisakan data lama
+            // di database. Aplikasi menyimpannya sendiri di perangkat begitu push ini tiba
+            // (lihat `NotifikasiLokal` di sisi Android).
+            //
+            // Percakapan pribadi (`kind: "chat"`) dan masukan pengguna tetap ditulis ke `inbox`
+            // karena keduanya benar-benar perlu dibalas dan dibaca berulang.
             await pushKeUser(
               kepada,
               `${namaTampil(me.row)} membalas komentarmu`,
@@ -3369,6 +3361,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
                 jenis: "komentar",
                 episode: String(payload.episode_slug ?? ""),
                 komentar: String(inserted[0]?.id ?? ""),
+                // Id pengirim balasan. Dipakai aplikasi untuk mengenali siapa yang membalas
+                // (mis. membuka kartu profilnya dari panel notifikasi).
+                dari: me.id.sub,
+                // Data pengirim ikut dikirim supaya notifikasi lokal bisa menampilkan nama, foto,
+                // bingkai, dan lencana yang sama seperti di dalam aplikasi.
+                ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
               },
             );
           }
@@ -3769,11 +3767,19 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /** Kunci percakapan: pasangan id yang diurutkan, jadi kedua arah memakai kunci yang sama. */
     const threadKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-    // Daftar **notifikasi komentar** milikku, plus jumlah yang belum dibaca.
+    // Sisa notifikasi komentar **lama** (peninggalan sebelum notifikasi dipindahkan ke perangkat).
     //
-    // Hanya `kind=reply` yang lolos ke lonceng. Pesan chat (`kind=chat`) sengaja dikeluarkan:
-    // percakapan pribadi punya tempatnya sendiri di Chat Manager, jadi lonceng tetap berarti
-    // "komentar yang menunggumu" — bukan campuran dua hal berbeda.
+    // Sejak notifikasi balasan komentar tidak lagi disimpan di database, endpoint ini bukan lagi
+    // sumber isi lonceng: aplikasi menyimpan kabar itu sendiri di perangkat (`NotifikasiLokal`,
+    // diisi dari push `jenis: "komentar"`). Yang dikembalikan di sini hanyalah baris lama yang
+    // masih ada di tabel — dipakai aplikasi untuk **memindahkannya sekali** ke daftar lokal,
+    // supaya notifikasi yang sudah terlanjur ada tidak mendadak hilang dari lonceng.
+    //
+    // Baris lama sengaja tidak dihapus: penghapusan massal diam-diam bukan sesuatu yang pantas
+    // dilakukan server, dan salah satu pengguna bisa saja masih memerlukannya.
+    //
+    // Hanya `kind=reply` yang lolos. Pesan chat (`kind=chat`) sengaja dikeluarkan: percakapan
+    // pribadi punya tempatnya sendiri di Chat Manager.
     if (path === "/inbox" && method === "GET") {
       const me = await identify(req, q.get("sub"), q.get("email"));
       if (!me) return fail(401, "Login Google diperlukan");
@@ -3916,9 +3922,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/chat/unread" && method === "GET") {
       const me = await identify(req, q.get("sub"), q.get("email"));
       if (!me) return fail(401, "Login Google diperlukan");
-      const komentar = await rows(
-        `inbox?user_id=eq.${enc(me.sub)}&kind=eq.reply&is_read=eq.false&select=id&limit=500`,
-      );
+      // Balasan komentar tidak lagi dihitung di sini.
+      //
+      // Angkanya dulu diambil dari tabel `inbox`, padahal balasan baru tidak lagi ditulis ke sana;
+      // sisa baris lamanya pun tidak pernah bisa ditandai terbaca lagi oleh aplikasi (penandaannya
+      // sekarang lokal). Kalau tetap dihitung, angkanya akan tertahan di atas nol selamanya dan
+      // memunculkan lencana hantu. Aplikasi menghitung lonceng komentar dari daftar lokalnya
+      // sendiri, jadi nilai 0 di sini memang yang benar.
+      const komentar: { id?: unknown }[] = [];
       const dm = await rows(
         `inbox?user_id=eq.${enc(me.sub)}&kind=eq.chat&is_read=eq.false&select=id&limit=500`,
       );
@@ -4702,7 +4713,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const tujuan = await rows(`users?select=id&id=eq.${enc(kepada)}&limit=1`);
       if (!tujuan.length) return fail(404, "Pengguna tujuan tidak ditemukan");
 
-      await rows("inbox", {
+      const masuk = await rows("inbox", {
         method: "POST",
         headers: REPR,
         body: JSON.stringify({
@@ -4731,6 +4742,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         {
           jenis: "chat",
           dari: me.id.sub,
+          // Sama seperti balasan di Chat Global: mengetuk notifikasi membuka percakapan **dan**
+          // melompat ke pesan yang dibalas dengan sorotan singkat.
+          pesan: String(masuk[0]?.id ?? ""),
+          dibalas: String(payload.reply_id ?? ""),
           ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
         },
       );
@@ -5095,12 +5110,35 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const roomId = String(q.get("room") ?? "");
       if (!roomId) return fail(400, "Parameter room wajib");
       const limit = Math.min(Number(q.get("limit") ?? 60) || 60, 150);
+      // `pesan` (opsional): id pesan yang ingin **dilihat** aplikasi — dipakai saat pengguna
+      // mengetuk notifikasi "pesanmu dibalas". Jendela biasa hanya memuat N pesan terbaru, jadi
+      // pesan balasan yang lebih lama tidak akan ikut terkirim; dengan parameter ini server
+      // mengirim jendela yang **berakhir di pesan tersebut**, supaya aplikasi bisa melompat ke
+      // sana (dan menyorotnya) walau pesannya sudah jauh di atas.
+      const pesanSasaran = String(q.get("pesan") ?? "").trim();
       await segarkanPeringkatBerkala();
-      const found = await rows(
+      let found = await rows(
         `global_messages?room_id=eq.${enc(roomId)}` +
           `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,last_seen_at)` +
           `&order=created_at.desc&limit=${limit}`,
       );
+      if (pesanSasaran && !(found as any[]).some((r) => String(r.id) === pesanSasaran)) {
+        try {
+          const jangkar = await rows(
+            `global_messages?select=created_at&room_id=eq.${enc(roomId)}&id=eq.${enc(pesanSasaran)}&limit=1`,
+          );
+          const waktu = String(jangkar[0]?.created_at ?? "");
+          if (waktu) {
+            found = await rows(
+              `global_messages?room_id=eq.${enc(roomId)}` +
+                `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,last_seen_at)` +
+                `&created_at=lte.${enc(waktu)}&order=created_at.desc&limit=${limit}`,
+            );
+          }
+        } catch {
+          // Gagal mencari jangkar: pakai jendela biasa saja, aplikasi tetap menampilkan room.
+        }
+      }
       // Lengkapi cuplikan pesan yang dibalas (termasuk bila pesan asalnya lebih lama dari batas).
       // deno-lint-ignore no-explicit-any
       const petaPesan = new Map<string, any>();
@@ -5260,6 +5298,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
                 jenis: "balasan_global",
                 room: roomId,
                 dari: me.id.sub,
+                // Dua id ikut dikirim supaya aplikasi bisa **masuk ke dalam** room lalu melompat ke
+                // pesan yang tepat dengan sorotan: `pesan` adalah balasan barunya, `dibalas` adalah
+                // pesan kita yang dibalas. Tanpa ini, mengetuk notifikasi hanya membuka room di
+                // posisi terbaru dan pengguna harus mencari sendiri pesannya.
+                pesan: String(inserted[0]?.id ?? ""),
+                dibalas: String(payload.reply_id ?? ""),
                 ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
               },
             );

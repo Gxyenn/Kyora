@@ -879,8 +879,8 @@ fun OwnerPanelScreen(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(KyoraPrimary.copy(alpha = 0.10f))
+                                        // Perbaikan #1: kartu berfoto berbingkai — tidak dipotong.
+                                        .background(KyoraPrimary.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1005,8 +1005,8 @@ fun OwnerPanelScreen(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(KyoraRose.copy(alpha = 0.10f))
+                                        // Perbaikan #1: kartu berfoto berbingkai — tidak dipotong.
+                                        .background(KyoraRose.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1484,8 +1484,8 @@ private fun IdentityCard(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+            // Perbaikan #1: kartu profil ini menampilkan foto berbingkai 60dp — tidak dipotong.
+            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush, RoundedCornerShape(24.dp))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1653,8 +1653,8 @@ private fun ListRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(com.kyora.app.ui.theme.KyoraSecondary)
+            // Perbaikan #1: baris ini memuat foto berbingkai 42dp — tidak dipotong.
+            .background(com.kyora.app.ui.theme.KyoraSecondary, RoundedCornerShape(16.dp))
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 11.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

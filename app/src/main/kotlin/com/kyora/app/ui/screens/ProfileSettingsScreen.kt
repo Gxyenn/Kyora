@@ -748,10 +748,13 @@ fun ProfileSettingsScreen(
                                         Column(
                                             Modifier
                                                 .weight(1f)
-                                                .clip(bentukKotak)
+                                                // Perbaikan #1: ubin pemilih ini memuat pratinjau bingkai
+                                                // (tag Developer & bingkai besar). Isinya tidak dipotong lagi;
+                                                // bentuk sudutnya digambar langsung pada latar.
                                                 .background(
                                                     if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
-                                                    else com.kyora.app.ui.theme.KyoraSecondary
+                                                    else com.kyora.app.ui.theme.KyoraSecondary,
+                                                    bentukKotak,
                                                 )
                                                 .clickable {
                                                     if (terkunci) {
@@ -828,10 +831,13 @@ fun ProfileSettingsScreen(
                                         Column(
                                             Modifier
                                                 .weight(1f)
-                                                .clip(bentukKotak)
+                                                // Perbaikan #1: ubin pemilih ini memuat pratinjau bingkai
+                                                // (tag Developer & bingkai besar). Isinya tidak dipotong lagi;
+                                                // bentuk sudutnya digambar langsung pada latar.
                                                 .background(
                                                     if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
-                                                    else com.kyora.app.ui.theme.KyoraSecondary
+                                                    else com.kyora.app.ui.theme.KyoraSecondary,
+                                                    bentukKotak,
                                                 )
                                                 .clickable {
                                                     if (terkunci) {

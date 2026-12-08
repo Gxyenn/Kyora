@@ -1292,16 +1292,109 @@ class KyoraRepo(context: Context) {
 
     /* -------------------------------------------------------------------- kotak masuk ---- */
 
-    /** Notifikasi terakhir (balasan komentar + chat pemilik). */
+    /**
+     * Sisa notifikasi balasan **lama** dari server (kalau masih ada).
+     *
+     * Sejak notifikasi beranda dipindahkan ke perangkat, isi lonceng tidak lagi diambil dari sini —
+     * lihat [notifikasiLokal]. Bidang ini tinggal wadah sementara untuk memindahkan baris lama.
+     */
     var inbox: InboxState by mutableStateOf(InboxState())
         private set
 
-    /** Tarik kotak masuk dari server. Aman dipanggil berulang — ini yang membuat notifikasi terasa
-     *  langsung muncul (dipanggil berkala oleh layar yang membutuhkannya). */
+    /**
+     * Pindahkan sisa notifikasi lama, lalu berhenti menanyakan server.
+     *
+     * Aman dipanggil berulang: selama sisa data lama belum pernah terbaca, panggilan pertama
+     * mengambilnya dari server dan memindahkannya ke daftar lokal; setelah itu penanda
+     * [NotifikasiLokal.imporSelesai] membuat fungsi ini langsung selesai **tanpa permintaan
+     * jaringan** — tidak ada gunanya menanyakan berulang kali daftar yang tidak lagi bertambah.
+     */
     suspend fun refreshInbox(): InboxState {
         if (!cloud.configured || !isSignedIn) return inbox
-        cloud.inbox().onSuccess { inbox = it }
+        if (NotifikasiLokal.imporSelesai(prefsNotif)) return inbox
+        cloud.inbox().onSuccess {
+            inbox = it
+            // Baris lama dipindahkan ke daftar lokal supaya lonceng beranda tidak kehilangan isinya.
+            if (it.replies.isNotEmpty()) imporNotifikasiLama(it.replies)
+            // Server sudah menjawab; menandai selesai supaya tidak diulang lagi.
+            NotifikasiLokal.tandaiImporSelesai(prefsNotif)
+        }
         return inbox
+    }
+
+    /* ------------------------------------------------- notifikasi beranda (lokal saja) ---- */
+
+    /**
+     * Penyimpanan notifikasi "komentarmu dibalas".
+     *
+     * Notifikasi jenis ini hanya memberi tahu, jadi **tidak lagi disimpan di database** — cukup di
+     * perangkat lewat [NotifikasiLokal]. Percakapan pribadi dan masukan pengguna tetap dibaca dari
+     * server ([inbox]), karena isinya benar-benar perlu ditindaklanjuti.
+     */
+    private val prefsNotif: SharedPreferences =
+        appContext.getSharedPreferences(NotifikasiLokal.NAMA_PREFS, Context.MODE_PRIVATE)
+
+    /** Daftar notifikasi lokal, terbaru di depan. Dipakai lonceng & panel beranda. */
+    var notifikasiLokal: List<InboxItem> by mutableStateOf(NotifikasiLokal.muat(prefsNotif))
+        private set
+
+    /** Jumlah notifikasi lokal yang belum dibaca — angka di lonceng beranda. */
+    val jumlahNotifikasiLokal: Int get() = NotifikasiLokal.belumDibaca(notifikasiLokal)
+
+    /**
+     * Catat kabar balasan komentar yang baru masuk (dari push).
+     *
+     * Dipanggil penerima push di latar belakang, jadi tidak ada permintaan jaringan di sini —
+     * seluruhnya bekerja di perangkat.
+     */
+    fun catatNotifikasiLokal(
+        judul: String,
+        isi: String,
+        slugEpisode: String,
+        komentarId: String,
+        dariId: String,
+        dariNama: String,
+        dariAvatar: String,
+        dariPeran: String,
+        dariFrame: String,
+    ) {
+        notifikasiLokal = NotifikasiLokal.tambah(
+            prefsNotif,
+            judul = judul,
+            isi = isi,
+            slugEpisode = slugEpisode,
+            komentarId = komentarId,
+            dariId = dariId,
+            dariNama = dariNama,
+            dariAvatar = dariAvatar,
+            dariPeran = dariPeran,
+            dariFrame = dariFrame,
+        )
+    }
+
+    /**
+     * Pindahkan notifikasi balasan lama (yang dulu tersimpan di tabel `inbox`) ke daftar lokal.
+     *
+     * Dijalankan sekali saat `/inbox` pertama dibaca; setelah itu server tidak lagi menulis baris
+     * `kind = reply`, jadi daftar lokal ini sumbernya.
+     */
+    fun imporNotifikasiLama(lama: List<InboxItem>) {
+        notifikasiLokal = NotifikasiLokal.imporLama(prefsNotif, lama)
+    }
+
+    /** Tandai satu notifikasi lokal sudah dibaca (dipanggil saat diketuk). */
+    fun tandaiNotifikasiLokalDibaca(id: String) {
+        notifikasiLokal = NotifikasiLokal.tandaiDibaca(prefsNotif, id)
+    }
+
+    /** Tandai semua notifikasi lokal sudah dibaca. */
+    fun tandaiSemuaNotifikasiLokalDibaca() {
+        notifikasiLokal = NotifikasiLokal.tandaiSemuaDibaca(prefsNotif)
+    }
+
+    /** Buang satu notifikasi lokal dari daftar. */
+    fun hapusNotifikasiLokal(id: String) {
+        notifikasiLokal = NotifikasiLokal.hapus(prefsNotif, id)
     }
 
     /** Waktu pesan chat terakhir dikirim — dipakai menghitung jeda anti-spam di antarmuka. */

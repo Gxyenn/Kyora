@@ -910,35 +910,13 @@ const server = http.createServer(async (req, res) => {
       );
       const r = rows[0];
 
-      // Beri tahu penulis komentar induk. Kegagalannya tidak boleh menggagalkan komentarnya.
-      if (parentId) {
-        try {
-          const { rows: induk } = await pool.query(
-            "SELECT user_id FROM episode_comments WHERE id = $1",
-            [parentId],
-          );
-          const kepada = String(induk[0]?.user_id || "");
-          if (kepada && kepada !== me.sub) {
-            await pool.query(
-              `INSERT INTO inbox (user_id, kind, title, body, ref_id, ref_slug, from_id, from_name, from_avatar, from_role)
-                    VALUES ($1,'reply',$2,$3,$4,$5,$6,$7,$8,$9)`,
-              [
-                kepada,
-                saved?.name || "Seseorang",
-                body.slice(0, 200),
-                String(r.id || ""),
-                b.episode_slug || "",
-                me.sub,
-                saved?.name || "Pengguna",
-                saved?.avatar_url || "",
-                me.role || "member",
-              ],
-            );
-          }
-        } catch {
-          /* pemberitahuan hanya tambahan */
-        }
-      }
+      // Catatan (perbaikan #3): notifikasi "komentarmu dibalas" TIDAK lagi disimpan ke tabel
+      // `inbox`. Isinya cuma memberi tahu, jadi sekarang disimpan di perangkat oleh aplikasi
+      // (`NotifikasiLokal` di sisi Android) — server cukup mengirim push `jenis: "komentar"`.
+      // Baris `kind = 'reply'` yang lama tidak dihapus, hanya tidak ditambah lagi.
+      //
+      // Tabel `inbox` tetap dipakai untuk pesan yang benar-benar perlu dibalas: percakapan
+      // pribadi (`kind = 'chat'`) dan masukan pengguna (`kind = 'feedback'`).
 
       return json(res, 200, {
         data: {

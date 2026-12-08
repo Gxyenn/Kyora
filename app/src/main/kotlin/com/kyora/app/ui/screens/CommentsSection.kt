@@ -58,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -131,6 +133,13 @@ fun CommentsSection(
     var fokusSelesai by remember { mutableStateOf(false) }
 
     val requester = remember { BringIntoViewRequester() }
+    // Perbaikan #2 — menulis balasan tanpa menggulir ke atas.
+    // Kotak tulis ada di ATAS daftar komentar, sedangkan tombol Balas ada di komentar mana pun.
+    // Dulu pengguna harus menggulir sendiri ke atas untuk menemukan kolomnya. Sekarang satu ketukan
+    // pada Balas langsung membawa kotak tulis ke layar dan menaruh kursor di dalamnya.
+    val fokusTulis = remember { FocusRequester() }
+    val gulirTulis = remember { BringIntoViewRequester() }
+    var mintaFokus by remember { mutableStateOf(0) }
     val me = repo.currentUser
     val configured = repo.cloud.configured
 
@@ -194,6 +203,17 @@ fun CommentsSection(
         runCatching { requester.bringIntoView() }
         delay(1800)
         sorot = null
+    }
+
+    // Perbaikan #2 — kotak tulis datang menghampiri, bukan pengguna yang mendatangi.
+    // Urutannya sengaja: gulir dulu (supaya kotak benar-benar terlihat), baru minta fokus —
+    // meminta fokus pada elemen yang masih di luar layar membuat animasi gulir tersendat.
+    LaunchedEffect(mintaFokus) {
+        if (mintaFokus == 0) return@LaunchedEffect
+        delay(120) // beri waktu penanda "Membalas …" muncul dan menambah tinggi kotak
+        runCatching { gulirTulis.bringIntoView() }
+        delay(240) // tunggu gulir (dan keyboard) selesai sebelum kursor ditempatkan
+        runCatching { fokusTulis.requestFocus() }
     }
 
     // Tanpa kartu pembungkus besar: komentar tampil langsung di atas latar halaman, seperti daftar
@@ -269,6 +289,9 @@ fun CommentsSection(
                 },
                 sending = sending,
                 cooldown = cooldown,
+                // Perbaikan #2: kotak tulis ini yang digulirkan & difokuskan saat menekan Balas.
+                modifier = Modifier.bringIntoViewRequester(gulirTulis),
+                focusRequester = fokusTulis,
                 // Penanda balasan hidup di dalam kotak tulis yang sama — bukan kotak baru.
                 replyToName = replyTo?.author?.name,
                 onCancelReply = { replyTo = null },
@@ -359,7 +382,9 @@ fun CommentsSection(
                         terbuka = terbuka,
                         sorot = sorot,
                         requester = requester,
-                        onReply = { target -> replyTo = target },
+                        // Perbaikan #2: menyiapkan balasan sekaligus meminta kotak tulis naik ke
+                        // layar dan siap diketik (tanpa perlu menggulir manual ke atas).
+                        onReply = { target -> replyTo = target; mintaFokus++ },
                         onJumpTo = { id -> scope.launch { bukaDanSorot(id) } },
                         onDelete = { c -> confirmDelete = c },
                     )
@@ -665,11 +690,15 @@ private fun CommentItem(
         label = "alfaSorot",
     )
 
+    // Perbaikan #1 — kartu komentar TIDAK memotong isinya.
+    // Sebelumnya di sini ada `.clip(RoundedCornerShape(12.dp))`. Pemotongan itu membuat bingkai
+    // foto besar (terutama bingkai Developer yang sayapnya tumbuh sampai ~1,2x ukuran foto)
+    // terpangkas begitu muncul di komentar. Sekarang latar sorotannya digambar langsung dengan
+    // bentuk bersudut, jadi tampilannya sama tapi tidak ada lagi yang terpotong.
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(KyoraPrimary.copy(alpha = alfaSorot))
+            .background(KyoraPrimary.copy(alpha = alfaSorot), RoundedCornerShape(12.dp))
             .then(
                 if (requester != null) {
                     Modifier
@@ -884,9 +913,13 @@ private fun Composer(
     devTagStyle: String = "",
     adminTagStyle: String = "",
     onSend: () -> Unit,
+    /** Perbaikan #2 — dipasangi `bringIntoViewRequester` supaya kotak ini bisa dipanggil naik. */
+    modifier: Modifier = Modifier,
+    /** Perbaikan #2 — penanda fokus kursor, diisi saat pengguna menekan Balas. */
+    focusRequester: FocusRequester? = null,
 ) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             // Saat keyboard muncul, kotak tulis ikut terangkat — sebelumnya kolom ini tertutup
             // keyboard sehingga yang sedang diketik tidak terlihat.
@@ -956,7 +989,13 @@ private fun Composer(
                     textStyle = kyoraFieldStyle(KyoraForeground, 12.sp, 17.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     maxLines = 6,
-                    modifier = Modifier.fillMaxWidth(),
+                    // Perbaikan #2: kursor langsung siap di kotak tulis saat Balas ditekan.
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (focusRequester != null) Modifier.focusRequester(focusRequester)
+                            else Modifier,
+                        ),
                 )
             }
             Spacer(Modifier.height(6.dp))

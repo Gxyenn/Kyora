@@ -61,11 +61,18 @@ fun Modifier.kacaCair(
     aksen: Color = KyoraPrimary,
     kilau: Boolean = true,
     garis: Boolean = true,
+    /**
+     * `true` (bawaan) = isi permukaan dipotong mengikuti [shape].
+     *
+     * Setel `false` bila di dalam permukaan ini ada **foto berbingkai** atau tag Developer: ornamen
+     * bingkai memang tumbuh melewati kotak fotonya (sampai ~1,2x ukuran foto), jadi pemotongan
+     * membuat bingkai besar — terutama bingkai Developer — terlihat terpangkas. Latarnya sendiri
+     * tetap bersudut karena [shape] dipakai saat menggambar, bukan hanya untuk memotong.
+     */
+    potong: Boolean = true,
 ): Modifier {
-    var m = this
-        .clip(shape)
-        .background(KacaCairIsi)
-    return m
+    val m = if (potong) this.clip(shape) else this
+    return m.background(KacaCairIsi, shape)
 }
 
 /**
@@ -76,13 +83,19 @@ fun Modifier.kacaCairTipis(
     shape: Shape = RoundedCornerShape(16.dp),
     elevasi: Dp = 6.dp,
     aksen: Color = KyoraPrimary,
-): Modifier = this
-    .clip(shape)
-    .background(KacaCairIsiTipis)
+    /** Lihat [kacaCair] — `false` bila barisnya memuat foto berbingkai/tag Developer. */
+    potong: Boolean = true,
+): Modifier {
+    val m = if (potong) this.clip(shape) else this
+    return m.background(KacaCairIsiTipis, shape)
+}
 
 /** Kaca datar — untuk panel yang menempel (mis. di dalam sheet). */
 fun Modifier.kacaCairDatar(
     shape: Shape = RoundedCornerShape(18.dp),
-): Modifier = this
-    .clip(shape)
-    .background(KacaCairIsiTipis)
+    /** Lihat [kacaCair] — `false` bila panelnya memuat foto berbingkai/tag Developer. */
+    potong: Boolean = true,
+): Modifier {
+    val m = if (potong) this.clip(shape) else this
+    return m.background(KacaCairIsiTipis, shape)
+}

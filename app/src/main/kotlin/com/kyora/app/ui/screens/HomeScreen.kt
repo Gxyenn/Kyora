@@ -78,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
+import com.kyora.app.data.InboxState
 import com.kyora.app.data.Genre
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.kyoraAmbientGlow
@@ -169,6 +170,12 @@ fun HomeScreen(
 
     // Notifikasi diperbarui berkala selama beranda terbuka, jadi loncengnya terasa "hidup"
     // tanpa perlu ada yang menarik-ulang layar.
+    //
+    // Perbaikan #3: isi lonceng tidak lagi datang dari database. Notifikasi balasan komentar
+    // dicatat di perangkat begitu push tiba ([KyoraMessagingService]), dan `repo.notifikasiLokal`
+    // langsung terbarui — jadi lonceng tetap hidup tanpa pembaruan ini. Yang tersisa di sini:
+    // angka belum dibaca untuk ikon **Chat** ([refreshUnread]) dan pemindahan sekali saja dari
+    // sisa notifikasi lama; setelah sisa itu terbaca, [refreshInbox] tidak lagi menghubungi server.
     LaunchedEffect(repo.currentUser?.id) {
         while (true) {
             repo.refreshInbox()
@@ -281,7 +288,9 @@ fun HomeScreen(
                 Reveal("header") {
                     HomeHeader(
                         onOpenChatManager = onOpenChatManager,
-                        unread = repo.inbox.unread,
+                        // Perbaikan #3: angka di lonceng dihitung dari daftar lokal, bukan dari
+                        // kotak masuk server — karena server tidak lagi menyimpan kabar balasan.
+                        unread = repo.jumlahNotifikasiLokal,
                         chatUnread = repo.unread.chat,
                         onNotif = { showNotif = true },
                     )
@@ -395,13 +404,19 @@ fun HomeScreen(
 
     if (showNotif) {
         com.kyora.app.ui.components.NotificationSheet(
-            state = repo.inbox,
+            // Perbaikan #3: isi panel dibangun dari daftar lokal. `InboxState` dipakai apa adanya
+            // supaya bentuk panel tidak berubah sedikit pun — yang berubah hanya sumber datanya.
+            state = InboxState(
+                items = repo.notifikasiLokal,
+                unread = repo.jumlahNotifikasiLokal,
+            ),
             onDismiss = { showNotif = false },
             onOpenReply = { item ->
                 showNotif = false
                 // Notifikasi yang diketuk langsung ditandai terbaca — angkanya di lonceng ikut
-                // turun tanpa perlu menekan "tandai semua".
-                scope.launch { repo.markInboxRead(item.id) }
+                // turun tanpa perlu menekan "tandai semua". Penandaannya lokal, karena barisnya
+                // memang tidak ada di server.
+                repo.tandaiNotifikasiLokalDibaca(item.id)
                 // Buka episodenya sambil membawa id komentar: di sana komentar itu otomatis
                 // dibuka, disorot, dan tampilan bergulir ke sana.
                 if (item.refSlug.isNotBlank()) onOpenEpisode(item.refSlug, item.refId)
@@ -412,8 +427,8 @@ fun HomeScreen(
                 showNotif = false
                 onOpenChatManager()
             },
-            onReadAll = { scope.launch { repo.markInboxRead() } },
-            onDelete = { item -> scope.launch { repo.deleteInbox(item.id) } },
+            onReadAll = { repo.tandaiSemuaNotifikasiLokalDibaca() },
+            onDelete = { item -> repo.hapusNotifikasiLokal(item.id) },
         )
     }
 }

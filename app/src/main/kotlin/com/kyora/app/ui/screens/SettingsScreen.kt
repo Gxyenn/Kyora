@@ -105,8 +105,8 @@ fun SettingsScreen(
                         Modifier
                             .fillMaxWidth()
                             .kyoraClickable(onClick = onEditProfile)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(KyoraPrimaryBrush)
+                            // Perbaikan #1: kartu profil memuat foto berbingkai — tidak dipotong.
+                            .background(KyoraPrimaryBrush, RoundedCornerShape(24.dp))
                             .padding(15.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

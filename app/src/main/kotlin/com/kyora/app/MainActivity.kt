@@ -172,11 +172,13 @@ private object Routes {
     const val FEEDBACK = "profile/feedback"
     const val PRIVACY = "profile/privacy"
     /** Percakapan pribadi antara dua pengguna. */
-    const val CHAT = "chat/{peer}?name={name}&avatar={avatar}"
+    // Perbaikan #4: `pesan` (opsional) = id pesan yang harus dilihat setelah layarnya terbuka.
+    const val CHAT = "chat/{peer}?name={name}&avatar={avatar}&pesan={pesan}"
     /** Chat Manager: daftar percakapan, Chat Global, dan pencarian orang. Untuk semua pengguna. */
     const val CHAT_MANAGER = "chats"
     /** Chat Global. Tanpa `room`, layar memilih room pertama yang aktif. */
-    const val GLOBAL_CHAT = "global?room={room}"
+    // Perbaikan #4: `pesan` (opsional) = id pesan yang harus dilihat (auto-scroll + sorot).
+    const val GLOBAL_CHAT = "global?room={room}&pesan={pesan}"
     /** System: daftar masukan pengguna (khusus Developer/admin). */
     const val SYSTEM = "system"
     /** Unduhan: episode yang tersimpan di perangkat dan bisa ditonton tanpa internet. */
@@ -194,13 +196,19 @@ private object Routes {
     fun genre(slug: String?) =
         if (slug.isNullOrBlank()) "browse/genre" else "browse/genre?slug=$slug"
 
-    fun chat(peer: String, name: String, avatar: String?): String {
+    fun chat(peer: String, name: String, avatar: String?, pesan: String? = null): String {
         val enc = { s: String -> android.net.Uri.encode(s) }
-        return "chat/${enc(peer)}?name=${enc(name)}&avatar=${enc(avatar ?: "")}"
+        val dasar = "chat/${enc(peer)}?name=${enc(name)}&avatar=${enc(avatar ?: "")}"
+        // Perbaikan #4: hanya ditambahkan bila ada, supaya tautan biasa tetap pendek.
+        return if (pesan.isNullOrBlank()) dasar else "$dasar&pesan=${enc(pesan)}"
     }
 
-    fun global(roomId: String?) =
-        if (roomId.isNullOrBlank()) "global" else "global?room=${android.net.Uri.encode(roomId)}"
+    fun global(roomId: String?, pesan: String? = null): String {
+        val enc = { s: String -> android.net.Uri.encode(s) }
+        val dasar = if (roomId.isNullOrBlank()) "global" else "global?room=${enc(roomId)}"
+        // Perbaikan #4: `pesan` membuat Chat Global terbuka langsung pada pesan yang dituju.
+        return if (pesan.isNullOrBlank()) dasar else "$dasar&pesan=${enc(pesan)}"
+    }
 }
 
 private const val LIBRARY_PAGE = 3
@@ -213,31 +221,43 @@ private const val LIBRARY_PAGE = 3
  * yang sama tidak dibuka dua kali, dan chat dengan orang lain **menggantikan** chat yang sedang
  * terbuka — jadi kembali selalu menuju layar sebelum chat.
  */
-internal fun NavHostController.bukaChat(peer: String, name: String, avatar: String?) {
+internal fun NavHostController.bukaChat(
+    peer: String,
+    name: String,
+    avatar: String?,
+    /**
+     * Perbaikan #4 — id pesan yang harus dilihat. Bila diisi, layar chat langsung menggulir ke
+     * pesan itu dan menyorotnya sebentar (dipakai saat membuka notifikasi balasan).
+     */
+    pesan: String? = null,
+) {
     val sekarang = currentBackStackEntry
     val rute = sekarang?.destination?.route
     if (rute == Routes.CHAT) {
-        if (sekarang.arguments?.getString("peer") == peer) return
-        navigate(Routes.chat(peer, name, avatar)) {
+        val peerSekarang = sekarang.arguments?.getString("peer")
+        // Sudah berada di percakapan yang sama **dan** tidak ada pesan yang perlu dituju: cukup.
+        // Kalau ada pesan tujuan, layar dibuka ulang dengan argumen itu supaya lompatannya jalan.
+        if (peerSekarang == peer && pesan.isNullOrBlank()) return
+        navigate(Routes.chat(peer, name, avatar, pesan)) {
             popUpTo(Routes.CHAT) { inclusive = true }
             launchSingleTop = true
         }
         return
     }
-    navigate(Routes.chat(peer, name, avatar)) { launchSingleTop = true }
+    navigate(Routes.chat(peer, name, avatar, pesan)) { launchSingleTop = true }
 }
 
 /** Buka Chat Global tanpa menumpuk layar yang sama. */
-internal fun NavHostController.bukaGlobal(roomId: String?) {
+internal fun NavHostController.bukaGlobal(roomId: String?, pesan: String? = null) {
     val rute = currentBackStackEntry?.destination?.route
     if (rute == Routes.GLOBAL_CHAT) {
-        navigate(Routes.global(roomId)) {
+        navigate(Routes.global(roomId, pesan)) {
             popUpTo(Routes.GLOBAL_CHAT) { inclusive = true }
             launchSingleTop = true
         }
         return
     }
-    navigate(Routes.global(roomId)) { launchSingleTop = true }
+    navigate(Routes.global(roomId, pesan)) { launchSingleTop = true }
 }
 
 /**
@@ -744,10 +764,22 @@ private fun KyoraShell(
                 nav.navigate(Routes.watch(target.episode, target.komentar.ifBlank { null }))
             }
             PushRouter.JENIS_CHAT -> if (target.dari.isNotBlank()) {
-                nav.bukaChat(target.dari, "Pengguna", null)
+                // Perbaikan #4: bila notifikasi ini soal pesan yang dibalas, langsung menuju pesan
+                // itu. Bila id-nya tidak ada (server versi lama), dibuka seperti biasa saja.
+                nav.bukaChat(
+                    target.dari,
+                    "Pengguna",
+                    null,
+                    target.pesan.ifBlank { target.dibalas }.ifBlank { null },
+                )
             }
-            PushRouter.JENIS_PENGUMUMAN, PushRouter.JENIS_BALASAN_GLOBAL ->
-                nav.bukaGlobal(target.room.ifBlank { null })
+            PushRouter.JENIS_PENGUMUMAN -> nav.bukaGlobal(target.room.ifBlank { null })
+            // Perbaikan #4: "pesanmu di Chat Global dibalas" → masuk ke dalam room-nya lalu
+            // melompat ke pesan yang dibalas, lengkap dengan sorotan.
+            PushRouter.JENIS_BALASAN_GLOBAL -> nav.bukaGlobal(
+                target.room.ifBlank { null },
+                target.pesan.ifBlank { target.dibalas }.ifBlank { null },
+            )
             PushRouter.JENIS_FEEDBACK -> nav.navigate(Routes.SYSTEM)
             PushRouter.JENIS_PERMINTAAN -> nav.navigate(Routes.OWNER)
         }
@@ -941,6 +973,12 @@ private fun KyoraShell(
                     navArgument("avatar") {
                         type = NavType.StringType; defaultValue = ""
                     },
+                    // Perbaikan #4: pesan yang harus dilihat (opsional).
+                    navArgument("pesan") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) { entry ->
                 val args = entry.arguments
@@ -948,6 +986,8 @@ private fun KyoraShell(
                     peerId = args?.getString("peer").orEmpty(),
                     peerName = args?.getString("name").orEmpty().ifBlank { "Pengguna" },
                     peerAvatar = args?.getString("avatar")?.takeIf { it.isNotBlank() },
+                    // Perbaikan #4: membawa tujuan agar percakapan langsung melompat ke pesannya.
+                    initialFocusId = args?.getString("pesan")?.takeIf { it.isNotBlank() },
                     onBack = { nav.popBackStack() },
                     onOpenProfile = { id -> profileId = id },
                 )
@@ -978,10 +1018,17 @@ private fun KyoraShell(
                         nullable = true
                         defaultValue = null
                     },
+                    // Perbaikan #4: pesan yang harus dilihat di dalam room (opsional).
+                    navArgument("pesan") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) { entry ->
                 GlobalChatScreen(
                     initialRoomId = entry.arguments?.getString("room"),
+                    initialFocusId = entry.arguments?.getString("pesan")?.takeIf { it.isNotBlank() },
                     onBack = { nav.popBackStack() },
                     onOpenProfile = { id -> profileId = id },
                 )

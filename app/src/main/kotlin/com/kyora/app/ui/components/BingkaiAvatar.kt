@@ -93,6 +93,21 @@ enum class GayaBingkaiAvatar(
 
 }
 
+/**
+ * **Aturan pemasangan — jangan dipotong.**
+ *
+ * Kotak bingkai memang hanya [FAKTOR_BINGKAI] kali ukuran foto, tetapi ornamen terbesar (sayap
+ * "megah" milik bingkai Developer, aura, dan mahkota) sengaja tumbuh **sampai ±1,2x ukuran foto
+ * dari titik tengahnya**. Artinya sebagian hiasan itu berada di luar kotak bingkainya.
+ *
+ * Jadi: **jangan menaruh bingkai ini di dalam wadah yang memotong isinya** — `.clip(...)`,
+ * `kacaCair(...)` tanpa `potong = false`, atau `clipToBounds()`. Kalau wadahnya memang perlu
+ * bersudut, gambar saja latarnya dengan bentuk itu (`.background(warna, bentuk)`): tepinya tetap
+ * rapi, tetapi hiasannya tidak lagi terpangkas.
+ *
+ * Perbaikan #1 memakai aturan ini untuk kartu komentar, panel notifikasi, kartu percakapan, dan
+ * baris daftar pengguna — di sanalah bingkai besar paling sering terlihat terpotong.
+ */
 /** Perbandingan kotak bingkai terhadap foto; sisa ruangnya dipakai ornamen (mahkota, sayap). */
 private const val FAKTOR_BINGKAI = 1.44f
 

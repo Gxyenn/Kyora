@@ -861,8 +861,9 @@ private fun KartuPeringkat(
         Modifier
             .fillMaxWidth()
             .then(bingkai)
-            .clip(bentuk)
-            .background(latar)
+            // Perbaikan #1: baris peringkat memuat foto berbingkai — latarnya digambar bersudut
+            // tanpa memotong isi, jadi bingkai besar tetap utuh.
+            .background(latar, bentuk)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

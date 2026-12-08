@@ -629,8 +629,9 @@ private fun BarisOrang(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(KyoraCard)
+            // Perbaikan #1: kartu percakapan ini memuat foto berbingkai (50dp), jadi latarnya
+            // digambar bersudut tanpa memotong isi — bingkai besar tidak terpangkas lagi.
+            .background(KyoraCard, RoundedCornerShape(24.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

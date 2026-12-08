@@ -666,8 +666,8 @@ private fun BarisPengguna(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (dipilih) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard)
+            // Perbaikan #1: baris daftar pengguna ini memuat foto berbingkai 44dp — tidak dipotong.
+            .background(if (dipilih) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard, RoundedCornerShape(18.dp))
             .clickable { onTap() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
