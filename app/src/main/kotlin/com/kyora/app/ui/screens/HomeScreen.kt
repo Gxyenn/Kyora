@@ -375,7 +375,12 @@ fun HomeScreen(
                 if (selesai.loading || selesai.error != null) emptyList() else selesai.items.take(10)
             items(daftarBawah.size) { i ->
                 val anime = daftarBawah[i]
-                KartuSelesai(anime) { onOpenAnime(anime) }
+                com.kyora.app.ui.components.AnimeListRow(
+                    anime = anime,
+                    onClick = { onOpenAnime(anime) },
+                    modifier = Modifier.padding(bottom = 10.dp),
+                    tepi = 0.dp,
+                )
             }
         }
     }
@@ -575,48 +580,6 @@ private fun KartuUpdate(anime: Anime, onClick: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-/** Baris ringkas seksi **Selesai**, selebar kartu lain di beranda. */
-@Composable
-private fun KartuSelesai(anime: Anime, onClick: () -> Unit) {
-    val judul = com.kyora.app.data.judulTampil(anime)
-    val eps = (anime.totalEpisodes ?: com.kyora.app.ui.components.EpisodeBadgeText(anime.episode))
-        ?.trim()?.takeIf { it.isNotBlank() }
-        ?.let { if (it.contains("eps", true)) it else "$it Eps" }
-    val skor = anime.score?.takeIf { it.isNotBlank() && it != "N/A" }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(KyoraCard)
-            .clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        coil.compose.AsyncImage(
-            model = anime.poster,
-            contentDescription = judul,
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier = Modifier.size(width = 70.dp, height = 96.dp),
-        )
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(
-                judul,
-                color = KyoraForeground,
-                fontSize = 12.5.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val info = listOfNotNull(eps, skor?.let { "★ ${formatScore(it)}" }).joinToString("  ·  ")
-            if (info.isNotEmpty()) {
-                Spacer(Modifier.height(5.dp))
-                Text(info, color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 1)
-            }
         }
     }
 }

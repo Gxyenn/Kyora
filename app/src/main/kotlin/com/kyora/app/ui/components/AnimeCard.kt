@@ -195,6 +195,8 @@ fun AnimeListRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     index: Int? = null,
+    /** Jarak kiri-kanan; 0 bila layar pemakai sudah punya jarak tepi sendiri. */
+    tepi: androidx.compose.ui.unit.Dp = 13.dp,
 ) {
     val shape = RoundedCornerShape(LIST_CARD_RADIUS)
     val judul = com.kyora.app.data.judulTampil(anime)
@@ -204,7 +206,7 @@ fun AnimeListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 13.dp)
+            .padding(horizontal = tepi)
             .kyoraClickable(onClick = onClick)
             .clip(shape)
             .background(KyoraCard)
