@@ -4984,7 +4984,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       kind: r.kind === "announcement" ? "announcement" : "room",
       icon: r.icon ?? "chat",
       sort_order: Number(r.sort_order ?? 0),
-      slow_seconds: Number(r.slow_seconds ?? 5),
+      slow_seconds: r.kind === "announcement" ? Number(r.slow_seconds ?? 5) : 5,
       is_active: r.is_active !== false,
       unread,
       created_at: ms(r.created_at),
@@ -5169,7 +5169,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
       // Jeda per-pesan (slow mode). Developer dikecualikan supaya pengelolaan tidak tersendat.
       if (!istimewa) {
-        const jeda = Math.max(0, Number(room.slow_seconds ?? 5));
+        // Chat Global selalu 5 detik, apa pun nilai lama yang tersimpan di database.
+        const jeda = room.kind === "announcement" ? Math.max(0, Number(room.slow_seconds ?? 5)) : 5;
         if (jeda > 0) {
           const terakhir = await rows(
             `global_messages?room_id=eq.${enc(roomId)}&user_id=eq.${enc(me.id.sub)}` +

@@ -1,5 +1,16 @@
 package com.kyora.app.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -321,6 +332,8 @@ fun ChatKolomTulis(
     onKirim: () -> Unit,
     /** Tombol stiker; `null` = tidak ditampilkan. */
     onStiker: (() -> Unit)? = null,
+    fokus: FocusRequester? = null,
+    onFokusTeks: () -> Unit = {},
 ) {
     // Satu panel membulat: lampiran, teks, dan tombol kirim menyatu di dalamnya.
     Row(
@@ -357,7 +370,11 @@ fun ChatKolomTulis(
                 textStyle = kyoraFieldStyle(KyoraForeground, 13.sp),
                 cursorBrush = SolidColor(chatAksen()),
                 maxLines = 5,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 20.dp)
+                    .then(if (fokus != null) Modifier.focusRequester(fokus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) onFokusTeks() },
             )
         }
         Spacer(Modifier.width(8.dp))
@@ -443,13 +460,14 @@ val LocalChatDalamPopup = androidx.compose.runtime.compositionLocalOf { false }
 
 /** Inset bawah layar chat: keyboard atau navbar, ditambah tinggi Mini Player. */
 @Composable
-fun Modifier.insetChatBawah(): Modifier {
+fun Modifier.insetChatBawah(panelStiker: Boolean = false): Modifier {
     if (LocalChatDalamPopup.current) return this
     val ime = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Mini Player kini duduk DI ATAS kolom tulis (lihat MainActivity), jadi kolom tulis tidak lagi
     // menyisakan ruang untuknya: ia langsung menempel di atas keyboard/navbar.
-    return this.padding(bottom = maxOf(ime, nav))
+    // Saat panel stiker terbuka, panel itulah yang menempati tempat keyboard.
+    return this.padding(bottom = if (panelStiker) nav else maxOf(ime, nav))
 }
 
 
@@ -528,4 +546,67 @@ fun ChatScrollBottomButton(
             )
         }
     }
+}
+
+/** Tinggi keyboard terakhir (dp, tanpa navbar), dipakai bersama semua layar chat. */
+private var tinggiKeyboard by mutableFloatStateOf(280f)
+
+/** Keadaan panel stiker yang bergantian tempat dengan keyboard. */
+class PanelStikerState(
+    val terbuka: Boolean,
+    val tinggi: Dp,
+    val fokus: FocusRequester,
+    val alih: () -> Unit,
+    /** Dipanggil saat kolom teks diketuk: panel bertahan sampai keyboard selesai naik. */
+    val keKeyboard: () -> Unit,
+    val tutup: () -> Unit,
+)
+
+@Composable
+fun rememberPanelStiker(): PanelStikerState {
+    val density = LocalDensity.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val fokusManager = LocalFocusManager.current
+    val fokus = remember { FocusRequester() }
+    var terbuka by remember { mutableStateOf(false) }
+    var menungguKeyboard by remember { mutableStateOf(false) }
+    val ime = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    val nav = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    LaunchedEffect(ime) {
+        if (!terbuka && ime > 200.dp) {
+            // Tunggu animasi keyboard selesai supaya yang tercatat tinggi penuhnya.
+            delay(300)
+            tinggiKeyboard = (ime - nav).value
+        }
+    }
+    LaunchedEffect(menungguKeyboard) {
+        if (menungguKeyboard) {
+            delay(350)
+            terbuka = false
+            menungguKeyboard = false
+        }
+    }
+    BackHandler(enabled = terbuka) { terbuka = false }
+    return PanelStikerState(
+        terbuka = terbuka,
+        tinggi = tinggiKeyboard.dp,
+        fokus = fokus,
+        alih = {
+            if (terbuka) {
+                menungguKeyboard = true
+                fokus.requestFocus()
+                keyboard?.show()
+            } else {
+                terbuka = true
+                keyboard?.hide()
+                // Fokus dilepas supaya mengetuk kolom teks memunculkan keyboard lagi.
+                fokusManager.clearFocus()
+            }
+        },
+        keKeyboard = { if (terbuka) menungguKeyboard = true },
+        tutup = {
+            terbuka = false
+            menungguKeyboard = false
+        },
+    )
 }

@@ -123,7 +123,7 @@ import com.kyora.app.ui.theme.kacaCair
  * bisa digeser (dua foto tetap satu pesan).
  *
  * Dua jenis room, dan bedanya dijaga server — bukan hanya disembunyikan di antarmuka:
- *  • **Global Chat** — semua boleh menulis. Jeda antar pesan **10 detik**; khusus foto, setelah
+ *  • **Global Chat** — semua boleh menulis. Jeda antar pesan **5 detik**; khusus foto, setelah
  *    mengirim 2 foto harus menunggu **1 menit**.
  *  • **Pengumuman** — hanya Developer dan admin yang bisa menulis; pengguna lain hanya membaca.
  *    Pesannya digambar sebagai kartu di tengah, karena pengumuman itu satu arah.
@@ -174,7 +174,7 @@ fun GlobalChatScreen(
     // Konfirmasi pembersihan seluruh room — hanya muncul untuk Developer Utama.
     var bersihkanRoom by remember { mutableStateOf(false) }
     var lihatPenuh by remember { mutableStateOf<String?>(null) }
-    var bukaStiker by remember { mutableStateOf(false) }
+    val panelStiker = com.kyora.app.ui.components.rememberPanelStiker()
     // Pesan yang sedang diubah; selama terisi, tombol kirim menyimpan perubahan.
     var edit by remember { mutableStateOf<GlobalMessage?>(null) }
     var sorotId by remember { mutableStateOf<String?>(null) }
@@ -412,7 +412,7 @@ fun GlobalChatScreen(
             repo.cloud.sendGlobalMessage(tujuan, isi, kutipan?.id)
                 .onSuccess {
                     // Jeda dihitung dari room ini; khusus foto, 2 foto memicu jeda 1 menit.
-                    cooldown = room?.slowSeconds ?: 10
+                    cooldown = if (room?.isAnnouncement == true) room.slowSeconds else JEDA_CHAT_DETIK
                     if (url.size >= 2) fotoCooldown = 60
                     lampiran.removeAll(akanKirim)
                     muatPesan(roomId)
@@ -532,7 +532,7 @@ fun GlobalChatScreen(
                                     balas = null
                                     if (edit != null) draft = ""
                                     edit = null
-                                    bukaStiker = false
+                                    panelStiker.tutup()
                                     lampiran.clear()
                                     cooldown = 0
                                 }
@@ -645,7 +645,7 @@ fun GlobalChatScreen(
                                 {
                                     edit = m
                                     balas = null
-                                    bukaStiker = false
+                                    panelStiker.tutup()
                                     draft = m.caption
                                 }
                             } else null,
@@ -705,7 +705,7 @@ fun GlobalChatScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .insetChatBawah()
+                .insetChatBawah(panelStiker.terbuka)
                 .ukurKolomTulis()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
@@ -743,13 +743,6 @@ fun GlobalChatScreen(
                             onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
                         )
                     }
-                }
-            }
-
-            if (bukaStiker && edit == null) {
-                com.kyora.app.ui.components.StikerPanel { url ->
-                    bukaStiker = false
-                    kirim(url)
                 }
             }
 
@@ -792,18 +785,24 @@ fun GlobalChatScreen(
                 mengirim = mengirim,
                 jeda = if (edit != null) 0 else cooldown,
                 onKirim = { kirim() },
-                onStiker = if (edit == null && room?.isAnnouncement != true) ({ bukaStiker = !bukaStiker }) else null,
+                onStiker = if (edit == null && room?.isAnnouncement != true) panelStiker.alih else null,
+                fokus = panelStiker.fokus,
+                onFokusTeks = panelStiker.keKeyboard,
             )
+            // Panel stiker duduk di bawah kolom tulis, menggantikan keyboard.
+            if (panelStiker.terbuka && edit == null && room?.isAnnouncement != true) {
+                com.kyora.app.ui.components.StikerPanel(panelStiker.tinggi) { url -> kirim(url) }
+            }
             }
 
             // Keterangan hanya muncul saat relevan, supaya tidak menutupi percakapan.
             val keterangan = when {
                 fotoCooldown > 0 -> "Setelah kirim 2 foto, tunggu ${fotoCooldown}s sebelum kirim foto lagi."
-                cooldown > 0 -> "Jeda room ini ${room?.slowSeconds ?: 10}s — tunggu $cooldown detik lagi."
+                cooldown > 0 -> "Jeda room ini ${JEDA_CHAT_DETIK}s — tunggu $cooldown detik lagi."
                 adaLampiran -> if (semuaTerunggah) "Foto siap dikirim" else "Tunggu sampai foto selesai diunggah"
                 else -> null
             }
-            if (keterangan != null) {
+            if (keterangan != null && !panelStiker.terbuka) {
                 Text(
                     keterangan,
                     color = KyoraMutedForeground,
@@ -919,6 +918,8 @@ fun GlobalChatScreen(
         )
     }
 }
+
+private const val JEDA_CHAT_DETIK = 5
 
 /** Cuplikan ringkas sebuah pesan global, untuk kutipan balasan dan daftar. */
 private fun cuplikanGlobal(m: GlobalMessage): String = when {

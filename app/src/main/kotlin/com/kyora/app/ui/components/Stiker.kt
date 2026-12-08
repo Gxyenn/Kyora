@@ -20,7 +20,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -96,14 +96,27 @@ object StikerStore {
         prefs(context).edit().putString(kunci(), isi.take(MAKS).joinToString("\n")).apply()
     }
 
-    fun simpan(context: Context, url: String) = tulis(context, listOf(url) + daftar(context).filterNot { it == url })
+    /** Alamat asli di balik tautan proksi server (`…/img?u=<base64url>`). */
+    private fun asli(url: String): String {
+        val u = url.substringAfter("/kyora/img?u=", "")
+        if (u.isEmpty()) return url
+        return runCatching {
+            String(android.util.Base64.decode(u.substringBefore('&'), android.util.Base64.URL_SAFE))
+        }.getOrDefault(url)
+    }
+
+    fun sudahAda(context: Context, url: String): Boolean = daftar(context).any { asli(it) == asli(url) }
+
+    fun simpan(context: Context, url: String) {
+        if (!sudahAda(context, url)) tulis(context, listOf(url) + daftar(context))
+    }
 
     fun hapus(context: Context, url: String) = tulis(context, daftar(context).filterNot { it == url })
 }
 
-/** Panel koleksi stiker di atas kolom tulis: ketuk untuk kirim, tahan untuk menghapus. */
+/** Panel koleksi stiker pengganti keyboard: ketuk untuk kirim, tahan untuk menghapus. */
 @Composable
-fun StikerPanel(onKirim: (String) -> Unit) {
+fun StikerPanel(tinggi: Dp, onKirim: (String) -> Unit) {
     val context = LocalContext.current
     var daftar by remember { mutableStateOf(StikerStore.daftar(context)) }
     var foto by remember { mutableStateOf<Uri?>(null) }
@@ -112,7 +125,7 @@ fun StikerPanel(onKirim: (String) -> Unit) {
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(68.dp),
-        modifier = Modifier.fillMaxWidth().height(180.dp).padding(bottom = 6.dp),
+        modifier = Modifier.fillMaxWidth().height(tinggi).padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -178,7 +191,7 @@ fun StikerPanel(onKirim: (String) -> Unit) {
     }
 }
 
-/** Satu teks/emote di atas stiker. Posisi dan ukuran berupa pecahan sisi kanvas. */
+/** Satu teks di atas stiker. Posisi dan ukuran berupa pecahan sisi kanvas. */
 private data class TeksStiker(val teks: String, val x: Float = 0.5f, val y: Float = 0.5f, val skala: Float = 0.13f)
 
 private fun catTeks(sisi: Float, skala: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -329,7 +342,7 @@ private fun StikerEditor(uri: Uri, onTutup: () -> Unit, onJadi: (String) -> Unit
                         .background(KyoraCard)
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                 ) {
-                    if (ketik.isEmpty()) Text("Teks atau emote…", color = KyoraMutedForeground, fontSize = 13.sp)
+                    if (ketik.isEmpty()) Text("Tulis teks…", color = KyoraMutedForeground, fontSize = 13.sp)
                     BasicTextField(
                         value = ketik,
                         onValueChange = { if (it.length <= 30) ketik = it },
@@ -343,11 +356,6 @@ private fun StikerEditor(uri: Uri, onTutup: () -> Unit, onJadi: (String) -> Unit
                 TombolStiker("Tambah", chatAksen()) {
                     tambah(ketik)
                     ketik = ""
-                }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp)) {
-                listOf("😂", "😭", "😍", "😎", "😡", "🥺", "🔥", "✨", "❤️", "👍", "💀", "🤣").forEach { e ->
-                    Text(e, fontSize = 24.sp, modifier = Modifier.clickable { tambah(e) }.padding(6.dp))
                 }
             }
             if (terpilih in teks.indices) {

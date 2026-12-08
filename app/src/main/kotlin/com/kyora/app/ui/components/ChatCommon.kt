@@ -602,7 +602,7 @@ fun ChatBubble(
                                 model = sticker,
                                 contentDescription = "Stiker dari $authorName",
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(136.dp),
+                                modifier = Modifier.size(104.dp),
                             )
                         } else {
                             if (images.size == 1) {
@@ -701,7 +701,7 @@ fun ChatBubble(
                     add(AksiPesan("Salin teks", KyoraIcons.ContentCopy) { papanKlip.setText(AnnotatedString(caption)) })
                 }
                 if (onEdit != null) add(AksiPesan("Edit pesan", KyoraIcons.Edit) { onEdit() })
-                if (adaStiker && !dariAku) {
+                if (adaStiker && !dariAku && !StikerStore.sudahAda(context, sticker)) {
                     add(
                         AksiPesan("Simpan stiker", KyoraIcons.Sticker) {
                             StikerStore.simpan(context, sticker)

@@ -157,7 +157,7 @@ fun ChatScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var balas by remember { mutableStateOf<InboxItem?>(null) }
     var lihatPenuh by remember { mutableStateOf<String?>(null) }
-    var bukaStiker by remember { mutableStateOf(false) }
+    val panelStiker = com.kyora.app.ui.components.rememberPanelStiker()
     // Pesan yang sedang diubah; selama terisi, tombol kirim menyimpan perubahan.
     var edit by remember { mutableStateOf<InboxItem?>(null) }
     // Profil lawan bicara diambil dari server: nama, foto, email. Tanpa ini header bisa
@@ -529,7 +529,7 @@ fun ChatScreen(
                             {
                                 edit = item
                                 balas = null
-                                bukaStiker = false
+                                panelStiker.tutup()
                                 draft = item.caption
                             }
                         } else null,
@@ -594,7 +594,7 @@ fun ChatScreen(
                 // Saat keyboard muncul, tinggi keyboard sudah mencakup navbar, jadi ruangnya
                 // terhitung dua kali dan tata letak chat berantakan. `union` mengambil yang
                 // terbesar: keyboard saat terbuka, navbar saat tertutup.
-                .insetChatBawah()
+                .insetChatBawah(panelStiker.terbuka)
                 .ukurKolomTulis()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
@@ -616,13 +616,6 @@ fun ChatScreen(
                             onCrop = { com.kyora.app.ui.components.gantiLampiran(lampiran, item, it) },
                         )
                     }
-                }
-            }
-
-            if (bukaStiker && edit == null) {
-                com.kyora.app.ui.components.StikerPanel { url ->
-                    bukaStiker = false
-                    kirim(url)
                 }
             }
 
@@ -666,8 +659,14 @@ fun ChatScreen(
                 mengirim = sending,
                 jeda = if (edit != null) 0 else cooldown.toInt(),
                 onKirim = { kirim() },
-                onStiker = if (edit == null) ({ bukaStiker = !bukaStiker }) else null,
+                onStiker = if (edit == null) panelStiker.alih else null,
+                fokus = panelStiker.fokus,
+                onFokusTeks = panelStiker.keKeyboard,
             )
+            // Panel stiker duduk di bawah kolom tulis, menggantikan keyboard.
+            if (panelStiker.terbuka && edit == null) {
+                com.kyora.app.ui.components.StikerPanel(panelStiker.tinggi) { url -> kirim(url) }
+            }
             }
 
             if (adaLampiran) {
