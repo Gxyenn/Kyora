@@ -398,7 +398,7 @@ fun HomeScreen(
                         )
                         when {
                             selesai.loading -> SkeletonGrid(count = 6)
-                            selesai.error != null -> ErrorState(selesai.error!!) { reloadToken++ }
+                            selesai.error != null -> ErrorState(selesai.error!!, { reloadToken++ })
                             selesai.items.isEmpty() -> Text(
                                 "Belum ada data",
                                 color = KyoraMutedForeground,
