@@ -62,7 +62,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val PINK_AFINITAS = Color(0xFFFF6B9D)
-private val TINGGI_AFINITAS = 320.dp
 private const val DURASI_AFINITAS_MS = 3_600
 
 /** Warna tiap jenis hubungan: dipakai di banner, ikon, dan layar Afinitas. */
@@ -348,7 +347,7 @@ internal fun PetaAfinitas(
     pusat: @Composable () -> Unit,
     nodes: List<NodeRelasi>,
     keterangan: String?,
-    tinggi: Dp = TINGGI_AFINITAS,
+    tinggi: Dp? = null,
     onKlikNode: ((String) -> Unit)? = null,
 ) {
     val waktu by rememberInfiniteTransition(label = "afinitas").animateFloat(
@@ -357,13 +356,24 @@ internal fun PetaAfinitas(
         animationSpec = infiniteRepeatable(tween(DURASI_AFINITAS_MS, easing = LinearEasing)),
         label = "waktuAfinitas",
     )
-    BoxWithConstraints(Modifier.fillMaxWidth().height(tinggi)) {
+    // Tinggi peta menyesuaikan isi: ruang atas hanya dipakai bila ada pasangan (selalu di atas),
+    // ruang bawah hanya bila ada simpul yang menyebar ke bawah. Banner jadi tidak terlalu besar
+    // saat isinya sedikit dan tidak bertabrakan saat isinya banyak.
+    val ry = 84.dp
+    val sudut = sudutNode(nodes)
+    val adaAtas = sudut.any { it < -45f }
+    val adaBawah = sudut.any { it > 20f && it < 160f }
+    val pusatY = if (adaAtas) ry + 28.dp else 50.dp
+    val ruangBawah = when {
+        adaBawah -> ry + 40.dp
+        else -> 56.dp
+    }
+    val ruangKeterangan = if (keterangan != null) 20.dp else 4.dp
+    val tinggiFinal = tinggi ?: (pusatY + ruangBawah + ruangKeterangan)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(tinggiFinal)) {
         val lebar = maxWidth
-        // Ruang vertikal dibagi rata: simpul atas dan bawah tidak lagi menimpa foto profil.
-        val pusatY = tinggi / 2 - 10.dp
-        val rx = lebar / 2 - 48.dp
-        val ry = 96.dp
-        val sudut = sudutNode(nodes)
+        // Jarak horizontal dibatasi supaya di layar lebar simpul tidak terlempar terlalu jauh.
+        val rx = minOf(lebar / 2 - 40.dp, 150.dp)
         val dx = sudut.map { rx * cos(it * PI.toFloat() / 180f) }
         val dy = sudut.map { ry * sin(it * PI.toFloat() / 180f) }
 
@@ -419,7 +429,7 @@ internal fun PetaAfinitas(
 
         // Profil sendiri di tengah.
         Column(
-            Modifier.width(100.dp).offset(x = lebar / 2 - 50.dp, y = pusatY - 31.dp),
+            Modifier.width(90.dp).offset(x = lebar / 2 - 45.dp, y = pusatY - 31.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             pusat()
@@ -488,7 +498,9 @@ internal fun PetaAfinitas(
                 color = KyoraMutedForeground,
                 fontSize = 10.5.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
     }

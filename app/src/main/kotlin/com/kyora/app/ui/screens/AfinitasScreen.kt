@@ -245,8 +245,8 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
 
             when (tab) {
                 TAB_HUBUNGAN -> {
-                    // Urutan yang diminta: bagian "Hubungan Kamu" (judul + daftar) di ATAS, lalu
-                    // pratinjau peta Afinitas di bawahnya.
+                    // Banner peta Afinitas di ATAS, bagian "Hubungan Kamu" (judul + daftar) di bawahnya.
+                    item(key = "pratinjau") { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
                     if (aktif.isEmpty()) {
                         item(key = "judul-aktif") { JudulBagian("Hubungan Kamu", null) }
                         item {
@@ -278,9 +278,6 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                             }
                         }
                     }
-                    // Pratinjau peta (sama dengan banner di Explore dan bagian Afinitas di profil)
-                    // ada di bawah daftar hubungan.
-                    item(key = "pratinjau") { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
                 }
 
                 TAB_PERMINTAAN -> {
