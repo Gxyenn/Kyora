@@ -191,6 +191,8 @@ fun HomeScreen(
                 val masukAfinitas = repo.cloud.affinityState().getOrNull()?.incoming.orEmpty()
                 val masukTeman = repo.cloud.friendState().getOrNull()?.incoming.orEmpty()
                 repo.catatPermintaanMasuk(masukAfinitas, masukTeman)
+                // Balasan komentar yang push-nya tidak sampai ikut masuk lonceng (lokal saja).
+                runCatching { repo.sinkronBalasanKomentar() }
             }
             putaran++
             delay(10_000)

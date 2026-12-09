@@ -606,6 +606,26 @@ class KyoraCloud {
         Unit
     }
 
+    /** Balasan baru untuk komentar-komentarku sejak [sejakMs] (cadangan bila push tidak sampai). */
+    suspend fun balasanKomentar(sejakMs: Long): Result<List<BalasanKomentar>> = runCatching {
+        val arr = call("GET", "/comments/replies?since=$sejakMs").optJSONArray("data")
+            ?: return@runCatching emptyList()
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            BalasanKomentar(
+                id = o.optString("id"),
+                episode = o.optString("episode"),
+                isi = o.optString("body"),
+                createdAt = o.optLong("created_at"),
+                dariId = o.optString("dari"),
+                nama = o.optString("nama"),
+                avatar = o.optString("avatar"),
+                peran = o.optString("peran"),
+                bingkai = o.optString("bingkai"),
+            )
+        }.filter { it.id.isNotBlank() }
+    }
+
     /** Snapshot permintaan dan hubungan milik akun yang sedang masuk. */
     suspend fun affinityState(): Result<AffinityState> = runCatching {
         parseAffinityState(call("GET", "/affinity").optJSONObject("data"))
@@ -1426,3 +1446,16 @@ internal fun bersihkanPesanTeknis(teks: String): String {
     s = s.replace(Regex("""\b[A-Za-z0-9_-]{24,}\b"""), "•••")
     return s.trim()
 }
+
+/** Satu balasan untuk komentar milik pengguna (dibaca dari tabel komentar, bukan tabel notifikasi). */
+data class BalasanKomentar(
+    val id: String,
+    val episode: String,
+    val isi: String,
+    val createdAt: Long,
+    val dariId: String,
+    val nama: String,
+    val avatar: String,
+    val peran: String,
+    val bingkai: String,
+)

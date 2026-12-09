@@ -3497,6 +3497,42 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
 
     /* ---------------------------------------------------------------------- komentar ---- */
+    // Balasan untuk komentar-komentarku sejak waktu tertentu. Tidak ada tabel notifikasi:
+    // yang dibaca adalah komentar itu sendiri. Aplikasi menyimpan hasilnya di perangkat
+    // (notifikasi lokal), dipakai sebagai cadangan bila push FCM tidak sampai.
+    if (path === "/comments/replies" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const sejakMs = Number(q.get("since") ?? 0);
+      const batasBawah = Date.now() - 14 * 24 * 3600 * 1000;
+      const sejak = new Date(Math.max(Number.isFinite(sejakMs) ? sejakMs : 0, batasBawah)).toISOString();
+      const milikku = await rows(
+        `episode_comments?select=id&user_id=eq.${enc(me.sub)}&order=created_at.desc&limit=300`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const ids = (milikku as any[]).map((r) => String(r.id)).filter(Boolean);
+      if (!ids.length) return ok([]);
+      const balasan = await rows(
+        `episode_comments?select=id,episode_slug,user_id,body,created_at,parent_id` +
+          `&parent_id=in.(${ids.map(enc).join(",")})&user_id=neq.${enc(me.sub)}` +
+          `&created_at=gt.${enc(sejak)}&order=created_at.desc&limit=50`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const pengguna = await penggunaAfinitas((balasan as any[]).map((r) => String(r.user_id)));
+      // deno-lint-ignore no-explicit-any
+      return ok((balasan as any[]).map((r) => {
+        const u = pengguna.get(String(r.user_id)) ?? {};
+        return {
+          id: String(r.id),
+          episode: String(r.episode_slug ?? ""),
+          body: String(r.body ?? "").slice(0, 150),
+          created_at: ms(r.created_at),
+          dari: String(r.user_id),
+          ...dataPengirim(u, resolveRole(u.email, u.role)),
+        };
+      }));
+    }
+
     if (path === "/comments" && method === "GET") {
       const episode = q.get("episode") ?? "";
       if (!episode) return fail(400, "Parameter episode wajib");
@@ -4099,6 +4135,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       );
       // deno-lint-ignore no-explicit-any
       const items = (found as any[]).map(mapInbox);
+      // Sisa notifikasi balasan lama dipindah ke perangkat oleh aplikasi; setelah dikirim,
+      // barisnya dihapus dari database supaya notifikasi komentar tidak lagi tersimpan di DB.
+      if (items.length) {
+        await rows(`inbox?user_id=eq.${enc(me.sub)}&kind=eq.reply`, { method: "DELETE" }).catch(() => {});
+      }
       // deno-lint-ignore no-explicit-any
       return ok({ items, unread: (belum as any[]).length });
     }

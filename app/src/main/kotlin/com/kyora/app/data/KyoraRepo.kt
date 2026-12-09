@@ -1372,6 +1372,38 @@ class KyoraRepo(context: Context) {
         )
     }
 
+    /**
+     * Cadangan push balasan komentar: tanya server balasan baru untuk komentar-komentarku sejak
+     * pengecekan terakhir, lalu simpan **di perangkat ini saja** (tidak ada baris notifikasi di
+     * database). Yang sudah tercatat lewat push tidak dicatat ulang.
+     */
+    suspend fun sinkronBalasanKomentar() {
+        if (currentUser == null) return
+        val kunci = "balasan_sejak"
+        val sejak = prefsNotif.getLong(kunci, System.currentTimeMillis() - 3L * 24 * 3600 * 1000)
+        val mulai = System.currentTimeMillis()
+        val daftar = cloud.balasanKomentar(sejak).getOrNull() ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            daftar.sortedBy { it.createdAt }.forEach { b ->
+                notifikasiLokal = NotifikasiLokal.tambah(
+                    prefsNotif,
+                    judul = "${b.nama.ifBlank { "Seseorang" }} membalas komentarmu",
+                    isi = b.isi,
+                    slugEpisode = b.episode,
+                    komentarId = b.id,
+                    dariId = b.dariId,
+                    dariNama = b.nama,
+                    dariAvatar = b.avatar,
+                    dariPeran = b.peran,
+                    dariFrame = b.bingkai,
+                    waktu = b.createdAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                )
+            }
+        }
+        // Mundur 1 menit untuk menutup selisih jam server/perangkat; duplikat sudah disaring.
+        prefsNotif.edit().putLong(kunci, mulai - 60_000).apply()
+    }
+
     /** Simpan kabar Afinitas dari FCM ke notifikasi Home secara lokal saja. */
     fun catatAfinitasLokal(
         eventId: String,

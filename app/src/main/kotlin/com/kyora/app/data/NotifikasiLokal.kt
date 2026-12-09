@@ -91,7 +91,16 @@ object NotifikasiLokal {
         dariAvatar: String,
         dariPeran: String,
         dariFrame: String,
+        waktu: Long = System.currentTimeMillis(),
     ): List<InboxItem> {
+        // Balasan yang sama (dari push maupun dari pengecekan berkala) cukup dicatat sekali.
+        // Yang sudah pernah dicatat — termasuk yang sudah dihapus pengguna — tidak muncul lagi.
+        val kunciBalasan = "reply:$komentarId"
+        if (komentarId.isNotBlank()) {
+            val sudah = muatPermintaan(prefs)
+            if (kunciBalasan in sudah) return muat(prefs)
+            simpanPermintaan(prefs, sudah + kunciBalasan)
+        }
         val item = InboxItem(
             id = "lokal-${System.currentTimeMillis()}-${(1000..9999).random()}",
             kind = "reply",
@@ -103,7 +112,7 @@ object NotifikasiLokal {
             fromName = dariNama.ifBlank { "Pengguna" },
             fromAvatar = dariAvatar.takeIf { it.isNotBlank() },
             isRead = false,
-            createdAt = System.currentTimeMillis(),
+            createdAt = waktu,
             fromRole = dariPeran,
             fromAvatarFrame = dariFrame,
         )
@@ -111,7 +120,7 @@ object NotifikasiLokal {
         val baru = listOf(item) + muat(prefs).filterNot {
             it.refId == komentarId && komentarId.isNotBlank()
         }
-        val hasil = baru.take(MAKS)
+        val hasil = baru.sortedByDescending { it.createdAt }.take(MAKS)
         simpan(prefs, hasil)
         return hasil
     }
