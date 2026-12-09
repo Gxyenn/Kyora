@@ -1,0 +1,355 @@
+package com.kyora.app.ui.screens
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyora.app.KyoraApplication
+import com.kyora.app.data.AffinityKind
+import com.kyora.app.data.AffinityState
+import com.kyora.app.data.KyoraUser
+import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.kyoraClickable
+import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraMutedForeground
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private val PINK_AFINITAS = Color(0xFFFF6B9D)
+private val TINGGI_AFINITAS = 188.dp
+private const val DURASI_AFINITAS_MS = 3_600
+
+/** Warna tiap jenis hubungan: dipakai di banner, ikon, dan layar Afinitas. */
+internal val AffinityKind.warna: Color
+    get() = when (this) {
+        AffinityKind.PARTNER -> Color(0xFFFF6B9D)
+        AffinityKind.FRIEND -> Color(0xFFFFB347)
+        AffinityKind.SIBLING -> Color(0xFF6BA8FF)
+        AffinityKind.TRUSTED -> Color(0xFFA78BFA)
+    }
+
+/** Ikon tiap jenis hubungan: hati (pasangan), bunga (sahabat), grup (saudara), centang (kepercayaan). */
+@Composable
+internal fun IkonRelasi(kind: AffinityKind, ukuran: Dp, tint: Color = kind.warna) {
+    when (kind) {
+        AffinityKind.FRIEND -> IkonBunga(ukuran, tint)
+        AffinityKind.PARTNER -> Icon(KyoraIcons.Favorite, null, tint = tint, modifier = Modifier.size(ukuran))
+        AffinityKind.SIBLING -> Icon(KyoraIcons.Groups, null, tint = tint, modifier = Modifier.size(ukuran))
+        AffinityKind.TRUSTED -> Icon(KyoraIcons.Verified, null, tint = tint, modifier = Modifier.size(ukuran))
+    }
+}
+
+/** Bunga lima kelopak, digambar langsung supaya tidak butuh aset ikon baru. */
+@Composable
+private fun IkonBunga(ukuran: Dp, warna: Color) {
+    Canvas(Modifier.size(ukuran)) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension / 2f
+        repeat(5) { i ->
+            rotate(degrees = i * 72f, pivot = c) {
+                drawCircle(warna, radius = r * 0.36f, center = Offset(c.x, c.y - r * 0.52f))
+            }
+        }
+        drawCircle(Color.White.copy(alpha = 0.92f), radius = r * 0.24f, center = c)
+    }
+}
+
+private class NodeRelasi(
+    val nama: String,
+    val avatar: String?,
+    val bingkai: String?,
+    val kind: AffinityKind,
+    val kosong: Boolean,
+)
+
+/** Sudut (derajat) tiap simpul di sekeliling profil, dibuat simetris menurut jumlahnya. */
+private fun sudutNode(n: Int): List<Float> = when (n) {
+    0 -> emptyList()
+    1 -> listOf(0f)
+    else -> {
+        val mulai = -90f + 180f / n
+        List(n) { mulai + 360f * it / n }
+    }
+}
+
+/**
+ * Banner Afinitas di Explore, senada dengan banner Leaderboard: profil kita di tengah, tersambung
+ * garis ke orang-orang yang punya hubungan dengan kita. Tiap simpul punya lencana jenis hubungannya
+ * (hati = pasangan, bunga = sahabat, dst). Bila belum ada hubungan, simpul kosong menunjukkan
+ * jenis yang bisa diajukan. Mengetuk banner membuka layar Afinitas.
+ */
+@Composable
+internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
+    val repo = KyoraApplication.repo
+    val user = repo.currentUser
+    var state by remember { mutableStateOf<AffinityState?>(null) }
+    LaunchedEffect(user?.id, refreshKey) {
+        if (user == null) state = null
+        else repo.cloud.affinityState().onSuccess { state = it }
+    }
+
+    val aktif = state?.active.orEmpty().sortedBy { it.kind.ordinal }
+    val nodes: List<NodeRelasi> = when {
+        user != null && state == null -> emptyList()
+        aktif.isEmpty() -> AffinityKind.entries.map { NodeRelasi(it.label, null, null, it, kosong = true) }
+        else -> aktif.take(6).map { NodeRelasi(it.name, it.avatarUrl, it.avatarFrame.ifBlank { null }, it.kind, kosong = false) }
+    }
+    val keterangan = when {
+        user == null -> "Masuk untuk melihat afinitasmu"
+        state != null && aktif.isEmpty() -> "Ketuk untuk mengajak pasangan, sahabat, dan lainnya"
+        else -> null
+    }
+
+    val bentuk = RoundedCornerShape(28.dp)
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .bingkaiMewah(aksen = PINK_AFINITAS, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
+            .clip(bentuk)
+            .background(
+                Brush.verticalGradient(
+                    listOf(PINK_AFINITAS.copy(alpha = 0.24f), PINK_AFINITAS.copy(alpha = 0.06f), KyoraCard),
+                ),
+            )
+            .kyoraClickable(onClick = onBuka)
+            .padding(top = 14.dp, bottom = 10.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(KyoraIcons.Favorite, contentDescription = null, tint = PINK_AFINITAS, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "AFINITAS",
+                color = KyoraForeground,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (aktif.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${aktif.size} HUBUNGAN",
+                    color = PINK_AFINITAS,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(PINK_AFINITAS.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            Text(
+                "Lihat semua ›",
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        PetaRelasi(user = user, nodes = nodes, keterangan = keterangan)
+    }
+}
+
+@Composable
+private fun PetaRelasi(user: KyoraUser?, nodes: List<NodeRelasi>, keterangan: String?) {
+    val waktu by rememberInfiniteTransition(label = "afinitas").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(DURASI_AFINITAS_MS, easing = LinearEasing)),
+        label = "waktuAfinitas",
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth().height(TINGGI_AFINITAS)) {
+        val lebar = maxWidth
+        val pusatY = TINGGI_AFINITAS / 2 - 14.dp
+        val rx = lebar / 2 - 40.dp
+        val ry = 54.dp
+        val sudut = sudutNode(nodes.size)
+        val dx = sudut.map { rx * cos(it * PI.toFloat() / 180f) }
+        val dy = sudut.map { ry * sin(it * PI.toFloat() / 180f) }
+
+        Canvas(Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, pusatY.toPx())
+            val denyut = sin(waktu * 2f * PI.toFloat()) * 0.5f + 0.5f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(PINK_AFINITAS.copy(alpha = 0.18f + 0.22f * denyut), Color.Transparent),
+                    center = c,
+                    radius = 56.dp.toPx(),
+                ),
+                radius = 56.dp.toPx(),
+                center = c,
+            )
+            nodes.forEachIndexed { i, n ->
+                val p = Offset(c.x + dx[i].toPx(), c.y + dy[i].toPx())
+                drawLine(
+                    color = n.kind.warna.copy(alpha = if (n.kosong) 0.30f else 0.60f),
+                    start = c,
+                    end = p,
+                    strokeWidth = 1.6.dp.toPx(),
+                    pathEffect = if (n.kosong) PathEffect.dashPathEffect(floatArrayOf(12f, 10f)) else null,
+                )
+                if (!n.kosong) {
+                    // Titik cahaya yang mengalir dari profil ke tiap orang.
+                    val t = (waktu + i * 0.17f) % 1f
+                    drawCircle(
+                        n.kind.warna,
+                        radius = 2.6.dp.toPx(),
+                        center = Offset(c.x + (p.x - c.x) * t, c.y + (p.y - c.y) * t),
+                    )
+                }
+            }
+            rotate(degrees = waktu * 360f, pivot = c) {
+                drawCircle(
+                    brush = Brush.sweepGradient(
+                        listOf(
+                            PINK_AFINITAS,
+                            PINK_AFINITAS.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.95f),
+                            PINK_AFINITAS.copy(alpha = 0.18f),
+                            PINK_AFINITAS,
+                        ),
+                        center = c,
+                    ),
+                    radius = 36.dp.toPx(),
+                    center = c,
+                    style = Stroke(2.5.dp.toPx()),
+                )
+            }
+        }
+
+        // Profil sendiri di tengah.
+        Column(
+            Modifier.width(100.dp).offset(x = lebar / 2 - 50.dp, y = pusatY - 31.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (user != null) {
+                UserAvatar(user, size = 62.dp)
+            } else {
+                Box(
+                    Modifier.size(62.dp).clip(CircleShape).background(KyoraMutedForeground.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(KyoraIcons.Person, null, tint = KyoraMutedForeground, modifier = Modifier.size(28.dp))
+                }
+            }
+            Text(
+                user?.displayName ?: "Kamu",
+                color = KyoraForeground,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 5.dp).fillMaxWidth(),
+            )
+        }
+
+        // Orang-orang yang tersambung.
+        nodes.forEachIndexed { i, n ->
+            Column(
+                Modifier.width(64.dp).offset(x = lebar / 2 + dx[i] - 32.dp, y = pusatY + dy[i] - 21.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                    if (n.kosong) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(n.kind.warna.copy(alpha = 0.10f))
+                                .border(1.dp, n.kind.warna.copy(alpha = 0.45f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { IkonRelasi(n.kind, 20.dp, n.kind.warna.copy(alpha = 0.8f)) }
+                    } else {
+                        UserAvatar(n.avatar, n.nama, size = 40.dp, frameStyle = n.bingkai)
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(19.dp)
+                                .clip(CircleShape)
+                                .background(KyoraCard)
+                                .border(1.dp, n.kind.warna, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { IkonRelasi(n.kind, 11.dp) }
+                    }
+                }
+                Text(
+                    n.nama,
+                    color = if (n.kosong) KyoraMutedForeground else KyoraForeground,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 2.dp).fillMaxWidth(),
+                )
+            }
+        }
+
+        if (keterangan != null) {
+            Text(
+                keterangan,
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
+            )
+        }
+    }
+}
