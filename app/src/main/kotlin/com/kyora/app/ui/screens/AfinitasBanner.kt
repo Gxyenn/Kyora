@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -208,6 +209,57 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
                 textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
+        }
+        // Preview hubungan: terisi otomatis dengan ikon tiap jenis (hati, bunga, grup, centang) dan
+        // jumlahnya begitu ada hubungan; permintaan yang menunggu jawaban ikut ditandai.
+        val perJenis = AffinityKind.entries
+            .map { jenis -> jenis to aktif.count { it.kind == jenis } }
+            .filter { it.second > 0 }
+        val masukJumlah = state?.incoming?.size ?: 0
+        if (perJenis.isNotEmpty() || masukJumlah > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                perJenis.forEach { (jenis, jumlah) ->
+                    val bentukChip = RoundedCornerShape(50)
+                    Row(
+                        Modifier
+                            .clip(bentukChip)
+                            .background(jenis.warna.copy(alpha = 0.16f))
+                            .border(1.dp, jenis.warna.copy(alpha = 0.45f), bentukChip)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IkonRelasi(jenis, 14.dp)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "$jumlah",
+                            color = jenis.warna,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                if (masukJumlah > 0) {
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "$masukJumlah permintaan baru",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(PINK_AFINITAS)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
         PetaAfinitas(

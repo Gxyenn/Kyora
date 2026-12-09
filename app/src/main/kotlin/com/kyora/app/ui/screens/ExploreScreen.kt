@@ -87,24 +87,14 @@ fun ExploreScreen(
     affinityRefreshKey: Int = 0,
     friendRefreshKey: Int = 0,
 ) {
+    // Teman (tambah, terima, tolak) sekarang dikelola di Chat Manager; Explore tinggal Leaderboard dan Afinitas.
     var showAffinity by remember { mutableStateOf(false) }
-    var showFriends by remember { mutableStateOf(false) }
     LaunchedEffect(affinityRequested) {
         if (affinityRequested) {
             showAffinity = true
         }
     }
-    BackHandler(enabled = showAffinity || showFriends) {
-        if (showAffinity) showAffinity = false else showFriends = false
-    }
-    if (showFriends) {
-        TemanScreen(
-            onBack = { showFriends = false },
-            onOpenProfile = onOpenProfile,
-            refreshKey = friendRefreshKey,
-        )
-        return
-    }
+    BackHandler(enabled = showAffinity) { showAffinity = false }
     if (showAffinity) {
         AfinitasScreen(
             onBack = { showAffinity = false },
@@ -128,38 +118,7 @@ fun ExploreScreen(
             )
         }
         item { BannerLeaderboard(onOpenLeaderboard) }
-        item { BannerTeman(onBuka = { showFriends = true }) }
         item { BannerAfinitas(refreshKey = affinityRefreshKey, onBuka = { showAffinity = true }) }
-    }
-}
-
-@Composable
-private fun BannerTeman(onBuka: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF254B4A), Color(0xFF34436A), Color(0xFF322D50)),
-                ),
-            )
-            .kyoraClickable(onClick = onBuka)
-            .padding(horizontal = 18.dp, vertical = 17.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(KyoraIcons.Groups, contentDescription = null, tint = Color(0xFFB8F2E8), modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text("Teman", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Kelola teman dan permintaanmu", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp)
-        }
-        Icon(KyoraIcons.ChevronRight, contentDescription = "Buka teman", tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(18.dp))
     }
 }
 

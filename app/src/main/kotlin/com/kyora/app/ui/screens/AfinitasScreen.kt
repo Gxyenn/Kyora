@@ -69,9 +69,8 @@ import kotlinx.coroutines.launch
 
 /** Tab di layar Afinitas: satu tab tampil sekali, jadi layar tidak memanjang ke bawah. */
 private const val TAB_HUBUNGAN = 0
-private const val TAB_MASUK = 1
-private const val TAB_KELUAR = 2
-private const val TAB_CARI = 3
+private const val TAB_PERMINTAAN = 1 // permintaan masuk dan terkirim digabung dalam satu tab
+private const val TAB_CARI = 2
 
 @Composable
 internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, refreshKey: Int = 0) {
@@ -255,9 +254,8 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ChipTab("Hubungan", aktif.size, tab == TAB_HUBUNGAN, Modifier.weight(1f)) { tab = TAB_HUBUNGAN }
-                    ChipTab("Masuk", masuk.size, tab == TAB_MASUK, Modifier.weight(1f)) { tab = TAB_MASUK }
-                    ChipTab("Keluar", keluar.size, tab == TAB_KELUAR, Modifier.weight(1f)) { tab = TAB_KELUAR }
-                    ChipTab("Cari", null, tab == TAB_CARI, Modifier.weight(1f)) { tab = TAB_CARI }
+                    ChipTab("Permintaan", masuk.size + keluar.size, tab == TAB_PERMINTAAN, Modifier.weight(1.2f)) { tab = TAB_PERMINTAAN }
+                    ChipTab("Cari", null, tab == TAB_CARI, Modifier.weight(0.8f)) { tab = TAB_CARI }
                 }
             }
 
@@ -271,6 +269,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                             )
                         }
                     } else {
+                        item(key = "judul-aktif") { JudulBagian("Hubungan Aktif", aktif.size) }
                         AffinityKind.entries.forEach { kind ->
                             val rels = aktif.filter { it.kind == kind }
                             if (rels.isNotEmpty()) {
@@ -294,10 +293,17 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                     }
                 }
 
-                TAB_MASUK -> {
-                    if (masuk.isEmpty()) {
-                        item { InfoCard("Belum ada permintaan afinitas masuk.") }
-                    } else {
+                TAB_PERMINTAAN -> {
+                    if (masuk.isEmpty() && keluar.isEmpty()) {
+                        item {
+                            InfoCard(
+                                if (loading && state == null) "Memuat permintaan…"
+                                else "Belum ada permintaan. Permintaan yang masuk dan yang kamu kirim akan muncul di sini.",
+                            )
+                        }
+                    }
+                    if (masuk.isNotEmpty()) {
+                        item(key = "judul-masuk") { JudulBagian("Permintaan Masuk", masuk.size, "Menunggu jawabanmu") }
                         items(masuk, key = { "masuk-${it.id}" }) { entry ->
                             BarisPermintaan(
                                 entry = entry,
@@ -315,12 +321,8 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                             }
                         }
                     }
-                }
-
-                TAB_KELUAR -> {
-                    if (keluar.isEmpty()) {
-                        item { InfoCard("Tidak ada permintaan yang menunggu jawaban.") }
-                    } else {
+                    if (keluar.isNotEmpty()) {
+                        item(key = "judul-keluar") { JudulBagian("Permintaan Terkirim", keluar.size, "Menunggu jawaban mereka") }
                         items(keluar, key = { "keluar-${it.id}" }) { entry ->
                             BarisPermintaan(
                                 entry = entry,
@@ -336,6 +338,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                 }
 
                 else -> {
+                    item(key = "judul-cari") { JudulBagian("Cari Orang", null, "Ajak teman untuk jadi pasangan, sahabat, dan lainnya") }
                     item {
                         BasicTextField(
                             value = query,
@@ -375,10 +378,10 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
 @Composable
 private fun KotakIkon(ikon: androidx.compose.ui.graphics.vector.ImageVector, deskripsi: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(KyoraCard).clickable(onClick = onClick),
+        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(KyoraCard).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(ikon, contentDescription = deskripsi, tint = KyoraForeground, modifier = Modifier.size(19.dp))
+        Icon(ikon, contentDescription = deskripsi, tint = KyoraForeground, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -387,18 +390,18 @@ private fun ChipTab(label: String, jumlah: Int?, aktif: Boolean, modifier: Modif
     val bentuk = RoundedCornerShape(50)
     Row(
         modifier
-            .height(34.dp)
+            .height(42.dp)
             .clip(bentuk)
             .background(if (aktif) KyoraPrimary else KyoraCard)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         Text(
             label,
             color = if (aktif) Color.White else KyoraForeground,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
@@ -409,7 +412,7 @@ private fun ChipTab(label: String, jumlah: Int?, aktif: Boolean, modifier: Modif
             Text(
                 "$jumlah",
                 color = if (aktif) Color.White else KyoraPrimary,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 softWrap = false,
@@ -427,6 +430,32 @@ private fun PreferenceSwitch(label: String, checked: Boolean, onCheckedChange: (
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = KyoraPrimary),
         )
+    }
+}
+
+/** Judul bagian (mis. "Permintaan Masuk · 2") dengan keterangan singkat di bawahnya. */
+@Composable
+private fun JudulBagian(judul: String, jumlah: Int?, keterangan: String? = null) {
+    Column(Modifier.padding(top = 6.dp, start = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(judul, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            if (jumlah != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "$jumlah",
+                    color = KyoraPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        if (keterangan != null) {
+            Text(keterangan, color = KyoraMutedForeground, fontSize = 10.5.sp, modifier = Modifier.padding(top = 1.dp))
+        }
     }
 }
 
@@ -562,8 +591,8 @@ private fun UbinHubungan(entry: AffinityEntry, modifier: Modifier, onOpenProfile
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).clickable(onClick = onOpenProfile),
         )
-        Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onEnd), contentAlignment = Alignment.Center) {
-            Icon(KyoraIcons.Close, contentDescription = "Akhiri hubungan", tint = KyoraMutedForeground, modifier = Modifier.size(15.dp))
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onEnd), contentAlignment = Alignment.Center) {
+            Icon(KyoraIcons.Close, contentDescription = "Akhiri hubungan", tint = KyoraMutedForeground, modifier = Modifier.size(17.dp))
         }
     }
 }
@@ -574,7 +603,7 @@ private fun PilTombol(label: String, latar: Color, teks: Color, enabled: Boolean
     Text(
         label,
         color = teks,
-        fontSize = 11.sp,
+        fontSize = 12.5.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
         softWrap = false,
@@ -582,6 +611,6 @@ private fun PilTombol(label: String, latar: Color, teks: Color, enabled: Boolean
             .clip(RoundedCornerShape(50))
             .background(latar.copy(alpha = if (enabled) latar.alpha else latar.alpha * 0.5f))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
     )
 }

@@ -82,7 +82,16 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.kyora.app.data.FriendEntry
+import com.kyora.app.data.FriendState
+import com.kyora.app.ui.components.KyoraAlertDialog
+import com.kyora.app.ui.components.kodeBingkaiUntuk
 import com.kyora.app.ui.theme.kacaCair
+
+private const val TAB_CHAT = 0
+private const val TAB_TEMAN = 1
 
 /**
  * Chat Manager — daftar percakapan, pencarian orang, dan pintu masuk Chat Global.
@@ -142,9 +151,29 @@ fun ChatManagerScreen(
         aku?.role == UserRole.ADMIN
     var systemUnread by remember { mutableStateOf(0) }
 
+    // Pertemanan (tambah teman, terima/tolak permintaan) ikut dikelola di sini, bukan di layar terpisah.
+    val scope = rememberCoroutineScope()
+    var tabAktif by remember { mutableStateOf(TAB_CHAT) }
+    var dataTeman by remember { mutableStateOf(FriendState()) }
+    var sibukTeman by remember { mutableStateOf("") }
+    var hapusTarget by remember { mutableStateOf<FriendEntry?>(null) }
+
+    fun aksiTeman(id: String, sukses: String, jalankan: suspend () -> Result<Unit>) {
+        if (sibukTeman.isNotBlank()) return
+        sibukTeman = id.ifBlank { "aksi" }
+        scope.launch {
+            jalankan()
+                .onSuccess { Toast.makeText(context, sukses, Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, it.message ?: "Aksi pertemanan gagal", Toast.LENGTH_LONG).show() }
+            repo.cloud.friendState().onSuccess { dataTeman = it }
+            sibukTeman = ""
+        }
+    }
+
     val sudahDicek = remember { mutableSetOf<String>() }
 
     suspend fun muat() {
+        if (aku != null) repo.cloud.friendState().onSuccess { dataTeman = it }
         repo.cloud.chatThreads()
             .onSuccess { daftar ->
                 galat = null
@@ -310,6 +339,18 @@ fun ChatManagerScreen(
 
         Spacer(Modifier.height(10.dp))
 
+        // ------------------------------------------------------------------ tab Chat / Teman ----
+        if (kueriCari.isBlank() && aku != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ChipTabChat("Chat", null, tabAktif == TAB_CHAT, Modifier.weight(1f)) { tabAktif = TAB_CHAT }
+                ChipTabChat("Teman", dataTeman.incoming.size, tabAktif == TAB_TEMAN, Modifier.weight(1f)) { tabAktif = TAB_TEMAN }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+
         if (kueriCari.isNotBlank()) {
             // ------------------------------------------------------------- hasil pencarian ----
             LazyColumn(
@@ -326,7 +367,36 @@ fun ChatManagerScreen(
                     )
                 }
                 items(results, key = { it.id }) { u ->
+                    val teman = u.isFriend || dataTeman.friends.any { it.userId == u.id }
+                    val masukDari = dataTeman.incoming.firstOrNull { it.userId == u.id }
+                    val keluarKe = dataTeman.outgoing.firstOrNull { it.userId == u.id }
+                    val diriSendiri = u.id == aku?.id
+                    val aksiBaris: (@Composable () -> Unit)? = if (aku == null || diriSendiri || teman) {
+                        null
+                    } else if (masukDari != null) {
+                        {
+                            PilAksi("Terima", KyoraPrimary, Color.White, sibukTeman.isBlank()) {
+                                aksiTeman(masukDari.id, "Sekarang kalian berteman") { repo.cloud.decideFriend(masukDari.id, true) }
+                            }
+                            PilAksi("Tolak", KyoraRose.copy(alpha = 0.14f), KyoraRose, sibukTeman.isBlank()) {
+                                aksiTeman(masukDari.id, "Permintaan ditolak") { repo.cloud.decideFriend(masukDari.id, false) }
+                            }
+                        }
+                    } else if (keluarKe != null) {
+                        {
+                            PilAksi("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground, sibukTeman.isBlank()) {
+                                aksiTeman(keluarKe.id, "Permintaan dibatalkan") { repo.cloud.cancelFriend(keluarKe.id) }
+                            }
+                        }
+                    } else {
+                        {
+                            PilAksi("Tambah", KyoraPrimary, Color.White, sibukTeman.isBlank()) {
+                                aksiTeman(u.id, "Permintaan teman terkirim") { repo.cloud.requestFriend(u.id) }
+                            }
+                        }
+                    }
                     BarisOrang(
+                        aksi = aksiBaris,
                         id = u.id,
                         nama = u.displayName,
                         avatar = u.avatarUrl,
@@ -347,12 +417,98 @@ fun ChatManagerScreen(
                     )
                 }
             }
+        } else if (tabAktif == TAB_TEMAN && aku != null) {
+            // ------------------------------------------------------------- tab Teman ----
+            val bebas = sibukTeman.isBlank()
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            ) {
+                if (dataTeman.incoming.isNotEmpty()) {
+                    item { SectionLabel("Permintaan Masuk · ${dataTeman.incoming.size}") }
+                    items(dataTeman.incoming, key = { "masuk-${it.id}" }) { e ->
+                        BarisTeman(
+                            entry = e,
+                            keterangan = "Ingin berteman denganmu",
+                            onClick = { onOpenProfile?.invoke(e.userId) },
+                        ) {
+                            PilAksi("Terima", KyoraPrimary, Color.White, bebas) {
+                                aksiTeman(e.id, "Sekarang kalian berteman") { repo.cloud.decideFriend(e.id, true) }
+                            }
+                            PilAksi("Tolak", KyoraRose.copy(alpha = 0.14f), KyoraRose, bebas) {
+                                aksiTeman(e.id, "Permintaan ditolak") { repo.cloud.decideFriend(e.id, false) }
+                            }
+                        }
+                    }
+                    item { Spacer(Modifier.height(14.dp)) }
+                }
+                if (dataTeman.outgoing.isNotEmpty()) {
+                    item { SectionLabel("Permintaan Terkirim · ${dataTeman.outgoing.size}") }
+                    items(dataTeman.outgoing, key = { "keluar-${it.id}" }) { e ->
+                        BarisTeman(
+                            entry = e,
+                            keterangan = "Menunggu persetujuan",
+                            onClick = { onOpenProfile?.invoke(e.userId) },
+                        ) {
+                            PilAksi("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground, bebas) {
+                                aksiTeman(e.id, "Permintaan dibatalkan") { repo.cloud.cancelFriend(e.id) }
+                            }
+                        }
+                    }
+                    item { Spacer(Modifier.height(14.dp)) }
+                }
+                item { SectionLabel("Teman · ${dataTeman.friends.size}") }
+                if (dataTeman.friends.isEmpty()) {
+                    item {
+                        Text(
+                            "Belum ada teman. Cari pengguna di kolom atas, lalu ketuk Tambah.",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
+                    }
+                }
+                items(dataTeman.friends, key = { "teman-${it.id}" }) { e ->
+                    BarisTeman(
+                        entry = e,
+                        keterangan = "Ketuk untuk chat",
+                        onClick = { onOpenChat(e.userId, e.name, e.avatarUrl) },
+                    ) {
+                        PilAksi("Hapus", KyoraRose.copy(alpha = 0.14f), KyoraRose, bebas) { hapusTarget = e }
+                    }
+                }
+            }
         } else {
             // ------------------------------------------------------- global + percakapan ----
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
+                if (dataTeman.incoming.isNotEmpty()) {
+                    item {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(KyoraPrimary.copy(alpha = 0.14f))
+                                .clickable { tabAktif = TAB_TEMAN }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(KyoraIcons.Groups, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "${dataTeman.incoming.size} permintaan teman baru",
+                                color = KyoraForeground,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
                 if (staf) {
                     item { SectionLabel("System") }
                     item {
@@ -454,6 +610,22 @@ fun ChatManagerScreen(
         }
 
         Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
+    }
+
+    hapusTarget?.let { target ->
+        KyoraAlertDialog(
+            onDismissRequest = { hapusTarget = null },
+            title = { Text("Hapus teman?") },
+            text = { Text("${target.name} akan dihapus dari daftar temanmu. Chat pribadi dan permintaan Afinitas hanya tersedia di antara teman.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    hapusTarget = null
+                    aksiTeman(target.id, "Pertemanan dihapus") { repo.cloud.removeFriend(target.id) }
+                }) { Text("Hapus", color = KyoraRose) }
+            },
+            dismissButton = { TextButton(onClick = { hapusTarget = null }) { Text("Batal") } },
+            bahaya = true,
+        )
     }
 
     if (tampilPengaturan && !dalamPopup) {
@@ -633,6 +805,8 @@ private fun BarisOrang(
     devTagStyle: String = "",
     adminTagStyle: String = "",
     frameStyle: String? = null,
+    /** Tombol aksi di sisi kanan (mis. Tambah / Terima / Batalkan), tersusun ke bawah bila lebih dari satu. */
+    aksi: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -696,6 +870,13 @@ private fun BarisOrang(
                 )
             }
         }
+        if (aksi != null) {
+            Spacer(Modifier.width(8.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) { aksi() }
+        }
         if (waktu.isNotBlank() || unread > 0) {
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -712,6 +893,121 @@ private fun BarisOrang(
                 }
             }
         }
+    }
+}
+
+/** Tab kecil di atas daftar (Chat / Teman); [jumlah] > 0 tampil sebagai angka. */
+@Composable
+private fun ChipTabChat(label: String, jumlah: Int?, aktif: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (aktif) KyoraPrimary else KyoraCard)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            label,
+            color = if (aktif) Color.White else KyoraForeground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (jumlah != null && jumlah > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (jumlah > 99) "99+" else "$jumlah",
+                color = if (aktif) KyoraPrimary else Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (aktif) Color.White else KyoraPrimary)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/** Tombol pil untuk aksi di dalam baris orang. */
+@Composable
+private fun PilAksi(label: String, latar: Color, teks: Color, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = teks,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        softWrap = false,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(latar.copy(alpha = if (enabled) latar.alpha else latar.alpha * 0.5f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** Satu baris teman / permintaan teman, selaras dengan baris percakapan di daftar Chat. */
+@Composable
+private fun BarisTeman(
+    entry: FriendEntry,
+    keterangan: String,
+    onClick: () -> Unit,
+    aksi: @Composable () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .background(KyoraCard, RoundedCornerShape(24.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            UserAvatar(
+                entry.avatarUrl,
+                entry.name,
+                size = 50.dp,
+                frameStyle = kodeBingkaiUntuk(entry.userId, entry.avatarFrame.ifBlank { null }),
+            )
+            TitikStatusAvatar(entry.userId)
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                entry.name,
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (entry.publicId.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                com.kyora.app.ui.components.KyoraIdChip(entry.publicId, fontSize = 8f)
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                keterangan,
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) { aksi() }
     }
 }
 
