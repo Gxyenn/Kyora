@@ -64,6 +64,7 @@ import com.kyora.app.data.PublicProfile
 import com.kyora.app.data.AffinityEntry
 import com.kyora.app.data.AffinityKind
 import com.kyora.app.data.AffinityProfile
+import com.kyora.app.data.FriendProfile
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
@@ -703,6 +704,7 @@ private fun KyoraShell(
     val showTabs = route == Routes.MAIN
     var openAffinityRequested by remember { mutableStateOf(false) }
     var affinityRefreshKey by remember { mutableIntStateOf(0) }
+    var friendRefreshKey by remember { mutableIntStateOf(0) }
     // Permintaan membuka Unduhan dari luar (popup offline mode unduhan di root).
     var dimintaUnduhan by remember { mutableStateOf(false) }
     LaunchedEffect(permintaanUnduhan) {
@@ -820,6 +822,7 @@ private fun KyoraShell(
     var profile by remember { mutableStateOf<PublicProfile?>(null) }
     var profileError by remember { mutableStateOf<String?>(null) }
     var affinityProfile by remember { mutableStateOf<AffinityProfile?>(null) }
+    var friendProfile by remember { mutableStateOf<FriendProfile?>(null) }
     // Komentar + riwayat tonton pemilik profil yang sedang dibuka (dimuat sekali per profil).
     var aktivitasProfil by remember { mutableStateOf<com.kyora.app.data.AktivitasProfil?>(null) }
     var memuatAktivitas by remember { mutableStateOf(false) }
@@ -827,6 +830,11 @@ private fun KyoraShell(
         val id = profileId ?: return@LaunchedEffect
         affinityProfile = null
         repo.cloud.affinityProfile(id).onSuccess { affinityProfile = it }
+    }
+    LaunchedEffect(profileId, friendRefreshKey) {
+        val id = profileId ?: return@LaunchedEffect
+        friendProfile = null
+        repo.cloud.friendProfile(id).onSuccess { friendProfile = it }
     }
     fun jalankanAksiAfinitas(aksi: suspend () -> Result<Unit>) {
         val id = profileId ?: return
@@ -837,6 +845,19 @@ private fun KyoraShell(
             }.onFailure {
                 Toast.makeText(context, it.message ?: "Aksi Afinitas gagal", Toast.LENGTH_LONG).show()
                 repo.cloud.affinityProfile(id).onSuccess { affinityProfile = it }
+            }
+        }
+    }
+    fun jalankanAksiTeman(aksi: suspend () -> Result<Unit>) {
+        val id = profileId ?: return
+        scope.launch {
+            aksi().onSuccess {
+                Toast.makeText(context, "Pertemanan diperbarui", Toast.LENGTH_SHORT).show()
+                friendRefreshKey++
+                affinityRefreshKey++
+            }.onFailure {
+                Toast.makeText(context, it.message ?: "Aksi pertemanan gagal", Toast.LENGTH_LONG).show()
+                repo.cloud.friendProfile(id).onSuccess { friendProfile = it }
             }
         }
     }
@@ -985,6 +1006,7 @@ private fun KyoraShell(
                     onOpenAffinity = { openAffinityRequested = true },
                     affinityRequested = openAffinityRequested,
                     affinityRefreshKey = affinityRefreshKey,
+                    friendRefreshKey = friendRefreshKey,
                     onOpenProfile = { id -> profileId = id },
                     terkunci = terkunci,
                 )
@@ -1041,6 +1063,7 @@ private fun KyoraShell(
                     onOpenGlobal = { roomId -> nav.bukaGlobal(roomId) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenSystem = { nav.navigate(Routes.SYSTEM) },
+                    onOpenProfile = { id -> profileId = id },
                 )
             }
 
@@ -1341,6 +1364,11 @@ private fun KyoraShell(
                     aktivitas = aktivitasProfil,
                     memuatAktivitas = memuatAktivitas,
                     affinity = affinityProfile,
+                    friend = friendProfile,
+                    onFriendRequest = { jalankanAksiTeman { repo.cloud.requestFriend(id) } },
+                    onFriendDecision = { entry, accept -> jalankanAksiTeman { repo.cloud.decideFriend(entry.id, accept) } },
+                    onFriendCancel = { entry -> jalankanAksiTeman { repo.cloud.cancelFriend(entry.id) } },
+                    onFriendRemove = { entry -> jalankanAksiTeman { repo.cloud.removeFriend(entry.id) } },
                     onAffinityRequest = { kind ->
                         jalankanAksiAfinitas { repo.cloud.requestAffinity(id, kind) }
                     },
@@ -1404,6 +1432,7 @@ private fun MainPagerScreen(
     onOpenAffinity: () -> Unit,
     affinityRequested: Boolean,
     affinityRefreshKey: Int,
+    friendRefreshKey: Int,
     onOpenProfile: (String) -> Unit,
     /** Benar bila geseran antar tab harus dimatikan (luring di halaman Unduhan). */
     terkunci: Boolean = false,
@@ -1440,6 +1469,7 @@ private fun MainPagerScreen(
                 onOpenProfile = onOpenProfile,
                 affinityRequested = affinityRequested,
                 affinityRefreshKey = affinityRefreshKey,
+                friendRefreshKey = friendRefreshKey,
             )
 
             KyoraTab.SCHEDULE.ordinal -> ScheduleScreen(onOpen = onOpenAnime, onBack = null)

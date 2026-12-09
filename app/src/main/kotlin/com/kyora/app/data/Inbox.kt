@@ -265,6 +265,49 @@ internal fun parseAffinityProfile(o: JSONObject?): AffinityProfile {
         pair = parseAffinityEntry(o.optJSONObject("pair")),
         canRequest = o.optBoolean("can_request"),
         requestEnabled = o.optBoolean("request_enabled", true),
+        isFriend = o.optBoolean("is_friend"),
+    )
+}
+
+internal fun parseFriendEntry(o: JSONObject?): FriendEntry? {
+    if (o == null) return null
+    val id = o.optString("id")
+    val userId = o.optString("user_id")
+    if (id.isBlank() || userId.isBlank()) return null
+    return FriendEntry(
+        id = id,
+        userId = userId,
+        publicId = o.optString("public_id"),
+        name = o.optString("name").ifBlank { "Pengguna" },
+        avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+        role = UserRole.fromWire(o.optString("role")),
+        tag = o.optString("tag"),
+        isDeveloper = o.optBoolean("is_developer"),
+        avatarFrame = o.optString("avatar_frame"),
+        status = o.optString("status"),
+        fromMe = o.optBoolean("from_me"),
+        createdAt = o.optLong("created_at"),
+    )
+}
+
+internal fun parseFriendState(o: JSONObject?): FriendState {
+    if (o == null) return FriendState()
+    fun list(key: String) = o.optJSONArray(key)?.let { arr ->
+        (0 until arr.length()).mapNotNull { parseFriendEntry(arr.optJSONObject(it)) }
+    }.orEmpty()
+    return FriendState(
+        incoming = list("incoming"),
+        outgoing = list("outgoing"),
+        friends = list("friends"),
+    )
+}
+
+internal fun parseFriendProfile(o: JSONObject?): FriendProfile {
+    if (o == null) return FriendProfile()
+    return FriendProfile(
+        pair = parseFriendEntry(o.optJSONObject("pair")),
+        canRequest = o.optBoolean("can_request"),
+        isFriend = o.optBoolean("is_friend"),
     )
 }
 

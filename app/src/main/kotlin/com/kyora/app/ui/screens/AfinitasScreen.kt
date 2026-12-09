@@ -137,24 +137,29 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
             title = { Text("Ajukan afinitas") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Pilih jenis hubungan untuk ${user.name}. Permintaan menunggu persetujuannya.",
-                        fontSize = 13.sp,
-                    )
-                    // Dua jenis per baris, bukan satu per baris ke bawah.
-                    AffinityKind.entries.chunked(2).forEach { baris ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            baris.forEach { kind ->
-                                PilihJenis(
-                                    kind = kind,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        selected = null
-                                        runAction(user.id, { repo.cloud.requestAffinity(user.id, kind) }, "Permintaan ${kind.label.lowercase()} terkirim")
-                                    },
-                                )
+                    if (!user.isFriend) {
+                        Text("Kalian harus berteman sebelum mengirim permintaan Afinitas.", fontSize = 13.sp)
+                        TextButton(onClick = { selected = null; onOpenProfile(user.id) }) { Text("Buka profil untuk berteman") }
+                    } else {
+                        Text(
+                            "Pilih jenis hubungan untuk ${user.name}. Permintaan menunggu persetujuannya.",
+                            fontSize = 13.sp,
+                        )
+                        // Dua jenis per baris, bukan satu per baris ke bawah.
+                        AffinityKind.entries.chunked(2).forEach { baris ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                baris.forEach { kind ->
+                                    PilihJenis(
+                                        kind = kind,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            selected = null
+                                            runAction(user.id, { repo.cloud.requestAffinity(user.id, kind) }, "Permintaan ${kind.label.lowercase()} terkirim")
+                                        },
+                                    )
+                                }
+                                if (baris.size == 1) Spacer(Modifier.weight(1f))
                             }
-                            if (baris.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }

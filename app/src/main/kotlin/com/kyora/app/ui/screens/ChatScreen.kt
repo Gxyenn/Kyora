@@ -110,7 +110,7 @@ import com.kyora.app.ui.theme.kacaCair
  *
  * Aturan yang berlaku (dijaga server, bukan hanya tampilan):
  *
- *  • Pengguna biasa hanya bisa mengirim **ke pemilik** — tidak ada jalur pengguna ke pengguna.
+ *  • Chat pribadi hanya tersedia antara pengguna yang sudah berteman.
  *  • Pemilik bisa membalas siapa pun.
  *  • Jeda 2 detik antar pesan, ditambah hitung mundur di antarmuka, supaya tidak jadi sarana spam.
  *

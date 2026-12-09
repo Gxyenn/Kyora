@@ -565,6 +565,154 @@ function siapkanSkemaDonasi(): Promise<void> {
 
 const SKEMA_AFINITAS = "-- Hubungan Afinitas Kyora: permintaan dua arah, batas relasi, dan preferensi profil.\nSELECT pg_advisory_xact_lock(20261208);\n\nALTER TABLE public.users\n  ADD COLUMN IF NOT EXISTS affinity_public BOOLEAN NOT NULL DEFAULT TRUE,\n  ADD COLUMN IF NOT EXISTS affinity_requests_enabled BOOLEAN NOT NULL DEFAULT TRUE;\n\nCREATE TABLE IF NOT EXISTS public.affinity_relationships (\n  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n  from_user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,\n  to_user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,\n  kind TEXT NOT NULL CHECK (kind IN ('partner', 'friend', 'sibling', 'trusted')),\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled', 'ended')),\n  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n  closed_at TIMESTAMPTZ,\n  CHECK (from_user_id <> to_user_id)\n);\nCREATE INDEX IF NOT EXISTS affinity_from_idx ON public.affinity_relationships(from_user_id, status, created_at DESC);\nCREATE INDEX IF NOT EXISTS affinity_to_idx ON public.affinity_relationships(to_user_id, status, created_at DESC);\nCREATE UNIQUE INDEX IF NOT EXISTS affinity_open_pair_idx\n  ON public.affinity_relationships (LEAST(from_user_id, to_user_id), GREATEST(from_user_id, to_user_id))\n  WHERE status IN ('pending', 'accepted');\nALTER TABLE public.affinity_relationships ENABLE ROW LEVEL SECURITY;\nREVOKE ALL ON public.affinity_relationships FROM anon, authenticated;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_request(p_actor TEXT, p_target TEXT, p_kind TEXT)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE\n  v_enabled BOOLEAN;\n  v_last TIMESTAMPTZ;\n  v_id UUID;\n  v_limit INTEGER;\nBEGIN\n  IF p_actor = p_target THEN RETURN jsonb_build_object('ok', false, 'error', 'Kamu tidak bisa mengirim permintaan ke diri sendiri.'); END IF;\n  IF p_kind IS NULL OR p_kind NOT IN ('partner', 'friend', 'sibling', 'trusted') THEN RETURN jsonb_build_object('ok', false, 'error', 'Jenis hubungan tidak dikenal.'); END IF;\n  v_limit := CASE p_kind WHEN 'partner' THEN 1 ELSE 5 END;\n  PERFORM id FROM public.users WHERE id IN (p_actor, p_target) ORDER BY id FOR UPDATE;\n  IF (SELECT count(*) FROM public.users WHERE id IN (p_actor, p_target)) <> 2 THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Akun tidak ditemukan.');\n  END IF;\n  SELECT affinity_requests_enabled INTO v_enabled FROM public.users WHERE id = p_target;\n  IF NOT COALESCE(v_enabled, TRUE) THEN RETURN jsonb_build_object('ok', false, 'error', 'Pengguna ini sedang tidak menerima permintaan afinitas.'); END IF;\n  IF EXISTS (SELECT 1 FROM public.affinity_relationships WHERE LEAST(from_user_id, to_user_id) = LEAST(p_actor, p_target) AND GREATEST(from_user_id, to_user_id) = GREATEST(p_actor, p_target) AND status IN ('pending', 'accepted')) THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Sudah ada permintaan atau hubungan aktif dengan pengguna ini.');\n  END IF;\n  SELECT max(closed_at) INTO v_last FROM public.affinity_relationships\n    WHERE LEAST(from_user_id, to_user_id) = LEAST(p_actor, p_target)\n      AND GREATEST(from_user_id, to_user_id) = GREATEST(p_actor, p_target)\n      AND status IN ('declined', 'ended');\n  IF v_last IS NOT NULL AND v_last > now() - interval '24 hours' THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Tunggu 24 jam setelah penolakan atau hubungan berakhir untuk mengirim permintaan baru.');\n  END IF;\n  IF (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = p_kind AND (from_user_id = p_actor OR to_user_id = p_actor)) >= v_limit\n     OR (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = p_kind AND (from_user_id = p_target OR to_user_id = p_target)) >= v_limit THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Slot untuk jenis hubungan ini sudah penuh.');\n  END IF;\n  INSERT INTO public.affinity_relationships(from_user_id, to_user_id, kind)\n    VALUES (p_actor, p_target, p_kind) RETURNING id INTO v_id;\n  RETURN jsonb_build_object('ok', true, 'id', v_id);\nEXCEPTION WHEN unique_violation THEN\n  RETURN jsonb_build_object('ok', false, 'error', 'Sudah ada permintaan atau hubungan aktif dengan pengguna ini.');\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_decide(p_actor TEXT, p_id UUID, p_accept BOOLEAN)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE\n  v_row public.affinity_relationships%ROWTYPE;\n  v_limit INTEGER;\nBEGIN\n  SELECT * INTO v_row FROM public.affinity_relationships WHERE id = p_id;\n  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan tidak ditemukan.'); END IF;\n  PERFORM id FROM public.users WHERE id IN (v_row.from_user_id, v_row.to_user_id) ORDER BY id FOR UPDATE;\n  SELECT * INTO v_row FROM public.affinity_relationships WHERE id = p_id FOR UPDATE;\n  IF v_row.to_user_id <> p_actor OR v_row.status <> 'pending' THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan ini sudah tidak tersedia.'); END IF;\n  IF NOT p_accept THEN\n    UPDATE public.affinity_relationships SET status = 'declined', updated_at = now(), closed_at = now() WHERE id = p_id;\n    RETURN jsonb_build_object('ok', true, 'status', 'declined', 'other_id', v_row.from_user_id);\n  END IF;\n  v_limit := CASE v_row.kind WHEN 'partner' THEN 1 ELSE 5 END;\n  IF (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = v_row.kind AND (from_user_id = v_row.from_user_id OR to_user_id = v_row.from_user_id)) >= v_limit\n     OR (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = v_row.kind AND (from_user_id = v_row.to_user_id OR to_user_id = v_row.to_user_id)) >= v_limit THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Slot untuk jenis hubungan ini sudah penuh.');\n  END IF;\n  UPDATE public.affinity_relationships SET status = 'accepted', updated_at = now(), closed_at = NULL WHERE id = p_id;\n  RETURN jsonb_build_object('ok', true, 'status', 'accepted', 'other_id', v_row.from_user_id);\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_cancel(p_actor TEXT, p_id UUID)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE v_other TEXT;\nBEGIN\n  UPDATE public.affinity_relationships SET status = 'cancelled', updated_at = now(), closed_at = now()\n    WHERE id = p_id AND from_user_id = p_actor AND status = 'pending' RETURNING to_user_id INTO v_other;\n  IF v_other IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan ini sudah tidak tersedia.'); END IF;\n  RETURN jsonb_build_object('ok', true, 'status', 'cancelled', 'other_id', v_other);\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_end(p_actor TEXT, p_id UUID)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE v_row public.affinity_relationships%ROWTYPE;\nBEGIN\n  SELECT * INTO v_row FROM public.affinity_relationships WHERE id = p_id;\n  IF NOT FOUND OR v_row.status <> 'accepted' OR p_actor NOT IN (v_row.from_user_id, v_row.to_user_id) THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Hubungan ini sudah tidak tersedia.');\n  END IF;\n  PERFORM id FROM public.users WHERE id IN (v_row.from_user_id, v_row.to_user_id) ORDER BY id FOR UPDATE;\n  UPDATE public.affinity_relationships SET status = 'ended', updated_at = now(), closed_at = now()\n    WHERE id = p_id AND status = 'accepted';\n  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Hubungan ini sudah tidak tersedia.'); END IF;\n  RETURN jsonb_build_object('ok', true, 'status', 'ended', 'other_id', CASE WHEN p_actor = v_row.from_user_id THEN v_row.to_user_id ELSE v_row.from_user_id END);\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_preferences(p_actor TEXT, p_public BOOLEAN, p_requests BOOLEAN)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nBEGIN\n  UPDATE public.users SET affinity_public = p_public, affinity_requests_enabled = p_requests WHERE id = p_actor;\n  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Profil tidak ditemukan.'); END IF;\n  RETURN jsonb_build_object('ok', true, 'public', p_public, 'requests_enabled', p_requests);\nEND;\n$$;\n\nREVOKE ALL ON FUNCTION public.kyora_affinity_request(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_decide(TEXT, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_cancel(TEXT, UUID) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_end(TEXT, UUID) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_preferences(TEXT, BOOLEAN, BOOLEAN) FROM PUBLIC, anon, authenticated;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_request(TEXT, TEXT, TEXT) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_decide(TEXT, UUID, BOOLEAN) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_cancel(TEXT, UUID) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_end(TEXT, UUID) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_preferences(TEXT, BOOLEAN, BOOLEAN) TO service_role;\n\nNOTIFY pgrst, 'reload schema';\n";
 
+const SKEMA_TEMAN = `
+SELECT pg_advisory_xact_lock(20261209);
+CREATE TABLE IF NOT EXISTS public.friendships (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  requester_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  addressee_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled', 'removed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ,
+  CHECK (requester_id <> addressee_id)
+);
+CREATE INDEX IF NOT EXISTS friendships_requester_idx ON public.friendships(requester_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS friendships_addressee_idx ON public.friendships(addressee_id, status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS friendships_open_pair_idx ON public.friendships
+  (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id)) WHERE status IN ('pending', 'accepted');
+ALTER TABLE public.friendships ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.friendships FROM anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.kyora_friend_request(p_actor TEXT, p_target TEXT)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_id UUID;
+BEGIN
+  IF p_actor = p_target THEN RETURN jsonb_build_object('ok', false, 'error', 'Kamu tidak bisa berteman dengan akun sendiri.'); END IF;
+  PERFORM id FROM public.users WHERE id IN (p_actor, p_target) ORDER BY id FOR UPDATE;
+  IF (SELECT count(*) FROM public.users WHERE id IN (p_actor, p_target)) <> 2 THEN RETURN jsonb_build_object('ok', false, 'error', 'Akun tidak ditemukan.'); END IF;
+  IF EXISTS (SELECT 1 FROM public.friendships WHERE LEAST(requester_id, addressee_id) = LEAST(p_actor, p_target)
+      AND GREATEST(requester_id, addressee_id) = GREATEST(p_actor, p_target) AND status IN ('pending', 'accepted')) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Permintaan teman atau pertemanan sudah ada.');
+  END IF;
+  INSERT INTO public.friendships(requester_id, addressee_id) VALUES (p_actor, p_target) RETURNING id INTO v_id;
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+EXCEPTION WHEN unique_violation THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan teman atau pertemanan sudah ada.');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kyora_friend_decision(p_actor TEXT, p_id UUID, p_accept BOOLEAN)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_row public.friendships%ROWTYPE;
+BEGIN
+  SELECT * INTO v_row FROM public.friendships WHERE id = p_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan teman ini sudah tidak tersedia.'); END IF;
+  IF v_row.addressee_id <> p_actor OR v_row.status <> 'pending' THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan teman ini sudah tidak tersedia.'); END IF;
+  PERFORM id FROM public.users WHERE id IN (v_row.requester_id, v_row.addressee_id) ORDER BY id FOR UPDATE;
+  SELECT * INTO v_row FROM public.friendships WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan teman ini sudah tidak tersedia.'); END IF;
+  IF v_row.addressee_id <> p_actor OR v_row.status <> 'pending' THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan teman ini sudah tidak tersedia.'); END IF;
+  UPDATE public.friendships SET status = CASE WHEN p_accept THEN 'accepted' ELSE 'declined' END,
+    updated_at = now(), closed_at = CASE WHEN p_accept THEN NULL ELSE now() END WHERE id = p_id;
+  RETURN jsonb_build_object('ok', true, 'status', CASE WHEN p_accept THEN 'accepted' ELSE 'declined' END, 'other_id', v_row.requester_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kyora_friend_cancel(p_actor TEXT, p_id UUID)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_other TEXT;
+BEGIN
+  UPDATE public.friendships SET status = 'cancelled', updated_at = now(), closed_at = now()
+    WHERE id = p_id AND requester_id = p_actor AND status = 'pending' RETURNING addressee_id INTO v_other;
+  IF v_other IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan teman ini sudah tidak tersedia.'); END IF;
+  RETURN jsonb_build_object('ok', true, 'other_id', v_other);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kyora_friend_remove(p_actor TEXT, p_id UUID)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_row public.friendships%ROWTYPE; v_other TEXT;
+BEGIN
+  SELECT * INTO v_row FROM public.friendships WHERE id = p_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Pertemanan ini sudah tidak tersedia.'); END IF;
+  IF v_row.status <> 'accepted' OR p_actor NOT IN (v_row.requester_id, v_row.addressee_id) THEN RETURN jsonb_build_object('ok', false, 'error', 'Pertemanan ini sudah tidak tersedia.'); END IF;
+  PERFORM id FROM public.users WHERE id IN (v_row.requester_id, v_row.addressee_id) ORDER BY id FOR UPDATE;
+  SELECT * INTO v_row FROM public.friendships WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Pertemanan ini sudah tidak tersedia.'); END IF;
+  IF v_row.status <> 'accepted' OR p_actor NOT IN (v_row.requester_id, v_row.addressee_id) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Pertemanan ini sudah tidak tersedia.');
+  END IF;
+  UPDATE public.friendships SET status = 'removed', updated_at = now(), closed_at = now()
+    WHERE id = p_id AND status = 'accepted'
+    RETURNING CASE WHEN requester_id = p_actor THEN addressee_id ELSE requester_id END INTO v_other;
+  IF v_other IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'Pertemanan ini sudah tidak tersedia.'); END IF;
+  RETURN jsonb_build_object('ok', true, 'other_id', v_other);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kyora_affinity_requires_friend()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  PERFORM id FROM public.users WHERE id IN (NEW.from_user_id, NEW.to_user_id) ORDER BY id FOR SHARE;
+  IF NEW.status IN ('pending', 'accepted') AND NOT EXISTS (
+    SELECT 1 FROM public.friendships WHERE status = 'accepted'
+      AND LEAST(requester_id, addressee_id) = LEAST(NEW.from_user_id, NEW.to_user_id)
+      AND GREATEST(requester_id, addressee_id) = GREATEST(NEW.from_user_id, NEW.to_user_id)
+  ) THEN RAISE EXCEPTION 'Berteman dulu sebelum meminta atau menerima Afinitas.'; END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS affinity_requires_friend ON public.affinity_relationships;
+CREATE TRIGGER affinity_requires_friend BEFORE INSERT OR UPDATE OF status ON public.affinity_relationships
+  FOR EACH ROW EXECUTE FUNCTION public.kyora_affinity_requires_friend();
+
+CREATE OR REPLACE FUNCTION public.kyora_chat_requires_friend()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NEW.kind = 'chat' THEN
+    PERFORM id FROM public.users WHERE id IN (NEW.user_id, NEW.from_id) ORDER BY id FOR SHARE;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.friendships WHERE status = 'accepted'
+        AND LEAST(requester_id, addressee_id) = LEAST(NEW.user_id, NEW.from_id)
+        AND GREATEST(requester_id, addressee_id) = GREATEST(NEW.user_id, NEW.from_id)
+    ) THEN RAISE EXCEPTION 'Tambahkan pengguna ini sebagai teman sebelum mengirim chat pribadi.'; END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS chat_requires_friend ON public.inbox;
+CREATE TRIGGER chat_requires_friend BEFORE INSERT OR UPDATE OF body ON public.inbox
+  FOR EACH ROW EXECUTE FUNCTION public.kyora_chat_requires_friend();
+
+REVOKE ALL ON FUNCTION public.kyora_friend_request(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_friend_decision(TEXT, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_friend_cancel(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_friend_remove(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kyora_friend_request(TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_friend_decision(TEXT, UUID, BOOLEAN) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_friend_cancel(TEXT, UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_friend_remove(TEXT, UUID) TO service_role;
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaTemanSiap: Promise<void> | null = null;
+
+function siapkanSkemaTeman(): Promise<void> {
+  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  if (!dbUrl) return Promise.resolve();
+  skemaTemanSiap ??= (async () => {
+    const db = postgres(dbUrl, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_TEMAN);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaTemanSiap = null;
+    throw e;
+  });
+  return skemaTemanSiap;
+}
+
 const SKEMA_SYNC = `
 SELECT pg_advisory_xact_lock(20261208);
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS dev_tag_style   TEXT NOT NULL DEFAULT '';
@@ -728,6 +876,37 @@ async function penggunaAfinitas(ids: string[]): Promise<Map<string, any>> {
       `id=in.(${unik.map(enc).join(",")})&limit=${unik.length}`,
   );
   return new Map((found as any[]).map((u) => [String(u.id), u]));
+}
+
+async function idTeman(actor: string): Promise<Set<string>> {
+  const relasi = await rows(
+    `friendships?select=requester_id,addressee_id&status=eq.accepted&` +
+      `or=(requester_id.eq.${enc(actor)},addressee_id.eq.${enc(actor)})&limit=500`,
+  );
+  // deno-lint-ignore no-explicit-any
+  return new Set((relasi as any[]).map((r) =>
+    String(r.requester_id) === actor ? String(r.addressee_id) : String(r.requester_id)
+  ));
+}
+
+// deno-lint-ignore no-explicit-any
+function bentukTeman(r: any, actor: string, users: Map<string, any>) {
+  const otherId = String(r.requester_id) === actor ? String(r.addressee_id) : String(r.requester_id);
+  const u = users.get(otherId) ?? {};
+  return {
+    id: String(r.id ?? ""),
+    user_id: otherId,
+    public_id: u.public_id ?? "",
+    name: namaTampil(u) || "Pengguna",
+    avatar_url: proxyAvatar(u.avatar_url),
+    role: resolveRole(u.email, u.role),
+    tag: u.tag ?? "",
+    is_developer: isDeveloperRow(u),
+    avatar_frame: bingkaiSah(u),
+    status: String(r.status ?? ""),
+    from_me: String(r.requester_id) === actor,
+    created_at: ms(r.created_at),
+  };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -2997,6 +3176,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return fail(500, "SUPABASE_URL / SERVICE_ROLE_KEY tidak tersedia");
     }
     await siapkanSkemaSync().catch(() => {});
+    await siapkanSkemaTeman().catch(() => {});
 
 
     /* ------------------------------------------------------------------------ upload ---- */
@@ -3889,6 +4069,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const lawan = String(q.get("with") ?? "");
       if (!lawan) return fail(400, "Parameter with wajib");
+      if (!(await idTeman(me.sub)).has(lawan)) return fail(403, "Kalian harus berteman untuk membuka chat pribadi.");
       const found = await rows(
         // Dicari lewat pasangan pengirim–penerima (bukan `thread_key`): kunci itu bisa berbeda untuk
         // pesan lama yang dibuat dengan id yang berlainan, dan itulah yang membuat percakapan
@@ -3918,6 +4099,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Email orang lain hanya dibuka untuk Developer — pengguna biasa cukup tahu nama,
       // username, dan fotonya.
       const bolehEmail = false;
+      const teman = await idTeman(me.sub);
       // `feedback` ikut dibaca supaya Developer melihat masukan pengguna di Chat Manager.
       // Bagi pengirimnya sendiri, baris itu disaring keluar di bawah — masukan bukan percakapan
       // yang perlu dilihat pengguna.
@@ -3948,11 +4130,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const peta = new Map<string, any>();
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) {
+        const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
+        if (r.kind !== "feedback" && !teman.has(lawan)) continue;
         // Masukan (`feedback`) TIDAK pernah tampil di daftar percakapan — siapa pun pemanggilnya.
         // Bagi Developer, masukan terkumpul di percakapan **System** (lihat /system/feedback);
         // bagi pengirim, masukannya tidak boleh terlihat sebagai "chat dengan Developer".
         if (r.kind === "feedback") continue;
-        const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
         if (!lawan || lawan === me.sub) continue;
         const u = profilPeta.get(lawan);
         const ada = peta.get(lawan);
@@ -4012,9 +4195,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // memunculkan lencana hantu. Aplikasi menghitung lonceng komentar dari daftar lokalnya
       // sendiri, jadi nilai 0 di sini memang yang benar.
       const komentar: { id?: unknown }[] = [];
+      const teman = await idTeman(me.sub);
       const dm = await rows(
-        `inbox?user_id=eq.${enc(me.sub)}&kind=eq.chat&is_read=eq.false&select=id&limit=500`,
+        `inbox?user_id=eq.${enc(me.sub)}&kind=eq.chat&is_read=eq.false&select=id,from_id&limit=500`,
       );
+      // deno-lint-ignore no-explicit-any
+      const unreadDm = (dm as any[]).filter((r) => teman.has(String(r.from_id))).length;
       // Masukan yang belum dibaca ikut dihitung **hanya untuk Developer** — pengguna tidak pernah
       // melihat percakapan itu, jadi tidak boleh muncul sebagai badge di HP-nya.
       let masukan = 0;
@@ -4046,7 +4232,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       return ok({
         comments: komentar.length,
-        dm: dm.length + masukan,
+        dm: unreadDm + masukan,
         global: announcement,
         announcement,
         global_chat: globalChat,
@@ -4110,7 +4296,97 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           String(u.id).toLowerCase() === cari
         )
         : [];
-      return ok((persis.length ? persis : daftar).slice(0, cari ? 40 : 20));
+      const teman = await idTeman(me.sub);
+      return ok((persis.length ? persis : daftar).slice(0, cari ? 40 : 20).map((u) => ({
+        ...u,
+        is_friend: teman.has(String(u.id)),
+      })));
+    }
+
+    /* ---------------------------------------------------------------------- pertemanan ---- */
+    if (path === "/friends" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const found = await rows(
+        `friendships?select=*&or=(requester_id.eq.${enc(me.sub)},addressee_id.eq.${enc(me.sub)})&order=created_at.desc&limit=500`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const daftar = found as any[];
+      const users = await penggunaAfinitas(daftar.map((r) =>
+        String(r.requester_id) === me.sub ? String(r.addressee_id) : String(r.requester_id)
+      ));
+      const mapped = daftar.map((r) => bentukTeman(r, me.sub, users));
+      return ok({
+        incoming: mapped.filter((r) => r.status === "pending" && !r.from_me),
+        outgoing: mapped.filter((r) => r.status === "pending" && r.from_me),
+        friends: mapped.filter((r) => r.status === "accepted"),
+      });
+    }
+
+    if (path === "/friends/profile" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(q.get("id") ?? "");
+      if (!id) return fail(400, "Parameter id wajib");
+      let found = await rows(`users?select=id&id=eq.${enc(id)}&limit=1`);
+      if (!found.length && /^\d{1,9}$/.test(id)) found = await rows(`users?select=id&public_id=eq.${enc(id)}&limit=1`);
+      if (!found.length) return fail(404, "Pengguna tidak ditemukan");
+      const targetId = String(found[0].id);
+      if (targetId === me.sub) return ok({ is_friend: false, can_request: false, pair: null });
+      const pairRows = await rows(
+        `friendships?select=*&or=(and(requester_id.eq.${enc(me.sub)},addressee_id.eq.${enc(targetId)}),` +
+          `and(requester_id.eq.${enc(targetId)},addressee_id.eq.${enc(me.sub)}))&order=created_at.desc&limit=1`,
+      );
+      const pair = pairRows[0] ?? null;
+      const users = await penggunaAfinitas([targetId]);
+      const accepted = String(pair?.status ?? "") === "accepted";
+      const pending = String(pair?.status ?? "") === "pending";
+      return ok({
+        is_friend: accepted,
+        can_request: !pair || (!accepted && !pending),
+        pair: pair ? bentukTeman(pair, me.sub, users) : null,
+      });
+    }
+
+    if (path === "/friends/request" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const target = String(payload.target_id ?? "").trim();
+      const result = await rpcJson("kyora_friend_request", { p_actor: me.sub, p_target: target });
+      if (!result.ok) return fail(409, String(result.error ?? "Permintaan teman tidak dapat dikirim."));
+      return ok({ id: String(result.id), status: "pending" });
+    }
+
+    if (path === "/friends/decision" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const result = await rpcJson("kyora_friend_decision", {
+        p_actor: me.sub,
+        p_id: String(payload.id ?? ""),
+        p_accept: payload.accept === true,
+      });
+      if (!result.ok) return fail(409, String(result.error ?? "Permintaan teman tidak dapat diproses."));
+      return ok({ status: String(result.status) });
+    }
+
+    if (path === "/friends/cancel" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const result = await rpcJson("kyora_friend_cancel", { p_actor: me.sub, p_id: String(payload.id ?? "") });
+      if (!result.ok) return fail(409, String(result.error ?? "Permintaan teman tidak dapat dibatalkan."));
+      return ok({ status: "cancelled" });
+    }
+
+    if (path === "/friends/remove" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const result = await rpcJson("kyora_friend_remove", { p_actor: me.sub, p_id: String(payload.id ?? "") });
+      if (!result.ok) return fail(409, String(result.error ?? "Pertemanan tidak dapat dihapus."));
+      return ok({ ok: true });
     }
 
     /* ---------------------------------------------------------------------- afinitas ---- */
@@ -4150,6 +4426,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const target = found[0] as any;
       const targetId = String(target.id);
       const self = targetId === me.sub;
+      const isFriend = !self && (await idTeman(me.sub)).has(targetId);
       const pasangan = `and(from_user_id.eq.${enc(me.sub)},to_user_id.eq.${enc(targetId)}),and(from_user_id.eq.${enc(targetId)},to_user_id.eq.${enc(me.sub)})`;
       const pairRows = await rows(`affinity_relationships?select=*&or=(${pasangan})&order=created_at.desc&limit=1`);
       const pair = pairRows[0] ?? null;
@@ -4174,8 +4451,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         pair: pair && (aktif || jeda)
           ? bentukAfinitas(pair, me.sub, new Map([[targetId, target]]))
           : null,
-        can_request: !self && !aktif && !jeda && target.affinity_requests_enabled !== false,
+        can_request: isFriend && !aktif && !jeda && target.affinity_requests_enabled !== false,
         request_enabled: target.affinity_requests_enabled !== false,
+        is_friend: isFriend,
       });
     }
 
@@ -4185,6 +4463,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const target = String(payload.target_id ?? "").trim();
       const kind = String(payload.kind ?? "");
+      if (!(await idTeman(me.sub)).has(target)) return fail(403, "Berteman dulu sebelum meminta Afinitas.");
       const result = await rpcJson("kyora_affinity_request", { p_actor: me.sub, p_target: target, p_kind: kind });
       if (!result.ok) return fail(409, String(result.error ?? "Permintaan tidak dapat dikirim."));
       await kirimKabarAfinitas(target, me.sub, String(result.id), "request", kind);
@@ -4197,8 +4476,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(payload.id ?? "");
       const accept = payload.accept === true;
-      const relation = await rows(`affinity_relationships?select=kind&id=eq.${enc(id)}&limit=1`);
+      const relation = await rows(`affinity_relationships?select=kind,from_user_id,to_user_id&id=eq.${enc(id)}&limit=1`);
       if (!relation.length) return fail(404, "Permintaan tidak ditemukan.");
+      if (accept) {
+        const other = String(relation[0].from_user_id) === me.sub
+          ? String(relation[0].to_user_id)
+          : String(relation[0].from_user_id);
+        if (!(await idTeman(me.sub)).has(other)) return fail(403, "Berteman dulu sebelum menerima Afinitas.");
+      }
       const result = await rpcJson("kyora_affinity_decide", { p_actor: me.sub, p_id: id, p_accept: accept });
       if (!result.ok) return fail(409, String(result.error ?? "Permintaan tidak dapat diproses."));
       await kirimKabarAfinitas(String(result.other_id), me.sub, id, accept ? "accepted" : "declined", String(relation[0].kind));
@@ -4927,6 +5212,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // dan tidak akan pernah terlihat siapa pun.
       const tujuan = await rows(`users?select=id&id=eq.${enc(kepada)}&limit=1`);
       if (!tujuan.length) return fail(404, "Pengguna tujuan tidak ditemukan");
+      if (!(await idTeman(me.id.sub)).has(kepada)) return fail(403, "Tambahkan pengguna ini sebagai teman sebelum mengirim chat pribadi.");
 
       const masuk = await rows("inbox", {
         method: "POST",
@@ -4978,8 +5264,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (teks.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
       if (/^#(imgs?|stk) /.test(teks)) return fail(400, "Teks tidak valid");
       const filter = `inbox?id=eq.${enc(id)}&from_id=eq.${enc(me.id.sub)}&kind=eq.chat`;
-      const asal = await rows(`${filter}&select=body&limit=1`);
+      const asal = await rows(`${filter}&select=body,user_id&limit=1`);
       if (!asal.length) return fail(403, "Hanya pesanmu sendiri yang bisa diedit");
+      if (!(await idTeman(me.id.sub)).has(String(asal[0].user_id))) {
+        return fail(403, "Kalian harus berteman untuk mengubah chat pribadi.");
+      }
       const lama = String(asal[0].body ?? "");
       if (lama.startsWith("#stk ")) return fail(400, "Stiker tidak bisa diedit");
       const isi = /^#imgs? /.test(lama)

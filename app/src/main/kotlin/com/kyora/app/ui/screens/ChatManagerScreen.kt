@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import android.widget.Toast
 import com.kyora.app.ui.components.latarGelembung
 import com.kyora.app.data.ProfilLencana
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
@@ -86,7 +88,7 @@ import com.kyora.app.ui.theme.kacaCair
  * Chat Manager — daftar percakapan, pencarian orang, dan pintu masuk Chat Global.
  *
  * Bisa dibuka **semua pengguna**, bukan hanya Developer: di sinilah percakapan pribadi
- * (dengan siapa pun, termasuk dengan Developer) dan room global berkumpul. Ikonnya menggantikan
+ * (dengan teman) dan room global berkumpul. Ikonnya menggantikan
  * ikon "Tentang aplikasi" di beranda, karena chat jauh lebih sering dibuka daripada info aplikasi.
  *
  * Susunannya dari atas ke bawah:
@@ -105,6 +107,7 @@ fun ChatManagerScreen(
     onOpenFeedback: () -> Unit,
     /** Membuka percakapan **System** (daftar masukan) — khusus Developer/admin. */
     onOpenSystem: () -> Unit = {},
+    onOpenProfile: ((String) -> Unit)? = null,
     /**
      * `true` saat layar ini disematkan di dalam popup chat mengambang. Di dalam popup tidak ada
      * fitur Pengaturan (tombol gigi & dialog popup chat dihilangkan) — pengaturannya hanya bisa
@@ -113,6 +116,7 @@ fun ChatManagerScreen(
     dalamPopup: Boolean = false,
 ) {
     val repo = KyoraApplication.repo
+    val context = LocalContext.current
     val aku = repo.currentUser
 
     // Mulai dari salinan terakhir supaya layar ini tidak menampilkan keadaan memuat setiap kali
@@ -335,7 +339,11 @@ fun ChatManagerScreen(
                         idPublik = u.publicId,
                         pesan = if (u.publicId.isNotBlank()) "ID ${u.publicId}" else null,
                         frameStyle = u.avatarFrame.ifBlank { null },
-                        onClick = { onOpenChat(u.id, u.displayName, u.avatarUrl) },
+                        onClick = {
+                            if (u.isFriend) onOpenChat(u.id, u.displayName, u.avatarUrl)
+                            else if (onOpenProfile != null) onOpenProfile(u.id)
+                            else Toast.makeText(context, "Berteman dulu melalui profil sebelum memulai chat.", Toast.LENGTH_SHORT).show()
+                        },
                     )
                 }
             }
@@ -390,7 +398,9 @@ fun ChatManagerScreen(
                             idPublik = developer!!.publicId,
                             frameStyle = developer!!.avatarFrame.ifBlank { null },
                             onClick = {
-                                onOpenChat(developer!!.id, developer!!.displayName, developer!!.avatarUrl)
+                                if (developer!!.isFriend) onOpenChat(developer!!.id, developer!!.displayName, developer!!.avatarUrl)
+                                else if (onOpenProfile != null) onOpenProfile(developer!!.id)
+                                else Toast.makeText(context, "Berteman dulu melalui profil sebelum memulai chat.", Toast.LENGTH_SHORT).show()
                             },
                         )
                     }

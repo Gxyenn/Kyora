@@ -41,6 +41,8 @@ import com.kyora.app.data.PublicProfile
 import com.kyora.app.data.AffinityEntry
 import com.kyora.app.data.AffinityKind
 import com.kyora.app.data.AffinityProfile
+import com.kyora.app.data.FriendEntry
+import com.kyora.app.data.FriendProfile
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.screens.IkonRelasi
 import com.kyora.app.ui.screens.PetaAfinitas
@@ -84,6 +86,11 @@ fun UserProfileScreen(
     onAffinityCancel: (AffinityEntry) -> Unit = {},
     onAffinityEnd: (AffinityEntry) -> Unit = {},
     onOpenAffinityProfile: (String) -> Unit = {},
+    friend: FriendProfile? = null,
+    onFriendRequest: () -> Unit = {},
+    onFriendDecision: (FriendEntry, Boolean) -> Unit = { _, _ -> },
+    onFriendCancel: (FriendEntry) -> Unit = {},
+    onFriendRemove: (FriendEntry) -> Unit = {},
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     Box(
@@ -125,6 +132,7 @@ fun UserProfileScreen(
                 profile, isSelf, onBack, onChat, onEditProfile,
                 aktivitas, memuatAktivitas, onBukaEpisode,
                 affinity, onAffinityRequest, onAffinityDecision, onAffinityCancel, onAffinityEnd, onOpenAffinityProfile,
+                friend, onFriendRequest, onFriendDecision, onFriendCancel, onFriendRemove,
             )
         }
     }
@@ -146,6 +154,11 @@ private fun ProfilIsi(
     onAffinityCancel: (AffinityEntry) -> Unit,
     onAffinityEnd: (AffinityEntry) -> Unit,
     onOpenAffinityProfile: (String) -> Unit,
+    friend: FriendProfile?,
+    onFriendRequest: () -> Unit,
+    onFriendDecision: (FriendEntry, Boolean) -> Unit,
+    onFriendCancel: (FriendEntry) -> Unit,
+    onFriendRemove: (FriendEntry) -> Unit,
 ) {
     // Data lencana bersama menang atas payload profil yang bisa tidak lengkap (beberapa sumber
     // hanya mengirim peran tanpa gaya/bingkai). Bila belum tercatat, pakai nilai dari profil.
@@ -334,35 +347,17 @@ private fun ProfilIsi(
                 Spacer(Modifier.width(9.dp))
                 Text("Edit Profil", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
-        } else {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                    .clickable { onChat() }
-                    .padding(vertical = 14.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                androidx.compose.material3.Icon(
-                    KyoraIcons.Send,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(17.dp),
-                )
-                Spacer(Modifier.width(9.dp))
-                Text(
-                    "Chat dengan ${profile.displayName}",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
+
+        if (!isSelf) FriendProfileActions(
+            profileName = profile.displayName,
+            friend = friend,
+            onChat = onChat,
+            onRequest = onFriendRequest,
+            onDecision = onFriendDecision,
+            onCancel = onFriendCancel,
+            onRemove = onFriendRemove,
+        )
 
         Spacer(Modifier.height(18.dp))
         AffinityProfileSection(
@@ -406,6 +401,74 @@ private fun ProfilIsi(
             onBukaEpisode = onBukaEpisode,
         )
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun FriendProfileActions(
+    profileName: String,
+    friend: FriendProfile?,
+    onChat: () -> Unit,
+    onRequest: () -> Unit,
+    onDecision: (FriendEntry, Boolean) -> Unit,
+    onCancel: (FriendEntry) -> Unit,
+    onRemove: (FriendEntry) -> Unit,
+) {
+    var konfirmasiHapus by remember { mutableStateOf(false) }
+    val pair = friend?.pair
+    if (konfirmasiHapus && pair != null) {
+        AlertDialog(
+            onDismissRequest = { konfirmasiHapus = false },
+            title = { Text("Hapus teman?") },
+            text = { Text("Chat pribadi dan permintaan Afinitas dengan $profileName akan terkunci setelah pertemanan dihapus.") },
+            confirmButton = {
+                TextButton(onClick = { konfirmasiHapus = false; onRemove(pair) }) {
+                    Text("Hapus teman", color = com.kyora.app.ui.theme.KyoraRose)
+                }
+            },
+            dismissButton = { TextButton(onClick = { konfirmasiHapus = false }) { Text("Batal") } },
+        )
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            friend?.isFriend == true -> {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                        .clickable { onChat() }.padding(vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(KyoraIcons.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text("Chat dengan $profileName", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    PilAksi("Hapus teman", KyoraMutedForeground.copy(alpha = 0.14f), KyoraMutedForeground) { konfirmasiHapus = true }
+                }
+            }
+            pair?.status == "pending" && pair.fromMe -> {
+                BarisStatusAfinitas("Permintaan teman sudah dikirim.", KyoraMutedForeground, AffinityKind.FRIEND) {
+                    PilAksi("Batalkan", KyoraMutedForeground.copy(alpha = 0.14f), KyoraForeground) { onCancel(pair) }
+                }
+            }
+            pair?.status == "pending" -> {
+                BarisStatusAfinitas("${profileName} mengajak berteman.", KyoraMutedForeground, AffinityKind.FRIEND) {
+                    PilAksi("Terima", KyoraPrimary, Color.White) { onDecision(pair, true) }
+                    Spacer(Modifier.width(6.dp))
+                    PilAksi("Tolak", KyoraMutedForeground.copy(alpha = 0.14f), KyoraForeground) { onDecision(pair, false) }
+                }
+            }
+            friend?.canRequest == true -> {
+                androidx.compose.material3.Button(
+                    onClick = onRequest,
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                ) { Text("Tambah teman", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+            friend == null -> Text("Memuat status pertemanan…", color = KyoraMutedForeground, fontSize = 11.sp)
+            else -> Text("Kalian harus berteman untuk memulai chat pribadi.", color = KyoraMutedForeground, fontSize = 11.sp)
+        }
     }
 }
 
@@ -533,6 +596,17 @@ private fun AffinityProfileSection(
                         warnaTeks = pair.kind.warna,
                         kind = pair.kind,
                     ) { PilAksi("Akhiri", rose.copy(alpha = 0.14f), rose) { konfirmasiAkhiri = pair } }
+                    pair?.status == "pending" && !affinity.isFriend -> BarisStatusAfinitas(
+                        teks = "Berteman dulu untuk melanjutkan permintaan Afinitas.",
+                        warnaTeks = KyoraMutedForeground,
+                        kind = pair.kind,
+                    ) {
+                        if (pair.fromMe) {
+                            PilAksi("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground) { onCancel(pair) }
+                        } else {
+                            PilAksi("Tolak", rose.copy(alpha = 0.14f), rose) { onDecision(pair, false) }
+                        }
+                    }
                     pair?.status == "pending" && pair.fromMe -> BarisStatusAfinitas(
                         teks = "Permintaan ${pair.kind.label.lowercase()} sudah dikirim.",
                         warnaTeks = KyoraMutedForeground,
@@ -557,6 +631,7 @@ private fun AffinityProfileSection(
                         ) { Text("Minta afinitas dengan ${profile.displayName}", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     !affinity.requestEnabled -> Text("Pengguna ini sedang tidak menerima permintaan afinitas.", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                    !affinity.isFriend -> Text("Berteman dulu untuk meminta Afinitas.", color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
             }
         }

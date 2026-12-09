@@ -86,6 +86,35 @@ data class AffinityProfile(
     val pair: AffinityEntry? = null,
     val canRequest: Boolean = false,
     val requestEnabled: Boolean = true,
+    val isFriend: Boolean = false,
+)
+
+/** Pertemanan aktif atau permintaan teman dari/ke akun yang sedang masuk. */
+data class FriendEntry(
+    val id: String,
+    val userId: String,
+    val publicId: String = "",
+    val name: String,
+    val avatarUrl: String? = null,
+    val role: UserRole = UserRole.MEMBER,
+    val tag: String = "",
+    val isDeveloper: Boolean = false,
+    val avatarFrame: String = "",
+    val status: String,
+    val fromMe: Boolean,
+    val createdAt: Long = 0L,
+)
+
+data class FriendState(
+    val incoming: List<FriendEntry> = emptyList(),
+    val outgoing: List<FriendEntry> = emptyList(),
+    val friends: List<FriendEntry> = emptyList(),
+)
+
+data class FriendProfile(
+    val pair: FriendEntry? = null,
+    val canRequest: Boolean = false,
+    val isFriend: Boolean = false,
 )
 
 /** Profil pengguna Kyora — cerminan baris tabel `users` di Supabase. */

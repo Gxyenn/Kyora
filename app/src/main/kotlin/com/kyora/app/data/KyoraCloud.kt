@@ -574,6 +574,38 @@ class KyoraCloud {
         parseAppUsers(call("GET", "/chat/search?q=${enc(query)}").optJSONArray("data"))
     }
 
+    suspend fun friendState(): Result<FriendState> = runCatching {
+        parseFriendState(call("GET", "/friends").optJSONObject("data"))
+    }
+
+    suspend fun friendProfile(id: String): Result<FriendProfile> = runCatching {
+        parseFriendProfile(call("GET", "/friends/profile?id=${enc(id)}").optJSONObject("data"))
+    }
+
+    suspend fun requestFriend(targetId: String): Result<Unit> = runCatching {
+        call("POST", "/friends/request", JSONObject().put("target_id", targetId))
+        cacheThreads = null
+        Unit
+    }
+
+    suspend fun decideFriend(id: String, accept: Boolean): Result<Unit> = runCatching {
+        call("POST", "/friends/decision", JSONObject().put("id", id).put("accept", accept))
+        cacheThreads = null
+        Unit
+    }
+
+    suspend fun cancelFriend(id: String): Result<Unit> = runCatching {
+        call("POST", "/friends/cancel", JSONObject().put("id", id))
+        cacheThreads = null
+        Unit
+    }
+
+    suspend fun removeFriend(id: String): Result<Unit> = runCatching {
+        call("POST", "/friends/remove", JSONObject().put("id", id))
+        cacheThreads = null
+        Unit
+    }
+
     /** Snapshot permintaan dan hubungan milik akun yang sedang masuk. */
     suspend fun affinityState(): Result<AffinityState> = runCatching {
         parseAffinityState(call("GET", "/affinity").optJSONObject("data"))
@@ -1128,6 +1160,7 @@ data class AppUser(
     val donorRank: Int = 0,
     /** Apakah pengguna ini menerima permintaan Afinitas baru. */
     val affinityRequestsEnabled: Boolean = true,
+    val isFriend: Boolean = false,
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -1177,6 +1210,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             levelRank = o.optInt("leader_level_rank", 0),
             donorRank = o.optInt("leader_donor_rank", 0),
             affinityRequestsEnabled = o.optBoolean("affinity_requests_enabled", true),
+            isFriend = o.optBoolean("is_friend", false),
         )
     }
 }
