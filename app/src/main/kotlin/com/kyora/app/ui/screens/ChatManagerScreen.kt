@@ -302,7 +302,7 @@ fun ChatManagerScreen(
             Box(Modifier.weight(1f)) {
                 if (query.isBlank()) {
                     Text(
-                        "Cari nama, username, atau id pengguna…",
+                        "Cari nama atau ID teman…",
                         color = KyoraMutedForeground,
                         fontSize = 12.sp,
                     )
@@ -425,11 +425,11 @@ fun ChatManagerScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
                 if (dataTeman.incoming.isNotEmpty()) {
-                    item { SectionLabel("Permintaan Masuk · ${dataTeman.incoming.size}") }
+                    item { SectionLabel("Minta Berteman · ${dataTeman.incoming.size}") }
                     items(dataTeman.incoming, key = { "masuk-${it.id}" }) { e ->
                         BarisTeman(
                             entry = e,
-                            keterangan = "Ingin berteman denganmu",
+                            keterangan = "Mau berteman sama kamu",
                             onClick = { onOpenProfile?.invoke(e.userId) },
                         ) {
                             PilAksi("Terima", KyoraPrimary, Color.White, bebas) {
@@ -443,11 +443,11 @@ fun ChatManagerScreen(
                     item { Spacer(Modifier.height(14.dp)) }
                 }
                 if (dataTeman.outgoing.isNotEmpty()) {
-                    item { SectionLabel("Permintaan Terkirim · ${dataTeman.outgoing.size}") }
+                    item { SectionLabel("Menunggu Dijawab · ${dataTeman.outgoing.size}") }
                     items(dataTeman.outgoing, key = { "keluar-${it.id}" }) { e ->
                         BarisTeman(
                             entry = e,
-                            keterangan = "Menunggu persetujuan",
+                            keterangan = "Belum dijawab",
                             onClick = { onOpenProfile?.invoke(e.userId) },
                         ) {
                             PilAksi("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground, bebas) {
@@ -461,7 +461,7 @@ fun ChatManagerScreen(
                 if (dataTeman.friends.isEmpty()) {
                     item {
                         Text(
-                            "Belum ada teman. Cari pengguna di kolom atas, lalu ketuk Tambah.",
+                            "Belum punya teman. Cari di atas, lalu ketuk Tambah.",
                             color = KyoraMutedForeground,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(vertical = 10.dp),
@@ -499,7 +499,7 @@ fun ChatManagerScreen(
                             Icon(KyoraIcons.Groups, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                "${dataTeman.incoming.size} permintaan teman baru",
+                                "${dataTeman.incoming.size} orang mau berteman sama kamu",
                                 color = KyoraForeground,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,

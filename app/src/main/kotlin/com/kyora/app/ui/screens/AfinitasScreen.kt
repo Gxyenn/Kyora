@@ -269,7 +269,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                             )
                         }
                     } else {
-                        item(key = "judul-aktif") { JudulBagian("Hubungan Aktif", aktif.size) }
+                        item(key = "judul-aktif") { JudulBagian("Hubungan Kamu", aktif.size) }
                         AffinityKind.entries.forEach { kind ->
                             val rels = aktif.filter { it.kind == kind }
                             if (rels.isNotEmpty()) {
@@ -298,16 +298,16 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                         item {
                             InfoCard(
                                 if (loading && state == null) "Memuat permintaan…"
-                                else "Belum ada permintaan. Permintaan yang masuk dan yang kamu kirim akan muncul di sini.",
+                                else "Belum ada permintaan.",
                             )
                         }
                     }
                     if (masuk.isNotEmpty()) {
-                        item(key = "judul-masuk") { JudulBagian("Permintaan Masuk", masuk.size, "Menunggu jawabanmu") }
+                        item(key = "judul-masuk") { JudulBagian("Minta ke Kamu", masuk.size, "Terima atau tolak") }
                         items(masuk, key = { "masuk-${it.id}" }) { entry ->
                             BarisPermintaan(
                                 entry = entry,
-                                keterangan = "${entry.kind.label} · meminta persetujuanmu",
+                                keterangan = "Mau jadi ${entry.kind.label}",
                                 onOpenProfile = { onOpenProfile(entry.userId) },
                             ) {
                                 val sibuk = busyId == entry.id
@@ -322,11 +322,11 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                         }
                     }
                     if (keluar.isNotEmpty()) {
-                        item(key = "judul-keluar") { JudulBagian("Permintaan Terkirim", keluar.size, "Menunggu jawaban mereka") }
+                        item(key = "judul-keluar") { JudulBagian("Kamu Minta", keluar.size, "Menunggu jawaban mereka") }
                         items(keluar, key = { "keluar-${it.id}" }) { entry ->
                             BarisPermintaan(
                                 entry = entry,
-                                keterangan = "${entry.kind.label} · menunggu jawaban",
+                                keterangan = "${entry.kind.label} · belum dijawab",
                                 onOpenProfile = { onOpenProfile(entry.userId) },
                             ) {
                                 PilTombol("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground, enabled = busyId != entry.id) {
@@ -338,7 +338,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                 }
 
                 else -> {
-                    item(key = "judul-cari") { JudulBagian("Cari Orang", null, "Ajak teman untuk jadi pasangan, sahabat, dan lainnya") }
+                    item(key = "judul-cari") { JudulBagian("Cari Teman", null, "Ajak temanmu jadi pasangan, sahabat, atau saudara") }
                     item {
                         BasicTextField(
                             value = query,
