@@ -243,8 +243,6 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
 
             when (tab) {
                 TAB_HUBUNGAN -> {
-                    // Pratinjau yang sama dengan banner di Explore dan bagian Afinitas di profil.
-                    item(key = "pratinjau") { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
                     if (aktif.isEmpty()) {
                         item {
                             InfoCard(
@@ -275,6 +273,9 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                             }
                         }
                     }
+                    // Pratinjau (sama dengan banner di Explore dan bagian Afinitas di profil) ada di
+                    // bawah daftar hubungan, bukan di atas semuanya.
+                    item(key = "pratinjau") { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
                 }
 
                 TAB_PERMINTAAN -> {
