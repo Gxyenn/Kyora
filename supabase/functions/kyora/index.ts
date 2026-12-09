@@ -3105,6 +3105,38 @@ function tanggalDonasi(v: unknown): string {
   return Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString();
 }
 
+/** Operasi sekali pakai untuk membersihkan DM pasangan yang tidak lagi berteman. */
+async function hapusChatTanpaTeman(): Promise<number> {
+  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  if (!dbUrl) throw new Error("SUPABASE_DB_URL tidak tersedia");
+  const db = postgres(dbUrl, { max: 1, prepare: false });
+  try {
+    const hasil = await db.unsafe(`
+      WITH kunci AS (
+        SELECT pg_advisory_xact_lock(20261210)
+      ), deleted AS (
+        DELETE FROM public.inbox AS i
+        USING kunci
+        WHERE i.kind = 'chat'
+          AND NOT EXISTS (
+            SELECT 1
+            FROM public.friendships AS f
+            WHERE f.status = 'accepted'
+              AND (
+                (f.requester_id = i.from_id AND f.addressee_id = i.user_id)
+                OR (f.requester_id = i.user_id AND f.addressee_id = i.from_id)
+              )
+          )
+        RETURNING i.id
+      )
+      SELECT count(*)::integer AS deleted_count FROM deleted
+    `);
+    return Number(hasil[0]?.deleted_count ?? 0);
+  } finally {
+    await db.end();
+  }
+}
+
 Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
 
@@ -3177,6 +3209,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
     await siapkanSkemaSync().catch(() => {});
     await siapkanSkemaTeman().catch(() => {});
+
+    // Rute sementara ini hanya dipanggil oleh langkah deploy sekali pakai, memakai token app.
+    if (path === "/maintenance/cleanup-unfriended-dms" && method === "POST") {
+      if (!API_TOKEN) return fail(503, "KYORA_API_TOKEN belum dikonfigurasi");
+      await siapkanSkemaSync();
+      await siapkanSkemaTeman();
+      return ok({ deleted_count: await hapusChatTanpaTeman() });
+    }
 
 
     /* ------------------------------------------------------------------------ upload ---- */
