@@ -1372,6 +1372,34 @@ class KyoraRepo(context: Context) {
         )
     }
 
+    /** Simpan kabar Afinitas dari FCM ke notifikasi Home secara lokal saja. */
+    fun catatAfinitasLokal(
+        eventId: String,
+        judul: String,
+        isi: String,
+        relationId: String,
+        aksi: String,
+        dariId: String,
+        dariNama: String,
+        dariAvatar: String,
+        dariPeran: String,
+        dariFrame: String,
+    ) {
+        notifikasiLokal = NotifikasiLokal.tambahAfinitas(
+            prefsNotif,
+            eventId = eventId,
+            judul = judul,
+            isi = isi,
+            relationId = relationId,
+            aksi = aksi,
+            dariId = dariId,
+            dariNama = dariNama,
+            dariAvatar = dariAvatar,
+            dariPeran = dariPeran,
+            dariFrame = dariFrame,
+        )
+    }
+
     /**
      * Pindahkan notifikasi balasan lama (yang dulu tersimpan di tabel `inbox`) ke daftar lokal.
      *

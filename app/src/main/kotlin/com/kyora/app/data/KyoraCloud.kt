@@ -574,6 +574,45 @@ class KyoraCloud {
         parseAppUsers(call("GET", "/chat/search?q=${enc(query)}").optJSONArray("data"))
     }
 
+    /** Snapshot permintaan dan hubungan milik akun yang sedang masuk. */
+    suspend fun affinityState(): Result<AffinityState> = runCatching {
+        parseAffinityState(call("GET", "/affinity").optJSONObject("data"))
+    }
+
+    /** Hubungan publik sebuah profil dan status relasi antara profil itu dengan pemilik akun. */
+    suspend fun affinityProfile(id: String): Result<AffinityProfile> = runCatching {
+        parseAffinityProfile(call("GET", "/affinity/profile?id=${enc(id)}").optJSONObject("data"))
+    }
+
+    suspend fun requestAffinity(targetId: String, kind: AffinityKind): Result<Unit> = runCatching {
+        call("POST", "/affinity/request", JSONObject().put("target_id", targetId).put("kind", kind.wire))
+        Unit
+    }
+
+    suspend fun decideAffinity(id: String, kind: AffinityKind, accept: Boolean): Result<Unit> = runCatching {
+        call("POST", "/affinity/decision", JSONObject().put("id", id).put("kind", kind.wire).put("accept", accept))
+        Unit
+    }
+
+    suspend fun cancelAffinity(id: String): Result<Unit> = runCatching {
+        call("POST", "/affinity/cancel", JSONObject().put("id", id))
+        Unit
+    }
+
+    suspend fun endAffinity(id: String): Result<Unit> = runCatching {
+        call("POST", "/affinity/end", JSONObject().put("id", id))
+        Unit
+    }
+
+    suspend fun setAffinityPreferences(publicEnabled: Boolean, requestsEnabled: Boolean): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/affinity/preferences",
+            JSONObject().put("public", publicEnabled).put("requests_enabled", requestsEnabled),
+        )
+        Unit
+    }
+
     /** Kartu profil publik satu pengguna (dipakai saat nama di komentar ditekan). */
     suspend fun publicProfile(id: String): Result<PublicProfile?> = runCatching {
         parsePublicProfile(call("GET", "/people?id=${enc(id)}").optJSONObject("data"))
@@ -1087,6 +1126,8 @@ data class AppUser(
     val levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
     val donorRank: Int = 0,
+    /** Apakah pengguna ini menerima permintaan Afinitas baru. */
+    val affinityRequestsEnabled: Boolean = true,
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { email.substringBefore('@') }
@@ -1135,6 +1176,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             publicId = o.optString("public_id"),
             levelRank = o.optInt("leader_level_rank", 0),
             donorRank = o.optInt("leader_donor_rank", 0),
+            affinityRequestsEnabled = o.optBoolean("affinity_requests_enabled", true),
         )
     }
 }

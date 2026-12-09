@@ -57,6 +57,21 @@ class KyoraMessagingService : FirebaseMessagingService() {
                     dariFrame = data["bingkai"].orEmpty(),
                 )
             }
+        } else if (data["jenis"] == PushRouter.JENIS_AFINITAS) {
+            CoroutineScope(Dispatchers.Main).launch {
+                KyoraApplication.repo.catatAfinitasLokal(
+                    eventId = data["event_id"].orEmpty(),
+                    judul = judul,
+                    isi = isi,
+                    relationId = data["relasi"].orEmpty(),
+                    aksi = data["aksi"].orEmpty(),
+                    dariId = data["dari"].orEmpty(),
+                    dariNama = data["nama"].orEmpty(),
+                    dariAvatar = data["avatar"].orEmpty(),
+                    dariPeran = data["peran"].orEmpty(),
+                    dariFrame = data["bingkai"].orEmpty(),
+                )
+            }
         }
 
         // `data` membawa tujuan notifikasi (jenis, episode/komentar, atau id pengirim chat).

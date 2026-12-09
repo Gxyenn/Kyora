@@ -5,12 +5,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * **Kotak notifikasi lokal** — daftar "komentarmu dibalas" yang disimpan **di perangkat saja**.
+ * **Kotak notifikasi lokal** — kabar balasan komentar dan peristiwa Afinitas disimpan **di perangkat saja**.
  *
  * Sebelumnya setiap balasan komentar ditulis sebagai satu baris di tabel `inbox` (database).
  * Isinya cuma memberi tahu ("si A membalas komentarmu"), jadi tidak perlu ikut dihitung server,
  * tidak perlu disinkronkan antar perangkat, dan tidak perlu menyisakan data lama di database.
- * Sekarang kabar seperti itu cukup disimpan di `SharedPreferences`.
+ * Kabar komentar disimpan di `SharedPreferences`; pemberitahuan alur Afinitas juga hanya berupa
+ * salinan lokal. Data permintaan dan hubungan Afinitas tetap tersimpan di server sebagai data inti.
  *
  * Yang **tetap** di database hanya pesan yang benar-benar berisi dan perlu dibalas: percakapan
  * pribadi (`kind = chat`) dan masukan pengguna (`kind = feedback`). Keduanya tetap dibaca lewat
@@ -100,6 +101,43 @@ object NotifikasiLokal {
             it.refId == komentarId && komentarId.isNotBlank()
         }
         val hasil = baru.take(MAKS)
+        simpan(prefs, hasil)
+        return hasil
+    }
+
+    /** Catat peristiwa Afinitas dari push hanya di perangkat, dengan id stabil untuk deduplikasi. */
+    fun tambahAfinitas(
+        prefs: SharedPreferences,
+        eventId: String,
+        judul: String,
+        isi: String,
+        relationId: String,
+        aksi: String,
+        dariId: String,
+        dariNama: String,
+        dariAvatar: String,
+        dariPeran: String,
+        dariFrame: String,
+    ): List<InboxItem> {
+        val localId = "lokal-afinitas-${eventId.ifBlank { System.currentTimeMillis().toString() }}"
+        val item = InboxItem(
+            id = localId,
+            kind = "affinity",
+            title = judul,
+            body = isi,
+            refId = relationId,
+            refSlug = aksi,
+            fromId = dariId,
+            fromName = dariNama.ifBlank { "Pengguna" },
+            fromAvatar = dariAvatar.takeIf { it.isNotBlank() },
+            isRead = false,
+            createdAt = System.currentTimeMillis(),
+            fromRole = dariPeran,
+            fromAvatarFrame = dariFrame,
+        )
+        val hasil = (listOf(item) + muat(prefs).filterNot { it.id == localId })
+            .sortedByDescending { it.createdAt }
+            .take(MAKS)
         simpan(prefs, hasil)
         return hasil
     }

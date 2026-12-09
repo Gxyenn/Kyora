@@ -40,6 +40,54 @@ enum class UserRole(val wire: String) {
     }
 }
 
+/** Jenis relasi yang bisa diminta di fitur Afinitas. */
+enum class AffinityKind(val wire: String, val label: String, val limit: Int) {
+    PARTNER("partner", "Pasangan", 1),
+    FRIEND("friend", "Sahabat", 5),
+    SIBLING("sibling", "Saudara", 5),
+    TRUSTED("trusted", "Orang kepercayaan", 5);
+
+    companion object {
+        fun fromWire(value: String) = entries.firstOrNull { it.wire == value } ?: FRIEND
+    }
+}
+
+/** Hubungan aktif atau permintaan satu pengguna dengan orang lain. */
+data class AffinityEntry(
+    val id: String,
+    val userId: String,
+    val publicId: String = "",
+    val name: String,
+    val avatarUrl: String? = null,
+    val role: UserRole = UserRole.MEMBER,
+    val tag: String = "",
+    val isDeveloper: Boolean = false,
+    val avatarFrame: String = "",
+    val kind: AffinityKind = AffinityKind.FRIEND,
+    val status: String,
+    val fromMe: Boolean,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+)
+
+/** Snapshot Afinitas milik akun yang sedang masuk. */
+data class AffinityState(
+    val publicEnabled: Boolean = true,
+    val requestsEnabled: Boolean = true,
+    val incoming: List<AffinityEntry> = emptyList(),
+    val outgoing: List<AffinityEntry> = emptyList(),
+    val active: List<AffinityEntry> = emptyList(),
+)
+
+/** Tampilan relasi pada profil publik dan status relasi pemilik yang sedang melihatnya. */
+data class AffinityProfile(
+    val visible: Boolean = false,
+    val relationships: List<AffinityEntry> = emptyList(),
+    val pair: AffinityEntry? = null,
+    val canRequest: Boolean = false,
+    val requestEnabled: Boolean = true,
+)
+
 /** Profil pengguna Kyora — cerminan baris tabel `users` di Supabase. */
 data class KyoraUser(
     /** Google `sub` — id stabil, dipakai sebagai PRIMARY KEY. */

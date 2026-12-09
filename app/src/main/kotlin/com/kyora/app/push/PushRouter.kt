@@ -18,6 +18,9 @@ object PushRouter {
     /** Jenis balasan komentar — sama persis dengan yang dikirim server. */
     const val JENIS_KOMENTAR = "komentar"
 
+    /** Permintaan atau perubahan hubungan Afinitas. */
+    const val JENIS_AFINITAS = "afinitas"
+
     /** Jenis pesan pribadi — sama persis dengan yang dikirim server. */
     const val JENIS_CHAT = "chat"
 
@@ -54,6 +57,8 @@ object PushRouter {
          * karena pesan yang dibalas itu yang paling ingin dilihat pengguna.
          */
         val dibalas: String = "",
+        val relasi: String = "",
+        val aksi: String = "",
     )
 
     /** Tujuan yang menunggu diproses lapisan navigasi. */
@@ -94,8 +99,10 @@ object PushRouter {
             room = baca("room"),
             pesan = baca("pesan"),
             dibalas = baca("dibalas"),
+            relasi = baca("relasi"),
+            aksi = baca("aksi"),
         )
-        listOf("jenis", "episode", "komentar", "dari", "room", "pesan", "dibalas").forEach { nama ->
+        listOf("jenis", "episode", "komentar", "dari", "room", "pesan", "dibalas", "relasi", "aksi").forEach { nama ->
             i.removeExtra(EXTRA_PREFIX + nama)
             i.removeExtra(nama)
         }

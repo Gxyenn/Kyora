@@ -195,6 +195,7 @@ object PushNotifier {
             builder.setSubText(
                 when {
                     jenis == PushRouter.JENIS_PENGUMUMAN -> "Pengumuman"
+                    jenis == PushRouter.JENIS_AFINITAS -> "Afinitas"
                     jenis == PushRouter.JENIS_BALASAN_GLOBAL -> "Balasan di Chat Global"
                     jenis == PushRouter.JENIS_FEEDBACK -> "Masukan pengguna"
                     jenis == PushRouter.JENIS_PERMINTAAN -> "Persetujuan admin"
@@ -287,6 +288,7 @@ object PushNotifier {
     private fun ikonUntuk(jenis: String): Int = when (jenis) {
         PushRouter.JENIS_CHAT, PushRouter.JENIS_BALASAN_GLOBAL -> R.drawable.ic_stat_chat
         PushRouter.JENIS_KOMENTAR -> R.drawable.ic_stat_reply
+        PushRouter.JENIS_AFINITAS -> R.drawable.ic_stat_kyora
         PushRouter.JENIS_PENGUMUMAN -> R.drawable.ic_stat_announce
         PushRouter.JENIS_FEEDBACK -> R.drawable.ic_stat_feedback
         else -> R.drawable.ic_stat_kyora
@@ -327,7 +329,7 @@ object PushNotifier {
 
     /** Id notifikasi stabil per percakapan/komentar, supaya tidak menumpuk. */
     private fun notifId(jenis: String, data: Map<String, String>): Int {
-        val kunci = jenis + "|" + (data["room"].orEmpty().ifBlank { data["dari"].orEmpty() }.ifBlank {
+        val kunci = jenis + "|" + (data["event_id"].orEmpty().ifBlank { data["room"].orEmpty() }.ifBlank { data["dari"].orEmpty() }.ifBlank {
             data["episode"].orEmpty().ifBlank { data["komentar"].orEmpty() }
         })
         return if (kunci == "|") System.currentTimeMillis().toInt() else kunci.hashCode()

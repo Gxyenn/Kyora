@@ -55,16 +55,17 @@ import com.kyora.app.ui.theme.kacaCair
  *
  *  1. **Balasan komentar** — siapa membalas komentar kita di episode mana. Mengetuknya membuka
  *     halaman episode itu.
+ *  2. **Afinitas** — permintaan atau perubahan hubungan. Mengetuknya membuka halaman Afinitas.
  *
- * Panel ini **hanya** menampilkan notifikasi komentar. Pesan chat pribadi tidak lagi bercampur di
- * sini — percakapan punya tempatnya sendiri di **Chat Manager** (ikon chat di beranda), sehingga
- * lonceng selalu berarti satu hal: ada komentar yang menunggumu.
+ * Pesan chat pribadi tidak lagi bercampur di sini — percakapan punya tempatnya sendiri di
+ * **Chat Manager** (ikon chat di beranda). Pemberitahuan Afinitas disimpan lokal di perangkat.
  */
 @Composable
 fun NotificationSheet(
     state: InboxState,
     onDismiss: () -> Unit,
     onOpenReply: (InboxItem) -> Unit,
+    onOpenAffinity: (InboxItem) -> Unit = {},
     onReadAll: () -> Unit,
     /** Membuka Chat Manager dari dalam panel — percakapan tidak lagi ditampilkan di sini. */
     onOpenChatManager: () -> Unit = {},
@@ -99,7 +100,7 @@ fun NotificationSheet(
                     Text("Belum ada notifikasi", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Balasan komentar dan pesan dari Developer akan muncul di sini.",
+                        "Balasan komentar dan kabar Afinitas akan muncul di sini.",
                         color = KyoraMutedForeground,
                         fontSize = 10.5.sp,
                     )
@@ -135,6 +136,18 @@ fun NotificationSheet(
             }
         }
 
+        if (state.affinities.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            SectionLabel("Afinitas")
+            state.affinities.forEach { item ->
+                AffinityNoticeRow(
+                    item = item,
+                    onClick = { onOpenAffinity(item) },
+                    onDelete = { onDelete(item) },
+                )
+            }
+        }
+
         // Pintu masuk ke percakapan: satu baris, bukan daftar campuran. Dengan begitu lonceng
         // tetap khusus komentar, sementara chat tetap bisa dijangkau dari sini.
         Spacer(Modifier.height(10.dp))
@@ -149,6 +162,36 @@ fun NotificationSheet(
             color = KyoraMutedForeground.copy(alpha = 0.8f),
             fontSize = 9.5.sp,
         )
+    }
+}
+
+@Composable
+private fun AffinityNoticeRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp, potong = false)
+            .clickable(onClick = onClick)
+            .padding(11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UserAvatar(item.fromAvatar, item.fromName, size = 34.dp, frameStyle = item.fromAvatarFrame.ifBlank { null })
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.title.ifBlank { "Kabar Afinitas" }, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(item.body, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            Text(waktuRingkas(item.createdAt), color = KyoraMutedForeground, fontSize = 9.5.sp)
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(KyoraIcons.Close, contentDescription = "Hapus notifikasi", tint = KyoraRose.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+        }
     }
 }
 

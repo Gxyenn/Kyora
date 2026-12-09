@@ -563,6 +563,8 @@ function siapkanSkemaDonasi(): Promise<void> {
   return skemaDonasiSiap;
 }
 
+const SKEMA_AFINITAS = "-- Hubungan Afinitas Kyora: permintaan dua arah, batas relasi, dan preferensi profil.\nSELECT pg_advisory_xact_lock(20261208);\n\nALTER TABLE public.users\n  ADD COLUMN IF NOT EXISTS affinity_public BOOLEAN NOT NULL DEFAULT TRUE,\n  ADD COLUMN IF NOT EXISTS affinity_requests_enabled BOOLEAN NOT NULL DEFAULT TRUE;\n\nCREATE TABLE IF NOT EXISTS public.affinity_relationships (\n  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n  from_user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,\n  to_user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,\n  kind TEXT NOT NULL CHECK (kind IN ('partner', 'friend', 'sibling', 'trusted')),\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled', 'ended')),\n  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n  closed_at TIMESTAMPTZ,\n  CHECK (from_user_id <> to_user_id)\n);\nCREATE INDEX IF NOT EXISTS affinity_from_idx ON public.affinity_relationships(from_user_id, status, created_at DESC);\nCREATE INDEX IF NOT EXISTS affinity_to_idx ON public.affinity_relationships(to_user_id, status, created_at DESC);\nCREATE UNIQUE INDEX IF NOT EXISTS affinity_open_pair_idx\n  ON public.affinity_relationships (LEAST(from_user_id, to_user_id), GREATEST(from_user_id, to_user_id))\n  WHERE status IN ('pending', 'accepted');\nALTER TABLE public.affinity_relationships ENABLE ROW LEVEL SECURITY;\nREVOKE ALL ON public.affinity_relationships FROM anon, authenticated;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_request(p_actor TEXT, p_target TEXT, p_kind TEXT)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE\n  v_enabled BOOLEAN;\n  v_last TIMESTAMPTZ;\n  v_id UUID;\n  v_limit INTEGER;\nBEGIN\n  IF p_actor = p_target THEN RETURN jsonb_build_object('ok', false, 'error', 'Kamu tidak bisa mengirim permintaan ke diri sendiri.'); END IF;\n  IF p_kind IS NULL OR p_kind NOT IN ('partner', 'friend', 'sibling', 'trusted') THEN RETURN jsonb_build_object('ok', false, 'error', 'Jenis hubungan tidak dikenal.'); END IF;\n  v_limit := CASE p_kind WHEN 'partner' THEN 1 ELSE 5 END;\n  PERFORM id FROM public.users WHERE id IN (p_actor, p_target) ORDER BY id FOR UPDATE;\n  IF (SELECT count(*) FROM public.users WHERE id IN (p_actor, p_target)) <> 2 THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Akun tidak ditemukan.');\n  END IF;\n  SELECT affinity_requests_enabled INTO v_enabled FROM public.users WHERE id = p_target;\n  IF NOT COALESCE(v_enabled, TRUE) THEN RETURN jsonb_build_object('ok', false, 'error', 'Pengguna ini sedang tidak menerima permintaan afinitas.'); END IF;\n  IF EXISTS (SELECT 1 FROM public.affinity_relationships WHERE LEAST(from_user_id, to_user_id) = LEAST(p_actor, p_target) AND GREATEST(from_user_id, to_user_id) = GREATEST(p_actor, p_target) AND status IN ('pending', 'accepted')) THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Sudah ada permintaan atau hubungan aktif dengan pengguna ini.');\n  END IF;\n  SELECT max(closed_at) INTO v_last FROM public.affinity_relationships\n    WHERE LEAST(from_user_id, to_user_id) = LEAST(p_actor, p_target)\n      AND GREATEST(from_user_id, to_user_id) = GREATEST(p_actor, p_target)\n      AND status IN ('declined', 'ended');\n  IF v_last IS NOT NULL AND v_last > now() - interval '24 hours' THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Tunggu 24 jam setelah penolakan atau hubungan berakhir untuk mengirim permintaan baru.');\n  END IF;\n  IF (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = p_kind AND (from_user_id = p_actor OR to_user_id = p_actor)) >= v_limit\n     OR (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = p_kind AND (from_user_id = p_target OR to_user_id = p_target)) >= v_limit THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Slot untuk jenis hubungan ini sudah penuh.');\n  END IF;\n  INSERT INTO public.affinity_relationships(from_user_id, to_user_id, kind)\n    VALUES (p_actor, p_target, p_kind) RETURNING id INTO v_id;\n  RETURN jsonb_build_object('ok', true, 'id', v_id);\nEXCEPTION WHEN unique_violation THEN\n  RETURN jsonb_build_object('ok', false, 'error', 'Sudah ada permintaan atau hubungan aktif dengan pengguna ini.');\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_decide(p_actor TEXT, p_id UUID, p_accept BOOLEAN)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE\n  v_row public.affinity_relationships%ROWTYPE;\n  v_limit INTEGER;\nBEGIN\n  SELECT * INTO v_row FROM public.affinity_relationships WHERE id = p_id;\n  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan tidak ditemukan.'); END IF;\n  PERFORM id FROM public.users WHERE id IN (v_row.from_user_id, v_row.to_user_id) ORDER BY id FOR UPDATE;\n  SELECT * INTO v_row FROM public.affinity_relationships WHERE id = p_id FOR UPDATE;\n  IF v_row.to_user_id <> p_actor OR v_row.status <> 'pending' THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan ini sudah tidak tersedia.'); END IF;\n  IF NOT p_accept THEN\n    UPDATE public.affinity_relationships SET status = 'declined', updated_at = now(), closed_at = now() WHERE id = p_id;\n    RETURN jsonb_build_object('ok', true, 'status', 'declined', 'other_id', v_row.from_user_id);\n  END IF;\n  v_limit := CASE v_row.kind WHEN 'partner' THEN 1 ELSE 5 END;\n  IF (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = v_row.kind AND (from_user_id = v_row.from_user_id OR to_user_id = v_row.from_user_id)) >= v_limit\n     OR (SELECT count(*) FROM public.affinity_relationships WHERE status = 'accepted' AND kind = v_row.kind AND (from_user_id = v_row.to_user_id OR to_user_id = v_row.to_user_id)) >= v_limit THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Slot untuk jenis hubungan ini sudah penuh.');\n  END IF;\n  UPDATE public.affinity_relationships SET status = 'accepted', updated_at = now(), closed_at = NULL WHERE id = p_id;\n  RETURN jsonb_build_object('ok', true, 'status', 'accepted', 'other_id', v_row.from_user_id);\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_cancel(p_actor TEXT, p_id UUID)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE v_other TEXT;\nBEGIN\n  UPDATE public.affinity_relationships SET status = 'cancelled', updated_at = now(), closed_at = now()\n    WHERE id = p_id AND from_user_id = p_actor AND status = 'pending' RETURNING to_user_id INTO v_other;\n  IF v_other IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'Permintaan ini sudah tidak tersedia.'); END IF;\n  RETURN jsonb_build_object('ok', true, 'status', 'cancelled', 'other_id', v_other);\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_end(p_actor TEXT, p_id UUID)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nDECLARE v_row public.affinity_relationships%ROWTYPE;\nBEGIN\n  SELECT * INTO v_row FROM public.affinity_relationships WHERE id = p_id;\n  IF NOT FOUND OR v_row.status <> 'accepted' OR p_actor NOT IN (v_row.from_user_id, v_row.to_user_id) THEN\n    RETURN jsonb_build_object('ok', false, 'error', 'Hubungan ini sudah tidak tersedia.');\n  END IF;\n  PERFORM id FROM public.users WHERE id IN (v_row.from_user_id, v_row.to_user_id) ORDER BY id FOR UPDATE;\n  UPDATE public.affinity_relationships SET status = 'ended', updated_at = now(), closed_at = now()\n    WHERE id = p_id AND status = 'accepted';\n  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Hubungan ini sudah tidak tersedia.'); END IF;\n  RETURN jsonb_build_object('ok', true, 'status', 'ended', 'other_id', CASE WHEN p_actor = v_row.from_user_id THEN v_row.to_user_id ELSE v_row.from_user_id END);\nEND;\n$$;\n\nCREATE OR REPLACE FUNCTION public.kyora_affinity_preferences(p_actor TEXT, p_public BOOLEAN, p_requests BOOLEAN)\nRETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$\nBEGIN\n  UPDATE public.users SET affinity_public = p_public, affinity_requests_enabled = p_requests WHERE id = p_actor;\n  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'Profil tidak ditemukan.'); END IF;\n  RETURN jsonb_build_object('ok', true, 'public', p_public, 'requests_enabled', p_requests);\nEND;\n$$;\n\nREVOKE ALL ON FUNCTION public.kyora_affinity_request(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_decide(TEXT, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_cancel(TEXT, UUID) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_end(TEXT, UUID) FROM PUBLIC, anon, authenticated;\nREVOKE ALL ON FUNCTION public.kyora_affinity_preferences(TEXT, BOOLEAN, BOOLEAN) FROM PUBLIC, anon, authenticated;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_request(TEXT, TEXT, TEXT) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_decide(TEXT, UUID, BOOLEAN) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_cancel(TEXT, UUID) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_end(TEXT, UUID) TO service_role;\nGRANT EXECUTE ON FUNCTION public.kyora_affinity_preferences(TEXT, BOOLEAN, BOOLEAN) TO service_role;\n\nNOTIFY pgrst, 'reload schema';\n";
+
 const SKEMA_SYNC = `
 SELECT pg_advisory_xact_lock(20261208);
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS dev_tag_style   TEXT NOT NULL DEFAULT '';
@@ -659,6 +661,8 @@ function siapkanSkemaSync(): Promise<void> {
     const db = postgres(dbUrl, { max: 1, prepare: false });
     try {
       await db.unsafe(SKEMA_SYNC);
+      await db.unsafe(SKEMA_AFINITAS);
+      await new Promise((r) => setTimeout(r, 1500));
     } finally {
       await db.end();
     }
@@ -697,6 +701,84 @@ async function rows<T = any>(path: string, init?: RequestInit): Promise<T[]> {
   const text = await res.text();
   if (!res.ok) throw new Error(text || `HTTP ${res.status}`);
   return text ? (JSON.parse(text) as T[]) : [];
+}
+
+// deno-lint-ignore no-explicit-any
+async function rpcJson(name: string, payload: Record<string, unknown>): Promise<any> {
+  const res = await rest(`rpc/${name}`, { method: "POST", body: JSON.stringify(payload) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(text || `RPC ${name} gagal`);
+  return text ? JSON.parse(text) : {};
+}
+
+const batasAfinitas = (kind: string) => kind === "partner" ? 1 : 5;
+const namaJenisAfinitas = (kind: string) => ({
+  partner: "pasangan",
+  friend: "sahabat",
+  sibling: "saudara",
+  trusted: "orang kepercayaan",
+} as Record<string, string>)[kind] ?? "hubungan";
+
+// deno-lint-ignore no-explicit-any
+async function penggunaAfinitas(ids: string[]): Promise<Map<string, any>> {
+  const unik = [...new Set(ids.filter(Boolean))];
+  if (!unik.length) return new Map();
+  const found = await rows(
+    `users?select=id,public_id,name,username,avatar_url,role,email,tag,is_developer,avatar_frame&` +
+      `id=in.(${unik.map(enc).join(",")})&limit=${unik.length}`,
+  );
+  return new Map((found as any[]).map((u) => [String(u.id), u]));
+}
+
+// deno-lint-ignore no-explicit-any
+function bentukAfinitas(r: any, actor: string, users: Map<string, any>) {
+  const otherId = String(r.from_user_id) === actor ? String(r.to_user_id) : String(r.from_user_id);
+  const u = users.get(otherId) ?? {};
+  return {
+    id: String(r.id ?? ""),
+    user_id: otherId,
+    public_id: u.public_id ?? "",
+    name: namaTampil(u) || "Pengguna",
+    avatar_url: proxyAvatar(u.avatar_url),
+    role: resolveRole(u.email, u.role),
+    tag: u.tag ?? "",
+    is_developer: isDeveloperRow(u),
+    avatar_frame: bingkaiSah(u),
+    kind: String(r.kind ?? ""),
+    status: String(r.status ?? ""),
+    from_me: String(r.from_user_id) === actor,
+    created_at: ms(r.created_at),
+    updated_at: ms(r.updated_at),
+  };
+}
+
+// deno-lint-ignore no-explicit-any
+async function kirimKabarAfinitas(userId: string, actorId: string, relationId: string, action: string, kind: string) {
+  try {
+    const actor = (await penggunaAfinitas([actorId])).get(actorId) ?? {};
+    const name = namaTampil(actor) || "Pengguna Kyora";
+    const label = namaJenisAfinitas(kind);
+    const text = action === "request"
+      ? `${name} mengajakmu menjalin hubungan sebagai ${label}.`
+      : action === "accepted"
+      ? `${name} menerima permintaan hubungan sebagai ${label}.`
+      : action === "declined"
+      ? `${name} menolak permintaan hubungan sebagai ${label}.`
+      : `${name} mengakhiri hubungan sebagai ${label}.`;
+    await pushKeUser(userId, "Kabar Afinitas", text, {
+      jenis: "afinitas",
+      aksi: action,
+      relasi: relationId,
+      dari: actorId,
+      event_id: `${relationId}:${action}:${Date.now()}`,
+      nama: name,
+      avatar: proxyAvatar(actor.avatar_url),
+      peran: resolveRole(actor.email, actor.role),
+      bingkai: bingkaiSah(actor),
+    });
+  } catch (err) {
+    console.error("[kyora] kabar afinitas gagal:", (err as Error).message);
+  }
 }
 
 
@@ -3985,7 +4067,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const cari = String(q.get("q") ?? "").trim().toLowerCase();
       const bolehEmail = false;
       const found = await rows(
-        "users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,leader_level_rank,leader_donor_rank,last_seen_at,created_at" +
+        "users?select=id,public_id,email,name,username,avatar_url,role,tag,avatar_frame,is_developer,dev_tag_style,admin_tag_style,leader_level_rank,leader_donor_rank,affinity_requests_enabled,last_seen_at,created_at" +
           "&order=last_seen_at.desc.nullslast,created_at.desc&limit=200",
       );
       const daftar = (found as any[])
@@ -4005,6 +4087,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           avatar_frame: bingkaiSah(u),
           leader_level_rank: Number(u.leader_level_rank) || 0,
           leader_donor_rank: Number(u.leader_donor_rank) || 0,
+          affinity_requests_enabled: u.affinity_requests_enabled !== false,
         }))
         .filter((u) => {
           if (!cari) return true;
@@ -4028,6 +4111,138 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         )
         : [];
       return ok((persis.length ? persis : daftar).slice(0, cari ? 40 : 20));
+    }
+
+    /* ---------------------------------------------------------------------- afinitas ---- */
+    if (path === "/affinity" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const [found, prefs] = await Promise.all([
+        rows(`affinity_relationships?select=*&or=(from_user_id.eq.${enc(me.sub)},to_user_id.eq.${enc(me.sub)})&order=created_at.desc&limit=200`),
+        rows(`users?select=affinity_public,affinity_requests_enabled&id=eq.${enc(me.sub)}&limit=1`),
+      ]);
+      // deno-lint-ignore no-explicit-any
+      const daftar = found as any[];
+      const users = await penggunaAfinitas(daftar.map((r) => String(r.from_user_id) === me.sub ? String(r.to_user_id) : String(r.from_user_id)));
+      // deno-lint-ignore no-explicit-any
+      const mapped = daftar.map((r) => bentukAfinitas(r, me.sub, users));
+      const pref = prefs[0] ?? {};
+      return ok({
+        public_enabled: pref.affinity_public !== false,
+        requests_enabled: pref.affinity_requests_enabled !== false,
+        incoming: mapped.filter((r) => r.status === "pending" && !r.from_me),
+        outgoing: mapped.filter((r) => r.status === "pending" && r.from_me),
+        active: mapped.filter((r) => r.status === "accepted"),
+      });
+    }
+
+    if (path === "/affinity/profile" && method === "GET") {
+      const me = await identify(req, q.get("sub"), q.get("email"));
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(q.get("id") ?? "");
+      if (!id) return fail(400, "Parameter id wajib");
+      let found = await rows(`users?select=id,public_id,name,username,avatar_url,role,email,tag,is_developer,avatar_frame,affinity_public,affinity_requests_enabled&id=eq.${enc(id)}&limit=1`);
+      if (!found.length && /^\d{1,9}$/.test(id)) {
+        found = await rows(`users?select=id,public_id,name,username,avatar_url,role,email,tag,is_developer,avatar_frame,affinity_public,affinity_requests_enabled&public_id=eq.${enc(id)}&limit=1`);
+      }
+      if (!found.length) return fail(404, "Pengguna tidak ditemukan");
+      // deno-lint-ignore no-explicit-any
+      const target = found[0] as any;
+      const targetId = String(target.id);
+      const self = targetId === me.sub;
+      const pasangan = `and(from_user_id.eq.${enc(me.sub)},to_user_id.eq.${enc(targetId)}),and(from_user_id.eq.${enc(targetId)},to_user_id.eq.${enc(me.sub)})`;
+      const pairRows = await rows(`affinity_relationships?select=*&or=(${pasangan})&order=created_at.desc&limit=1`);
+      const pair = pairRows[0] ?? null;
+      // deno-lint-ignore no-explicit-any
+      let hubungan: any[] = [];
+      if (self || target.affinity_public !== false) {
+        const rels = await rows(`affinity_relationships?select=*&status=eq.accepted&or=(from_user_id.eq.${enc(targetId)},to_user_id.eq.${enc(targetId)})&order=updated_at.desc&limit=20`);
+        // deno-lint-ignore no-explicit-any
+        const rowsRel = rels as any[];
+        const users = await penggunaAfinitas(rowsRel.map((r) => String(r.from_user_id) === targetId ? String(r.to_user_id) : String(r.from_user_id)));
+        hubungan = rowsRel.map((r) => bentukAfinitas(r, targetId, users));
+      }
+      const lastClosed = await rows(
+        `affinity_relationships?select=status,closed_at&or=(${pasangan})&status=in.(declined,ended)&order=closed_at.desc&limit=1`,
+      );
+      const tutupAt = lastClosed[0]?.closed_at ? Date.parse(String(lastClosed[0].closed_at)) : 0;
+      const jeda = tutupAt > Date.now() - 24 * 60 * 60 * 1000;
+      const aktif = pair && ["pending", "accepted"].includes(String(pair.status));
+      return ok({
+        visible: self || target.affinity_public !== false,
+        relationships: hubungan,
+        pair: pair && (aktif || jeda)
+          ? bentukAfinitas(pair, me.sub, new Map([[targetId, target]]))
+          : null,
+        can_request: !self && !aktif && !jeda && target.affinity_requests_enabled !== false,
+        request_enabled: target.affinity_requests_enabled !== false,
+      });
+    }
+
+    if (path === "/affinity/request" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const target = String(payload.target_id ?? "").trim();
+      const kind = String(payload.kind ?? "");
+      const result = await rpcJson("kyora_affinity_request", { p_actor: me.sub, p_target: target, p_kind: kind });
+      if (!result.ok) return fail(409, String(result.error ?? "Permintaan tidak dapat dikirim."));
+      await kirimKabarAfinitas(target, me.sub, String(result.id), "request", kind);
+      return ok({ id: String(result.id), status: "pending" });
+    }
+
+    if (path === "/affinity/decision" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "");
+      const accept = payload.accept === true;
+      const relation = await rows(`affinity_relationships?select=kind&id=eq.${enc(id)}&limit=1`);
+      if (!relation.length) return fail(404, "Permintaan tidak ditemukan.");
+      const result = await rpcJson("kyora_affinity_decide", { p_actor: me.sub, p_id: id, p_accept: accept });
+      if (!result.ok) return fail(409, String(result.error ?? "Permintaan tidak dapat diproses."));
+      await kirimKabarAfinitas(String(result.other_id), me.sub, id, accept ? "accepted" : "declined", String(relation[0].kind));
+      return ok({ status: String(result.status) });
+    }
+
+    if (path === "/affinity/cancel" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const result = await rpcJson("kyora_affinity_cancel", { p_actor: me.sub, p_id: String(payload.id ?? "") });
+      if (!result.ok) return fail(409, String(result.error ?? "Permintaan tidak dapat dibatalkan."));
+      return ok({ status: "cancelled" });
+    }
+
+    if (path === "/affinity/end" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "");
+      const relation = await rows(`affinity_relationships?select=from_user_id,to_user_id,kind&id=eq.${enc(id)}&limit=1`);
+      if (!relation.length) return fail(404, "Hubungan tidak ditemukan.");
+      const item = relation[0];
+      const other = String(item.from_user_id) === me.sub ? String(item.to_user_id) : String(item.from_user_id);
+      const result = await rpcJson("kyora_affinity_end", { p_actor: me.sub, p_id: id });
+      if (!result.ok) return fail(409, String(result.error ?? "Hubungan tidak dapat diakhiri."));
+      await kirimKabarAfinitas(other, me.sub, id, "ended", String(item.kind));
+      return ok({ status: "ended" });
+    }
+
+    if (path === "/affinity/preferences" && method === "POST") {
+      const payload = await readBody();
+      const me = await identify(req, payload.sub, payload.email);
+      if (!me) return fail(401, "Login Google diperlukan");
+      if (typeof payload.public !== "boolean" || typeof payload.requests_enabled !== "boolean") {
+        return fail(400, "Pilihan visibilitas dan permintaan wajib diisi.");
+      }
+      const result = await rpcJson("kyora_affinity_preferences", {
+        p_actor: me.sub,
+        p_public: payload.public,
+        p_requests: payload.requests_enabled,
+      });
+      if (!result.ok) return fail(404, String(result.error ?? "Preferensi tidak dapat disimpan."));
+      return ok({ public_enabled: payload.public, requests_enabled: payload.requests_enabled });
     }
 
     /**

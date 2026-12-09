@@ -42,6 +42,7 @@ data class InboxItem(
     val sticker: String get() = stikerDari(body)
 
     val isReply: Boolean get() = kind == "reply"
+    val isAffinity: Boolean get() = kind == "affinity"
     val isReplying: Boolean get() = replyId.isNotBlank()
 
     /**
@@ -139,6 +140,7 @@ data class InboxState(
 ) {
     val replies: List<InboxItem> get() = items.filter { it.isReply }
     val chats: List<InboxItem> get() = items.filter { it.isChat }
+    val affinities: List<InboxItem> get() = items.filter { it.isAffinity }
 
     /** Hanya chat, satu baris per lawan bicara — pesan terbaru yang menang. */
     val chatPartners: List<InboxItem>
@@ -214,6 +216,57 @@ internal fun parseInboxList(a: JSONArray?): List<InboxItem> =
     a?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parseInboxItem) } }
         .orEmpty()
         .sortedByDescending { it.createdAt }
+
+internal fun parseAffinityEntry(o: JSONObject?): AffinityEntry? {
+    if (o == null) return null
+    val id = o.optString("id")
+    val userId = o.optString("user_id")
+    if (id.isBlank() || userId.isBlank()) return null
+    return AffinityEntry(
+        id = id,
+        userId = userId,
+        publicId = o.optString("public_id"),
+        name = o.optString("name").ifBlank { "Pengguna" },
+        avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+        role = UserRole.fromWire(o.optString("role")),
+        tag = o.optString("tag"),
+        isDeveloper = o.optBoolean("is_developer"),
+        avatarFrame = o.optString("avatar_frame"),
+        kind = AffinityKind.fromWire(o.optString("kind")),
+        status = o.optString("status"),
+        fromMe = o.optBoolean("from_me"),
+        createdAt = o.optLong("created_at"),
+        updatedAt = o.optLong("updated_at"),
+    )
+}
+
+internal fun parseAffinityState(o: JSONObject?): AffinityState {
+    if (o == null) return AffinityState()
+    fun list(key: String) = o.optJSONArray(key)?.let { arr ->
+        (0 until arr.length()).mapNotNull { parseAffinityEntry(arr.optJSONObject(it)) }
+    }.orEmpty()
+    return AffinityState(
+        publicEnabled = o.optBoolean("public_enabled", true),
+        requestsEnabled = o.optBoolean("requests_enabled", true),
+        incoming = list("incoming"),
+        outgoing = list("outgoing"),
+        active = list("active"),
+    )
+}
+
+internal fun parseAffinityProfile(o: JSONObject?): AffinityProfile {
+    if (o == null) return AffinityProfile()
+    val rels = o.optJSONArray("relationships")?.let { arr ->
+        (0 until arr.length()).mapNotNull { parseAffinityEntry(arr.optJSONObject(it)) }
+    }.orEmpty()
+    return AffinityProfile(
+        visible = o.optBoolean("visible"),
+        relationships = rels,
+        pair = parseAffinityEntry(o.optJSONObject("pair")),
+        canRequest = o.optBoolean("can_request"),
+        requestEnabled = o.optBoolean("request_enabled", true),
+    )
+}
 
 internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
     a?.let { arr ->

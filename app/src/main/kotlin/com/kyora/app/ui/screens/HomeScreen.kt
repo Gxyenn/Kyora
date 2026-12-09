@@ -157,6 +157,8 @@ fun HomeScreen(
     onOpenChatManager: () -> Unit = {},
     /** Membuka **Chat Global langsung** (dari header chat global di beranda). */
     onOpenGlobalChat: () -> Unit = {},
+    /** Membuka halaman Afinitas dari kabar hubungan di panel lonceng. */
+    onOpenAffinity: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     // Scope untuk aksi notifikasi (tandai dibaca / hapus) — keduanya fungsi suspend.
@@ -420,6 +422,11 @@ fun HomeScreen(
                 // Buka episodenya sambil membawa id komentar: di sana komentar itu otomatis
                 // dibuka, disorot, dan tampilan bergulir ke sana.
                 if (item.refSlug.isNotBlank()) onOpenEpisode(item.refSlug, item.refId)
+            },
+            onOpenAffinity = { item ->
+                showNotif = false
+                repo.tandaiNotifikasiLokalDibaca(item.id)
+                onOpenAffinity()
             },
             // Percakapan tidak lagi ditampilkan di panel notifikasi; satu baris ini yang
             // mengantarkan ke Chat Manager.

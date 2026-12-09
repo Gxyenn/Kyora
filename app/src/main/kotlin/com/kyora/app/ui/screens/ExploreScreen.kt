@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.LinearEasing
@@ -101,10 +102,11 @@ private class FiturExplore(
 private val FITUR = listOf(
     FiturExplore(
         judul = "Afinitas",
-        keterangan = "Temukan pengguna dengan selera anime yang paling cocok denganmu",
+        keterangan = "Ajukan hubungan, terima permintaan, dan lihat afinitas di profil",
         ikon = KyoraIcons.Favorite,
         warna = Color(0xFFFF6B9D),
-        status = StatusFitur.PENGEMBANGAN,
+        status = StatusFitur.TERSEDIA,
+        siap = true,
     ),
 )
 
@@ -113,8 +115,28 @@ private val FITUR = listOf(
  * Jelajah anime yang lama; katalog anime tetap bisa dibuka lewat Beranda, Cari, Genre, Tipe, dan A–Z.
  */
 @Composable
-fun ExploreScreen(onOpenLeaderboard: (Int) -> Unit = {}) {
+fun ExploreScreen(
+    onOpenLeaderboard: (Int) -> Unit = {},
+    onOpenProfile: (String) -> Unit = {},
+    affinityRequested: Boolean = false,
+    affinityRefreshKey: Int = 0,
+) {
     val context = LocalContext.current
+    var showAffinity by remember { mutableStateOf(false) }
+    LaunchedEffect(affinityRequested) {
+        if (affinityRequested) {
+            showAffinity = true
+        }
+    }
+    BackHandler(enabled = showAffinity) { showAffinity = false }
+    if (showAffinity) {
+        AfinitasScreen(
+            onBack = { showAffinity = false },
+            onOpenProfile = onOpenProfile,
+            refreshKey = affinityRefreshKey,
+        )
+        return
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -140,7 +162,8 @@ fun ExploreScreen(onOpenLeaderboard: (Int) -> Unit = {}) {
         }
         items(FITUR) { fitur ->
             KartuFitur(fitur) {
-                Toast.makeText(context, "${fitur.judul} sedang dalam pengembangan", Toast.LENGTH_SHORT).show()
+                if (fitur.judul == "Afinitas" && fitur.siap) showAffinity = true
+                else Toast.makeText(context, "${fitur.judul} sedang dalam pengembangan", Toast.LENGTH_SHORT).show()
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.kyora.app
 
+import android.widget.Toast
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
@@ -60,6 +61,9 @@ import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.data.DownloadService
 import com.kyora.app.data.Koneksi
 import com.kyora.app.data.PublicProfile
+import com.kyora.app.data.AffinityEntry
+import com.kyora.app.data.AffinityKind
+import com.kyora.app.data.AffinityProfile
 import com.kyora.app.player.MiniPlayer
 import com.kyora.app.player.PlayerHub
 import com.kyora.app.player.findActivity
@@ -697,6 +701,8 @@ private fun KyoraShell(
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val showTabs = route == Routes.MAIN
+    var openAffinityRequested by remember { mutableStateOf(false) }
+    var affinityRefreshKey by remember { mutableIntStateOf(0) }
     // Permintaan membuka Unduhan dari luar (popup offline mode unduhan di root).
     var dimintaUnduhan by remember { mutableStateOf(false) }
     LaunchedEffect(permintaanUnduhan) {
@@ -763,6 +769,7 @@ private fun KyoraShell(
             PushRouter.JENIS_KOMENTAR -> if (target.episode.isNotBlank()) {
                 nav.navigate(Routes.watch(target.episode, target.komentar.ifBlank { null }))
             }
+            PushRouter.JENIS_AFINITAS -> openAffinityRequested = true
             PushRouter.JENIS_CHAT -> if (target.dari.isNotBlank()) {
                 // Perbaikan #4: bila notifikasi ini soal pesan yang dibalas, langsung menuju pesan
                 // itu. Bila id-nya tidak ada (server versi lama), dibuka seperti biasa saja.
@@ -789,6 +796,15 @@ private fun KyoraShell(
     // Keadaan pager di-hoist ke sini supaya perpindahan tab tetap mulus (tanpa recreate halaman)
     // dan halaman yang sedang dibuka tidak hilang saat membuka detail/pemutar.
     val pagerState = rememberPagerState(pageCount = { KyoraTab.entries.size })
+    LaunchedEffect(openAffinityRequested, route) {
+        if (!openAffinityRequested) return@LaunchedEffect
+        if (route != Routes.MAIN) {
+            nav.navigate(Routes.MAIN) { launchSingleTop = true }
+            return@LaunchedEffect
+        }
+        pagerState.animateScrollToPage(KyoraTab.BROWSE.ordinal)
+        openAffinityRequested = false
+    }
     var libraryTab by rememberSaveable { mutableIntStateOf(0) }
     // Dinaikkan setiap kembali ke rute utama, supaya daftar Koleksi ikut diperbarui
     // (mis. setelah menandai bookmark di halaman detail).
@@ -803,9 +819,27 @@ private fun KyoraShell(
     var profileId by remember { mutableStateOf<String?>(null) }
     var profile by remember { mutableStateOf<PublicProfile?>(null) }
     var profileError by remember { mutableStateOf<String?>(null) }
+    var affinityProfile by remember { mutableStateOf<AffinityProfile?>(null) }
     // Komentar + riwayat tonton pemilik profil yang sedang dibuka (dimuat sekali per profil).
     var aktivitasProfil by remember { mutableStateOf<com.kyora.app.data.AktivitasProfil?>(null) }
     var memuatAktivitas by remember { mutableStateOf(false) }
+    LaunchedEffect(profileId, affinityRefreshKey) {
+        val id = profileId ?: return@LaunchedEffect
+        affinityProfile = null
+        repo.cloud.affinityProfile(id).onSuccess { affinityProfile = it }
+    }
+    fun jalankanAksiAfinitas(aksi: suspend () -> Result<Unit>) {
+        val id = profileId ?: return
+        scope.launch {
+            aksi().onSuccess {
+                Toast.makeText(context, "Afinitas diperbarui", Toast.LENGTH_SHORT).show()
+                affinityRefreshKey++
+            }.onFailure {
+                Toast.makeText(context, it.message ?: "Aksi Afinitas gagal", Toast.LENGTH_LONG).show()
+                repo.cloud.affinityProfile(id).onSuccess { affinityProfile = it }
+            }
+        }
+    }
     LaunchedEffect(profileId) {
         val id = profileId ?: return@LaunchedEffect
         aktivitasProfil = null
@@ -948,6 +982,10 @@ private fun KyoraShell(
                     },
                     onOpenDownloads = { nav.navigate(Routes.UNDUHAN) },
                     onOpenLeaderboard = { tab -> nav.navigate(Routes.leaderboard(tab)) },
+                    onOpenAffinity = { openAffinityRequested = true },
+                    affinityRequested = openAffinityRequested,
+                    affinityRefreshKey = affinityRefreshKey,
+                    onOpenProfile = { id -> profileId = id },
                     terkunci = terkunci,
                 )
             }
@@ -1302,6 +1340,20 @@ private fun KyoraShell(
                     },
                     aktivitas = aktivitasProfil,
                     memuatAktivitas = memuatAktivitas,
+                    affinity = affinityProfile,
+                    onAffinityRequest = { kind ->
+                        jalankanAksiAfinitas { repo.cloud.requestAffinity(id, kind) }
+                    },
+                    onAffinityDecision = { entry, accept ->
+                        jalankanAksiAfinitas { repo.cloud.decideAffinity(entry.id, entry.kind, accept) }
+                    },
+                    onAffinityCancel = { entry ->
+                        jalankanAksiAfinitas { repo.cloud.cancelAffinity(entry.id) }
+                    },
+                    onAffinityEnd = { entry ->
+                        jalankanAksiAfinitas { repo.cloud.endAffinity(entry.id) }
+                    },
+                    onOpenAffinityProfile = { otherId -> profileId = otherId },
                     onBukaEpisode = { episodeSlug, komentarId ->
                         profileId = null
                         nav.navigate(Routes.watch(episodeSlug, komentarId))
@@ -1349,6 +1401,10 @@ private fun MainPagerScreen(
     onOpenDownloads: () -> Unit,
     /** Membuka halaman Leaderboard (donatur Saweria). */
     onOpenLeaderboard: (Int) -> Unit,
+    onOpenAffinity: () -> Unit,
+    affinityRequested: Boolean,
+    affinityRefreshKey: Int,
+    onOpenProfile: (String) -> Unit,
     /** Benar bila geseran antar tab harus dimatikan (luring di halaman Unduhan). */
     terkunci: Boolean = false,
 ) {
@@ -1376,9 +1432,15 @@ private fun MainPagerScreen(
                 onOpenEpisode = onOpenEpisodeFromNotif,
                 onOpenChatManager = onOpenChatManager,
                 onOpenGlobalChat = onOpenGlobalChat,
+                onOpenAffinity = onOpenAffinity,
             )
 
-            KyoraTab.BROWSE.ordinal -> ExploreScreen(onOpenLeaderboard = onOpenLeaderboard)
+            KyoraTab.BROWSE.ordinal -> ExploreScreen(
+                onOpenLeaderboard = onOpenLeaderboard,
+                onOpenProfile = onOpenProfile,
+                affinityRequested = affinityRequested,
+                affinityRefreshKey = affinityRefreshKey,
+            )
 
             KyoraTab.SCHEDULE.ordinal -> ScheduleScreen(onOpen = onOpenAnime, onBack = null)
 
