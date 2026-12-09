@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -51,7 +50,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.AffinityEntry
 import com.kyora.app.data.AffinityKind
 import com.kyora.app.data.AffinityState
-import com.kyora.app.data.AppUser
+import com.kyora.app.data.FriendEntry
 import com.kyora.app.data.FriendState
 import com.kyora.app.ui.components.KyoraIdChip
 import com.kyora.app.ui.components.KyoraPageTitle
@@ -65,7 +64,6 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
 import com.kyora.app.ui.theme.kacaCair
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Tab di layar Afinitas: satu tab tampil sekali, jadi layar tidak memanjang ke bawah. */
@@ -79,12 +77,10 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<AffinityState?>(null) }
-    var people by remember { mutableStateOf<List<AppUser>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
-    var searching by remember { mutableStateOf(false) }
     var busyId by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<AppUser?>(null) }
+    var selected by remember { mutableStateOf<FriendEntry?>(null) }
     var endTarget by remember { mutableStateOf<AffinityEntry?>(null) }
     var tab by remember { mutableStateOf(TAB_HUBUNGAN) }
     var showSettings by remember { mutableStateOf(false) }
@@ -100,19 +96,6 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
     }
 
     LaunchedEffect(refreshKey) { refresh() }
-    LaunchedEffect(query, repo.currentUser?.id) {
-        if (repo.currentUser == null) {
-            people = emptyList()
-            searching = false
-            return@LaunchedEffect
-        }
-        searching = true
-        delay(280)
-        repo.cloud.searchPeople(query.trim()).onSuccess { people = it }
-            .onFailure { people = emptyList() }
-        searching = false
-    }
-
     fun runAction(
         id: String = "",
         action: suspend () -> Result<Unit>,
@@ -141,7 +124,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Pilih jenis hubungan untuk ${user.displayName}. Permintaan menunggu persetujuannya.",
+                        "Pilih jenis hubungan untuk ${user.name}. Permintaan menunggu persetujuannya.",
                         fontSize = 13.sp,
                     )
                     // Dua jenis per baris, bukan satu per baris ke bawah.
@@ -153,7 +136,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         selected = null
-                                        runAction(user.id, { repo.cloud.requestAffinity(user.id, kind) }, "Permintaan ${kind.label.lowercase()} terkirim")
+                                        runAction(user.userId, { repo.cloud.requestAffinity(user.userId, kind) }, "Permintaan ${kind.label.lowercase()} terkirim")
                                     },
                                 )
                             }
@@ -250,8 +233,6 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
         if (repo.currentUser == null) {
             item { InfoCard("Masuk ke akun Kyora untuk mengirim dan mengelola permintaan afinitas.") }
         } else {
-            // Pratinjau yang sama dengan banner di Explore dan bagian Afinitas di profil.
-            item { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ChipTab("Hubungan", aktif.size, tab == TAB_HUBUNGAN, Modifier.weight(1f)) { tab = TAB_HUBUNGAN }
@@ -262,6 +243,8 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
 
             when (tab) {
                 TAB_HUBUNGAN -> {
+                    // Pratinjau yang sama dengan banner di Explore dan bagian Afinitas di profil.
+                    item(key = "pratinjau") { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
                     if (aktif.isEmpty()) {
                         item {
                             InfoCard(
@@ -339,7 +322,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                 }
 
                 else -> {
-                    item(key = "judul-cari") { JudulBagian("Cari Teman", null, "Ajak temanmu jadi pasangan, sahabat, atau saudara") }
+                    item(key = "judul-cari") { JudulBagian("Cari Teman", null, "Hanya teman yang bisa diajak jadi pasangan, sahabat, atau saudara") }
                     item {
                         BasicTextField(
                             value = query,
@@ -350,63 +333,30 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                             modifier = Modifier.fillMaxWidth().kacaCair(RoundedCornerShape(15.dp)).padding(horizontal = 13.dp, vertical = 12.dp),
                             decorationBox = { inner ->
                                 Box {
-                                    if (query.isBlank()) Text("Nama, username, atau ID Kyora", color = KyoraMutedForeground, fontSize = 13.sp)
+                                    if (query.isBlank()) Text("Cari nama atau ID temanmu", color = KyoraMutedForeground, fontSize = 13.sp)
                                     inner()
                                 }
                             },
                         )
                     }
-                    if (searching) {
+                    // Pencarian khusus teman: disaring dari daftar temanmu sendiri, bukan dari semua akun.
+                    val kata = query.trim()
+                    val hasil = teman.friends.filter {
+                        kata.isBlank() || it.name.contains(kata, ignoreCase = true) || it.publicId.contains(kata, ignoreCase = true)
+                    }
+                    if (hasil.isEmpty()) {
                         item {
-                            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = KyoraPrimary, strokeWidth = 2.dp)
+                            InfoCard(
+                                if (teman.friends.isEmpty()) "Kamu belum punya teman. Tambah teman dulu lewat Chat."
+                                else "Tidak ada teman yang cocok.",
+                            )
+                        }
+                    } else {
+                        items(hasil, key = { "search-${it.id}" }) { friend ->
+                            SearchPersonCard(friend, onOpen = { onOpenProfile(friend.userId) }) {
+                                PilTombol("Minta", KyoraPrimary, Color.White, enabled = busyId.isBlank()) { selected = friend }
                             }
                         }
-                    } else if (people.isNotEmpty()) {
-                        items(people, key = { "search-${it.id}" }) { user ->
-                            val sudahTeman = user.isFriend || teman.friends.any { it.userId == user.id }
-                            val masukDari = teman.incoming.firstOrNull { it.userId == user.id }
-                            val keluarKe = teman.outgoing.firstOrNull { it.userId == user.id }
-                            val bebas = busyId.isBlank()
-                            SearchPersonCard(
-                                user = user,
-                                keterangan = when {
-                                    sudahTeman -> "Teman"
-                                    masukDari != null -> "Mau berteman sama kamu"
-                                    keluarKe != null -> "Menunggu dijawab"
-                                    else -> "Belum berteman"
-                                },
-                                onOpen = { onOpenProfile(user.id) },
-                            ) {
-                                when {
-                                    sudahTeman ->
-                                        if (user.affinityRequestsEnabled) {
-                                            PilTombol("Minta", KyoraPrimary, Color.White, enabled = bebas) { selected = user }
-                                        } else {
-                                            Text("Tertutup", color = KyoraMutedForeground, fontSize = 10.sp)
-                                        }
-                                    masukDari != null -> {
-                                        PilTombol("Terima", KyoraPrimary, Color.White, enabled = bebas) {
-                                            runAction(masukDari.id, { repo.cloud.decideFriend(masukDari.id, true) }, "Sekarang kalian berteman")
-                                        }
-                                        Spacer(Modifier.width(6.dp))
-                                        PilTombol("Tolak", KyoraRose.copy(alpha = 0.14f), KyoraRose, enabled = bebas) {
-                                            runAction(masukDari.id, { repo.cloud.decideFriend(masukDari.id, false) }, "Permintaan ditolak")
-                                        }
-                                    }
-                                    keluarKe != null ->
-                                        PilTombol("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground, enabled = bebas) {
-                                            runAction(keluarKe.id, { repo.cloud.cancelFriend(keluarKe.id) }, "Permintaan dibatalkan")
-                                        }
-                                    else ->
-                                        PilTombol("Tambah", KyoraPrimary, Color.White, enabled = bebas) {
-                                            runAction(user.id, { repo.cloud.requestFriend(user.id) }, "Permintaan teman terkirim")
-                                        }
-                                }
-                            }
-                        }
-                    } else if (query.isNotBlank()) {
-                        item { InfoCard("Tidak ada pengguna yang cocok dengan pencarian ini.") }
                     }
                 }
             }
@@ -552,20 +502,19 @@ internal fun PilihJenis(kind: AffinityKind, modifier: Modifier, onClick: () -> U
 }
 
 @Composable
-private fun SearchPersonCard(user: AppUser, keterangan: String, onOpen: () -> Unit, aksi: @Composable () -> Unit) {
+private fun SearchPersonCard(friend: FriendEntry, onOpen: () -> Unit, aksi: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().kacaCair(RoundedCornerShape(16.dp)).padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(user.avatarUrl, user.name, size = 38.dp, frameStyle = user.avatarFrame.ifBlank { null }, modifier = Modifier.clickable(onClick = onOpen))
+        UserAvatar(friend.avatarUrl, friend.name, size = 38.dp, frameStyle = friend.avatarFrame.ifBlank { null }, modifier = Modifier.clickable(onClick = onOpen))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
-            Text(user.displayName, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (user.publicId.isNotBlank()) {
+            Text(friend.name, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (friend.publicId.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                KyoraIdChip(user.publicId, fontSize = 8.5f)
+                KyoraIdChip(friend.publicId, fontSize = 8.5f)
             }
-            Text(keterangan, color = KyoraMutedForeground, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(6.dp))
         aksi()
