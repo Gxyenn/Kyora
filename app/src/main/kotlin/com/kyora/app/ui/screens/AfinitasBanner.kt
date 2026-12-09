@@ -140,7 +140,22 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
         if (user == null) state = null
         else repo.cloud.affinityState().onSuccess { state = it }
     }
+    KartuAfinitas(state = state, onBuka = onBuka)
+}
 
+/**
+ * Kartu peta Afinitas: dipakai banner Explore ([onBuka] membuka layar Afinitas) dan bagian atas
+ * layar Afinitas itu sendiri (tanpa [onBuka], simpul orang bisa diketuk lewat [onKlikNode]).
+ * Isinya sama dengan bagian Afinitas di profil: ikon jenis hubungan, siapa orangnya, dan jumlahnya.
+ */
+@Composable
+internal fun KartuAfinitas(
+    state: AffinityState?,
+    onBuka: (() -> Unit)? = null,
+    onKlikNode: ((String) -> Unit)? = null,
+    jarakSamping: Dp = 16.dp,
+) {
+    val user = KyoraApplication.repo.currentUser
     val aktif = state?.active.orEmpty().sortedBy { it.kind.ordinal }
     val nodes: List<NodeRelasi> = when {
         user != null && state == null -> emptyList()
@@ -149,14 +164,17 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
     }
     val keterangan = when {
         user == null -> "Masuk untuk melihat afinitasmu"
-        state != null && aktif.isEmpty() -> "Ketuk untuk mengajak pasangan, sahabat, dan lainnya"
+        state != null && aktif.isEmpty() ->
+            if (onBuka != null) "Ketuk untuk mengajak pasangan, sahabat, dan lainnya"
+            else "Ajak teman jadi pasangan, sahabat, atau saudara"
+        aktif.size > 6 -> "+${aktif.size - 6} hubungan lainnya"
         else -> null
     }
 
     val bentuk = RoundedCornerShape(28.dp)
     Column(
         Modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = jarakSamping)
             .fillMaxWidth()
             .bingkaiMewah(aksen = PINK_AFINITAS, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
             .clip(bentuk)
@@ -165,7 +183,7 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
                     listOf(PINK_AFINITAS.copy(alpha = 0.24f), PINK_AFINITAS.copy(alpha = 0.06f), KyoraCard),
                 ),
             )
-            .kyoraClickable(onClick = onBuka)
+            .then(if (onBuka != null) Modifier.kyoraClickable(onClick = onBuka) else Modifier)
             .padding(top = 14.dp, bottom = 10.dp),
     ) {
         Row(
@@ -198,69 +216,21 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
-            Text(
-                "Lihat semua ›",
-                color = KyoraMutedForeground,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
-            )
-        }
-        // Preview hubungan: terisi otomatis dengan ikon tiap jenis (hati, bunga, grup, centang) dan
-        // jumlahnya begitu ada hubungan; permintaan yang menunggu jawaban ikut ditandai.
-        val perJenis = AffinityKind.entries
-            .map { jenis -> jenis to aktif.count { it.kind == jenis } }
-            .filter { it.second > 0 }
-        val masukJumlah = state?.incoming?.size ?: 0
-        if (perJenis.isNotEmpty() || masukJumlah > 0) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                perJenis.forEach { (jenis, jumlah) ->
-                    val bentukChip = RoundedCornerShape(50)
-                    Row(
-                        Modifier
-                            .clip(bentukChip)
-                            .background(jenis.warna.copy(alpha = 0.16f))
-                            .border(1.dp, jenis.warna.copy(alpha = 0.45f), bentukChip)
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IkonRelasi(jenis, 14.dp)
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            "$jumlah",
-                            color = jenis.warna,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-                if (masukJumlah > 0) {
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "$masukJumlah permintaan baru",
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(PINK_AFINITAS)
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                    )
-                }
+            if (onBuka != null) {
+                Text(
+                    "Lihat semua ›",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                )
             }
         }
+        BarisChipJenis(aktif, masukJumlah = state?.incoming?.size ?: 0)
         Spacer(Modifier.height(4.dp))
         PetaAfinitas(
             pusatNama = user?.displayName ?: "Kamu",
@@ -278,7 +248,64 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
             },
             nodes = nodes,
             keterangan = keterangan,
+            onKlikNode = onKlikNode,
         )
+    }
+}
+
+/**
+ * Baris chip ikon per jenis hubungan beserta jumlahnya (hati, bunga, grup, centang). Dipakai
+ * banner Explore, layar Afinitas, dan profil supaya tampilannya selalu sama. Tidak tampil bila
+ * belum ada hubungan; [masukJumlah] menandai permintaan yang menunggu jawaban.
+ */
+@Composable
+internal fun BarisChipJenis(hubungan: List<AffinityEntry>, masukJumlah: Int = 0) {
+    val perJenis = AffinityKind.entries
+        .map { jenis -> jenis to hubungan.count { it.kind == jenis } }
+        .filter { it.second > 0 }
+    if (perJenis.isEmpty() && masukJumlah <= 0) return
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        perJenis.forEach { (jenis, jumlah) ->
+            val bentukChip = RoundedCornerShape(50)
+            Row(
+                Modifier
+                    .clip(bentukChip)
+                    .background(jenis.warna.copy(alpha = 0.16f))
+                    .border(1.dp, jenis.warna.copy(alpha = 0.45f), bentukChip)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IkonRelasi(jenis, 14.dp)
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "$jumlah",
+                    color = jenis.warna,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        if (masukJumlah > 0) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                "$masukJumlah permintaan baru",
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(PINK_AFINITAS)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 

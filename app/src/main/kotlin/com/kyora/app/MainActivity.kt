@@ -1368,7 +1368,6 @@ private fun KyoraShell(
                     onFriendRequest = { jalankanAksiTeman { repo.cloud.requestFriend(id) } },
                     onFriendDecision = { entry, accept -> jalankanAksiTeman { repo.cloud.decideFriend(entry.id, accept) } },
                     onFriendCancel = { entry -> jalankanAksiTeman { repo.cloud.cancelFriend(entry.id) } },
-                    onFriendRemove = { entry -> jalankanAksiTeman { repo.cloud.removeFriend(entry.id) } },
                     onAffinityRequest = { kind ->
                         jalankanAksiAfinitas { repo.cloud.requestAffinity(id, kind) }
                     },

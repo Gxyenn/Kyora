@@ -46,6 +46,7 @@ import com.kyora.app.data.FriendProfile
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.screens.IkonRelasi
 import com.kyora.app.ui.screens.PetaAfinitas
+import com.kyora.app.ui.screens.BarisChipJenis
 import com.kyora.app.ui.screens.PilihJenis
 import com.kyora.app.ui.screens.bingkaiMewah
 import com.kyora.app.ui.screens.keNode
@@ -90,7 +91,6 @@ fun UserProfileScreen(
     onFriendRequest: () -> Unit = {},
     onFriendDecision: (FriendEntry, Boolean) -> Unit = { _, _ -> },
     onFriendCancel: (FriendEntry) -> Unit = {},
-    onFriendRemove: (FriendEntry) -> Unit = {},
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     Box(
@@ -132,7 +132,7 @@ fun UserProfileScreen(
                 profile, isSelf, onBack, onChat, onEditProfile,
                 aktivitas, memuatAktivitas, onBukaEpisode,
                 affinity, onAffinityRequest, onAffinityDecision, onAffinityCancel, onAffinityEnd, onOpenAffinityProfile,
-                friend, onFriendRequest, onFriendDecision, onFriendCancel, onFriendRemove,
+                friend, onFriendRequest, onFriendDecision, onFriendCancel,
             )
         }
     }
@@ -158,7 +158,6 @@ private fun ProfilIsi(
     onFriendRequest: () -> Unit,
     onFriendDecision: (FriendEntry, Boolean) -> Unit,
     onFriendCancel: (FriendEntry) -> Unit,
-    onFriendRemove: (FriendEntry) -> Unit,
 ) {
     // Data lencana bersama menang atas payload profil yang bisa tidak lengkap (beberapa sumber
     // hanya mengirim peran tanpa gaya/bingkai). Bila belum tercatat, pakai nilai dari profil.
@@ -356,7 +355,6 @@ private fun ProfilIsi(
             onRequest = onFriendRequest,
             onDecision = onFriendDecision,
             onCancel = onFriendCancel,
-            onRemove = onFriendRemove,
         )
 
         Spacer(Modifier.height(18.dp))
@@ -412,23 +410,8 @@ private fun FriendProfileActions(
     onRequest: () -> Unit,
     onDecision: (FriendEntry, Boolean) -> Unit,
     onCancel: (FriendEntry) -> Unit,
-    onRemove: (FriendEntry) -> Unit,
 ) {
-    var konfirmasiHapus by remember { mutableStateOf(false) }
     val pair = friend?.pair
-    if (konfirmasiHapus && pair != null) {
-        AlertDialog(
-            onDismissRequest = { konfirmasiHapus = false },
-            title = { Text("Hapus teman?") },
-            text = { Text("Chat pribadi dan permintaan Afinitas dengan $profileName akan terkunci setelah pertemanan dihapus.") },
-            confirmButton = {
-                TextButton(onClick = { konfirmasiHapus = false; onRemove(pair) }) {
-                    Text("Hapus teman", color = com.kyora.app.ui.theme.KyoraRose)
-                }
-            },
-            dismissButton = { TextButton(onClick = { konfirmasiHapus = false }) { Text("Batal") } },
-        )
-    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             friend?.isFriend == true -> {
@@ -442,9 +425,6 @@ private fun FriendProfileActions(
                     androidx.compose.material3.Icon(KyoraIcons.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(9.dp))
                     Text("Chat dengan $profileName", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    PilAksi("Hapus teman", KyoraMutedForeground.copy(alpha = 0.14f), KyoraMutedForeground) { konfirmasiHapus = true }
                 }
             }
             pair?.status == "pending" && pair.fromMe -> {
@@ -570,6 +550,7 @@ private fun AffinityProfileSection(
                 )
             }
         }
+        BarisChipJenis(hubungan)
         PetaAfinitas(
             pusatNama = profile.displayName,
             pusat = {

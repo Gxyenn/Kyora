@@ -52,6 +52,7 @@ import com.kyora.app.data.AffinityEntry
 import com.kyora.app.data.AffinityKind
 import com.kyora.app.data.AffinityState
 import com.kyora.app.data.AppUser
+import com.kyora.app.data.FriendState
 import com.kyora.app.ui.components.KyoraIdChip
 import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.RuangBawah
@@ -87,9 +88,12 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
     var endTarget by remember { mutableStateOf<AffinityEntry?>(null) }
     var tab by remember { mutableStateOf(TAB_HUBUNGAN) }
     var showSettings by remember { mutableStateOf(false) }
+    // Status pertemanan dipakai di pencarian: yang belum berteman bisa langsung diajak berteman.
+    var teman by remember { mutableStateOf(FriendState()) }
 
     suspend fun refresh() {
         loading = true
+        repo.cloud.friendState().onSuccess { teman = it }
         repo.cloud.affinityState().onSuccess { state = it }
             .onFailure { Toast.makeText(context, it.message ?: "Gagal memuat Afinitas", Toast.LENGTH_SHORT).show() }
         loading = false
@@ -136,29 +140,24 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
             title = { Text("Ajukan afinitas") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!user.isFriend) {
-                        Text("Kalian harus berteman sebelum mengirim permintaan Afinitas.", fontSize = 13.sp)
-                        TextButton(onClick = { selected = null; onOpenProfile(user.id) }) { Text("Buka profil untuk berteman") }
-                    } else {
-                        Text(
-                            "Pilih jenis hubungan untuk ${user.name}. Permintaan menunggu persetujuannya.",
-                            fontSize = 13.sp,
-                        )
-                        // Dua jenis per baris, bukan satu per baris ke bawah.
-                        AffinityKind.entries.chunked(2).forEach { baris ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                baris.forEach { kind ->
-                                    PilihJenis(
-                                        kind = kind,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = {
-                                            selected = null
-                                            runAction(user.id, { repo.cloud.requestAffinity(user.id, kind) }, "Permintaan ${kind.label.lowercase()} terkirim")
-                                        },
-                                    )
-                                }
-                                if (baris.size == 1) Spacer(Modifier.weight(1f))
+                    Text(
+                        "Pilih jenis hubungan untuk ${user.displayName}. Permintaan menunggu persetujuannya.",
+                        fontSize = 13.sp,
+                    )
+                    // Dua jenis per baris, bukan satu per baris ke bawah.
+                    AffinityKind.entries.chunked(2).forEach { baris ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            baris.forEach { kind ->
+                                PilihJenis(
+                                    kind = kind,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        selected = null
+                                        runAction(user.id, { repo.cloud.requestAffinity(user.id, kind) }, "Permintaan ${kind.label.lowercase()} terkirim")
+                                    },
+                                )
                             }
+                            if (baris.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -251,6 +250,8 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
         if (repo.currentUser == null) {
             item { InfoCard("Masuk ke akun Kyora untuk mengirim dan mengelola permintaan afinitas.") }
         } else {
+            // Pratinjau yang sama dengan banner di Explore dan bagian Afinitas di profil.
+            item { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ChipTab("Hubungan", aktif.size, tab == TAB_HUBUNGAN, Modifier.weight(1f)) { tab = TAB_HUBUNGAN }
@@ -363,7 +364,46 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                         }
                     } else if (people.isNotEmpty()) {
                         items(people, key = { "search-${it.id}" }) { user ->
-                            SearchPersonCard(user, onOpen = { onOpenProfile(user.id) }, onRequest = { selected = user })
+                            val sudahTeman = user.isFriend || teman.friends.any { it.userId == user.id }
+                            val masukDari = teman.incoming.firstOrNull { it.userId == user.id }
+                            val keluarKe = teman.outgoing.firstOrNull { it.userId == user.id }
+                            val bebas = busyId.isBlank()
+                            SearchPersonCard(
+                                user = user,
+                                keterangan = when {
+                                    sudahTeman -> "Teman"
+                                    masukDari != null -> "Mau berteman sama kamu"
+                                    keluarKe != null -> "Menunggu dijawab"
+                                    else -> "Belum berteman"
+                                },
+                                onOpen = { onOpenProfile(user.id) },
+                            ) {
+                                when {
+                                    sudahTeman ->
+                                        if (user.affinityRequestsEnabled) {
+                                            PilTombol("Minta", KyoraPrimary, Color.White, enabled = bebas) { selected = user }
+                                        } else {
+                                            Text("Tertutup", color = KyoraMutedForeground, fontSize = 10.sp)
+                                        }
+                                    masukDari != null -> {
+                                        PilTombol("Terima", KyoraPrimary, Color.White, enabled = bebas) {
+                                            runAction(masukDari.id, { repo.cloud.decideFriend(masukDari.id, true) }, "Sekarang kalian berteman")
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        PilTombol("Tolak", KyoraRose.copy(alpha = 0.14f), KyoraRose, enabled = bebas) {
+                                            runAction(masukDari.id, { repo.cloud.decideFriend(masukDari.id, false) }, "Permintaan ditolak")
+                                        }
+                                    }
+                                    keluarKe != null ->
+                                        PilTombol("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground, enabled = bebas) {
+                                            runAction(keluarKe.id, { repo.cloud.cancelFriend(keluarKe.id) }, "Permintaan dibatalkan")
+                                        }
+                                    else ->
+                                        PilTombol("Tambah", KyoraPrimary, Color.White, enabled = bebas) {
+                                            runAction(user.id, { repo.cloud.requestFriend(user.id) }, "Permintaan teman terkirim")
+                                        }
+                                }
+                            }
                         }
                     } else if (query.isNotBlank()) {
                         item { InfoCard("Tidak ada pengguna yang cocok dengan pencarian ini.") }
@@ -512,7 +552,7 @@ internal fun PilihJenis(kind: AffinityKind, modifier: Modifier, onClick: () -> U
 }
 
 @Composable
-private fun SearchPersonCard(user: AppUser, onOpen: () -> Unit, onRequest: () -> Unit) {
+private fun SearchPersonCard(user: AppUser, keterangan: String, onOpen: () -> Unit, aksi: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().kacaCair(RoundedCornerShape(16.dp)).padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -520,17 +560,15 @@ private fun SearchPersonCard(user: AppUser, onOpen: () -> Unit, onRequest: () ->
         UserAvatar(user.avatarUrl, user.name, size = 38.dp, frameStyle = user.avatarFrame.ifBlank { null }, modifier = Modifier.clickable(onClick = onOpen))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
-            Text(user.name, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(user.displayName, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (user.publicId.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
                 KyoraIdChip(user.publicId, fontSize = 8.5f)
             }
+            Text(keterangan, color = KyoraMutedForeground, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (user.affinityRequestsEnabled) {
-            PilTombol("Minta", KyoraPrimary, Color.White, enabled = true, onClick = onRequest)
-        } else {
-            Text("Tertutup", color = KyoraMutedForeground, fontSize = 9.sp)
-        }
+        Spacer(Modifier.width(6.dp))
+        aksi()
     }
 }
 
