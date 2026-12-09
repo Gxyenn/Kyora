@@ -772,6 +772,7 @@ private fun KyoraShell(
                 nav.navigate(Routes.watch(target.episode, target.komentar.ifBlank { null }))
             }
             PushRouter.JENIS_AFINITAS -> openAffinityRequested = true
+            PushRouter.JENIS_TEMAN -> nav.navigate(Routes.CHAT_MANAGER) { launchSingleTop = true }
             PushRouter.JENIS_CHAT -> if (target.dari.isNotBlank()) {
                 // Perbaikan #4: bila notifikasi ini soal pesan yang dibalas, langsung menuju pesan
                 // itu. Bila id-nya tidak ada (server versi lama), dibuka seperti biasa saja.

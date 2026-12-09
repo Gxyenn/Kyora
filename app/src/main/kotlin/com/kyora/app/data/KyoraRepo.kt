@@ -1400,6 +1400,34 @@ class KyoraRepo(context: Context) {
         )
     }
 
+    /** Simpan kabar permintaan pertemanan dari FCM ke notifikasi lokal saja. */
+    fun catatPermintaanTemanLokal(
+        eventId: String,
+        judul: String,
+        isi: String,
+        requestId: String,
+        dariId: String,
+        dariNama: String,
+        dariAvatar: String,
+        dariPeran: String,
+        dariFrame: String,
+    ) {
+        val hasil = NotifikasiLokal.tambahPermintaan(
+            prefsNotif,
+            kind = "friend",
+            eventId = eventId.ifBlank { requestId },
+            judul = judul,
+            isi = isi,
+            refId = requestId,
+            dariId = dariId,
+            dariNama = dariNama,
+            dariAvatar = dariAvatar,
+            dariPeran = dariPeran,
+            dariFrame = dariFrame,
+        )
+        if (hasil != null) notifikasiLokal = hasil
+    }
+
     /**
      * Catat permintaan **afinitas dan teman** yang masuk sebagai notifikasi lokal.
      *

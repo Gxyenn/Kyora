@@ -443,13 +443,13 @@ private fun IdentityCard(
             ProfileBackdrop(
                 url = backgroundUrl,
                 blur = backgroundBlur,
-                modifier = Modifier.fillMaxWidth().height(232.dp),
+                modifier = Modifier.fillMaxWidth().height(200.dp),
                 radius = 0.dp,
                 type = backgroundType,
                 scale = backgroundScale,
                 shiftX = backgroundShiftX,
                 shiftY = backgroundShiftY,
-                pudarBawah = 150.dp,
+                pudarBawah = 120.dp,
             )
             // Scrim atas supaya judul & pil terbaca di atas sampul terang.
             Box(

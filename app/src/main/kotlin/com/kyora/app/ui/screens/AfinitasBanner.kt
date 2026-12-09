@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -63,7 +62,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val PINK_AFINITAS = Color(0xFFFF6B9D)
-private val TINGGI_AFINITAS = 300.dp
+private val TINGGI_AFINITAS = 320.dp
 private const val DURASI_AFINITAS_MS = 3_600
 
 /** Warna tiap jenis hubungan: dipakai di banner, ikon, dan layar Afinitas. */
@@ -89,26 +88,27 @@ internal fun IkonRelasi(kind: AffinityKind, ukuran: Dp, tint: Color = kind.warna
 /**
  * Bunga lima kelopak, digambar langsung supaya tidak butuh aset ikon baru.
  *
- * Kelopaknya **oval** yang mengelilingi inti, bukan lima titik terpisah — pada ukuran kecil
- * (10–20 dp) bentuknya tetap terbaca sebagai bunga, bukan gumpalan.
+ * Lima kelopak bulat mengelilingi inti hangat — bentuk bunga yang langsung terbaca
+ * walau di ukuran kecil (10–20 dp), dipakai untuk afinitas "Sahabat".
  */
 @Composable
 private fun IkonBunga(ukuran: Dp, warna: Color) {
     Canvas(Modifier.size(ukuran)) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val r = size.minDimension / 2f
-        repeat(5) { i ->
-            rotate(degrees = i * 72f, pivot = c) {
-                drawOval(
-                    color = warna,
-                    topLeft = Offset(c.x - r * 0.30f, c.y - r * 0.98f),
-                    size = Size(r * 0.60f, r * 0.64f),
-                )
-            }
+        val jarak = r * 0.44f
+        val kelopakR = r * 0.36f
+        for (i in 0 until 5) {
+            val a = (i * 72.0 - 90.0) * PI / 180.0
+            drawCircle(
+                color = warna,
+                radius = kelopakR,
+                center = Offset(c.x + cos(a).toFloat() * jarak, c.y + sin(a).toFloat() * jarak),
+            )
         }
-        // Inti bunga: lingkaran berwarna lebih lembut dengan titik terang di tengahnya.
-        drawCircle(warna.copy(alpha = 0.55f), radius = r * 0.30f, center = c)
-        drawCircle(Color.White.copy(alpha = 0.95f), radius = r * 0.15f, center = c)
+        // Inti bunga hangat supaya jelas terbaca sebagai bunga.
+        drawCircle(color = Color(0xFFFFF1A8), radius = r * 0.24f, center = c)
+        drawCircle(color = warna.copy(alpha = 0.28f), radius = r * 0.24f, center = c)
     }
 }
 
@@ -184,17 +184,18 @@ internal fun KartuAfinitas(
 ) {
     val user = KyoraApplication.repo.currentUser
     val aktif = state?.active.orEmpty().sortedBy { it.kind.ordinal }
+    val maksNode = 5
     val nodes: List<NodeRelasi> = when {
         user != null && state == null -> emptyList()
         aktif.isEmpty() -> AffinityKind.entries.map { nodeKosong(it) }
-        else -> aktif.take(6).map { it.keNode() }
+        else -> aktif.take(maksNode).map { it.keNode() }
     }
     val keterangan = when {
         user == null -> "Masuk untuk melihat afinitasmu"
         state != null && aktif.isEmpty() ->
             if (onBuka != null) "Ketuk untuk mengajak pasangan, sahabat, dan lainnya"
             else "Ajak teman jadi pasangan, sahabat, atau saudara"
-        aktif.size > 6 -> "+${aktif.size - 6} hubungan lainnya"
+        aktif.size > maksNode -> "+${aktif.size - maksNode} hubungan lainnya"
         else -> null
     }
 
@@ -359,9 +360,9 @@ internal fun PetaAfinitas(
     BoxWithConstraints(Modifier.fillMaxWidth().height(tinggi)) {
         val lebar = maxWidth
         // Ruang vertikal dibagi rata: simpul atas dan bawah tidak lagi menimpa foto profil.
-        val pusatY = tinggi / 2 - 6.dp
-        val rx = lebar / 2 - 40.dp
-        val ry = 74.dp
+        val pusatY = tinggi / 2 - 10.dp
+        val rx = lebar / 2 - 48.dp
+        val ry = 96.dp
         val sudut = sudutNode(nodes)
         val dx = sudut.map { rx * cos(it * PI.toFloat() / 180f) }
         val dy = sudut.map { ry * sin(it * PI.toFloat() / 180f) }
@@ -438,34 +439,34 @@ internal fun PetaAfinitas(
         nodes.forEachIndexed { i, n ->
             Column(
                 Modifier
-                    .width(64.dp)
-                    .offset(x = lebar / 2 + dx[i] - 32.dp, y = pusatY + dy[i] - 21.dp)
+                    .width(62.dp)
+                    .offset(x = lebar / 2 + dx[i] - 31.dp, y = pusatY + dy[i] - 20.dp)
                     .then(
                         if (!n.kosong && onKlikNode != null) Modifier.clickable { onKlikNode(n.userId) } else Modifier,
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                     if (n.kosong) {
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
                                 .background(n.kind.warna.copy(alpha = 0.10f))
                                 .border(1.dp, n.kind.warna.copy(alpha = 0.45f), CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { IkonRelasi(n.kind, 20.dp, n.kind.warna.copy(alpha = 0.8f)) }
+                        ) { IkonRelasi(n.kind, 18.dp, n.kind.warna.copy(alpha = 0.8f)) }
                     } else {
-                        UserAvatar(n.avatar, n.nama, size = 40.dp, frameStyle = n.bingkai)
+                        UserAvatar(n.avatar, n.nama, size = 36.dp, frameStyle = n.bingkai)
                         Box(
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(19.dp)
+                                .size(18.dp)
                                 .clip(CircleShape)
                                 .background(KyoraCard)
                                 .border(1.dp, n.kind.warna, CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { IkonRelasi(n.kind, 11.dp) }
+                        ) { IkonRelasi(n.kind, 10.dp) }
                     }
                 }
                 Text(

@@ -21,6 +21,9 @@ object PushRouter {
     /** Permintaan atau perubahan hubungan Afinitas. */
     const val JENIS_AFINITAS = "afinitas"
 
+    /** Permintaan pertemanan (tambah teman). */
+    const val JENIS_TEMAN = "friend"
+
     /** Jenis pesan pribadi — sama persis dengan yang dikirim server. */
     const val JENIS_CHAT = "chat"
 

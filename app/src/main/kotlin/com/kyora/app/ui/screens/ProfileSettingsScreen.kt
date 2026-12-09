@@ -502,7 +502,7 @@ fun ProfileSettingsScreen(
                 ) {
                     // Sampul = banner profil. Foto profil menindih tepi bawahnya, dan tombol
                     // ganti banner ada langsung di sini (bukan di kartu terpisah).
-                    Box(Modifier.fillMaxWidth().height(176.dp)) {
+                    Box(Modifier.fillMaxWidth().height(160.dp)) {
                         ProfileBackdrop(
                             url = backgroundDipilih.takeIf { it.isNotBlank() },
                             blur = blurDipilih,

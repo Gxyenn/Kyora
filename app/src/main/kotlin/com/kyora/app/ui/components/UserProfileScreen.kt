@@ -180,13 +180,13 @@ private fun ProfilIsi(
             ProfileBackdrop(
                 url = profile.backgroundUrl,
                 blur = profile.backgroundBlur,
-                modifier = Modifier.fillMaxWidth().height(232.dp),
+                modifier = Modifier.fillMaxWidth().height(200.dp),
                 radius = 0.dp,
                 type = profile.backgroundType,
                 scale = profile.backgroundScale,
                 shiftX = profile.backgroundShiftX,
                 shiftY = profile.backgroundShiftY,
-                pudarBawah = 150.dp,
+                pudarBawah = 120.dp,
             )
             Box(
                 Modifier
@@ -507,8 +507,9 @@ private fun AffinityProfileSection(
     val pink = AffinityKind.PARTNER.warna
     val bentuk = RoundedCornerShape(24.dp)
     val hubungan = if (affinity != null && affinity.visible) affinity.relationships else emptyList()
+    val maksNode = 5
     val nodes = when {
-        hubungan.isNotEmpty() -> hubungan.sortedBy { it.kind.ordinal }.take(6).map { it.keNode() }
+        hubungan.isNotEmpty() -> hubungan.sortedBy { it.kind.ordinal }.take(maksNode).map { it.keNode() }
         // Di profil sendiri, simpul kosong jadi ajakan; di profil orang lain tidak ditampilkan.
         isSelf && affinity != null && affinity.visible -> AffinityKind.entries.map { nodeKosong(it) }
         else -> emptyList()
@@ -517,7 +518,7 @@ private fun AffinityProfileSection(
         affinity == null -> "Memuat hubungan…"
         !affinity.visible -> "Afinitas disembunyikan oleh pemilik profil."
         hubungan.isEmpty() -> if (isSelf) "Ajak pasangan, sahabat, dan lainnya lewat tab Explore" else "Belum ada hubungan yang ditampilkan."
-        hubungan.size > 6 -> "+${hubungan.size - 6} hubungan lainnya"
+        hubungan.size > maksNode -> "+${hubungan.size - maksNode} hubungan lainnya"
         else -> null
     }
 
@@ -563,7 +564,7 @@ private fun AffinityProfileSection(
             },
             nodes = nodes,
             keterangan = keterangan,
-            tinggi = if (nodes.isEmpty()) 128.dp else 300.dp,
+            tinggi = if (nodes.isEmpty()) 128.dp else 320.dp,
             onKlikNode = onOpenProfile,
         )
 

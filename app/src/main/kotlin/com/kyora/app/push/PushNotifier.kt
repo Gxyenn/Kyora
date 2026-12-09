@@ -90,7 +90,8 @@ object PushNotifier {
         val jenis = data["jenis"].orEmpty()
         val dari = data["dari"].orEmpty()
         if (jenis == PushRouter.JENIS_CHAT || jenis == PushRouter.JENIS_PENGUMUMAN ||
-            jenis == PushRouter.JENIS_FEEDBACK || jenis == PushRouter.JENIS_BALASAN_GLOBAL
+            jenis == PushRouter.JENIS_FEEDBACK || jenis == PushRouter.JENIS_BALASAN_GLOBAL ||
+            jenis == PushRouter.JENIS_AFINITAS || jenis == PushRouter.JENIS_TEMAN
         ) {
             ChatAktif.kabari()
             // Percakapannya sedang dilihat: pesannya sudah muncul di layar.
@@ -196,6 +197,7 @@ object PushNotifier {
                 when {
                     jenis == PushRouter.JENIS_PENGUMUMAN -> "Pengumuman"
                     jenis == PushRouter.JENIS_AFINITAS -> "Afinitas"
+                    jenis == PushRouter.JENIS_TEMAN -> "Permintaan teman"
                     jenis == PushRouter.JENIS_BALASAN_GLOBAL -> "Balasan di Chat Global"
                     jenis == PushRouter.JENIS_FEEDBACK -> "Masukan pengguna"
                     jenis == PushRouter.JENIS_PERMINTAAN -> "Persetujuan admin"
@@ -289,6 +291,7 @@ object PushNotifier {
         PushRouter.JENIS_CHAT, PushRouter.JENIS_BALASAN_GLOBAL -> R.drawable.ic_stat_chat
         PushRouter.JENIS_KOMENTAR -> R.drawable.ic_stat_reply
         PushRouter.JENIS_AFINITAS -> R.drawable.ic_stat_kyora
+        PushRouter.JENIS_TEMAN -> R.drawable.ic_stat_kyora
         PushRouter.JENIS_PENGUMUMAN -> R.drawable.ic_stat_announce
         PushRouter.JENIS_FEEDBACK -> R.drawable.ic_stat_feedback
         else -> R.drawable.ic_stat_kyora

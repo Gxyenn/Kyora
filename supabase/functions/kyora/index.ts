@@ -960,6 +960,33 @@ async function kirimKabarAfinitas(userId: string, actorId: string, relationId: s
   }
 }
 
+// deno-lint-ignore no-explicit-any
+async function kirimKabarTeman(userId: string, actorId: string, relationId: string, action: string) {
+  try {
+    const actor = (await penggunaAfinitas([actorId])).get(actorId) ?? {};
+    const name = namaTampil(actor) || "Pengguna Kyora";
+    const text = action === "request"
+      ? `${name} ingin menambahkanmu sebagai teman.`
+      : action === "accepted"
+      ? `${name} menerima permintaan pertemananmu.`
+      : `${name} menolak permintaan pertemananmu.`;
+    const judulPush = action === "request" ? "Permintaan teman" : "Kabar Teman";
+    await pushKeUser(userId, judulPush, text, {
+      jenis: "friend",
+      aksi: action,
+      relasi: relationId,
+      dari: actorId,
+      event_id: `friend:${relationId}:${action}:${Date.now()}`,
+      nama: name,
+      avatar: proxyAvatar(actor.avatar_url),
+      peran: resolveRole(actor.email, actor.role),
+      bingkai: bingkaiSah(actor),
+    });
+  } catch (err) {
+    console.error("[kyora] kabar teman gagal:", (err as Error).message);
+  }
+}
+
 
 /* ------------------------------------------------------------------------- push (FCM) ---- */
 
@@ -4355,6 +4382,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const target = String(payload.target_id ?? "").trim();
       const result = await rpcJson("kyora_friend_request", { p_actor: me.sub, p_target: target });
       if (!result.ok) return fail(409, String(result.error ?? "Permintaan teman tidak dapat dikirim."));
+      await kirimKabarTeman(target, me.sub, String(result.id), "request");
       return ok({ id: String(result.id), status: "pending" });
     }
 
@@ -4362,12 +4390,21 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const me = await identify(req, payload.sub, payload.email);
       if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "");
+      const accept = payload.accept === true;
+      const relation = await rows(`friendships?select=requester_id,addressee_id&id=eq.${enc(id)}&limit=1`);
       const result = await rpcJson("kyora_friend_decision", {
         p_actor: me.sub,
-        p_id: String(payload.id ?? ""),
-        p_accept: payload.accept === true,
+        p_id: id,
+        p_accept: accept,
       });
       if (!result.ok) return fail(409, String(result.error ?? "Permintaan teman tidak dapat diproses."));
+      if (relation.length) {
+        const other = String(relation[0].requester_id) === me.sub
+          ? String(relation[0].addressee_id)
+          : String(relation[0].requester_id);
+        await kirimKabarTeman(other, me.sub, id, accept ? "accepted" : "declined");
+      }
       return ok({ status: String(result.status) });
     }
 
