@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +42,13 @@ import com.kyora.app.data.AffinityEntry
 import com.kyora.app.data.AffinityKind
 import com.kyora.app.data.AffinityProfile
 import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.screens.IkonRelasi
+import com.kyora.app.ui.screens.PetaAfinitas
+import com.kyora.app.ui.screens.PilihJenis
+import com.kyora.app.ui.screens.bingkaiMewah
+import com.kyora.app.ui.screens.keNode
+import com.kyora.app.ui.screens.nodeKosong
+import com.kyora.app.ui.screens.warna
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
@@ -419,13 +427,20 @@ private fun AffinityProfileSection(
             onDismissRequest = { pilihJenis = false },
             title = { Text("Minta afinitas") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Pilih jenis hubungan. ${profile.displayName} harus menyetujui permintaanmu.")
-                    AffinityKind.entries.forEach { kind ->
-                        TextButton(
-                            onClick = { pilihJenis = false; onRequest(kind) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("${kind.label} · maksimal ${kind.limit}", color = KyoraPrimary) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Pilih jenis hubungan. ${profile.displayName} harus menyetujui permintaanmu.", fontSize = 13.sp)
+                    // Dua jenis per baris, sama seperti di layar Afinitas.
+                    AffinityKind.entries.chunked(2).forEach { baris ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            baris.forEach { kind ->
+                                PilihJenis(
+                                    kind = kind,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { pilihJenis = false; onRequest(kind) },
+                                )
+                            }
+                            if (baris.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             },
@@ -446,65 +461,148 @@ private fun AffinityProfileSection(
         )
     }
 
+    val pink = AffinityKind.PARTNER.warna
+    val bentuk = RoundedCornerShape(24.dp)
+    val hubungan = if (affinity != null && affinity.visible) affinity.relationships else emptyList()
+    val nodes = when {
+        hubungan.isNotEmpty() -> hubungan.sortedBy { it.kind.ordinal }.take(6).map { it.keNode() }
+        // Di profil sendiri, simpul kosong jadi ajakan; di profil orang lain tidak ditampilkan.
+        isSelf && affinity != null && affinity.visible -> AffinityKind.entries.map { nodeKosong(it) }
+        else -> emptyList()
+    }
+    val keterangan = when {
+        affinity == null -> "Memuat hubungan…"
+        !affinity.visible -> "Afinitas disembunyikan oleh pemilik profil."
+        hubungan.isEmpty() -> if (isSelf) "Ajak pasangan, sahabat, dan lainnya lewat tab Explore" else "Belum ada hubungan yang ditampilkan."
+        hubungan.size > 6 -> "+${hubungan.size - 6} hubungan lainnya"
+        else -> null
+    }
+
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            .kacaCair(RoundedCornerShape(20.dp), elevasi = 14.dp)
-            .padding(14.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .bingkaiMewah(aksen = pink, bentuk = bentuk, tebal = 1.5.dp, cahaya = 12.dp)
+            .clip(bentuk)
+            .background(Brush.verticalGradient(listOf(pink.copy(alpha = 0.22f), pink.copy(alpha = 0.05f), KyoraCard)))
+            .padding(top = 13.dp, bottom = 12.dp),
     ) {
-        Text("Afinitas", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        when {
-            affinity == null -> Text("Memuat hubungan…", color = KyoraMutedForeground, fontSize = 11.sp)
-            !affinity.visible -> Text("Afinitas disembunyikan oleh pemilik profil.", color = KyoraMutedForeground, fontSize = 11.sp)
-            affinity.relationships.isNotEmpty() -> affinity.relationships.forEach { entry ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpenProfile(entry.userId) }.padding(vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    UserAvatar(entry.avatarUrl, entry.name, size = 34.dp, frameStyle = entry.avatarFrame.ifBlank { null })
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.name, color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(entry.kind.label, color = KyoraMutedForeground, fontSize = 10.sp)
-                    }
-                    androidx.compose.material3.Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(15.dp))
-                }
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(KyoraIcons.Favorite, contentDescription = null, tint = pink, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("AFINITAS", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+            if (hubungan.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${hubungan.size} HUBUNGAN",
+                    color = pink,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(pink.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
             }
-            else -> Text("Belum ada hubungan yang ditampilkan.", color = KyoraMutedForeground, fontSize = 11.sp)
         }
+        PetaAfinitas(
+            pusatNama = profile.displayName,
+            pusat = {
+                UserAvatar(
+                    profile.avatarUrl,
+                    profile.displayName,
+                    size = 62.dp,
+                    frameStyle = kodeBingkaiUntuk(profile.id, profile.avatarFrame),
+                )
+            },
+            nodes = nodes,
+            keterangan = keterangan,
+            tinggi = if (nodes.isEmpty()) 128.dp else 188.dp,
+            onKlikNode = onOpenProfile,
+        )
 
         if (!isSelf && affinity != null) {
-            Spacer(Modifier.height(10.dp))
             val pair = affinity.pair
-            when {
-                pair?.status == "accepted" -> {
-                    Text("Kalian terhubung sebagai ${pair.kind.label.lowercase()}.", color = KyoraPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = { konfirmasiAkhiri = pair }) { Text("Akhiri hubungan", color = com.kyora.app.ui.theme.KyoraRose) }
-                }
-                pair?.status == "pending" && pair.fromMe -> {
-                    Text("Permintaan ${pair.kind.label.lowercase()} sudah dikirim.", color = KyoraMutedForeground, fontSize = 11.sp)
-                    TextButton(onClick = { onCancel(pair) }) { Text("Batalkan permintaan", color = KyoraMutedForeground) }
-                }
-                pair?.status == "pending" -> {
-                    Text("${profile.displayName} mengirim permintaan ${pair.kind.label.lowercase()}.", color = KyoraMutedForeground, fontSize = 11.sp)
-                    Row {
-                        TextButton(onClick = { onDecision(pair, true) }) { Text("Terima", color = KyoraPrimary) }
-                        TextButton(onClick = { onDecision(pair, false) }) { Text("Tolak", color = com.kyora.app.ui.theme.KyoraRose) }
+            val rose = com.kyora.app.ui.theme.KyoraRose
+            Column(Modifier.padding(horizontal = 14.dp)) {
+                when {
+                    pair?.status == "accepted" -> BarisStatusAfinitas(
+                        teks = "Kalian terhubung sebagai ${pair.kind.label.lowercase()}.",
+                        warnaTeks = pair.kind.warna,
+                        kind = pair.kind,
+                    ) { PilAksi("Akhiri", rose.copy(alpha = 0.14f), rose) { konfirmasiAkhiri = pair } }
+                    pair?.status == "pending" && pair.fromMe -> BarisStatusAfinitas(
+                        teks = "Permintaan ${pair.kind.label.lowercase()} sudah dikirim.",
+                        warnaTeks = KyoraMutedForeground,
+                        kind = pair.kind,
+                    ) { PilAksi("Batalkan", KyoraMutedForeground.copy(alpha = 0.16f), KyoraForeground) { onCancel(pair) } }
+                    pair?.status == "pending" -> BarisStatusAfinitas(
+                        teks = "${profile.displayName} mengajak ${pair.kind.label.lowercase()}.",
+                        warnaTeks = KyoraMutedForeground,
+                        kind = pair.kind,
+                    ) {
+                        PilAksi("Terima", KyoraPrimary, Color.White) { onDecision(pair, true) }
+                        Spacer(Modifier.width(6.dp))
+                        PilAksi("Tolak", rose.copy(alpha = 0.14f), rose) { onDecision(pair, false) }
                     }
+                    pair?.status == "ended" || pair?.status == "declined" ->
+                        Text("Permintaan baru ke orang ini tersedia setelah jeda 24 jam.", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                    affinity.canRequest -> {
+                        androidx.compose.material3.Button(
+                            onClick = { pilihJenis = true },
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                        ) { Text("Minta afinitas dengan ${profile.displayName}", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    !affinity.requestEnabled -> Text("Pengguna ini sedang tidak menerima permintaan afinitas.", color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
-                pair?.status == "ended" || pair?.status == "declined" ->
-                    Text("Permintaan baru ke orang ini tersedia setelah jeda 24 jam.", color = KyoraMutedForeground, fontSize = 10.5.sp)
-                affinity.canRequest -> {
-                    androidx.compose.material3.Button(
-                        onClick = { pilihJenis = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
-                    ) { Text("Minta afinitas dengan ${profile.displayName}", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                }
-                !affinity.requestEnabled -> Text("Pengguna ini sedang tidak menerima permintaan afinitas.", color = KyoraMutedForeground, fontSize = 10.5.sp)
             }
         }
     }
+}
+
+/** Status hubungan dengan orang ini dalam satu baris: ikon jenis + teks di kiri, tombol di kanan. */
+@Composable
+private fun BarisStatusAfinitas(
+    teks: String,
+    warnaTeks: Color,
+    kind: AffinityKind,
+    aksi: @Composable () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IkonRelasi(kind, 14.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            teks,
+            color = warnaTeks,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        aksi()
+    }
+}
+
+@Composable
+private fun PilAksi(label: String, latar: Color, teks: Color, onClick: () -> Unit) {
+    Text(
+        label,
+        color = teks,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(latar)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    )
 }
 
 @Composable

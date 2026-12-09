@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -46,9 +47,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
+import com.kyora.app.data.AffinityEntry
 import com.kyora.app.data.AffinityKind
 import com.kyora.app.data.AffinityState
-import com.kyora.app.data.KyoraUser
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.KyoraIcons
@@ -98,13 +99,20 @@ private fun IkonBunga(ukuran: Dp, warna: Color) {
     }
 }
 
-private class NodeRelasi(
+internal class NodeRelasi(
     val nama: String,
     val avatar: String?,
     val bingkai: String?,
     val kind: AffinityKind,
     val kosong: Boolean,
+    val userId: String = "",
 )
+
+internal fun AffinityEntry.keNode() =
+    NodeRelasi(name, avatarUrl, avatarFrame.ifBlank { null }, kind, kosong = false, userId = userId)
+
+/** Simpul kosong untuk satu jenis hubungan: ajakan visual bahwa jenis ini masih bisa diisi. */
+internal fun nodeKosong(kind: AffinityKind) = NodeRelasi(kind.label, null, null, kind, kosong = true)
 
 /** Sudut (derajat) tiap simpul di sekeliling profil, dibuat simetris menurut jumlahnya. */
 private fun sudutNode(n: Int): List<Float> = when (n) {
@@ -135,8 +143,8 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
     val aktif = state?.active.orEmpty().sortedBy { it.kind.ordinal }
     val nodes: List<NodeRelasi> = when {
         user != null && state == null -> emptyList()
-        aktif.isEmpty() -> AffinityKind.entries.map { NodeRelasi(it.label, null, null, it, kosong = true) }
-        else -> aktif.take(6).map { NodeRelasi(it.name, it.avatarUrl, it.avatarFrame.ifBlank { null }, it.kind, kosong = false) }
+        aktif.isEmpty() -> AffinityKind.entries.map { nodeKosong(it) }
+        else -> aktif.take(6).map { it.keNode() }
     }
     val keterangan = when {
         user == null -> "Masuk untuk melihat afinitasmu"
@@ -202,21 +210,49 @@ internal fun BannerAfinitas(refreshKey: Int, onBuka: () -> Unit) {
             )
         }
         Spacer(Modifier.height(4.dp))
-        PetaRelasi(user = user, nodes = nodes, keterangan = keterangan)
+        PetaAfinitas(
+            pusatNama = user?.displayName ?: "Kamu",
+            pusat = {
+                if (user != null) {
+                    UserAvatar(user, size = 62.dp)
+                } else {
+                    Box(
+                        Modifier.size(62.dp).clip(CircleShape).background(KyoraMutedForeground.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(KyoraIcons.Person, null, tint = KyoraMutedForeground, modifier = Modifier.size(28.dp))
+                    }
+                }
+            },
+            nodes = nodes,
+            keterangan = keterangan,
+        )
     }
 }
 
+/**
+ * Peta relasi: [pusat] (avatar berukuran 62 dp) di tengah, [nodes] di sekelilingnya dengan garis
+ * penghubung. Dipakai banner Explore dan profil pengguna. [onKlikNode] (bila diberikan) membuat
+ * simpul berisi orang bisa diketuk.
+ */
 @Composable
-private fun PetaRelasi(user: KyoraUser?, nodes: List<NodeRelasi>, keterangan: String?) {
+internal fun PetaAfinitas(
+    pusatNama: String,
+    pusat: @Composable () -> Unit,
+    nodes: List<NodeRelasi>,
+    keterangan: String?,
+    tinggi: Dp = TINGGI_AFINITAS,
+    onKlikNode: ((String) -> Unit)? = null,
+) {
     val waktu by rememberInfiniteTransition(label = "afinitas").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(DURASI_AFINITAS_MS, easing = LinearEasing)),
         label = "waktuAfinitas",
     )
-    BoxWithConstraints(Modifier.fillMaxWidth().height(TINGGI_AFINITAS)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(tinggi)) {
         val lebar = maxWidth
-        val pusatY = TINGGI_AFINITAS / 2 - 14.dp
+        val pusatY = tinggi / 2 - 14.dp
         val rx = lebar / 2 - 40.dp
         val ry = 54.dp
         val sudut = sudutNode(nodes.size)
@@ -278,18 +314,9 @@ private fun PetaRelasi(user: KyoraUser?, nodes: List<NodeRelasi>, keterangan: St
             Modifier.width(100.dp).offset(x = lebar / 2 - 50.dp, y = pusatY - 31.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (user != null) {
-                UserAvatar(user, size = 62.dp)
-            } else {
-                Box(
-                    Modifier.size(62.dp).clip(CircleShape).background(KyoraMutedForeground.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(KyoraIcons.Person, null, tint = KyoraMutedForeground, modifier = Modifier.size(28.dp))
-                }
-            }
+            pusat()
             Text(
-                user?.displayName ?: "Kamu",
+                pusatNama,
                 color = KyoraForeground,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -303,7 +330,12 @@ private fun PetaRelasi(user: KyoraUser?, nodes: List<NodeRelasi>, keterangan: St
         // Orang-orang yang tersambung.
         nodes.forEachIndexed { i, n ->
             Column(
-                Modifier.width(64.dp).offset(x = lebar / 2 + dx[i] - 32.dp, y = pusatY + dy[i] - 21.dp),
+                Modifier
+                    .width(64.dp)
+                    .offset(x = lebar / 2 + dx[i] - 32.dp, y = pusatY + dy[i] - 21.dp)
+                    .then(
+                        if (!n.kosong && onKlikNode != null) Modifier.clickable { onKlikNode(n.userId) } else Modifier,
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {

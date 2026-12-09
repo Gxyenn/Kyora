@@ -452,7 +452,7 @@ private fun InfoCard(text: String) {
 
 /** Pilihan jenis hubungan di dialog ajukan: ikon + nama + batas, ringkas dalam satu kotak. */
 @Composable
-private fun PilihJenis(kind: AffinityKind, modifier: Modifier, onClick: () -> Unit) {
+internal fun PilihJenis(kind: AffinityKind, modifier: Modifier, onClick: () -> Unit) {
     val bentuk = RoundedCornerShape(14.dp)
     Column(
         modifier
