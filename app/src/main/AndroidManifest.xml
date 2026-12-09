@@ -73,6 +73,9 @@
         <receiver
             android:name=".push.ChatReplyReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".push.PermintaanAksiReceiver"
+            android:exported="false" />
 
         <!--
           Unduhan episode di latar belakang.

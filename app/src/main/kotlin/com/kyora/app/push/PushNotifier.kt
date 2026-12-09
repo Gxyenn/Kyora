@@ -37,6 +37,10 @@ object PushNotifier {
     const val CHANNEL_ID = "kyora_updates"
     private const val CHANNEL_NAME = "Kabar Kyora"
 
+    /** Saluran terpisah untuk teman & afinitas, supaya suara/getarnya bisa diatur sendiri. */
+    const val CHANNEL_SOSIAL = "kyora_sosial"
+    private const val CHANNEL_SOSIAL_NAME = "Teman & Afinitas"
+
     /**
      * Semua notifikasi Kyora dimasukkan ke **satu grup**, lalu dipuncaki SATU notifikasi
      * ringkasan ("Kyora") yang isinya daftar kabar terakhir — jadi balasan & episode tidak
@@ -60,6 +64,16 @@ object PushNotifier {
     fun pastikanChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_SOSIAL) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_SOSIAL, CHANNEL_SOSIAL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Permintaan teman dan ajakan Afinitas (pasangan, sahabat, saudara, kepercayaan)."
+                    enableLights(true)
+                    enableVibration(true)
+                    lightColor = 0xFFFF6B9D.toInt()
+                },
+            )
+        }
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -167,7 +181,8 @@ object PushNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val sosial = jenis == PushRouter.JENIS_AFINITAS || jenis == PushRouter.JENIS_TEMAN
+        val builder = NotificationCompat.Builder(context, if (sosial) CHANNEL_SOSIAL else CHANNEL_ID)
             .setSmallIcon(ikonUntuk(jenis))
             .setContentTitle(judul)
             .setContentText(isi)
@@ -206,6 +221,19 @@ object PushNotifier {
                     else -> data["label"]?.takeIf { it.isNotBlank() } ?: "Pesan pribadi"
                 },
             )
+        }
+
+        // Teman & Afinitas: warna sesuai jenis hubungan, dan permintaan baru bisa langsung
+        // dijawab (Terima/Tolak) dari panel notifikasi tanpa membuka aplikasi.
+        if (sosial) {
+            builder.setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            builder.setOnlyAlertOnce(true)
+            builder.setColor(warnaSosial(jenis, data["kind"].orEmpty()))
+            val relasi = data["relasi"].orEmpty()
+            if (data["aksi"] == "request" && relasi.isNotBlank()) {
+                builder.addAction(aksiPermintaan(context, jenis, relasi, data["kind"].orEmpty(), id, true))
+                builder.addAction(aksiPermintaan(context, jenis, relasi, data["kind"].orEmpty(), id, false))
+            }
         }
 
         // Pesan pribadi: sediakan tombol balas langsung dari panel notifikasi.
@@ -330,8 +358,49 @@ object PushNotifier {
             .build()
     }
 
+    /** Warna aksen notifikasi teman/afinitas, sama dengan warna jenis hubungan di aplikasi. */
+    private fun warnaSosial(jenis: String, kind: String): Int = when {
+        jenis == PushRouter.JENIS_TEMAN -> 0xFF4FC3F7.toInt()
+        kind == "partner" -> 0xFFFF6B9D.toInt()
+        kind == "friend" -> 0xFFFFB347.toInt()
+        kind == "sibling" -> 0xFF6BA8FF.toInt()
+        kind == "trusted" -> 0xFFA78BFA.toInt()
+        else -> 0xFFFF6B9D.toInt()
+    }
+
+    /** Tombol Terima / Tolak pada notifikasi permintaan teman atau afinitas. */
+    private fun aksiPermintaan(
+        context: Context,
+        jenis: String,
+        relasi: String,
+        kind: String,
+        notifId: Int,
+        terima: Boolean,
+    ): NotificationCompat.Action {
+        val intent = Intent(context, PermintaanAksiReceiver::class.java).apply {
+            putExtra(PermintaanAksiReceiver.EXTRA_JENIS, jenis)
+            putExtra(PermintaanAksiReceiver.EXTRA_RELASI, relasi)
+            putExtra(PermintaanAksiReceiver.EXTRA_KIND, kind)
+            putExtra(PermintaanAksiReceiver.EXTRA_TERIMA, terima)
+            putExtra(PermintaanAksiReceiver.EXTRA_NOTIF_ID, notifId)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            notifId + if (terima) 201 else 202,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(R.drawable.ic_stat_kyora, if (terima) "Terima" else "Tolak", pending).build()
+    }
+
     /** Id notifikasi stabil per percakapan/komentar, supaya tidak menumpuk. */
     private fun notifId(jenis: String, data: Map<String, String>): Int {
+        // Permintaan teman/afinitas: satu notifikasi per permintaan (push & cadangan berbagi id).
+        if ((jenis == PushRouter.JENIS_AFINITAS || jenis == PushRouter.JENIS_TEMAN) &&
+            data["aksi"] == "request" && data["relasi"].orEmpty().isNotBlank()
+        ) {
+            return ("$jenis|req|" + data["relasi"]).hashCode()
+        }
         val kunci = jenis + "|" + (data["event_id"].orEmpty().ifBlank { data["room"].orEmpty() }.ifBlank { data["dari"].orEmpty() }.ifBlank {
             data["episode"].orEmpty().ifBlank { data["komentar"].orEmpty() }
         })

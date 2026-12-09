@@ -57,6 +57,21 @@ class KyoraMessagingService : FirebaseMessagingService() {
                     dariFrame = data["bingkai"].orEmpty(),
                 )
             }
+        } else if (data["jenis"] == PushRouter.JENIS_AFINITAS && data["aksi"] == "request") {
+            // Permintaan afinitas dicatat dengan id relasi (stabil) — sama dengan yang dicatat
+            // saat daftar permintaan dibaca ulang — supaya lonceng & notifikasi tidak dobel.
+            CoroutineScope(Dispatchers.Main).launch {
+                KyoraApplication.repo.catatPermintaanAfinitasLokal(
+                    requestId = data["relasi"].orEmpty(),
+                    judul = judul,
+                    isi = isi,
+                    dariId = data["dari"].orEmpty(),
+                    dariNama = data["nama"].orEmpty(),
+                    dariAvatar = data["avatar"].orEmpty(),
+                    dariPeran = data["peran"].orEmpty(),
+                    dariFrame = data["bingkai"].orEmpty(),
+                )
+            }
         } else if (data["jenis"] == PushRouter.JENIS_AFINITAS) {
             CoroutineScope(Dispatchers.Main).launch {
                 KyoraApplication.repo.catatAfinitasLokal(

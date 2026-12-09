@@ -1428,6 +1428,70 @@ class KyoraRepo(context: Context) {
         if (hasil != null) notifikasiLokal = hasil
     }
 
+    /** Simpan permintaan afinitas dari FCM ke lonceng, memakai id relasi supaya tidak dobel. */
+    fun catatPermintaanAfinitasLokal(
+        requestId: String,
+        judul: String,
+        isi: String,
+        dariId: String,
+        dariNama: String,
+        dariAvatar: String,
+        dariPeran: String,
+        dariFrame: String,
+    ) {
+        val hasil = NotifikasiLokal.tambahPermintaan(
+            prefsNotif,
+            kind = "affinity",
+            eventId = requestId,
+            judul = judul,
+            isi = isi,
+            refId = requestId,
+            dariId = dariId,
+            dariNama = dariNama,
+            dariAvatar = dariAvatar,
+            dariPeran = dariPeran,
+            dariFrame = dariFrame,
+        )
+        if (hasil != null) notifikasiLokal = hasil
+    }
+
+    /**
+     * Cadangan bila push FCM tidak sampai: permintaan yang baru pertama kali terlihat saat
+     * daftar dibaca dari server juga dimunculkan sebagai notifikasi sistem (dengan tombol
+     * Terima/Tolak). Id notifikasinya sama dengan versi push, jadi tidak pernah dobel.
+     */
+    private fun tampilkanPermintaanSistem(
+        jenis: String,
+        relasi: String,
+        judul: String,
+        isi: String,
+        dariId: String,
+        nama: String,
+        avatar: String,
+        peran: String,
+        bingkai: String,
+        kind: String = "",
+    ) {
+        runCatching {
+            com.kyora.app.push.PushNotifier.tampilkan(
+                appContext,
+                judul,
+                isi,
+                buildMap {
+                    put("jenis", jenis)
+                    put("aksi", "request")
+                    put("relasi", relasi)
+                    put("dari", dariId)
+                    put("nama", nama)
+                    put("avatar", avatar)
+                    put("peran", peran)
+                    put("bingkai", bingkai)
+                    if (kind.isNotBlank()) put("kind", kind)
+                },
+            )
+        }
+    }
+
     /**
      * Catat permintaan **afinitas dan teman** yang masuk sebagai notifikasi lokal.
      *
@@ -1444,8 +1508,8 @@ class KyoraRepo(context: Context) {
                 prefsNotif,
                 kind = "affinity",
                 eventId = entry.id,
-                judul = "Permintaan ${entry.kind.label.lowercase()}",
-                isi = "${entry.name} ingin menjalin hubungan ${entry.kind.label.lowercase()} denganmu.",
+                judul = "Ajakan jadi ${entry.kind.label}",
+                isi = "${entry.name} mengajakmu menjalin hubungan sebagai ${entry.kind.label.lowercase()}.",
                 refId = entry.id,
                 dariId = entry.userId,
                 dariNama = entry.name,
@@ -1456,6 +1520,13 @@ class KyoraRepo(context: Context) {
             if (hasil != null) {
                 daftar = hasil
                 berubah = true
+                tampilkanPermintaanSistem(
+                    com.kyora.app.push.PushRouter.JENIS_AFINITAS, entry.id,
+                    "Ajakan jadi ${entry.kind.label}",
+                    "${entry.name} mengajakmu menjalin hubungan sebagai ${entry.kind.label.lowercase()}.",
+                    entry.userId, entry.name, entry.avatarUrl.orEmpty(), entry.role.wire, entry.avatarFrame,
+                    kind = entry.kind.wire,
+                )
             }
         }
         teman.forEach { entry ->
@@ -1463,7 +1534,7 @@ class KyoraRepo(context: Context) {
                 prefsNotif,
                 kind = "friend",
                 eventId = entry.id,
-                judul = "Permintaan teman",
+                judul = "Permintaan teman baru",
                 isi = "${entry.name} ingin menambahkanmu sebagai teman.",
                 refId = entry.id,
                 dariId = entry.userId,
@@ -1475,6 +1546,12 @@ class KyoraRepo(context: Context) {
             if (hasil != null) {
                 daftar = hasil
                 berubah = true
+                tampilkanPermintaanSistem(
+                    com.kyora.app.push.PushRouter.JENIS_TEMAN, entry.id,
+                    "Permintaan teman baru",
+                    "${entry.name} ingin menambahkanmu sebagai teman.",
+                    entry.userId, entry.name, entry.avatarUrl.orEmpty(), entry.role.wire, entry.avatarFrame,
+                )
             }
         }
         if (berubah) notifikasiLokal = daftar

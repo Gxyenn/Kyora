@@ -944,9 +944,18 @@ async function kirimKabarAfinitas(userId: string, actorId: string, relationId: s
       : action === "declined"
       ? `${name} menolak permintaan hubungan sebagai ${label}.`
       : `${name} mengakhiri hubungan sebagai ${label}.`;
-    await pushKeUser(userId, "Kabar Afinitas", text, {
+    const labelBesar = label.charAt(0).toUpperCase() + label.slice(1);
+    const judulPush = action === "request"
+      ? `Ajakan jadi ${labelBesar}`
+      : action === "accepted"
+      ? `${labelBesar} diterima`
+      : action === "declined"
+      ? `Ajakan ${label} ditolak`
+      : `Hubungan ${label} berakhir`;
+    await pushKeUser(userId, judulPush, text, {
       jenis: "afinitas",
       aksi: action,
+      kind,
       relasi: relationId,
       dari: actorId,
       event_id: `${relationId}:${action}:${Date.now()}`,
@@ -970,7 +979,11 @@ async function kirimKabarTeman(userId: string, actorId: string, relationId: stri
       : action === "accepted"
       ? `${name} menerima permintaan pertemananmu.`
       : `${name} menolak permintaan pertemananmu.`;
-    const judulPush = action === "request" ? "Permintaan teman" : "Kabar Teman";
+    const judulPush = action === "request"
+      ? "Permintaan teman baru"
+      : action === "accepted"
+      ? "Sekarang kalian berteman"
+      : "Permintaan teman ditolak";
     await pushKeUser(userId, judulPush, text, {
       jenis: "friend",
       aksi: action,
