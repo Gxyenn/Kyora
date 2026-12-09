@@ -563,7 +563,7 @@ private fun AffinityProfileSection(
             },
             nodes = nodes,
             keterangan = keterangan,
-            tinggi = if (nodes.isEmpty()) 128.dp else 188.dp,
+            tinggi = if (nodes.isEmpty()) 128.dp else 300.dp,
             onKlikNode = onOpenProfile,
         )
 

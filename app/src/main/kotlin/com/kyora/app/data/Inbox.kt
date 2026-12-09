@@ -43,6 +43,8 @@ data class InboxItem(
 
     val isReply: Boolean get() = kind == "reply"
     val isAffinity: Boolean get() = kind == "affinity"
+    /** Permintaan teman yang masuk — ditampilkan bersama permintaan Afinitas di lonceng. */
+    val isFriend: Boolean get() = kind == "friend"
     val isReplying: Boolean get() = replyId.isNotBlank()
 
     /**
@@ -141,6 +143,9 @@ data class InboxState(
     val replies: List<InboxItem> get() = items.filter { it.isReply }
     val chats: List<InboxItem> get() = items.filter { it.isChat }
     val affinities: List<InboxItem> get() = items.filter { it.isAffinity }
+
+    /** Permintaan masuk (afinitas + teman) — satu bagian di panel notifikasi. */
+    val permintaan: List<InboxItem> get() = items.filter { it.isAffinity || it.isFriend }
 
     /** Hanya chat, satu baris per lawan bicara — pesan terbaru yang menang. */
     val chatPartners: List<InboxItem>

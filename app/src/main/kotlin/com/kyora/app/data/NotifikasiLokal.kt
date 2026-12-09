@@ -47,6 +47,17 @@ object NotifikasiLokal {
     /** Batas jumlah notifikasi yang disimpan supaya berkas tidak tumbuh tanpa henti. */
     const val MAKS = 80
 
+    /**
+     * Kunci catatan id permintaan (afinitas/teman) yang **sudah pernah** diberitahukan.
+     *
+     * Tanpa catatan ini, permintaan yang notifikasinya sudah dihapus pengguna akan muncul lagi
+     * setiap kali daftar permintaan dibaca ulang dari server.
+     */
+    private const val KUNCI_PERMINTAAN = "permintaan_ids"
+
+    /** Batas id permintaan yang diingat. */
+    private const val MAKS_PERMINTAAN = 300
+
     /** Baca daftar dari penyimpanan. Selalu aman dipanggil (tidak pernah melempar). */
     fun muat(prefs: SharedPreferences): List<InboxItem> = runCatching {
         val mentah = prefs.getString(KUNCI, null) ?: return emptyList()
@@ -140,6 +151,68 @@ object NotifikasiLokal {
             .take(MAKS)
         simpan(prefs, hasil)
         return hasil
+    }
+
+    /**
+     * Catat **permintaan masuk** (afinitas atau teman) sebagai notifikasi lokal.
+     *
+     * [kind] berisi `"affinity"` atau `"friend"` — jenisnya dipakai panel notifikasi untuk
+     * menaruh barisnya di bagian yang tepat. [eventId] adalah id permintaan dari server, jadi
+     * permintaan yang sama tidak pernah tercatat dua kali walau daftar dibaca berulang.
+     *
+     * Mengembalikan daftar terbaru, atau `null` bila permintaan ini sudah pernah diberitahukan
+     * (supaya pemanggil tidak perlu menyimpan ulang apa pun).
+     */
+    fun tambahPermintaan(
+        prefs: SharedPreferences,
+        kind: String,
+        eventId: String,
+        judul: String,
+        isi: String,
+        refId: String,
+        dariId: String,
+        dariNama: String,
+        dariAvatar: String,
+        dariPeran: String,
+        dariFrame: String,
+    ): List<InboxItem>? {
+        if (eventId.isBlank()) return null
+        val kunci = "$kind:$eventId"
+        val sudah = muatPermintaan(prefs)
+        if (kunci in sudah) return null
+        val item = InboxItem(
+            id = "lokal-$kind-$eventId",
+            kind = kind,
+            title = judul,
+            body = isi,
+            refId = refId,
+            refSlug = "",
+            fromId = dariId,
+            fromName = dariNama.ifBlank { "Pengguna" },
+            fromAvatar = dariAvatar.takeIf { it.isNotBlank() },
+            isRead = false,
+            createdAt = System.currentTimeMillis(),
+            fromRole = dariPeran,
+            fromAvatarFrame = dariFrame,
+        )
+        val hasil = (listOf(item) + muat(prefs).filterNot { it.id == item.id })
+            .sortedByDescending { it.createdAt }
+            .take(MAKS)
+        simpan(prefs, hasil)
+        simpanPermintaan(prefs, sudah + kunci)
+        return hasil
+    }
+
+    private fun muatPermintaan(prefs: SharedPreferences): Set<String> = runCatching {
+        val mentah = prefs.getString(KUNCI_PERMINTAAN, null) ?: return emptySet()
+        val arr = JSONArray(mentah)
+        (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { id -> id.isNotBlank() } }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun simpanPermintaan(prefs: SharedPreferences, id: Set<String>) {
+        val arr = JSONArray()
+        id.toList().takeLast(MAKS_PERMINTAAN).forEach { arr.put(it) }
+        prefs.edit().putString(KUNCI_PERMINTAAN, arr.toString()).apply()
     }
 
     /**

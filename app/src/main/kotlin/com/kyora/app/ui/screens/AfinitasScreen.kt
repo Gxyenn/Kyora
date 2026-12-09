@@ -92,6 +92,8 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
         repo.cloud.friendState().onSuccess { teman = it }
         repo.cloud.affinityState().onSuccess { state = it }
             .onFailure { Toast.makeText(context, it.message ?: "Gagal memuat Afinitas", Toast.LENGTH_SHORT).show() }
+        // Permintaan yang baru masuk dicatat ke lonceng beranda (sekali per permintaan).
+        repo.catatPermintaanMasuk(state?.incoming.orEmpty(), teman.incoming)
         loading = false
     }
 
@@ -243,7 +245,10 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
 
             when (tab) {
                 TAB_HUBUNGAN -> {
+                    // Urutan yang diminta: bagian "Hubungan Kamu" (judul + daftar) di ATAS, lalu
+                    // pratinjau peta Afinitas di bawahnya.
                     if (aktif.isEmpty()) {
+                        item(key = "judul-aktif") { JudulBagian("Hubungan Kamu", null) }
                         item {
                             InfoCard(
                                 if (loading && state == null) "Memuat Afinitas…"
@@ -273,8 +278,8 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
                             }
                         }
                     }
-                    // Pratinjau (sama dengan banner di Explore dan bagian Afinitas di profil) ada di
-                    // bawah daftar hubungan, bukan di atas semuanya.
+                    // Pratinjau peta (sama dengan banner di Explore dan bagian Afinitas di profil)
+                    // ada di bawah daftar hubungan.
                     item(key = "pratinjau") { KartuAfinitas(state = state, onKlikNode = onOpenProfile, jarakSamping = 0.dp) }
                 }
 

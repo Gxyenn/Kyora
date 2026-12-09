@@ -166,6 +166,7 @@ fun ChatManagerScreen(
                 .onSuccess { Toast.makeText(context, sukses, Toast.LENGTH_SHORT).show() }
                 .onFailure { Toast.makeText(context, it.message ?: "Aksi pertemanan gagal", Toast.LENGTH_LONG).show() }
             repo.cloud.friendState().onSuccess { dataTeman = it }
+            repo.catatPermintaanMasuk(emptyList(), dataTeman.incoming)
             sibukTeman = ""
         }
     }
@@ -174,6 +175,8 @@ fun ChatManagerScreen(
 
     suspend fun muat() {
         if (aku != null) repo.cloud.friendState().onSuccess { dataTeman = it }
+        // Permintaan teman yang masuk ikut dicatat ke lonceng beranda (sekali per permintaan).
+        repo.catatPermintaanMasuk(emptyList(), dataTeman.incoming)
         repo.cloud.chatThreads()
             .onSuccess { daftar ->
                 galat = null

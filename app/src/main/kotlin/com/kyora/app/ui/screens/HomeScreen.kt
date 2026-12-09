@@ -179,11 +179,20 @@ fun HomeScreen(
     // angka belum dibaca untuk ikon **Chat** ([refreshUnread]) dan pemindahan sekali saja dari
     // sisa notifikasi lama; setelah sisa itu terbaca, [refreshInbox] tidak lagi menghubungi server.
     LaunchedEffect(repo.currentUser?.id) {
+        var putaran = 0
         while (true) {
             repo.refreshInbox()
             // Angka belum dibaca untuk ikon Chat (DM + Chat Global) ikut disegarkan, jadi badge
             // di beranda selalu benar tanpa perlu membuka layar chat.
             repo.refreshUnread()
+            // Permintaan afinitas/teman yang masuk dicatat ke lonceng. Dicek tiap tiga putaran
+            // (30 detik) supaya tidak menambah beban jaringan setiap 10 detik.
+            if (putaran % 3 == 0) {
+                val masukAfinitas = repo.cloud.affinityState().getOrNull()?.incoming.orEmpty()
+                val masukTeman = repo.cloud.friendState().getOrNull()?.incoming.orEmpty()
+                repo.catatPermintaanMasuk(masukAfinitas, masukTeman)
+            }
+            putaran++
             delay(10_000)
         }
     }
@@ -426,7 +435,8 @@ fun HomeScreen(
             onOpenAffinity = { item ->
                 showNotif = false
                 repo.tandaiNotifikasiLokalDibaca(item.id)
-                onOpenAffinity()
+                // Permintaan teman dikelola di Chat Manager; permintaan afinitas di layar Afinitas.
+                if (item.isFriend) onOpenChatManager() else onOpenAffinity()
             },
             // Percakapan tidak lagi ditampilkan di panel notifikasi; satu baris ini yang
             // mengantarkan ke Chat Manager.

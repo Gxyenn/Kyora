@@ -55,7 +55,8 @@ import com.kyora.app.ui.theme.kacaCair
  *
  *  1. **Balasan komentar** — siapa membalas komentar kita di episode mana. Mengetuknya membuka
  *     halaman episode itu.
- *  2. **Afinitas** — permintaan atau perubahan hubungan. Mengetuknya membuka halaman Afinitas.
+ *  2. **Permintaan & Afinitas** — permintaan teman, permintaan afinitas, atau perubahan hubungan.
+ *     Mengetuknya membuka halaman Afinitas (atau Chat Manager untuk permintaan teman).
  *
  * Pesan chat pribadi tidak lagi bercampur di sini — percakapan punya tempatnya sendiri di
  * **Chat Manager** (ikon chat di beranda). Pemberitahuan Afinitas disimpan lokal di perangkat.
@@ -100,7 +101,7 @@ fun NotificationSheet(
                     Text("Belum ada notifikasi", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Balasan komentar dan kabar Afinitas akan muncul di sini.",
+                        "Balasan komentar, permintaan teman, dan kabar Afinitas akan muncul di sini.",
                         color = KyoraMutedForeground,
                         fontSize = 10.5.sp,
                     )
@@ -136,10 +137,10 @@ fun NotificationSheet(
             }
         }
 
-        if (state.affinities.isNotEmpty()) {
+        if (state.permintaan.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SectionLabel("Afinitas")
-            state.affinities.forEach { item ->
+            SectionLabel("Permintaan & Afinitas")
+            state.permintaan.forEach { item ->
                 AffinityNoticeRow(
                     item = item,
                     onClick = { onOpenAffinity(item) },

@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -62,7 +63,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val PINK_AFINITAS = Color(0xFFFF6B9D)
-private val TINGGI_AFINITAS = 188.dp
+private val TINGGI_AFINITAS = 300.dp
 private const val DURASI_AFINITAS_MS = 3_600
 
 /** Warna tiap jenis hubungan: dipakai di banner, ikon, dan layar Afinitas. */
@@ -85,7 +86,12 @@ internal fun IkonRelasi(kind: AffinityKind, ukuran: Dp, tint: Color = kind.warna
     }
 }
 
-/** Bunga lima kelopak, digambar langsung supaya tidak butuh aset ikon baru. */
+/**
+ * Bunga lima kelopak, digambar langsung supaya tidak butuh aset ikon baru.
+ *
+ * Kelopaknya **oval** yang mengelilingi inti, bukan lima titik terpisah — pada ukuran kecil
+ * (10–20 dp) bentuknya tetap terbaca sebagai bunga, bukan gumpalan.
+ */
 @Composable
 private fun IkonBunga(ukuran: Dp, warna: Color) {
     Canvas(Modifier.size(ukuran)) {
@@ -93,10 +99,16 @@ private fun IkonBunga(ukuran: Dp, warna: Color) {
         val r = size.minDimension / 2f
         repeat(5) { i ->
             rotate(degrees = i * 72f, pivot = c) {
-                drawCircle(warna, radius = r * 0.36f, center = Offset(c.x, c.y - r * 0.52f))
+                drawOval(
+                    color = warna,
+                    topLeft = Offset(c.x - r * 0.30f, c.y - r * 0.98f),
+                    size = Size(r * 0.60f, r * 0.64f),
+                )
             }
         }
-        drawCircle(Color.White.copy(alpha = 0.92f), radius = r * 0.24f, center = c)
+        // Inti bunga: lingkaran berwarna lebih lembut dengan titik terang di tengahnya.
+        drawCircle(warna.copy(alpha = 0.55f), radius = r * 0.30f, center = c)
+        drawCircle(Color.White.copy(alpha = 0.95f), radius = r * 0.15f, center = c)
     }
 }
 
@@ -115,14 +127,29 @@ internal fun AffinityEntry.keNode() =
 /** Simpul kosong untuk satu jenis hubungan: ajakan visual bahwa jenis ini masih bisa diisi. */
 internal fun nodeKosong(kind: AffinityKind) = NodeRelasi(kind.label, null, null, kind, kosong = true)
 
-/** Sudut (derajat) tiap simpul di sekeliling profil, dibuat simetris menurut jumlahnya. */
-private fun sudutNode(n: Int): List<Float> = when (n) {
-    0 -> emptyList()
-    1 -> listOf(0f)
-    else -> {
-        val mulai = -90f + 180f / n
-        List(n) { mulai + 360f * it / n }
+/**
+ * Sudut (derajat) tiap simpul di sekeliling profil.
+ *
+ * Aturannya disengaja: **pasangan spesial selalu di ATAS** (sudut -90°), sedangkan hubungan
+ * lain menyebar di **kanan, bawah, dan kiri** — tidak lagi berputar penuh mengelilingi profil
+ * sehingga simpul tidak saling menimpa atau menutupi foto di tengah.
+ */
+private fun sudutNode(nodes: List<NodeRelasi>): List<Float> {
+    if (nodes.isEmpty()) return emptyList()
+    val indeksPasangan = nodes.indexOfFirst { it.kind == AffinityKind.PARTNER }
+    val lain = nodes.indices.filter { it != indeksPasangan }
+    val hasil = MutableList(nodes.size) { 0f }
+    if (indeksPasangan >= 0) hasil[indeksPasangan] = -90f
+    val n = lain.size
+    lain.forEachIndexed { urutan, i ->
+        hasil[i] = when (n) {
+            0 -> 0f
+            1 -> 0f // satu orang: di kanan
+            // Dua atau lebih: kanan (0°) → bawah (90°) → kiri (180°), tanpa menyentuh sisi atas.
+            else -> 180f * urutan / (n - 1)
+        }
     }
+    return hasil
 }
 
 /**
@@ -331,10 +358,11 @@ internal fun PetaAfinitas(
     )
     BoxWithConstraints(Modifier.fillMaxWidth().height(tinggi)) {
         val lebar = maxWidth
-        val pusatY = tinggi / 2 - 14.dp
+        // Ruang vertikal dibagi rata: simpul atas dan bawah tidak lagi menimpa foto profil.
+        val pusatY = tinggi / 2 - 6.dp
         val rx = lebar / 2 - 40.dp
-        val ry = 54.dp
-        val sudut = sudutNode(nodes.size)
+        val ry = 74.dp
+        val sudut = sudutNode(nodes)
         val dx = sudut.map { rx * cos(it * PI.toFloat() / 180f) }
         val dy = sudut.map { ry * sin(it * PI.toFloat() / 180f) }
 

@@ -1401,6 +1401,58 @@ class KyoraRepo(context: Context) {
     }
 
     /**
+     * Catat permintaan **afinitas dan teman** yang masuk sebagai notifikasi lokal.
+     *
+     * Dipanggil setiap kali daftar permintaan dibaca dari server (layar Afinitas, Chat Manager,
+     * dan beranda). Id permintaan dipakai sebagai kunci, jadi satu permintaan hanya muncul sekali
+     * di lonceng walau daftarnya dibaca berkali-kali. Permintaan yang sudah tidak ada di server
+     * (diterima/ditolak/dibatalkan) otomatis tidak lagi dicatat.
+     */
+    fun catatPermintaanMasuk(afinitas: List<AffinityEntry>, teman: List<FriendEntry>) {
+        var daftar = notifikasiLokal
+        var berubah = false
+        afinitas.forEach { entry ->
+            val hasil = NotifikasiLokal.tambahPermintaan(
+                prefsNotif,
+                kind = "affinity",
+                eventId = entry.id,
+                judul = "Permintaan ${entry.kind.label.lowercase()}",
+                isi = "${entry.name} ingin menjalin hubungan ${entry.kind.label.lowercase()} denganmu.",
+                refId = entry.id,
+                dariId = entry.userId,
+                dariNama = entry.name,
+                dariAvatar = entry.avatarUrl.orEmpty(),
+                dariPeran = entry.role.wire,
+                dariFrame = entry.avatarFrame,
+            )
+            if (hasil != null) {
+                daftar = hasil
+                berubah = true
+            }
+        }
+        teman.forEach { entry ->
+            val hasil = NotifikasiLokal.tambahPermintaan(
+                prefsNotif,
+                kind = "friend",
+                eventId = entry.id,
+                judul = "Permintaan teman",
+                isi = "${entry.name} ingin menambahkanmu sebagai teman.",
+                refId = entry.id,
+                dariId = entry.userId,
+                dariNama = entry.name,
+                dariAvatar = entry.avatarUrl.orEmpty(),
+                dariPeran = entry.role.wire,
+                dariFrame = entry.avatarFrame,
+            )
+            if (hasil != null) {
+                daftar = hasil
+                berubah = true
+            }
+        }
+        if (berubah) notifikasiLokal = daftar
+    }
+
+    /**
      * Pindahkan notifikasi balasan lama (yang dulu tersimpan di tabel `inbox`) ke daftar lokal.
      *
      * Dijalankan sekali saat `/inbox` pertama dibaca; setelah itu server tidak lagi menulis baris
