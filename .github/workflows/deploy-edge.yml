@@ -49,21 +49,6 @@ jobs:
             --no-verify-jwt \
             --yes
 
-      - name: Hapus chat lama dari pengguna yang tidak berteman (sementara)
-        env:
-          KYORA_APP_TOKEN: ${{ secrets.KYORA_APP_TOKEN }}
-        run: |
-          if [ -z "${KYORA_APP_TOKEN:-}" ]; then
-            echo "::error::Secret KYORA_APP_TOKEN diperlukan untuk menjalankan pembersihan sementara."
-            exit 1
-          fi
-
-          hasil=$(curl --fail --silent --show-error -X POST \
-            -H "x-kyora-token:$KYORA_APP_TOKEN" \
-            'https://exroacinloirouierqkj.supabase.co/functions/v1/kyora/maintenance/cleanup-unfriended-dms')
-          jumlah=$(jq -er '.data.deleted_count | select(type == "number")' <<< "$hasil")
-          echo "Chat pribadi dari pasangan yang tidak berteman dihapus: $jumlah"
-
       - name: Uji cepat (smoke test)
         env:
           KYORA_APP_TOKEN: ${{ secrets.KYORA_APP_TOKEN }}
