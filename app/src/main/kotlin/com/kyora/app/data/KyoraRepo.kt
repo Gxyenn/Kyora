@@ -1661,6 +1661,11 @@ class KyoraRepo(context: Context) {
     suspend fun deleteInbox(id: String): Result<Unit> =
         cloud.deleteInbox(id).onSuccess { refreshInbox() }
 
+    suspend fun likeComment(id: String, liked: Boolean): Result<Int> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.likeComment(id, user.id, liked)
+    }
+
     suspend fun deleteComment(id: String): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
         return cloud.deleteComment(id, user.id)

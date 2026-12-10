@@ -730,13 +730,22 @@ fun ChatBubble(
                     add(AksiPesan("Salin teks", KyoraIcons.ContentCopy) { papanKlip.setText(AnnotatedString(caption)) })
                 }
                 if (onEdit != null) add(AksiPesan("Edit pesan", KyoraIcons.Edit) { onEdit() })
-                if (adaStiker && !dariAku && !StikerStore.sudahAda(context, sticker)) {
-                    add(
-                        AksiPesan("Simpan stiker", KyoraIcons.Sticker) {
-                            StikerStore.simpan(context, sticker)
-                            android.widget.Toast.makeText(context, "Stiker disimpan", android.widget.Toast.LENGTH_SHORT).show()
-                        },
-                    )
+                if (adaStiker && !dariAku) {
+                    if (!StikerStore.sudahAda(context, sticker)) {
+                        add(
+                            AksiPesan("Simpan stiker", KyoraIcons.Sticker) {
+                                StikerStore.simpan(context, sticker)
+                                android.widget.Toast.makeText(context, "Stiker disimpan", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                    } else {
+                        // Sudah ada di koleksi perangkat: tampilkan tandanya, bukan tombol simpan lagi.
+                        add(
+                            AksiPesan("Stiker tersimpan", KyoraIcons.CheckCircle, ditandai = true) {
+                                android.widget.Toast.makeText(context, "Stiker ini sudah ada di koleksimu", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                    }
                 }
                 if (onDelete != null) add(AksiPesan("Hapus", KyoraIcons.DeleteSweep, bahaya = true) { onDelete() })
             },
@@ -748,6 +757,8 @@ private class AksiPesan(
     val label: String,
     val ikon: androidx.compose.ui.graphics.vector.ImageVector,
     val bahaya: Boolean = false,
+    /** Penanda "sudah dilakukan" (mis. stiker tersimpan): ikon dan teks diberi warna aksen. */
+    val ditandai: Boolean = false,
     val jalankan: () -> Unit,
 )
 
@@ -787,7 +798,11 @@ private fun MenuPesan(
             }
             Spacer(Modifier.height(6.dp))
             aksi.forEach { a ->
-                val warna = if (a.bahaya) KyoraRose else KyoraForeground
+                val warna = when {
+                    a.bahaya -> KyoraRose
+                    a.ditandai -> chatAksen()
+                    else -> KyoraForeground
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()

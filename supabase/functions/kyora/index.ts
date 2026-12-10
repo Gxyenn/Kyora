@@ -439,6 +439,42 @@ function siapkanSkemaPoll(): Promise<void> {
   return skemaPollSiap;
 }
 
+/* ------------------------------------------------------------------ skema suka komentar ---- */
+const SKEMA_SUKA = `
+SELECT pg_advisory_xact_lock(20261211);
+CREATE TABLE IF NOT EXISTS public.comment_likes (
+  comment_id   text NOT NULL,
+  user_id      text NOT NULL,
+  episode_slug text NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (comment_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS comment_likes_episode_idx ON public.comment_likes (episode_slug);
+ALTER TABLE public.comment_likes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.comment_likes FROM anon, authenticated;
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaSukaSiap: Promise<void> | null = null;
+
+function siapkanSkemaSuka(): Promise<void> {
+  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  if (!dbUrl) return Promise.resolve();
+  skemaSukaSiap ??= (async () => {
+    const db = postgres(dbUrl, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_SUKA);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaSukaSiap = null;
+    throw e;
+  });
+  return skemaSukaSiap;
+}
+
 // 1.000 XP per level, mulai level 1.
 const XP_PEMILIK = (99999 - 1) * 1000;
 
@@ -2576,6 +2612,8 @@ const mapComment = (r: any) => ({
     leader_donor_rank: Number(r.author?.leader_donor_rank) || 0,
     is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
   },
+  likes: 0,
+  liked: false,
   replies: [] as unknown[],
 });
 
@@ -3654,6 +3692,24 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         if (parent) parent.replies.push(node);
         else roots.push(node);
       }
+      // Suka per komentar: jumlah + apakah penonton ini sudah menyukainya. Kegagalan di sini
+      // tidak boleh menggagalkan daftar komentar, jadi dibungkus dan jatuh ke 0 suka.
+      try {
+        await siapkanSkemaSuka();
+        const penonton = await identify(req, q.get("sub"), q.get("email")).catch(() => null);
+        const suka = await rows(
+          `comment_likes?select=comment_id,user_id&episode_slug=eq.${enc(episode)}&limit=20000`,
+        );
+        // deno-lint-ignore no-explicit-any
+        for (const l of suka as any[]) {
+          const node = byId.get(String(l.comment_id));
+          if (!node) continue;
+          node.likes = (node.likes ?? 0) + 1;
+          if (penonton && l.user_id === penonton.sub) node.liked = true;
+        }
+      } catch (err) {
+        console.error("[kyora] suka komentar gagal dimuat:", (err as Error).message);
+      }
       roots.reverse();
       // Sematan selalu di paling atas.
       const idxPinned = roots.findIndex((r) => r.pinned);
@@ -3785,7 +3841,39 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!isOwner && !isAdmin) return fail(403, "Tidak boleh menghapus komentar ini");
 
       await rows(`episode_comments?id=eq.${enc(payload.id)}`, { method: "DELETE" });
+      // Suka milik komentar yang dihapus ikut dibersihkan (tidak ada FK karena tipe id bebas).
+      await rows(`comment_likes?comment_id=eq.${enc(payload.id)}`, { method: "DELETE" }).catch(() => {});
       return ok({ ok: true });
+    }
+
+    // Suka / batal suka sebuah komentar. `liked: true` = suka, `false` = batal.
+    if (path === "/comments/like" && method === "POST") {
+      const payload = await readBody();
+      const komentarId = String(payload.comment_id ?? "");
+      if (!komentarId) return fail(400, "comment_id wajib");
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      await siapkanSkemaSuka();
+      const target = await rows(`episode_comments?select=episode_slug&id=eq.${enc(komentarId)}&limit=1`);
+      if (!target.length) return fail(404, "Komentar tidak ditemukan");
+      if (payload.liked === false) {
+        await rows(
+          `comment_likes?comment_id=eq.${enc(komentarId)}&user_id=eq.${enc(who.sub)}`,
+          { method: "DELETE" },
+        );
+      } else {
+        await rows("comment_likes?on_conflict=comment_id,user_id", {
+          method: "POST",
+          headers: { ...MERGE, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            comment_id: komentarId,
+            user_id: who.sub,
+            episode_slug: String(target[0].episode_slug ?? ""),
+          }),
+        });
+      }
+      const sisa = await rows(`comment_likes?select=user_id&comment_id=eq.${enc(komentarId)}&limit=20000`);
+      return ok({ likes: (sisa as unknown[]).length, liked: payload.liked !== false });
     }
 
     /* ---------------------------------------------------------------------------- sesi ---- */

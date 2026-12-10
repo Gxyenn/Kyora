@@ -498,6 +498,16 @@ class KyoraCloud {
             ?: throw ApiException("Komentar terkirim tapi balasan tidak dikenali")
     }
 
+    /** Suka / batal suka sebuah komentar. Mengembalikan jumlah suka terbaru dari server. */
+    suspend fun likeComment(id: String, sub: String, liked: Boolean): Result<Int> = runCatching {
+        val obj = call(
+            "POST",
+            "/comments/like",
+            JSONObject().put("comment_id", id).put("sub", sub).put("liked", liked),
+        )
+        obj.optJSONObject("data")?.optInt("likes", 0) ?: 0
+    }
+
     suspend fun deleteComment(id: String, sub: String): Result<Unit> = runCatching {
         call("DELETE", "/comments", JSONObject().put("id", id).put("sub", sub))
         Unit

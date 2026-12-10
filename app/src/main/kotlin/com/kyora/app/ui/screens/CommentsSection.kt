@@ -216,6 +216,29 @@ fun CommentsSection(
         }
     }
 
+    // Suka: tampilan langsung berubah saat diketuk (optimis), lalu disetel ulang oleh server.
+    val sukaLokal = remember { mutableStateMapOf<String, Pair<Boolean, Int>>() }
+    val sukaAksi = SukaAksi(
+        keadaan = { c -> sukaLokal[c.id] ?: (c.liked to c.likes) },
+        ubah = { c ->
+            if (me == null) {
+                onRequireLogin()
+            } else {
+                val (sudah, jumlah) = sukaLokal[c.id] ?: (c.liked to c.likes)
+                val baru = !sudah
+                sukaLokal[c.id] = baru to (jumlah + if (baru) 1 else -1).coerceAtLeast(0)
+                scope.launch {
+                    repo.likeComment(c.id, baru)
+                        .onSuccess { total -> sukaLokal[c.id] = baru to total }
+                        .onFailure { sukaLokal[c.id] = sudah to jumlah }
+                }
+            }
+        },
+    )
+
+    // Data server yang baru tiba adalah kebenaran: ketukan sementara dibuang.
+    LaunchedEffect(comments) { sukaLokal.clear() }
+
     // Komentar akar yang sedang dibuka di popup (diambil ulang dari daftar terbaru).
     val sheetRoot = sheetId?.let { id -> comments.firstOrNull { it.id == id } }
     LaunchedEffect(comments, loading) {
@@ -370,6 +393,7 @@ fun CommentsSection(
                         // Saat popup terbuka, sorotan dipakai di dalam popup, bukan di daftar.
                         sorot = if (sheetId == null) sorot else null,
                         requester = requester,
+                        suka = sukaAksi,
                         onOpenReplies = { target ->
                             sheetId = target.id
                             replyTo = null
@@ -405,6 +429,7 @@ fun CommentsSection(
             cooldown = cooldown,
             focusRequester = fokusTulis,
             mintaFokus = mintaFokus,
+            suka = sukaAksi,
             onOpenProfile = onOpenProfile,
             onReply = { target ->
                 replyTo = if (target.id == akar.id) null else target
@@ -478,6 +503,15 @@ fun CommentsSection(
     }
 }
 
+/**
+ * Penghubung aksi suka untuk satu daftar komentar: [keadaan] memberi (sudah disukai?, jumlah)
+ * yang sudah memperhitungkan ketukan yang belum dikonfirmasi server, [ubah] membalik sukanya.
+ */
+private class SukaAksi(
+    val keadaan: (Comment) -> Pair<Boolean, Int>,
+    val ubah: (Comment) -> Unit,
+)
+
 /* ---------------------------------------------------------------------------------- satu utas ---- */
 
 /**
@@ -495,6 +529,7 @@ private fun CommentThread(
     isAdminViewer: Boolean,
     sorot: String?,
     requester: BringIntoViewRequester,
+    suka: SukaAksi,
     onOpenReplies: (Comment) -> Unit,
     onReply: (Comment) -> Unit,
     onDelete: (Comment) -> Unit,
@@ -510,6 +545,7 @@ private fun CommentThread(
             onDelete = { onDelete(comment) },
             sorot = comment.id == sorot,
             requester = if (comment.id == sorot) requester else null,
+            suka = suka,
         )
 
         // Balasan tidak lagi memanjang di bawah komentar: ketukan ini membuka popup balasan.
@@ -548,6 +584,7 @@ private fun ReplySheet(
     cooldown: Int,
     focusRequester: FocusRequester,
     mintaFokus: Int,
+    suka: SukaAksi,
     onOpenProfile: (String) -> Unit,
     onReply: (Comment) -> Unit,
     onCancelReply: () -> Unit,
@@ -588,6 +625,7 @@ private fun ReplySheet(
                 onDelete = { onDelete(root) },
                 sorot = root.id == sorot,
                 requester = if (root.id == sorot) requester else null,
+                suka = suka,
             )
             Spacer(Modifier.height(8.dp))
             Box(
@@ -606,6 +644,7 @@ private fun ReplySheet(
                 terbuka = terbuka,
                 sorot = sorot,
                 requester = requester,
+                suka = suka,
                 onReply = onReply,
                 onJumpTo = onJumpTo,
                 onDelete = onDelete,
@@ -655,6 +694,7 @@ private fun ReplyTree(
     terbuka: MutableMap<String, Boolean>,
     sorot: String?,
     requester: BringIntoViewRequester,
+    suka: SukaAksi,
     onReply: (Comment) -> Unit,
     onJumpTo: (String) -> Unit,
     onDelete: (Comment) -> Unit,
@@ -732,6 +772,7 @@ private fun ReplyTree(
                         onJumpTo = onJumpTo,
                         sorot = reply.id == sorot,
                         requester = if (reply.id == sorot) requester else null,
+                        suka = suka,
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
 
@@ -756,6 +797,7 @@ private fun ReplyTree(
                                 terbuka = terbuka,
                                 sorot = sorot,
                                 requester = requester,
+                                suka = suka,
                                 onReply = onReply,
                                 onJumpTo = onJumpTo,
                                 onDelete = onDelete,
@@ -789,6 +831,7 @@ private fun CommentItem(
     onJumpTo: ((String) -> Unit)? = null,
     sorot: Boolean = false,
     requester: BringIntoViewRequester? = null,
+    suka: SukaAksi? = null,
     modifier: Modifier = Modifier,
 ) {
     val avatarSize = if (compact) 28.dp else 34.dp
@@ -941,6 +984,16 @@ private fun CommentItem(
         )
         Spacer(Modifier.height(4.dp))
         Row(Modifier.padding(start = avatarSize + 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (suka != null) {
+                val (menyukai, jumlah) = suka.keadaan(comment)
+                ActionLabel(
+                    label = if (jumlah > 0) "$jumlah" else "Suka",
+                    icon = if (menyukai) KyoraIcons.Favorite else KyoraIcons.FavoriteBorder,
+                    onClick = { suka.ubah(comment) },
+                    danger = menyukai,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             ActionLabel("Balas", KyoraIcons.Reply, onClick = onReply)
             if (canDelete) {
                 Spacer(Modifier.width(8.dp))

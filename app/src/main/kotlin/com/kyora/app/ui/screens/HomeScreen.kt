@@ -982,14 +982,15 @@ private fun HeaderIcon(
                 .align(Alignment.Center)
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(if (ada) KyoraPrimary else KyoraCard)
+                // Tombol tetap polos; tandanya cukup lencana merah berangka di sudut.
+                .background(KyoraCard)
                 .clickable { onClick() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 icon,
                 contentDescription = label,
-                tint = if (ada) Color.White else KyoraForeground,
+                tint = KyoraForeground,
                 modifier = Modifier
                     .size(21.dp)
                     .graphicsLayer {

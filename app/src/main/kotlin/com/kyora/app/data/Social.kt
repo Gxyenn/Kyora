@@ -237,6 +237,9 @@ data class Comment(
      * memakai profil asli Developer, dan ikut aturan yang sama dengan komentar lain.
      */
     val pinned: Boolean = false,
+    /** Jumlah suka dan apakah penonton yang sedang masuk sudah menyukainya. */
+    val likes: Int = 0,
+    val liked: Boolean = false,
 ) {
     val isReply: Boolean get() = parentId != null
     val isEdited: Boolean get() = updatedAt != null && updatedAt != createdAt
@@ -381,6 +384,8 @@ internal fun parseComment(o: JSONObject): Comment {
         author = parseAuthor(o.optJSONObject("author")),
         replies = replies,
         pinned = o.optBoolean("pinned", false),
+        likes = o.optInt("likes", 0),
+        liked = o.optBoolean("liked", false),
     )
 }
 
