@@ -32,6 +32,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import com.kyora.app.ui.components.KyoraSheet
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,15 +98,16 @@ import com.kyora.app.ui.theme.kacaCair
  * Aturan tampilannya, dan alasan di baliknya:
  *
  *  1. **Komentar terbaru di paling atas.** Orang membuka komentar untuk melihat yang baru.
- *  2. **Balasan tersembunyi** sampai diketuk, jadi daftar tetap ringkas.
+ *  2. **Balasan dibuka di popup** (bottom sheet), bukan memanjang di bawah komentar. Daftar utama
+ *     tetap ringkas dan pengguna tidak perlu menggulir jauh untuk membaca atau menulis balasan.
  *  3. **Garis penghubung milik masing-masing induk.** Setiap balasan disambung oleh garis yang
  *     berasal dari **komentar yang dibalas**, bukan dari akar utas. Jadi komentar B yang dibalas
  *     oleh induknya akan tersambung ke B, dan balasan berikutnya tersambung ke komentar yang
  *     benar-benar dibalas — bukan semua mengarah ke komentar pertama.
- *  4. **Membalas tetap di UI ini.** Menekan "Balas" tidak membuka kotak baru; yang muncul hanya
- *     penanda kecil "Membalas <nama>" di atas kotak tulis, dan itu bisa dibatalkan dengan tombol ×.
- *  5. **Setelah mengirim balasan, cabangnya tetap terbuka** dan tampilan otomatis bergulir ke
- *     komentar yang dibalas, disertai sorotan singkat supaya jelas ke mana balasan itu menempel.
+ *  4. **Menekan "Balas" membuka popup balasan** lengkap dengan kotak tulisnya; penanda kecil
+ *     "Membalas <nama>" di atas kotak tulis bisa dibatalkan dengan tombol ×.
+ *  5. **Setelah mengirim balasan, popup tetap terbuka** dan tampilan bergulir ke komentar yang
+ *     dibalas, disertai sorotan singkat supaya jelas ke mana balasan itu menempel.
  */
 @Composable
 fun CommentsSection(
@@ -122,6 +128,10 @@ fun CommentsSection(
     var error by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    // Popup balasan: id komentar akar yang sedang dibuka (null = tertutup), tulisan di dalamnya,
+    // dan komentar tujuan balasan (null = membalas komentar akar itu sendiri).
+    var sheetId by remember { mutableStateOf<String?>(null) }
+    var draftSheet by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<Comment?>(null) }
     var confirmDelete by remember { mutableStateOf<Comment?>(null) }
 
@@ -133,12 +143,9 @@ fun CommentsSection(
     var fokusSelesai by remember { mutableStateOf(false) }
 
     val requester = remember { BringIntoViewRequester() }
-    // Perbaikan #2 — menulis balasan tanpa menggulir ke atas.
-    // Kotak tulis ada di ATAS daftar komentar, sedangkan tombol Balas ada di komentar mana pun.
-    // Dulu pengguna harus menggulir sendiri ke atas untuk menemukan kolomnya. Sekarang satu ketukan
-    // pada Balas langsung membawa kotak tulis ke layar dan menaruh kursor di dalamnya.
+    // Menulis balasan tanpa menggulir jauh: tombol Balas membuka popup yang sudah berisi kotak
+    // tulisnya, lalu kursor langsung ditaruh di sana.
     val fokusTulis = remember { FocusRequester() }
-    val gulirTulis = remember { BringIntoViewRequester() }
     var mintaFokus by remember { mutableStateOf(0) }
     val me = repo.currentUser
     val configured = repo.cloud.configured
@@ -166,7 +173,7 @@ fun CommentsSection(
     LaunchedEffect(episodeSlug, me?.id) {
         while (true) {
             delay(10_000)
-            if (draft.isBlank() && !sending) refresh()
+            if (draft.isBlank() && draftSheet.isBlank() && !sending) refresh()
         }
     }
 
@@ -185,7 +192,37 @@ fun CommentsSection(
         // Buka semua cabang yang memuat komentar ini supaya benar-benar terlihat.
         val jalur = jalurKe(comments, id)
         jalur.dropLast(1).forEach { terbuka[it] = true }
+        // Balasan hidup di dalam popup milik komentar akarnya, jadi popup itu dibuka dulu.
+        if (jalur.size > 1) sheetId = jalur.first()
         sorot = id
+    }
+
+    fun kirim(isi: String, target: Comment?, selesai: () -> Unit) {
+        val body = isi.trim()
+        if (body.isEmpty() || sending) return
+        sending = true
+        scope.launch {
+            repo.postComment(episodeSlug, animeSlug, body, target?.id)
+                .onSuccess {
+                    selesai()
+                    // Cabang tujuan dibuka supaya balasan barunya terlihat, lalu tampilan bergulir
+                    // ke komentar yang dibalas.
+                    if (target != null) terbuka[target.id] = true
+                    refresh()
+                    if (target != null) bukaDanSorot(target.id)
+                }
+                .onFailure { error = it.message }
+            sending = false
+        }
+    }
+
+    // Komentar akar yang sedang dibuka di popup (diambil ulang dari daftar terbaru).
+    val sheetRoot = sheetId?.let { id -> comments.firstOrNull { it.id == id } }
+    LaunchedEffect(comments, loading) {
+        if (sheetId != null && !loading && error == null && comments.none { it.id == sheetId }) {
+            sheetId = null
+            replyTo = null
+        }
     }
 
     LaunchedEffect(focusCommentId, comments) {
@@ -203,17 +240,6 @@ fun CommentsSection(
         runCatching { requester.bringIntoView() }
         delay(1800)
         sorot = null
-    }
-
-    // Perbaikan #2 — kotak tulis datang menghampiri, bukan pengguna yang mendatangi.
-    // Urutannya sengaja: gulir dulu (supaya kotak benar-benar terlihat), baru minta fokus —
-    // meminta fokus pada elemen yang masih di luar layar membuat animasi gulir tersendat.
-    LaunchedEffect(mintaFokus) {
-        if (mintaFokus == 0) return@LaunchedEffect
-        delay(120) // beri waktu penanda "Membalas …" muncul dan menambah tinggi kotak
-        runCatching { gulirTulis.bringIntoView() }
-        delay(240) // tunggu gulir (dan keyboard) selesai sebelum kursor ditempatkan
-        runCatching { fokusTulis.requestFocus() }
     }
 
     // Tanpa kartu pembungkus besar: komentar tampil langsung di atas latar halaman, seperti daftar
@@ -268,54 +294,16 @@ fun CommentsSection(
             LoginPrompt(onClick = onRequireLogin)
         } else {
             Composer(
-                avatar = me.avatarUrl,
-                name = me.displayName,
-                role = me.role,
-                frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
-                    me.id,
-                    me.avatarFrame,
-                ),
-                tag = me.tag,
-                publicId = me.publicId,
-                isOwner = com.kyora.app.data.AccountConfig.isOwner(me.email),
-                devTagStyle = me.devTagStyle,
-                adminTagStyle = me.adminTagStyle,
                 value = draft,
                 onValueChange = { draft = it },
-                hint = when {
-                    cooldown > 0 -> "Tunggu $cooldown detik sebelum berkomentar lagi…"
-                    replyTo != null -> "Tulis balasan untuk ${replyTo!!.author.name}…"
-                    else -> "Tulis komentar untuk episode ini…"
+                hint = if (cooldown > 0) {
+                    "Tunggu $cooldown detik sebelum berkomentar lagi…"
+                } else {
+                    "Tulis komentar untuk episode ini…"
                 },
                 sending = sending,
                 cooldown = cooldown,
-                // Perbaikan #2: kotak tulis ini yang digulirkan & difokuskan saat menekan Balas.
-                modifier = Modifier.bringIntoViewRequester(gulirTulis),
-                focusRequester = fokusTulis,
-                // Penanda balasan hidup di dalam kotak tulis yang sama — bukan kotak baru.
-                replyToName = replyTo?.author?.name,
-                onCancelReply = { replyTo = null },
-                onSend = {
-                    val body = draft.trim()
-                    val target = replyTo
-                    if (body.isNotEmpty() && !sending) {
-                        sending = true
-                        scope.launch {
-                            repo.postComment(episodeSlug, animeSlug, body, target?.id)
-                                .onSuccess {
-                                    draft = ""
-                                    replyTo = null
-                                    // Cabang tujuan dibuka supaya balasan barunya terlihat, lalu
-                                    // tampilan bergulir ke komentar yang dibalas.
-                                    if (target != null) terbuka[target.id] = true
-                                    refresh()
-                                    if (target != null) bukaDanSorot(target.id)
-                                }
-                                .onFailure { error = it.message }
-                            sending = false
-                        }
-                    }
-                },
+                onSend = { kirim(draft, null) { draft = "" } },
             )
         }
 
@@ -379,18 +367,60 @@ fun CommentsSection(
                         comment = comment,
                         viewerId = me?.id,
                         isAdminViewer = me?.role == UserRole.ADMIN,
-                        terbuka = terbuka,
-                        sorot = sorot,
+                        // Saat popup terbuka, sorotan dipakai di dalam popup, bukan di daftar.
+                        sorot = if (sheetId == null) sorot else null,
                         requester = requester,
-                        // Perbaikan #2: menyiapkan balasan sekaligus meminta kotak tulis naik ke
-                        // layar dan siap diketik (tanpa perlu menggulir manual ke atas).
-                        onReply = { target -> replyTo = target; mintaFokus++ },
-                        onJumpTo = { id -> scope.launch { bukaDanSorot(id) } },
+                        onOpenReplies = { target ->
+                            sheetId = target.id
+                            replyTo = null
+                        },
+                        // Balas membuka popup yang sama dan langsung memfokuskan kotak tulisnya.
+                        onReply = { target ->
+                            val akar = jalurKe(comments, target.id).firstOrNull() ?: target.id
+                            sheetId = akar
+                            replyTo = if (target.id == akar) null else target
+                            mintaFokus++
+                        },
                         onDelete = { c -> confirmDelete = c },
                     )
                 }
             }
         }
+    }
+
+    // ── popup balasan ──────────────────────────────────────────────────────────────────────────
+    sheetRoot?.let { akar ->
+        ReplySheet(
+            root = akar,
+            loggedIn = me != null,
+            viewerId = me?.id,
+            isAdminViewer = me?.role == UserRole.ADMIN,
+            terbuka = terbuka,
+            sorot = sorot,
+            requester = requester,
+            replyTo = replyTo,
+            draft = draftSheet,
+            onDraftChange = { draftSheet = it },
+            sending = sending,
+            cooldown = cooldown,
+            focusRequester = fokusTulis,
+            mintaFokus = mintaFokus,
+            onOpenProfile = onOpenProfile,
+            onReply = { target ->
+                replyTo = if (target.id == akar.id) null else target
+                mintaFokus++
+            },
+            onCancelReply = { replyTo = null },
+            onJumpTo = { id -> scope.launch { bukaDanSorot(id) } },
+            onDelete = { c -> confirmDelete = c },
+            onSend = { kirim(draftSheet, replyTo ?: akar) { draftSheet = ""; replyTo = null } },
+            onRequireLogin = onRequireLogin,
+            onDismiss = {
+                sheetId = null
+                replyTo = null
+                draftSheet = ""
+            },
+        )
     }
 
     // ── popup konfirmasi hapus ─────────────────────────────────────────────────────────────────
@@ -463,15 +493,13 @@ private fun CommentThread(
     comment: Comment,
     viewerId: String?,
     isAdminViewer: Boolean,
-    terbuka: MutableMap<String, Boolean>,
     sorot: String?,
     requester: BringIntoViewRequester,
+    onOpenReplies: (Comment) -> Unit,
     onReply: (Comment) -> Unit,
-    onJumpTo: (String) -> Unit,
     onDelete: (Comment) -> Unit,
 ) {
     val jumlah = hitungBalasan(comment)
-    val expanded = terbuka[comment.id] == true
 
     Column(Modifier.fillMaxWidth()) {
         CommentItem(
@@ -484,34 +512,125 @@ private fun CommentThread(
             requester = if (comment.id == sorot) requester else null,
         )
 
+        // Balasan tidak lagi memanjang di bawah komentar: ketukan ini membuka popup balasan.
         if (comment.replies.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             ReplyToggle(
-                expanded = expanded,
+                expanded = false,
                 count = jumlah,
-                onClick = { terbuka[comment.id] = !expanded },
+                onClick = { onOpenReplies(comment) },
                 indent = 0,
             )
+        }
+    }
+}
 
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
-            ) {
-                ReplyTree(
-                    onOpenProfile = onOpenProfile,
-                    parent = comment,
-                    depth = 0,
-                    viewerId = viewerId,
-                    isAdminViewer = isAdminViewer,
-                    terbuka = terbuka,
-                    sorot = sorot,
-                    requester = requester,
-                    onReply = onReply,
-                    onJumpTo = onJumpTo,
-                    onDelete = onDelete,
-                )
-            }
+/* ------------------------------------------------------------------------------ popup balasan ---- */
+
+/**
+ * Popup balasan sebuah komentar: komentar akar di atas, pohon balasannya di bawahnya (bisa
+ * digulir), dan kotak tulis tetap di dasar popup — jadi membaca dan membalas terjadi di satu
+ * tempat tanpa menggulir halaman episode.
+ */
+@Composable
+private fun ReplySheet(
+    root: Comment,
+    loggedIn: Boolean,
+    viewerId: String?,
+    isAdminViewer: Boolean,
+    terbuka: MutableMap<String, Boolean>,
+    sorot: String?,
+    requester: BringIntoViewRequester,
+    replyTo: Comment?,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    sending: Boolean,
+    cooldown: Int,
+    focusRequester: FocusRequester,
+    mintaFokus: Int,
+    onOpenProfile: (String) -> Unit,
+    onReply: (Comment) -> Unit,
+    onCancelReply: () -> Unit,
+    onJumpTo: (String) -> Unit,
+    onDelete: (Comment) -> Unit,
+    onSend: () -> Unit,
+    onRequireLogin: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Setelah Balas ditekan: tunggu popup selesai naik, baru taruh kursor di kotak tulis.
+    LaunchedEffect(mintaFokus) {
+        if (mintaFokus == 0) return@LaunchedEffect
+        delay(380)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    val tinggiMaks = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
+    val target = replyTo ?: root
+
+    KyoraSheet(onDismiss = onDismiss) {
+        com.kyora.app.ui.components.SheetHeader(
+            title = "Balasan",
+            subtitle = "${hitungBalasan(root)} balasan untuk ${root.author.displayName}",
+            icon = KyoraIcons.Reply,
+        )
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = tinggiMaks)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            CommentItem(
+                comment = root,
+                onOpenProfile = { onOpenProfile(root.author.id) },
+                canDelete = root.author.id == viewerId || isAdminViewer,
+                onReply = { onReply(root) },
+                onDelete = { onDelete(root) },
+                sorot = root.id == sorot,
+                requester = if (root.id == sorot) requester else null,
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(KyoraBorder.copy(alpha = 0.5f)),
+            )
+            Spacer(Modifier.height(10.dp))
+            ReplyTree(
+                onOpenProfile = onOpenProfile,
+                parent = root,
+                depth = 0,
+                viewerId = viewerId,
+                isAdminViewer = isAdminViewer,
+                terbuka = terbuka,
+                sorot = sorot,
+                requester = requester,
+                onReply = onReply,
+                onJumpTo = onJumpTo,
+                onDelete = onDelete,
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        if (!loggedIn) {
+            LoginPrompt(onClick = onRequireLogin)
+        } else {
+            Composer(
+                value = draft,
+                onValueChange = onDraftChange,
+                hint = if (cooldown > 0) {
+                    "Tunggu $cooldown detik sebelum membalas lagi…"
+                } else {
+                    "Tulis balasan untuk ${target.author.name}…"
+                },
+                sending = sending,
+                cooldown = cooldown,
+                replyToName = target.author.name,
+                onCancelReply = if (replyTo != null) onCancelReply else null,
+                focusRequester = focusRequester,
+                onSend = onSend,
+            )
         }
     }
 }
@@ -824,7 +943,7 @@ private fun CommentItem(
         Row(Modifier.padding(start = avatarSize + 10.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionLabel("Balas", KyoraIcons.Reply, onClick = onReply)
             if (canDelete) {
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(8.dp))
                 ActionLabel("Hapus", KyoraIcons.DeleteSweep, onClick = onDelete, danger = true)
             }
         }
@@ -838,20 +957,25 @@ private fun ActionLabel(
     onClick: () -> Unit,
     danger: Boolean = false,
 ) {
+    val warna = if (danger) KyoraRose else KyoraPrimary
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClick() }.padding(horizontal = 4.dp, vertical = 3.dp),
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(warna.copy(alpha = 0.10f))
+            .clickable { onClick() }
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = if (danger) KyoraMutedForeground else KyoraPrimary,
-            modifier = Modifier.size(13.dp),
+            tint = warna,
+            modifier = Modifier.size(12.dp),
         )
         Spacer(Modifier.width(4.dp))
         Text(
             label,
-            color = if (danger) KyoraMutedForeground else KyoraPrimary,
+            color = warna,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -888,16 +1012,13 @@ private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit, inde
 /* ----------------------------------------------------------------------------- composer ---- */
 
 /**
- * Kotak tulis.
+ * Kotak tulis: bentuk kapsul dengan tombol kirim bulat di kanan, sewarna kartu kaca app.
  *
  * [replyToName] bukan null berarti pengguna sedang membalas: muncul **penanda kecil** di atas
- * kolom tulis (bukan kotak baru) dengan tombol × untuk membatalkan.
+ * kolom tulis (bukan kotak baru). Tombol × hanya muncul bila [onCancelReply] diberikan.
  */
 @Composable
 private fun Composer(
-    avatar: String?,
-    name: String,
-    role: UserRole,
     value: String,
     onValueChange: (String) -> Unit,
     hint: String,
@@ -906,31 +1027,26 @@ private fun Composer(
     cooldown: Int = 0,
     replyToName: String? = null,
     onCancelReply: (() -> Unit)? = null,
-    frameStyle: String? = null,
-    tag: String = "",
-    publicId: String = "",
-    isOwner: Boolean = false,
-    devTagStyle: String = "",
-    adminTagStyle: String = "",
     onSend: () -> Unit,
-    /** Perbaikan #2 — dipasangi `bringIntoViewRequester` supaya kotak ini bisa dipanggil naik. */
     modifier: Modifier = Modifier,
-    /** Perbaikan #2 — penanda fokus kursor, diisi saat pengguna menekan Balas. */
+    /** Penanda fokus kursor, diisi saat pengguna menekan Balas. */
     focusRequester: FocusRequester? = null,
 ) {
+    val bentuk = RoundedCornerShape(22.dp)
+    val bisa = value.isNotBlank() && !sending && cooldown <= 0
+
     Row(
         modifier
             .fillMaxWidth()
-            // Saat keyboard muncul, kotak tulis ikut terangkat — sebelumnya kolom ini tertutup
-            // keyboard sehingga yang sedang diketik tidak terlihat.
+            // Saat keyboard muncul, kotak tulis ikut terangkat.
             .imePadding()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(bentuk)
             .background(com.kyora.app.ui.theme.KacaBrush)
-            .padding(10.dp),
-        verticalAlignment = Alignment.Top,
+            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), bentuk)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
         Column(Modifier.weight(1f)) {
-            // Penanda balasan: kecil, jelas, dan bisa ditutup.
             AnimatedVisibility(
                 visible = replyToName != null,
                 enter = expandVertically(tween(180, easing = EaseOutCubic)) + fadeIn(tween(140)),
@@ -938,10 +1054,15 @@ private fun Composer(
             ) {
                 Row(
                     Modifier
-                        .padding(top = 6.dp)
+                        .padding(top = 2.dp, bottom = 4.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(KyoraPrimary.copy(alpha = 0.12f))
-                        .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(
+                            start = 8.dp,
+                            end = if (onCancelReply != null) 2.dp else 8.dp,
+                            top = 3.dp,
+                            bottom = 3.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -959,27 +1080,32 @@ private fun Composer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(4.dp))
-                    // Tombol tutup: membatalkan mode balas.
-                    Box(
-                        Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .clickable { onCancelReply?.invoke() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            KyoraIcons.Close,
-                            contentDescription = "Batal membalas",
-                            tint = KyoraRose,
-                            modifier = Modifier.size(13.dp),
-                        )
+                    if (onCancelReply != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable { onCancelReply() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                KyoraIcons.Close,
+                                contentDescription = "Batal membalas",
+                                tint = KyoraRose,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 36.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 if (value.isEmpty()) {
                     Text(hint, color = KyoraMutedForeground, fontSize = 12.sp, maxLines = 2)
                 }
@@ -989,7 +1115,6 @@ private fun Composer(
                     textStyle = kyoraFieldStyle(KyoraForeground, 12.sp, 17.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     maxLines = 6,
-                    // Perbaikan #2: kursor langsung siap di kotak tulis saat Balas ditekan.
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
@@ -998,50 +1123,37 @@ private fun Composer(
                         ),
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                // Tombol kirim menampilkan sisa jeda (mis. "12s") saat masih dalam hitungan mundur,
-                // jadi jelas berapa lama lagi harus menunggu — bukan sekadar mati tanpa keterangan.
-                val bisa = value.isNotBlank() && !sending && cooldown <= 0
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (bisa) KyoraPrimary else KyoraBorder.copy(alpha = 0.5f))
-                        .clickable(enabled = bisa) { onSend() }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    when {
-                        sending -> CircularProgressIndicator(
-                            color = KyoraForeground,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        cooldown > 0 -> Icon(
-                            KyoraIcons.History,
-                            contentDescription = null,
-                            tint = KyoraMutedForeground,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        else -> Icon(
-                            KyoraIcons.Send,
-                            contentDescription = "Kirim",
-                            tint = if (value.isBlank()) KyoraMutedForeground else KyoraForeground,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
-                            cooldown > 0 -> "${cooldown}s"
-                            replyToName != null -> "Balas"
-                            else -> "Kirim"
-                        },
-                        color = if (bisa) KyoraForeground else KyoraMutedForeground,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+        }
+
+        Spacer(Modifier.width(8.dp))
+        // Tombol kirim bulat. Saat masih dalam hitungan mundur, angkanya (mis. "12") tampil di sini
+        // supaya jelas berapa lama lagi harus menunggu — bukan sekadar mati tanpa keterangan.
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (bisa) KyoraPrimary else KyoraBorder.copy(alpha = 0.5f))
+                .clickable(enabled = bisa) { onSend() },
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                sending -> CircularProgressIndicator(
+                    color = KyoraForeground,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(15.dp),
+                )
+                cooldown > 0 -> Text(
+                    "$cooldown",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                else -> Icon(
+                    KyoraIcons.Send,
+                    contentDescription = "Kirim",
+                    tint = if (value.isBlank()) KyoraMutedForeground else KyoraForeground,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
