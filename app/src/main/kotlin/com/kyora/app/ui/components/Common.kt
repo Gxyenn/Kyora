@@ -508,14 +508,6 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
     val efek = gaya.efek
     val waktuGelembung = rememberWaktuGelembung()
 
-    // Satu denyut bersama untuk seluruh partikel — hanya satu Canvas yang digambar ulang.
-    val waktu by rememberInfiniteTransition(label = "latarAplikasi").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing)),
-        label = "waktuLatar",
-    )
-
     val partikel = remember(efek.id) {
         val acak = kotlin.random.Random(efek.id.hashCode())
         List(30) {
@@ -530,6 +522,10 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
     }
 
     return this.drawWithContent {
+        // Jam bersama yang terus berjalan (satu satuan = 14 detik). Dulu memakai animasi yang
+        // diulang dari 0, sehingga partikel dan gumpalan cahaya meloncat tiap putaran.
+        val waktu = waktuGelembung.value / 14f
+
         // Latar dipilih di sini, bukan oleh masing-masing layar — jadi pilihan tema berlaku di
         // SEMUA layar, bukan hanya yang kebetulan memakainya.
         //
@@ -546,7 +542,7 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
         // jadi animasi apa pun yang dipilih pengguna tidak pernah terlihat.
         // Kilau menyapu: satu pita cahaya diagonal yang bergerak pelan melintasi layar.
         if (efek.id == "kilau") {
-            val geser = (waktu * 1.35f - 0.2f)
+            val geser = ((waktu % 1f) * 1.7f - 0.35f)
             val x = geser * size.width
             drawRect(
                 brush = Brush.linearGradient(

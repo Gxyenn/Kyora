@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import com.kyora.app.ui.theme.StyleStore
 import kotlin.math.PI
 import kotlin.math.max
@@ -71,6 +72,17 @@ private val DAFTAR_PARTIKEL: List<TitikDebu> = List(56) { i ->
     )
 }
 
+/** Satu kuas halo per warna, dibuat sekali lalu digeser/diskalakan saat menggambar. */
+private val KUAS_HALO: Map<Color, Brush> = WARNA_PARTIKEL.associateWith { warna ->
+    Brush.radialGradient(
+        0f to warna,
+        0.45f to warna.copy(alpha = 0.35f),
+        1f to Color.Transparent,
+        center = Offset.Zero,
+        radius = 100f,
+    )
+}
+
 /** Jam bersama: semua layar membaca waktu yang sama, jadi gerakan tidak "melompat" saat layar berganti. */
 private val MULAI_NS = System.nanoTime()
 private fun detikSekarang(): Float = (System.nanoTime() - MULAI_NS) / 1_000_000_000f
@@ -99,25 +111,28 @@ fun DrawScope.gambarGelembung(t: Float, aksenTerang: Color = Color.White, aksenD
     DAFTAR_PARTIKEL.forEach { p ->
         val r = p.radiusDp * dp
         val siklus = h + 6f * r
-        // Naik pelan; setelah lewat tepi atas muncul lagi dari bawah.
-        val y = h + 3f * r - ((p.awal * siklus + t * p.kecepatanDp * dp) % siklus)
-        val x = p.x * w + sin(t * p.frek + p.fase) * p.ayun * dp
+        // Naik pelan; titik besar (terasa lebih dekat) sedikit lebih cepat, memberi kedalaman.
+        val laju = p.kecepatanDp * (0.8f + p.radiusDp * 0.14f)
+        val y = h + 3f * r - ((p.awal * siklus + t * laju * dp) % siklus)
+        // Dua gelombang bertumpuk supaya ayunannya mengalir, tidak bolak-balik kaku.
+        val x = p.x * w + (
+            sin(t * p.frek + p.fase) + 0.35f * sin(t * p.frek * 2.3f + p.fase * 1.7f)
+            ) * p.ayun * dp
         // Memudar halus di dekat tepi atas dan bawah layar.
         val jarak = (minOf(y + 2f * r, h - y + 2f * r) / (h * 0.16f)).coerceIn(0f, 1f)
         val tepi = jarak * jarak * (3f - 2f * jarak)
-        val kedip = 0.55f + 0.45f * sin(t * p.kedip + p.fase)
+        val kedip = 0.72f + 0.28f * sin(t * p.kedip * 0.8f + p.fase)
         val a = p.alpha * tepi * kedip
         if (a <= 0.01f) return@forEach
         val pusat = Offset(x, y)
         if (p.radiusDp > 2.0f) {
             // Halo lembut untuk partikel besar.
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(p.warna.copy(alpha = a * 0.55f), Color.Transparent),
-                    center = pusat, radius = r * 3.2f,
-                ),
-                radius = r * 3.2f, center = pusat,
-            )
+            val kuas = KUAS_HALO.getValue(p.warna)
+            translate(x, y) {
+                scale(r * 3.2f / 100f, pivot = Offset.Zero) {
+                    drawCircle(kuas, radius = 100f, center = Offset.Zero, alpha = (a * 0.6f).coerceIn(0f, 1f))
+                }
+            }
         }
         drawCircle(p.warna.copy(alpha = a), r, pusat)
     }
