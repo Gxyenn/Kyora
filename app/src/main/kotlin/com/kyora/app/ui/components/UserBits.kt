@@ -129,12 +129,10 @@ fun DevBadge(
     val utama = if (gaya.isBlank()) Color(0xFFF59E0B) else pilihan.warna.warna
     val kedua = if (gaya.isBlank()) Color(0xFFDB2777) else warnaPasangan(utama, pilihan.tema)
     Box(contentAlignment = Alignment.Center, modifier = modifier) {
-        Lambang(
-            ikon = BadgeIcons.Mahkota,
-            warna = listOf(lerp(utama, Color.White, 0.35f), utama, kedua),
-            keterangan = "Developer",
-            size = size,
-        )
+        val tint = if (gaya.isBlank()) WarnaCentangBiru else warnaCentangDariGaya(gaya)
+        if (tint != null) {
+            Icon(KyoraIcons.Verified, contentDescription = "Terverifikasi", tint = tint, modifier = Modifier.size(size))
+        }
     }
 }
 
@@ -167,26 +165,30 @@ val WarnaCentangBiru = Color(0xFF1D9BF0)
  * dengan [LencanaPeran] supaya centang dan pita selalu konsisten.
  */
 @Composable
-fun punyaCentangBiru(
+fun warnaCentang(
     isOwner: Boolean,
     role: UserRole,
     tag: String = "",
+    devTagStyle: String = "",
     adminTagStyle: String = "",
     userId: String = "",
-): Boolean {
+): Color? {
     val catatan = com.kyora.app.data.ProfilLencana[userId]
     val t = catatan?.tag ?: tag
     val gayaAdmin = catatan?.adminTagStyle?.ifBlank { null } ?: adminTagStyle
+    val gayaDev = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
     val developer = isOwner || catatan?.developer == true || t.trim().equals("developer", ignoreCase = true)
     val admin = (catatan?.role ?: role) == UserRole.ADMIN && (t.isNotBlank() || gayaAdmin.isNotBlank())
-    return developer || admin
+    if (!developer && !admin) return null
+    return warnaCentangDariGaya(if (developer) gayaDev else gayaAdmin)
 }
 
 /** Nama + centang biru di sampingnya (bila terverifikasi). Nama dipotong `…` bila panjang. */
 @Composable
 fun NamaBercentang(
     name: String,
-    centang: Boolean,
+    /** Warna centang; `null` = tanpa centang. */
+    centang: Color?,
     color: Color = KyoraForeground,
     fontSize: Float = 12f,
     fontWeight: FontWeight = FontWeight.Bold,
@@ -202,12 +204,12 @@ fun NamaBercentang(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        if (centang) {
+        if (centang != null) {
             Spacer(Modifier.width(3.dp))
             Icon(
                 KyoraIcons.Verified,
                 contentDescription = "Terverifikasi",
-                tint = WarnaCentangBiru,
+                tint = centang,
                 modifier = Modifier.size((fontSize + 2f).dp),
             )
         }
@@ -402,16 +404,16 @@ fun UserNameWithRole(
     Column(modifier.fillMaxWidth()) {
         NamaBercentang(
             name = name,
-            centang = punyaCentangBiru(isOwner, role, tag, adminTagStyle, userId),
+            centang = warnaCentang(isOwner, role, tag, devTagStyle, adminTagStyle, userId),
             fontSize = fontSize,
         )
         if (publicId.isNotBlank()) {
             KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
         }
-        FlowRow(
-            modifier = Modifier.padding(top = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        // Baris 3: level. Baris 4: badge.
+        Column(
+            modifier = Modifier.padding(top = 3.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             if (userId.isNotBlank()) {
                 LevelChip(userId, fontSize = 8f)

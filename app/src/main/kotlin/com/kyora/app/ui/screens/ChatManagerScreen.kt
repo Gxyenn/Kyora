@@ -837,20 +837,19 @@ private fun BarisOrang(
             // Baris 1: nama + centang biru · baris 2: #id · baris 3: level & badge.
             com.kyora.app.ui.components.NamaBercentang(
                 name = nama,
-                centang = com.kyora.app.ui.components.punyaCentangBiru(
+                centang = com.kyora.app.ui.components.warnaCentang(
                     pemilik,
                     if (admin) com.kyora.app.data.UserRole.ADMIN else com.kyora.app.data.UserRole.MEMBER,
-                    label, adminTagStyle, id,
+                    label, devTagStyle, adminTagStyle, id,
                 ),
                 fontSize = 14f,
             )
             if (idPublik.isNotBlank()) {
                 com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 8f)
             }
-            androidx.compose.foundation.layout.FlowRow(
+            Column(
                 modifier = Modifier.padding(top = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 com.kyora.app.ui.components.LevelChip(id, fontSize = 8f)
                 com.kyora.app.ui.components.LencanaPeran(

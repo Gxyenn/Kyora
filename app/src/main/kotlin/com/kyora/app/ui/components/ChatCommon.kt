@@ -420,7 +420,7 @@ fun ChatBubble(
                 ) {
                     NamaBercentang(
                         name = authorName,
-                        centang = punyaCentangBiru(authorIsOwner, authorRole, authorTag, authorAdminTagStyle, authorId),
+                        centang = warnaCentang(authorIsOwner, authorRole, authorTag, authorDevTagStyle, authorAdminTagStyle, authorId),
                         color = KyoraMutedForeground,
                         fontSize = 10.5f,
                         fontWeight = FontWeight.SemiBold,
@@ -428,10 +428,11 @@ fun ChatBubble(
                     if (authorPublicId.isNotBlank()) {
                         KyoraIdChip(authorPublicId, fontSize = 7.5f)
                     }
-                    androidx.compose.foundation.layout.FlowRow(
-                        modifier = Modifier.padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp, if (dariAku) Alignment.End else Alignment.Start),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    // Nama ✓ / #id / level / badge — masing-masing satu baris, rata ke sisi pengirim.
+                    Column(
+                        modifier = Modifier.padding(top = 3.dp),
+                        horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         LevelChip(authorId, fontSize = 8f)
                         LencanaPeran(

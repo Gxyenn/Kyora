@@ -67,12 +67,15 @@ data class GayaTagDev(
     val tema: TemaTagDev? = null,
     /** Gaya bingkai di sekeliling centang Developer. `null` = bingkai bawaan. */
     val bingkai: BingkaiTagDev? = null,
+    /** Warna centang di samping nama (id dari [WARNA_CENTANG]); "off" = centang disembunyikan. */
+    val centang: String = "biru",
 ) {
     /** Bentuk tersimpan di server: `warna.bentuk.ikon[.tema][.bingkai]`, mis. `violet.pita.star.aurora.glow`. */
     val kode: String get() = buildString {
         append(warna.id); append('.'); append(bentuk.id); append('.'); append(ikon.id)
         if (tema != null || bingkai != null) { append('.'); append(tema?.id ?: "klasik") }
-        bingkai?.let { append('.'); append(it.id) }
+        if (bingkai != null || centang != "biru") { append('.'); append(bingkai?.id ?: "bawaan") }
+        if (centang != "biru") { append(".c-"); append(centang) }
     }
 }
 
@@ -196,7 +199,7 @@ val IKON_TAG_DEV: List<IkonTagDev> = listOf(
 )
 
 /** Ikon bawaan saat Developer belum memilih apa pun. */
-private val IKON_BAWAAN: IkonTagDev = IKON_TAG_DEV.first { it.id == "mahkota" }
+private val IKON_BAWAAN: IkonTagDev = IKON_TAG_DEV.first()
 
 /** Id gaya versi lama (sebelum ada pilihan terpisah) → warna yang paling dekat sekarang. */
 private val ALIAS_WARNA = mapOf(
@@ -223,10 +226,30 @@ fun gayaTagDev(kode: String?): GayaTagDev {
     return GayaTagDev(
         warna = WARNA_TAG_DEV.firstOrNull { it.id == idWarna } ?: WARNA_TAG_DEV.first(),
         bentuk = BENTUK_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(1) } ?: BENTUK_TAG_DEV.first(),
-        ikon = IKON_TAG_DEV.firstOrNull { it.id == bagian.getOrNull(2) } ?: IKON_BAWAAN,
+        // Logo di dalam badge dihapus: pita selalu teks saja.
+        ikon = IKON_TAG_DEV.first(),
         tema = tema,
         bingkai = bingkai,
+        centang = bagian.getOrNull(5)?.removePrefix("c-")
+            ?.takeIf { id -> id == "off" || WARNA_CENTANG.any { it.first == id } } ?: "biru",
     )
+}
+
+/** Pilihan warna centang verifikasi di samping nama. */
+val WARNA_CENTANG: List<Pair<String, Color>> = listOf(
+    "biru" to Color(0xFF1D9BF0),
+    "emas" to Color(0xFFF5B301),
+    "hijau" to Color(0xFF22C55E),
+    "ungu" to Color(0xFFA855F7),
+    "pink" to Color(0xFFEC4899),
+    "putih" to Color(0xFFE5E7EB),
+)
+
+/** Warna centang dari kode gaya; `null` bila dimatikan. */
+fun warnaCentangDariGaya(kode: String?): Color? {
+    val id = gayaTagDev(kode).centang
+    if (id == "off") return null
+    return WARNA_CENTANG.firstOrNull { it.first == id }?.second ?: WARNA_CENTANG.first().second
 }
 
 /** Warna teks/ikon: warna dasar yang diterangkan, supaya terbaca tanpa terlalu menyala. */
@@ -438,7 +461,8 @@ fun TagDevBanner(
     megah: Boolean = true,
     tingkat: TingkatTagDev = if (megah) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
 ) {
-    val dev = tingkat == TingkatTagDev.DEVELOPER
+    // Tidak ada lagi beda Admin/Developer: semua pita tampil sama.
+    val dev = false
     // Dibaca hanya saat menggambar, jadi animasinya tidak memicu recompose.
     val waktu = waktuLencana(animasi)
 

@@ -707,96 +707,114 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            // Paket lencana — gaya siap pakai. Admin memakai paket Admin; paket Developer terlihat
-            // tetapi terkunci. Developer boleh memakai keduanya.
+            // Pengaturan badge: rakit sendiri (warna, bentuk, centang), lihat preview, lalu Simpan.
+            // Tidak ada lagi paket khusus Admin/Developer — semua pemilik badge punya pilihan sama.
             if (bolehAturTag) {
                 item {
                     KartuBagian(
                         KyoraIcons.Verified,
-                        "Paket Lencana",
-                        if (adalahDev) "Pilih satu paket. Langsung dipakai — tanpa tekan Simpan."
-                        else "Pilih satu paket Admin. Langsung dipakai — tanpa tekan Simpan.",
+                        "Gaya Badge",
+                        "Atur warna, bentuk, dan centang. Cek preview, lalu tekan Simpan Badge.",
                     ) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                            TagDevBanner(
-                                style = tagDipilih,
-                                teks = if (adalahDev) "DEVELOPER" else "ADMIN",
-                                fontSize = 10.5f,
-                                megah = adalahDev,
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
+                        val teksBadge = (user?.tag ?: "").ifBlank { if (adalahDev) "DEVELOPER" else "ADMIN" }.uppercase()
+                        val warnaCek = com.kyora.app.ui.components.warnaCentangDariGaya(tagDipilih.kode)
 
-                        @Composable
-                        fun DaftarPaket(judul: String, daftar: List<com.kyora.app.ui.components.PaketLencana>, terkunci: Boolean) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(judul, color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                if (terkunci) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Icon(KyoraIcons.Lock, null, tint = KyoraMutedForeground, modifier = Modifier.size(12.dp))
+                        // ── Preview: persis seperti di chat ──
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(com.kyora.app.ui.theme.KyoraSecondary)
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Preview", color = KyoraMutedForeground, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                            com.kyora.app.ui.components.NamaBercentang(
+                                name = user?.displayName ?: "Kamu",
+                                centang = warnaCek,
+                                fontSize = 13f,
+                            )
+                            if (!user?.publicId.isNullOrBlank()) {
+                                com.kyora.app.ui.components.KyoraIdChip(user?.publicId.orEmpty(), fontSize = 8f)
+                            }
+                            user?.id?.let { com.kyora.app.ui.components.LevelChip(it, fontSize = 8f) }
+                            TagDevBanner(style = tagDipilih, teks = teksBadge, fontSize = 9f, megah = false)
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Text("Warna pita", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        com.kyora.app.ui.components.WARNA_TAG_DEV.chunked(7).forEach { baris ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                baris.forEach { w ->
+                                    PilihanWarna(w, terpilih = tagDipilih.warna.id == w.id) {
+                                        tagDipilih = tagDipilih.copy(warna = w, tema = null)
+                                    }
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            daftar.chunked(2).forEach { baris ->
-                                Row(
-                                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    baris.forEach { paket ->
-                                        val terpilih = !terkunci && tagDipilih.kode == paket.kode
-                                        val bentukKotak = RoundedCornerShape(14.dp)
-                                        Column(
-                                            Modifier
-                                                .weight(1f)
-                                                // Perbaikan #1: ubin pemilih ini memuat pratinjau bingkai
-                                                // (tag Developer & bingkai besar). Isinya tidak dipotong lagi;
-                                                // bentuk sudutnya digambar langsung pada latar.
-                                                .background(
-                                                    if (terpilih) KyoraPrimary.copy(alpha = 0.22f)
-                                                    else com.kyora.app.ui.theme.KyoraSecondary,
-                                                    bentukKotak,
-                                                )
-                                                .clickable {
-                                                    if (terkunci) {
-                                                        galat = true
-                                                        pesan = "Paket Developer hanya bisa dipakai Developer."
-                                                    } else {
-                                                        pakaiTag(gayaTagDev(paket.kode))
-                                                    }
-                                                }
-                                                .padding(vertical = 12.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Box(
-                                                Modifier.height(34.dp).graphicsLayer { alpha = if (terkunci) 0.5f else 1f },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                TagDevBanner(
-                                                    style = gayaTagDev(paket.kode),
-                                                    teks = if (paket.khususDev) "DEVELOPER" else "ADMIN",
-                                                    fontSize = 8.5f,
-                                                    animasi = terpilih,
-                                                    megah = paket.khususDev,
-                                                )
-                                            }
-                                            Spacer(Modifier.height(6.dp))
-                                            Text(
-                                                paket.nama,
-                                                color = if (terpilih) KyoraForeground else KyoraMutedForeground,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = if (terpilih) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Text("Bentuk pita", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        com.kyora.app.ui.components.BENTUK_TAG_DEV.chunked(4).forEach { baris ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                baris.forEach { b ->
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        PilihanBentuk(b, tagDipilih.warna.warna, terpilih = tagDipilih.bentuk == b) {
+                                            tagDipilih = tagDipilih.copy(bentuk = b)
                                         }
                                     }
-                                    if (baris.size < 2) Spacer(Modifier.weight(1f))
                                 }
+                                repeat(4 - baris.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
 
-                        DaftarPaket("Paket Admin", com.kyora.app.ui.components.PAKET_ADMIN, terkunci = false)
-                        Spacer(Modifier.height(6.dp))
-                        DaftarPaket("Paket Developer", com.kyora.app.ui.components.PAKET_DEV, terkunci = !adalahDev)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Centang di samping nama", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            (com.kyora.app.ui.components.WARNA_CENTANG.map { it.first to it.second } + ("off" to KyoraMutedForeground))
+                                .forEach { (id, warna) ->
+                                    val terpilih = tagDipilih.centang == id
+                                    Box(
+                                        Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(if (terpilih) warna.copy(alpha = 0.22f) else Color.Transparent)
+                                            .clickable { tagDipilih = tagDipilih.copy(centang = id) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (id == "off") {
+                                            Text("Off", color = warna, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        } else {
+                                            Icon(KyoraIcons.Verified, contentDescription = id, tint = warna, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        val berubah = tagDipilih.kode != tagTersimpan
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = { tagDipilih = gayaTagDev(tagTersimpan) },
+                                enabled = berubah,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("Batal") }
+                            Button(
+                                onClick = { pakaiTag(tagDipilih) },
+                                enabled = berubah,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("Simpan Badge") }
+                        }
                     }
                 }
             }
