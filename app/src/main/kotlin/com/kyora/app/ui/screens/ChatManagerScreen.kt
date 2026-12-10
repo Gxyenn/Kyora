@@ -844,14 +844,10 @@ private fun BarisOrang(
                 ),
                 fontSize = 14f,
             )
-            if (idPublik.isNotBlank()) {
-                com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 8f)
-            }
-            Column(
-                modifier = Modifier.padding(top = 3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                com.kyora.app.ui.components.LevelChip(id, fontSize = 8f)
+            com.kyora.app.ui.components.BarisBadge(
+                publicId = idPublik,
+                level = { com.kyora.app.ui.components.LevelChip(id, fontSize = 8f) },
+                lencana = {
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pemilik,
                     role = if (admin) com.kyora.app.data.UserRole.ADMIN
@@ -863,7 +859,8 @@ private fun BarisOrang(
                     userId = id,
                     jarakAwal = 0.dp,
                 )
-            }
+                },
+            )
             if (pesan != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(

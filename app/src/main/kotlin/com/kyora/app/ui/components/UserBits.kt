@@ -372,6 +372,33 @@ fun KyoraIdChip(id: String, modifier: Modifier = Modifier, fontSize: Float = 8f)
     )
 }
 
+/**
+ * Satu baris ringkas **#id · level · title**; otomatis turun baris hanya bila tidak muat.
+ * Dipakai di chat, daftar percakapan, komentar, dan Leaderboard supaya susunannya sama.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BarisBadge(
+    publicId: String,
+    modifier: Modifier = Modifier,
+    /** `true` = rata kanan (gelembung milik sendiri). */
+    rataKanan: Boolean = false,
+    level: @Composable () -> Unit = {},
+    lencana: @Composable () -> Unit = {},
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = modifier.padding(top = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, if (rataKanan) Alignment.End else Alignment.Start),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (publicId.isNotBlank()) {
+            Box(Modifier.align(Alignment.CenterVertically)) { KyoraIdChip(publicId, fontSize = 7.5f) }
+        }
+        Box(Modifier.align(Alignment.CenterVertically)) { level() }
+        Box(Modifier.align(Alignment.CenterVertically)) { lencana() }
+    }
+}
+
 /** Nama pengguna + centang biru bila (dan hanya bila) admin. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -400,37 +427,31 @@ fun UserNameWithRole(
     levelRank: Int = 0,
     donorRank: Int = 0,
 ) {
-    // Baris 1: nama + centang biru. Baris 2: #id. Baris 3: level & badge.
+    // Baris 1: nama + centang biru. Baris 2: #id, level, dan badge.
     Column(modifier.fillMaxWidth()) {
         NamaBercentang(
             name = name,
             centang = warnaCentang(isOwner, role, tag, devTagStyle, adminTagStyle, userId),
             fontSize = fontSize,
         )
-        if (publicId.isNotBlank()) {
-            KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
-        }
-        // Baris 3: level. Baris 4: badge.
-        Column(
-            modifier = Modifier.padding(top = 3.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            if (userId.isNotBlank()) {
-                LevelChip(userId, fontSize = 8f)
-            }
-            LencanaPeran(
-                isOwner = isOwner,
-                role = role,
-                tag = tag,
-                devTagStyle = devTagStyle,
-                adminTagStyle = adminTagStyle,
-                fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
-                jarakAwal = 0.dp,
-                userId = userId,
-                levelRank = levelRank,
-                donorRank = donorRank,
-            )
-        }
+        BarisBadge(
+            publicId = publicId,
+            level = { if (userId.isNotBlank()) LevelChip(userId, fontSize = 8f) },
+            lencana = {
+                LencanaPeran(
+                    isOwner = isOwner,
+                    role = role,
+                    tag = tag,
+                    devTagStyle = devTagStyle,
+                    adminTagStyle = adminTagStyle,
+                    fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
+                    jarakAwal = 0.dp,
+                    userId = userId,
+                    levelRank = levelRank,
+                    donorRank = donorRank,
+                )
+            },
+        )
     }
 }
 

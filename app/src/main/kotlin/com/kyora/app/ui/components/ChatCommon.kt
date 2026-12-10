@@ -425,16 +425,11 @@ fun ChatBubble(
                         fontSize = 10.5f,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    if (authorPublicId.isNotBlank()) {
-                        KyoraIdChip(authorPublicId, fontSize = 7.5f)
-                    }
-                    // Nama ✓ / #id / level / badge — masing-masing satu baris, rata ke sisi pengirim.
-                    Column(
-                        modifier = Modifier.padding(top = 3.dp),
-                        horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        LevelChip(authorId, fontSize = 8f)
+                    com.kyora.app.ui.components.BarisBadge(
+                        publicId = authorPublicId,
+                        rataKanan = dariAku,
+                        level = { LevelChip(authorId, fontSize = 8f) },
+                        lencana = {
                         LencanaPeran(
                             isOwner = authorIsOwner,
                             role = authorRole,
@@ -444,7 +439,8 @@ fun ChatBubble(
                             userId = authorId,
                             jarakAwal = 0.dp,
                         )
-                    }
+                        },
+                    )
                 }
                 Spacer(Modifier.height(4.dp))
             }

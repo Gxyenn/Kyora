@@ -838,9 +838,8 @@ private fun KartuPeringkat(
                     TagPeringkat(papan = papan, rank = rank, fontSize = 7f)
                 }
             }
-            // Baris 2: #id polos, sama seperti di chat global.
-            com.kyora.app.ui.components.KyoraIdChip(publicId, fontSize = 8.5f)
-            badge()
+            // Baris 2: #id dan badge sebaris, sama seperti di chat.
+            com.kyora.app.ui.components.BarisBadge(publicId = publicId, lencana = badge)
             info()
         }
 
