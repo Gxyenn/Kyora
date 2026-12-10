@@ -503,7 +503,6 @@ fun ChatBubble(
                             }
                         }
                     }
-                    .graphicsLayer { translationX = geser * 0.32f }
                     .pointerInput(pesanId) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
@@ -518,14 +517,30 @@ fun ChatBubble(
             ) {
                 val alfaBalas = (kotlin.math.abs(geser) / batasGeser).coerceIn(0f, 1f)
                 if (alfaBalas > 0.04f) {
-                    Icon(
-                        KyoraIcons.Reply,
-                        contentDescription = null,
-                        tint = chatAksen().copy(alpha = alfaBalas),
-                        modifier = Modifier
+                    // Ikon duduk di LUAR gelembung, mengisi celah yang terbuka saat digeser,
+                    // jadi tidak menimpa teks atau stiker.
+                    Box(
+                        Modifier
                             .align(if (geser > 0) Alignment.CenterStart else Alignment.CenterEnd)
-                            .size(18.dp),
-                    )
+                            .graphicsLayer {
+                                translationX = geser * 0.32f + (if (geser > 0) -32.dp.toPx() else 32.dp.toPx())
+                                alpha = (alfaBalas * 2f).coerceAtMost(1f)
+                                val skala = 0.7f + 0.3f * (alfaBalas / 0.45f).coerceAtMost(1f)
+                                scaleX = skala
+                                scaleY = skala
+                            }
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(chatAksen().copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            KyoraIcons.Reply,
+                            contentDescription = null,
+                            tint = chatAksen(),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
 
                 Box(
@@ -533,6 +548,7 @@ fun ChatBubble(
                         // Bayangan lembut ditempatkan SEBELUM clip: kalau sesudahnya, bayangannya
                         // ikut terpotong dan tidak terlihat. Urutan ini yang membuat gelembung
                         // benar-benar tampak mengapung di atas latar hitam.
+                        .graphicsLayer { translationX = geser * 0.32f }
                         .clip(bentuk)
                         .combinedClickable(
                             onClick = { },
