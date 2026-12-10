@@ -838,20 +838,8 @@ private fun KartuPeringkat(
                     TagPeringkat(papan = papan, rank = rank, fontSize = 7f)
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (publicId.isNotBlank()) {
-                    Text(
-                        "#$publicId",
-                        color = KyoraMutedForeground,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                }
-            }
+            // Baris 2: #id polos, sama seperti di chat global.
+            com.kyora.app.ui.components.KyoraIdChip(publicId, fontSize = 8.5f)
             badge()
             info()
         }
