@@ -267,7 +267,8 @@ object ImageUpload {
             unggahDenganCadangan(
                 png.toRequestBody("image/png".toMediaType()),
                 "kyora_stiker_${System.currentTimeMillis()}.png",
-            ) {}
+                onProgress = {},
+            )
         }
     }
 
@@ -290,9 +291,9 @@ object ImageUpload {
                 } ?: error("Berkas tidak bisa dibaca")
                 val nama = "kyora_stiker_${System.currentTimeMillis()}"
                 if (video) {
-                    unggahDenganCadangan(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4", video = true) {}
+                    unggahDenganCadangan(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4", onProgress = {}, video = true)
                 } else {
-                    unggahDenganCadangan(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif") {}
+                    unggahDenganCadangan(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif", onProgress = {})
                 }
             }
         }
@@ -334,8 +335,8 @@ object ImageUpload {
     private suspend fun unggahDenganCadangan(
         body: RequestBody,
         namaBerkas: String,
-        video: Boolean = false,
         onProgress: (Float) -> Unit,
+        video: Boolean = false,
     ): String {
         val hasilImgur = runCatching { unggahKeImgur(body, namaBerkas, video) }
         if (hasilImgur.isSuccess) return hasilImgur.getOrThrow()
