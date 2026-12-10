@@ -83,6 +83,7 @@ import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.theme.KyoraSecondary
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -350,7 +351,7 @@ fun CommentsSection(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(KyoraCard.copy(alpha = 0.5f))
+                            .background(KyoraCard)
                             .padding(12.dp),
                     ) {
                         com.kyora.app.ui.components.KyoraSkeleton(
@@ -613,27 +614,23 @@ private fun ReplySheet(
 
         Column(
             Modifier
+                .weight(1f, fill = false)
                 .fillMaxWidth()
                 .heightIn(max = tinggiMaks)
                 .verticalScroll(rememberScrollState()),
         ) {
-            CommentItem(
-                comment = root,
-                onOpenProfile = { onOpenProfile(root.author.id) },
-                canDelete = root.author.id == viewerId || isAdminViewer,
-                onReply = { onReply(root) },
-                onDelete = { onDelete(root) },
-                sorot = root.id == sorot,
-                requester = if (root.id == sorot) requester else null,
-                suka = suka,
-            )
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(KyoraBorder.copy(alpha = 0.5f)),
-            )
+            Box(Modifier.fillMaxWidth().background(KyoraSecondary, RoundedCornerShape(20.dp)).padding(8.dp)) {
+                CommentItem(
+                    comment = root,
+                    onOpenProfile = { onOpenProfile(root.author.id) },
+                    canDelete = root.author.id == viewerId || isAdminViewer,
+                    onReply = { onReply(root) },
+                    onDelete = { onDelete(root) },
+                    sorot = root.id == sorot,
+                    requester = if (root.id == sorot) requester else null,
+                    suka = suka,
+                )
+            }
             Spacer(Modifier.height(10.dp))
             ReplyTree(
                 onOpenProfile = onOpenProfile,
@@ -1085,7 +1082,7 @@ private fun Composer(
     /** Penanda fokus kursor, diisi saat pengguna menekan Balas. */
     focusRequester: FocusRequester? = null,
 ) {
-    val bentuk = RoundedCornerShape(22.dp)
+    val bentuk = RoundedCornerShape(24.dp)
     val bisa = value.isNotBlank() && !sending && cooldown <= 0
 
     Row(
@@ -1094,8 +1091,7 @@ private fun Composer(
             // Saat keyboard muncul, kotak tulis ikut terangkat.
             .imePadding()
             .clip(bentuk)
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .border(1.dp, KyoraBorder.copy(alpha = 0.55f), bentuk)
+            .background(KyoraSecondary)
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.Bottom,
     ) {

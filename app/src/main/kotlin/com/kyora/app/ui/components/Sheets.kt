@@ -59,7 +59,7 @@ import com.kyora.app.ui.theme.KyoraSheetSurface
 @Composable
 fun KyoraSheet(
     onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,

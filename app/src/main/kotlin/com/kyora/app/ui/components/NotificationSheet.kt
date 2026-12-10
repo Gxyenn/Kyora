@@ -46,7 +46,6 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
-import com.kyora.app.ui.theme.kacaCair
 
 /**
  * Panel notifikasi.
@@ -172,7 +171,7 @@ private fun AffinityNoticeRow(item: InboxItem, onClick: () -> Unit, onDelete: ()
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp, potong = false)
+            .background(com.kyora.app.ui.theme.KyoraSecondary, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -191,7 +190,7 @@ private fun AffinityNoticeRow(item: InboxItem, onClick: () -> Unit, onDelete: ()
             Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(KyoraIcons.Close, contentDescription = "Hapus notifikasi", tint = KyoraRose.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+            Icon(KyoraIcons.Close, contentDescription = "Hapus notifikasi", tint = KyoraMutedForeground, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -214,7 +213,8 @@ private fun ChatManagerEntry(unread: Int, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KyoraSecondary)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -328,7 +328,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
             .padding(bottom = 8.dp)
             // Perbaikan #1: `potong = false` — baris kaca ini memuat foto berbingkai, jadi
             // isinya dibiarkan tumbuh keluar tanpa terpotong (latarnya tetap bersudut).
-            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp, potong = false)
+            .background(com.kyora.app.ui.theme.KyoraSecondary, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -341,7 +341,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
                 color = KyoraForeground,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
@@ -374,7 +374,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
                 .clickable(onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(KyoraIcons.Close, contentDescription = "Hapus notifikasi", tint = KyoraRose.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+            Icon(KyoraIcons.Close, contentDescription = "Hapus notifikasi", tint = KyoraMutedForeground, modifier = Modifier.size(14.dp))
         }
     }
 }

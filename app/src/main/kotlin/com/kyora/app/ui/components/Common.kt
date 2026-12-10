@@ -320,7 +320,7 @@ fun ShimmerBox(
         modifier
             .clip(shape)
             // Warna menyatu latar, hanya kepekatannya yang berdenyut — tanpa semburat ungu.
-            .background(Color(0xFF121A28).copy(alpha = alpha.coerceIn(0.6f, 1f)))
+            .background(WARNA_SKELETON.copy(alpha = WARNA_SKELETON.alpha * alpha.coerceIn(0.6f, 1f)))
     )
 }
 
@@ -924,15 +924,16 @@ fun EditorialTab(
  * Dipakai saat data dari API belum tiba (detail anime, info watch) supaya halaman tidak
  * menampilkan layar "memuat" besar, melainkan bentuk akhir halaman yang perlahan terisi.
  */
-/** Dasar balok skeleton yang duduk di atas kartu solid 0xFF121A2B (satu tingkat lebih terang). */
-val DASAR_SKELETON_KARTU = Color(0xFF1F2A3F)
+/** Satu warna untuk semua balok skeleton: putih tipis yang menyatu dengan latar maupun kartu. */
+val WARNA_SKELETON = Color(0x1AFFFFFF)
+val DASAR_SKELETON_KARTU = WARNA_SKELETON
 
 @Composable
 fun KyoraSkeleton(
     modifier: Modifier = Modifier,
     radius: Dp = 10.dp,
     /** Warna dasar balok. Di atas kartu pakai [DASAR_SKELETON_KARTU] supaya balok tetap terbaca. */
-    dasar: Color = Color(0xFF121A28),
+    dasar: Color = WARNA_SKELETON,
 ) {
     // Kilau menyapu (shimmer) dengan warna tema — bukan denyut putih polos yang terlihat
     // "mati" dan tidak menyatu dengan tema gelap Kyora. Lapisan dasar memakai warna kartu,
