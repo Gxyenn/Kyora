@@ -411,7 +411,7 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
 }
 
 /**
- * Indikator memuat Kyora: wajah aplikasi yang berkedip pelan.
+ * Indikator memuat Kyora: animasi GIF bersudut bulat.
  *
  * Menggantikan lingkaran berputar generik supaya memuat pun terasa bagian dari aplikasi —
  * gaya yang sama dengan ikon peluncur dan layar splash.
@@ -419,7 +419,7 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun LoadingDots(modifier: Modifier = Modifier) {
     Box(modifier.padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-        KyoraFaceLoading(size = 34.dp)
+        KyoraGifLoading(Modifier.width(160.dp))
     }
 }
 

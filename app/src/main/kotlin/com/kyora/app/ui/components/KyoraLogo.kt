@@ -1,5 +1,7 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -172,6 +174,19 @@ fun KyoraFaceLoading(
                 alpha = 0.72f + 0.28f * pulse
             }
             .clip(CircleShape),
+    )
+}
+
+/** Animasi GIF 16:9 bersudut bulat untuk splash dan layar memuat. */
+@Composable
+fun KyoraGifLoading(modifier: Modifier = Modifier) {
+    coil.compose.AsyncImage(
+        model = R.drawable.kyora_loading,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(24.dp)),
     )
 }
 

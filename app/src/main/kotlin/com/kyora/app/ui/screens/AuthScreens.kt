@@ -222,11 +222,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     // Lihat catatan di versi sebelumnya: tanpa internet pembuka ditahan di sini.
     var menunggu by remember { mutableStateOf(false) }
 
-    // Hanya dua gerakan, keduanya halus:
-    //  1. seluruh isi muncul sekali — naik sedikit sambil memudar masuk;
-    //  2. maskot "bernapas" sangat tipis (±1,5%), tidak pernah berhenti.
-    // Cincin berputar dan gelombang memancar dihapus: itulah yang membuat pembuka terasa ramai
-    // dan tidak nyambung dengan bahasa visual "kaca & cahaya" di layar lain.
+    // Seluruh isi muncul sekali: naik sedikit sambil memudar masuk.
     val masuk by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(620, easing = EaseOutCubic),
@@ -237,15 +233,6 @@ fun SplashScreen(onFinished: () -> Unit) {
         animationSpec = tween(SPLASH_HOLD_MS.toInt(), easing = LinearEasing),
         label = "splashBar",
     )
-    val waktu = rememberInfiniteTransition(label = "splashWaktu")
-    val napas by waktu.animateFloat(
-        0.985f, 1.015f,
-        infiniteRepeatable(tween(3400, easing = EaseInOut), RepeatMode.Reverse),
-        label = "splashNapas",
-    )
-    // Halo yang memancar SEKALI saat maskot muncul — bukan gelombang berulang.
-    val halo = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { halo.animateTo(1f, tween(1_100, easing = EaseOutCubic)) }
     // Jarak huruf "Kyora" merapat pelan: gerakan kecil yang membuat merek terasa "mengendap".
     val tracking by animateFloatAsState(
         targetValue = if (started) -0.9f else 3.2f,
@@ -273,30 +260,17 @@ fun SplashScreen(onFinished: () -> Unit) {
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val p = halo.value
-                    if (p < 1f) {
-                        val radius = size.minDimension * (0.30f + 0.20f * p)
-                        drawCircle(
-                            Color.White.copy(alpha = (1f - p) * 0.16f),
-                            radius = radius,
-                            style = Stroke(1.5.dp.toPx()),
-                        )
-                    }
-                }
-                Box(
-                    Modifier.graphicsLayer {
+            com.kyora.app.ui.components.KyoraGifLoading(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
                         alpha = masuk
-                        val skala = (0.90f + 0.10f * masuk) * napas
+                        val skala = 0.92f + 0.08f * masuk
                         scaleX = skala
                         scaleY = skala
                         translationY = (1f - masuk) * 16f
                     },
-                ) {
-                    KyoraMascotCard(size = 112.dp)
-                }
-            }
+            )
 
             Spacer(Modifier.height(26.dp))
 
