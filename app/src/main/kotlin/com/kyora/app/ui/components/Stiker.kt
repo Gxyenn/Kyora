@@ -37,6 +37,16 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import android.view.TextureView
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -97,7 +107,7 @@ object StikerStore {
     }
 
     /** Alamat asli di balik tautan proksi server (`…/img?u=<base64url>`). */
-    private fun asli(url: String): String {
+    fun asli(url: String): String {
         val u = url.substringAfter("/kyora/img?u=", "")
         if (u.isEmpty()) return url
         return runCatching {
@@ -121,7 +131,13 @@ fun StikerPanel(tinggi: Dp, onKirim: (String) -> Unit) {
     var daftar by remember { mutableStateOf(StikerStore.daftar(context)) }
     var foto by remember { mutableStateOf<Uri?>(null) }
     var hapus by remember { mutableStateOf<String?>(null) }
-    val pilih = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { foto = it }
+    var bergerak by remember { mutableStateOf<Uri?>(null) }
+    val pilih = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val tipe = context.contentResolver.getType(uri).orEmpty()
+            if (tipe == "image/gif" || tipe.startsWith("video/")) bergerak = uri else foto = uri
+        }
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(68.dp),
@@ -135,7 +151,7 @@ fun StikerPanel(tinggi: Dp, onKirim: (String) -> Unit) {
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(16.dp))
                     .background(chatAksen().copy(alpha = 0.18f))
-                    .clickable { pilih.launch("image/*") },
+                    .clickable { pilih.launch(arrayOf("image/*", "video/mp4")) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -165,6 +181,18 @@ fun StikerPanel(tinggi: Dp, onKirim: (String) -> Unit) {
                 StikerStore.simpan(context, url)
                 daftar = StikerStore.daftar(context)
                 foto = null
+            },
+        )
+    }
+
+    bergerak?.let { uri ->
+        StikerBergerakDialog(
+            uri = uri,
+            onTutup = { bergerak = null },
+            onJadi = { url ->
+                StikerStore.simpan(context, url)
+                daftar = StikerStore.daftar(context)
+                bergerak = null
             },
         )
     }
@@ -395,6 +423,138 @@ private fun StikerEditor(uri: Uri, onTutup: () -> Unit, onJadi: (String) -> Unit
                     }
                 }
             }
+        }
+    }
+}
+
+/** Pratinjau GIF/MP4 sebelum diunggah. MP4 dibatasi 15 detik. */
+@Composable
+private fun StikerBergerakDialog(uri: Uri, onTutup: () -> Unit, onJadi: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val video = remember(uri) { context.contentResolver.getType(uri).orEmpty().startsWith("video/") }
+    val terlaluPanjang = remember(uri) {
+        video && runCatching {
+            val info = android.media.MediaMetadataRetriever()
+            try {
+                info.setDataSource(context, uri)
+                val ms = info.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                (ms?.toLongOrNull() ?: 0L) > 15_500L
+            } finally {
+                info.release()
+            }
+        }.getOrDefault(false)
+    }
+    var menyimpan by remember { mutableStateOf(false) }
+    var galat by remember {
+        mutableStateOf(if (terlaluPanjang) "Video maksimal 15 detik." else null)
+    }
+
+    Dialog(onDismissRequest = { if (!menyimpan) onTutup() }) {
+        Column(
+            Modifier.fillMaxWidth().permukaanPopup().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Buat stiker", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            if (video) {
+                VideoStiker(uri.toString(), Modifier.size(220.dp))
+            } else {
+                AsyncImage(model = uri, contentDescription = null, modifier = Modifier.size(220.dp))
+            }
+            galat?.let { Text(it, color = KyoraRose, fontSize = 11.sp) }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TombolStiker("Batal", KyoraCard, Modifier.weight(1f)) { if (!menyimpan) onTutup() }
+                TombolStiker(if (menyimpan) "Mengunggah…" else "Simpan", chatAksen(), Modifier.weight(1f)) {
+                    if (!menyimpan && !terlaluPanjang) {
+                        menyimpan = true
+                        galat = null
+                        scope.launch {
+                            ImageUpload.uploadStikerBergerak(context, uri, video)
+                                .onSuccess(onJadi)
+                                .onFailure {
+                                    galat = it.message
+                                    menyimpan = false
+                                }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Stiker yang berasal dari MP4 (alamat aslinya, di balik proksi, berakhiran `.mp4`). */
+fun stikerVideo(url: String): Boolean =
+    StikerStore.asli(url).substringBefore('?').endsWith(".mp4", ignoreCase = true)
+
+/**
+ * Stiker MP4: berputar tanpa suara seperti GIF. Suara hanya keluar bila logo speakernya
+ * diketuk, diputar sekali dari awal lalu senyap lagi.
+ */
+@Composable
+fun VideoStiker(url: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bersuara by remember(url) { mutableStateOf(false) }
+    val pemutar = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            repeatMode = Player.REPEAT_MODE_ONE
+            volume = 0f
+            playWhenReady = true
+            prepare()
+        }
+    }
+    var rasio by remember(url) { mutableFloatStateOf(1f) }
+    DisposableEffect(pemutar) {
+        val pendengar = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.height > 0) rasio = videoSize.width.toFloat() / videoSize.height
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                // Satu putaran selesai: kembali senyap.
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                    bersuara = false
+                    pemutar.volume = 0f
+                }
+            }
+        }
+        pemutar.addListener(pendengar)
+        onDispose {
+            pemutar.removeListener(pendengar)
+            pemutar.release()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { pemutar.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { pemutar.play() }
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        AndroidView(
+            factory = { TextureView(it) },
+            update = { pemutar.setVideoTextureView(it) },
+            modifier = Modifier.aspectRatio(rasio),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable {
+                    bersuara = !bersuara
+                    if (bersuara) pemutar.seekTo(0)
+                    pemutar.volume = if (bersuara) 1f else 0f
+                    pemutar.play()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (bersuara) "🔊" else "🔇", fontSize = 14.sp)
         }
     }
 }

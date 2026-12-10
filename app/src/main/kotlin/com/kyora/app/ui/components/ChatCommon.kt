@@ -597,6 +597,8 @@ fun ChatBubble(
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
+                        } else if (adaStiker && stikerVideo(sticker)) {
+                            VideoStiker(sticker, Modifier.size(140.dp))
                         } else if (adaStiker) {
                             AsyncImage(
                                 model = sticker,

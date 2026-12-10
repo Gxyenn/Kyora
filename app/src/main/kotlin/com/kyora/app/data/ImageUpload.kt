@@ -270,6 +270,33 @@ object ImageUpload {
         }
     }
 
+    /**
+     * Unggah stiker bergerak apa adanya. GIF lewat jalur biasa; MP4 (bersuara) langsung ke
+     * catbox supaya berkasnya tidak diolah ulang dan suaranya tetap ada.
+     */
+    suspend fun uploadStikerBergerak(context: Context, uri: Uri, video: Boolean): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { masuk ->
+                    val keluar = java.io.ByteArrayOutputStream()
+                    val penampung = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = masuk.read(penampung)
+                        if (n < 0) break
+                        keluar.write(penampung, 0, n)
+                        if (keluar.size() > 8 * 1024 * 1024) error("Ukuran stiker maksimal 8 MB")
+                    }
+                    keluar.toByteArray()
+                } ?: error("Berkas tidak bisa dibaca")
+                val nama = "kyora_stiker_${System.currentTimeMillis()}"
+                if (video) {
+                    unggahKeCatbox(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4")
+                } else {
+                    unggahDenganCadangan(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif") {}
+                }
+            }
+        }
+
     suspend fun upload(
         context: Context,
         uri: Uri,

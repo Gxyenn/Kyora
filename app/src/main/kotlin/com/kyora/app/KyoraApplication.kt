@@ -35,6 +35,7 @@ class KyoraApplication : Application(), ImageLoaderFactory {
                     .build()
             }
             .components {
+                add(coil.decode.VideoFrameDecoder.Factory())
                 if (Build.VERSION.SDK_INT >= 28) {
                     add(coil.decode.ImageDecoderDecoder.Factory())
                 } else {

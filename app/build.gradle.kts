@@ -193,6 +193,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     // GIF beranimasi untuk background profil.
     implementation("io.coil-kt:coil-gif:2.7.0")
+    implementation("io.coil-kt:coil-video:2.7.0")
 
     // Notifikasi push (Firebase Cloud Messaging) — kabar episode baru & rilis aplikasi.
     implementation("com.google.firebase:firebase-messaging:24.1.0")
