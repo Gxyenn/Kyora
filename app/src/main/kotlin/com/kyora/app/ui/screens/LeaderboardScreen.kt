@@ -832,7 +832,7 @@ private fun KartuPeringkat(
         Brush.horizontalGradient(listOf(KyoraCard, KyoraCard))
     }
     // Tiga teratas diberi bingkai mewah: juara satu berkilau bergerak, dua dan tiga logam statis.
-    val bingkai = if (rank <= 3) {
+    val modBingkai = if (rank <= 3) {
         Modifier.bingkaiMewah(
             aksen = aksen,
             bentuk = bentuk,
@@ -844,7 +844,7 @@ private fun KartuPeringkat(
     Row(
         Modifier
             .fillMaxWidth()
-            .then(bingkai)
+            .then(modBingkai)
             // Perbaikan #1: baris peringkat memuat foto berbingkai — latarnya digambar bersudut
             // tanpa memotong isi, jadi bingkai besar tetap utuh.
             .background(latar, bentuk)
