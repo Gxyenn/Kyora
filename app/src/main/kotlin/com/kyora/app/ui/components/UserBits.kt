@@ -427,30 +427,30 @@ fun UserNameWithRole(
     levelRank: Int = 0,
     donorRank: Int = 0,
 ) {
-    // Baris 1: nama + centang biru. Baris 2: #id, level, dan badge.
-    Column(modifier.fillMaxWidth()) {
+    // Menurun seperti di dalam chat: nama / #id / level / badge, rapat.
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         NamaBercentang(
             name = name,
             centang = warnaCentang(isOwner, role, tag, devTagStyle, adminTagStyle, userId),
             fontSize = fontSize,
         )
-        BarisBadge(
-            publicId = publicId,
-            level = { if (userId.isNotBlank()) LevelChip(userId, fontSize = 8f) },
-            lencana = {
-                LencanaPeran(
-                    isOwner = isOwner,
-                    role = role,
-                    tag = tag,
-                    devTagStyle = devTagStyle,
-                    adminTagStyle = adminTagStyle,
-                    fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
-                    jarakAwal = 0.dp,
-                    userId = userId,
-                    levelRank = levelRank,
-                    donorRank = donorRank,
-                )
-            },
+        if (publicId.isNotBlank()) {
+            KyoraIdChip(publicId, fontSize = 7f)
+        }
+        if (userId.isNotBlank()) {
+            LevelChip(userId, fontSize = 7.5f)
+        }
+        LencanaPeran(
+            isOwner = isOwner,
+            role = role,
+            tag = tag,
+            devTagStyle = devTagStyle,
+            adminTagStyle = adminTagStyle,
+            fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
+            jarakAwal = 0.dp,
+            userId = userId,
+            levelRank = levelRank,
+            donorRank = donorRank,
         )
     }
 }

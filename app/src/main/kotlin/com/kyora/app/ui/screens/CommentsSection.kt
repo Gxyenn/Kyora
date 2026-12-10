@@ -942,7 +942,7 @@ private fun Composer(
     /** Penanda fokus kursor, diisi saat pengguna menekan Balas. */
     focusRequester: FocusRequester? = null,
 ) {
-    val bentuk = RoundedCornerShape(24.dp)
+    val bentuk = RoundedCornerShape(28.dp)
     val bisa = value.isNotBlank() && !sending && cooldown <= 0
 
     Row(
@@ -952,7 +952,7 @@ private fun Composer(
             .imePadding()
             .clip(bentuk)
             .background(KyoraSecondary)
-            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         Column(Modifier.weight(1f)) {
@@ -1012,16 +1012,16 @@ private fun Composer(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 36.dp),
+                    .heightIn(min = 44.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
-                    Text(hint, color = KyoraMutedForeground, fontSize = 12.sp, maxLines = 2)
+                    Text(hint, color = KyoraMutedForeground, fontSize = 13.5.sp, maxLines = 2)
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    textStyle = kyoraFieldStyle(KyoraForeground, 12.sp, 17.sp),
+                    textStyle = kyoraFieldStyle(KyoraForeground, 13.5.sp, 19.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     maxLines = 6,
                     modifier = Modifier
@@ -1039,7 +1039,7 @@ private fun Composer(
         // supaya jelas berapa lama lagi harus menunggu — bukan sekadar mati tanpa keterangan.
         Box(
             Modifier
-                .size(36.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(if (bisa) KyoraPrimary else KyoraBorder.copy(alpha = 0.5f))
                 .clickable(enabled = bisa) { onSend() },
@@ -1061,7 +1061,7 @@ private fun Composer(
                     KyoraIcons.Send,
                     contentDescription = "Kirim",
                     tint = if (value.isBlank()) KyoraMutedForeground else KyoraForeground,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
