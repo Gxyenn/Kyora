@@ -681,6 +681,25 @@ class KyoraCloud {
         Unit
     }
 
+    /** Hasil polling beberapa pesan pengumuman sekaligus. */
+    suspend fun pollHasil(ids: List<String>): Result<Map<String, HasilPoll>> = runCatching {
+        val data = call("GET", "/global/poll?ids=${enc(ids.joinToString(","))}").getJSONObject("data")
+        data.keys().asSequence().associateWith { id ->
+            val o = data.getJSONObject(id)
+            val arr = o.optJSONArray("counts")
+            HasilPoll(
+                counts = (0 until (arr?.length() ?: 0)).map { arr!!.optInt(it) },
+                mine = o.optInt("mine", -1),
+            )
+        }
+    }
+
+    /** Pilih satu opsi polling (memilih ulang mengganti pilihan lama). */
+    suspend fun pollPilih(messageId: String, opsi: Int): Result<Unit> = runCatching {
+        call("POST", "/global/poll/vote", JSONObject().put("message_id", messageId).put("option", opsi))
+        Unit
+    }
+
     /** XP beberapa pengguna sekaligus. */
     suspend fun xpBanyak(ids: List<String>): Result<Map<String, Long>> = runCatching {
         val data = call("GET", "/xp?ids=${enc(ids.joinToString(","))}").getJSONObject("data")

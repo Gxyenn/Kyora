@@ -1,5 +1,9 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import com.kyora.app.ui.components.latarGelembung
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.DisposableEffect
@@ -151,8 +155,8 @@ fun GlobalChatScreen(
     val akuId = repo.myId
 
     // Siapa yang boleh menulis di channel Pengumuman: Developer, dan admin yang sudah diangkat.
-    val istimewa = AccountConfig.isOwner(aku?.email) || aku?.isDeveloper == true ||
-        aku?.role == com.kyora.app.data.UserRole.ADMIN
+    // Sekarang hanya Developer Utama yang boleh menulis di Pengumuman (server ikut menegakkan).
+    val istimewa = AccountConfig.isOwner(aku?.email)
 
     // Developer **Utama** (pemilik aplikasi): satu-satunya yang boleh menghapus pesan orang
     // lain dan membersihkan seluruh room. Aturannya dijaga server, UI hanya mengikuti.
@@ -188,6 +192,9 @@ fun GlobalChatScreen(
     // Hitung mundur jeda: pesan (sesuai room) dan foto (setelah kirim 2 foto).
     var cooldown by remember { mutableIntStateOf(0) }
     var fotoCooldown by remember { mutableIntStateOf(0) }
+    // Polling di Pengumuman: hasil per id pesan + dialog pembuatan.
+    var hasilPoll by remember { mutableStateOf<Map<String, com.kyora.app.data.HasilPoll>>(emptyMap()) }
+    var buatPoll by remember { mutableStateOf(false) }
 
     /**
      * Batas jumlah pesan yang dimuat di layar: **50 pesan terbaru**.
@@ -614,6 +621,19 @@ fun GlobalChatScreen(
             }
         }
 
+        // Pesan yang dihapus langsung hilang dari daftar — tanpa label "Pesan dihapus".
+        val tampil = pesan.filter { !it.deleted }
+
+        // Muat hasil polling yang terlihat, lalu segarkan berkala selama layar terbuka.
+        val idPoll = tampil.filter { com.kyora.app.data.Polling.dari(it.body) != null }.map { it.id }
+        LaunchedEffect(idPoll) {
+            if (idPoll.isEmpty()) return@LaunchedEffect
+            while (true) {
+                repo.cloud.pollHasil(idPoll).onSuccess { hasilPoll = hasilPoll + it }
+                kotlinx.coroutines.delay(15_000)
+            }
+        }
+
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -621,7 +641,7 @@ fun GlobalChatScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (pesan.isEmpty()) {
+                if (tampil.isEmpty()) {
                     item {
                         ChatKosong(
                             if (room?.isAnnouncement == true) "Belum ada pengumuman" else "Belum ada pesan",
@@ -631,7 +651,7 @@ fun GlobalChatScreen(
                     }
                 }
 
-                items(pesan, key = { it.stableKey }) { m ->
+                items(tampil, key = { it.stableKey }) { m ->
                     val dariAku = m.userId.isNotBlank() && m.userId == akuId
                     // Pesan sendiri selalu bisa dihapus. Pesan **orang lain** hanya bisa dihapus
                     // Developer Utama (moderasi) — server menegakkan aturan yang sama, jadi APK lama
@@ -643,13 +663,27 @@ fun GlobalChatScreen(
                         // gelembung kiri/kanan seperti percakapan biasa.
                         PengumumanItem(
                             pesan = m,
+                            hasilPoll = hasilPoll[m.id],
+                            onPilihPoll = { opsi ->
+                                // Tampilkan langsung (optimis), lalu kirim ke server.
+                                val lama = hasilPoll[m.id] ?: com.kyora.app.data.HasilPoll(List(6) { 0 })
+                                val c = lama.counts.toMutableList().apply { while (size < 6) add(0) }
+                                if (lama.mine in c.indices) c[lama.mine] = (c[lama.mine] - 1).coerceAtLeast(0)
+                                c[opsi] = c[opsi] + 1
+                                hasilPoll = hasilPoll + (m.id to com.kyora.app.data.HasilPoll(c, opsi))
+                                scope.launch {
+                                    repo.cloud.pollPilih(m.id, opsi)
+                                        .onFailure { galat = it.message ?: "Gagal memilih" }
+                                    repo.cloud.pollHasil(listOf(m.id)).onSuccess { hasilPoll = hasilPoll + it }
+                                }
+                            },
                             bolehHapus = bolehHapus,
                             onOpenProfile = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
                             onDelete = { hapus = m },
                         )
                     } else {
-                        val indeksPesan = pesan.indexOf(m)
-                        val sebelum = pesan.getOrNull(indeksPesan - 1)
+                        val indeksPesan = tampil.indexOf(m)
+                        val sebelum = tampil.getOrNull(indeksPesan - 1)
                         val kutipan = m.replyId.takeIf { it.isNotBlank() }
                             ?.let { rid -> pesan.firstOrNull { it.id == rid } }
                         ChatBubble(
@@ -747,7 +781,7 @@ fun GlobalChatScreen(
                     Icon(KyoraIcons.Notif, contentDescription = null, tint = KyoraAccent, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(9.dp))
                     Text(
-                        "Channel Pengumuman — hanya Developer dan admin yang bisa menulis.",
+                        "Channel Pengumuman — hanya Developer Utama yang bisa menulis.",
                         color = KyoraMutedForeground,
                         fontSize = 11.sp,
                     )
@@ -793,6 +827,36 @@ fun GlobalChatScreen(
                     cuplikan = cuplikanGlobal(target),
                     adaFoto = target.images.isNotEmpty(),
                     onBatal = { balas = null },
+                )
+            }
+
+            if (room?.isAnnouncement == true && istimewa && edit == null) {
+                Row(
+                    Modifier
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraAccent.copy(alpha = 0.16f))
+                        .clickable { buatPoll = true }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(KyoraIcons.Campaign, contentDescription = null, tint = KyoraAccent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Buat Polling", color = KyoraAccent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (buatPoll) {
+                DialogBuatPolling(
+                    onBatal = { buatPoll = false },
+                    onKirim = { poll ->
+                        buatPoll = false
+                        val idRoom = room?.id ?: roomId
+                        scope.launch {
+                            repo.cloud.sendGlobalMessage(idRoom, poll.keBody())
+                                .onSuccess { muatPesan(idRoom) }
+                                .onFailure { galat = it.message ?: "Gagal membuat polling" }
+                        }
+                    },
                 )
             }
 
@@ -958,160 +1022,242 @@ private fun cuplikanGlobal(m: GlobalMessage): String = when {
 }
 
 /**
- * Satu pengumuman di channel Pengumuman.
- *
- * Sengaja **bukan** gelembung kiri/kanan: pengumuman itu satu arah, jadi digambar sebagai kartu
- * di tengah layar — seperti pemberitahuan resmi. Nama pengumum tetap ditampilkan supaya jelas
- * siapa yang mengumumkan.
+ * Satu pengumuman di channel Pengumuman — kartu resmi yang bersih:
+ * kepala berisi pengumum (foto, nama ✓, waktu), isi rata kiri, foto selebar kartu, lalu polling
+ * bila ada. Garis aksen tipis di kiri menandai ini kabar resmi tanpa gradasi berlebihan.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PengumumanItem(
     pesan: GlobalMessage,
+    hasilPoll: com.kyora.app.data.HasilPoll?,
+    onPilihPoll: (Int) -> Unit,
     bolehHapus: Boolean,
     onOpenProfile: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(
+    val bentuk = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .clip(bentuk)
+            .background(com.kyora.app.ui.theme.KyoraCard),
+    ) {
+        Box(
             Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(com.kyora.app.ui.theme.KacaBrush)
-                .padding(horizontal = 15.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(KyoraAccent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        KyoraIcons.Campaign,
-                        contentDescription = null,
-                        tint = KyoraAccent,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "PENGUMUMAN",
-                    color = KyoraAccent,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.6.sp,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            if (pesan.deleted) {
-                Text(
-                    "Pengumuman dihapus",
-                    color = KyoraMutedForeground,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            } else {
-                // Isi pengumuman TIDAK boleh memakai `body` mentah: untuk pesan bergambar, `body`
-                // berisi penanda + URL unggahan. Kalau tidak ada keterangan, teksnya dikosongkan
-                // saja — gambarnya sudah berbicara sendiri.
-                val isi = pesan.caption.ifBlank {
-                    if (pesan.images.isNotEmpty()) "" else censorImageBody(pesan.body)
-                }
-                if (isi.isNotBlank()) {
-                    Text(
-                        isi,
-                        color = KyoraForeground,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                if (pesan.images.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    AsyncImage(
-                        model = pesan.images.first(),
-                        contentDescription = "Lampiran pengumuman",
-                        modifier = Modifier
-                            .heightIn(max = 220.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(KyoraAccent),
+        )
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 13.dp, top = 12.dp, bottom = 14.dp)) {
+            // ── Kepala: pengumum ──
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clickable { onOpenProfile() }) {
                     UserAvatar(
                         pesan.author.avatarUrl,
                         pesan.author.displayName,
-                        size = 20.dp,
+                        size = 34.dp,
                         frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                             pesan.author.id,
                             pesan.author.avatarFrame,
                         ),
                     )
                 }
-                Spacer(Modifier.width(6.dp))
-                Column(Modifier.weight(1f)) {
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f).clickable { onOpenProfile() }) {
                     com.kyora.app.ui.components.NamaBercentang(
                         name = pesan.author.displayName,
                         centang = com.kyora.app.ui.components.warnaCentang(
                             pesan.author.isOwner, pesan.author.role, pesan.author.tag,
                             pesan.author.devTagStyle, pesan.author.adminTagStyle, pesan.author.id,
                         ),
-                        color = KyoraMutedForeground,
-                        fontSize = 10f,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onOpenProfile() },
+                        fontSize = 13f,
                     )
-                    com.kyora.app.ui.components.KyoraIdChip(pesan.author.publicId, fontSize = 6.5f)
-                    Column(
-                        modifier = Modifier.padding(top = 3.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        com.kyora.app.ui.components.LevelChip(pesan.author.id, fontSize = 8f)
-                        com.kyora.app.ui.components.LencanaPeran(
-                            isOwner = pesan.author.isOwner,
-                            role = pesan.author.role,
-                            tag = pesan.author.tag,
-                            devTagStyle = pesan.author.devTagStyle,
-                            adminTagStyle = pesan.author.adminTagStyle,
-                            fontSize = 7f,
-                            userId = pesan.author.id,
-                            jarakAwal = 0.dp,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(KyoraIcons.Campaign, contentDescription = null, tint = KyoraAccent, modifier = Modifier.size(11.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            buildString {
+                                append("Pengumuman")
+                                if (pesan.createdAt > 0) append(" · ").append(waktuRingkas(pesan.createdAt))
+                            },
+                            color = KyoraMutedForeground,
+                            fontSize = 10.5.sp,
                         )
                     }
                 }
-                if (pesan.createdAt > 0) {
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        waktuRingkas(pesan.createdAt),
-                        color = KyoraMutedForeground.copy(alpha = 0.75f),
-                        fontSize = 9.5.sp,
-                    )
-                }
                 if (bolehHapus) {
-                    Spacer(Modifier.width(8.dp))
                     Box(
                         Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
                             .clickable { onDelete() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             KyoraIcons.DeleteSweep,
                             contentDescription = "Hapus pengumuman",
-                            tint = KyoraRose,
-                            modifier = Modifier.size(13.dp),
+                            tint = KyoraMutedForeground,
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
             }
+
+            val poll = com.kyora.app.data.Polling.dari(pesan.body)
+            if (poll != null) {
+                Spacer(Modifier.height(11.dp))
+                KartuPolling(poll, hasilPoll, onPilihPoll)
+            } else {
+                // Isi TIDAK memakai `body` mentah: pesan bergambar berisi penanda + URL.
+                val isi = pesan.caption.ifBlank {
+                    if (pesan.images.isNotEmpty()) "" else censorImageBody(pesan.body)
+                }
+                if (isi.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(isi, color = KyoraForeground, fontSize = 14.sp, lineHeight = 21.sp)
+                }
+                if (pesan.images.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    AsyncImage(
+                        model = pesan.images.first(),
+                        contentDescription = "Lampiran pengumuman",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                }
+            }
         }
     }
+}
+
+/** Isi polling: pertanyaan + pilihan yang bisa diketuk, dengan bilah persentase setelah memilih. */
+@Composable
+private fun KartuPolling(
+    poll: com.kyora.app.data.Polling,
+    hasil: com.kyora.app.data.HasilPoll?,
+    onPilih: (Int) -> Unit,
+) {
+    val counts = poll.opsi.indices.map { hasil?.counts?.getOrNull(it) ?: 0 }
+    val total = counts.sum()
+    val mine = hasil?.mine ?: -1
+    val sudah = mine >= 0
+    Text(poll.pertanyaan, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+    Spacer(Modifier.height(10.dp))
+    poll.opsi.forEachIndexed { i, opsi ->
+        val porsi = if (total > 0) counts[i].toFloat() / total else 0f
+        val dipilih = i == mine
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 7.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(com.kyora.app.ui.theme.KyoraSecondary)
+                .clickable { if (!dipilih) onPilih(i) },
+        ) {
+            if (sudah) {
+                Box(Modifier.matchParentSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(porsi.coerceIn(0f, 1f))
+                            .background(KyoraAccent.copy(alpha = if (dipilih) 0.38f else 0.16f)),
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(if (dipilih) KyoraAccent else Color.Transparent)
+                        .border(1.5.dp, if (dipilih) KyoraAccent else KyoraMutedForeground, CircleShape),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    opsi,
+                    color = KyoraForeground,
+                    fontSize = 13.sp,
+                    fontWeight = if (dipilih) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (sudah) {
+                    Text(
+                        "${(porsi * 100).toInt()}%",
+                        color = if (dipilih) KyoraForeground else KyoraMutedForeground,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        if (sudah) "$total suara · ketuk pilihan lain untuk mengganti" else "$total suara · pilih salah satu",
+        color = KyoraMutedForeground,
+        fontSize = 10.5.sp,
+    )
+}
+
+/** Dialog Developer Utama untuk membuat polling: pertanyaan + 2–6 pilihan. */
+@Composable
+private fun DialogBuatPolling(
+    onBatal: () -> Unit,
+    onKirim: (com.kyora.app.data.Polling) -> Unit,
+) {
+    var pertanyaan by remember { mutableStateOf("") }
+    val opsi = remember { mutableStateListOf("", "") }
+    val valid = pertanyaan.isNotBlank() && opsi.count { it.isNotBlank() } >= 2
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onBatal,
+        containerColor = com.kyora.app.ui.theme.KyoraCard,
+        title = { Text("Buat Polling", color = KyoraForeground, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = pertanyaan,
+                    onValueChange = { pertanyaan = it.take(200) },
+                    label = { Text("Pertanyaan") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                opsi.forEachIndexed { i, nilai ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = nilai,
+                            onValueChange = { opsi[i] = it.take(80) },
+                            label = { Text("Pilihan ${i + 1}") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).padding(bottom = 6.dp),
+                        )
+                        if (opsi.size > 2) {
+                            androidx.compose.material3.TextButton(onClick = { opsi.removeAt(i) }) {
+                                Text("✕", color = KyoraMutedForeground)
+                            }
+                        }
+                    }
+                }
+                if (opsi.size < 6) {
+                    androidx.compose.material3.TextButton(onClick = { opsi.add("") }) {
+                        Text("+ Tambah pilihan", color = KyoraAccent)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                enabled = valid,
+                onClick = { onKirim(com.kyora.app.data.Polling(pertanyaan.trim(), opsi.filter { it.isNotBlank() })) },
+            ) { Text("Kirim") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onBatal) { Text("Batal") }
+        },
+    )
 }

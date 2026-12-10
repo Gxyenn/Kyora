@@ -556,6 +556,7 @@ internal fun parseBanList(a: JSONArray?): List<BanEntry> =
 fun censorImageBody(raw: String): String {
     val t = raw.trim()
     return when {
+        t.startsWith("#poll ") -> "📊 Polling: " + (Polling.dari(t)?.pertanyaan ?: "")
         t.startsWith(InboxItem.StickerMark) -> "Stiker"
         t.startsWith(InboxItem.ImagesMark) -> {
             val jumlah = t.lineSequence().first().removePrefix(InboxItem.ImagesMark)

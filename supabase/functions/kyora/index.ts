@@ -404,6 +404,41 @@ NOTIFY pgrst, 'reload schema';
 
 let skemaXpSiap: Promise<void> | null = null;
 
+/* -------------------------------------------------------------------- skema polling ---- */
+const SKEMA_POLL = `
+SELECT pg_advisory_xact_lock(20261210);
+CREATE TABLE IF NOT EXISTS public.global_poll_votes (
+  message_id text NOT NULL,
+  user_id    text NOT NULL,
+  option     smallint NOT NULL CHECK (option BETWEEN 0 AND 5),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (message_id, user_id)
+);
+ALTER TABLE public.global_poll_votes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.global_poll_votes FROM anon, authenticated;
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaPollSiap: Promise<void> | null = null;
+
+function siapkanSkemaPoll(): Promise<void> {
+  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  if (!dbUrl) return Promise.resolve();
+  skemaPollSiap ??= (async () => {
+    const db = postgres(dbUrl, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_POLL);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaPollSiap = null;
+    throw e;
+  });
+  return skemaPollSiap;
+}
+
 // 1.000 XP per level, mulai level 1.
 const XP_PEMILIK = (99999 - 1) * 1000;
 
@@ -4792,6 +4827,55 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /* ------------------------------------------------------------ kehadiran (online) ---- */
     // Ping ringan dari aplikasi yang sedang terbuka: hanya memperbarui last_seen_at.
     /* ---------------------------------------------------------------------- level & XP ---- */
+    /* ------------------------------------------------------------------- polling ---- */
+    /** Hasil polling untuk beberapa pesan sekaligus: jumlah suara per pilihan + pilihanku. */
+    if (path === "/global/poll" && method === "GET") {
+      await siapkanSkemaPoll();
+      const ids = (q.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50);
+      if (!ids.length) return ok({});
+      const me = await identify(req, q.get("sub") ?? undefined);
+      const found = await rows(
+        `global_poll_votes?select=message_id,user_id,option&message_id=in.(${ids.map((v) => enc(v)).join(",")})`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const hasil: Record<string, { counts: number[]; mine: number }> = {};
+      for (const id of ids) hasil[id] = { counts: [0, 0, 0, 0, 0, 0], mine: -1 };
+      // deno-lint-ignore no-explicit-any
+      for (const v of found as any[]) {
+        const h = hasil[v.message_id];
+        const o = Number(v.option);
+        if (!h || o < 0 || o > 5) continue;
+        h.counts[o]++;
+        if (me && v.user_id === me.sub) h.mine = o;
+      }
+      return ok(hasil);
+    }
+
+    /** Pilih satu opsi polling. Memilih ulang mengganti pilihan sebelumnya. */
+    if (path === "/global/poll/vote" && method === "POST") {
+      await siapkanSkemaPoll();
+      const payload = await readBody();
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const msgId = String(payload.message_id ?? "");
+      const opsi = Math.floor(Number(payload.option));
+      if (!msgId || !(opsi >= 0 && opsi <= 5)) return fail(400, "Pilihan tidak valid");
+      const pesan = await rows(`global_messages?select=body,deleted_at&id=eq.${enc(msgId)}&limit=1`);
+      // deno-lint-ignore no-explicit-any
+      const baris = pesan[0] as any;
+      const body = baris && !baris.deleted_at ? String(baris.body ?? "") : "";
+      if (!body.startsWith("#poll ")) return fail(404, "Polling tidak ditemukan");
+      let jumlah = 0;
+      try { jumlah = (JSON.parse(body.slice(6)).o ?? []).length; } catch { /* */ }
+      if (opsi >= jumlah) return fail(400, "Pilihan tidak valid");
+      await rows("global_poll_votes?on_conflict=message_id,user_id", {
+        method: "POST",
+        headers: { ...MERGE, "Content-Type": "application/json" },
+        body: JSON.stringify({ message_id: msgId, user_id: me.sub, option: opsi, updated_at: new Date().toISOString() }),
+      });
+      return ok({ ok: true });
+    }
+
     if (path === "/xp" && method === "GET") {
       await siapkanSkemaXp();
       const ids = (q.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50);
@@ -5795,9 +5879,21 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const istimewa = await bolehPanel(me.id);
       // Yang boleh menulis di channel Pengumuman: Developer, dan admin yang sudah diangkat.
       // Perannya dibaca dari database, bukan dari kiriman klien.
-      const bolehUmumkan = istimewa || String(me.row?.role ?? "") === "admin";
+      // Channel Pengumuman sekarang KHUSUS Developer Utama (pemilik asli).
+      const bolehUmumkan = OWNER_EMAILS.has(String(me.id.email ?? "").trim().toLowerCase());
       if (room.kind === "announcement" && !bolehUmumkan) {
-        return fail(403, "Channel Pengumuman hanya bisa ditulis Developer dan admin");
+        return fail(403, "Channel Pengumuman hanya bisa ditulis Developer Utama");
+      }
+      // Polling (`#poll {json}`) hanya boleh dibuat di Pengumuman.
+      if (text.startsWith("#poll ")) {
+        if (room.kind !== "announcement") return fail(400, "Polling hanya bisa dibuat di Pengumuman");
+        try {
+          const p = JSON.parse(text.slice(6));
+          const opsi = Array.isArray(p.o) ? p.o : [];
+          if (!String(p.q ?? "").trim() || opsi.length < 2 || opsi.length > 6) throw new Error();
+        } catch {
+          return fail(400, "Format polling tidak valid (2–6 pilihan)");
+        }
       }
 
       // Jeda per-pesan (slow mode). Developer dikecualikan supaya pengelolaan tidak tersendat.
@@ -5861,7 +5957,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const siaran = kirimKeSemua(
           `Pengumuman · ${String(room.name ?? "Kyora")}`,
           text.startsWith("#stk ") ? "Ada stiker baru"
-            : text.startsWith("#img") ? "Ada foto pengumuman baru" : text.slice(0, 150),
+            : text.startsWith("#img") ? "Ada foto pengumuman baru"
+            : text.startsWith("#poll ") ? `Polling baru: ${(() => { try { return String(JSON.parse(text.slice(6)).q ?? "").slice(0, 120); } catch { return ""; } })()}`
+            : text.slice(0, 150),
           {
             jenis: "pengumuman",
             room: roomId,
