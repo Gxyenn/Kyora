@@ -33,10 +33,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalConfiguration
-import com.kyora.app.ui.components.KyoraSheet
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,15 +95,14 @@ import com.kyora.app.ui.theme.kacaCair
  * Aturan tampilannya, dan alasan di baliknya:
  *
  *  1. **Komentar terbaru di paling atas.** Orang membuka komentar untuk melihat yang baru.
- *  2. **Balasan dibuka di popup** (bottom sheet), bukan memanjang di bawah komentar. Daftar utama
- *     tetap ringkas dan pengguna tidak perlu menggulir jauh untuk membaca atau menulis balasan.
+ *  2. **Balasan tersembunyi** sampai diketuk, lalu memanjang di bawah komentarnya.
  *  3. **Garis penghubung milik masing-masing induk.** Setiap balasan disambung oleh garis yang
  *     berasal dari **komentar yang dibalas**, bukan dari akar utas. Jadi komentar B yang dibalas
  *     oleh induknya akan tersambung ke B, dan balasan berikutnya tersambung ke komentar yang
  *     benar-benar dibalas — bukan semua mengarah ke komentar pertama.
- *  4. **Menekan "Balas" membuka popup balasan** lengkap dengan kotak tulisnya; penanda kecil
- *     "Membalas <nama>" di atas kotak tulis bisa dibatalkan dengan tombol ×.
- *  5. **Setelah mengirim balasan, popup tetap terbuka** dan tampilan bergulir ke komentar yang
+ *  4. **Menekan "Balas" memakai kotak tulis yang sama**; penanda "Membalas <nama>" bisa
+ *     dibatalkan dengan tombol ×.
+ *  5. **Setelah mengirim balasan, cabangnya tetap terbuka** dan tampilan bergulir ke komentar yang
  *     dibalas, disertai sorotan singkat supaya jelas ke mana balasan itu menempel.
  */
 @Composable
@@ -129,10 +124,6 @@ fun CommentsSection(
     var error by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    // Popup balasan: id komentar akar yang sedang dibuka (null = tertutup), tulisan di dalamnya,
-    // dan komentar tujuan balasan (null = membalas komentar akar itu sendiri).
-    var sheetId by remember { mutableStateOf<String?>(null) }
-    var draftSheet by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<Comment?>(null) }
     var confirmDelete by remember { mutableStateOf<Comment?>(null) }
 
@@ -144,9 +135,9 @@ fun CommentsSection(
     var fokusSelesai by remember { mutableStateOf(false) }
 
     val requester = remember { BringIntoViewRequester() }
-    // Menulis balasan tanpa menggulir jauh: tombol Balas membuka popup yang sudah berisi kotak
-    // tulisnya, lalu kursor langsung ditaruh di sana.
+    // Tombol Balas membawa kotak tulis ke layar dan menaruh kursor di dalamnya.
     val fokusTulis = remember { FocusRequester() }
+    val gulirTulis = remember { BringIntoViewRequester() }
     var mintaFokus by remember { mutableStateOf(0) }
     val me = repo.currentUser
     val configured = repo.cloud.configured
@@ -174,7 +165,7 @@ fun CommentsSection(
     LaunchedEffect(episodeSlug, me?.id) {
         while (true) {
             delay(10_000)
-            if (draft.isBlank() && draftSheet.isBlank() && !sending) refresh()
+            if (draft.isBlank() && !sending) refresh()
         }
     }
 
@@ -193,8 +184,6 @@ fun CommentsSection(
         // Buka semua cabang yang memuat komentar ini supaya benar-benar terlihat.
         val jalur = jalurKe(comments, id)
         jalur.dropLast(1).forEach { terbuka[it] = true }
-        // Balasan hidup di dalam popup milik komentar akarnya, jadi popup itu dibuka dulu.
-        if (jalur.size > 1) sheetId = jalur.first()
         sorot = id
     }
 
@@ -240,15 +229,6 @@ fun CommentsSection(
     // Data server yang baru tiba adalah kebenaran: ketukan sementara dibuang.
     LaunchedEffect(comments) { sukaLokal.clear() }
 
-    // Komentar akar yang sedang dibuka di popup (diambil ulang dari daftar terbaru).
-    val sheetRoot = sheetId?.let { id -> comments.firstOrNull { it.id == id } }
-    LaunchedEffect(comments, loading) {
-        if (sheetId != null && !loading && error == null && comments.none { it.id == sheetId }) {
-            sheetId = null
-            replyTo = null
-        }
-    }
-
     LaunchedEffect(focusCommentId, comments) {
         val target = focusCommentId ?: return@LaunchedEffect
         if (fokusSelesai || comments.isEmpty()) return@LaunchedEffect
@@ -264,6 +244,15 @@ fun CommentsSection(
         runCatching { requester.bringIntoView() }
         delay(1800)
         sorot = null
+    }
+
+    // Gulir dulu ke kotak tulis, baru minta fokus supaya animasinya tidak tersendat.
+    LaunchedEffect(mintaFokus) {
+        if (mintaFokus == 0) return@LaunchedEffect
+        delay(120)
+        runCatching { gulirTulis.bringIntoView() }
+        delay(240)
+        runCatching { fokusTulis.requestFocus() }
     }
 
     // Tanpa kartu pembungkus besar: komentar tampil langsung di atas latar halaman, seperti daftar
@@ -320,14 +309,18 @@ fun CommentsSection(
             Composer(
                 value = draft,
                 onValueChange = { draft = it },
-                hint = if (cooldown > 0) {
-                    "Tunggu $cooldown detik sebelum berkomentar lagi…"
-                } else {
-                    "Tulis komentar untuk episode ini…"
+                hint = when {
+                    cooldown > 0 -> "Tunggu $cooldown detik sebelum berkomentar lagi…"
+                    replyTo != null -> "Tulis balasan untuk ${replyTo!!.author.name}…"
+                    else -> "Tulis komentar untuk episode ini…"
                 },
                 sending = sending,
                 cooldown = cooldown,
-                onSend = { kirim(draft, null) { draft = "" } },
+                modifier = Modifier.bringIntoViewRequester(gulirTulis),
+                focusRequester = fokusTulis,
+                replyToName = replyTo?.author?.name,
+                onCancelReply = if (replyTo != null) ({ replyTo = null }) else null,
+                onSend = { kirim(draft, replyTo) { draft = ""; replyTo = null } },
             )
         }
 
@@ -391,62 +384,17 @@ fun CommentsSection(
                         comment = comment,
                         viewerId = me?.id,
                         isAdminViewer = me?.role == UserRole.ADMIN,
-                        // Saat popup terbuka, sorotan dipakai di dalam popup, bukan di daftar.
-                        sorot = if (sheetId == null) sorot else null,
+                        terbuka = terbuka,
+                        sorot = sorot,
                         requester = requester,
                         suka = sukaAksi,
-                        onOpenReplies = { target ->
-                            sheetId = target.id
-                            replyTo = null
-                        },
-                        // Balas membuka popup yang sama dan langsung memfokuskan kotak tulisnya.
-                        onReply = { target ->
-                            val akar = jalurKe(comments, target.id).firstOrNull() ?: target.id
-                            sheetId = akar
-                            replyTo = if (target.id == akar) null else target
-                            mintaFokus++
-                        },
+                        onReply = { target -> replyTo = target; mintaFokus++ },
+                        onJumpTo = { id -> scope.launch { bukaDanSorot(id) } },
                         onDelete = { c -> confirmDelete = c },
                     )
                 }
             }
         }
-    }
-
-    // ── popup balasan ──────────────────────────────────────────────────────────────────────────
-    sheetRoot?.let { akar ->
-        ReplySheet(
-            root = akar,
-            loggedIn = me != null,
-            viewerId = me?.id,
-            isAdminViewer = me?.role == UserRole.ADMIN,
-            terbuka = terbuka,
-            sorot = sorot,
-            requester = requester,
-            replyTo = replyTo,
-            draft = draftSheet,
-            onDraftChange = { draftSheet = it },
-            sending = sending,
-            cooldown = cooldown,
-            focusRequester = fokusTulis,
-            mintaFokus = mintaFokus,
-            suka = sukaAksi,
-            onOpenProfile = onOpenProfile,
-            onReply = { target ->
-                replyTo = if (target.id == akar.id) null else target
-                mintaFokus++
-            },
-            onCancelReply = { replyTo = null },
-            onJumpTo = { id -> scope.launch { bukaDanSorot(id) } },
-            onDelete = { c -> confirmDelete = c },
-            onSend = { kirim(draftSheet, replyTo ?: akar) { draftSheet = ""; replyTo = null } },
-            onRequireLogin = onRequireLogin,
-            onDismiss = {
-                sheetId = null
-                replyTo = null
-                draftSheet = ""
-            },
-        )
     }
 
     // ── popup konfirmasi hapus ─────────────────────────────────────────────────────────────────
@@ -528,11 +476,12 @@ private fun CommentThread(
     comment: Comment,
     viewerId: String?,
     isAdminViewer: Boolean,
+    terbuka: MutableMap<String, Boolean>,
     sorot: String?,
     requester: BringIntoViewRequester,
     suka: SukaAksi,
-    onOpenReplies: (Comment) -> Unit,
     onReply: (Comment) -> Unit,
+    onJumpTo: (String) -> Unit,
     onDelete: (Comment) -> Unit,
 ) {
     val jumlah = hitungBalasan(comment)
@@ -549,124 +498,35 @@ private fun CommentThread(
             suka = suka,
         )
 
-        // Balasan tidak lagi memanjang di bawah komentar: ketukan ini membuka popup balasan.
         if (comment.replies.isNotEmpty()) {
+            val expanded = terbuka[comment.id] == true
             Spacer(Modifier.height(6.dp))
             ReplyToggle(
-                expanded = false,
+                expanded = expanded,
                 count = jumlah,
-                onClick = { onOpenReplies(comment) },
+                onClick = { terbuka[comment.id] = !expanded },
                 indent = 0,
             )
-        }
-    }
-}
-
-/* ------------------------------------------------------------------------------ popup balasan ---- */
-
-/**
- * Popup balasan sebuah komentar: komentar akar di atas, pohon balasannya di bawahnya (bisa
- * digulir), dan kotak tulis tetap di dasar popup — jadi membaca dan membalas terjadi di satu
- * tempat tanpa menggulir halaman episode.
- */
-@Composable
-private fun ReplySheet(
-    root: Comment,
-    loggedIn: Boolean,
-    viewerId: String?,
-    isAdminViewer: Boolean,
-    terbuka: MutableMap<String, Boolean>,
-    sorot: String?,
-    requester: BringIntoViewRequester,
-    replyTo: Comment?,
-    draft: String,
-    onDraftChange: (String) -> Unit,
-    sending: Boolean,
-    cooldown: Int,
-    focusRequester: FocusRequester,
-    mintaFokus: Int,
-    suka: SukaAksi,
-    onOpenProfile: (String) -> Unit,
-    onReply: (Comment) -> Unit,
-    onCancelReply: () -> Unit,
-    onJumpTo: (String) -> Unit,
-    onDelete: (Comment) -> Unit,
-    onSend: () -> Unit,
-    onRequireLogin: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // Setelah Balas ditekan: tunggu popup selesai naik, baru taruh kursor di kotak tulis.
-    LaunchedEffect(mintaFokus) {
-        if (mintaFokus == 0) return@LaunchedEffect
-        delay(380)
-        runCatching { focusRequester.requestFocus() }
-    }
-
-    val tinggiMaks = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
-    val target = replyTo ?: root
-
-    KyoraSheet(onDismiss = onDismiss) {
-        com.kyora.app.ui.components.SheetHeader(
-            title = "Balasan",
-            subtitle = "${hitungBalasan(root)} balasan untuk ${root.author.displayName}",
-            icon = KyoraIcons.Reply,
-        )
-
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .fillMaxWidth()
-                .heightIn(max = tinggiMaks)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Box(Modifier.fillMaxWidth().background(KyoraSecondary, RoundedCornerShape(20.dp)).padding(8.dp)) {
-                CommentItem(
-                    comment = root,
-                    onOpenProfile = { onOpenProfile(root.author.id) },
-                    canDelete = root.author.id == viewerId || isAdminViewer,
-                    onReply = { onReply(root) },
-                    onDelete = { onDelete(root) },
-                    sorot = root.id == sorot,
-                    requester = if (root.id == sorot) requester else null,
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(220, easing = EaseOutCubic)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(170)) + fadeOut(tween(130)),
+            ) {
+                ReplyTree(
+                    onOpenProfile = onOpenProfile,
+                    parent = comment,
+                    depth = 0,
+                    viewerId = viewerId,
+                    isAdminViewer = isAdminViewer,
+                    terbuka = terbuka,
+                    sorot = sorot,
+                    requester = requester,
                     suka = suka,
+                    onReply = onReply,
+                    onJumpTo = onJumpTo,
+                    onDelete = onDelete,
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            ReplyTree(
-                onOpenProfile = onOpenProfile,
-                parent = root,
-                depth = 0,
-                viewerId = viewerId,
-                isAdminViewer = isAdminViewer,
-                terbuka = terbuka,
-                sorot = sorot,
-                requester = requester,
-                suka = suka,
-                onReply = onReply,
-                onJumpTo = onJumpTo,
-                onDelete = onDelete,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        if (!loggedIn) {
-            LoginPrompt(onClick = onRequireLogin)
-        } else {
-            Composer(
-                value = draft,
-                onValueChange = onDraftChange,
-                hint = if (cooldown > 0) {
-                    "Tunggu $cooldown detik sebelum membalas lagi…"
-                } else {
-                    "Tulis balasan untuk ${target.author.name}…"
-                },
-                sending = sending,
-                cooldown = cooldown,
-                replyToName = target.author.name,
-                onCancelReply = if (replyTo != null) onCancelReply else null,
-                focusRequester = focusRequester,
-                onSend = onSend,
-            )
         }
     }
 }

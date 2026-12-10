@@ -59,12 +59,14 @@ import com.kyora.app.ui.theme.KyoraSheetSurface
 @Composable
 fun KyoraSheet(
     onDismiss: () -> Unit,
+    /** `true` = latar halaman Kyora (gelap berpartikel), bukan permukaan sheet polos. */
+    latarKyora: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = KyoraSheetSurface,
+        containerColor = if (latarKyora) com.kyora.app.ui.theme.KyoraBackground else KyoraSheetSurface,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         scrimColor = Color.Black.copy(alpha = 0.66f),
         dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
@@ -72,6 +74,7 @@ fun KyoraSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .then(if (latarKyora) Modifier.kyoraAmbientGlow() else Modifier)
                 // Tanpa ini, kolom yang diketuk di dalam sheet (mis. pencarian akun) tertutup
                 // keyboard: yang terlihat hanya keyboard, teks yang sedang diketik tidak.
                 .imePadding()

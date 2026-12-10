@@ -71,7 +71,7 @@ fun NotificationSheet(
     onOpenChatManager: () -> Unit = {},
     onDelete: (InboxItem) -> Unit,
 ) {
-    KyoraSheet(onDismiss = onDismiss) {
+    KyoraSheet(onDismiss = onDismiss, latarKyora = true) {
         SheetHeader(
             title = "Notifikasi",
             subtitle = when {
@@ -171,7 +171,7 @@ private fun AffinityNoticeRow(item: InboxItem, onClick: () -> Unit, onDelete: ()
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .background(com.kyora.app.ui.theme.KyoraSecondary, RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KyoraCard, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +214,7 @@ private fun ChatManagerEntry(unread: Int, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(com.kyora.app.ui.theme.KyoraSecondary)
+            .background(com.kyora.app.ui.theme.KyoraCard)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -328,7 +328,7 @@ private fun ReplyRow(item: InboxItem, onClick: () -> Unit, onDelete: () -> Unit)
             .padding(bottom = 8.dp)
             // Perbaikan #1: `potong = false` — baris kaca ini memuat foto berbingkai, jadi
             // isinya dibiarkan tumbuh keluar tanpa terpotong (latarnya tetap bersudut).
-            .background(com.kyora.app.ui.theme.KyoraSecondary, RoundedCornerShape(20.dp))
+            .background(com.kyora.app.ui.theme.KyoraCard, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
