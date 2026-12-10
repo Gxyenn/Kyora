@@ -119,6 +119,7 @@ fun ExploreScreen(
         }
         item { BannerLeaderboard(onOpenLeaderboard) }
         item { BannerAfinitas(refreshKey = affinityRefreshKey, onBuka = { showAffinity = true }) }
+        item { BannerClan() }
     }
 }
 
