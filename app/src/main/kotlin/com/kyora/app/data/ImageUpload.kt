@@ -56,6 +56,7 @@ object ImageUpload {
      */
     private const val IMGUR_CLIENT_ID = "546c25a59c58ad7"
     private const val IMGUR_UPLOAD = "https://api.imgur.com/3/image"
+    private const val IMGUR_UPLOAD_VIDEO = "https://api.imgur.com/3/upload"
 
     /**
      * Layanan cadangan. Catbox tidak memakai kunci API — cukup kirim berkas sebagai
@@ -263,16 +264,15 @@ object ImageUpload {
     /** Unggah stiker jadi (PNG, supaya bagian transparannya tetap transparan). */
     suspend fun uploadStiker(png: ByteArray): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            unggahDenganCadangan(
+            unggahKeImgur(
                 png.toRequestBody("image/png".toMediaType()),
                 "kyora_stiker_${System.currentTimeMillis()}.png",
-            ) {}
+            )
         }
     }
 
     /**
-     * Unggah stiker bergerak apa adanya. GIF lewat jalur biasa; MP4 (bersuara) langsung ke
-     * catbox supaya berkasnya tidak diolah ulang dan suaranya tetap ada.
+     * Unggah stiker bergerak (GIF atau MP4 bersuara) ke Imgur.
      */
     suspend fun uploadStikerBergerak(context: Context, uri: Uri, video: Boolean): Result<String> =
         withContext(Dispatchers.IO) {
@@ -290,9 +290,9 @@ object ImageUpload {
                 } ?: error("Berkas tidak bisa dibaca")
                 val nama = "kyora_stiker_${System.currentTimeMillis()}"
                 if (video) {
-                    unggahKeCatbox(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4")
+                    unggahKeImgur(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4", video = true)
                 } else {
-                    unggahDenganCadangan(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif") {}
+                    unggahKeImgur(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif")
                 }
             }
         }
@@ -356,13 +356,14 @@ object ImageUpload {
     }
 
     /** Unggah ke Imgur (anonim). Balasannya JSON; tautannya ada di `data.link`. */
-    private suspend fun unggahKeImgur(body: RequestBody, namaBerkas: String): String {
+    private suspend fun unggahKeImgur(body: RequestBody, namaBerkas: String, video: Boolean = false): String {
         val badan = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart("image", namaBerkas, body)
+            .addFormDataPart(if (video) "video" else "image", namaBerkas, body)
+            .apply { if (video) addFormDataPart("disable_audio", "0") }
             .build()
         val permintaan = Request.Builder()
-            .url(IMGUR_UPLOAD)
+            .url(if (video) IMGUR_UPLOAD_VIDEO else IMGUR_UPLOAD)
             .header("Authorization", "Client-ID $IMGUR_CLIENT_ID")
             .post(badan)
             .build()
@@ -377,7 +378,14 @@ object ImageUpload {
                 }.getOrNull()
                 error(pesan?.takeIf { p -> p.isNotBlank() } ?: "Imgur menolak unggahan (${it.code})")
             }
-            val tautan = JSONObject(teks).optJSONObject("data")?.optString("link").orEmpty()
+            val data = JSONObject(teks).optJSONObject("data")
+            // Video yang masih diproses bisa belum punya tautan lengkap; susun dari id-nya.
+            val id = data?.optString("id").orEmpty()
+            val tautan = if (video && id.isNotBlank()) {
+                "https://i.imgur.com/$id.mp4"
+            } else {
+                data?.optString("link").orEmpty()
+            }
             if (tautan.isBlank()) error("Imgur tidak mengembalikan tautan gambar")
             tautan
         }
