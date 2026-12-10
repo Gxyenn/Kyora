@@ -660,9 +660,6 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            }
-
-            if (editTab == 1) {
             item {
                 KartuBagian(
                     KyoraIcons.Edit,
@@ -707,6 +704,9 @@ fun ProfileSettingsScreen(
                 }
             }
 
+            }
+
+            if (editTab == 1) {
             // Pengaturan badge: rakit sendiri (warna, bentuk, centang), lihat preview, lalu Simpan.
             // Tidak ada lagi paket khusus Admin/Developer — semua pemilik badge punya pilihan sama.
             if (bolehAturTag) {
@@ -719,26 +719,22 @@ fun ProfileSettingsScreen(
                         val teksBadge = (user?.tag ?: "").ifBlank { if (adalahDev) "DEVELOPER" else "ADMIN" }.uppercase()
                         val warnaCek = com.kyora.app.ui.components.warnaCentangDariGaya(tagDipilih.kode)
 
-                        // ── Preview: persis seperti di chat ──
-                        Column(
+                        // ── Preview: hanya badge-nya ──
+                        Box(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(com.kyora.app.ui.theme.KyoraSecondary)
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                .padding(vertical = 22.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text("Preview", color = KyoraMutedForeground, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
-                            com.kyora.app.ui.components.NamaBercentang(
-                                name = user?.displayName ?: "Kamu",
-                                centang = warnaCek,
-                                fontSize = 13f,
-                            )
-                            if (!user?.publicId.isNullOrBlank()) {
-                                com.kyora.app.ui.components.KyoraIdChip(user?.publicId.orEmpty(), fontSize = 8f)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TagDevBanner(style = tagDipilih, teks = teksBadge, fontSize = 11f, megah = false)
+                                if (warnaCek != null) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Icon(KyoraIcons.Verified, contentDescription = null, tint = warnaCek, modifier = Modifier.size(20.dp))
+                                }
                             }
-                            user?.id?.let { com.kyora.app.ui.components.LevelChip(it, fontSize = 8f) }
-                            TagDevBanner(style = tagDipilih, teks = teksBadge, fontSize = 9f, megah = false)
                         }
 
                         Spacer(Modifier.height(14.dp))
@@ -1207,7 +1203,7 @@ private fun AksiSheet(
 /** Tab navigasi Edit Profil: pisahkan foto/banner dari identitas & tag. */
 @Composable
 private fun EditProfilTabs(pilihan: Int, onPilih: (Int) -> Unit) {
-    val label = listOf("Foto & Ikon", "Identitas & Tag")
+    val label = listOf("Foto, Ikon & Nama", "Badge & Bingkai")
     Row(
         Modifier
             .fillMaxWidth()

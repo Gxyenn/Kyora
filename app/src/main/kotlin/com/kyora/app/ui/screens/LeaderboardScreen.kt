@@ -98,7 +98,8 @@ import com.kyora.app.ui.theme.KyoraViolet
 @Composable
 fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     val repo = KyoraApplication.repo
-    var tab by rememberSaveable { mutableIntStateOf(tabAwal.coerceIn(0, 1)) }
+    // Tab Donatur dihapus — Leaderboard hanya Level.
+    var tab by rememberSaveable { mutableIntStateOf(1) }
     // Daftar mulai dari cache (bila ada) supaya halaman langsung terisi tanpa "memuat"; server
     // hanya ditanya lagi bila cache kedaluwarsa atau pengguna menekan "Segarkan".
     var daftar by remember { mutableStateOf(repo.donasiTersimpan().orEmpty()) }
@@ -160,8 +161,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TabLeaderboard("Donatur", tab == 0, Modifier.weight(1f)) { tab = 0 }
-            TabLeaderboard("Level", tab == 1, Modifier.weight(1f)) { tab = 1 }
+            TabLeaderboard("Level", true, Modifier.weight(1f)) { tab = 1 }
         }
 
         if (tab == 0) {

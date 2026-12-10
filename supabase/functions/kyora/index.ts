@@ -3002,7 +3002,9 @@ async function perbaruiPeringkatPapan(
     const dnLama = Number(lama?.leader_donor_rank ?? 0) || 0;
     // Papan yang tidak dihitung ulang mempertahankan nilai lamanya.
     const lv = levelBaru ? (levelBaru.get(id) ?? 0) : lvLama;
-    const dn = donorBaru ? (donorBaru.get(id) ?? 0) : dnLama;
+    void donorBaru;
+    // Leaderboard donatur dihapus: peringkat donatur selalu dibersihkan (0) di database.
+    const dn = 0;
     if (lv === lvLama && dn === dnLama) continue;
     // Tulis hanya kolom yang benar-benar berubah.
     const perubahan: Record<string, number> = {};
@@ -4923,6 +4925,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * pun tanpa membebani database; cache dikosongkan saat ada donasi baru masuk.
      */
     if (path === "/leaderboard/donations" && method === "GET") {
+      // Leaderboard donatur sudah dihapus dari aplikasi — selalu kosong (APK lama ikut bersih).
+      if (true) return ok([]);
       await siapkanSkemaDonasi();
       const period = "all";
       const cached = cacheDonasi.get(period);

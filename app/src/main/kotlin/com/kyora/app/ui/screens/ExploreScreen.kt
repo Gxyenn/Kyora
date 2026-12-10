@@ -175,9 +175,8 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     // lagi bila cache-nya sudah kedaluwarsa.
     var donasi by remember { mutableStateOf(repo.donasiTersimpan()) }
     var level by remember { mutableStateOf(repo.levelTersimpan(10)) }
-    LaunchedEffect(Unit) {
-        repo.leaderboardDonasi().onSuccess { donasi = it }.onFailure { if (donasi == null) donasi = emptyList() }
-    }
+    // Leaderboard donatur dihapus: banner hanya menampilkan Level.
+    LaunchedEffect(Unit) { donasi = emptyList() }
     LaunchedEffect(Unit) {
         repo.leaderboardLevel(10).onSuccess { level = it }.onFailure { if (level == null) level = emptyList() }
     }
@@ -191,7 +190,6 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     // 0 = Donatur, 1 = Level. Donatur hanya bila ada isinya; bila keduanya kosong, tampilkan
     // keterangan kosong milik Level.
     val halaman = buildList {
-        if (dDonasi.isNotEmpty()) add(0)
         if (dLevel.isNotEmpty()) add(1)
     }.ifEmpty { listOf(1) }
     BannerIsi(halaman, dDonasi, dLevel, onBuka)

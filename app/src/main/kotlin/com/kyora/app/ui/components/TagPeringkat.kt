@@ -75,7 +75,7 @@ fun teksTagPapan(papan: PapanPeringkat, rank: Int): String = when (papan) {
  * `null` bila ia tidak memegang top 3 mana pun.
  */
 fun tagPeringkat(levelRank: Int, donorRank: Int): Pair<PapanPeringkat, Int>? = when {
-    donorRank in 1..3 -> PapanPeringkat.DONATUR to donorRank
+    // Leaderboard donatur dihapus: hanya papan Level yang memberi tag.
     levelRank in 1..3 -> PapanPeringkat.LEVEL to levelRank
     else -> null
 }
