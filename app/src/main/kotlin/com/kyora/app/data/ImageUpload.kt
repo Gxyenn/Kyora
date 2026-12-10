@@ -264,15 +264,15 @@ object ImageUpload {
     /** Unggah stiker jadi (PNG, supaya bagian transparannya tetap transparan). */
     suspend fun uploadStiker(png: ByteArray): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            unggahKeImgur(
+            unggahDenganCadangan(
                 png.toRequestBody("image/png".toMediaType()),
                 "kyora_stiker_${System.currentTimeMillis()}.png",
-            )
+            ) {}
         }
     }
 
     /**
-     * Unggah stiker bergerak (GIF atau MP4 bersuara) ke Imgur.
+     * Unggah stiker bergerak (GIF atau MP4 bersuara): Imgur dulu, catbox bila gagal.
      */
     suspend fun uploadStikerBergerak(context: Context, uri: Uri, video: Boolean): Result<String> =
         withContext(Dispatchers.IO) {
@@ -290,9 +290,9 @@ object ImageUpload {
                 } ?: error("Berkas tidak bisa dibaca")
                 val nama = "kyora_stiker_${System.currentTimeMillis()}"
                 if (video) {
-                    unggahKeImgur(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4", video = true)
+                    unggahDenganCadangan(bytes.toRequestBody("video/mp4".toMediaType()), "$nama.mp4", video = true) {}
                 } else {
-                    unggahKeImgur(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif")
+                    unggahDenganCadangan(bytes.toRequestBody("image/gif".toMediaType()), "$nama.gif") {}
                 }
             }
         }
@@ -334,9 +334,10 @@ object ImageUpload {
     private suspend fun unggahDenganCadangan(
         body: RequestBody,
         namaBerkas: String,
+        video: Boolean = false,
         onProgress: (Float) -> Unit,
     ): String {
-        val hasilImgur = runCatching { unggahKeImgur(body, namaBerkas) }
+        val hasilImgur = runCatching { unggahKeImgur(body, namaBerkas, video) }
         if (hasilImgur.isSuccess) return hasilImgur.getOrThrow()
 
         val galatImgur = hasilImgur.exceptionOrNull()
