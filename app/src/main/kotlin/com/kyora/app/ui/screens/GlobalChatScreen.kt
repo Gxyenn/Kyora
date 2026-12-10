@@ -1057,18 +1057,23 @@ private fun PengumumanItem(
                 }
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        pesan.author.displayName,
+                    com.kyora.app.ui.components.NamaBercentang(
+                        name = pesan.author.displayName,
+                        centang = com.kyora.app.ui.components.punyaCentangBiru(
+                            pesan.author.isOwner, pesan.author.role, pesan.author.tag,
+                            pesan.author.adminTagStyle, pesan.author.id,
+                        ),
                         color = KyoraMutedForeground,
-                        fontSize = 10.sp,
+                        fontSize = 10f,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { onOpenProfile() },
                     )
+                    com.kyora.app.ui.components.KyoraIdChip(pesan.author.publicId, fontSize = 6.5f)
                     androidx.compose.foundation.layout.FlowRow(
+                        modifier = Modifier.padding(top = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        com.kyora.app.ui.components.KyoraIdChip(pesan.author.publicId, fontSize = 6.5f)
                         com.kyora.app.ui.components.LevelChip(pesan.author.id, fontSize = 8f)
                         com.kyora.app.ui.components.LencanaPeran(
                             isOwner = pesan.author.isOwner,

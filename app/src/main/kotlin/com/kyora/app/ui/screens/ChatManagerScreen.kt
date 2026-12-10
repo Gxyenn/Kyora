@@ -834,21 +834,24 @@ private fun BarisOrang(
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                nama,
-                color = KyoraForeground,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            // Baris 1: nama + centang biru · baris 2: #id · baris 3: level & badge.
+            com.kyora.app.ui.components.NamaBercentang(
+                name = nama,
+                centang = com.kyora.app.ui.components.punyaCentangBiru(
+                    pemilik,
+                    if (admin) com.kyora.app.data.UserRole.ADMIN else com.kyora.app.data.UserRole.MEMBER,
+                    label, adminTagStyle, id,
+                ),
+                fontSize = 14f,
             )
+            if (idPublik.isNotBlank()) {
+                com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 8f)
+            }
             androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.padding(top = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (idPublik.isNotBlank()) {
-                    com.kyora.app.ui.components.KyoraIdChip(idPublik, fontSize = 8f)
-                }
                 com.kyora.app.ui.components.LevelChip(id, fontSize = 8f)
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = pemilik,

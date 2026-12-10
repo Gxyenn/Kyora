@@ -35,6 +35,7 @@ import coil.compose.AsyncImage
 import com.kyora.app.data.CommentAuthor
 import com.kyora.app.data.KyoraUser
 import com.kyora.app.data.UserRole
+import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraAdminBadge
 import com.kyora.app.ui.theme.KyoraCard
@@ -134,10 +135,6 @@ fun DevBadge(
             keterangan = "Developer",
             size = size,
         )
-        val bingkai = gayaBingkai ?: pilihan.bingkai
-        if (bingkai != null && bingkai != BingkaiTagDev.BAWAAN) {
-            DevBadgeFrame(gaya = bingkai, size = size, modifier = Modifier.matchParentSize(), warna = lerp(utama, Color.White, 0.25f))
-        }
     }
 }
 
@@ -153,19 +150,67 @@ private fun Lambang(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(warna[0], warna[1]))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = ikon,
-            contentDescription = keterangan,
-            tint = Color.White,
-            modifier = Modifier.size(size * 0.62f),
+    // Logo medali dihapus: semua peran kini tampil sebagai centang biru sederhana.
+    Icon(
+        imageVector = KyoraIcons.Verified,
+        contentDescription = keterangan,
+        tint = WarnaCentangBiru,
+        modifier = modifier.size(size),
+    )
+}
+
+/** Warna centang biru verifikasi. */
+val WarnaCentangBiru = Color(0xFF1D9BF0)
+
+/**
+ * Apakah pengguna ini mendapat **centang biru** (Developer atau Admin berlabel). Logikanya sama
+ * dengan [LencanaPeran] supaya centang dan pita selalu konsisten.
+ */
+@Composable
+fun punyaCentangBiru(
+    isOwner: Boolean,
+    role: UserRole,
+    tag: String = "",
+    adminTagStyle: String = "",
+    userId: String = "",
+): Boolean {
+    val catatan = com.kyora.app.data.ProfilLencana[userId]
+    val t = catatan?.tag ?: tag
+    val gayaAdmin = catatan?.adminTagStyle?.ifBlank { null } ?: adminTagStyle
+    val developer = isOwner || catatan?.developer == true || t.trim().equals("developer", ignoreCase = true)
+    val admin = (catatan?.role ?: role) == UserRole.ADMIN && (t.isNotBlank() || gayaAdmin.isNotBlank())
+    return developer || admin
+}
+
+/** Nama + centang biru di sampingnya (bila terverifikasi). Nama dipotong `…` bila panjang. */
+@Composable
+fun NamaBercentang(
+    name: String,
+    centang: Boolean,
+    color: Color = KyoraForeground,
+    fontSize: Float = 12f,
+    fontWeight: FontWeight = FontWeight.Bold,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = name,
+            color = color,
+            fontSize = fontSize.sp,
+            fontWeight = fontWeight,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
+        if (centang) {
+            Spacer(Modifier.width(3.dp))
+            Icon(
+                KyoraIcons.Verified,
+                contentDescription = "Terverifikasi",
+                tint = WarnaCentangBiru,
+                modifier = Modifier.size((fontSize + 2f).dp),
+            )
+        }
     }
 }
 
@@ -192,7 +237,7 @@ fun LencanaPeran(
     devTagStyle: String = "",
     adminTagStyle: String = "",
     fontSize: Float = 7.5f,
-    denganMedali: Boolean = true,
+    denganMedali: Boolean = false,
     /** Id pengguna; bila diisi, data lencana disamakan di semua layar. */
     userId: String = "",
     /** Jarak di kiri lencana; `0.dp` bila lencana berdiri di barisnya sendiri. */
@@ -353,23 +398,21 @@ fun UserNameWithRole(
     levelRank: Int = 0,
     donorRank: Int = 0,
 ) {
-    // Nama di barisnya sendiri; ID, level, dan lencana di bawahnya dan membungkus bila sempit.
+    // Baris 1: nama + centang biru. Baris 2: #id. Baris 3: level & badge.
     Column(modifier.fillMaxWidth()) {
-        Text(
-            text = name,
-            color = KyoraForeground,
-            fontSize = fontSize.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
+        NamaBercentang(
+            name = name,
+            centang = punyaCentangBiru(isOwner, role, tag, adminTagStyle, userId),
+            fontSize = fontSize,
         )
+        if (publicId.isNotBlank()) {
+            KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
+        }
         FlowRow(
+            modifier = Modifier.padding(top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (publicId.isNotBlank()) {
-                KyoraIdChip(publicId, fontSize = (fontSize - 3.5f).coerceAtLeast(7.5f))
-            }
             if (userId.isNotBlank()) {
                 LevelChip(userId, fontSize = 8f)
             }
@@ -381,7 +424,6 @@ fun UserNameWithRole(
                 adminTagStyle = adminTagStyle,
                 fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
                 jarakAwal = 0.dp,
-                // Tanpa userId/rank ini tag peringkat tidak pernah terbaca di komentar.
                 userId = userId,
                 levelRank = levelRank,
                 donorRank = donorRank,

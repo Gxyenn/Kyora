@@ -418,21 +418,21 @@ fun ChatBubble(
                         .clickable { onOpenAuthor() },
                     horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
                 ) {
-                    Text(
-                        authorName,
+                    NamaBercentang(
+                        name = authorName,
+                        centang = punyaCentangBiru(authorIsOwner, authorRole, authorTag, authorAdminTagStyle, authorId),
                         color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.5f,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (authorPublicId.isNotBlank()) {
+                        KyoraIdChip(authorPublicId, fontSize = 7.5f)
+                    }
                     androidx.compose.foundation.layout.FlowRow(
+                        modifier = Modifier.padding(top = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp, if (dariAku) Alignment.End else Alignment.Start),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (authorPublicId.isNotBlank()) {
-                            KyoraIdChip(authorPublicId, fontSize = 7.5f)
-                        }
                         LevelChip(authorId, fontSize = 8f)
                         LencanaPeran(
                             isOwner = authorIsOwner,
@@ -562,7 +562,11 @@ fun ChatBubble(
                             vertical = if (adaStiker) 0.dp else if (adaGambar) 4.dp else 9.dp,
                         ),
                 ) {
-                    Column(if (adaGambar && !deleted) Modifier.width(FOTO_LEBAR) else Modifier) {
+                    Column(
+                        if (adaGambar && !deleted) Modifier.width(FOTO_LEBAR) else Modifier,
+                        // Stiker/isi tetap menempel ke sisi pengirim, tidak terdorong ke tengah.
+                        horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
+                    ) {
                         // Kutipan pesan yang dibalas — bisa diketuk untuk melompat ke aslinya.
                         if (replyId.isNotBlank()) {
                             // Sengaja TANPA `fillMaxWidth`: dulu baris kutipan memaksa gelembung
@@ -571,6 +575,9 @@ fun ChatBubble(
                             Row(
                                 Modifier
                                     .padding(bottom = if (adaGambar) 6.dp else 8.dp)
+                                    // Lebar kutipan dibatasi supaya balasan panjang tidak
+                                    // melebarkan gelembung / mendorong stiker ke tengah.
+                                    .widthIn(max = if (adaStiker) 150.dp else 220.dp)
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(com.kyora.app.ui.theme.KyoraSecondary)
                                     .clickable { onOpenQuoted(replyId) }
@@ -597,10 +604,13 @@ fun ChatBubble(
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Text(
-                                    if (replyIsFoto && kutipanAman.isBlank()) "Foto" else kutipanAman.ifBlank { "Pesan" },
+                                    if (replyIsFoto && kutipanAman.isBlank()) "Foto"
+                                    else kutipanAman.ifBlank { "Pesan" }.replace('\n', ' ').let {
+                                        if (it.length > 32) it.take(32).trimEnd() + ".." else it
+                                    },
                                     color = Color.White.copy(alpha = 0.7f),
                                     fontSize = 10.5.sp,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }

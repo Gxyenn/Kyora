@@ -76,9 +76,9 @@ private fun DrawScope.gambarLatarTema(tema: TemaChat, t: Float, b: Bintang) {
     drawRect(
         brush = Brush.verticalGradient(
             listOf(
-                tema.dari.copy(alpha = 0.16f).compositeOver(AmbientBawah),
+                tema.dari.copy(alpha = 0.07f).compositeOver(AmbientBawah),
                 AmbientBawah,
-                tema.ke.copy(alpha = 0.10f).compositeOver(AmbientBawah),
+                tema.ke.copy(alpha = 0.04f).compositeOver(AmbientBawah),
             ),
         ),
     )

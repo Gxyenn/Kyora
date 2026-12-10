@@ -441,7 +441,9 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
     // (Aurora tetap biru-hijau, Rimba tetap hijau), tetapi nuansanya selalu nyambung dengan warna
     // tema yang dipilih. Versi sebelumnya memakai warna tetap sama sekali, jadi terasa lepas dari
     // tema; versi paling awal hanya menggeser alpha, jadi semua gaya terlihat sama.
-    fun c(warna: Color): Color = warna.lerpMenuju(Color(aksen.primary), 0.30f)
+    // Gradasi diredam: warna atas ditarik ~55% ke hitam supaya latar tidak terlalu berwarna.
+    fun c(warna: Color): Color =
+        warna.lerpMenuju(Color(aksen.primary), 0.30f).lerpMenuju(Color(0xFF0A0A0F), 0.55f)
 
     return when (gaya.latar.id) {
         "aurora" -> Brush.verticalGradient(
@@ -479,9 +481,10 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
 
 /** Gradasi latar bawaan Kyora (indigo → hampir hitam), sama di splash, login, dan semua layar. */
 val LatarKyora: Brush = Brush.verticalGradient(
-    0f to Color(0xFF29235A),
-    0.28f to Color(0xFF1D1944),
-    0.58f to Color(0xFF151322),
+    // Gradasi diredam: indigo di atas jauh lebih tipis.
+    0f to Color(0xFF1C1931),
+    0.35f to Color(0xFF16142A),
+    0.65f to Color(0xFF141220),
     1f to Color(0xFF13111B),
 )
 
@@ -708,9 +711,9 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
 fun kyoraChatBackdropBrush(): Brush = Brush.verticalGradient(
     listOf(
         // Latar percakapan ikut hitam pekat; warna aksen hanya muncul sebagai semburat sangat tipis.
-        chatDari().copy(alpha = 0.045f),
+        chatDari().copy(alpha = 0.02f),
         KyoraBackground,
-        chatKe().copy(alpha = 0.035f),
+        chatKe().copy(alpha = 0.015f),
     ),
 )
 
@@ -743,7 +746,7 @@ fun Modifier.chatBackdrop(): Modifier {
         val pusatBiru = Offset(w * (0.16f + 0.30f * denyut), h * (0.04f + 0.07f * denyut))
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(aksenChat.chatFrom).copy(alpha = 0.12f), Color.Transparent),
+                colors = listOf(Color(aksenChat.chatFrom).copy(alpha = 0.05f), Color.Transparent),
                 center = pusatBiru,
                 radius = h * 0.55f,
             ),
@@ -754,7 +757,7 @@ fun Modifier.chatBackdrop(): Modifier {
         val pusatUngu = Offset(w * (0.96f - 0.30f * denyut), h * (0.88f - 0.07f * denyut))
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(aksenChat.chatTo).copy(alpha = 0.10f), Color.Transparent),
+                colors = listOf(Color(aksenChat.chatTo).copy(alpha = 0.04f), Color.Transparent),
                 center = pusatUngu,
                 radius = h * 0.60f,
             ),
