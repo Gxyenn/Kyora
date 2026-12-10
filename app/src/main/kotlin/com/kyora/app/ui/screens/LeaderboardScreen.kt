@@ -844,15 +844,11 @@ private fun KartuPeringkat(
             ) {
                 if (publicId.isNotBlank()) {
                     Text(
-                        "ID $publicId",
-                        color = com.kyora.app.ui.theme.KyoraTagTeks,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        "#$publicId",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(com.kyora.app.ui.theme.KyoraTagIsi)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
