@@ -222,7 +222,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     // Lihat catatan di versi sebelumnya: tanpa internet pembuka ditahan di sini.
     var menunggu by remember { mutableStateOf(false) }
 
-    // Seluruh isi muncul sekali: naik sedikit sambil memudar masuk.
+    // Maskot muncul membal, melayang pelan, dengan riak lembut di belakangnya.
     val masuk by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(620, easing = EaseOutCubic),
@@ -232,6 +232,21 @@ fun SplashScreen(onFinished: () -> Unit) {
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(SPLASH_HOLD_MS.toInt(), easing = LinearEasing),
         label = "splashBar",
+    )
+    val waktu = rememberInfiniteTransition(label = "splashWaktu")
+    val napas by waktu.animateFloat(
+        0.985f, 1.015f,
+        infiniteRepeatable(tween(3400, easing = EaseInOut), RepeatMode.Reverse),
+        label = "splashNapas",
+    )
+    val muncul = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        muncul.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 180f))
+    }
+    val riak by waktu.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(2400, easing = LinearEasing)),
+        label = "splashRiak",
     )
     // Jarak huruf "Kyora" merapat pelan: gerakan kecil yang membuat merek terasa "mengendap".
     val tracking by animateFloatAsState(
@@ -260,17 +275,41 @@ fun SplashScreen(onFinished: () -> Unit) {
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            com.kyora.app.ui.components.KyoraGifLoading(
-                Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
+            Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
+                // Dua riak lembut bergantian memancar dari balik maskot, plus pendar yang bernapas.
+                val aksen = com.kyora.app.ui.theme.KyoraPrimary
+                Canvas(Modifier.fillMaxSize()) {
+                    val r = size.minDimension / 2f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(aksen.copy(alpha = 0.30f * masuk * napas), Color.Transparent),
+                            center = center,
+                            radius = r,
+                        ),
+                        radius = r,
+                    )
+                    for (i in 0..1) {
+                        val p = (riak + i * 0.5f) % 1f
+                        drawCircle(
+                            aksen.copy(alpha = (1f - p) * (1f - p) * 0.35f * masuk),
+                            radius = r * (0.62f + 0.38f * p),
+                            style = Stroke(1.5.dp.toPx()),
+                        )
+                    }
+                }
+                Box(
+                    Modifier.graphicsLayer {
                         alpha = masuk
-                        val skala = 0.92f + 0.08f * masuk
+                        // Muncul membal sekali, lalu melayang pelan.
+                        val skala = (0.70f + 0.30f * muncul.value) * napas
                         scaleX = skala
                         scaleY = skala
-                        translationY = (1f - masuk) * 16f
+                        translationY = (1f - masuk) * 16f + (napas - 1f) * 320.dp.toPx()
                     },
-            )
+                ) {
+                    KyoraMascotCard(size = 112.dp)
+                }
+            }
 
             Spacer(Modifier.height(26.dp))
 
