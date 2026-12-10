@@ -371,8 +371,11 @@ internal fun PetaAfinitas(
     val adaAtas = sudut.any { it < -45f }
     val adaBawah = sudut.any { it > 20f && it < 160f }
     val pusatY = if (adaAtas) ry + 28.dp else 50.dp
+    // Nama di bawah foto berbingkai turun ±15 dp lebih jauh dari foto biasa (bingkai menjulur),
+    // jadi ruang bawahnya diperlebar; kalau tidak, nama terpotong atau tertimpa tombol di bawah peta.
     val ruangBawah = when {
         adaBawah -> ry + 40.dp
+        pusatBerbingkai -> 76.dp
         else -> 56.dp
     }
     val ruangKeterangan = if (keterangan != null) 20.dp else 4.dp

@@ -571,7 +571,8 @@ private fun AffinityProfileSection(
         if (!isSelf && affinity != null) {
             val pair = affinity.pair
             val rose = com.kyora.app.ui.theme.KyoraRose
-            Column(Modifier.padding(horizontal = 14.dp)) {
+            // Jarak atas supaya tombol/status tidak menempel ke peta di atasnya.
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)) {
                 when {
                     pair?.status == "accepted" -> BarisStatusAfinitas(
                         teks = "Kalian terhubung sebagai ${pair.kind.label.lowercase()}.",
