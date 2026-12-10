@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.kyora.app.ui.components.kodeBingkaiUntuk
+import com.kyora.app.ui.components.bingkaiAvatarAktif
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -275,6 +278,8 @@ internal fun KartuAfinitas(
             },
             nodes = nodes,
             keterangan = keterangan,
+            pusatBerbingkai = user != null &&
+                bingkaiAvatarAktif(kodeBingkaiUntuk(user.id, user.avatarFrame)) != null,
             onKlikNode = onKlikNode,
         )
     }
@@ -348,6 +353,7 @@ internal fun PetaAfinitas(
     nodes: List<NodeRelasi>,
     keterangan: String?,
     tinggi: Dp? = null,
+    pusatBerbingkai: Boolean = false,
     onKlikNode: ((String) -> Unit)? = null,
 ) {
     val waktu by rememberInfiniteTransition(label = "afinitas").animateFloat(
@@ -359,7 +365,8 @@ internal fun PetaAfinitas(
     // Tinggi peta menyesuaikan isi: ruang atas hanya dipakai bila ada pasangan (selalu di atas),
     // ruang bawah hanya bila ada simpul yang menyebar ke bawah. Banner jadi tidak terlalu besar
     // saat isinya sedikit dan tidak bertabrakan saat isinya banyak.
-    val ry = 84.dp
+    // Bingkai avatar menjulur keluar foto, jadi simpul atas/bawah dan nama diberi jarak lebih.
+    val ry = if (pusatBerbingkai) 102.dp else 84.dp
     val sudut = sudutNode(nodes)
     val adaAtas = sudut.any { it < -45f }
     val adaBawah = sudut.any { it > 20f && it < 160f }
@@ -408,7 +415,8 @@ internal fun PetaAfinitas(
                     )
                 }
             }
-            rotate(degrees = waktu * 360f, pivot = c) {
+            // Cincin pink hanya untuk foto tanpa bingkai; bingkai sendiri sudah jadi cincinnya.
+            if (!pusatBerbingkai) rotate(degrees = waktu * 360f, pivot = c) {
                 drawCircle(
                     brush = Brush.sweepGradient(
                         listOf(
@@ -432,7 +440,12 @@ internal fun PetaAfinitas(
             Modifier.width(90.dp).offset(x = lebar / 2 - 45.dp, y = pusatY - 31.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            pusat()
+            // Tempatnya selalu seukuran foto (62 dp); bingkai meluber rata ke segala arah
+            // sehingga foto tetap tepat di titik temu garis.
+            Box(
+                Modifier.size(62.dp).wrapContentSize(unbounded = true),
+                contentAlignment = Alignment.Center,
+            ) { pusat() }
             Text(
                 pusatNama,
                 color = KyoraForeground,
@@ -441,7 +454,7 @@ internal fun PetaAfinitas(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 5.dp).fillMaxWidth(),
+                modifier = Modifier.padding(top = if (pusatBerbingkai) 15.dp else 5.dp).fillMaxWidth(),
             )
         }
 
@@ -467,7 +480,10 @@ internal fun PetaAfinitas(
                             contentAlignment = Alignment.Center,
                         ) { IkonRelasi(n.kind, 18.dp, n.kind.warna.copy(alpha = 0.8f)) }
                     } else {
-                        UserAvatar(n.avatar, n.nama, size = 36.dp, frameStyle = n.bingkai)
+                        // Tanpa unbounded, kotak 42 dp menggencet bingkai sehingga tidak pas dengan foto.
+                        Box(Modifier.wrapContentSize(unbounded = true)) {
+                            UserAvatar(n.avatar, n.nama, size = 36.dp, frameStyle = n.bingkai)
+                        }
                         Box(
                             Modifier
                                 .align(Alignment.BottomEnd)

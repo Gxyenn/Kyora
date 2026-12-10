@@ -564,6 +564,7 @@ private fun AffinityProfileSection(
             },
             nodes = nodes,
             keterangan = keterangan,
+            pusatBerbingkai = bingkaiAvatarAktif(kodeBingkaiUntuk(profile.id, profile.avatarFrame)) != null,
             onKlikNode = onOpenProfile,
         )
 
