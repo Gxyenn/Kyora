@@ -4987,7 +4987,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Developer/pemilik, dan kita tetap ingin daftar penuh sampai `batas`.
       const ambil = Math.min(batas * 2 + 20, 400);
       const found = await rows(
-        `user_xp?select=xp,user_id,users!inner(id,username,name,avatar_url,public_id,tag,is_developer,email)` +
+        `user_xp?select=xp,user_id,users!inner(id,username,name,avatar_url,public_id,tag,is_developer,email,role,admin_tag_style,dev_tag_style,avatar_frame)` +
           `&xp=gt.0&order=xp.desc&limit=${ambil}`,
       );
 
@@ -5029,6 +5029,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           level,
           tier: TIER[tierIndex],
           tier_index: tierIndex,
+          // Lencana & bingkai pengguna, supaya Leaderboard menampilkannya apa adanya.
+          role: String(u.role ?? "member"),
+          tag: String(u.tag ?? ""),
+          admin_tag_style: String(u.admin_tag_style ?? ""),
+          dev_tag_style: String(u.dev_tag_style ?? ""),
+          avatar_frame: String(u.avatar_frame ?? ""),
         });
         if (entries.length >= batas) break;
       }

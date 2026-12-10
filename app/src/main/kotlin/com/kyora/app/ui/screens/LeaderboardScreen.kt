@@ -141,28 +141,13 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     ) {
         KyoraPageTitle(
             title = "Leaderboard",
-            subtitle = if (tab == 0) "Dukungan untuk developer utama" else "Peringkat XP dari waktu menonton",
+            subtitle = "Peringkat XP dari waktu menonton",
             onBack = onBack,
             modifier = Modifier.padding(horizontal = 16.dp),
             ringkas = true,
         )
 
-        // Tombol Donate dibuat menonjol: gradient Kyora dan selebar kolom, di atas tab.
-        TombolDonate { dialogDonasi = true }
-        Spacer(Modifier.height(12.dp))
-
-        // Dua tab: Donatur dan Level.
-        Row(
-            Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(KyoraCard)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            TabLeaderboard("Level", true, Modifier.weight(1f)) { tab = 1 }
-        }
+        Spacer(Modifier.height(4.dp))
 
         if (tab == 0) {
             Spacer(Modifier.height(4.dp))
@@ -253,6 +238,8 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                         it.rank, it.username, it.avatarUrl,
                                         "Lv.${it.level}", "${formatRupiah(it.xp)} XP",
                                         warnaTier(it.tierIndex),
+                                        bingkai = com.kyora.app.ui.components.kodeBingkaiUntuk(it.userId, it.avatarFrame),
+                                        centang = centangEntri(it),
                                     )
                                 },
                             )
@@ -271,13 +258,6 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
         }
     }
 
-    if (dialogDonasi) {
-        DialogDonasi(
-            user = repo.currentUser,
-            saweriaUrl = repo.remoteConfig.donation.saweriaUrl,
-            onDismiss = { dialogDonasi = false },
-        )
-    }
 }
 
 /**
@@ -839,6 +819,10 @@ private fun KartuPeringkat(
     tier: String? = null,
     /** Papan pemilik peringkat ini — menentukan tag peringkat top 1–3. */
     papan: PapanPeringkat? = null,
+    userId: String = "",
+    bingkai: String? = null,
+    centang: Color? = null,
+    badge: @Composable () -> Unit = {},
     info: @Composable () -> Unit = {},
 ) {
     val bentuk = RoundedCornerShape(18.dp)
@@ -873,18 +857,16 @@ private fun KartuPeringkat(
             avatarUrl = avatarUrl.ifBlank { null },
             name = nama,
             size = 36.dp,
+            frameStyle = bingkai,
         )
         Spacer(Modifier.width(10.dp))
 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    nama,
-                    color = KyoraForeground,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                com.kyora.app.ui.components.NamaBercentang(
+                    name = nama,
+                    centang = centang,
+                    fontSize = 13.5f,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 // Tag peringkat "TOP LEVEL/TOP DONATUR" — hanya untuk tiga teratas, gayanya
@@ -925,6 +907,7 @@ private fun KartuPeringkat(
                     )
                 }
             }
+            badge()
             info()
         }
 
@@ -972,8 +955,35 @@ private fun KartuLevel(entri: LevelLeaderEntry) {
         satuan = "${formatRupiah(entri.xp)} XP",
         tier = entri.tier,
         papan = if (entri.rank <= 3) PapanPeringkat.LEVEL else null,
+        userId = entri.userId,
+        bingkai = com.kyora.app.ui.components.kodeBingkaiUntuk(entri.userId, entri.avatarFrame),
+        centang = centangEntri(entri),
+        badge = {
+            // Pita badge/title pengguna (mis. MODERATOR) — tampil apa adanya, tidak disembunyikan.
+            com.kyora.app.ui.components.LencanaPeran(
+                isOwner = false,
+                role = if (entri.role == "admin") com.kyora.app.data.UserRole.ADMIN else com.kyora.app.data.UserRole.MEMBER,
+                tag = entri.tag,
+                devTagStyle = entri.devTagStyle,
+                adminTagStyle = entri.adminTagStyle,
+                fontSize = 7.5f,
+                userId = entri.userId,
+                jarakAwal = 0.dp,
+            )
+        },
     )
 }
+
+/** Warna centang pengguna di Leaderboard (admin berlabel); `null` = tanpa centang. */
+@Composable
+internal fun centangEntri(e: LevelLeaderEntry): Color? = com.kyora.app.ui.components.warnaCentang(
+    isOwner = false,
+    role = if (e.role == "admin") com.kyora.app.data.UserRole.ADMIN else com.kyora.app.data.UserRole.MEMBER,
+    tag = e.tag,
+    devTagStyle = e.devTagStyle,
+    adminTagStyle = e.adminTagStyle,
+    userId = e.userId,
+)
 
 /** Warna tier, mengikuti urutan `XpStore.BATAS_TIER` (0 = Stone … 9 = Eternal). */
 internal fun warnaTier(indeks: Int): Color = when (indeks) {

@@ -131,6 +131,10 @@ internal class BarisPapan(
     val nilai: String,
     val keterangan: String,
     val aksen: Color,
+    /** Bingkai foto pengguna (boleh kosong). */
+    val bingkai: String? = null,
+    /** Warna centang di samping nama; `null` = tanpa centang. */
+    val centang: Color? = null,
 )
 
 internal val EMAS = Color(0xFFFFC53D)
@@ -318,6 +322,8 @@ private fun BannerIsi(
                         it.rank, it.username, it.avatarUrl,
                         "Lv.${it.level}", "${com.kyora.app.ui.screens.formatRupiah(it.xp)} XP",
                         warnaTier(it.tierIndex),
+                        bingkai = com.kyora.app.ui.components.kodeBingkaiUntuk(it.userId, it.avatarFrame),
+                        centang = centangEntri(it),
                     )
                 }
             }
@@ -498,6 +504,7 @@ private fun KolomPodium(
                     avatarUrl = b.avatar.ifBlank { null },
                     name = b.nama,
                     size = ukuranAvatar,
+                    frameStyle = b.bingkai,
                 )
             } else {
                 Box(
@@ -508,16 +515,14 @@ private fun KolomPodium(
                 )
             }
         }
-        Text(
-            b?.nama ?: "—",
-            color = KyoraForeground,
-            fontSize = if (juara) 13.sp else 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
-        )
+        // Top 3 hanya menampilkan centang + bingkai (tanpa pita badge).
+        Box(Modifier.padding(top = 4.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            com.kyora.app.ui.components.NamaBercentang(
+                name = b?.nama ?: "—",
+                centang = b?.centang,
+                fontSize = if (juara) 13f else 12f,
+            )
+        }
         Text(
             b?.nilai ?: "",
             color = medali,

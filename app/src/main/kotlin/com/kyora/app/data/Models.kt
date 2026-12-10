@@ -486,6 +486,11 @@ data class LevelLeaderEntry(
     val level: Int = 1,
     val tier: String = "Stone",
     val tierIndex: Int = 0,
+    val role: String = "member",
+    val tag: String = "",
+    val adminTagStyle: String = "",
+    val devTagStyle: String = "",
+    val avatarFrame: String = "",
 ) {
     companion object {
         fun from(o: JSONObject): LevelLeaderEntry = LevelLeaderEntry(
@@ -498,6 +503,11 @@ data class LevelLeaderEntry(
             level = o.optInt("level", 1),
             tier = o.optString("tier").ifBlank { "Stone" },
             tierIndex = o.optInt("tier_index"),
+            role = o.optString("role", "member"),
+            tag = o.optString("tag"),
+            adminTagStyle = o.optString("admin_tag_style"),
+            devTagStyle = o.optString("dev_tag_style"),
+            avatarFrame = o.optString("avatar_frame"),
         )
     }
 }
