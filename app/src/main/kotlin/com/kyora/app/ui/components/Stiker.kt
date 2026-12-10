@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -163,12 +164,12 @@ fun StikerPanel(tinggi: Dp, onKirim: (String) -> Unit) {
             AsyncImage(
                 model = url,
                 contentDescription = "Stiker",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(16.dp))
                     .background(KyoraCard)
-                    .combinedClickable(onClick = { onKirim(url) }, onLongClick = { hapus = url })
-                    .padding(4.dp),
+                    .combinedClickable(onClick = { onKirim(url) }, onLongClick = { hapus = url }),
             )
         }
     }
@@ -238,7 +239,7 @@ private fun gambarStiker(
     geser: Offset,
     teks: List<TeksStiker>,
 ) {
-    val skala = sisi / maxOf(foto.width, foto.height) * zoom
+    val skala = sisi / minOf(foto.width, foto.height) * zoom
     val w = foto.width * skala
     val h = foto.height * skala
     val kiri = (sisi - w) / 2f + geser.x * sisi
@@ -538,14 +539,15 @@ fun VideoStiker(url: String, modifier: Modifier = Modifier) {
         AndroidView(
             factory = { TextureView(it) },
             update = { pemutar.setVideoTextureView(it) },
-            modifier = Modifier.aspectRatio(rasio),
+            modifier = Modifier.aspectRatio(rasio).clip(RoundedCornerShape(18.dp)),
         )
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.6f))
+                .background(Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
                 .clickable {
                     bersuara = !bersuara
                     if (bersuara) pemutar.seekTo(0)
@@ -554,7 +556,12 @@ fun VideoStiker(url: String, modifier: Modifier = Modifier) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (bersuara) "🔊" else "🔇", fontSize = 14.sp)
+            Icon(
+                if (bersuara) KyoraIcons.VolumeUp else KyoraIcons.VolumeOff,
+                contentDescription = if (bersuara) "Matikan suara" else "Nyalakan suara",
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }

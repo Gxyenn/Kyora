@@ -604,7 +604,7 @@ fun ChatBubble(
                                 model = sticker,
                                 contentDescription = "Stiker dari $authorName",
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(104.dp),
+                                modifier = Modifier.size(104.dp).clip(RoundedCornerShape(18.dp)),
                             )
                         } else {
                             if (images.size == 1) {
