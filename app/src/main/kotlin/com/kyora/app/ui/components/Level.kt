@@ -535,17 +535,38 @@ fun LevelChip(userId: String, modifier: Modifier = Modifier, fontSize: Float = 9
     Row(
         modifier
             .clip(bentuk)
+            // Isian gelap berkilau dengan tepi logam sewarna tingkatnya.
             .background(
-                if (idx >= 6) Brush.horizontalGradient(listOf(t.warna.copy(alpha = 0.28f), t.aksen.copy(alpha = 0.18f)))
-                else Brush.horizontalGradient(listOf(t.warna.copy(alpha = 0.16f), t.warna.copy(alpha = 0.16f))),
+                Brush.horizontalGradient(
+                    listOf(lerp(t.warna, Color.Black, 0.55f), lerp(t.aksen, Color.Black, 0.70f)),
+                ),
             )
-            .then(if (idx >= 3) Modifier.border(1.dp, t.warna.copy(alpha = 0.5f), bentuk) else Modifier)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (idx >= 6) 0.28f else 0.18f),
+                    0.5f to Color.Transparent,
+                ),
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(lerp(t.warna, Color.White, 0.55f), t.warna.copy(alpha = 0.55f), t.aksen),
+                ),
+                bentuk,
+            )
             .padding(start = 2.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IkonLevel(level, (fontSize + 6f).dp)
+        IkonLevel(level, (fontSize + 5f).dp)
         Spacer(Modifier.width(2.dp))
-        Text("Lv.$level", color = t.warna, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(
+            "Lv.$level",
+            color = lerp(t.warna, Color.White, 0.65f),
+            fontSize = fontSize.sp,
+            lineHeight = (fontSize * 1.2f).sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+        )
     }
 }
 

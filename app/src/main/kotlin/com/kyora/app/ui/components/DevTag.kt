@@ -414,15 +414,15 @@ internal fun DrawScope.kerlipLencana(p: Offset, besar: Float, warna: Color = Col
     drawPath(jalurBulu(Offset(p.x, p.y - besar), Offset(p.x, p.y + besar), besar * 0.28f), warna)
 }
 
-/** Tingkat kemewahan pita: Developer paling megah (bersayap), Admin di bawahnya (tanpa sayap). */
+/** Tingkat kemewahan pita: Developer paling megah (permata emas), Admin di bawahnya. */
 enum class TingkatTagDev { DEVELOPER, ADMIN }
 
 /**
  * Pita tag DEVELOPER/ADMIN.
  *
- *  • [TingkatTagDev.DEVELOPER] — paling mewah: sayap berbulu dua lapis yang mengepak di kedua
+ *  • [TingkatTagDev.DEVELOPER] — paling mewah: permata emas di kedua
  *    ujung, pendar berdenyut, gradien mengalir, pantulan kaca, kilau menyapu, dan kerlip.
- *  • [TingkatTagDev.ADMIN] — satu tingkat di bawahnya: tanpa sayap dan kerlip, tetapi tetap punya
+ *  • [TingkatTagDev.ADMIN] — satu tingkat di bawahnya: tanpa permata dan kerlip, tetapi tetap punya
  *    gradasi mengalir, pantulan kaca, kilau menyapu, dan pendar lembut.
  *
  * [animasi] dimatikan di daftar pemilih gaya supaya tidak ada puluhan animasi berjalan sekaligus.
@@ -454,8 +454,8 @@ fun TagDevBanner(
 
     Box(
         modifier
-            // Ruang untuk sayap di kiri dan kanan (hanya Developer).
-            .padding(horizontal = if (dev) tinggi * 0.95f else 0.dp)
+            // Ruang kecil untuk permata di kedua ujung (hanya Developer).
+            .padding(horizontal = if (dev) tinggi * 0.28f else 0.dp)
             .drawWithCache {
                 val w = size.width
                 val h = size.height
@@ -467,32 +467,6 @@ fun TagDevBanner(
                     val t = waktu.value
                     val dua = 2f * PI.toFloat()
                     val napas = 0.5f + 0.5f * sin(dua * t * 3f)
-                    val kepak = sin(dua * t * 5f) * h * 0.10f
-
-                    // Sayap dua lapis, lima helai per lapis, di tiap ujung (Developer saja).
-                    if (dev) listOf(-1f, 1f).forEach { sisi ->
-                        val tepi = if (sisi < 0f) h * 0.22f else w - h * 0.22f
-                        repeat(2) { lapis ->
-                            repeat(5) { i ->
-                                val pangkal = Offset(tepi, h * (0.30f + i * 0.12f))
-                                val panjang = (1.75f - i * 0.17f - lapis * 0.30f)
-                                val ujung = Offset(
-                                    tepi + sisi * h * panjang,
-                                    h * (-0.55f + i * 0.40f) + kepak * 1.6f * (1f - i * 0.15f),
-                                )
-                                val isi = when {
-                                    lapis == 1 -> Color.White
-                                    i == 0 -> terang
-                                    i < 3 -> kedua
-                                    else -> lerp(warna, kedua, 0.5f)
-                                }
-                                drawPath(
-                                    jalurBulu(pangkal, ujung, h * (0.24f - lapis * 0.06f)),
-                                    isi.copy(alpha = if (lapis == 1) 0.55f else 0.95f),
-                                )
-                            }
-                        }
-                    }
 
                     // Pendar berlapis yang berdenyut.
                     listOf(6.dp to 0.10f, 3.5.dp to 0.20f, 1.8.dp to 0.38f).forEach { (tebal, a) ->
@@ -551,6 +525,21 @@ fun TagDevBanner(
 
                     drawContent()
 
+                    // Permata emas di kedua ujung (Developer saja), pengganti sayap.
+                    if (dev) listOf(0f, w).forEach { x ->
+                        val j = h * 0.24f
+                        fun wajik(jari: Float) = Path().apply {
+                            moveTo(x, h / 2f - jari)
+                            lineTo(x + jari * 0.8f, h / 2f)
+                            lineTo(x, h / 2f + jari)
+                            lineTo(x - jari * 0.8f, h / 2f)
+                            close()
+                        }
+                        drawPath(wajik(j * 1.35f), Color(0xFFFFE7A3))
+                        drawPath(wajik(j * 0.8f), lerp(warna, kedua, napas))
+                        drawCircle(Color.White, j * 0.18f, Offset(x - j * 0.12f, h / 2f - j * 0.2f))
+                    }
+
                     // Kerlip bergantian di sekitar pita (Developer saja).
                     if (dev) listOf(Offset(w * 0.14f, 0f), Offset(w * 0.86f, h * 0.06f), Offset(w * 0.64f, h))
                         .forEachIndexed { i, o ->
@@ -564,8 +553,8 @@ fun TagDevBanner(
             Modifier.padding(
                 start = 7.dp + padUjung,
                 end = 7.dp + padUjung,
-                top = 3.dp,
-                bottom = 3.dp,
+                top = 2.dp,
+                bottom = 2.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -590,6 +579,7 @@ fun TagDevBanner(
                 fontSize = fontSize.sp,
                 fontWeight = if (dev) FontWeight.Black else FontWeight.ExtraBold,
                 letterSpacing = if (dev) 0.7.sp else 0.5.sp,
+                lineHeight = (fontSize * 1.2f).sp,
                 style = TextStyle(
                     shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 4f),
                 ),

@@ -150,7 +150,7 @@ fun TagPeringkat(
                 ),
                 bentuk,
             )
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 1.dp),
     ) {
         Text(
             text = teks,
@@ -158,6 +158,7 @@ fun TagPeringkat(
             fontSize = fontSize.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 0.3.sp,
+            lineHeight = (fontSize * 1.2f).sp,
             maxLines = 1,
         )
     }

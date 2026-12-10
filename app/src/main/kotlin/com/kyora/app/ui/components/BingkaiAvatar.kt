@@ -114,6 +114,12 @@ private const val FAKTOR_BINGKAI = 1.44f
 /** Lama satu putaran animasi. Semua gerak memakai kelipatan bulatnya, jadi tidak pernah meloncat. */
 private const val SIKLUS_MS = 8000
 
+/** Penanda di daftar gaya bingkai: sayap tidak digambar. */
+const val TANPA_SAYAP = "nowing"
+
+fun sayapDisembunyikan(kode: String?): Boolean =
+    kode.orEmpty().lowercase().split(",").any { it.trim() == TANPA_SAYAP }
+
 /** Bingkai yang aktif dari sebuah kode tersimpan (`""`/tidak dikenal → tidak ada). */
 fun bingkaiAvatarAktif(kode: String?): GayaBingkaiAvatar? =
     (kode ?: "").trim().lowercase()
@@ -142,6 +148,7 @@ private class Pelukis(
     private val gaya: GayaBingkaiAvatar,
     private val r: Float,
     private val t: Float,
+    private val tanpaSayap: Boolean,
 ) {
     private val c = d.center
     private val a = gaya.warna[0]
@@ -209,7 +216,9 @@ private class Pelukis(
 
     fun gambar() {
         aura()
-        if (gaya.khususDev) sayapMegah() else sayap()
+        if (!tanpaSayap) {
+            if (gaya.khususDev) sayapMegah() else sayap()
+        }
         cincinBelakang()
         cincinUtama()
         cincinDepan()
@@ -654,7 +663,7 @@ fun BingkaiAvatar(
         // Aura, sayap, dan cincin digambar dulu; foto di atasnya menutup pangkal ornamen.
         Canvas(Modifier.matchParentSize()) {
             val rFoto = this.size.minDimension / 2f / FAKTOR_BINGKAI
-            Pelukis(this, gaya, rFoto, waktu.value).gambar()
+            Pelukis(this, gaya, rFoto, waktu.value, sayapDisembunyikan(frameStyle)).gambar()
         }
         Box(Modifier.size(size), contentAlignment = Alignment.Center) { content() }
     }

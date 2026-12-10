@@ -816,6 +816,27 @@ fun ProfileSettingsScreen(
                         }
                         Spacer(Modifier.height(16.dp))
                         val aktif = com.kyora.app.ui.components.bingkaiAvatarAktif(bingkaiDipilih)
+                        if (aktif != null && aktif.sayap != com.kyora.app.ui.components.Sayap.TANPA) {
+                            val tanpa = com.kyora.app.ui.components.sayapDisembunyikan(bingkaiDipilih)
+                            Text(
+                                if (tanpa) "Sayap: disembunyikan (ketuk untuk tampilkan)"
+                                else "Sayap: tampil (ketuk untuk sembunyikan)",
+                                color = KyoraForeground,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .padding(bottom = 12.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(com.kyora.app.ui.theme.KyoraSecondary)
+                                    .clickable {
+                                        pakaiBingkai(
+                                            if (tanpa) aktif.id
+                                            else "${aktif.id},${com.kyora.app.ui.components.TANPA_SAYAP}",
+                                        )
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
                         // `null` = tanpa bingkai.
                         (listOf<GayaBingkaiAvatar?>(null) + GayaBingkaiAvatar.entries)
                             .chunked(4)
@@ -844,7 +865,11 @@ fun ProfileSettingsScreen(
                                                         galat = true
                                                         pesan = "Bingkai ini khusus Developer."
                                                     } else {
-                                                        pakaiBingkai(b?.id.orEmpty())
+                                                        val tanpa = com.kyora.app.ui.components.sayapDisembunyikan(bingkaiDipilih)
+                                                        pakaiBingkai(
+                                                            if (b != null && tanpa) "${b.id},${com.kyora.app.ui.components.TANPA_SAYAP}"
+                                                            else b?.id.orEmpty(),
+                                                        )
                                                     }
                                                 }
                                                 .graphicsLayer { alpha = if (terkunci) 0.5f else 1f }
@@ -853,7 +878,9 @@ fun ProfileSettingsScreen(
                                         ) {
                                             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
                                                 BingkaiAvatar(
-                                                    frameStyle = b?.id,
+                                                    frameStyle = if (com.kyora.app.ui.components.sayapDisembunyikan(bingkaiDipilih)) {
+                                                        b?.let { "${it.id},${com.kyora.app.ui.components.TANPA_SAYAP}" }
+                                                    } else b?.id,
                                                     size = 36.dp,
                                                     animasi = terpilih,
                                                 ) {
