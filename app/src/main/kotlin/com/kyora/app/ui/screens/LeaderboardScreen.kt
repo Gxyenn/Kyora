@@ -193,9 +193,6 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                 },
                             )
                         }
-                        item(key = "catatan-donatur") {
-                            CatatanDaftar("Terima kasih untuk semua yang sudah mendukung Kyora.") { percobaan++ }
-                        }
                         items(daftar.filter { it.rank > 3 }, key = { "${it.rank}-${it.donorName}" }) { entri ->
                             KartuDonatur(entri)
                         }
@@ -243,11 +240,6 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                     )
                                 },
                             )
-                        }
-                        item(key = "catatan-level") {
-                            CatatanDaftar("Peringkat dari XP tontonan. Akun Developer tidak ikut diperingkat.") {
-                                percobaanLevel++
-                            }
                         }
                         items(daftarLevel.filter { it.rank > 3 }, key = { "${it.rank}-${it.userId}" }) { entri ->
                             KartuLevel(entri)
@@ -308,36 +300,6 @@ private fun BannerTiga(label: String, aksen: Color, baris: List<BarisPapan>) {
         }
         Spacer(Modifier.height(8.dp))
         PodiumHalaman(baris, kosong = "")
-    }
-}
-
-/** Baris keterangan di atas daftar, dengan tombol kecil untuk menyegarkan data secara manual. */
-@Composable
-private fun CatatanDaftar(teks: String, onSegarkan: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            teks,
-            color = KyoraMutedForeground,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "Segarkan",
-            color = KyoraPrimary,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(KyoraPrimary.copy(alpha = 0.14f))
-                .clickable(onClick = onSegarkan)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        )
     }
 }
 
@@ -880,19 +842,6 @@ private fun KartuPeringkat(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (tier != null) {
-                    Text(
-                        tier,
-                        color = aksen,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(aksen.copy(alpha = 0.16f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
                 if (publicId.isNotBlank()) {
                     Text(
                         "ID $publicId",
