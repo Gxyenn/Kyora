@@ -91,11 +91,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Aksen ungu lembut untuk Premium. */
-val WarnaPremium = Color(0xFFB794FF)
+/** Aksen Premium: putih lembut (bukan ungu), dipakai untuk teks/tombol/ikon. */
+val WarnaPremium = Color(0xFFF5F4F8)
 
-/** Latar kartu: keunguan tembus pandang, tanpa bingkai. */
-private val KartuPremium = Color(0xFFB794FF).copy(alpha = 0.08f)
+/** Latar kartu: kaca putih tipis tembus pandang, sama dengan kartu lain di aplikasi. */
+private val KartuPremium = Color(0x1AFFFFFF)
 
 private enum class LangkahBeliPremium {
     PILIH_PAKET,
@@ -148,68 +148,53 @@ private fun sisaWaktuPremium(sampai: Long): String? {
     )
 }
 
-/** Kartu paket bergaya poster anime: gambar 2:3, penanda di kaki poster, judul di bawahnya. */
+/** Kartu paket: baris kaca transparan (gaya kartu), radio di kiri, harga di kanan. */
 @Composable
 private fun KartuPaket(pkg: PremiumPackage, terpilih: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val bentuk = RoundedCornerShape(14.dp)
-    Column(modifier.clickable(onClick = onClick)) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(bentuk)
+            .background(if (terpilih) Color.White.copy(alpha = 0.16f) else KartuPremium)
+            .then(if (terpilih) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.55f), bentuk) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
             Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(bentuk)
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF8B5CF6).copy(alpha = 0.55f), Color(0xFF2E1065).copy(alpha = 0.75f)),
-                    ),
-                )
-                .then(if (terpilih) Modifier.border(2.dp, WarnaPremium, bentuk) else Modifier),
+                .size(20.dp)
+                .clip(CircleShape)
+                .border(1.5.dp, if (terpilih) Color.White else Color.White.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${pkg.durationDays / 30}", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Black)
-                Text("BULAN", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))),
-            )
-            Text(
-                formatRupiah(pkg.price),
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(7.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(Color(0xFF8B5CF6))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-            )
-            if (terpilih) {
-                Icon(
-                    KyoraIcons.CheckCircle,
-                    "Dipilih",
-                    tint = Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp),
-                )
-            }
+            if (terpilih) Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White))
         }
-        Spacer(Modifier.height(6.dp))
-        Text(pkg.name, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-        Text("${pkg.durationDays} hari · 3× EXP", color = KyoraMutedForeground, fontSize = 10.5.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(pkg.name, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("${pkg.durationDays} hari · 3× EXP", color = KyoraMutedForeground, fontSize = 11.5.sp)
+        }
+        Text(formatRupiah(pkg.price), color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
 /** Satu baris keuntungan Premium. */
 @Composable
 private fun BarisBenefit(judul: String, isi: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-        Icon(KyoraIcons.Verified, null, tint = WarnaPremium, modifier = Modifier.size(16.dp).padding(top = 1.dp))
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(judul, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-            Text(isi, color = KyoraMutedForeground, fontSize = 11.sp, lineHeight = 15.sp)
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(KyoraIcons.Verified, null, tint = WarnaPremium, modifier = Modifier.size(15.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(judul, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(1.dp))
+            Text(isi, color = KyoraMutedForeground, fontSize = 11.5.sp, lineHeight = 16.sp)
         }
     }
 }
@@ -219,24 +204,19 @@ private fun DaftarBenefitPremium() {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(KartuPremium)
-            .padding(14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Text(
-            "Keuntungan Semua Paket",
-            color = WarnaPremium,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-        )
-        Spacer(Modifier.height(6.dp))
+        Text("Benefit Premium", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(4.dp))
         BarisBenefit("3× lipat XP per menit", "Naik level jauh lebih cepat setiap menonton anime.")
-        BarisBenefit("Badge PREMIUM custom", "Atur warna, bentuk, dan tema pita sendiri di Pengaturan Profil.")
+        BarisBenefit("Badge PREMIUM custom", "Atur warna, bentuk, dan tema pita di Pengaturan Profil.")
         BarisBenefit("Centang custom", "Centang di samping nama dengan warna pilihanmu.")
         BarisBenefit("Tampil di semua tempat", "Badge & centang ikut tampil di chat, komentar, dan Leaderboard.")
         Spacer(Modifier.height(6.dp))
         Text(
-            "Semua paket punya benefit yang sama. Perbedaan hanya pada harga, durasi aktif, dan total EXP yang bisa dikumpulkan.",
+            "Semua paket punya benefit yang sama. Beda hanya di harga, durasi aktif, dan total EXP.",
             color = KyoraMutedForeground,
             fontSize = 10.5.sp,
             lineHeight = 14.sp,
@@ -281,7 +261,7 @@ fun BannerPremium(
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFF8B5CF6).copy(alpha = 0.34f), Color(0xFFA855F7).copy(alpha = 0.18f)),
+                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f)),
                 ),
             )
             .clickable { onClick() },
@@ -630,13 +610,13 @@ fun PremiumScreen(onBack: () -> Unit) {
                             fontWeight = FontWeight.ExtraBold,
                         )
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             i.packages.forEach { pkg ->
                                 KartuPaket(
                                     pkg = pkg,
                                     terpilih = selectedPkg?.id == pkg.id,
                                     onClick = { selectedPkg = pkg },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier,
                                 )
                             }
                         }
@@ -974,6 +954,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     var confirmReject by remember { mutableStateOf<PremiumRequest?>(null) }
     var rejectReason by remember { mutableStateOf("") }
     var decidingId by remember { mutableStateOf<String?>(null) }
+    var confirmRevoke by remember { mutableStateOf<PremiumSubscriber?>(null) }
+    var revokingId by remember { mutableStateOf<String?>(null) }
 
     suspend fun muatTransaksi() {
         repo.cloud.premiumRequests(status = filterStatus, query = searchTrx)
@@ -1384,6 +1366,23 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                     color = KyoraMutedForeground,
                                     fontSize = 11.sp,
                                 )
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = { confirmRevoke = s },
+                                    enabled = revokingId == null,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFEF4444).copy(alpha = 0.18f),
+                                        contentColor = Color(0xFFF87171),
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        if (revokingId == s.userId) "Menghapus…" else "Hapus Premium",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1426,6 +1425,39 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    // Dialog Konfirmasi Hapus Premium
+    confirmRevoke?.let { sub ->
+        AlertDialog(
+            shape = RoundedCornerShape(10.dp),
+            onDismissRequest = { confirmRevoke = null },
+            containerColor = Color(0xFF151226),
+            title = { Text("Hapus Premium?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Premium ${sub.name} akan dihapus penuh: masa aktif, paket, badge PREMIUM, dan centang. Tindakan ini tidak bisa dibatalkan.",
+                    color = KyoraMutedForeground,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = sub
+                    confirmRevoke = null
+                    revokingId = target.userId
+                    scope.launch {
+                        repo.cloud.premiumRevoke(target.userId)
+                            .onSuccess { muatSubscribers() }
+                            .onFailure { subError = it.message ?: "Gagal menghapus Premium" }
+                        revokingId = null
+                    }
+                }) { Text("Hapus", color = Color(0xFFF87171), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRevoke = null }) { Text("Batal", color = KyoraMutedForeground) }
+            },
+        )
     }
 
     // Dialog Konfirmasi Approve

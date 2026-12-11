@@ -605,9 +605,13 @@ async function putuskanPremium(
                premium_until = GREATEST(COALESCE(premium_until, now()), now())
                  + make_interval(hours => ${hari * 24}),
                premium_package = ${r.package_name || "1 Bulan"},
-               tag = CASE WHEN upper(btrim(COALESCE(tag, ''))) IN ('', 'PREMIUM') THEN 'PREMIUM' ELSE tag END,
+               tag = CASE WHEN COALESCE(role, '') = 'admin' OR COALESCE(is_developer, false) = true
+                               OR lower(btrim(COALESCE(tag, ''))) IN ('developer', 'moderator', 'admin')
+                          THEN tag ELSE 'PREMIUM' END,
                admin_tag_style = CASE
-                 WHEN upper(btrim(COALESCE(tag, ''))) IN ('', 'PREMIUM') AND btrim(COALESCE(admin_tag_style, '')) = ''
+                 WHEN NOT (COALESCE(role, '') = 'admin' OR COALESCE(is_developer, false) = true
+                           OR lower(btrim(COALESCE(tag, ''))) IN ('developer', 'moderator', 'admin'))
+                      AND btrim(COALESCE(admin_tag_style, '')) = ''
                  THEN 'amber.kapsul.none' ELSE admin_tag_style END
          WHERE id::text = ${r.user_id}
          RETURNING id`;
@@ -625,10 +629,35 @@ async function sapuPremiumKedaluwarsa(paksa = false): Promise<void> {
   if (!paksa && Date.now() - sapuPremiumTerakhir < 5 * 60 * 1000) return;
   sapuPremiumTerakhir = Date.now();
   await siapkanSkemaPremium();
+  const kini = enc(new Date().toISOString());
   await rows(
-    `users?tag=eq.${TAG_PREMIUM}&premium_until=lt.${enc(new Date().toISOString())}`,
+    `users?tag=eq.${TAG_PREMIUM}&premium_until=lt.${kini}`,
     { method: "PATCH", headers: REPR, body: JSON.stringify({ tag: "", admin_tag_style: "" }) },
   ).catch(() => {});
+  // Perbaiki akun yang sudah aktif tapi belum mendapat badge/centang (tag masih kosong).
+  await rows(
+    `users?premium_until=gt.${kini}&tag=eq.&role=neq.admin&is_developer=not.is.true`,
+    { method: "PATCH", headers: REPR, body: JSON.stringify({ tag: TAG_PREMIUM, admin_tag_style: "amber.kapsul.none" }) },
+  ).catch(() => {});
+}
+
+/** Hapus Premium penuh dari satu user: masa aktif, paket, serta badge & centang PREMIUM. */
+async function hapusPremiumUser(userId: string): Promise<boolean> {
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+  try {
+    const hasil = await db`
+      UPDATE public.users
+         SET premium_until = NULL,
+             premium_started_at = NULL,
+             premium_package = '',
+             tag = CASE WHEN upper(btrim(COALESCE(tag, ''))) = 'PREMIUM' THEN '' ELSE tag END,
+             admin_tag_style = CASE WHEN upper(btrim(COALESCE(tag, ''))) = 'PREMIUM' THEN '' ELSE admin_tag_style END
+       WHERE id::text = ${userId}
+       RETURNING id`;
+    return hasil.length > 0;
+  } finally {
+    await db.end();
+  }
 }
 
 /** Apakah akun ini sedang premium (masih dalam masa aktif). */
@@ -7230,6 +7259,19 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (hasil === "tidak-ada") return fail(404, "Transaksi tidak ditemukan");
       if (hasil === "sudah") return fail(409, "Transaksi ini sudah diproses sebelumnya");
       return ok({ ok: true, status: setuju ? "approved" : "rejected" });
+    }
+
+    /** Hapus Premium penuh dari user — HANYA Developer Utama. */
+    if (path === "/premium/revoke" && method === "POST") {
+      await siapkanSkemaPremium();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!actorIsOwner(who)) return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
+      const userId = String(payload.user_id ?? "").trim();
+      if (!userId) return fail(400, "ID pengguna wajib diisi");
+      const ada = await hapusPremiumUser(userId);
+      if (!ada) return fail(404, "Pengguna tidak ditemukan");
+      return ok({ ok: true });
     }
 
     /** Monitoring pengguna Premium (aktif & kedaluwarsa) — HANYA Developer Utama. */

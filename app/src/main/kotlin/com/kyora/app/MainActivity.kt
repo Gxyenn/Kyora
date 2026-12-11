@@ -1025,7 +1025,6 @@ private fun KyoraShell(
                 OwnerPanelScreen(
                     onBack = { nav.popBackStack() },
                     onOpenUpdate = onForceUpdate,
-                    onOpenPanelTrx = { nav.navigate(Routes.PANEL_TRX) },
                 )
             }
 

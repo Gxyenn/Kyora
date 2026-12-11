@@ -120,7 +120,6 @@ private enum class PanelTab(val label: String, val icon: ImageVector) {
 fun OwnerPanelScreen(
     onBack: () -> Unit,
     onOpenUpdate: (AppUpdate) -> Unit,
-    onOpenPanelTrx: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
@@ -663,20 +662,6 @@ fun OwnerPanelScreen(
                             StatRow("Popup", if (config.broadcast.hasContent) "Ada" else "Belum ada")
                             StatRow("Versi terpasang", BuildConfig.VERSION_NAME)
                             StatRow("Rilis terbaru", config.update?.version ?: "belum diketahui")
-                        }
-                    }
-                    if (ownerAsli) item {
-                        PanelSection(
-                            icon = KyoraIcons.Verified,
-                            title = "Panel TRX",
-                            subtitle = "Khusus Developer Utama — verifikasi transaksi, riwayat & monitoring Premium.",
-                        ) {
-                            QuickAction(
-                                icon = KyoraIcons.Verified,
-                                label = "Buka Panel TRX",
-                                desc = "Pengajuan transaksi, Approve/Tolak, Riwayat & Monitoring Premium",
-                                onClick = onOpenPanelTrx,
-                            )
                         }
                     }
                     item {

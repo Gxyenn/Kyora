@@ -1311,6 +1311,12 @@ class KyoraCloud {
         Unit
     }
 
+    /** Hapus Premium penuh dari satu pengguna (masa aktif, paket, badge & centang) — HANYA Developer Utama. */
+    suspend fun premiumRevoke(userId: String): Result<Unit> = runCatching {
+        call("POST", "/premium/revoke", JSONObject().put("user_id", userId))
+        Unit
+    }
+
     /** Monitoring seluruh pengguna Premium (aktif & kedaluwarsa) — HANYA Developer Utama. */
     suspend fun premiumSubscribers(query: String = ""): Result<List<PremiumSubscriber>> = runCatching {
         val qParam = if (query.isBlank()) "" else "?q=${enc(query.trim())}"
