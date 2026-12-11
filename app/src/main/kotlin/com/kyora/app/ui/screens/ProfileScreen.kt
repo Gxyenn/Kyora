@@ -102,6 +102,7 @@ fun ProfileScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit = {},
+    onOpenPanelTransaksi: () -> Unit = {},
     /** Membuka Panel Admin — khusus admin (tanpa akses Developer), isinya pengguna saja. */
     onOpenAdminPanel: () -> Unit = {},
     /** Membuka halaman Pengaturan. */
@@ -272,6 +273,13 @@ fun ProfileScreen(
                         AksenMenu.Amber,
                         onClick = { repo.api.clearCache(); cacheCleared = true },
                     ))
+                    // Panel Transaksi: khusus Developer Utama, diletakkan tepat di ATAS Panel
+                    // developer. Verifikasi & monitoring Premium tidak lagi ada di Pengaturan.
+                    if (com.kyora.app.data.AccountConfig.isOwner(user?.email)) {
+                        add(BentoTile(KyoraIcons.Verified, "Panel Transaksi",
+                            "Verifikasi & monitoring Premium",
+                            AksenMenu.Indigo, onClick = onOpenPanelTransaksi))
+                    }
                     if (pemilikDev) {
                         // Developer Utama memakai Panel Developer (filter kata Chat Global ada
                         // di tab Ringkasan di sana) — TIDAK diberi baris Panel Admin juga,

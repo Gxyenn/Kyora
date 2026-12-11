@@ -1510,6 +1510,57 @@ async function idPemilik(): Promise<string> {
 }
 
 /**
+ * Kabari Developer utama bahwa ada pengguna yang mau membeli Premium.
+ *
+ * Dua tahap:
+ *  • `checkout` — pengguna membuka QRIS paket (calon pembeli). Dibatasi 1× per 10 menit per
+ *    pengguna supaya tidak membanjiri notifikasi kalau ia gonta-ganti paket.
+ *  • `bukti`    — bukti bayar sudah dikirim; transaksi menunggu verifikasi di Panel Transaksi.
+ *
+ * Sama seperti notifikasi permintaan admin: tidak pernah menggagalkan aksi pembeli.
+ */
+const kabarCheckoutTerakhir = new Map<string, number>();
+async function kabarkanPembelianPremium(
+  who: Identity,
+  tahap: "checkout" | "bukti",
+  namaPaket: string,
+  nominal: number,
+  idTransaksi = "",
+): Promise<void> {
+  try {
+    const sub = await idPemilik();
+    if (!sub || sub === who.sub) return;
+    if (tahap === "checkout") {
+      const kini = Date.now();
+      const terakhir = kabarCheckoutTerakhir.get(who.sub) ?? 0;
+      if (kini - terakhir < 10 * 60 * 1000) return;
+      kabarCheckoutTerakhir.set(who.sub, kini);
+    }
+    // deno-lint-ignore no-explicit-any
+    const baris = (await rows<any>(
+      `users?select=id,name,username,avatar_url,avatar_frame,tag,is_developer&id=eq.${enc(who.sub)}&limit=1`,
+    ))[0];
+    const nama = baris ? namaTampil(baris) : (who.name || "Pengguna");
+    const rupiah = "Rp" + Number(nominal || 0).toLocaleString("id-ID");
+    const judul = tahap === "checkout"
+      ? "Ada yang mau beli Premium"
+      : "Transaksi Premium menunggu verifikasi";
+    const isi = tahap === "checkout"
+      ? `${nama} sedang membuka pembayaran paket ${namaPaket} (${rupiah}).`
+      : `${nama} mengirim bukti bayar paket ${namaPaket} (${rupiah}). Buka Panel Transaksi untuk memverifikasi.`;
+    await pushKeUser(sub, judul, isi.slice(0, 180), {
+      jenis: "premium_trx",
+      tahap,
+      dari: who.sub,
+      event_id: `premium:${tahap}:${idTransaksi || who.sub}:${Date.now()}`,
+      ...(baris ? dataPengirim(baris, "") : {}),
+    });
+  } catch (err) {
+    console.error("[kyora] notifikasi pembelian premium gagal:", (err as Error).message);
+  }
+}
+
+/**
  * Kabari Developer utama bahwa ada permintaan admin yang menunggu persetujuan.
  *
  * Notifikasi ini **tidak boleh** menggagalkan permintaan yang sudah tersimpan: kegagalan FCM
@@ -7112,6 +7163,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           status: "created",
         }),
       }))[0];
+      void kabarkanPembelianPremium(who, "checkout", pkg.name, pkg.price, String(created?.id ?? ""));
       return ok({
         checkout_id: created?.id ?? "",
         package_id: pkg.id,
@@ -7185,15 +7237,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           body: JSON.stringify({ status: "submitted" }),
         });
       }
+      void kabarkanPembelianPremium(who, "bukti", pkg.name, pkg.price, String(inserted?.id ?? ""));
       return ok({ ok: true, id: inserted?.id ?? "", status: "pending" });
     }
 
-    /** Daftar pengajuan & riwayat transaksi Premium — HANYA Developer Utama (Panel TRX). */
+    /** Daftar pengajuan & riwayat transaksi Premium — HANYA Developer Utama (Panel Transaksi). */
     if (path === "/premium/requests" && method === "GET") {
       await siapkanSkemaPremium();
       const who = await identify(req);
       if (!actorIsOwner(who)) {
-        return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
+        return fail(403, "Panel Transaksi hanya dapat diakses oleh Developer Utama");
       }
       await sapuPremiumKedaluwarsa(true);
       const status = (url.searchParams.get("status") ?? "pending").trim().toLowerCase();
@@ -7246,7 +7299,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await siapkanSkemaPremium();
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
-      if (!actorIsOwner(who)) return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
+      if (!actorIsOwner(who)) return fail(403, "Panel Transaksi hanya dapat diakses oleh Developer Utama");
       const id = String(payload.id ?? "").trim();
       if (!id) return fail(400, "ID transaksi wajib diisi");
       const setuju = payload.approve === true;
@@ -7266,7 +7319,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await siapkanSkemaPremium();
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
-      if (!actorIsOwner(who)) return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
+      if (!actorIsOwner(who)) return fail(403, "Panel Transaksi hanya dapat diakses oleh Developer Utama");
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "ID pengguna wajib diisi");
       const ada = await hapusPremiumUser(userId);
@@ -7278,7 +7331,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/premium/subscribers" && method === "GET") {
       await siapkanSkemaPremium();
       const who = await identify(req);
-      if (!actorIsOwner(who)) return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
+      if (!actorIsOwner(who)) return fail(403, "Panel Transaksi hanya dapat diakses oleh Developer Utama");
       await sapuPremiumKedaluwarsa(true);
       const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
       // deno-lint-ignore no-explicit-any

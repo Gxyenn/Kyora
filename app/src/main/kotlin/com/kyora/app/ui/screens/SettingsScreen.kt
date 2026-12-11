@@ -64,7 +64,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onEditProfile: () -> Unit,
     onOpenPremium: () -> Unit = {},
-    onOpenPanelTrx: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
@@ -238,17 +237,6 @@ fun SettingsScreen(
                         label = if (aktif) "Lihat / perpanjang Premium" else "Beli Premium",
                         icon = KyoraIcons.Verified,
                         onClick = onOpenPremium,
-                    )
-                }
-            }
-
-            // Panel TRX khusus Developer utama: tempat verifikasi & monitoring Premium.
-            if (com.kyora.app.data.AccountConfig.isOwner(repo.currentUser?.email)) item {
-                KartuBagian(KyoraIcons.Verified, "Panel TRX", "Khusus Developer Utama — verifikasi & monitoring Premium") {
-                    com.kyora.app.ui.components.ActionRow(
-                        label = "Buka Panel TRX",
-                        icon = KyoraIcons.Verified,
-                        onClick = onOpenPanelTrx,
                     )
                 }
             }

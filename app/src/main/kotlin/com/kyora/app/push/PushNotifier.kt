@@ -105,9 +105,10 @@ object PushNotifier {
         val dari = data["dari"].orEmpty()
         if (jenis == PushRouter.JENIS_CHAT || jenis == PushRouter.JENIS_PENGUMUMAN ||
             jenis == PushRouter.JENIS_FEEDBACK || jenis == PushRouter.JENIS_BALASAN_GLOBAL ||
-            jenis == PushRouter.JENIS_AFINITAS || jenis == PushRouter.JENIS_TEMAN
+            jenis == PushRouter.JENIS_AFINITAS || jenis == PushRouter.JENIS_TEMAN ||
+            jenis == PushRouter.JENIS_PREMIUM
         ) {
-            ChatAktif.kabari()
+            if (jenis != PushRouter.JENIS_PREMIUM) ChatAktif.kabari()
             // Percakapannya sedang dilihat: pesannya sudah muncul di layar.
             if (jenis == PushRouter.JENIS_CHAT && dari.isNotBlank() && dari == ChatAktif.peer) return
             // Room-nya sedang dibuka: balasannya sudah terlihat di layar.
@@ -216,6 +217,7 @@ object PushNotifier {
                     jenis == PushRouter.JENIS_BALASAN_GLOBAL -> "Balasan di Chat Global"
                     jenis == PushRouter.JENIS_FEEDBACK -> "Masukan pengguna"
                     jenis == PushRouter.JENIS_PERMINTAAN -> "Persetujuan admin"
+                    jenis == PushRouter.JENIS_PREMIUM -> "Panel Transaksi"
                     data["peran"] == "developer" -> "Developer"
                     data["peran"] == "admin" -> "Admin"
                     else -> data["label"]?.takeIf { it.isNotBlank() } ?: "Pesan pribadi"

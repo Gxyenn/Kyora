@@ -106,7 +106,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Aksen Premium: putih lembut, dipakai untuk teks/tombol/ikon di panel TRX & elemen netral. */
+/** Aksen Premium: putih lembut, dipakai untuk teks/tombol/ikon di Panel Transaksi & elemen netral. */
 val WarnaPremium = Color(0xFFF5F4F8)
 
 /** Latar kartu: kaca putih tipis tembus pandang, sama dengan kartu lain di aplikasi. */
@@ -256,6 +256,24 @@ private fun TabPremiumBar(
     aktif: TabPremium,
     onPilih: (TabPremium) -> Unit,
 ) {
+    TabPilKaca(
+        items = tabs.map { it.label to it.icon },
+        aktifIndex = tabs.indexOf(aktif),
+        onPilih = { onPilih(tabs[it]) },
+    )
+}
+
+/**
+ * Tab pil kaca berkilau ungu — satu komponen untuk halaman Premium dan Panel Transaksi,
+ * supaya gayanya selalu sama.
+ */
+@Composable
+private fun TabPilKaca(
+    items: List<Pair<String, ImageVector>>,
+    aktifIndex: Int,
+    onPilih: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val bentukTrack = RoundedCornerShape(50)
     val kilauTab = rememberInfiniteTransition(label = "kilauTabPremium")
     val geserTab by kilauTab.animateFloat(
@@ -265,15 +283,15 @@ private fun TabPremiumBar(
         label = "geserTabPremium",
     )
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(bentukTrack)
             .background(Color(0x14FFFFFF))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        tabs.forEach { tab ->
-            val terpilih = tab == aktif
+        items.forEachIndexed { idx, (label, icon) ->
+            val terpilih = idx == aktifIndex
             val warnaTeks by animateColorAsState(
                 targetValue = if (terpilih) Color.White else KyoraMutedForeground,
                 animationSpec = tween(220),
@@ -303,20 +321,20 @@ private fun TabPremiumBar(
                             Modifier.background(Color.Transparent)
                         },
                     )
-                    .clickable { onPilih(tab) }
+                    .clickable { onPilih(idx) }
                     .padding(vertical = 10.dp, horizontal = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    tab.icon,
+                    icon,
                     contentDescription = null,
                     tint = warnaTeks,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    tab.label,
+                    label,
                     color = warnaTeks,
                     fontSize = 12.5.sp,
                     fontWeight = if (terpilih) FontWeight.ExtraBold else FontWeight.SemiBold,
@@ -325,6 +343,35 @@ private fun TabPremiumBar(
                 )
             }
         }
+    }
+}
+
+/** Chip filter pil: aktif = gradien ungu Premium, tidak aktif = kaca tipis. */
+@Composable
+private fun ChipFilterPremium(label: String, aktif: Boolean, onClick: () -> Unit) {
+    val bentuk = RoundedCornerShape(50)
+    val warnaTeks by animateColorAsState(
+        targetValue = if (aktif) Color.White else KyoraMutedForeground,
+        animationSpec = tween(220),
+        label = "warnaChipPremium",
+    )
+    Box(
+        Modifier
+            .clip(bentuk)
+            .then(
+                if (aktif) Modifier.background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
+                else Modifier.background(Color(0x14FFFFFF)),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = warnaTeks,
+            fontSize = 11.5.sp,
+            fontWeight = if (aktif) FontWeight.ExtraBold else FontWeight.SemiBold,
+        )
     }
 }
 
@@ -716,7 +763,7 @@ fun BannerPremium(
  * Halaman pembelian **Kyora Premium** (full-screen, bukan popup):
  * 1. Tab bulat Paket / Benefit / Riwayat dengan kartu interaktif (klik paket/item untuk melihat benefit).
  * 2. Pembayaran QRIS dinamis sesuai paket + upload bukti transaksi.
- * 3. Status Menunggu Verifikasi hingga disetujui Developer Utama di Panel TRX.
+ * 3. Status Menunggu Verifikasi hingga disetujui Developer Utama di Panel Transaksi.
  */
 @Composable
 fun PremiumScreen(onBack: () -> Unit) {
@@ -1357,7 +1404,7 @@ private fun RiwayatPembelian(daftar: List<PremiumHistoryItem>) {
 }
 
 /**
- * **Panel TRX** — khusus Developer Utama (`ownerAsli`).
+ * **Panel Transaksi** — khusus Developer Utama (`ownerAsli`).
  * Fitur:
  * - Pengajuan Transaksi & Verifikasi (Approve / Tolak dengan alasan + konfirmasi, anti double-process)
  * - Riwayat Transaksi (pencarian & filter status)
@@ -1418,7 +1465,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
             .navigationBarsPadding(),
     ) {
         KyoraTopBar(
-            title = "Panel TRX",
+            title = "Panel Transaksi",
             subtitle = "Khusus Developer Utama · Verifikasi & Monitoring Premium",
             onBack = onBack,
         )
@@ -1431,7 +1478,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                     Text("Akses Ditolak", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Panel TRX hanya dapat diakses oleh Developer Utama.",
+                        "Panel Transaksi hanya dapat diakses oleh Developer Utama.",
                         color = KyoraMutedForeground,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
@@ -1441,31 +1488,16 @@ fun PanelTrxScreen(onBack: () -> Unit) {
             return@Column
         }
 
-        // Tab Utama Panel TRX
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("Transaksi" to 0, "Monitoring Premium" to 1).forEach { (label, idx) ->
-                val aktif = tabUtama == idx
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (aktif) WarnaPremium else KartuPremium)
-                        .clickable { tabUtama = idx }
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        color = if (aktif) Color.Black else KyoraMutedForeground,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            }
-        }
+        // Tab Utama Panel Transaksi — gaya sama dengan tab halaman Premium.
+        TabPilKaca(
+            items = listOf(
+                "Transaksi" to KyoraIcons.Verified,
+                "Monitoring" to KyoraIcons.Star,
+            ),
+            aktifIndex = tabUtama,
+            onPilih = { tabUtama = it },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
 
         Spacer(Modifier.height(12.dp))
 
@@ -1479,20 +1511,20 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         placeholder = { Text("Cari nama, #id, atau paket…", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(50),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = KartuPremium,
-                            unfocusedContainerColor = KartuPremium,
+                            focusedContainerColor = Color(0x14FFFFFF),
+                            unfocusedContainerColor = Color(0x14FFFFFF),
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
                     )
                     Button(
                         onClick = { scope.launch { muatTransaksi() } },
-                        colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = UnguPremium, contentColor = Color.White),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier.height(52.dp),
                     ) { Text("Cari", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
@@ -1507,21 +1539,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         "Ditolak" to "rejected",
                         "Semua" to "all",
                     ).forEach { (label, st) ->
-                        val aktif = filterStatus == st
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (aktif) WarnaPremium.copy(alpha = 0.22f) else KartuPremium)
-                                .clickable { filterStatus = st }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
-                            Text(
-                                label,
-                                color = if (aktif) WarnaPremium else KyoraMutedForeground,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        ChipFilterPremium(label = label, aktif = filterStatus == st) { filterStatus = st }
                     }
                 }
             }
@@ -1542,7 +1560,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                 when {
                     list == null -> {
                         Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = WarnaPremium, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                            CircularProgressIndicator(color = UnguPremiumTerang, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
                         }
                     }
                     list.isEmpty() -> {
@@ -1563,8 +1581,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(KartuPremium)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(KartuPremiumUngu)
                                     .padding(12.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1655,7 +1673,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                     onClick = { previewBuktiUrl = r.proofUrl },
                                     modifier = Modifier.align(Alignment.End),
                                 ) {
-                                    Text("Perbesar Bukti", color = KyoraPrimary, fontSize = 11.sp)
+                                    Text("Perbesar Bukti", color = UnguPremiumTerang, fontSize = 11.sp)
                                 }
 
                                 if (r.status == "pending") {
@@ -1696,20 +1714,20 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         placeholder = { Text("Cari pengguna Premium…", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(50),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = KartuPremium,
-                            unfocusedContainerColor = KartuPremium,
+                            focusedContainerColor = Color(0x14FFFFFF),
+                            unfocusedContainerColor = Color(0x14FFFFFF),
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
                     )
                     Button(
                         onClick = { scope.launch { muatSubscribers() } },
-                        colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = UnguPremium, contentColor = Color.White),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier.height(52.dp),
                     ) { Text("Cari", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
@@ -1740,7 +1758,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                 when {
                     subs == null -> {
                         Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = WarnaPremium, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                            CircularProgressIndicator(color = UnguPremiumTerang, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
                         }
                     }
                     subs.isEmpty() -> {
@@ -1752,8 +1770,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(KartuPremium)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(KartuPremiumUngu)
                                     .padding(12.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1952,8 +1970,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = KartuPremium,
-                            unfocusedContainerColor = KartuPremium,
+                            focusedContainerColor = Color(0x14FFFFFF),
+                            unfocusedContainerColor = Color(0x14FFFFFF),
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),

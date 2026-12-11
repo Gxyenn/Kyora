@@ -39,6 +39,9 @@ object PushRouter {
     /** Permintaan admin menunggu persetujuan (khusus Developer); membuka Panel Developer. */
     const val JENIS_PERMINTAAN = "staff_request"
 
+    /** Ada yang mau membeli Premium / transaksi menunggu verifikasi (khusus Developer Utama); membuka Panel Transaksi. */
+    const val JENIS_PREMIUM = "premium_trx"
+
     data class Target(
         val jenis: String,
         val episode: String = "",

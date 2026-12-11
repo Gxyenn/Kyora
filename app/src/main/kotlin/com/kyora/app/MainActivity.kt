@@ -170,7 +170,7 @@ private object Routes {
     const val OWNER = "owner"
     /** Halaman pembelian Kyora Premium (paket, QRIS dinamis, upload bukti). */
     const val PREMIUM = "premium"
-    /** Panel TRX — khusus Developer Utama untuk verifikasi transaksi & monitoring Premium. */
+    /** Panel Transaksi — khusus Developer Utama untuk verifikasi transaksi & monitoring Premium. */
     const val PANEL_TRX = "owner/panel-trx"
 
     /** Panel admin (bukan Developer) — hanya berisi daftar pengguna. */
@@ -795,6 +795,7 @@ private fun KyoraShell(
             )
             PushRouter.JENIS_FEEDBACK -> nav.navigate(Routes.SYSTEM)
             PushRouter.JENIS_PERMINTAAN -> nav.navigate(Routes.OWNER)
+            PushRouter.JENIS_PREMIUM -> nav.navigate(Routes.PANEL_TRX) { launchSingleTop = true }
         }
         PushRouter.kosongkan()
     }
@@ -996,6 +997,7 @@ private fun KyoraShell(
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onSignedOut = onSignedOut,
                     onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
+                    onOpenPanelTransaksi = { nav.navigate(Routes.PANEL_TRX) },
                     onOpenAdminPanel = { nav.navigate(Routes.ADMIN_PANEL) },
                     onOpenProfileSettings = { nav.navigate(Routes.SETTINGS) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
@@ -1225,7 +1227,6 @@ private fun KyoraShell(
                     onBack = { nav.popBackStack() },
                     onEditProfile = { nav.navigate(Routes.PROFILE_SETTINGS) },
                     onOpenPremium = { nav.navigate(Routes.PREMIUM) },
-                    onOpenPanelTrx = { nav.navigate(Routes.PANEL_TRX) },
                 )
             }
 
@@ -1433,6 +1434,8 @@ private fun MainPagerScreen(
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
+    /** Membuka Panel Transaksi (khusus Developer Utama). */
+    onOpenPanelTransaksi: () -> Unit,
     /** Membuka Panel Admin (khusus jenis akun admin; hanya berisi pengguna). */
     onOpenAdminPanel: () -> Unit,
     onOpenProfileSettings: () -> Unit,
@@ -1509,6 +1512,7 @@ private fun MainPagerScreen(
                 onRequireLogin = onRequireLogin,
                 onSignedOut = onSignedOut,
                 onOpenOwnerPanel = onOpenOwnerPanel,
+                onOpenPanelTransaksi = onOpenPanelTransaksi,
                 onOpenAdminPanel = onOpenAdminPanel,
                 onOpenProfileSettings = onOpenProfileSettings,
                 onOpenFeedback = onOpenFeedback,
