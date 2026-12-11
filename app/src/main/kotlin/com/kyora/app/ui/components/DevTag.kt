@@ -73,7 +73,8 @@ data class GayaTagDev(
     /** Bentuk tersimpan di server: `warna.bentuk.ikon[.tema][.bingkai]`, mis. `violet.pita.star.aurora.glow`. */
     val kode: String get() = buildString {
         append(warna.id); append('.'); append(bentuk.id); append('.'); append(ikon.id)
-        if (tema != null || bingkai != null) { append('.'); append(tema?.id ?: "klasik") }
+        // Segmen kosong tetap ditulis supaya posisi centang tidak bergeser.
+        if (tema != null || bingkai != null || centang != "biru") { append('.'); append(tema?.id ?: "klasik") }
         if (bingkai != null || centang != "biru") { append('.'); append(bingkai?.id ?: "bawaan") }
         if (centang != "biru") { append(".c-"); append(centang) }
     }
@@ -230,7 +231,8 @@ fun gayaTagDev(kode: String?): GayaTagDev {
         ikon = IKON_TAG_DEV.first(),
         tema = tema,
         bingkai = bingkai,
-        centang = bagian.getOrNull(5)?.removePrefix("c-")
+        // Dicari lewat awalannya: kode lama yang tersimpan bisa kekurangan satu segmen.
+        centang = bagian.firstOrNull { it.startsWith("c-") }?.removePrefix("c-")
             ?.takeIf { id -> id == "off" || WARNA_CENTANG.any { it.first == id } } ?: "biru",
     )
 }

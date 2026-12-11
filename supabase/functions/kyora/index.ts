@@ -6518,7 +6518,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             const nama = String(p.name ?? "").trim().slice(0, 40);
             patch.tag = tag;
             if (nama) patch.name = nama;
-            const badge = String(p.admin_tag_style ?? "").trim().toLowerCase().slice(0, 48);
+            const badge = String(p.admin_tag_style ?? "").trim().toLowerCase().slice(0, 64);
             if (badge) patch.admin_tag_style = badge;
             await rows(`users?id=eq.${enc(String(target[0].id))}`, {
               method: "PATCH",
@@ -6648,7 +6648,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Nama tampilan dan label (jabatan) bisa diatur langsung saat mengangkat admin.
       const tag = String(payload.tag ?? "").trim().slice(0, 24);
       const nama = String(payload.name ?? "").trim().slice(0, 40);
-      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 48);
+      const badgeStyle = String(payload.admin_tag_style ?? "").trim().toLowerCase().slice(0, 64);
       const pemilikAsli = OWNER_EMAILS.has(who.email.trim().toLowerCase());
 
       // Hanya pemilik asli yang boleh mengatur akses panel Developer.
@@ -6745,7 +6745,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "user_id wajib");
-      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 48);
+      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 64);
       await rows(`users?id=eq.${enc(userId)}`, {
         method: "PATCH",
         headers: REPR,
@@ -6796,11 +6796,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!(await bolehPanelAdmin(who))) {
         return fail(403, "Hanya Developer atau admin yang boleh mengubah gaya tag");
       }
-      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 40);
+      const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 64);
       const adalahDev = await bolehPanel(who);
       // Paket Developer (bingkai medali = segmen ke-5 terisi) khusus Developer.
       const bingkaiMedali = (gaya.split(".")[4] ?? "").trim();
-      if (!adalahDev && bingkaiMedali && bingkaiMedali !== "bawaan") {
+      if (!adalahDev && bingkaiMedali && bingkaiMedali !== "bawaan" && !bingkaiMedali.startsWith("c-")) {
         return fail(403, "Paket lencana ini khusus Developer");
       }
       // Developer menyimpan di dev_tag_style; Admin di admin_tag_style (terpisah).
