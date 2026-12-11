@@ -4,11 +4,20 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,10 +60,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -82,6 +93,7 @@ import com.kyora.app.data.PremiumSubscriber
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBackground
 import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import kotlinx.coroutines.delay
@@ -91,16 +103,69 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Aksen Premium: putih lembut (bukan ungu), dipakai untuk teks/tombol/ikon. */
+/** Aksen Premium: putih lembut, dipakai untuk teks/tombol/ikon di panel TRX & elemen netral. */
 val WarnaPremium = Color(0xFFF5F4F8)
 
 /** Latar kartu: kaca putih tipis tembus pandang, sama dengan kartu lain di aplikasi. */
 private val KartuPremium = Color(0x1AFFFFFF)
 
+/** Token aksen ungu khas Kyora untuk banner & tab Premium. */
+private val UnguPremium = Color(0xFF8B5CF6)
+private val UnguPremiumPekat = Color(0xFF6D28D9)
+private val UnguPremiumTerang = Color(0xFFC4B5FD)
+private val UnguPremiumLatar = Color(0xFF4C1D95)
+private val KartuPremiumUngu = Color(0x268B5CF6)
+private val GarisPremiumUngu = Color(0x66A78BFA)
+
 private enum class LangkahBeliPremium {
     PILIH_PAKET,
     PEMBAYARAN,
 }
+
+private enum class TabPremium(val label: String, val icon: ImageVector) {
+    PAKET("Paket", KyoraIcons.Star),
+    BENEFIT("Benefit", KyoraIcons.Verified),
+    RIWAYAT("Riwayat", KyoraIcons.History),
+}
+
+private data class BenefitPremiumItem(
+    val id: String,
+    val icon: ImageVector,
+    val judul: String,
+    val ringkas: String,
+    val detail: String,
+)
+
+private val daftarBenefitData = listOf(
+    BenefitPremiumItem(
+        id = "xp",
+        icon = KyoraIcons.Speed,
+        judul = "3× lipat XP per menit",
+        ringkas = "Naik level jauh lebih cepat setiap menonton anime.",
+        detail = "Normalnya kamu mendapat 100 XP per menit menonton. Dengan Premium, perolehan naik menjadi 300 XP per menit sehingga progres level dan peringkatmu melaju 3× lebih cepat.",
+    ),
+    BenefitPremiumItem(
+        id = "badge",
+        icon = KyoraIcons.Verified,
+        judul = "Badge PREMIUM custom",
+        ringkas = "Atur warna, bentuk, dan tema pita di Pengaturan Profil.",
+        detail = "Buka Pengaturan Profil setelah aktif untuk memilih tema warna, bentuk pita, dan gaya badge PREMIUM agar tampil beda sesuai seleramu.",
+    ),
+    BenefitPremiumItem(
+        id = "centang",
+        icon = KyoraIcons.CheckCircle,
+        judul = "Centang custom",
+        ringkas = "Centang di samping nama dengan warna pilihanmu.",
+        detail = "Tambahkan ikon centang terverifikasi di samping username dengan palet warna khusus Premium yang bisa diganti kapan saja.",
+    ),
+    BenefitPremiumItem(
+        id = "tampil",
+        icon = KyoraIcons.Star,
+        judul = "Tampil di semua tempat",
+        ringkas = "Badge & centang ikut tampil di chat, komentar, dan Leaderboard.",
+        detail = "Identitas Premium-mu otomatis sinkron di Global Chat, kolom komentar episode, halaman profil publik, hingga papan peringkat Leaderboard.",
+    ),
+)
 
 /** Gambar QR dari teks (QRIS) dengan zxing — hitam di atas putih, tanpa bingkai lebar. */
 fun bitmapQr(isi: String, ukuran: Int = 720): Bitmap? = runCatching {
@@ -148,85 +213,346 @@ private fun sisaWaktuPremium(sampai: Long): String? {
     )
 }
 
-/** Kartu paket: baris kaca transparan (gaya kartu), radio di kiri, harga di kanan. */
+/** Bar tab bulat bergaya pil kaca Kyora di dalam halaman Premium. */
 @Composable
-private fun KartuPaket(pkg: PremiumPackage, terpilih: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val bentuk = RoundedCornerShape(14.dp)
+private fun TabPremiumBar(
+    tabs: List<TabPremium>,
+    aktif: TabPremium,
+    onPilih: (TabPremium) -> Unit,
+) {
+    val bentukTrack = RoundedCornerShape(50)
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
-            .clip(bentuk)
-            .background(if (terpilih) Color.White.copy(alpha = 0.16f) else KartuPremium)
-            .then(if (terpilih) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.55f), bentuk) else Modifier)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(bentukTrack)
+            .background(Color(0x16FFFFFF))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), bentukTrack)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .border(1.5.dp, if (terpilih) Color.White else Color.White.copy(alpha = 0.35f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (terpilih) Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White))
+        tabs.forEach { tab ->
+            val terpilih = tab == aktif
+            val warnaTeks by animateColorAsState(
+                targetValue = if (terpilih) Color.White else KyoraMutedForeground,
+                animationSpec = tween(220),
+                label = "warnaTabPremium",
+            )
+            val bentukPil = RoundedCornerShape(50)
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clip(bentukPil)
+                    .then(
+                        if (terpilih) {
+                            Modifier.background(
+                                Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
+                            )
+                        } else {
+                            Modifier.background(Color.Transparent)
+                        },
+                    )
+                    .clickable { onPilih(tab) }
+                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    tab.icon,
+                    contentDescription = null,
+                    tint = warnaTeks,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    tab.label,
+                    color = warnaTeks,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (terpilih) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(pkg.name, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("${pkg.durationDays} hari · 3× EXP", color = KyoraMutedForeground, fontSize = 11.5.sp)
-        }
-        Text(formatRupiah(pkg.price), color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
-/** Satu baris keuntungan Premium. */
+/** Chip ringkas benefit di dalam kartu paket saat diklik. */
 @Composable
-private fun BarisBenefit(judul: String, isi: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(KyoraIcons.Verified, null, tint = WarnaPremium, modifier = Modifier.size(15.dp))
+private fun ChipBenefitMini(teks: String) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(UnguPremium.copy(alpha = 0.22f))
+            .border(1.dp, UnguPremiumTerang.copy(alpha = 0.30f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        Text(
+            teks,
+            color = UnguPremiumTerang,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Kartu paket: sudut lebih bulat, aksen ungu lembut saat dipilih, dan langsung menampilkan benefit ketika diklik. */
+@Composable
+private fun KartuPaket(
+    pkg: PremiumPackage,
+    terpilih: Boolean,
+    onClick: () -> Unit,
+    onLihatSemuaBenefit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bentuk = RoundedCornerShape(22.dp)
+    val hemat = pkg.durationDays >= 120
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(bentuk)
+            .background(
+                if (terpilih) {
+                    Brush.linearGradient(
+                        listOf(
+                            UnguPremium.copy(alpha = 0.24f),
+                            UnguPremiumPekat.copy(alpha = 0.16f),
+                        ),
+                    )
+                } else {
+                    Brush.linearGradient(listOf(KartuPremium, Color(0x10FFFFFF)))
+                },
+            )
+            .border(
+                width = if (terpilih) 1.5.dp else 1.dp,
+                color = if (terpilih) UnguPremiumTerang.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.08f),
+                shape = bentuk,
+            )
+            .animateContentSize(animationSpec = tween(260, easing = FastOutSlowInEasing))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .border(
+                        1.5.dp,
+                        if (terpilih) UnguPremiumTerang else Color.White.copy(alpha = 0.35f),
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (terpilih) {
+                    Box(
+                        Modifier
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(UnguPremiumTerang),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pkg.name, color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                    if (hemat) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(KyoraGold.copy(alpha = 0.20f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text("Paling Hemat", color = KyoraGold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text("${pkg.durationDays} hari · 3× EXP · Ketuk untuk lihat benefit", color = KyoraMutedForeground, fontSize = 11.5.sp)
+            }
+            Text(
+                formatRupiah(pkg.price),
+                color = if (terpilih) UnguPremiumTerang else KyoraForeground,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(judul, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(1.dp))
-            Text(isi, color = KyoraMutedForeground, fontSize = 11.5.sp, lineHeight = 16.sp)
+
+        AnimatedVisibility(
+            visible = terpilih,
+            enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+            exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
+        ) {
+            Column(Modifier.padding(top = 12.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.10f)),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Yang kamu dapat di paket ${pkg.name}:",
+                    color = KyoraForeground,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ChipBenefitMini("3× Lipat XP")
+                    ChipBenefitMini("Badge Custom")
+                    ChipBenefitMini("Centang Custom")
+                    ChipBenefitMini("Aktif ${pkg.durationDays} Hari")
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    val perBulan = when {
+                        pkg.durationDays >= 120 -> formatRupiah(pkg.price / 4) + "/bln"
+                        pkg.durationDays >= 60 -> formatRupiah(pkg.price / 2) + "/bln"
+                        else -> formatRupiah(pkg.price) + "/bln"
+                    }
+                    Text(
+                        "Setara $perBulan · Durasi ditumpuk jika perpanjang",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Detail benefit →",
+                        color = UnguPremiumTerang,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onLihatSemuaBenefit() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Satu baris keuntungan Premium yang bisa diklik untuk membuka detail benefit. */
+@Composable
+private fun BarisBenefit(
+    item: BenefitPremiumItem,
+    terbuka: Boolean,
+    onClick: () -> Unit,
+) {
+    val bentuk = RoundedCornerShape(18.dp)
+    val rotasiPanah by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (terbuka) 90f else 0f,
+        animationSpec = tween(220),
+        label = "rotasiPanahBenefit",
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(bentuk)
+            .background(if (terbuka) KartuPremiumUngu else Color(0x14FFFFFF))
+            .border(
+                1.dp,
+                if (terbuka) GarisPremiumUngu else Color.White.copy(alpha = 0.08f),
+                bentuk,
+            )
+            .animateContentSize(animationSpec = tween(240, easing = FastOutSlowInEasing))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(UnguPremium.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(item.icon, null, tint = UnguPremiumTerang, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.judul, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(1.dp))
+                Text(item.ringkas, color = KyoraMutedForeground, fontSize = 11.5.sp, lineHeight = 16.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                KyoraIcons.ChevronRight,
+                contentDescription = null,
+                tint = if (terbuka) UnguPremiumTerang else KyoraMutedForeground,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(rotasiPanah),
+            )
+        }
+        AnimatedVisibility(
+            visible = terbuka,
+            enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
+        ) {
+            Column(Modifier.padding(top = 10.dp, start = 46.dp)) {
+                Text(
+                    item.detail,
+                    color = KyoraForeground.copy(alpha = 0.90f),
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun DaftarBenefitPremium() {
+    var terbukaId by remember { mutableStateOf<String?>(daftarBenefitData.firstOrNull()?.id) }
+    val bentukKartu = RoundedCornerShape(22.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(bentukKartu)
             .background(KartuPremium)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .border(1.dp, Color.White.copy(alpha = 0.08f), bentukKartu)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Benefit Premium", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(4.dp))
-        BarisBenefit("3× lipat XP per menit", "Naik level jauh lebih cepat setiap menonton anime.")
-        BarisBenefit("Badge PREMIUM custom", "Atur warna, bentuk, dan tema pita di Pengaturan Profil.")
-        BarisBenefit("Centang custom", "Centang di samping nama dengan warna pilihanmu.")
-        BarisBenefit("Tampil di semua tempat", "Badge & centang ikut tampil di chat, komentar, dan Leaderboard.")
-        Spacer(Modifier.height(6.dp))
+        Column {
+            Text("Benefit Kyora Premium", color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Ketuk setiap item untuk melihat detail keuntungannya.",
+                color = KyoraMutedForeground,
+                fontSize = 11.5.sp,
+            )
+        }
+        daftarBenefitData.forEach { item ->
+            BarisBenefit(
+                item = item,
+                terbuka = terbukaId == item.id,
+                onClick = { terbukaId = if (terbukaId == item.id) null else item.id },
+            )
+        }
         Text(
             "Semua paket punya benefit yang sama. Beda hanya di harga, durasi aktif, dan total EXP.",
             color = KyoraMutedForeground,
-            fontSize = 10.5.sp,
-            lineHeight = 14.sp,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
         )
     }
 }
 
 /**
  * Banner Premium di halaman Home — ukuran & proporsi menyamai banner Global Chat (`ChatTicker`),
- * tanpa popup, dan langsung mengarahkan ke halaman pembelian Premium saat ditekan.
+ * memakai animasi shimmer & aurora ungu khas Kyora, dan langsung membuka halaman Premium saat ditekan.
  */
 @Composable
 fun BannerPremium(
@@ -250,31 +576,76 @@ fun BannerPremium(
         initialValue = -1f,
         targetValue = 2f,
         animationSpec = infiniteRepeatable(
-            tween(2600, easing = LinearEasing),
+            tween(2800, easing = LinearEasing),
         ),
         label = "geser",
     )
+    val denyutAurora by kilau.animateFloat(
+        initialValue = 0.16f,
+        targetValue = 0.34f,
+        animationSpec = infiniteRepeatable(
+            tween(2000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "denyutAurora",
+    )
 
+    val bentukBanner = RoundedCornerShape(18.dp)
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(bentukBanner)
             .background(
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.07f)),
+                    listOf(
+                        UnguPremiumPekat.copy(alpha = 0.42f),
+                        UnguPremiumLatar.copy(alpha = 0.30f),
+                        UnguPremium.copy(alpha = 0.24f),
+                    ),
                 ),
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        UnguPremiumTerang.copy(alpha = 0.48f),
+                        UnguPremium.copy(alpha = 0.20f),
+                    ),
+                ),
+                bentukBanner,
             )
             .clickable { onClick() },
     ) {
-        // Kilau tipis yang menyapu banner.
+        // Cahaya aurora ungu lembut di sisi kiri banner.
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            UnguPremium.copy(alpha = denyutAurora),
+                            Color.Transparent,
+                        ),
+                        center = Offset(120f, 80f),
+                        radius = 360f,
+                    ),
+                ),
+        )
+        // Animasi shimmer lavender-ungu yang menyapu banner secara halus.
         Box(
             Modifier
                 .matchParentSize()
                 .background(
                     Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent),
+                        listOf(
+                            Color.Transparent,
+                            UnguPremiumTerang.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.12f),
+                            UnguPremium.copy(alpha = 0.10f),
+                            Color.Transparent,
+                        ),
                         start = Offset(geser * 900f, 0f),
-                        end = Offset(geser * 900f + 260f, 260f),
+                        end = Offset(geser * 900f + 300f, 260f),
                     ),
                 ),
         )
@@ -283,18 +654,20 @@ fun BannerPremium(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier
-                    .size(44.dp),
+                Modifier.size(44.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     Modifier
-                        .size(36.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(WarnaPremium.copy(alpha = 0.18f)),
+                        .background(
+                            Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
+                        )
+                        .border(1.dp, UnguPremiumTerang.copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(KyoraIcons.Verified, null, tint = WarnaPremium, modifier = Modifier.size(20.dp))
+                    Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
             Spacer(Modifier.width(10.dp))
@@ -309,7 +682,7 @@ fun BannerPremium(
                 )
                 Text(
                     if (sisa != null) "Sisa $sisa" else "3× XP · Badge & centang custom · Mulai Rp5.000",
-                    color = KyoraMutedForeground,
+                    color = UnguPremiumTerang.copy(alpha = 0.90f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -319,11 +692,19 @@ fun BannerPremium(
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(WarnaPremium.copy(alpha = 0.22f))
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
+                    )
+                    .border(1.dp, UnguPremiumTerang.copy(alpha = 0.40f), RoundedCornerShape(50))
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
-                Text(if (aktif) "Tambah" else "Beli", color = WarnaPremium, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (aktif) "Tambah" else "Beli",
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
             }
         }
     }
@@ -331,7 +712,7 @@ fun BannerPremium(
 
 /**
  * Halaman pembelian **Kyora Premium** (full-screen, bukan popup):
- * 1. Pilih Paket (1 Bulan Rp5.000, 2 Bulan Rp10.000, 4 Bulan Rp15.000) + daftar benefit.
+ * 1. Tab bulat Paket / Benefit / Riwayat dengan kartu interaktif (klik paket/item untuk melihat benefit).
  * 2. Pembayaran QRIS dinamis sesuai paket + upload bukti transaksi.
  * 3. Status Menunggu Verifikasi hingga disetujui Developer Utama di Panel TRX.
  */
@@ -346,6 +727,7 @@ fun PremiumScreen(onBack: () -> Unit) {
     var errorInfo by remember { mutableStateOf<String?>(null) }
 
     var langkah by remember { mutableStateOf(LangkahBeliPremium.PILIH_PAKET) }
+    var tabAktif by remember { mutableStateOf(TabPremium.PAKET) }
     var selectedPkg by remember { mutableStateOf<PremiumPackage?>(null) }
 
     // State sesi QRIS dinamis
@@ -366,6 +748,9 @@ fun PremiumScreen(onBack: () -> Unit) {
             .onSuccess { res ->
                 info = res
                 errorInfo = null
+                if (selectedPkg == null && res.packages.isNotEmpty()) {
+                    selectedPkg = res.packages.first()
+                }
                 val localUntil = repo.currentUser?.premiumUntil ?: 0L
                 if (res.until != localUntil) {
                     runCatching { repo.sinkronkanIdentitas() }
@@ -456,7 +841,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                 loadingInfo && i == null -> {
                     Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = WarnaPremium, strokeWidth = 2.5.dp, modifier = Modifier.size(30.dp))
+                            CircularProgressIndicator(color = UnguPremiumTerang, strokeWidth = 2.5.dp, modifier = Modifier.size(30.dp))
                             Spacer(Modifier.height(10.dp))
                             Text("Memuat informasi Premium…", color = KyoraMutedForeground, fontSize = 12.sp)
                         }
@@ -466,29 +851,31 @@ fun PremiumScreen(onBack: () -> Unit) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(22.dp))
                             .background(Color(0xFFEF4444).copy(alpha = 0.12f))
-                            .padding(16.dp),
+                            .padding(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(errorInfo!!, color = Color(0xFFF87171), fontSize = 12.5.sp, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         Button(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(50),
                             onClick = { scope.launch { muatInfo() } },
-                            colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
+                            colors = ButtonDefaults.buttonColors(containerColor = UnguPremium, contentColor = Color.White),
                         ) { Text("Coba Lagi", fontWeight = FontWeight.Bold) }
                     }
                 }
                 i != null -> {
                     // Status aktif saat ini (jika sudah Premium)
                     if (i.active) {
+                        val bentukAktif = RoundedCornerShape(22.dp)
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF22C55E).copy(alpha = 0.12f))
-                                .padding(14.dp),
+                                .clip(bentukAktif)
+                                .background(Color(0xFF22C55E).copy(alpha = 0.14f))
+                                .border(1.dp, Color(0xFF4ADE80).copy(alpha = 0.30f), bentukAktif)
+                                .padding(16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(KyoraIcons.Verified, null, tint = Color(0xFF4ADE80), modifier = Modifier.size(20.dp))
@@ -514,19 +901,21 @@ fun PremiumScreen(onBack: () -> Unit) {
                     // Jika ada pengajuan yang sedang Menunggu Verifikasi
                     if (i.pending) {
                         val pr = i.pendingRequest
+                        val bentukPending = RoundedCornerShape(22.dp)
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(WarnaPremium.copy(alpha = 0.10f))
+                                .clip(bentukPending)
+                                .background(KartuPremiumUngu)
+                                .border(1.dp, GarisPremiumUngu, bentukPending)
                                 .padding(16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(KyoraIcons.Info, null, tint = WarnaPremium, modifier = Modifier.size(20.dp))
+                                Icon(KyoraIcons.Info, null, tint = UnguPremiumTerang, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "Menunggu Verifikasi",
-                                    color = WarnaPremium,
+                                    color = UnguPremiumTerang,
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                 )
@@ -560,31 +949,46 @@ fun PremiumScreen(onBack: () -> Unit) {
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(180.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(16.dp))
                                             .background(Color.Black.copy(alpha = 0.25f)),
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             Button(
                                 onClick = { scope.launch { muatInfo() } },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium.copy(alpha = 0.16f)),
-                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = UnguPremium.copy(alpha = 0.26f)),
+                                shape = RoundedCornerShape(50),
                             ) {
-                                Text("Segarkan Status", color = WarnaPremium, fontWeight = FontWeight.Bold)
+                                Text("Segarkan Status", color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
                         DaftarBenefitPremium()
                     } else if (langkah == LangkahBeliPremium.PILIH_PAKET) {
+                        val tabsTersedia = remember(i.history.size) {
+                            if (i.history.isNotEmpty()) {
+                                listOf(TabPremium.PAKET, TabPremium.BENEFIT, TabPremium.RIWAYAT)
+                            } else {
+                                listOf(TabPremium.PAKET, TabPremium.BENEFIT)
+                            }
+                        }
+                        if (tabAktif !in tabsTersedia) tabAktif = TabPremium.PAKET
+
+                        TabPremiumBar(
+                            tabs = tabsTersedia,
+                            aktif = tabAktif,
+                            onPilih = { tabAktif = it },
+                        )
+
                         // Info penolakan terakhir jika sebelumnya pernah ditolak
                         i.lastRejected?.let { rej ->
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(Color(0xFFEF4444).copy(alpha = 0.12f))
-                                    .padding(12.dp),
+                                    .padding(14.dp),
                             ) {
                                 Text(
                                     "Pengajuan sebelumnya (${rej.packageName}) ditolak",
@@ -603,52 +1007,70 @@ fun PremiumScreen(onBack: () -> Unit) {
                             }
                         }
 
-                        Text(
-                            "1. Pilih Paket Premium",
-                            color = KyoraForeground,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            i.packages.forEach { pkg ->
-                                KartuPaket(
-                                    pkg = pkg,
-                                    terpilih = selectedPkg?.id == pkg.id,
-                                    onClick = { selectedPkg = pkg },
-                                    modifier = Modifier,
+                        when (tabAktif) {
+                            TabPremium.PAKET -> {
+                                Text(
+                                    "Pilih Paket Premium",
+                                    color = KyoraForeground,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                 )
+
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    i.packages.forEach { pkg ->
+                                        KartuPaket(
+                                            pkg = pkg,
+                                            terpilih = selectedPkg?.id == pkg.id,
+                                            onClick = { selectedPkg = pkg },
+                                            onLihatSemuaBenefit = { tabAktif = TabPremium.BENEFIT },
+                                        )
+                                    }
+                                }
+
+                                Button(
+                                    onClick = {
+                                        val pkg = selectedPkg ?: return@Button
+                                        buktiUrl = null
+                                        pesanError = null
+                                        pesanStatus = null
+                                        langkah = LangkahBeliPremium.PEMBAYARAN
+                                        scope.launch { buatQrisDinamis(pkg) }
+                                    },
+                                    enabled = selectedPkg != null,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = UnguPremium,
+                                        contentColor = Color.White,
+                                        disabledContainerColor = Color.White.copy(alpha = 0.08f),
+                                        disabledContentColor = KyoraMutedForeground,
+                                    ),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                                ) {
+                                    Text(
+                                        selectedPkg?.let { "Lanjut Bayar · ${formatRupiah(it.price)}" }
+                                            ?: "Pilih paket terlebih dahulu",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
                             }
-                        }
-
-                        // Daftar benefit berada di bawah pilihan harga.
-                        DaftarBenefitPremium()
-
-                        Button(
-                            onClick = {
-                                val pkg = selectedPkg ?: return@Button
-                                buktiUrl = null
-                                pesanError = null
-                                pesanStatus = null
-                                langkah = LangkahBeliPremium.PEMBAYARAN
-                                scope.launch { buatQrisDinamis(pkg) }
-                            },
-                            enabled = selectedPkg != null,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = WarnaPremium,
-                                contentColor = Color.Black,
-                                disabledContainerColor = Color.White.copy(alpha = 0.08f),
-                                disabledContentColor = KyoraMutedForeground,
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                        ) {
-                            Text(
-                                selectedPkg?.let { "Lanjut Bayar · ${formatRupiah(it.price)}" }
-                                    ?: "Pilih paket terlebih dahulu",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
+                            TabPremium.BENEFIT -> {
+                                DaftarBenefitPremium()
+                                Button(
+                                    onClick = { tabAktif = TabPremium.PAKET },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = UnguPremium,
+                                        contentColor = Color.White,
+                                    ),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                ) {
+                                    Text("Pilih Paket Sekarang", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                            TabPremium.RIWAYAT -> {
+                                RiwayatPembelian(i.history)
+                            }
                         }
                     } else {
                         // LANGKAH 2: PEMBAYARAN QRIS DINAMIS + UPLOAD BUKTI TRANSAKSI
@@ -660,16 +1082,17 @@ fun PremiumScreen(onBack: () -> Unit) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(KartuPremium)
-                                    .padding(12.dp),
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(KartuPremiumUngu)
+                                    .border(1.dp, GarisPremiumUngu, RoundedCornerShape(20.dp))
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Paket ${pkg.name} (${pkg.durationDays} hari)", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     Text("Nominal otomatis di QRIS dinamis", color = KyoraMutedForeground, fontSize = 11.sp)
                                 }
-                                Text(formatRupiah(pkg.price), color = WarnaPremium, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(formatRupiah(pkg.price), color = UnguPremiumTerang, fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold)
                             }
 
                             when {
@@ -677,13 +1100,13 @@ fun PremiumScreen(onBack: () -> Unit) {
                                     Box(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(22.dp))
                                             .background(KartuPremium)
                                             .padding(32.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            CircularProgressIndicator(color = WarnaPremium, strokeWidth = 2.5.dp, modifier = Modifier.size(30.dp))
+                                            CircularProgressIndicator(color = UnguPremiumTerang, strokeWidth = 2.5.dp, modifier = Modifier.size(30.dp))
                                             Spacer(Modifier.height(10.dp))
                                             Text("Membuat QRIS dinamis…", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                                         }
@@ -693,193 +1116,195 @@ fun PremiumScreen(onBack: () -> Unit) {
                                     Column(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(22.dp))
                                             .background(Color(0xFFEF4444).copy(alpha = 0.12f))
-                                            .padding(16.dp),
+                                            .padding(18.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         Text(checkoutError!!, color = Color(0xFFF87171), fontSize = 12.5.sp, textAlign = TextAlign.Center)
                                         Spacer(Modifier.height(10.dp))
                                         Button(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(50),
                                             onClick = { scope.launch { buatQrisDinamis(pkg) } },
-                                            colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
+                                            colors = ButtonDefaults.buttonColors(containerColor = UnguPremium, contentColor = Color.White),
                                         ) { Text("Coba Buat QRIS Lagi", fontWeight = FontWeight.Bold) }
                                     }
                                 }
                                 checkout != null -> {
                                     val co = checkout!!
-                                        // Kartu QRIS Dinamis
-                                        Column(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(KartuPremium)
-                                                .padding(14.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Text("Scan QRIS Dinamis", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Spacer(Modifier.height(12.dp))
-                                            val gambar = when (co.packageId) {
-                                                "1m" -> R.drawable.qris_1m
-                                                "2m" -> R.drawable.qris_2m
-                                                "4m" -> R.drawable.qris_4m
-                                                else -> null
-                                            }
-                                            val qr = remember(co.qris) { if (gambar == null) bitmapQr(co.qris) else null }
-                                            if (gambar != null) {
-                                                Image(
-                                                    painterResource(gambar),
-                                                    "QRIS ${formatRupiah(co.amount)}",
-                                                    contentScale = ContentScale.FillWidth,
-                                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)),
-                                                )
-                                            }
-                                            if (qr != null) {
-                                                Column(
-                                                    Modifier
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .background(Color.White)
-                                                        .padding(12.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                ) {
-                                                    Image(qr.asImageBitmap(), "QRIS ${formatRupiah(co.amount)}", modifier = Modifier.size(220.dp))
-                                                    Spacer(Modifier.height(4.dp))
-                                                    Text("Gxyenn · ${formatRupiah(co.amount)}", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                                                    Text("QRIS Dinamis · Nominal Otomatis", color = Color(0xFF475569), fontSize = 10.sp)
-                                                }
-                                            }
-                                            Spacer(Modifier.height(12.dp))
-                                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text("Petunjuk Pembayaran:", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                Text("1. Buka aplikasi e-wallet atau mobile banking yang mendukung QRIS.", color = KyoraMutedForeground, fontSize = 11.sp)
-                                                Text("2. Scan kode QR di atas — nominal ${formatRupiah(co.amount)} terisi otomatis.", color = KyoraMutedForeground, fontSize = 11.sp)
-                                                Text("3. Selesaikan pembayaran, lalu screenshot dan unggah bukti di bawah.", color = KyoraMutedForeground, fontSize = 11.sp)
-                                            }
+                                    // Kartu QRIS Dinamis
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(KartuPremium)
+                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                                            .padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text("Scan QRIS Dinamis", color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(12.dp))
+                                        val gambar = when (co.packageId) {
+                                            "1m" -> R.drawable.qris_1m
+                                            "2m" -> R.drawable.qris_2m
+                                            "4m" -> R.drawable.qris_4m
+                                            else -> null
                                         }
-
-                                        // Upload Bukti Transaksi (Wajib)
-                                        Column(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(KartuPremium)
-                                                .padding(14.dp),
-                                        ) {
-                                            Text("Upload Bukti Transaksi (Wajib)", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                "Bukti transaksi akan diperiksa oleh Developer Utama sebelum Premium diaktifkan.",
-                                                color = KyoraMutedForeground,
-                                                fontSize = 11.sp,
+                                        val qr = remember(co.qris) { if (gambar == null) bitmapQr(co.qris) else null }
+                                        if (gambar != null) {
+                                            Image(
+                                                painterResource(gambar),
+                                                "QRIS ${formatRupiah(co.amount)}",
+                                                contentScale = ContentScale.FillWidth,
+                                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),
                                             )
-                                            Spacer(Modifier.height(10.dp))
-                                            Box(
+                                        }
+                                        if (qr != null) {
+                                            Column(
                                                 Modifier
-                                                    .fillMaxWidth()
-                                                    .height(if (buktiUrl != null) 190.dp else 84.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(Color.White.copy(alpha = 0.03f))
-                                                    .clickable(enabled = !uploadingBukti && !submitting) {
-                                                        pilihGambar.launch("image/*")
-                                                    },
-                                                contentAlignment = Alignment.Center,
+                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .background(Color.White)
+                                                    .padding(12.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
-                                                when {
-                                                    uploadingBukti -> {
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                            CircularProgressIndicator(color = WarnaPremium, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                                                            Spacer(Modifier.width(8.dp))
-                                                            Text("Mengunggah bukti…", color = KyoraForeground, fontSize = 12.sp)
-                                                        }
-                                                    }
-                                                    buktiUrl != null -> {
-                                                        AsyncImage(
-                                                            model = buktiUrl,
-                                                            contentDescription = "Preview bukti transaksi",
-                                                            contentScale = ContentScale.Fit,
-                                                            modifier = Modifier.fillMaxSize().padding(6.dp),
-                                                        )
-                                                    }
-                                                    else -> {
-                                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                            Icon(KyoraIcons.Image, null, tint = WarnaPremium, modifier = Modifier.size(24.dp))
-                                                            Spacer(Modifier.height(4.dp))
-                                                            Text("Pilih foto / screenshot bukti bayar", color = KyoraMutedForeground, fontSize = 12.sp)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            if (buktiUrl != null && !uploadingBukti) {
-                                                Spacer(Modifier.height(6.dp))
-                                                TextButton(
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    onClick = { pilihGambar.launch("image/*") },
-                                                    modifier = Modifier.align(Alignment.End),
-                                                ) {
-                                                    Text("Ganti gambar", color = WarnaPremium, fontSize = 11.5.sp)
-                                                }
-                                            }
-
-                                            pesanStatus?.let {
-                                                Spacer(Modifier.height(6.dp))
-                                                Text(it, color = Color(0xFF4ADE80), fontSize = 11.5.sp)
-                                            }
-                                            pesanError?.let {
-                                                Spacer(Modifier.height(6.dp))
-                                                Text(it, color = Color(0xFFF87171), fontSize = 11.5.sp)
-                                            }
-
-                                            Spacer(Modifier.height(10.dp))
-                                            Button(
-                                                onClick = {
-                                                    val url = buktiUrl ?: return@Button
-                                                    scope.launch {
-                                                        submitting = true
-                                                        pesanError = null
-                                                        pesanStatus = null
-                                                        repo.cloud.premiumRequest(
-                                                            proofUrl = url,
-                                                            packageId = pkg.id,
-                                                            checkoutId = co.checkoutId,
-                                                        )
-                                                            .onSuccess {
-                                                                buktiUrl = null
-                                                                checkout = null
-                                                                langkah = LangkahBeliPremium.PILIH_PAKET
-                                                                muatInfo()
-                                                            }
-                                                            .onFailure {
-                                                                pesanError = it.message ?: "Gagal mengirim pengajuan"
-                                                            }
-                                                        submitting = false
-                                                    }
-                                                },
-                                                enabled = buktiUrl != null && !uploadingBukti && !submitting,
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = WarnaPremium,
-                                                    contentColor = Color.Black,
-                                                    disabledContainerColor = Color.White.copy(alpha = 0.08f),
-                                                    disabledContentColor = KyoraMutedForeground,
-                                                ),
-                                                shape = RoundedCornerShape(10.dp),
-                                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                            ) {
-                                                if (submitting) {
-                                                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                                                    Spacer(Modifier.width(8.dp))
-                                                }
-                                                Text(
-                                                    if (submitting) "Mengirim…" else "Kirim Bukti & Ajukan Verifikasi",
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                )
+                                                Image(qr.asImageBitmap(), "QRIS ${formatRupiah(co.amount)}", modifier = Modifier.size(220.dp))
+                                                Spacer(Modifier.height(4.dp))
+                                                Text("Gxyenn · ${formatRupiah(co.amount)}", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                                Text("QRIS Dinamis · Nominal Otomatis", color = Color(0xFF475569), fontSize = 10.sp)
                                             }
                                         }
+                                        Spacer(Modifier.height(12.dp))
+                                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Petunjuk Pembayaran:", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("1. Buka aplikasi e-wallet atau mobile banking yang mendukung QRIS.", color = KyoraMutedForeground, fontSize = 11.sp)
+                                            Text("2. Scan kode QR di atas — nominal ${formatRupiah(co.amount)} terisi otomatis.", color = KyoraMutedForeground, fontSize = 11.sp)
+                                            Text("3. Selesaikan pembayaran, lalu screenshot dan unggah bukti di bawah.", color = KyoraMutedForeground, fontSize = 11.sp)
+                                        }
+                                    }
+
+                                    // Upload Bukti Transaksi (Wajib)
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(KartuPremium)
+                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                                            .padding(16.dp),
+                                    ) {
+                                        Text("Upload Bukti Transaksi (Wajib)", color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "Bukti transaksi akan diperiksa oleh Developer Utama sebelum Premium diaktifkan.",
+                                            color = KyoraMutedForeground,
+                                            fontSize = 11.sp,
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(if (buktiUrl != null) 190.dp else 92.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(Color.White.copy(alpha = 0.04f))
+                                                .border(1.dp, UnguPremiumTerang.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                                                .clickable(enabled = !uploadingBukti && !submitting) {
+                                                    pilihGambar.launch("image/*")
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            when {
+                                                uploadingBukti -> {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        CircularProgressIndicator(color = UnguPremiumTerang, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text("Mengunggah bukti…", color = KyoraForeground, fontSize = 12.sp)
+                                                    }
+                                                }
+                                                buktiUrl != null -> {
+                                                    AsyncImage(
+                                                        model = buktiUrl,
+                                                        contentDescription = "Preview bukti transaksi",
+                                                        contentScale = ContentScale.Fit,
+                                                        modifier = Modifier.fillMaxSize().padding(6.dp),
+                                                    )
+                                                }
+                                                else -> {
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                        Icon(KyoraIcons.Image, null, tint = UnguPremiumTerang, modifier = Modifier.size(24.dp))
+                                                        Spacer(Modifier.height(4.dp))
+                                                        Text("Pilih foto / screenshot bukti bayar", color = KyoraMutedForeground, fontSize = 12.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (buktiUrl != null && !uploadingBukti) {
+                                            Spacer(Modifier.height(6.dp))
+                                            TextButton(
+                                                shape = RoundedCornerShape(50),
+                                                onClick = { pilihGambar.launch("image/*") },
+                                                modifier = Modifier.align(Alignment.End),
+                                            ) {
+                                                Text("Ganti gambar", color = UnguPremiumTerang, fontSize = 11.5.sp)
+                                            }
+                                        }
+
+                                        pesanStatus?.let {
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(it, color = Color(0xFF4ADE80), fontSize = 11.5.sp)
+                                        }
+                                        pesanError?.let {
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(it, color = Color(0xFFF87171), fontSize = 11.5.sp)
+                                        }
+
+                                        Spacer(Modifier.height(12.dp))
+                                        Button(
+                                            onClick = {
+                                                val url = buktiUrl ?: return@Button
+                                                scope.launch {
+                                                    submitting = true
+                                                    pesanError = null
+                                                    pesanStatus = null
+                                                    repo.cloud.premiumRequest(
+                                                        proofUrl = url,
+                                                        packageId = pkg.id,
+                                                        checkoutId = co.checkoutId,
+                                                    )
+                                                        .onSuccess {
+                                                            buktiUrl = null
+                                                            checkout = null
+                                                            langkah = LangkahBeliPremium.PILIH_PAKET
+                                                            muatInfo()
+                                                        }
+                                                        .onFailure {
+                                                            pesanError = it.message ?: "Gagal mengirim pengajuan"
+                                                        }
+                                                    submitting = false
+                                                }
+                                            },
+                                            enabled = buktiUrl != null && !uploadingBukti && !submitting,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = UnguPremium,
+                                                contentColor = Color.White,
+                                                disabledContainerColor = Color.White.copy(alpha = 0.08f),
+                                                disabledContentColor = KyoraMutedForeground,
+                                            ),
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                                        ) {
+                                            if (submitting) {
+                                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                            }
+                                            Text(
+                                                if (submitting) "Mengirim…" else "Kirim Bukti & Ajukan Verifikasi",
+                                                fontWeight = FontWeight.ExtraBold,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    if (langkah == LangkahBeliPremium.PILIH_PAKET) RiwayatPembelian(i.history)
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -891,30 +1316,40 @@ fun PremiumScreen(onBack: () -> Unit) {
 @Composable
 private fun RiwayatPembelian(daftar: List<PremiumHistoryItem>) {
     if (daftar.isEmpty()) return
-    Text("Riwayat Pembelianmu", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+    Text("Riwayat Pembelianmu", color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
     daftar.forEach { h ->
         val (label, warna) = when (h.status) {
             "approved" -> "Disetujui" to Color(0xFF4ADE80)
             "rejected" -> "Ditolak" to Color(0xFFF87171)
-            else -> "Menunggu Verifikasi" to WarnaPremium
+            else -> "Menunggu Verifikasi" to UnguPremiumTerang
         }
+        val bentuk = RoundedCornerShape(20.dp)
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(bentuk)
                 .background(KartuPremium)
-                .padding(12.dp),
+                .border(1.dp, Color.White.copy(alpha = 0.08f), bentuk)
+                .padding(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${h.packageName} · ${formatRupiah(h.amount)}",
                     color = KyoraForeground,
-                    fontSize = 12.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                Text(label, color = warna, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(warna.copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text(label, color = warna, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
+            Spacer(Modifier.height(4.dp))
             Text("Diajukan: ${formatTanggal(h.createdAt)}", color = KyoraMutedForeground, fontSize = 11.sp)
             if (h.decidedAt > 0L) {
                 Text("Diputuskan: ${formatTanggal(h.decidedAt)}", color = KyoraMutedForeground, fontSize = 11.sp)
