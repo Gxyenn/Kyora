@@ -29,14 +29,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -79,7 +78,6 @@ import com.kyora.app.data.PremiumRequest
 import com.kyora.app.data.PremiumSubscriber
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBackground
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -90,8 +88,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Warna emas khas Premium. */
-val WarnaPremium = Color(0xFFF5B301)
+/** Aksen biru lembut untuk Premium. */
+val WarnaPremium = Color(0xFF7DB4FF)
+
+/** Latar kartu: kebiruan tembus pandang, tanpa bingkai. */
+private val KartuPremium = Color(0xFF7DB4FF).copy(alpha = 0.08f)
 
 private enum class LangkahBeliPremium {
     PILIH_PAKET,
@@ -149,9 +150,8 @@ private fun DaftarBenefitPremium() {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(KyoraCard)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .clip(CutCornerShape(12.dp))
+            .background(KartuPremium)
             .padding(14.dp),
     ) {
         Text(
@@ -201,13 +201,12 @@ fun BannerPremium(
     Box(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(CutCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFFFFD54A), Color(0xFFF5B301), Color(0xFFE08A00)),
+                    listOf(Color(0xFF3B82F6).copy(alpha = 0.34f), Color(0xFF6366F1).copy(alpha = 0.18f)),
                 ),
             )
-            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
             .clickable { onClick() },
     ) {
         // Kilau tipis yang menyapu banner.
@@ -216,7 +215,7 @@ fun BannerPremium(
                 .matchParentSize()
                 .background(
                     Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.32f), Color.Transparent),
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent),
                         start = Offset(geser * 900f, 0f),
                         end = Offset(geser * 900f + 260f, 260f),
                     ),
@@ -235,17 +234,17 @@ fun BannerPremium(
                     Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1A1200).copy(alpha = 0.16f)),
+                        .background(WarnaPremium.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(KyoraIcons.Verified, null, tint = Color(0xFF1A1200), modifier = Modifier.size(20.dp))
+                    Icon(KyoraIcons.Verified, null, tint = WarnaPremium, modifier = Modifier.size(20.dp))
                 }
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     "Unlock Kyora Premium",
-                    color = Color(0xFF1A1200),
+                    color = KyoraForeground,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -253,7 +252,7 @@ fun BannerPremium(
                 )
                 Text(
                     "3× XP · Badge & centang custom · Mulai Rp5.000",
-                    color = Color(0xFF3A2A00),
+                    color = KyoraMutedForeground,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -263,8 +262,8 @@ fun BannerPremium(
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF1A1200))
+                    .clip(CutCornerShape(7.dp))
+                    .background(WarnaPremium.copy(alpha = 0.22f))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
                 Text("Beli", color = WarnaPremium, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
@@ -410,15 +409,15 @@ fun PremiumScreen(onBack: () -> Unit) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(CutCornerShape(12.dp))
                             .background(Color(0xFFEF4444).copy(alpha = 0.12f))
-                            .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(errorInfo!!, color = Color(0xFFF87171), fontSize = 12.5.sp, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
                         Button(
+                            shape = CutCornerShape(10.dp),
                             onClick = { scope.launch { muatInfo() } },
                             colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
                         ) { Text("Coba Lagi", fontWeight = FontWeight.Bold) }
@@ -430,9 +429,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(CutCornerShape(12.dp))
                                 .background(Color(0xFF22C55E).copy(alpha = 0.12f))
-                                .border(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                                 .padding(14.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -462,9 +460,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(CutCornerShape(14.dp))
                                 .background(WarnaPremium.copy(alpha = 0.10f))
-                                .border(1.dp, WarnaPremium.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                                 .padding(16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -506,16 +503,17 @@ fun PremiumScreen(onBack: () -> Unit) {
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(180.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(CutCornerShape(8.dp))
                                             .background(Color.Black.copy(alpha = 0.25f)),
                                     )
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
-                            OutlinedButton(
+                            Button(
                                 onClick = { scope.launch { muatInfo() } },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium.copy(alpha = 0.16f)),
+                                shape = CutCornerShape(8.dp),
                             ) {
                                 Text("Segarkan Status", color = WarnaPremium, fontWeight = FontWeight.Bold)
                             }
@@ -527,9 +525,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(CutCornerShape(10.dp))
                                     .background(Color(0xFFEF4444).copy(alpha = 0.12f))
-                                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                                     .padding(12.dp),
                             ) {
                                 Text(
@@ -563,14 +560,9 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(CutCornerShape(12.dp))
                                         .background(
-                                            if (terpilih) WarnaPremium.copy(alpha = 0.14f) else KyoraCard,
-                                        )
-                                        .border(
-                                            width = if (terpilih) 2.dp else 1.dp,
-                                            color = if (terpilih) WarnaPremium else Color.White.copy(alpha = 0.10f),
-                                            shape = RoundedCornerShape(16.dp),
+                                            if (terpilih) WarnaPremium.copy(alpha = 0.14f) else KartuPremium,
                                         )
                                         .clickable { selectedPkg = pkg }
                                         .padding(14.dp),
@@ -609,7 +601,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Black,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(50))
+                                                        .clip(CutCornerShape(7.dp))
                                                         .background(WarnaPremium)
                                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                                 )
@@ -651,7 +643,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 disabledContainerColor = Color.White.copy(alpha = 0.08f),
                                 disabledContentColor = KyoraMutedForeground,
                             ),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = CutCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) {
                             Text(
@@ -671,9 +663,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(KyoraCard)
-                                    .border(1.dp, WarnaPremium.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                    .clip(CutCornerShape(10.dp))
+                                    .background(KartuPremium)
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -689,8 +680,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                                     Box(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(KyoraCard)
+                                            .clip(CutCornerShape(14.dp))
+                                            .background(KartuPremium)
                                             .padding(32.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -705,15 +696,15 @@ fun PremiumScreen(onBack: () -> Unit) {
                                     Column(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(18.dp))
+                                            .clip(CutCornerShape(14.dp))
                                             .background(Color(0xFFEF4444).copy(alpha = 0.12f))
-                                            .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f), RoundedCornerShape(18.dp))
                                             .padding(16.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         Text(checkoutError!!, color = Color(0xFFF87171), fontSize = 12.5.sp, textAlign = TextAlign.Center)
                                         Spacer(Modifier.height(10.dp))
                                         Button(
+                                            shape = CutCornerShape(10.dp),
                                             onClick = { scope.launch { buatQrisDinamis(pkg) } },
                                             colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
                                         ) { Text("Coba Buat QRIS Lagi", fontWeight = FontWeight.Bold) }
@@ -725,9 +716,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                                         Column(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(18.dp))
-                                                .background(KyoraCard)
-                                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                                .clip(CutCornerShape(14.dp))
+                                                .background(KartuPremium)
                                                 .padding(14.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
@@ -737,7 +727,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                             if (qr != null) {
                                                 Column(
                                                     Modifier
-                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .clip(CutCornerShape(12.dp))
                                                         .background(Color.White)
                                                         .padding(12.dp),
                                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -761,9 +751,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                                         Column(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(18.dp))
-                                                .background(KyoraCard)
-                                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                                .clip(CutCornerShape(14.dp))
+                                                .background(KartuPremium)
                                                 .padding(14.dp),
                                         ) {
                                             Text("Upload Bukti Transaksi (Wajib)", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -778,9 +767,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                                                 Modifier
                                                     .fillMaxWidth()
                                                     .height(if (buktiUrl != null) 190.dp else 84.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clip(CutCornerShape(10.dp))
                                                     .background(Color.White.copy(alpha = 0.03f))
-                                                    .border(1.dp, WarnaPremium.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                                                     .clickable(enabled = !uploadingBukti && !submitting) {
                                                         pilihGambar.launch("image/*")
                                                     },
@@ -814,6 +802,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                             if (buktiUrl != null && !uploadingBukti) {
                                                 Spacer(Modifier.height(6.dp))
                                                 TextButton(
+                                                    shape = CutCornerShape(10.dp),
                                                     onClick = { pilihGambar.launch("image/*") },
                                                     modifier = Modifier.align(Alignment.End),
                                                 ) {
@@ -862,7 +851,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                                     disabledContainerColor = Color.White.copy(alpha = 0.08f),
                                                     disabledContentColor = KyoraMutedForeground,
                                                 ),
-                                                shape = RoundedCornerShape(14.dp),
+                                                shape = CutCornerShape(10.dp),
                                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                                             ) {
                                                 if (submitting) {
@@ -901,9 +890,8 @@ private fun RiwayatPembelian(daftar: List<PremiumHistoryItem>) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(KyoraCard)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .clip(CutCornerShape(10.dp))
+                .background(KartuPremium)
                 .padding(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1020,8 +1008,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                 Box(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (aktif) WarnaPremium else KyoraCard)
+                        .clip(CutCornerShape(8.dp))
+                        .background(if (aktif) WarnaPremium else KartuPremium)
                         .clickable { tabUtama = idx }
                         .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
@@ -1048,10 +1036,12 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         placeholder = { Text("Cari nama, #id, atau paket…", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CutCornerShape(8.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = WarnaPremium,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = KartuPremium,
+                            unfocusedContainerColor = KartuPremium,
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
@@ -1059,7 +1049,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                     Button(
                         onClick = { scope.launch { muatTransaksi() } },
                         colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CutCornerShape(8.dp),
                         modifier = Modifier.height(52.dp),
                     ) { Text("Cari", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
@@ -1077,13 +1067,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         val aktif = filterStatus == st
                         Box(
                             Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (aktif) WarnaPremium.copy(alpha = 0.22f) else KyoraCard)
-                                .border(
-                                    1.dp,
-                                    if (aktif) WarnaPremium else Color.White.copy(alpha = 0.08f),
-                                    RoundedCornerShape(50),
-                                )
+                                .clip(CutCornerShape(7.dp))
+                                .background(if (aktif) WarnaPremium.copy(alpha = 0.22f) else KartuPremium)
                                 .clickable { filterStatus = st }
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                         ) {
@@ -1135,9 +1120,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(KyoraCard)
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                                    .clip(CutCornerShape(12.dp))
+                                    .background(KartuPremium)
                                     .padding(12.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1168,7 +1152,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                     }
                                     Box(
                                         Modifier
-                                            .clip(RoundedCornerShape(50))
+                                            .clip(CutCornerShape(7.dp))
                                             .background(statusColor.copy(alpha = 0.16f))
                                             .padding(horizontal = 9.dp, vertical = 4.dp),
                                     ) {
@@ -1219,11 +1203,12 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(140.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(CutCornerShape(8.dp))
                                         .background(Color.Black.copy(alpha = 0.25f))
                                         .clickable { previewBuktiUrl = r.proofUrl },
                                 )
                                 TextButton(
+                                    shape = CutCornerShape(10.dp),
                                     onClick = { previewBuktiUrl = r.proofUrl },
                                     modifier = Modifier.align(Alignment.End),
                                 ) {
@@ -1237,7 +1222,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                             onClick = { confirmApprove = r },
                                             enabled = !sibuk,
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E), contentColor = Color.Black),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = CutCornerShape(8.dp),
                                             modifier = Modifier.weight(1f).height(40.dp),
                                         ) { Text("Approve", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) }
                                         Button(
@@ -1247,7 +1232,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                             },
                                             enabled = !sibuk,
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White),
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = CutCornerShape(8.dp),
                                             modifier = Modifier.weight(1f).height(40.dp),
                                         ) { Text("Tolak", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) }
                                     }
@@ -1268,10 +1253,12 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         placeholder = { Text("Cari pengguna Premium…", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CutCornerShape(8.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = WarnaPremium,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = KartuPremium,
+                            unfocusedContainerColor = KartuPremium,
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
@@ -1279,7 +1266,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                     Button(
                         onClick = { scope.launch { muatSubscribers() } },
                         colors = ButtonDefaults.buttonColors(containerColor = WarnaPremium, contentColor = Color.Black),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CutCornerShape(8.dp),
                         modifier = Modifier.height(52.dp),
                     ) { Text("Cari", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
@@ -1322,9 +1309,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(KyoraCard)
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                                    .clip(CutCornerShape(12.dp))
+                                    .background(KartuPremium)
                                     .padding(12.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1348,7 +1334,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                     }
                                     Box(
                                         Modifier
-                                            .clip(RoundedCornerShape(50))
+                                            .clip(CutCornerShape(7.dp))
                                             .background(statusColor.copy(alpha = 0.16f))
                                             .padding(horizontal = 9.dp, vertical = 4.dp),
                                     ) {
@@ -1414,6 +1400,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     // Dialog Konfirmasi Approve
     confirmApprove?.let { req ->
         AlertDialog(
+            shape = CutCornerShape(10.dp),
             onDismissRequest = { confirmApprove = null },
             containerColor = Color(0xFF151226),
             title = { Text("Setujui Transaksi?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
@@ -1426,6 +1413,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
             },
             confirmButton = {
                 Button(
+                    shape = CutCornerShape(10.dp),
                     onClick = {
                         confirmApprove = null
                         scope.launch {
@@ -1450,6 +1438,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     // Dialog Konfirmasi Tolak + Alasan Penolakan
     confirmReject?.let { req ->
         AlertDialog(
+            shape = CutCornerShape(10.dp),
             onDismissRequest = { confirmReject = null },
             containerColor = Color(0xFF151226),
             title = { Text("Tolak Transaksi?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
@@ -1468,8 +1457,10 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFFEF4444),
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = KartuPremium,
+                            unfocusedContainerColor = KartuPremium,
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
@@ -1478,6 +1469,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
             },
             confirmButton = {
                 Button(
+                    shape = CutCornerShape(10.dp),
                     onClick = {
                         val alasan = rejectReason.trim()
                         if (alasan.isEmpty()) return@Button

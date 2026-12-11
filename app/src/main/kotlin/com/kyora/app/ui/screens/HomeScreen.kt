@@ -338,7 +338,7 @@ fun HomeScreen(
                 item { Reveal("hero", delayMs = 120, gaya = GayaReveal.Zoom) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
 
-            // Banner kuning "Unlock Kyora Premium" → ukurannya sama dengan banner Global Chat, langsung buka halaman Premium.
+            // Banner "Unlock Kyora Premium" → ukurannya sama dengan banner Global Chat, langsung buka halaman Premium.
             item {
                 Reveal("premium", delayMs = 150, gaya = GayaReveal.Zoom) {
                     com.kyora.app.ui.components.BannerPremium(
