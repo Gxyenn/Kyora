@@ -427,9 +427,9 @@ fun ChatBubble(
                     )
                     // Di dalam chat: nama / #id / level / badge menurun, rapat, rata ke sisi pengirim.
                     Column(
-                        modifier = Modifier.padding(top = 1.dp),
+                        modifier = Modifier.padding(top = 1.5.dp),
                         horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.5.dp),
                     ) {
                         if (authorPublicId.isNotBlank()) {
                             KyoraIdChip(authorPublicId, fontSize = 7f)

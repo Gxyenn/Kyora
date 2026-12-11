@@ -157,6 +157,19 @@ private fun Lambang(
     )
 }
 
+/**
+ * Gaya teks **rapat** untuk nama / #id / level: tanpa padding font bawaan dan tinggi baris pas
+ * ukuran huruf, supaya tumpukan identitas (nama, id, level, badge) tidak berjarak lebar.
+ */
+fun gayaTeksRapat(fontSize: Float): androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle(
+    lineHeight = (fontSize * 1.15f).sp,
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    ),
+)
+
 /** Warna centang biru verifikasi. */
 val WarnaCentangBiru = Color(0xFF1D9BF0)
 
@@ -204,6 +217,7 @@ fun NamaBercentang(
             fontWeight = fontWeight,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            style = gayaTeksRapat(fontSize),
             modifier = Modifier.weight(1f, fill = false),
         )
         if (centang != null) {
@@ -370,6 +384,7 @@ fun KyoraIdChip(id: String, modifier: Modifier = Modifier, fontSize: Float = 8f)
         fontSize = (fontSize + 1.5f).sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
+        style = gayaTeksRapat(fontSize + 1.5f),
         modifier = modifier,
     )
 }
@@ -389,9 +404,9 @@ fun BarisBadge(
     lencana: @Composable () -> Unit = {},
 ) {
     androidx.compose.foundation.layout.FlowRow(
-        modifier = modifier.padding(top = 3.dp),
+        modifier = modifier.padding(top = 1.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp, if (rataKanan) Alignment.End else Alignment.Start),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
         if (publicId.isNotBlank()) {
             Box(Modifier.align(Alignment.CenterVertically)) { KyoraIdChip(publicId, fontSize = 7.5f) }
@@ -430,7 +445,7 @@ fun UserNameWithRole(
     donorRank: Int = 0,
 ) {
     // Menurun seperti di dalam chat: nama / #id / level / badge, rapat.
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
         NamaBercentang(
             name = name,
             centang = warnaCentang(isOwner, role, tag, devTagStyle, adminTagStyle, userId),

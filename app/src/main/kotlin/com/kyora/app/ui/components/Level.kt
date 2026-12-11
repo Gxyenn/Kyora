@@ -563,9 +563,9 @@ fun LevelChip(userId: String, modifier: Modifier = Modifier, fontSize: Float = 9
             "Lv.$level",
             color = lerp(t.warna, Color.White, 0.65f),
             fontSize = fontSize.sp,
-            lineHeight = (fontSize * 1.2f).sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
+            style = gayaTeksRapat(fontSize),
         )
     }
 }
