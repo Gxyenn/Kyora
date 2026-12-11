@@ -178,9 +178,11 @@ fun warnaCentang(
     val gayaAdmin = catatan?.adminTagStyle?.ifBlank { null } ?: adminTagStyle
     val gayaDev = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
     val developer = isOwner || catatan?.developer == true || t.trim().equals("developer", ignoreCase = true)
-    val admin = (catatan?.role ?: role) == UserRole.ADMIN && (t.isNotBlank() || gayaAdmin.isNotBlank())
+    // Semua admin selalu bercentang (dulu hanya admin yang punya label/gaya → banyak admin tanpa centang).
+    val admin = (catatan?.role ?: role) == UserRole.ADMIN
     if (!developer && !admin) return null
-    return warnaCentangDariGaya(if (developer) gayaDev else gayaAdmin)
+    val gaya = if (developer) gayaDev else gayaAdmin
+    return if (gaya.isBlank()) WarnaCentangBiru else warnaCentangDariGaya(gaya)
 }
 
 /** Nama + centang biru di sampingnya (bila terverifikasi). Nama dipotong `…` bila panjang. */

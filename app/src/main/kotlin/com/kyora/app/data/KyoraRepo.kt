@@ -782,6 +782,33 @@ class KyoraRepo(context: Context) {
         return refreshUpdateInfo()
     }
 
+    /* ------------------------------------------ jeda ganti profil 24 jam (lokal) ---- */
+
+    /** Jeda antar-perubahan nama, foto, dan background: 1× per 24 jam, dicatat di perangkat. */
+    private val JEDA_GANTI_MS = 24L * 60 * 60 * 1000
+
+    private fun kunciJeda(jenis: String): String = "jeda_ganti_${jenis}_${currentUser?.id ?: "anon"}"
+
+    /** Sisa jeda (ms) sebelum [jenis] ("nama", "foto", "background") boleh diganti lagi; 0 = boleh. */
+    fun sisaJedaGanti(jenis: String): Long {
+        val terakhir = prefs.getLong(kunciJeda(jenis), 0L)
+        if (terakhir <= 0L) return 0L
+        return (terakhir + JEDA_GANTI_MS - System.currentTimeMillis()).coerceAtLeast(0L)
+    }
+
+    private fun catatGanti(jenis: String) {
+        prefs.edit().putLong(kunciJeda(jenis), System.currentTimeMillis()).apply()
+    }
+
+    private fun gagalJeda(jenis: String, label: String): Result<Unit>? {
+        val sisa = sisaJedaGanti(jenis)
+        if (sisa <= 0L) return null
+        val jam = sisa / 3_600_000L
+        val menit = (sisa % 3_600_000L) / 60_000L
+        val teks = if (jam > 0) "$jam jam $menit menit" else "${menit.coerceAtLeast(1)} menit"
+        return Result.failure(ApiException("$label hanya bisa diganti 1× per 24 jam. Coba lagi dalam $teks."))
+    }
+
     /**
      * Ubah nama tampilan.
      *
@@ -792,6 +819,8 @@ class KyoraRepo(context: Context) {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
         val bersih = name.trim()
         if (bersih.isBlank()) return Result.failure(ApiException("Nama tidak boleh kosong"))
+        if (bersih == user.username) return Result.success(Unit)
+        gagalJeda("nama", "Nama")?.let { return it }
         val updated = user.copy(username = bersih)
         return cloud.upsertProfile(updated)
             .map { tersimpan ->
@@ -799,6 +828,7 @@ class KyoraRepo(context: Context) {
                 currentUser = tersimpan.copy(
                     nameChangeAvailableAt = tersimpan.nameChangeAvailableAt,
                 )
+                catatGanti("nama")
             }
             .recoverCatching { err ->
                 throw err
@@ -895,7 +925,9 @@ class KyoraRepo(context: Context) {
      */
     suspend fun gantiAvatar(url: String): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
-        return cloud.updateAvatar(user, url).map { tersimpan -> currentUser = tersimpan }
+        if (url == user.avatarUrl) return Result.success(Unit)
+        gagalJeda("foto", "Foto profil")?.let { return it }
+        return cloud.updateAvatar(user, url).map { tersimpan -> currentUser = tersimpan; catatGanti("foto") }
     }
 
     /** Simpan / lepas background kartu profil, termasuk blur, jenis media, dan transformasi. */
@@ -908,8 +940,11 @@ class KyoraRepo(context: Context) {
         shiftY: Float = 0f,
     ): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        // Hanya mengganti gambar/video yang kena jeda; atur blur/posisi tetap bebas.
+        val gantiMedia = url != user.backgroundUrl
+        if (gantiMedia) gagalJeda("background", "Background")?.let { return it }
         return cloud.updateBackground(user, url, blur, type, scale, shiftX, shiftY)
-            .map { tersimpan -> currentUser = tersimpan }
+            .map { tersimpan -> currentUser = tersimpan; if (gantiMedia) catatGanti("background") }
     }
 
     /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */
@@ -1311,14 +1346,8 @@ class KyoraRepo(context: Context) {
      */
     suspend fun refreshInbox(): InboxState {
         if (!cloud.configured || !isSignedIn) return inbox
-        if (NotifikasiLokal.imporSelesai(prefsNotif)) return inbox
-        cloud.inbox().onSuccess {
-            inbox = it
-            // Baris lama dipindahkan ke daftar lokal supaya lonceng beranda tidak kehilangan isinya.
-            if (it.replies.isNotEmpty()) imporNotifikasiLama(it.replies)
-            // Server sudah menjawab; menandai selesai supaya tidak diulang lagi.
-            NotifikasiLokal.tandaiImporSelesai(prefsNotif)
-        }
+        // Notifikasi komentar sepenuhnya lokal: tidak ada lagi impor/baca dari database.
+        if (!NotifikasiLokal.imporSelesai(prefsNotif)) NotifikasiLokal.tandaiImporSelesai(prefsNotif)
         return inbox
     }
 

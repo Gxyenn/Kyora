@@ -73,7 +73,7 @@ data class GayaTagDev(
     /** Bentuk tersimpan di server: `warna.bentuk.ikon[.tema][.bingkai]`, mis. `violet.pita.star.aurora.glow`. */
     val kode: String get() = buildString {
         append(warna.id); append('.'); append(bentuk.id); append('.'); append(ikon.id)
-        if (tema != null || bingkai != null) { append('.'); append(tema?.id ?: "klasik") }
+        if (tema != null || bingkai != null || centang != "biru") { append('.'); append(tema?.id ?: "klasik") }
         if (bingkai != null || centang != "biru") { append('.'); append(bingkai?.id ?: "bawaan") }
         if (centang != "biru") { append(".c-"); append(centang) }
     }
@@ -221,7 +221,7 @@ fun gayaTagDev(kode: String?): GayaTagDev {
     val idWarna = ALIAS_WARNA[bagian.getOrNull(0)] ?: bagian.getOrNull(0)
     val tema = bagian.getOrNull(3)?.takeIf { it.isNotBlank() && it != "klasik" }
         ?.let { id -> (TEMA_TAG_DEV + TEMA_TAG_DEV_UTAMA).firstOrNull { it.id == id } }
-    val bingkai = bagian.getOrNull(4)?.takeIf { it.isNotBlank() && it != "bawaan" }
+    val bingkai = bagian.getOrNull(4)?.takeIf { it.isNotBlank() && it != "bawaan" && !it.startsWith("c-") }
         ?.let { id -> BingkaiTagDev.entries.firstOrNull { it.id == id } }
     return GayaTagDev(
         warna = WARNA_TAG_DEV.firstOrNull { it.id == idWarna } ?: WARNA_TAG_DEV.first(),
@@ -230,7 +230,8 @@ fun gayaTagDev(kode: String?): GayaTagDev {
         ikon = IKON_TAG_DEV.first(),
         tema = tema,
         bingkai = bingkai,
-        centang = bagian.getOrNull(5)?.removePrefix("c-")
+        // Cari bagian "c-…" di posisi mana pun: kode lama yang tersimpan bergeser tetap terbaca.
+        centang = bagian.lastOrNull { it.startsWith("c-") }?.removePrefix("c-")
             ?.takeIf { id -> id == "off" || WARNA_CENTANG.any { it.first == id } } ?: "biru",
     )
 }

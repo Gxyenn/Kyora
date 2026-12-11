@@ -148,17 +148,9 @@ fun NotificationSheet(
             }
         }
 
-        // Pintu masuk ke percakapan: satu baris, bukan daftar campuran. Dengan begitu lonceng
-        // tetap khusus komentar, sementara chat tetap bisa dijangkau dari sini.
-        Spacer(Modifier.height(10.dp))
-        ChatManagerEntry(
-            unread = com.kyora.app.KyoraApplication.repo.unread.chat,
-            onClick = onOpenChatManager,
-        )
-
         Spacer(Modifier.height(10.dp))
         Text(
-            "Pesan muncul otomatis — daftar ini diperbarui berkala setiap beberapa detik.",
+            "Notifikasi komentar disimpan di perangkat ini saja.",
             color = KyoraMutedForeground.copy(alpha = 0.8f),
             fontSize = 9.5.sp,
         )
