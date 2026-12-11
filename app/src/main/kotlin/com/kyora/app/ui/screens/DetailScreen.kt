@@ -973,15 +973,33 @@ private fun CollapsibleRail(
     }
 }
 
-/** Deretan horizontal kartu poster besar (terkait / rekomendasi). */
+/** Berapa anime terkait / rekomendasi yang tampil sebelum "Lihat semua". */
+private const val RELASI_RINGKAS = 4
+
+/** Daftar anime terkait / rekomendasi memakai kartu daftar kompak yang sama dengan Home. */
 @Composable
 private fun RelatedRail(list: List<Anime>, onOpen: (Anime) -> Unit) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(end = 4.dp),
+    var semua by remember { mutableStateOf(false) }
+    val tampil = if (semua) list else list.take(RELASI_RINGKAS)
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(list, key = { it.slug }) { anime ->
-            RelatedCard(anime) { onOpen(anime) }
+        tampil.forEach { anime ->
+            com.kyora.app.ui.components.AnimeListRow(
+                anime = anime,
+                onClick = { onOpen(anime) },
+                tepi = 0.dp,
+                kompak = true,
+            )
+        }
+        if (list.size > RELASI_RINGKAS) {
+            SeeAllButton(
+                expanded = semua,
+                remaining = list.size - RELASI_RINGKAS,
+                satuan = "anime",
+                onClick = { semua = !semua },
+            )
         }
     }
 }
@@ -1617,7 +1635,7 @@ internal fun menitDetik(ms: Long): String {
 
 /** Tombol buka/tutup daftar episode, dengan label yang menyebut keadaannya. */
 @Composable
-private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit) {
+private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit, satuan: String = "episode") {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1629,7 +1647,7 @@ private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (expanded) "Tampilkan lebih sedikit" else "Lihat semua · $remaining episode lagi",
+            if (expanded) "Tampilkan lebih sedikit" else "Lihat semua · $remaining $satuan lagi",
             color = KyoraPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,

@@ -197,6 +197,11 @@ fun AnimeListRow(
     index: Int? = null,
     /** Jarak kiri-kanan; 0 bila layar pemakai sudah punya jarak tepi sendiri. */
     tepi: androidx.compose.ui.unit.Dp = 13.dp,
+    /**
+     * Varian kompak: teks dan chip lebih kecil, isi naik ke atas dan sisa tinggi poster dibiarkan
+     * lega di bawah. Sinopsis boleh 3 baris, jadi kalau panjang kartu tetap terisi dan menyesuaikan.
+     */
+    kompak: Boolean = false,
 ) {
     val shape = RoundedCornerShape(LIST_CARD_RADIUS)
     val judul = com.kyora.app.data.judulTampil(anime)
@@ -259,35 +264,37 @@ fun AnimeListRow(
             Modifier
                 .weight(1f)
                 .heightIn(min = LIST_POSTER_H)
-                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(start = 12.dp, end = 12.dp, top = if (kompak) 9.dp else 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (kompak) 4.dp else 5.dp),
         ) {
             val status = anime.status?.takeIf { it.isNotBlank() }
             val tanggal = anime.tanggal?.takeIf { it.isNotBlank() }
-            if (jumlahEps != null || status != null || tanggal != null) {
+            val relasi = if (kompak) anime.relation?.takeIf { it.isNotBlank() } else null
+            if (relasi != null || jumlahEps != null || status != null || tanggal != null) {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    jumlahEps?.let { CardInfoTag(it) }
-                    status?.let { CardInfoTag(it.trim()) }
+                    relasi?.let { CardInfoTag(it.trim(), kecil = kompak) }
+                    jumlahEps?.let { CardInfoTag(it, kecil = kompak) }
+                    status?.let { CardInfoTag(it.trim(), kecil = kompak) }
                     Spacer(Modifier.weight(1f))
-                    tanggal?.let { CardInfoTag(it.trim()) }
+                    tanggal?.let { CardInfoTag(it.trim(), kecil = kompak) }
                 }
             }
             Text(
                 judul,
                 color = KyoraForeground,
-                fontSize = 16.sp,
+                fontSize = if (kompak) 14.5.sp else 16.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 20.sp,
+                lineHeight = if (kompak) 18.sp else 20.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (anime.genres.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    anime.genres.take(2).forEach { CardInfoTag(it, netral = true) }
+                    anime.genres.take(2).forEach { CardInfoTag(it, netral = true, kecil = kompak) }
                 }
             }
             val studio = anime.studio?.takeIf { it.isNotBlank() }
@@ -298,27 +305,27 @@ fun AnimeListRow(
                         Text(
                             it,
                             color = KyoraMutedForeground,
-                            fontSize = 12.5.sp,
+                            fontSize = if (kompak) 11.5.sp else 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                     if (studio != null && skor != null) {
-                        Text("  •  ", color = KyoraMutedForeground, fontSize = 12.5.sp)
+                        Text("  •  ", color = KyoraMutedForeground, fontSize = if (kompak) 11.5.sp else 12.5.sp)
                     }
                     skor?.let {
                         Icon(
                             KyoraIcons.Star,
                             contentDescription = "Skor",
                             tint = KyoraGold,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(if (kompak) 12.dp else 14.dp),
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             formatScore(it),
                             color = KyoraForeground,
-                            fontSize = 12.5.sp,
+                            fontSize = if (kompak) 11.5.sp else 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -328,9 +335,9 @@ fun AnimeListRow(
                 Text(
                     it,
                     color = KyoraMutedForeground,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 2,
+                    fontSize = if (kompak) 11.5.sp else 12.5.sp,
+                    lineHeight = if (kompak) 16.sp else 18.sp,
+                    maxLines = if (kompak) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -340,17 +347,17 @@ fun AnimeListRow(
 
 /** Tag kecil di baris daftar — netral, tidak mengotori poster. */
 @Composable
-private fun CardInfoTag(text: String, netral: Boolean = false) {
+private fun CardInfoTag(text: String, netral: Boolean = false, kecil: Boolean = false) {
     Text(
         text,
         color = if (netral) KyoraMutedForeground else com.kyora.app.ui.theme.KyoraTagTeks,
-        fontSize = 10.5.sp,
+        fontSize = if (kecil) 9.5.sp else 10.5.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(com.kyora.app.ui.theme.KyoraTagIsi)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(horizontal = if (kecil) 8.dp else 10.dp, vertical = if (kecil) 2.dp else 3.dp),
     )
 }
 
