@@ -170,6 +170,11 @@ fun gayaTeksRapat(fontSize: Float): androidx.compose.ui.text.TextStyle = android
     ),
 )
 
+/** Tag yang diberikan server ke pemegang Premium aktif. */
+const val TAG_PREMIUM = "PREMIUM"
+
+fun adalahTagPremium(tag: String?): Boolean = tag.orEmpty().trim().equals(TAG_PREMIUM, ignoreCase = true)
+
 /** Warna centang biru verifikasi. */
 val WarnaCentangBiru = Color(0xFF1D9BF0)
 
@@ -192,7 +197,7 @@ fun warnaCentang(
     val gayaDev = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
     val developer = isOwner || catatan?.developer == true || t.trim().equals("developer", ignoreCase = true)
     // Semua admin selalu bercentang (dulu hanya admin yang punya label/gaya → banyak admin tanpa centang).
-    val admin = (catatan?.role ?: role) == UserRole.ADMIN
+    val admin = (catatan?.role ?: role) == UserRole.ADMIN || adalahTagPremium(t)
     if (!developer && !admin) return null
     val gaya = if (developer) gayaDev else gayaAdmin
     return if (gaya.isBlank()) WarnaCentangBiru else warnaCentangDariGaya(gaya)
@@ -282,8 +287,11 @@ fun LencanaPeran(
         tag.trim().equals("developer", ignoreCase = true)
     // Admin hanya mendapat lencana bila memang punya label/gaya pita. Tag atau gaya yang kosong
     // tidak boleh menghasilkan badge apa pun (dulu selalu jatuh ke pita ADMIN bawaan).
-    val admin = !hanyaPeringkat && (catatan?.role ?: role) == UserRole.ADMIN &&
-        (tag.isNotBlank() || adminTagStyle.isNotBlank())
+    // Premium memakai pita & gaya seperti moderator (gaya di adminTagStyle), tanpa panel admin.
+    val admin = !hanyaPeringkat && (
+        ((catatan?.role ?: role) == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank())) ||
+            adalahTagPremium(tag)
+        )
     val peranTampil = !hanyaPeringkat && (developer || admin)
     val tagPeringkatAktif = tagPeringkat(levelRankEfektif, donorRankEfektif)
     if (!peranTampil && tagPeringkatAktif == null) return

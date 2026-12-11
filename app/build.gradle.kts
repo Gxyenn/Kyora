@@ -79,8 +79,8 @@ android {
         // Skema ini harus SAMA dengan yang dipakai Edge Function saat membaca tag rilis
         // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
         //
-        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 27109
-        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.71.9"
+        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 27200
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.72.0"
     }
 
     signingConfigs {
@@ -170,6 +170,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
 
     implementation("androidx.core:core-ktx:1.15.0")
+    // QRIS Premium (QR bernominal digambar di perangkat).
+    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.activity:activity-compose:1.9.3")
 
     implementation("androidx.compose.ui:ui")

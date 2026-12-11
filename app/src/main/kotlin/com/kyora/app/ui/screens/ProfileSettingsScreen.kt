@@ -150,6 +150,9 @@ fun ProfileSettingsScreen(
     val adalahDev = pemilik || user?.isDeveloper == true ||
         user?.tag.orEmpty().trim().equals("developer", ignoreCase = true)
     val bolehAturTag = adalahDev || user?.role == com.kyora.app.data.UserRole.ADMIN
+    // Premium aktif: boleh merakit badge & warna centang sendiri (tanpa bingkai/panel admin).
+    val premiumAktif = (user?.premiumUntil ?: 0L) > System.currentTimeMillis()
+    val bolehAturBadge = bolehAturTag || premiumAktif
     // Developer menyimpan gayanya di devTagStyle; Admin di adminTagStyle (terpisah).
     val kodeAwalTag = if (adalahDev) user?.devTagStyle else user?.adminTagStyle?.ifBlank { null } ?: "azure.kapsul.perisai"
     var tagTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalTag).kode) }
@@ -342,7 +345,7 @@ fun ProfileSettingsScreen(
                 repo.updateUsername(namaBaru.trim())
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan nama" }
             }
-            if (gagalPesan == null && bolehAturTag && tagDipilih.kode != tagTersimpan) {
+            if (gagalPesan == null && bolehAturBadge && tagDipilih.kode != tagTersimpan) {
                 repo.simpanGayaTagDev(tagDipilih.kode, adalahDev)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan tag" }
             }
@@ -709,7 +712,7 @@ fun ProfileSettingsScreen(
             if (editTab == 1) {
             // Pengaturan badge: rakit sendiri (warna, bentuk, centang), lihat preview, lalu Simpan.
             // Tidak ada lagi paket khusus Admin/Developer — semua pemilik badge punya pilihan sama.
-            if (bolehAturTag) {
+            if (bolehAturBadge) {
                 item {
                     KartuBagian(
                         KyoraIcons.Verified,

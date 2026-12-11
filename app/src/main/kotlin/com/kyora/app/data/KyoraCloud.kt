@@ -1160,6 +1160,53 @@ class KyoraCloud {
         Unit
     }
 
+    /* ---------------------------------------------------------------- premium ---- */
+
+    /** Info Premium milik sendiri, termasuk QRIS bernominal Rp5.000. */
+    suspend fun premiumInfo(): Result<PremiumInfo> = runCatching {
+        val o = call("GET", "/premium").optJSONObject("data") ?: JSONObject()
+        PremiumInfo(
+            price = o.optInt("price", 5000),
+            days = o.optInt("days", 30),
+            qris = o.optString("qris"),
+            active = o.optBoolean("active", false),
+            until = o.optLong("until", 0L),
+            pending = o.optBoolean("pending", false),
+        )
+    }
+
+    /** Kirim bukti bayar Premium — menunggu approve Developer utama. */
+    suspend fun premiumRequest(proofUrl: String, note: String = ""): Result<Unit> = runCatching {
+        call("POST", "/premium/request", JSONObject().put("proof_url", proofUrl).put("note", note))
+        Unit
+    }
+
+    /** Daftar permintaan Premium (khusus Developer utama). */
+    suspend fun premiumRequests(status: String = "pending"): Result<List<PremiumRequest>> = runCatching {
+        val a = call("GET", "/premium/requests?status=${enc(status)}").optJSONArray("data") ?: JSONArray()
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            PremiumRequest(
+                id = o.optString("id"),
+                userId = o.optString("user_id"),
+                name = o.optString("name"),
+                publicId = o.optString("public_id"),
+                avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+                proofUrl = o.optString("proof_url"),
+                note = o.optString("note"),
+                amount = o.optInt("amount", 5000),
+                createdAt = o.optLong("created_at", 0L),
+                premiumUntil = o.optLong("premium_until", 0L),
+            )
+        }
+    }
+
+    /** Approve (+30 hari) atau tolak permintaan Premium. */
+    suspend fun premiumDecide(id: String, approve: Boolean): Result<Unit> = runCatching {
+        call("POST", "/premium/decide", JSONObject().put("id", id).put("approve", approve))
+        Unit
+    }
+
     /** Batalkan permintaan yang masih menunggu (pembuatnya sendiri atau Developer). */
     suspend fun cancelStaffRequest(id: String): Result<Unit> = runCatching {
         call("DELETE", "/staff-requests", JSONObject().put("id", id))
@@ -1487,4 +1534,26 @@ data class BalasanKomentar(
     val avatar: String,
     val peran: String,
     val bingkai: String,
+)
+
+data class PremiumInfo(
+    val price: Int,
+    val days: Int,
+    val qris: String,
+    val active: Boolean,
+    val until: Long,
+    val pending: Boolean,
+)
+
+data class PremiumRequest(
+    val id: String,
+    val userId: String,
+    val name: String,
+    val publicId: String,
+    val avatarUrl: String?,
+    val proofUrl: String,
+    val note: String,
+    val amount: Int,
+    val createdAt: Long,
+    val premiumUntil: Long,
 )

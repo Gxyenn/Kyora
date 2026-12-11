@@ -664,6 +664,17 @@ fun OwnerPanelScreen(
                             StatRow("Rilis terbaru", config.update?.version ?: "belum diketahui")
                         }
                     }
+                    if (ownerAsli) {
+                        item {
+                            PanelSection(
+                                icon = KyoraIcons.Verified,
+                                title = "Permintaan Premium",
+                                subtitle = "Cek bukti QRIS Rp5.000, lalu Approve (+30 hari) atau Tolak.",
+                            ) {
+                                com.kyora.app.ui.components.DaftarPermintaanPremium()
+                            }
+                        }
+                    }
                     item {
                         PanelSection(
                             icon = KyoraIcons.Settings,

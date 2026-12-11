@@ -131,6 +131,8 @@ data class KyoraUser(
     val createdAt: Long = 0L,
     /** Epoch ms kapan nama boleh diubah lagi (dihitung server: sekali per jam). */
     val nameChangeAvailableAt: Long = 0L,
+    /** Masa aktif Premium (epoch ms). 0 = tidak premium. */
+    val premiumUntil: Long = 0L,
     /** Label tampilan dari Developer, mis. "Moderator". */
     val tag: String = "",
     /** Boleh membuka panel Developer. */
@@ -294,6 +296,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         role = UserRole.resolve(email, o.optString("role")),
         createdAt = o.optLong("created_at"),
         nameChangeAvailableAt = o.optLong("name_change_available_at", 0L),
+        premiumUntil = o.optLong("premium_until", 0L),
         tag = o.optString("tag"),
         isDeveloper = o.optBoolean("is_developer", false),
         devTagStyle = o.optString("dev_tag_style"),

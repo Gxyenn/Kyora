@@ -476,6 +476,107 @@ function siapkanSkemaSuka(): Promise<void> {
   return skemaSukaSiap;
 }
 
+/* ============================================================== PREMIUM (5k / bulan) ==== */
+/**
+ * **Premium Kyora** — Rp5.000 per 30 hari, dibayar manual lewat QRIS lalu di-approve Developer
+ * utama. Pemegang premium diberi tag `PREMIUM` di kolom `tag`, jadi pita & centangnya otomatis
+ * terbaca di semua layar (chat, komentar, leaderboard) tanpa mengubah query lain. Gaya pita &
+ * warna centang disimpan di `admin_tag_style` seperti moderator, tapi TANPA akses panel admin.
+ */
+const HARGA_PREMIUM = 5000;
+const DURASI_PREMIUM_MS = 30 * 24 * 3600 * 1000;
+const TAG_PREMIUM = "PREMIUM";
+const QRIS_STATIS = Deno.env.get("KYORA_QRIS") ??
+  "00020101021126570011ID.DANA.WWW011893600915302409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI5204899953033605802ID5906Gxyenn6015Kab. Pandeglang61054227963042078";
+
+/** CRC16-CCITT (FALSE) sesuai spesifikasi EMVCo/QRIS. */
+function crcQris(teks: string): string {
+  let crc = 0xffff;
+  for (const b of new TextEncoder().encode(teks)) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+}
+
+/** Ubah QRIS statis menjadi QRIS **dinamis** bernominal tetap. */
+function qrisNominal(statis: string, nominal: number): string {
+  const tanpaCrc = statis.slice(0, statis.lastIndexOf("6304"));
+  const tag: [string, string][] = [];
+  let i = 0;
+  while (i + 4 <= tanpaCrc.length) {
+    const id = tanpaCrc.slice(i, i + 2);
+    const pj = parseInt(tanpaCrc.slice(i + 2, i + 4), 10);
+    tag.push([id, tanpaCrc.slice(i + 4, i + 4 + pj)]);
+    i += 4 + pj;
+  }
+  const jumlah = String(nominal);
+  const hasil: [string, string][] = [];
+  for (const [id, v] of tag) {
+    if (id === "54") continue;
+    hasil.push(id === "01" ? [id, "12"] : [id, v]);
+    if (id === "53") hasil.push(["54", jumlah]);
+  }
+  const isi = hasil.map(([id, v]) => id + String(v.length).padStart(2, "0") + v).join("") + "6304";
+  return isi + crcQris(isi);
+}
+
+const SKEMA_PREMIUM = `
+SELECT pg_advisory_xact_lock(20261211);
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS premium_until TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS public.premium_requests (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     TEXT NOT NULL,
+  proof_url   TEXT NOT NULL DEFAULT '',
+  note        TEXT NOT NULL DEFAULT '',
+  amount      INTEGER NOT NULL DEFAULT ${HARGA_PREMIUM},
+  status      TEXT NOT NULL DEFAULT 'pending',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS premium_requests_status_idx ON public.premium_requests (status, created_at DESC);
+ALTER TABLE public.premium_requests ENABLE ROW LEVEL SECURITY;
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaPremiumSiap: Promise<void> | null = null;
+function siapkanSkemaPremium(): Promise<void> {
+  skemaPremiumSiap ??= (async () => {
+    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_PREMIUM);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaPremiumSiap = null;
+    throw e;
+  });
+  return skemaPremiumSiap;
+}
+
+/** Lepas tag & gaya PREMIUM yang masa aktifnya sudah habis (paling sering 1× per 5 menit). */
+let sapuPremiumTerakhir = 0;
+async function sapuPremiumKedaluwarsa(paksa = false): Promise<void> {
+  if (!paksa && Date.now() - sapuPremiumTerakhir < 5 * 60 * 1000) return;
+  sapuPremiumTerakhir = Date.now();
+  await siapkanSkemaPremium();
+  await rows(
+    `users?tag=eq.${TAG_PREMIUM}&premium_until=lt.${enc(new Date().toISOString())}`,
+    { method: "PATCH", headers: REPR, body: JSON.stringify({ tag: "", admin_tag_style: "" }) },
+  ).catch(() => {});
+}
+
+/** Apakah akun ini sedang premium (masih dalam masa aktif). */
+async function sedangPremium(userId: string): Promise<{ aktif: boolean; until: number }> {
+  await siapkanSkemaPremium();
+  // deno-lint-ignore no-explicit-any
+  const r = (await rows<any>(`users?select=premium_until&id=eq.${enc(userId)}&limit=1`))[0];
+  const until = r?.premium_until ? ms(r.premium_until) : 0;
+  return { aktif: until > Date.now(), until };
+}
+
 // 1.000 XP per level, mulai level 1.
 const XP_PEMILIK = (99999 - 1) * 1000;
 
@@ -2287,6 +2388,8 @@ const mapUser = (r: any) => ({
   name_change_available_at: (r.name_changed_at ? ms(r.name_changed_at) : 0) + JEDA_GANTI_NAMA_MS,
   // Label tampilan (mis. "Moderator") dan apakah ia boleh membuka panel Developer.
   tag: r.tag ?? "",
+  // Masa aktif Premium (epoch ms, 0 = tidak premium).
+  premium_until: r.premium_until ? ms(r.premium_until) : 0,
   is_developer: isDeveloperRow(r),
   // Gaya pita tag DEVELOPER yang dipilih Developer (khusus pemilik asli).
   dev_tag_style: r.dev_tag_style ?? "",
@@ -3381,6 +3484,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * pesan sendiri akan tampil di sisi lawan bicara. Itu bug "pesanku ada di kiri".
      */
     if (path === "/me" && method === "GET") {
+      await sapuPremiumKedaluwarsa().catch(() => {});
       const me = await identifyAndSave(req, {});
       if (!me) return fail(401, "Login Google diperlukan");
       const r = me.row ?? {};
@@ -5022,7 +5126,21 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
       // deno-lint-ignore no-explicit-any
       const r = (found as any[])[0] ?? {};
-      return ok({ total: Number(r.total) || 0, gained: Number(r.gained) || 0 });
+      let total = Number(r.total) || 0;
+      let gained = Number(r.gained) || 0;
+      // Premium: 3× lipat XP per menit — tambahan 2× dari yang baru saja didapat.
+      if (gained > 0) {
+        const prem = await sedangPremium(me.sub).catch(() => ({ aktif: false, until: 0 }));
+        if (prem.aktif) {
+          const bonus = gained * 2;
+          await rows(`user_xp?user_id=eq.${enc(me.sub)}`, {
+            method: "PATCH",
+            headers: REPR,
+            body: JSON.stringify({ xp: total + bonus }),
+          }).then(() => { total += bonus; gained += bonus; }).catch(() => {});
+        }
+      }
+      return ok({ total, gained, premium_multiplier: gained > 0 ? 3 : 1 });
     }
 
     /* ----------------------------------------------------------- leaderboard donatur ---- */
@@ -6812,13 +6930,129 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /* ------------------------------------------------ gaya pita tag Developer ---- */
     // Gaya pita tag DEVELOPER. HANYA pemilik asli yang boleh mengubahnya - bukan admin lain,
     // dan bukan pemegang akses panel Developer. Gaya ini tampil di komentar dan obrolan.
+    /* ------------------------------------------------------------------- premium ---- */
+    /** Info premium milik sendiri + QRIS bernominal + permintaan yang masih menunggu. */
+    if (path === "/premium" && method === "GET") {
+      await siapkanSkemaPremium();
+      const who = await identify(req);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const prem = await sedangPremium(who.sub);
+      // deno-lint-ignore no-explicit-any
+      const menunggu = (await rows<any>(
+        `premium_requests?select=id,status,created_at&user_id=eq.${enc(who.sub)}&status=eq.pending&order=created_at.desc&limit=1`,
+      ))[0];
+      return ok({
+        price: HARGA_PREMIUM,
+        days: 30,
+        qris: qrisNominal(QRIS_STATIS, HARGA_PREMIUM),
+        active: prem.aktif,
+        until: prem.until,
+        pending: !!menunggu,
+        pending_at: menunggu ? ms(menunggu.created_at) : 0,
+      });
+    }
+
+    /** Kirim bukti bayar — menunggu approve Developer utama. */
+    if (path === "/premium/request" && method === "POST") {
+      await siapkanSkemaPremium();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const bukti = String(payload.proof_url ?? "").trim().slice(0, 1000);
+      if (!/^https?:\/\//.test(bukti)) return fail(400, "Unggah foto bukti pembayaran dulu");
+      const ada = await rows(
+        `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
+      );
+      if (ada.length) return fail(409, "Permintaanmu masih menunggu persetujuan Developer");
+      await rows("premium_requests", {
+        method: "POST",
+        headers: REPR,
+        body: JSON.stringify({
+          user_id: who.sub,
+          proof_url: bukti,
+          note: String(payload.note ?? "").trim().slice(0, 200),
+          amount: HARGA_PREMIUM,
+        }),
+      });
+      return ok({ ok: true });
+    }
+
+    /** Daftar permintaan premium — khusus Developer utama. */
+    if (path === "/premium/requests" && method === "GET") {
+      await siapkanSkemaPremium();
+      const who = await identify(req);
+      if (!actorIsOwner(who)) return fail(403, "Khusus Developer utama");
+      await sapuPremiumKedaluwarsa(true);
+      const status = url.searchParams.get("status") ?? "pending";
+      // deno-lint-ignore no-explicit-any
+      const daftar = await rows<any>(
+        `premium_requests?select=*&status=eq.${enc(status)}&order=created_at.desc&limit=100`,
+      );
+      const ids = [...new Set(daftar.map((r) => String(r.user_id)))];
+      // deno-lint-ignore no-explicit-any
+      const pengguna = ids.length ? await rows<any>(
+        `users?select=id,public_id,name,username,avatar_url,premium_until&id=in.(${ids.map((v) => enc(v)).join(",")})`,
+      ) : [];
+      const peta = new Map(pengguna.map((u) => [String(u.id), u]));
+      return ok(daftar.map((r) => {
+        const u = peta.get(String(r.user_id)) ?? {};
+        return {
+          id: r.id,
+          user_id: r.user_id,
+          name: u.username || u.name || "Pengguna",
+          public_id: u.public_id == null ? "" : String(u.public_id),
+          avatar_url: proxyAvatar(u.avatar_url),
+          proof_url: proxyAvatar(r.proof_url),
+          note: r.note ?? "",
+          amount: Number(r.amount) || HARGA_PREMIUM,
+          status: r.status,
+          created_at: ms(r.created_at),
+          premium_until: u.premium_until ? ms(u.premium_until) : 0,
+        };
+      }));
+    }
+
+    /** Approve / tolak permintaan premium — khusus Developer utama. Approve = +30 hari. */
+    if (path === "/premium/decide" && method === "POST") {
+      await siapkanSkemaPremium();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!actorIsOwner(who)) return fail(403, "Khusus Developer utama");
+      const id = String(payload.id ?? "");
+      // deno-lint-ignore no-explicit-any
+      const r = (await rows<any>(`premium_requests?select=*&id=eq.${enc(id)}&limit=1`))[0];
+      if (!r) return fail(404, "Permintaan tidak ditemukan");
+      if (r.status !== "pending") return fail(409, "Permintaan sudah diputuskan");
+      const setuju = payload.approve === true;
+      await rows(`premium_requests?id=eq.${enc(id)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ status: setuju ? "approved" : "rejected", decided_at: new Date().toISOString() }),
+      });
+      if (setuju) {
+        // deno-lint-ignore no-explicit-any
+        const u = (await rows<any>(`users?select=tag,premium_until,admin_tag_style&id=eq.${enc(r.user_id)}&limit=1`))[0] ?? {};
+        const dari = Math.max(Date.now(), u.premium_until ? ms(u.premium_until) : 0);
+        const ubah: Record<string, unknown> = { premium_until: new Date(dari + DURASI_PREMIUM_MS).toISOString() };
+        // Tag peran yang sudah ada (mis. MODERATOR) tidak ditimpa.
+        const tagLama = String(u.tag ?? "").trim();
+        if (!tagLama || tagLama.toUpperCase() === TAG_PREMIUM) {
+          ubah.tag = TAG_PREMIUM;
+          if (!String(u.admin_tag_style ?? "").trim()) ubah.admin_tag_style = "amber.kapsul.none";
+        }
+        await rows(`users?id=eq.${enc(r.user_id)}`, { method: "PATCH", headers: REPR, body: JSON.stringify(ubah) });
+      }
+      return ok({ ok: true });
+    }
+
     if (path === "/profile/dev-tag-style" && method === "POST") {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       // Developer DAN admin boleh memakai/mengatur gaya tag.
-      if (!(await bolehPanelAdmin(who))) {
-        return fail(403, "Hanya Developer atau admin yang boleh mengubah gaya tag");
+      const premiumAktif = (await sedangPremium(who.sub).catch(() => ({ aktif: false }))).aktif;
+      if (!premiumAktif && !(await bolehPanelAdmin(who))) {
+        return fail(403, "Hanya Developer, admin, atau Premium yang boleh mengubah gaya tag");
       }
       const gaya = String(payload.style ?? "").trim().toLowerCase().slice(0, 40);
       const adalahDev = await bolehPanel(who);

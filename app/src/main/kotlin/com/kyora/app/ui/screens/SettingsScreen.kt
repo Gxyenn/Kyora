@@ -225,6 +225,26 @@ fun SettingsScreen(
             }
 
             item {
+                var bukaPremium by remember { mutableStateOf(false) }
+                val sampai = repo.currentUser?.premiumUntil ?: 0L
+                val aktif = sampai > System.currentTimeMillis()
+                KartuBagian(
+                    KyoraIcons.Verified,
+                    "Kyora Premium",
+                    if (aktif) "Aktif — 3× XP, badge & centang custom" else "Rp5.000 / bulan · 3× XP, badge & centang custom",
+                ) {
+                    com.kyora.app.ui.components.ActionRow(
+                        label = if (aktif) "Lihat / perpanjang Premium" else "Beli Premium",
+                        icon = KyoraIcons.Verified,
+                        onClick = { bukaPremium = true },
+                    )
+                }
+                if (bukaPremium) {
+                    com.kyora.app.ui.components.PremiumSheet { bukaPremium = false }
+                }
+            }
+
+            item {
                 KartuBagian(KyoraIcons.Verified, "Level & XP", "100 XP per menit menonton, 1.000 XP per level") {
                     var popXp by remember { mutableStateOf(repo.popupXp) }
                     var popLevel by remember { mutableStateOf(repo.popupLevel) }
