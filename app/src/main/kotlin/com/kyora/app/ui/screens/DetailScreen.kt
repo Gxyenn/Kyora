@@ -1,6 +1,16 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import coil.request.ImageRequest
+import com.kyora.app.ui.components.supportsBlur
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -220,12 +230,12 @@ fun DetailScreen(
 
     val listState = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val heroPx = with(density) { POSTER_H.toPx() }
-    // 0 → hero penuh terlihat, 1 → hero sudah hampir habis tergulir (bilah atas jadi solid).
+    val heroPx = with(density) { HERO_GULIR.toPx() }
+    // 0 → hero penuh terlihat, 1 → hero sudah tergulir (bilah atas jadi solid dan judul muncul).
     val progres by remember {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / (heroPx * 0.55f)).coerceIn(0f, 1f)
+            else (listState.firstVisibleItemScrollOffset / heroPx).coerceIn(0f, 1f)
         }
     }
 
@@ -234,6 +244,9 @@ fun DetailScreen(
             .fillMaxSize()
             .kyoraAmbientGlow()
     ) {
+        // Latar: poster penuh yang di-blur, ikut bergulir pelan dan larut ke warna latar di bawah.
+        DetailBackdrop(poster = detail?.poster, listState = listState)
+
         when {
             loading -> DetailSkeleton()
             error != null -> Column(Modifier.fillMaxSize()) {
@@ -247,74 +260,42 @@ fun DetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 108.dp),
                 ) {
-                    // Poster sebagai latar penuh; judul & chip ada di atas poster. Posternya
-                    // bergeser separuh kecepatan (parallax) sehingga isi halaman naik dari bawah
-                    // dan menutupi sebagian poster saat digulir.
-                    item(key = "hero") { DetailHero(d, listState, onOpenGenre) }
-                    item(key = "sheet") { SheetHandle() }
+                    // Poster di tengah + judul, info, dan genre.
+                    item(key = "hero") { DetailHero(d, onOpenGenre) }
 
+                    // Kartu "Lanjutkan Menonton" (atau "Mulai Menonton" kalau belum pernah nonton).
                     item(key = "aksi") {
                         val target = resumeEpisode ?: d.episodes.lastOrNull()
                         Body {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (!riwayatSiap) {
-                                    Sk(Modifier.weight(1f).height(44.dp), radius = 14.dp)
-                                } else if (target != null) {
-                                    Box(Modifier.weight(1f)) {
-                                        PlayButton(
-                                            label = if (resumeEpisode != null)
-                                                "Lanjutkan • EP ${target.number ?: ""}"
-                                            else "Tonton Sekarang",
-                                            onClick = { onWatch(target) },
-                                        )
-                                    }
-                                }
-                                UnduhButton(
-                                    tersedia = d.episodes.isNotEmpty(),
-                                    jumlahTerunduh = sudahTerunduh.size,
-                                    onClick = { showUnduh = true },
+                            if (!riwayatSiap) {
+                                Sk(Modifier.fillMaxWidth().height(LANJUT_H), radius = 22.dp)
+                            } else if (target != null) {
+                                val entry = ditonton[target.slug]
+                                val namaEpisode = target.number?.let { "Episode $it" } ?: target.title
+                                LanjutCard(
+                                    poster = d.poster,
+                                    judul = if (resumeEpisode != null) "Lanjutkan Menonton" else "Mulai Menonton",
+                                    subjudul = if (resumeEpisode != null && entry != null && entry.durationMs > 0)
+                                        "$namaEpisode · ${waktuTonton(entry.positionMs)} / ${waktuTonton(entry.durationMs)}"
+                                    else namaEpisode,
+                                    progres = if (resumeEpisode != null && entry != null && entry.positionMs > 0)
+                                        entry.progress else null,
+                                    onClick = { onWatch(target) },
                                 )
                             }
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(14.dp))
                         }
                     }
 
                     if (!d.synopsis.isNullOrBlank()) {
                         item(key = "sinopsis") {
                             Body {
-                                Text(
-                                    "Sinopsis",
-                                    color = KyoraForeground,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
+                                SinopsisCard(
+                                    teks = d.synopsis!!,
+                                    expanded = synopsisExpanded,
+                                    onToggle = { synopsisExpanded = !synopsisExpanded },
                                 )
-                                Spacer(Modifier.height(5.dp))
-                                Text(
-                                    text = d.synopsis!!,
-                                    color = KyoraMutedForeground,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 20.sp,
-                                    maxLines = if (synopsisExpanded) Int.MAX_VALUE else 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (d.synopsis!!.length > 200) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        if (synopsisExpanded) "Sembunyikan" else "Baca Selengkapnya",
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { synopsisExpanded = !synopsisExpanded }
-                                            .padding(vertical = 2.dp),
-                                    )
-                                }
-                                Spacer(Modifier.height(20.dp))
+                                Spacer(Modifier.height(22.dp))
                             }
                         }
                     }
@@ -350,6 +331,8 @@ fun DetailScreen(
                                     poster = d.poster,
                                     ditonton = ditonton,
                                     resumeSlug = resumeEpisode?.slug,
+                                    jumlahTerunduh = sudahTerunduh.size,
+                                    onUnduh = { showUnduh = true },
                                     onSelect = onWatch,
                                 )
                                 Spacer(Modifier.height(24.dp))
@@ -364,11 +347,11 @@ fun DetailScreen(
         DetailTopBar(
             title = detail?.title ?: "",
             progres = if (detail == null) 0f else progres,
-            isFavourite = isFavourite,
+            tersimpan = isFavourite,
             infoTersedia = detail != null,
             onBack = onBack,
             onInfo = { showInfo = true },
-            onFavourite = {
+            onSimpan = {
                 detail?.let {
                     isFavourite = repo.toggleFavourite(
                         Anime(
@@ -408,202 +391,191 @@ fun DetailScreen(
     }
 }
 
-/**
- * Tombol unduh di halaman detail.
- *
- * Berbentuk persegi ikon saja, dengan latar kaca tipis dan tepi yang terbaca — pola yang sama
- * dengan tombol bookmark di kanan atas, jadi terasa bagian dari halaman ini sejak awal.
- */
-@Composable
-private fun UnduhButton(
-    tersedia: Boolean,
-    jumlahTerunduh: Int,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .size(42.dp)
-            .kacaCair(RoundedCornerShape(14.dp), elevasi = 14.dp)
-            .clickable(enabled = tersedia) { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            KyoraIcons.Download,
-            contentDescription = "Download",
-            tint = if (tersedia) KyoraForeground else KyoraMutedForeground,
-            modifier = Modifier.size(19.dp),
-        )
-        // Penanda kecil kalau sudah ada episode di perangkat: pengguna tahu ada yang bisa
-        // ditonton tanpa internet hanya dengan melirik halaman detail.
-        if (jumlahTerunduh > 0) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(KyoraViolet),
-            )
-        }
-    }
-}
+/** Tinggi latar poster blur, jarak gulir sampai bilah atas solid, dan tinggi kartu lanjut. */
+private val BACKDROP_H = 560.dp
+private val HERO_GULIR = 300.dp
+private val LANJUT_H = 80.dp
 
-/** Tinggi hero (poster penuh) dan seberapa banyak sheet isi menimpa bagian bawahnya. */
-private val POSTER_H = 330.dp
-private val SHEET_OVERLAP = 28.dp
-
-/** Pembungkus isi di bawah hero: latar solid (menutupi poster) + margin kiri-kanan. */
+/** Pembungkus isi di bawah hero: transparan (latar poster blur tetap terlihat) + margin kiri-kanan. */
 @Composable
 private fun Body(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(KyoraBackground)
-            // Penangkap sentuhan kosong: ketukan di area isi tidak tembus ke chip genre di
-            // poster yang ada di belakangnya.
-            .pointerInput(Unit) {}
             .padding(horizontal = 16.dp),
         content = content,
     )
 }
 
-/** Tepi atas sheet: sudut membulat yang naik menimpa poster. */
+/**
+ * Latar halaman: poster penuh yang di-blur lalu ditutup gradasi warna latar — tidak sampai
+ * pekat di atas supaya warna posternya masih terasa, dan larut penuh ke warna latar di bawah.
+ * Ikut bergulir pelan (parallax) lalu hilang saat hero sudah lewat.
+ */
 @Composable
-private fun SheetHandle() {
+private fun DetailBackdrop(poster: String?, listState: LazyListState) {
+    if (poster.isNullOrBlank()) return
+    val konteks = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier
             .fillMaxWidth()
-            .height(SHEET_OVERLAP)
-            .pointerInput(Unit) {}
-            .background(
-                KyoraBackground,
-                RoundedCornerShape(topStart = SHEET_OVERLAP, topEnd = SHEET_OVERLAP),
-            ),
-        contentAlignment = Alignment.TopCenter,
+            .height(BACKDROP_H)
+            .graphicsLayer {
+                translationY =
+                    if (listState.firstVisibleItemIndex == 0)
+                        -listState.firstVisibleItemScrollOffset * 0.55f
+                    else -size.height
+            },
     ) {
+        if (supportsBlur) {
+            AsyncImage(
+                model = poster,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().softBlur(32.dp),
+            )
+        } else {
+            // Android < 12 tidak punya blur GPU: minta gambar mungil lalu biarkan membesar halus.
+            AsyncImage(
+                model = ImageRequest.Builder(konteks).data(poster).size(48, 72).crossfade(true).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.Medium,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             Modifier
-                .padding(top = 9.dp)
-                .size(width = 38.dp, height = 4.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f)),
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to KyoraBackground.copy(alpha = 0.50f),
+                        0.45f to KyoraBackground.copy(alpha = 0.68f),
+                        1f to KyoraBackground,
+                    )
+                ),
         )
     }
 }
 
-/** Jumlah genre yang tampil sebelum "Lihat semua" diketuk. */
-private const val GENRE_RINGKAS = 3
-
 /**
- * Hero: poster penuh selebar layar dengan gradien ke warna latar di bawahnya; judul, judul Jepang,
- * dan chip info diletakkan di atas poster. Tingginya yang dilaporkan ke daftar dikurangi
- * [SHEET_OVERLAP] supaya item berikutnya (sheet) menimpa ujung bawah poster.
+ * Hero: poster di tengah dengan lencana skor, lalu judul, baris info (studio | tipe | status |
+ * rilis), dan chip genre — semuanya rata tengah.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailHero(
     d: AnimeDetail,
-    listState: LazyListState,
     onOpenGenre: (com.kyora.app.data.Genre) -> Unit,
 ) {
-    val overlapPx = with(androidx.compose.ui.platform.LocalDensity.current) { SHEET_OVERLAP.roundToPx() }
-    // Genre diringkas dulu supaya blok judul tidak mendesak poster.
-    var semuaGenre by androidx.compose.runtime.saveable.rememberSaveable(d.slug) { mutableStateOf(false) }
-    // Susunan: poster di atas, lalu judul + chip + genre DI BAWAH poster (bukan menimpa gambar).
-    // Tinggi mengikuti isi (jumlah genre berubah-ubah), dan seluruhnya diam saat digulir.
+    var semuaGenre by rememberSaveable(d.slug) { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
-            .layout { m, c ->
-                val p = m.measure(c)
-                layout(p.width, p.height - overlapPx) { p.place(0, 0) }
-            }
-            .graphicsLayer {
-                translationY =
-                    if (listState.firstVisibleItemIndex == 0)
-                        listState.firstVisibleItemScrollOffset.toFloat()
-                    else 0f
-            }
-            .background(KyoraBackground),
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(POSTER_H)
-                .background(KyoraCard),
+                .fillMaxWidth(0.42f)
+                .aspectRatio(0.66f),
         ) {
-            d.poster?.let {
-                AsyncImage(
-                    model = it,
-                    contentDescription = d.title,
-                    contentScale = ContentScale.Crop,
-                    alignment = BiasAlignment(0f, -0.55f),
-                    modifier = Modifier.fillMaxSize(),
-                )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(KyoraCard),
+            ) {
+                d.poster?.let {
+                    AsyncImage(
+                        model = it,
+                        contentDescription = d.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
-            // Gelap tipis di atas supaya tombol bilah atas terbaca di poster terang.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)
-                        )
-                    ),
-            )
-            // Tepi bawah poster larut ke warna latar, tempat blok judul dimulai.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(90.dp)
-                    .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, KyoraBackground))
-                    ),
-            )
+            d.score?.takeIf { it.isNotBlank() }?.let { skor ->
+                Row(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.58f))
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(KyoraIcons.Star, contentDescription = null, tint = KyoraGold, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(skor, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = SHEET_OVERLAP + 14.dp),
-        ) {
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            com.kyora.app.data.judulTampil(d),
+            color = Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 28.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!d.japaneseTitle.isNullOrBlank()) {
+            Spacer(Modifier.height(3.dp))
             Text(
-                com.kyora.app.data.judulTampil(d),
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 24.sp,
-                maxLines = 2,
+                d.japaneseTitle!!,
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!d.japaneseTitle.isNullOrBlank()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    d.japaneseTitle!!,
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
+        }
+
+        // Studio (berwarna aksen) | tipe | status | tanggal rilis.
+        val studio = d.studio?.trim()?.takeIf { it.isNotEmpty() }
+        val rilis = d.aired?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 28 }
+        val lain = listOfNotNull(d.type, d.status, rilis).filter { it.isNotBlank() }
+        if (studio != null || lain.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = buildAnnotatedString {
+                    var awal = true
+                    if (studio != null) {
+                        withStyle(SpanStyle(color = KyoraVioletSoft, fontWeight = FontWeight.SemiBold)) {
+                            append(studio)
+                        }
+                        awal = false
+                    }
+                    lain.forEach { s ->
+                        if (!awal) append("  |  ")
+                        append(s)
+                        awal = false
+                    }
+                },
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        if (d.genres.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                d.score?.let { InfoPill(it, KyoraIcons.Star, accent = true) }
-                d.type?.let { InfoPill(it, KyoraIcons.MovieCreation) }
-                d.status?.let { InfoPill(it, KyoraIcons.CalendarMonth) }
-                d.quality?.let { InfoPill(it, null) }
                 val tampil = if (semuaGenre) d.genres else d.genres.take(GENRE_RINGKAS)
-                tampil.forEach { g -> InfoPill(g.name, null, onClick = { onOpenGenre(g) }) }
+                tampil.forEach { g -> GenrePil(g.name, onClick = { onOpenGenre(g) }) }
                 if (d.genres.size > GENRE_RINGKAS) {
-                    InfoPill(
-                        if (semuaGenre) "Sembunyikan"
-                        else "+${d.genres.size - GENRE_RINGKAS} Lihat semua",
-                        null,
-                        accent = true,
+                    GenrePil(
+                        if (semuaGenre) "Sembunyikan" else "+${d.genres.size - GENRE_RINGKAS}",
+                        aksen = true,
                         onClick = { semuaGenre = !semuaGenre },
                     )
                 }
@@ -612,43 +584,215 @@ private fun DetailHero(
     }
 }
 
+/** Jumlah genre yang tampil sebelum "+N" diketuk. */
+private const val GENRE_RINGKAS = 3
+
 @Composable
-private fun InfoPill(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
-    accent: Boolean = false,
-    onClick: (() -> Unit)? = null,
+private fun GenrePil(label: String, aksen: Boolean = false, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (aksen) KyoraVioletSoft else Color.White.copy(alpha = 0.88f),
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.11f))
+            .clickable { onClick() }
+            .padding(horizontal = 13.dp, vertical = 6.dp),
+    )
+}
+
+/**
+ * Kartu "Lanjutkan Menonton": gambar mini dengan tombol putar di kiri, judul + episode dan posisi
+ * terakhir di tengah, tombol putar berwarna aksen di kanan.
+ */
+@Composable
+private fun LanjutCard(
+    poster: String?,
+    judul: String,
+    subjudul: String,
+    progres: Float?,
+    onClick: () -> Unit,
 ) {
-    val warna = if (accent) KyoraGold else Color.White.copy(alpha = 0.85f)
     Row(
         Modifier
-            .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KacaBrush)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(KyoraCard)
+            .clickable { onClick() }
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = warna, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(5.dp))
+        Box(
+            Modifier
+                .size(width = 96.dp, height = 60.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(KyoraCard),
+        ) {
+            if (poster != null) {
+                AsyncImage(
+                    model = poster,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = BiasAlignment(0f, -0.4f),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)))
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.PlayArrow,
+                    contentDescription = null,
+                    tint = KyoraBackground,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (progres != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(Color.White.copy(alpha = 0.25f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progres.coerceIn(0.03f, 1f))
+                            .height(3.dp)
+                            .background(KyoraPrimary),
+                    )
+                }
+            }
         }
-        Text(label, color = warna, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                judul,
+                color = KyoraForeground,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                subjudul,
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(KyoraPrimary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                KyoraIcons.PlayArrow,
+                contentDescription = "Putar",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
 /**
- * Bilah atas mengambang di atas hero: tombol kembali / info / simpan berupa lingkaran kaca.
- * Saat halaman digulir ([progres] → 1) latarnya menjadi solid dan judul anime muncul.
+ * Kartu sinopsis. Teks dipotong 4 baris dengan ujung bawah memudar; ketuk kartu atau
+ * "Lihat Selengkapnya" untuk membentangkan.
+ */
+@Composable
+private fun SinopsisCard(teks: String, expanded: Boolean, onToggle: () -> Unit) {
+    val panjang = teks.length > 160
+    val pudar = panjang && !expanded
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .clip(RoundedCornerShape(22.dp))
+            .background(KyoraCard)
+            .then(if (panjang) Modifier.clickable { onToggle() } else Modifier)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+    ) {
+        Text(
+            "Sinopsis",
+            color = KyoraForeground,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = teks,
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 14.5.sp,
+            lineHeight = 22.sp,
+            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            overflow = if (pudar) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = if (pudar) {
+                Modifier
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.Black, Color.Transparent),
+                                startY = size.height - 46.dp.toPx(),
+                                endY = size.height,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+            } else Modifier,
+        )
+        if (panjang) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (expanded) "Sembunyikan" else "Lihat Selengkapnya",
+                    color = KyoraVioletSoft,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    KyoraIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = KyoraVioletSoft,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(if (expanded) -90f else 90f),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Bilah atas mengambang di atas hero: panah kembali polos, tombol "Simpan" berbentuk pil dengan
+ * ikon bookmark, dan tombol info bulat. Saat halaman digulir ([progres] → 1) latarnya menjadi
+ * solid dan judul anime muncul di antara panah dan tombol.
  */
 @Composable
 private fun DetailTopBar(
     title: String,
     progres: Float,
-    isFavourite: Boolean,
+    tersimpan: Boolean,
     infoTersedia: Boolean,
     onBack: () -> Unit,
     onInfo: () -> Unit,
-    onFavourite: () -> Unit,
+    onSimpan: () -> Unit,
 ) {
     Box(
         Modifier
@@ -659,54 +803,94 @@ private fun DetailTopBar(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassButton(KyoraIcons.ArrowBack, "Kembali", onBack)
-            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    KyoraIcons.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Text(
                 title,
                 color = KyoraForeground.copy(alpha = progres),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            SimpanPil(tersimpan = tersimpan, onClick = onSimpan)
             if (infoTersedia) {
-                GlassButton(KyoraIcons.Info, "Informasi anime", onInfo)
                 Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable { onInfo() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Info,
+                        contentDescription = "Informasi anime",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-            GlassButton(
-                icon = if (isFavourite) KyoraIcons.Favorite else KyoraIcons.FavoriteBorder,
-                desc = "Simpan",
-                onClick = onFavourite,
-                tint = if (isFavourite) KyoraPrimary else Color.White,
-                aktif = isFavourite,
-            )
         }
+        // Garis tipis di dasar bilah, muncul bersama latar solidnya.
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.07f * progres)),
+        )
     }
 }
 
+/** Tombol "Simpan": ikon bookmark (bukan hati). Terisi dan berwarna aksen kalau sudah disimpan. */
 @Composable
-private fun GlassButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    desc: String,
-    onClick: () -> Unit,
-    tint: Color = Color.White,
-    aktif: Boolean = false,
-) {
-    Box(
+private fun SimpanPil(tersimpan: Boolean, onClick: () -> Unit) {
+    val latar by androidx.compose.animation.animateColorAsState(
+        if (tersimpan) KyoraPrimary.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.14f),
+        label = "simpanLatar",
+    )
+    Row(
         Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(
-                if (aktif) KyoraPrimary.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.42f)
-            )
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(latar)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(19.dp))
+        Icon(
+            if (tersimpan) KyoraIcons.Bookmark else KyoraIcons.BookmarkBorder,
+            contentDescription = if (tersimpan) "Hapus dari simpanan" else "Simpan",
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            if (tersimpan) "Tersimpan" else "Simpan",
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -995,19 +1179,33 @@ private fun InfoPanel(d: AnimeDetail) {
     Spacer(Modifier.height(20.dp))
 }
 
-/** Berapa episode yang ditampilkan sebelum tombol "Lihat semua" muncul. */
+/** Berapa episode yang tampil sebelum tombol "Lihat semua" muncul (daftar / kisi). */
 private const val EPISODES_COLLAPSED = 12
+private const val GRID_COLLAPSED = 30
+private const val GRID_KOLOM = 5
+
+/** Kolom cari episode hanya muncul untuk serial panjang. */
+private const val CARI_MULAI = 24
+
+/** Tinggi gambar mini episode; tinggi baris = ini + padding 8 × 2. */
+private val EP_THUMB_H = 74.dp
+private val EP_ROW_H = 90.dp
+
+/** Ubah milidetik jadi `mm:ss` atau `h:mm:ss`. */
+private fun waktuTonton(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val jam = total / 3600
+    val menit = (total % 3600) / 60
+    val detik = total % 60
+    return if (jam > 0) "%d:%02d:%02d".format(jam, menit, detik) else "%02d:%02d".format(menit, detik)
+}
 
 /**
  * Daftar episode di halaman detail.
  *
- * Berbentuk **daftar menurun** — satu episode satu baris, mengikuti gulir halaman ke bawah. Bentuk
- * ini yang paling enak dibaca: nomor, judul, dan penanda tonton tersusun rapi dari atas ke bawah,
- * tanpa memaksa mata menengok ke samping.
- *
- * Di atasnya ada pemilih urutan (terlama / terbaru) dan pencarian episode. Untuk serial panjang,
- * hanya [EPISODES_COLLAPSED] episode pertama yang tampil; tombol "Lihat semua" membentangkan
- * sisanya.
+ * Kepala "Episode (N)" dengan tiga tombol bulat di kanan: unduh, ganti tampilan daftar/kisi, dan
+ * urutan (terlama ↔ terbaru). Tiap baris episode berisi gambar mini dengan persen tonton dan
+ * garis progres, judul, serta posisi terakhir.
  */
 @Composable
 private fun EpisodeSection(
@@ -1016,13 +1214,17 @@ private fun EpisodeSection(
     poster: String?,
     /** Episode yang sudah pernah ditonton → entri riwayatnya (untuk tahu progresnya). */
     ditonton: Map<String, HistoryEntry>,
-    /** Episode yang terakhir ditonton — barisnya diberi penanda "terakhir ditonton". */
+    /** Episode yang terakhir ditonton — barisnya diberi penanda. */
     resumeSlug: String?,
+    /** Jumlah episode yang sudah ada di perangkat (titik penanda di tombol unduh). */
+    jumlahTerunduh: Int,
+    onUnduh: () -> Unit,
     onSelect: (Episode) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var newestFirst by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
+    var kisi by rememberSaveable { mutableStateOf(false) }
 
     val ordered = remember(episodes, newestFirst) {
         if (newestFirst) episodes.reversed() else episodes
@@ -1039,52 +1241,46 @@ private fun EpisodeSection(
         }
     }
     val searching = keyword.isNotBlank()
-    val shown = if (searching || expanded) filtered else filtered.take(EPISODES_COLLAPSED)
+    val batas = if (kisi) GRID_COLLAPSED else EPISODES_COLLAPSED
+    val shown = if (searching || expanded) filtered else filtered.take(batas)
     val remaining = (filtered.size - shown.size).coerceAtLeast(0)
 
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(KyoraPrimary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = KyoraIcons.LiveTv,
-                    contentDescription = null,
-                    tint = KyoraPrimary,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            Spacer(Modifier.width(9.dp))
             Text(
-                "Daftar Episode",
+                if (searching) "Episode (${filtered.size}/${episodes.size})" else "Episode (${episodes.size})",
                 color = KyoraForeground,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.2).sp,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (searching) "${filtered.size} dari ${episodes.size}" else "${episodes.size} episode",
-                color = KyoraMutedForeground,
-                fontSize = 10.5.sp,
+            EpisodeAksi(
+                icon = KyoraIcons.Download,
+                desc = "Unduh episode",
+                penanda = jumlahTerunduh > 0,
+                onClick = onUnduh,
+            )
+            Spacer(Modifier.width(8.dp))
+            EpisodeAksi(
+                icon = KyoraIcons.Apps,
+                desc = if (kisi) "Tampilan daftar" else "Tampilan kisi",
+                aktif = kisi,
+                onClick = { kisi = !kisi },
+            )
+            Spacer(Modifier.width(8.dp))
+            EpisodeAksi(
+                icon = KyoraIcons.Sort,
+                desc = if (newestFirst) "Urutkan dari terlama" else "Urutkan dari terbaru",
+                putar = newestFirst,
+                onClick = { newestFirst = !newestFirst },
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // Urutan episode: beberapa orang ingin mulai dari episode terbaru.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OrderChip("Terlama", selected = !newestFirst) { newestFirst = false }
-            OrderChip("Terbaru", selected = newestFirst) { newestFirst = true }
+        if (episodes.size > CARI_MULAI) {
+            Spacer(Modifier.height(12.dp))
+            EpisodeSearchField(value = query, onValueChange = { query = it })
         }
-
-        Spacer(Modifier.height(10.dp))
-        EpisodeSearchField(value = query, onValueChange = { query = it })
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         if (filtered.isEmpty()) {
             Text(
@@ -1094,23 +1290,47 @@ private fun EpisodeSection(
                 modifier = Modifier.padding(vertical = 10.dp),
             )
         } else {
-            // Daftar menurun: satu episode satu baris.
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                shown.forEach { ep ->
-                    EpisodeRow(
-                        episode = ep,
-                        poster = poster,
-                        entry = ditonton[ep.slug],
-                        sedangLanjut = ep.slug == resumeSlug,
-                        onClick = { onSelect(ep) },
-                    )
+            if (kisi) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    shown.chunked(GRID_KOLOM).forEach { baris ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            baris.forEach { ep ->
+                                EpisodeTile(
+                                    episode = ep,
+                                    entry = ditonton[ep.slug],
+                                    sedangLanjut = ep.slug == resumeSlug,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onSelect(ep) },
+                                )
+                            }
+                            repeat(GRID_KOLOM - baris.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    shown.forEach { ep ->
+                        EpisodeRow(
+                            episode = ep,
+                            poster = poster,
+                            entry = ditonton[ep.slug],
+                            sedangLanjut = ep.slug == resumeSlug,
+                            onClick = { onSelect(ep) },
+                        )
+                    }
                 }
             }
 
-            if (!searching && filtered.size > EPISODES_COLLAPSED) {
+            if (!searching && filtered.size > batas) {
                 Spacer(Modifier.height(12.dp))
                 SeeAllButton(
                     expanded = expanded,
@@ -1122,24 +1342,42 @@ private fun EpisodeSection(
     }
 }
 
+/** Tombol bulat kecil di kepala daftar episode. */
 @Composable
-private fun OrderChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun EpisodeAksi(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
+    aktif: Boolean = false,
+    penanda: Boolean = false,
+    putar: Boolean = false,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) com.kyora.app.ui.theme.KyoraPilihanBrush
-                else com.kyora.app.ui.theme.KacaBrush,
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 15.dp, vertical = 8.dp)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (aktif) KyoraPrimary.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.12f))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            color = if (selected) KyoraPrimary else KyoraForeground,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
+        Icon(
+            icon,
+            contentDescription = desc,
+            tint = Color.White,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { scaleY = if (putar) -1f else 1f },
         )
+        if (penanda) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(KyoraPrimary),
+            )
+        }
     }
 }
 
@@ -1193,13 +1431,43 @@ private fun EpisodeSearchField(value: String, onValueChange: (String) -> Unit) {
     }
 }
 
+/** Satu petak nomor episode pada tampilan kisi. */
+@Composable
+private fun EpisodeTile(
+    episode: Episode,
+    entry: HistoryEntry?,
+    sedangLanjut: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val sudah = entry != null && (entry.selesai || (entry.durationMs > 0 && entry.progress >= 0.95f))
+    val sebagian = entry != null && !sudah && entry.positionMs > 0
+    val nomor = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" }
+    Box(
+        modifier
+            .height(46.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (sudah || sebagian) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard)
+            .then(
+                if (sedangLanjut) Modifier.border(1.5.dp, KyoraPrimary, RoundedCornerShape(14.dp))
+                else Modifier
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            nomor,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
 /**
- * Satu baris episode.
- *
- * Simpel tetapi jelas: kotak nomor di kiri, judul episode, lalu penanda tonton. Episode yang sudah
- * selesai memakai nomor bergaya ungu bercentang; yang baru separuh diberi garis progres tipis dan
- * ajakan "Lanjut dari …"; yang belum disentuh tampil bersih tanpa penanda — jadi sekali lihat pun
- * langsung terbaca mana yang sudah dan mana yang belum.
+ * Satu baris episode: gambar mini di kiri (persen tonton + garis progres bila sudah pernah
+ * ditonton, tombol putar kecil bila belum), lalu judul dan posisi terakhir.
  */
 @Composable
 private fun EpisodeRow(
@@ -1209,28 +1477,31 @@ private fun EpisodeRow(
     sedangLanjut: Boolean,
     onClick: () -> Unit,
 ) {
-    val sudah = entry != null && entry.durationMs > 0 && entry.progress >= 0.95f
+    val sudah = entry != null && (entry.selesai || (entry.durationMs > 0 && entry.progress >= 0.95f))
     val sebagian = entry != null && !sudah && entry.positionMs > 0
     val tersentuh = sudah || sebagian
-    val nomor = episode.number ?: episode.title.filter { it.isDigit() }.ifBlank { "?" }
-    val bentuk = RoundedCornerShape(20.dp)
+    val persen = when {
+        entry == null -> 0
+        entry.selesai -> 100
+        else -> (entry.progress * 100).toInt().coerceIn(0, 100)
+    }
 
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(bentuk)
+            .height(EP_ROW_H)
+            .clip(RoundedCornerShape(20.dp))
             .background(
                 if (tersentuh || sedangLanjut) KyoraPrimary.copy(alpha = 0.10f)
                 else KyoraCard
             )
             .clickable { onClick() }
-            .padding(10.dp),
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Gambar mini 16:10 dari poster anime; nomor episode di pojok, progres di dasar.
         Box(
             Modifier
-                .size(width = 128.dp, height = 80.dp)
+                .size(width = 124.dp, height = EP_THUMB_H)
                 .clip(RoundedCornerShape(14.dp))
                 .background(KyoraCard),
         ) {
@@ -1246,40 +1517,16 @@ private fun EpisodeRow(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))
-                        )
-                    ),
+                    .background(Color.Black.copy(alpha = if (tersentuh) 0.46f else 0.20f)),
             )
-            if (sudah) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        KyoraIcons.CheckCircle,
-                        contentDescription = "Sudah ditonton",
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            }
-            Text(
-                "EP $nomor",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 9.dp, bottom = 7.dp),
-            )
-            if (sebagian && entry != null) {
+            if (tersentuh) {
+                Text(
+                    "$persen%",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.align(Alignment.Center),
+                )
                 Box(
                     Modifier
                         .align(Alignment.BottomStart)
@@ -1289,9 +1536,25 @@ private fun EpisodeRow(
                 ) {
                     Box(
                         Modifier
-                            .fillMaxWidth(entry.progress.coerceIn(0.03f, 0.98f))
+                            .fillMaxWidth(if (sudah) 1f else (entry?.progress ?: 0f).coerceIn(0.03f, 0.98f))
                             .height(4.dp)
-                            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
+                            .background(KyoraPrimary),
+                    )
+                }
+            } else {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -1301,48 +1564,39 @@ private fun EpisodeRow(
             Text(
                 episode.title,
                 color = KyoraForeground,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 19.sp,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val status = when {
-                sudah -> "Sudah ditonton"
-                sebagian -> "Lanjut dari ${menitDetik(entry!!.positionMs)}"
-                sedangLanjut -> "Terakhir ditonton"
-                else -> null
-            }
-            if (status != null) {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    status,
-                    color = KyoraPrimary,
-                    fontSize = 11.5.sp,
+            Spacer(Modifier.height(4.dp))
+            val adaPosisi = entry != null && entry.durationMs > 0 && entry.positionMs > 0
+            when {
+                adaPosisi -> Text(
+                    "${waktuTonton(entry!!.positionMs)} / ${waktuTonton(entry.durationMs)}",
+                    color = KyoraVioletSoft,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 )
+                sudah -> Text(
+                    "Sudah ditonton",
+                    color = KyoraVioletSoft,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                sedangLanjut -> Text(
+                    "Terakhir ditonton",
+                    color = KyoraVioletSoft,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                else -> Text(
+                    "Belum ditonton",
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 13.sp,
+                )
             }
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .then(
-                    if (tersentuh || sedangLanjut) {
-                        Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                    } else {
-                        Modifier.background(KyoraPrimary.copy(alpha = 0.16f))
-                    }
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = KyoraIcons.PlayArrow,
-                contentDescription = null,
-                tint = if (tersentuh || sedangLanjut) Color.White else KyoraPrimary,
-                modifier = Modifier.size(22.dp),
-            )
         }
     }
 }
@@ -1424,13 +1678,10 @@ private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
 }
 
 /**
- * Skeleton halaman detail — **kerangka yang ukurannya sama persis dengan halaman asli**.
- *
- * Bagian yang isinya sudah pasti (judul seksi "Genre", "Sinopsis", "Daftar Episode", tombol urutan,
- * kolom cari) ditampilkan ASLI sejak awal; hanya bagian yang menunggu data (poster, judul, chip,
- * genre, tombol tonton, teks sinopsis, baris episode) yang berupa blok shimmer. Jarak, tinggi, dan
- * radius dibuat mengikuti [DetailHeader], [GenreSection], [PlayButton], [EpisodeSection], dan
- * [EpisodeRow] supaya tidak ada lompatan tata letak ketika data tiba.
+ * Skeleton halaman detail — kerangka dengan ukuran yang sama dengan halaman asli (poster di
+ * tengah, judul, info, genre, kartu lanjut, kartu sinopsis, kepala "Episode", baris episode)
+ * supaya tidak ada lompatan tata letak ketika data tiba. Bagian yang pasti (kata "Episode") tampil
+ * asli; sisanya blok shimmer.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1440,93 +1691,52 @@ private fun DetailSkeleton() {
             .fillMaxSize()
             .verticalScroll(rememberScrollState(), enabled = false),
     ) {
-        // ── Hero: poster, lalu judul + chip + genre di bawahnya ───────────────────────────────
-        Sk(Modifier.fillMaxWidth().height(POSTER_H), radius = 0.dp)
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
+                .statusBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Sk(Modifier.fillMaxWidth(0.8f).height(22.dp), radius = 8.dp)
-            Spacer(Modifier.height(5.dp))
-            Sk(Modifier.fillMaxWidth(0.45f).height(12.dp), radius = 6.dp)
+            Sk(Modifier.fillMaxWidth(0.42f).aspectRatio(0.66f), radius = 26.dp)
+            Spacer(Modifier.height(16.dp))
+            Sk(Modifier.fillMaxWidth(0.62f).height(24.dp), radius = 8.dp)
             Spacer(Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(54, 62, 84, 48, 66, 58, 74, 52).forEach { w ->
-                    Sk(Modifier.size(width = w.dp, height = 26.dp), radius = 50.dp)
+            Sk(Modifier.fillMaxWidth(0.78f).height(14.dp), radius = 6.dp)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(64, 84, 70).forEach { w ->
+                    Sk(Modifier.size(width = w.dp, height = 27.dp), radius = 50.dp)
                 }
             }
         }
-        SheetHandle()
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(KyoraBackground)
                 .padding(horizontal = 16.dp),
         ) {
-            // Tombol Tonton + Unduh
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Sk(Modifier.weight(1f).height(41.dp), radius = 14.dp)
-                Sk(Modifier.size(42.dp), radius = 14.dp)
-            }
-            Spacer(Modifier.height(20.dp))
+            Sk(Modifier.fillMaxWidth().height(LANJUT_H), radius = 22.dp)
+            Spacer(Modifier.height(14.dp))
+            Sk(Modifier.fillMaxWidth().height(150.dp), radius = 22.dp)
+            Spacer(Modifier.height(22.dp))
 
-            // Sinopsis
-            Text("Sinopsis", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(5.dp))
-            repeat(4) { i ->
-                Sk(Modifier.fillMaxWidth(if (i == 3) 0.55f else 1f).height(11.dp), radius = 5.dp)
-                if (i < 3) Spacer(Modifier.height(7.dp))
-            }
-            Spacer(Modifier.height(20.dp))
-            Spacer(Modifier.height(24.dp))
-
-            // Daftar episode
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = KyoraIcons.LiveTv,
-                        contentDescription = null,
-                        tint = KyoraPrimary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-                Spacer(Modifier.width(9.dp))
                 Text(
-                    "Daftar Episode",
+                    "Episode",
                     color = KyoraForeground,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.2).sp,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.weight(1f))
-                Sk(Modifier.size(width = 56.dp, height = 11.dp), radius = 5.dp)
+                repeat(3) { i ->
+                    if (i > 0) Spacer(Modifier.width(8.dp))
+                    Sk(Modifier.size(40.dp), radius = 50.dp)
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Sk(Modifier.size(width = 74.dp, height = 34.dp), radius = 50.dp)
-                Sk(Modifier.size(width = 76.dp, height = 34.dp), radius = 50.dp)
-            }
-            Spacer(Modifier.height(10.dp))
-            Sk(Modifier.fillMaxWidth().height(42.dp), radius = 12.dp)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 repeat(6) {
-                    // Baris episode: padding 10 + gambar mini 80 + padding 10 = 100dp.
-                    Sk(Modifier.fillMaxWidth().height(100.dp), radius = 20.dp)
+                    Sk(Modifier.fillMaxWidth().height(EP_ROW_H), radius = 20.dp)
                 }
             }
         }
