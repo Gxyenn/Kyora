@@ -220,6 +220,33 @@ const json = (res, code, payload) => {
 
 const fail = (res, code, message) => json(res, code, { error: message });
 
+/**
+ * Ubah galat database/server menjadi satu kalimat Indonesia yang layak ditampilkan.
+ *
+ * Pesan mentah Postgres (mis. `column users.avatar_changed_at does not exist`) atau badan JSON
+ * PostgREST tidak boleh pernah sampai ke layar pengguna — dulu persis itu yang tampil di Edit
+ * Profil. Pemetaan ini yang menjaga UI tetap ramah.
+ */
+function pesanGalatRamah(err) {
+  const kode = String(err?.code ?? "");
+  // 42703 = kolom tidak ada, 42P01 = tabel tidak ada, 42883 = fungsi belum ada:
+  // semuanya berarti skema database tertinggal dari versi aplikasi.
+  if (kode === "42703" || kode === "42P01" || kode === "42883" || kode === "PGRST202") {
+    return "Fitur ini belum siap di server. Coba lagi beberapa saat lagi.";
+  }
+  if (kode === "23505" || kode === "23514" || kode === "23P01") {
+    return "Data ini sudah dipakai. Coba nilai lain.";
+  }
+  if (kode === "23503") {
+    return "Data yang dirujuk tidak ditemukan. Muat ulang lalu coba lagi.";
+  }
+  if (kode === "57014") return "Server terlalu sibuk. Coba lagi sebentar lagi.";
+  if (kode.startsWith("08") || kode === "53300") {
+    return "Server sedang sibuk. Coba lagi sebentar lagi.";
+  }
+  return "Terjadi kesalahan di server. Coba lagi sebentar lagi.";
+}
+
 const readBody = (req) =>
   new Promise((resolve, reject) => {
     let raw = "";
@@ -618,6 +645,48 @@ const sisaJedaProfil = (nilai, sekarang = Date.now()) => {
   return Math.max(0, at + JEDA_GANTI_PROFIL_MS - sekarang);
 };
 
+/* ------------------------------------------------------------- kolom jeda ganti profil ---- */
+
+/**
+ * Pastikan kolom jeda ganti profil ada di tabel `users`.
+ *
+ * Migrasi SQL bisa saja belum dijalankan di database (kasus yang benar-benar terjadi: Edit Profil
+ * menampilkan galat mentah `column users.avatar_changed_at does not exist`). Backend sekarang
+ * menambal sendiri dengan `ADD COLUMN IF NOT EXISTS` — idempotent, aman dijalankan berulang — dan
+ * kalau DDL ditolak (mis. peran database tidak punya hak ALTER), kegagalannya hanya dicatat di log
+ * agar rute lain tetap jalan.
+ */
+let kolomProfilSiap = false;
+async function pastikanKolomProfil(paksa = false) {
+  if (kolomProfilSiap && !paksa) return;
+  try {
+    await pool.query(
+      `ALTER TABLE public.users
+         ADD COLUMN IF NOT EXISTS name_changed_at TIMESTAMPTZ,
+         ADD COLUMN IF NOT EXISTS avatar_changed_at TIMESTAMPTZ,
+         ADD COLUMN IF NOT EXISTS background_changed_at TIMESTAMPTZ`,
+    );
+    kolomProfilSiap = true;
+  } catch (err) {
+    console.error("[kyora] gagal menambahkan kolom jeda profil:", err.message);
+  }
+}
+
+/**
+ * Jalankan kueri yang menyentuh kolom jeda profil; bila Postgres bilang kolomnya tidak ada
+ * (kode 42703), tambal kolomnya lalu **coba sekali lagi**.
+ */
+async function denganKolomProfil(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err?.code !== "42703") throw err;
+    console.error("[kyora] kolom profil hilang, menambal lalu mengulang:", err.message);
+    await pastikanKolomProfil(true);
+    return await fn();
+  }
+}
+
 /** Kalimat jeda: "X jam Y menit" (atau "Y menit" bila kurang dari sejam). */
 const teksSisaJeda = (ms) => {
   const jam = Math.floor(ms / 3_600_000);
@@ -766,11 +835,16 @@ const server = http.createServer(async (req, res) => {
       // per kolom. Hanya kolom yang benar-benar berubah yang memakai jatah — mengirim ulang
       // nilai yang sama (mis. aplikasi menyinkronkan profil) tidak dihitung.
       const namaDiminta = String(b.username || "").trim();
-      const { rows: sekarang } = await pool.query(
-        `SELECT username, name_changed_at, avatar_url, avatar_changed_at,
-                background_url, background_changed_at
-           FROM users WHERE id = $1`,
-        [me.sub],
+      // Kolom jeda mungkin belum ada bila migrasi belum dijalankan — pastikan dulu, dan
+      // ulangi sekali kalau Postgres tetap menjawab 42703.
+      await pastikanKolomProfil();
+      const { rows: sekarang } = await denganKolomProfil(() =>
+        pool.query(
+          `SELECT username, name_changed_at, avatar_url, avatar_changed_at,
+                  background_url, background_changed_at
+             FROM users WHERE id = $1`,
+          [me.sub],
+        ),
       );
       const lama = sekarang[0] || {};
       const namaSekarang = String(lama.username || "");
@@ -783,7 +857,9 @@ const server = http.createServer(async (req, res) => {
             `Nama hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
           );
         }
-        await pool.query("UPDATE users SET name_changed_at = now() WHERE id = $1", [me.sub]);
+        await denganKolomProfil(() =>
+          pool.query("UPDATE users SET name_changed_at = now() WHERE id = $1", [me.sub]),
+        );
       }
 
       // Foto profil: pakai yang tersimpan di server, bukan foto Google dari token —
@@ -799,7 +875,9 @@ const server = http.createServer(async (req, res) => {
             `Foto profil hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
           );
         }
-        await pool.query("UPDATE users SET avatar_changed_at = now() WHERE id = $1", [me.sub]);
+        await denganKolomProfil(() =>
+          pool.query("UPDATE users SET avatar_changed_at = now() WHERE id = $1", [me.sub]),
+        );
       }
 
       const backgroundBaru = b.background_url !== undefined
@@ -816,9 +894,11 @@ const server = http.createServer(async (req, res) => {
             `Background hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
           );
         }
-        await pool.query(
-          "UPDATE users SET background_url = $2, background_changed_at = now() WHERE id = $1",
-          [me.sub, backgroundBaru],
+        await denganKolomProfil(() =>
+          pool.query(
+            "UPDATE users SET background_url = $2, background_changed_at = now() WHERE id = $1",
+            [me.sub, backgroundBaru],
+          ),
         );
       }
 
@@ -1818,8 +1898,10 @@ const server = http.createServer(async (req, res) => {
 
     return fail(res, 404, `Rute tidak dikenal: ${method} ${path}`);
   } catch (err) {
-    console.error("[kyora]", method, path, err.message);
-    return fail(res, 500, err.message || "Kesalahan server");
+    // Detail teknis (pesan Postgres, kode SQL, potongan JSON PostgREST) hanya masuk log server.
+    // Aplikasi selalu menerima kalimat Indonesia yang aman ditampilkan.
+    console.error("[kyora]", method, path, err?.code ? `${err.code}: ${err.message}` : err);
+    return fail(res, 500, pesanGalatRamah(err));
   }
 });
 
@@ -1840,6 +1922,8 @@ function describeTarget(url) {
 }
 
 server.listen(PORT, () => {
+  // Tambal kolom jeda profil sejak awal — jangan menunggu sampai pengguna menekan Simpan.
+  pastikanKolomProfil().catch(() => {});
   console.log(`Kyora backend berjalan di :${PORT}`);
   console.log(`  database : ${describeTarget(DATABASE_URL)}`);
   console.log(`  katalog  : via backend (sumber disembunyikan dari aplikasi)`);

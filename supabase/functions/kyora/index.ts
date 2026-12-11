@@ -178,6 +178,36 @@ const json = (body: unknown, status = 200) =>
 const ok = (data: unknown) => json({ data });
 const fail = (status: number, message: string) => json({ error: message }, status);
 
+/**
+ * Terjemahkan galat internal menjadi kalimat Indonesia yang aman ditampilkan aplikasi.
+ *
+ * `rows()` melempar **badan mentah** balasan PostgREST, jadi dulu pengguna bisa melihat
+ * `{"code":"42703",...,"message":"column users.avatar_changed_at does not exist"}` di layar.
+ * Pesan aslinya tetap dicatat di log server untuk penelusuran.
+ */
+function pesanGalatRamah(err: unknown): string {
+  const teks = String((err as Error)?.message ?? err ?? "");
+  if (teks.includes("42703") || teks.includes("42P01") || teks.includes("42883") ||
+    teks.includes("PGRST202")) {
+    return "Fitur ini belum siap di server. Coba lagi beberapa saat lagi.";
+  }
+  if (teks.includes("23505") || teks.includes("23514") || teks.includes("23P01")) {
+    return "Data ini sudah dipakai. Coba nilai lain.";
+  }
+  if (teks.includes("23503")) {
+    return "Data yang dirujuk tidak ditemukan. Muat ulang lalu coba lagi.";
+  }
+  if (teks.includes("57014") || teks.includes("53300")) {
+    return "Server sedang sibuk. Coba lagi sebentar lagi.";
+  }
+  // Pesan aplikasi yang memang sudah ramah (ditulis sendiri di rute) boleh diteruskan, selama
+  // bentuknya bukan JSON/teknis.
+  const bersih = teks.trim();
+  const teknis = bersih.startsWith("{") || bersih.startsWith("[") || /\b(column|relation|syntax)\b/i.test(bersih);
+  if (bersih && !teknis && bersih.length <= 160) return bersih;
+  return "Terjadi kesalahan di server. Coba lagi sebentar lagi.";
+}
+
 /** Timestamptz → epoch milidetik. Aplikasi memakai angka, bukan string ISO. */
 const ms = (value: string | null | undefined): number => {
   if (!value) return 0;
@@ -438,6 +468,43 @@ function siapkanSkemaPoll(): Promise<void> {
     throw e;
   });
   return skemaPollSiap;
+}
+
+/* ----------------------------------------------------------- skema jeda ganti profil ---- */
+/**
+ * Kolom jeda ganti profil (nama/foto/background sekali per 24 jam).
+ *
+ * Dijalankan otomatis sebelum dipakai supaya database yang migrasinya belum diterapkan tidak
+ * membalas `column users.avatar_changed_at does not exist` — dulu galat mentah itu sampai ke layar
+ * Edit Profil. Semua pernyataan idempotent.
+ */
+const SKEMA_JEDA_PROFIL = `
+SELECT pg_advisory_xact_lock(20261212);
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS name_changed_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS avatar_changed_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS background_changed_at TIMESTAMPTZ;
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaJedaProfilSiap: Promise<void> | null = null;
+
+function siapkanSkemaJedaProfil(): Promise<void> {
+  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  if (!dbUrl) return Promise.resolve();
+  skemaJedaProfilSiap ??= (async () => {
+    const db = postgres(dbUrl, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_JEDA_PROFIL);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaJedaProfilSiap = null;
+    throw e;
+  });
+  return skemaJedaProfilSiap;
 }
 
 /* ------------------------------------------------------------------ skema suka komentar ---- */
@@ -3697,6 +3764,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     if (path === "/profile" && method === "PUT") {
       const payload = await readBody();
+      // Kolom jeda disembunyikan bila migrasi belum dijalankan: tambal dulu (idempotent),
+      // kegagalannya tidak mematikan rute — galat tetap dipetakan ke pesan ramah di bawah.
+      await siapkanSkemaJedaProfil().catch((e) => {
+        console.error("[kyora] skema jeda profil gagal:", (e as Error).message);
+      });
       // `id` dan `email` sengaja DIABAIKAN dari isi permintaan: keduanya diambil dari ID token.
       //
       // Sebelum menyimpan, periksa **jeda ganti nama**: nama tampilan hanya boleh diubah sekali
@@ -3711,10 +3783,22 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         // Jeda ganti profil: nama, foto, dan background **masing-masing** 1× per 24 jam.
         // Hanya field yang benar-benar berubah yang memakai jatah — mengirim ulang nilai yang
         // sama (sinkronisasi profil) tidak menghabiskan kuota.
-        const baris = await rows(
-          `users?select=username,name_changed_at,avatar_url,avatar_changed_at,` +
-            `background_url,background_changed_at&id=eq.${enc(sebelum.sub)}`,
-        );
+        // deno-lint-ignore no-explicit-any
+        let baris: any[];
+        try {
+          baris = await rows(
+            `users?select=username,name_changed_at,avatar_url,avatar_changed_at,` +
+              `background_url,background_changed_at&id=eq.${enc(sebelum.sub)}`,
+          );
+        } catch (e) {
+          // 42703 = kolom belum ada: tambal skemanya lalu ulangi SEKALI.
+          if (!String((e as Error).message).includes("42703")) throw e;
+          await siapkanSkemaJedaProfil().catch(() => {});
+          baris = await rows(
+            `users?select=username,name_changed_at,avatar_url,avatar_changed_at,` +
+              `background_url,background_changed_at&id=eq.${enc(sebelum.sub)}`,
+          );
+        }
         // deno-lint-ignore no-explicit-any
         const lama: any = baris[0] ?? {};
 
@@ -7838,7 +7922,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     return fail(404, `Rute tidak dikenal: ${method} ${path}`);
   } catch (err) {
+    // Detail teknis hanya ke log; aplikasi menerima kalimat Indonesia yang aman.
     console.error("[kyora]", method, path, (err as Error).message);
-    return fail(500, (err as Error).message || "Kesalahan server");
+    return fail(500, pesanGalatRamah(err));
   }
 });

@@ -148,6 +148,27 @@ private val daftarBenefitData = listOf(
         detail = "Normalnya kamu mendapat 100 XP per menit menonton. Dengan Premium, perolehan naik menjadi 300 XP per menit sehingga progres level dan peringkatmu melaju 3× lebih cepat.",
     ),
     BenefitPremiumItem(
+        id = "popup",
+        icon = KyoraIcons.ChatBubble,
+        judul = "Popup chat kecil",
+        ringkas = "Chat muncul melayang di atas aplikasi, lengkap dengan angka pesan baru.",
+        detail = "Aktifkan di Chat Manager → Pengaturan Chat. Popup kecil bisa digeser, dibuka-tutup sendiri, dan tetap menampilkan jumlah pesan baru walau kamu sedang menonton anime.",
+    ),
+    BenefitPremiumItem(
+        id = "latar",
+        icon = KyoraIcons.Brightness6,
+        judul = "Latar obrolan & aplikasi",
+        ringkas = "Tema dan latar animasi untuk obrolan maupun seluruh aplikasi.",
+        detail = "Pilih tema latar bergerak di Pengaturan Profil → Gaya. Latar yang dipilih ikut dipakai di seluruh aplikasi dan tema obrolan, jadi tampilanmu terasa satu suasana.",
+    ),
+    BenefitPremiumItem(
+        id = "komentar",
+        icon = KyoraIcons.Comment,
+        judul = "Komentar 15 per episode",
+        ringkas = "Batas komentar per episode naik dari 5 menjadi 15.",
+        detail = "Pengguna biasa bisa mengirim 5 komentar per episode; dengan Premium batasnya menjadi 15 komentar per episode, termasuk balasan, tanpa perlu menunggu episode berikutnya.",
+    ),
+    BenefitPremiumItem(
         id = "badge",
         icon = KyoraIcons.Verified,
         judul = "Badge PREMIUM custom",

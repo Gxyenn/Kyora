@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Comment
 import com.kyora.app.data.UserRole
+import com.kyora.app.ui.components.BarisTerkunciPremium
 import com.kyora.app.ui.components.KyoraFaceAvatar
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.UserNameWithRole
@@ -958,8 +959,9 @@ private fun hitungKomentarku(comments: List<Comment>, userId: String): Int {
 /**
  * Pengingat batas komentar per episode.
  *
- * Untuk pengguna biasa baris ini **bisa diketuk** dan membuka layar Premium (batasnya 15);
- * Premium/admin/Developer hanya melihat keterangan batasnya.
+ * Untuk pengguna biasa baris ini memakai [BarisTerkunciPremium] — gembok emas, pil "PREMIUM",
+ * dan ajakan "Buka Premium" — supaya bahasanya sama dengan baris terkunci di Pengaturan Chat.
+ * Premium/admin/Developer hanya melihat keterangan batasnya (batasnya 15).
  */
 @Composable
 private fun BatasKomentarNotice(
@@ -968,17 +970,25 @@ private fun BatasKomentarNotice(
     onOpenPremium: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (!premium) {
+        BarisTerkunciPremium(
+            judul = "Batas komentar",
+            deskripsi = pesan,
+            onClick = onOpenPremium,
+            modifier = modifier,
+        )
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(KyoraSecondary)
-            .then(if (premium) Modifier else Modifier.clickable { onOpenPremium() })
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (premium) KyoraIcons.Lock else KyoraIcons.Star,
+            KyoraIcons.Star,
             contentDescription = null,
             tint = KyoraGold,
             modifier = Modifier.size(16.dp),
@@ -992,14 +1002,6 @@ private fun BatasKomentarNotice(
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 15.sp,
             )
-            if (!premium) {
-                Text(
-                    "Ketuk untuk lihat Premium.",
-                    color = KyoraPrimary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
         }
     }
 }

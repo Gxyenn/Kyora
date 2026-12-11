@@ -1651,7 +1651,38 @@ internal fun bersihkanPesanTeknis(teks: String): String {
     }
     // Token panjang (JWT / hex) yang mungkin ikut tercetak di pesan galat.
     s = s.replace(Regex("""\b[A-Za-z0-9_-]{24,}\b"""), "•••")
-    return s.trim()
+    // Galat teknis (JSON PostgREST, kode SQL, pesan driver) tidak pernah ditampilkan apa adanya.
+    // Dulu Edit Profil bisa memperlihatkan `{"code":"42703",..."column users.avatar_changed_at
+    // does not exist"}`. Sekarang semuanya dipetakan ke kalimat Indonesia yang ramah.
+    return pesanGalatRamah(s).trim()
+}
+
+/**
+ * Ubah teks galat apa pun menjadi satu kalimat Indonesia yang layak dibaca pengguna.
+ *
+ * Dipakai [bersihkanPesanTeknis] sehingga SEMUA jalur galat aplikasi (profil, komentar, chat)
+ * ikut bersih — bukan hanya satu layar. Pesan aplikasi yang sudah ramah dibiarkan lewat.
+ */
+internal fun pesanGalatRamah(teks: String): String {
+    val s = teks.trim()
+    if (s.isEmpty()) return ""
+    val teknis = s.startsWith("{") || s.startsWith("[") ||
+        Regex("""\b(42703|42P01|42883|23505|23503|23P01|PGRST\d+)\b""").containsMatchIn(s) ||
+        Regex(
+            """\b(column|relation|syntax error|SQLSTATE|does not exist|violates|constraint)\b""",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(s)
+    if (!teknis) return s
+    return when {
+        s.contains("42703") || s.contains("42P01") || s.contains("42883") ||
+            s.contains("does not exist", true) || s.contains("PGRST202") ->
+            "Fitur ini belum siap di server. Coba lagi beberapa saat lagi."
+        s.contains("23505") || s.contains("23P01") ->
+            "Data ini sudah dipakai. Coba nilai lain."
+        s.contains("23503") -> "Data yang dirujuk tidak ditemukan. Muat ulang lalu coba lagi."
+        s.contains("57014") -> "Server terlalu sibuk. Coba lagi sebentar lagi."
+        else -> "Terjadi kesalahan di server. Coba lagi sebentar lagi."
+    }
 }
 
 /** Satu balasan untuk komentar milik pengguna (dibaca dari tabel komentar, bukan tabel notifikasi). */

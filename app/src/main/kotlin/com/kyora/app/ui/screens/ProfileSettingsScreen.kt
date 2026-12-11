@@ -980,8 +980,10 @@ fun ProfileSettingsScreen(
                     }
                     pesan?.let {
                         Spacer(Modifier.height(10.dp))
+                        // Jangan pernah tampilkan galat mentah (JSON/SQL) ke pengguna —
+                        // lapis terakhir setelah KyoraCloud juga sudah membersihkannya.
                         Text(
-                            it,
+                            com.kyora.app.data.bersihkanPesanTeknis(it),
                             color = if (galat) KyoraRose else KyoraMutedForeground,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center,
