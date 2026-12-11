@@ -278,6 +278,7 @@ fun FloatingChatPopupOverlay(
                         onOpenProfile = { id -> terbuka = false; onOpenProfile(id) },
                         onOpenFeedback = { terbuka = false; onOpenFeedback() },
                         onOpenSystem = { terbuka = false; onOpenSystem() },
+                        onOpenPremium = { terbuka = false; onOpenPremium() },
                     )
                 }
             }
@@ -451,6 +452,7 @@ private fun PopupChatHost(
     onOpenProfile: (String) -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenSystem: () -> Unit,
+    onOpenPremium: () -> Unit,
 ) {
     var layar by remember { mutableStateOf<LayarPopup>(LayarPopup.Manager) }
     val bentuk = RoundedCornerShape(20.dp)
