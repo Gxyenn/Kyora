@@ -1162,50 +1162,174 @@ class KyoraCloud {
 
     /* ---------------------------------------------------------------- premium ---- */
 
-    /** Info Premium milik sendiri, termasuk QRIS bernominal Rp5.000. */
+    /** Info Premium milik sendiri, daftar paket, transaksi menunggu, dan penolakan terakhir. */
     suspend fun premiumInfo(): Result<PremiumInfo> = runCatching {
         val o = call("GET", "/premium").optJSONObject("data") ?: JSONObject()
+        val pkgArr = o.optJSONArray("packages")
+        val packages = if (pkgArr != null && pkgArr.length() > 0) {
+            (0 until pkgArr.length()).mapNotNull { idx ->
+                val p = pkgArr.optJSONObject(idx) ?: return@mapNotNull null
+                PremiumPackage(
+                    id = p.optString("id"),
+                    name = p.optString("name"),
+                    price = p.optInt("price", 5000),
+                    durationDays = p.optInt("duration_days", 30),
+                    durationLabel = p.optString("duration_label", p.optString("name")),
+                )
+            }
+        } else {
+            defaultPremiumPackages()
+        }
+        val pendObj = o.optJSONObject("pending_request")
+        val pendingRequest = pendObj?.let {
+            PremiumPendingRequest(
+                id = it.optString("id"),
+                packageId = it.optString("package_id", "1m"),
+                packageName = it.optString("package_name", "1 Bulan"),
+                amount = it.optInt("amount", 5000),
+                durationDays = it.optInt("duration_days", 30),
+                proofUrl = it.optString("proof_url"),
+                status = it.optString("status", "pending"),
+                createdAt = it.optLong("created_at", 0L),
+            )
+        }
+        val rejObj = o.optJSONObject("last_rejected")
+        val lastRejected = rejObj?.let {
+            PremiumRejectedInfo(
+                id = it.optString("id"),
+                packageName = it.optString("package_name", "1 Bulan"),
+                amount = it.optInt("amount", 5000),
+                rejectionReason = it.optString("rejection_reason"),
+                decidedAt = it.optLong("decided_at", 0L),
+            )
+        }
+        val hisArr = o.optJSONArray("history") ?: JSONArray()
+        val history = (0 until hisArr.length()).mapNotNull { idx ->
+            val h = hisArr.optJSONObject(idx) ?: return@mapNotNull null
+            PremiumHistoryItem(
+                id = h.optString("id"),
+                packageName = h.optString("package_name", "1 Bulan"),
+                amount = h.optInt("amount", 5000),
+                status = h.optString("status", "pending"),
+                rejectionReason = h.optString("rejection_reason"),
+                createdAt = h.optLong("created_at", 0L),
+                decidedAt = h.optLong("decided_at", 0L),
+            )
+        }
         PremiumInfo(
+            history = history,
             price = o.optInt("price", 5000),
             days = o.optInt("days", 30),
+            packages = packages,
             qris = o.optString("qris"),
             active = o.optBoolean("active", false),
             until = o.optLong("until", 0L),
+            startedAt = o.optLong("started_at", 0L),
+            packageName = o.optString("package_name"),
             pending = o.optBoolean("pending", false),
+            pendingAt = o.optLong("pending_at", 0L),
+            pendingRequest = pendingRequest,
+            lastRejected = lastRejected,
         )
     }
 
-    /** Kirim bukti bayar Premium — menunggu approve Developer utama. */
-    suspend fun premiumRequest(proofUrl: String, note: String = ""): Result<Unit> = runCatching {
-        call("POST", "/premium/request", JSONObject().put("proof_url", proofUrl).put("note", note))
+    /** Buat sesi checkout QRIS dinamis berdasarkan paket yang dipilih. */
+    suspend fun premiumCheckout(packageId: String): Result<PremiumCheckout> = runCatching {
+        val o = call(
+            "POST",
+            "/premium/checkout",
+            JSONObject().put("package_id", packageId),
+        ).optJSONObject("data") ?: throw IllegalStateException("Respons QRIS kosong")
+        PremiumCheckout(
+            checkoutId = o.optString("checkout_id"),
+            packageId = o.optString("package_id", packageId),
+            packageName = o.optString("package_name"),
+            durationDays = o.optInt("duration_days", 30),
+            durationLabel = o.optString("duration_label"),
+            amount = o.optInt("amount", 5000),
+            qris = o.optString("qris"),
+        )
+    }
+
+    /** Kirim bukti bayar Premium — status menjadi Menunggu Verifikasi. */
+    suspend fun premiumRequest(
+        proofUrl: String,
+        packageId: String = "1m",
+        checkoutId: String = "",
+        note: String = "",
+    ): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/premium/request",
+            JSONObject()
+                .put("proof_url", proofUrl)
+                .put("package_id", packageId)
+                .put("checkout_id", checkoutId)
+                .put("note", note),
+        )
         Unit
     }
 
-    /** Daftar permintaan Premium (khusus Developer utama). */
-    suspend fun premiumRequests(status: String = "pending"): Result<List<PremiumRequest>> = runCatching {
-        val a = call("GET", "/premium/requests?status=${enc(status)}").optJSONArray("data") ?: JSONArray()
+    /** Daftar pengajuan & riwayat transaksi Premium (HANYA Developer Utama). */
+    suspend fun premiumRequests(status: String = "pending", query: String = ""): Result<List<PremiumRequest>> = runCatching {
+        val qParam = if (query.isBlank()) "" else "&q=${enc(query.trim())}"
+        val a = call("GET", "/premium/requests?status=${enc(status)}$qParam").optJSONArray("data") ?: JSONArray()
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             PremiumRequest(
                 id = o.optString("id"),
                 userId = o.optString("user_id"),
                 name = o.optString("name"),
+                username = o.optString("username"),
                 publicId = o.optString("public_id"),
                 avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
                 proofUrl = o.optString("proof_url"),
                 note = o.optString("note"),
+                packageId = o.optString("package_id", "1m"),
+                packageName = o.optString("package_name", "1 Bulan"),
+                durationDays = o.optInt("duration_days", 30),
                 status = o.optString("status"),
+                rejectionReason = o.optString("rejection_reason"),
                 amount = o.optInt("amount", 5000),
                 createdAt = o.optLong("created_at", 0L),
+                decidedAt = o.optLong("decided_at", 0L),
                 premiumUntil = o.optLong("premium_until", 0L),
             )
         }
     }
 
-    /** Approve (+30 hari) atau tolak permintaan Premium. */
-    suspend fun premiumDecide(id: String, approve: Boolean): Result<Unit> = runCatching {
-        call("POST", "/premium/decide", JSONObject().put("id", id).put("approve", approve))
+    /** Approve atau tolak pengajuan transaksi Premium (HANYA Developer Utama). */
+    suspend fun premiumDecide(id: String, approve: Boolean, reason: String = ""): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/premium/decide",
+            JSONObject()
+                .put("id", id)
+                .put("approve", approve)
+                .put("reason", reason),
+        )
         Unit
+    }
+
+    /** Monitoring seluruh pengguna Premium (aktif & kedaluwarsa) — HANYA Developer Utama. */
+    suspend fun premiumSubscribers(query: String = ""): Result<List<PremiumSubscriber>> = runCatching {
+        val qParam = if (query.isBlank()) "" else "?q=${enc(query.trim())}"
+        val a = call("GET", "/premium/subscribers$qParam").optJSONArray("data") ?: JSONArray()
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            PremiumSubscriber(
+                userId = o.optString("user_id"),
+                name = o.optString("name"),
+                username = o.optString("username"),
+                publicId = o.optString("public_id"),
+                avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() },
+                packageName = o.optString("package_name", "1 Bulan"),
+                startedAt = o.optLong("started_at", 0L),
+                until = o.optLong("until", 0L),
+                remainingDays = o.optInt("remaining_days", 0),
+                active = o.optBoolean("active", false),
+            )
+        }
     }
 
     /** Batalkan permintaan yang masih menunggu (pembuatnya sendiri atau Developer). */
@@ -1537,25 +1661,104 @@ data class BalasanKomentar(
     val bingkai: String,
 )
 
+data class PremiumPackage(
+    val id: String,
+    val name: String,
+    val price: Int,
+    val durationDays: Int,
+    val durationLabel: String,
+)
+
+fun defaultPremiumPackages(): List<PremiumPackage> = listOf(
+    PremiumPackage("1m", "1 Bulan", 5000, 30, "1 Bulan"),
+    PremiumPackage("2m", "2 Bulan", 10000, 60, "2 Bulan"),
+    PremiumPackage("4m", "4 Bulan", 15000, 120, "4 Bulan"),
+)
+
+data class PremiumPendingRequest(
+    val id: String,
+    val packageId: String,
+    val packageName: String,
+    val amount: Int,
+    val durationDays: Int,
+    val proofUrl: String,
+    val status: String,
+    val createdAt: Long,
+)
+
+data class PremiumRejectedInfo(
+    val id: String,
+    val packageName: String,
+    val amount: Int,
+    val rejectionReason: String,
+    val decidedAt: Long,
+)
+
 data class PremiumInfo(
     val price: Int,
     val days: Int,
+    val packages: List<PremiumPackage> = defaultPremiumPackages(),
     val qris: String,
     val active: Boolean,
     val until: Long,
+    val startedAt: Long = 0L,
+    val packageName: String = "",
     val pending: Boolean,
+    val pendingAt: Long = 0L,
+    val pendingRequest: PremiumPendingRequest? = null,
+    val lastRejected: PremiumRejectedInfo? = null,
+    val history: List<PremiumHistoryItem> = emptyList(),
+)
+
+data class PremiumHistoryItem(
+    val id: String,
+    val packageName: String,
+    val amount: Int,
+    val status: String,
+    val rejectionReason: String,
+    val createdAt: Long,
+    val decidedAt: Long,
+)
+
+data class PremiumCheckout(
+    val checkoutId: String,
+    val packageId: String,
+    val packageName: String,
+    val durationDays: Int,
+    val durationLabel: String,
+    val amount: Int,
+    val qris: String,
 )
 
 data class PremiumRequest(
     val id: String,
     val userId: String,
     val name: String,
+    val username: String = "",
     val publicId: String,
     val avatarUrl: String?,
     val proofUrl: String,
     val note: String,
+    val packageId: String = "1m",
+    val packageName: String = "1 Bulan",
+    val durationDays: Int = 30,
     val status: String = "pending",
+    val rejectionReason: String = "",
     val amount: Int,
     val createdAt: Long,
+    val decidedAt: Long = 0L,
     val premiumUntil: Long,
+)
+
+data class PremiumSubscriber(
+    val userId: String,
+    val name: String,
+    val username: String,
+    val publicId: String,
+    val avatarUrl: String?,
+    val packageName: String,
+    val startedAt: Long,
+    val until: Long,
+    val remainingDays: Int,
+    val active: Boolean,
 )

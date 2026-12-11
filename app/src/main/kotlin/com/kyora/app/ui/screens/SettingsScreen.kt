@@ -63,6 +63,8 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onBack: () -> Unit,
     onEditProfile: () -> Unit,
+    onOpenPremium: () -> Unit = {},
+    onOpenPanelTrx: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
@@ -225,36 +227,30 @@ fun SettingsScreen(
             }
 
             item {
-                var bukaPremium by remember { mutableStateOf(false) }
                 val sampai = repo.currentUser?.premiumUntil ?: 0L
                 val aktif = sampai > System.currentTimeMillis()
                 KartuBagian(
                     KyoraIcons.Verified,
                     "Kyora Premium",
-                    if (aktif) "Aktif — 3× XP, badge & centang custom" else "Rp5.000 / bulan · 3× XP, badge & centang custom",
+                    if (aktif) "Aktif — 3× XP, badge & centang custom" else "Mulai Rp5.000 / bulan · 3× XP, badge & centang custom",
                 ) {
                     com.kyora.app.ui.components.ActionRow(
                         label = if (aktif) "Lihat / perpanjang Premium" else "Beli Premium",
                         icon = KyoraIcons.Verified,
-                        onClick = { bukaPremium = true },
+                        onClick = onOpenPremium,
                     )
-                }
-                if (bukaPremium) {
-                    com.kyora.app.ui.components.PremiumSheet { bukaPremium = false }
                 }
             }
 
-            // Panel khusus Developer utama: tempat approve Premium.
+            // Panel TRX khusus Developer utama: tempat verifikasi & monitoring Premium.
             if (com.kyora.app.data.AccountConfig.isOwner(repo.currentUser?.email)) item {
-                var bukaPusat by remember { mutableStateOf(false) }
-                KartuBagian(KyoraIcons.Verified, "Pusat Premium", "Khusus Developer utama — approve transaksi Premium") {
+                KartuBagian(KyoraIcons.Verified, "Panel TRX", "Khusus Developer Utama — verifikasi & monitoring Premium") {
                     com.kyora.app.ui.components.ActionRow(
-                        label = "Buka Pusat Premium",
+                        label = "Buka Panel TRX",
                         icon = KyoraIcons.Verified,
-                        onClick = { bukaPusat = true },
+                        onClick = onOpenPanelTrx,
                     )
                 }
-                if (bukaPusat) com.kyora.app.ui.components.PusatPremiumScreen { bukaPusat = false }
             }
 
             item {

@@ -120,6 +120,7 @@ private enum class PanelTab(val label: String, val icon: ImageVector) {
 fun OwnerPanelScreen(
     onBack: () -> Unit,
     onOpenUpdate: (AppUpdate) -> Unit,
+    onOpenPanelTrx: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
@@ -664,26 +665,19 @@ fun OwnerPanelScreen(
                             StatRow("Rilis terbaru", config.update?.version ?: "belum diketahui")
                         }
                     }
-                    item {
-                        var bukaPusat by remember { mutableStateOf(false) }
+                    if (ownerAsli) item {
                         PanelSection(
                             icon = KyoraIcons.Verified,
-                            title = if (ownerAsli) "Pusat Premium" else "Transaksi Premium",
-                            subtitle = if (ownerAsli) "Panel khusus untuk approve Premium."
-                            else "Bukti transaksi Premium (lihat saja — approve oleh Developer utama).",
+                            title = "Panel TRX",
+                            subtitle = "Khusus Developer Utama — verifikasi transaksi, riwayat & monitoring Premium.",
                         ) {
-                            if (ownerAsli) {
-                                QuickAction(
-                                    icon = KyoraIcons.Verified,
-                                    label = "Buka Pusat Premium",
-                                    desc = "Tinjau bukti transaksi, Approve (+30 hari) atau Tolak",
-                                    onClick = { bukaPusat = true },
-                                )
-                            } else {
-                                com.kyora.app.ui.components.DaftarPermintaanPremium(status = "all", bolehPutuskan = false)
-                            }
+                            QuickAction(
+                                icon = KyoraIcons.Verified,
+                                label = "Buka Panel TRX",
+                                desc = "Pengajuan transaksi, Approve/Tolak, Riwayat & Monitoring Premium",
+                                onClick = onOpenPanelTrx,
+                            )
                         }
-                        if (bukaPusat) com.kyora.app.ui.components.PusatPremiumScreen { bukaPusat = false }
                     }
                     item {
                         PanelSection(

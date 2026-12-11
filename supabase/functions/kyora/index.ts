@@ -486,6 +486,15 @@ function siapkanSkemaSuka(): Promise<void> {
 const HARGA_PREMIUM = 5000;
 const DURASI_PREMIUM_MS = 30 * 24 * 3600 * 1000;
 const TAG_PREMIUM = "PREMIUM";
+const PREMIUM_PACKAGES = [
+  { id: "1m", name: "1 Bulan", price: 5000, duration_days: 30, duration_label: "1 Bulan" },
+  { id: "2m", name: "2 Bulan", price: 10000, duration_days: 60, duration_label: "2 Bulan" },
+  { id: "4m", name: "4 Bulan", price: 15000, duration_days: 120, duration_label: "4 Bulan" },
+] as const;
+function cariPaketPremium(id: string) {
+  const k = id.trim().toLowerCase();
+  return PREMIUM_PACKAGES.find((p) => p.id === k) ?? null;
+}
 const QRIS_STATIS = Deno.env.get("KYORA_QRIS") ??
   "00020101021126570011ID.DANA.WWW011893600915302409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI5204899953033605802ID5906Gxyenn6015Kab. Pandeglang61054227963042078";
 
@@ -524,18 +533,53 @@ function qrisNominal(statis: string, nominal: number): string {
 const SKEMA_PREMIUM = `
 SELECT pg_advisory_xact_lock(20261211);
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS premium_until TIMESTAMPTZ;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS premium_started_at TIMESTAMPTZ;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS premium_package TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS public.premium_requests (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id     TEXT NOT NULL,
-  proof_url   TEXT NOT NULL DEFAULT '',
-  note        TEXT NOT NULL DEFAULT '',
-  amount      INTEGER NOT NULL DEFAULT ${HARGA_PREMIUM},
-  status      TEXT NOT NULL DEFAULT 'pending',
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  decided_at  TIMESTAMPTZ
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          TEXT NOT NULL,
+  proof_url        TEXT NOT NULL DEFAULT '',
+  note             TEXT NOT NULL DEFAULT '',
+  package_id       TEXT NOT NULL DEFAULT '1m',
+  package_name     TEXT NOT NULL DEFAULT '1 Bulan',
+  duration_days    INTEGER NOT NULL DEFAULT 30,
+  amount           INTEGER NOT NULL DEFAULT ${HARGA_PREMIUM},
+  status           TEXT NOT NULL DEFAULT 'pending',
+  rejection_reason TEXT NOT NULL DEFAULT '',
+  decided_by       TEXT NOT NULL DEFAULT '',
+  checkout_id      TEXT NOT NULL DEFAULT '',
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at       TIMESTAMPTZ
 );
+ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS package_id TEXT NOT NULL DEFAULT '1m';
+ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS package_name TEXT NOT NULL DEFAULT '1 Bulan';
+ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS duration_days INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS rejection_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS decided_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS checkout_id TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS premium_requests_status_idx ON public.premium_requests (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS premium_requests_user_idx ON public.premium_requests (user_id, created_at DESC);
 ALTER TABLE public.premium_requests ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS public.premium_checkouts (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       TEXT NOT NULL,
+  package_id    TEXT NOT NULL,
+  package_name  TEXT NOT NULL,
+  duration_days INTEGER NOT NULL,
+  amount        INTEGER NOT NULL,
+  qris_payload  TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'created',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS premium_checkouts_user_idx ON public.premium_checkouts (user_id, created_at DESC);
+ALTER TABLE public.premium_checkouts ENABLE ROW LEVEL SECURITY;
+-- Satu pengguna hanya boleh punya satu transaksi menunggu (menahan kiriman ganda bersamaan).
+DO $f$ BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS premium_requests_satu_pending_idx
+    ON public.premium_requests (user_id) WHERE status = 'pending';
+EXCEPTION WHEN unique_violation THEN
+  RAISE NOTICE 'masih ada transaksi pending ganda, indeks unik dilewati';
+END $f$;
 NOTIFY pgrst, 'reload schema';
 `;
 
@@ -554,6 +598,53 @@ function siapkanSkemaPremium(): Promise<void> {
     throw e;
   });
   return skemaPremiumSiap;
+}
+
+/** Approve/tolak secara atomik. Approve menambah durasi di atas sisa masa aktif. */
+async function putuskanPremium(
+  id: string,
+  setuju: boolean,
+  alasan: string,
+  olehSub: string,
+): Promise<"ok" | "sudah" | "tidak-ada"> {
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+  try {
+    return await db.begin(async (tx) => {
+      const [r] = await tx`
+        UPDATE public.premium_requests
+           SET status = ${setuju ? "approved" : "rejected"},
+               rejection_reason = ${setuju ? "" : alasan},
+               decided_by = ${olehSub},
+               decided_at = now()
+         WHERE id::text = ${id} AND status = 'pending'
+         RETURNING user_id, duration_days, package_name`;
+      if (!r) {
+        const [ada] = await tx`SELECT 1 FROM public.premium_requests WHERE id::text = ${id}`;
+        return ada ? "sudah" as const : "tidak-ada" as const;
+      }
+      if (!setuju) return "ok" as const;
+      const hari = Math.max(1, Number(r.duration_days) || 30);
+      // Tag peran yang sudah ada (mis. MODERATOR) tidak ditimpa.
+      const diubah = await tx`
+        UPDATE public.users
+           SET premium_started_at = CASE
+                 WHEN premium_until > now() AND premium_started_at IS NOT NULL THEN premium_started_at
+                 ELSE now() END,
+               premium_until = GREATEST(COALESCE(premium_until, now()), now())
+                 + make_interval(hours => ${hari * 24}),
+               premium_package = ${r.package_name || "1 Bulan"},
+               tag = CASE WHEN upper(btrim(COALESCE(tag, ''))) IN ('', 'PREMIUM') THEN 'PREMIUM' ELSE tag END,
+               admin_tag_style = CASE
+                 WHEN upper(btrim(COALESCE(tag, ''))) IN ('', 'PREMIUM') AND btrim(COALESCE(admin_tag_style, '')) = ''
+                 THEN 'amber.kapsul.none' ELSE admin_tag_style END
+         WHERE id::text = ${r.user_id}
+         RETURNING id`;
+      if (!diubah.length) throw new Error("Akun pembeli tidak ditemukan");
+      return "ok" as const;
+    }) as "ok" | "sudah" | "tidak-ada";
+  } finally {
+    await db.end();
+  }
 }
 
 /** Lepas tag & gaya PREMIUM yang masa aktifnya sudah habis (paling sering 1× per 5 menit). */
@@ -6931,124 +7022,281 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     // Gaya pita tag DEVELOPER. HANYA pemilik asli yang boleh mengubahnya - bukan admin lain,
     // dan bukan pemegang akses panel Developer. Gaya ini tampil di komentar dan obrolan.
     /* ------------------------------------------------------------------- premium ---- */
-    /** Info premium milik sendiri + QRIS bernominal + permintaan yang masih menunggu. */
+    /** Info premium milik sendiri, daftar paket, transaksi menunggu, dan riwayat penolakan terakhir. */
     if (path === "/premium" && method === "GET") {
       await siapkanSkemaPremium();
       const who = await identify(req);
       if (!who) return fail(401, "Login Google diperlukan");
       const prem = await sedangPremium(who.sub);
       // deno-lint-ignore no-explicit-any
+      const userRow = (await rows<any>(
+        `users?select=premium_started_at,premium_package&id=eq.${enc(who.sub)}&limit=1`,
+      ))[0] ?? {};
+      // deno-lint-ignore no-explicit-any
       const menunggu = (await rows<any>(
-        `premium_requests?select=id,status,created_at&user_id=eq.${enc(who.sub)}&status=eq.pending&order=created_at.desc&limit=1`,
+        `premium_requests?select=id,package_id,package_name,amount,duration_days,proof_url,status,created_at&user_id=eq.${enc(who.sub)}&status=eq.pending&order=created_at.desc&limit=1`,
       ))[0];
+      // deno-lint-ignore no-explicit-any
+      const ditolakTerakhir = !menunggu ? (await rows<any>(
+        `premium_requests?select=id,package_name,amount,rejection_reason,decided_at&user_id=eq.${enc(who.sub)}&status=eq.rejected&order=decided_at.desc&limit=1`,
+      ))[0] : null;
+      // deno-lint-ignore no-explicit-any
+      const riwayat = await rows<any>(
+        `premium_requests?select=id,package_name,amount,status,rejection_reason,created_at,decided_at&user_id=eq.${enc(who.sub)}&order=created_at.desc&limit=20`,
+      );
       return ok({
+        history: riwayat.map((r) => ({
+          id: r.id,
+          package_name: r.package_name ?? "1 Bulan",
+          amount: Number(r.amount) || HARGA_PREMIUM,
+          status: r.status,
+          rejection_reason: r.rejection_reason ?? "",
+          created_at: ms(r.created_at),
+          decided_at: r.decided_at ? ms(r.decided_at) : 0,
+        })),
         price: HARGA_PREMIUM,
         days: 30,
+        packages: PREMIUM_PACKAGES,
         qris: qrisNominal(QRIS_STATIS, HARGA_PREMIUM),
         active: prem.aktif,
         until: prem.until,
+        started_at: userRow.premium_started_at ? ms(userRow.premium_started_at) : 0,
+        package_name: userRow.premium_package ?? "",
         pending: !!menunggu,
         pending_at: menunggu ? ms(menunggu.created_at) : 0,
+        pending_request: menunggu ? {
+          id: menunggu.id,
+          package_id: menunggu.package_id ?? "1m",
+          package_name: menunggu.package_name ?? "1 Bulan",
+          amount: Number(menunggu.amount) || HARGA_PREMIUM,
+          duration_days: Number(menunggu.duration_days) || 30,
+          proof_url: proxyAvatar(menunggu.proof_url),
+          status: menunggu.status,
+          created_at: ms(menunggu.created_at),
+        } : null,
+        last_rejected: ditolakTerakhir ? {
+          id: ditolakTerakhir.id,
+          package_name: ditolakTerakhir.package_name ?? "1 Bulan",
+          amount: Number(ditolakTerakhir.amount) || HARGA_PREMIUM,
+          rejection_reason: ditolakTerakhir.rejection_reason ?? "",
+          decided_at: ditolakTerakhir.decided_at ? ms(ditolakTerakhir.decided_at) : 0,
+        } : null,
       });
     }
 
-    /** Kirim bukti bayar — menunggu approve Developer utama. */
+    /** Buat sesi pembayaran QRIS dinamis sesuai paket yang dipilih. */
+    if (path === "/premium/checkout" && method === "POST") {
+      await siapkanSkemaPremium();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const pkg = cariPaketPremium(String(payload.package_id ?? ""));
+      if (!pkg) return fail(400, "Paket Premium tidak valid");
+      const ada = await rows(
+        `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
+      );
+      if (ada.length) return fail(409, "Kamu masih memiliki transaksi yang sedang menunggu verifikasi");
+      const qris = qrisNominal(QRIS_STATIS, pkg.price);
+      // deno-lint-ignore no-explicit-any
+      const created = (await rows<any>("premium_checkouts", {
+        method: "POST",
+        headers: REPR,
+        body: JSON.stringify({
+          user_id: who.sub,
+          package_id: pkg.id,
+          package_name: pkg.name,
+          duration_days: pkg.duration_days,
+          amount: pkg.price,
+          qris_payload: qris,
+          status: "created",
+        }),
+      }))[0];
+      return ok({
+        checkout_id: created?.id ?? "",
+        package_id: pkg.id,
+        package_name: pkg.name,
+        duration_days: pkg.duration_days,
+        duration_label: pkg.duration_label,
+        amount: pkg.price,
+        qris,
+      });
+    }
+
+    /** Kirim bukti bayar — status menjadi Menunggu Verifikasi (tidak langsung aktif). */
     if (path === "/premium/request" && method === "POST") {
       await siapkanSkemaPremium();
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       const bukti = String(payload.proof_url ?? "").trim().slice(0, 1000);
-      // Bukti transaksi WAJIB: tanpa foto bukti, permintaan ditolak.
-      if (!/^https?:\/\//.test(bukti)) return fail(400, "Bukti transaksi wajib diunggah");
-      const ada = await rows(
+      if (!/^https:\/\//.test(bukti)) return fail(400, "Bukti transaksi wajib diunggah");
+      const pkg = cariPaketPremium(String(payload.package_id ?? "1m"));
+      if (!pkg) return fail(400, "Paket Premium tidak valid");
+      const checkoutId = String(payload.checkout_id ?? "").trim().slice(0, 80);
+
+      const adaPending = await rows(
         `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
       );
-      if (ada.length) return fail(409, "Permintaanmu masih menunggu persetujuan Developer");
-      await rows("premium_requests", {
+      if (adaPending.length) return fail(409, "Permintaanmu masih menunggu verifikasi Developer Utama");
+
+      const duplikatBukti = await rows(
+        `premium_requests?select=id&proof_url=eq.${enc(bukti)}&limit=1`,
+      );
+      if (duplikatBukti.length) return fail(409, "Bukti transaksi ini sudah pernah dikirim");
+
+      if (checkoutId) {
+        // deno-lint-ignore no-explicit-any
+        const co = (await rows<any>(
+          `premium_checkouts?select=id,user_id,package_id,status&id=eq.${enc(checkoutId)}&limit=1`,
+        ))[0];
+        if (!co || String(co.user_id) !== who.sub) {
+          return fail(400, "Sesi pembayaran QRIS tidak valid");
+        }
+        if (co.status !== "created") {
+          return fail(409, "Sesi pembayaran QRIS ini sudah digunakan");
+        }
+        if (String(co.package_id) !== pkg.id) {
+          return fail(400, "Paket tidak sesuai dengan sesi QRIS");
+        }
+      }
+
+      // deno-lint-ignore no-explicit-any
+      const inserted = (await rows<any>("premium_requests", {
         method: "POST",
         headers: REPR,
         body: JSON.stringify({
           user_id: who.sub,
           proof_url: bukti,
           note: String(payload.note ?? "").trim().slice(0, 200),
-          amount: HARGA_PREMIUM,
+          package_id: pkg.id,
+          package_name: pkg.name,
+          duration_days: pkg.duration_days,
+          amount: pkg.price,
+          checkout_id: checkoutId,
+          status: "pending",
         }),
-      });
-      return ok({ ok: true });
+      }))[0];
+      // Sesi QRIS ditandai terpakai hanya setelah pengajuan benar-benar tersimpan.
+      if (checkoutId) {
+        await rows(`premium_checkouts?id=eq.${enc(checkoutId)}`, {
+          method: "PATCH",
+          headers: REPR,
+          body: JSON.stringify({ status: "submitted" }),
+        });
+      }
+      return ok({ ok: true, id: inserted?.id ?? "", status: "pending" });
     }
 
-    /** Daftar permintaan premium — khusus Developer utama. */
+    /** Daftar pengajuan & riwayat transaksi Premium — HANYA Developer Utama (Panel TRX). */
     if (path === "/premium/requests" && method === "GET") {
       await siapkanSkemaPremium();
       const who = await identify(req);
-      // Developer utama memutuskan; admin boleh MELIHAT bukti transaksi (tanpa approve).
-      if (!who || !(actorIsOwner(who) || await bolehPanelAdmin(who))) {
-        return fail(403, "Khusus Developer utama & admin");
+      if (!actorIsOwner(who)) {
+        return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
       }
       await sapuPremiumKedaluwarsa(true);
-      const status = url.searchParams.get("status") ?? "pending";
-      const filter = status === "all" ? "" : `&status=eq.${enc(status)}`;
+      const status = (url.searchParams.get("status") ?? "pending").trim().toLowerCase();
+      const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+      const filter = status === "all" || !status ? "" : `&status=eq.${enc(status)}`;
       // deno-lint-ignore no-explicit-any
       const daftar = await rows<any>(
-        `premium_requests?select=*${filter}&order=created_at.desc&limit=200`,
+        `premium_requests?select=*${filter}&order=created_at.desc&limit=300`,
       );
       const ids = [...new Set(daftar.map((r) => String(r.user_id)))];
       // deno-lint-ignore no-explicit-any
       const pengguna = ids.length ? await rows<any>(
-        `users?select=id,public_id,name,username,avatar_url,premium_until&id=in.(${ids.map((v) => enc(v)).join(",")})`,
+        `users?select=id,public_id,name,username,avatar_url,premium_until,premium_started_at,premium_package&id=in.(${ids.map((v) => enc(v)).join(",")})`,
       ) : [];
       const peta = new Map(pengguna.map((u) => [String(u.id), u]));
-      return ok(daftar.map((r) => {
+      const mapped = daftar.map((r) => {
         const u = peta.get(String(r.user_id)) ?? {};
         return {
           id: r.id,
           user_id: r.user_id,
           name: u.username || u.name || "Pengguna",
+          username: u.username ?? "",
           public_id: u.public_id == null ? "" : String(u.public_id),
           avatar_url: proxyAvatar(u.avatar_url),
           proof_url: proxyAvatar(r.proof_url),
           note: r.note ?? "",
+          package_id: r.package_id ?? "1m",
+          package_name: r.package_name ?? "1 Bulan",
+          duration_days: Number(r.duration_days) || 30,
           amount: Number(r.amount) || HARGA_PREMIUM,
           status: r.status,
+          rejection_reason: r.rejection_reason ?? "",
           created_at: ms(r.created_at),
           decided_at: r.decided_at ? ms(r.decided_at) : 0,
           premium_until: u.premium_until ? ms(u.premium_until) : 0,
         };
-      }));
+      });
+      const filtered = !q ? mapped : mapped.filter((item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.username.toLowerCase().includes(q) ||
+        item.public_id.toLowerCase().includes(q) ||
+        item.user_id.toLowerCase().includes(q) ||
+        item.package_name.toLowerCase().includes(q)
+      );
+      return ok(filtered);
     }
 
-    /** Approve / tolak permintaan premium — khusus Developer utama. Approve = +30 hari. */
+    /** Approve / Tolak transaksi Premium — HANYA Developer Utama (atomik, cegah double-process). */
     if (path === "/premium/decide" && method === "POST") {
       await siapkanSkemaPremium();
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
-      if (!actorIsOwner(who)) return fail(403, "Khusus Developer utama");
-      const id = String(payload.id ?? "");
-      // deno-lint-ignore no-explicit-any
-      const r = (await rows<any>(`premium_requests?select=*&id=eq.${enc(id)}&limit=1`))[0];
-      if (!r) return fail(404, "Permintaan tidak ditemukan");
-      if (r.status !== "pending") return fail(409, "Permintaan sudah diputuskan");
+      if (!actorIsOwner(who)) return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
+      const id = String(payload.id ?? "").trim();
+      if (!id) return fail(400, "ID transaksi wajib diisi");
       const setuju = payload.approve === true;
-      await rows(`premium_requests?id=eq.${enc(id)}`, {
-        method: "PATCH",
-        headers: REPR,
-        body: JSON.stringify({ status: setuju ? "approved" : "rejected", decided_at: new Date().toISOString() }),
+      const reason = String(payload.reason ?? "").trim().slice(0, 300);
+      if (!setuju && !reason) return fail(400, "Alasan penolakan wajib diisi");
+
+      // Status transaksi dan masa aktif ditulis dalam SATU transaksi database: kalau salah satu
+      // gagal, keduanya batal dan transaksi tetap "pending" sehingga bisa diputuskan ulang.
+      const hasil = await putuskanPremium(id, setuju, reason, who!.sub);
+      if (hasil === "tidak-ada") return fail(404, "Transaksi tidak ditemukan");
+      if (hasil === "sudah") return fail(409, "Transaksi ini sudah diproses sebelumnya");
+      return ok({ ok: true, status: setuju ? "approved" : "rejected" });
+    }
+
+    /** Monitoring pengguna Premium (aktif & kedaluwarsa) — HANYA Developer Utama. */
+    if (path === "/premium/subscribers" && method === "GET") {
+      await siapkanSkemaPremium();
+      const who = await identify(req);
+      if (!actorIsOwner(who)) return fail(403, "Panel TRX hanya dapat diakses oleh Developer Utama");
+      await sapuPremiumKedaluwarsa(true);
+      const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+      // deno-lint-ignore no-explicit-any
+      const daftar = await rows<any>(
+        `users?select=id,public_id,name,username,avatar_url,premium_started_at,premium_until,premium_package&premium_until=not.is.null&order=premium_until.desc&limit=300`,
+      );
+      const sekarang = Date.now();
+      const mapped = daftar.map((u) => {
+        const until = u.premium_until ? ms(u.premium_until) : 0;
+        const started = u.premium_started_at ? ms(u.premium_started_at) : 0;
+        const active = until > sekarang;
+        const remainingDays = active ? Math.max(1, Math.ceil((until - sekarang) / (24 * 3600 * 1000))) : 0;
+        return {
+          user_id: u.id,
+          name: u.username || u.name || "Pengguna",
+          username: u.username ?? "",
+          public_id: u.public_id == null ? "" : String(u.public_id),
+          avatar_url: proxyAvatar(u.avatar_url),
+          package_name: u.premium_package || "1 Bulan",
+          started_at: started,
+          until,
+          remaining_days: remainingDays,
+          active,
+        };
       });
-      if (setuju) {
-        // deno-lint-ignore no-explicit-any
-        const u = (await rows<any>(`users?select=tag,premium_until,admin_tag_style&id=eq.${enc(r.user_id)}&limit=1`))[0] ?? {};
-        const dari = Math.max(Date.now(), u.premium_until ? ms(u.premium_until) : 0);
-        const ubah: Record<string, unknown> = { premium_until: new Date(dari + DURASI_PREMIUM_MS).toISOString() };
-        // Tag peran yang sudah ada (mis. MODERATOR) tidak ditimpa.
-        const tagLama = String(u.tag ?? "").trim();
-        if (!tagLama || tagLama.toUpperCase() === TAG_PREMIUM) {
-          ubah.tag = TAG_PREMIUM;
-          if (!String(u.admin_tag_style ?? "").trim()) ubah.admin_tag_style = "amber.kapsul.none";
-        }
-        await rows(`users?id=eq.${enc(r.user_id)}`, { method: "PATCH", headers: REPR, body: JSON.stringify(ubah) });
-      }
-      return ok({ ok: true });
+      const filtered = !q ? mapped : mapped.filter((item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.username.toLowerCase().includes(q) ||
+        item.public_id.toLowerCase().includes(q) ||
+        item.package_name.toLowerCase().includes(q)
+      );
+      return ok(filtered);
     }
 
     if (path === "/profile/dev-tag-style" && method === "POST") {

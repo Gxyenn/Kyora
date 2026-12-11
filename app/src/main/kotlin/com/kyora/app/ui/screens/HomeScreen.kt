@@ -157,6 +157,8 @@ fun HomeScreen(
     onOpenChatManager: () -> Unit = {},
     /** Membuka **Chat Global langsung** (dari header chat global di beranda). */
     onOpenGlobalChat: () -> Unit = {},
+    /** Membuka halaman pembelian Kyora Premium langsung (tanpa popup). */
+    onOpenPremium: () -> Unit = {},
     /** Membuka halaman Afinitas dari kabar hubungan di panel lonceng. */
     onOpenAffinity: () -> Unit = {},
 ) {
@@ -336,11 +338,12 @@ fun HomeScreen(
                 item { Reveal("hero", delayMs = 120, gaya = GayaReveal.Zoom) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
 
-            // Banner kuning "Unlock Premium" → membuka halaman beli Premium (hilang bila sudah aktif).
+            // Banner kuning "Unlock Kyora Premium" → ukurannya sama dengan banner Global Chat, langsung buka halaman Premium.
             item {
                 Reveal("premium", delayMs = 150, gaya = GayaReveal.Zoom) {
                     com.kyora.app.ui.components.BannerPremium(
-                        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                        modifier = Modifier.padding(top = 12.dp),
+                        onClick = onOpenPremium,
                     )
                 }
             }

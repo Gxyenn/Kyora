@@ -168,6 +168,10 @@ private object Routes {
     const val LOGIN = "login"
     /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
     const val OWNER = "owner"
+    /** Halaman pembelian Kyora Premium (paket, QRIS dinamis, upload bukti). */
+    const val PREMIUM = "premium"
+    /** Panel TRX — khusus Developer Utama untuk verifikasi transaksi & monitoring Premium. */
+    const val PANEL_TRX = "owner/panel-trx"
 
     /** Panel admin (bukan Developer) — hanya berisi daftar pengguna. */
     const val ADMIN_PANEL = "admin-panel"
@@ -998,6 +1002,7 @@ private fun KyoraShell(
                     onOpenPrivacy = { nav.navigate(Routes.PRIVACY) },
                     onOpenChatManager = { nav.navigate(Routes.CHAT_MANAGER) },
                     onOpenGlobalChat = { nav.navigate(Routes.global(null)) },
+                    onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                     onOpenEpisodeFromNotif = { episodeSlug, commentId ->
                         nav.navigate(Routes.watch(episodeSlug, commentId))
                     },
@@ -1020,6 +1025,19 @@ private fun KyoraShell(
                 OwnerPanelScreen(
                     onBack = { nav.popBackStack() },
                     onOpenUpdate = onForceUpdate,
+                    onOpenPanelTrx = { nav.navigate(Routes.PANEL_TRX) },
+                )
+            }
+
+            composable(Routes.PREMIUM) {
+                com.kyora.app.ui.components.PremiumScreen(
+                    onBack = { nav.popBackStack() },
+                )
+            }
+
+            composable(Routes.PANEL_TRX) {
+                com.kyora.app.ui.components.PanelTrxScreen(
+                    onBack = { nav.popBackStack() },
                 )
             }
 
@@ -1207,6 +1225,8 @@ private fun KyoraShell(
                 com.kyora.app.ui.screens.SettingsScreen(
                     onBack = { nav.popBackStack() },
                     onEditProfile = { nav.navigate(Routes.PROFILE_SETTINGS) },
+                    onOpenPremium = { nav.navigate(Routes.PREMIUM) },
+                    onOpenPanelTrx = { nav.navigate(Routes.PANEL_TRX) },
                 )
             }
 
@@ -1423,6 +1443,7 @@ private fun MainPagerScreen(
     onOpenChatManager: () -> Unit,
     /** Buka Chat Global langsung (dari header chat global di beranda). */
     onOpenGlobalChat: () -> Unit,
+    onOpenPremium: () -> Unit = {},
 
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
     onOpenDownloads: () -> Unit,
@@ -1460,6 +1481,7 @@ private fun MainPagerScreen(
                 onOpenEpisode = onOpenEpisodeFromNotif,
                 onOpenChatManager = onOpenChatManager,
                 onOpenGlobalChat = onOpenGlobalChat,
+                onOpenPremium = onOpenPremium,
                 onOpenAffinity = onOpenAffinity,
             )
 
