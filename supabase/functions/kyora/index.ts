@@ -2073,8 +2073,45 @@ function rapikanCuplikan(raw: string | null | undefined): string {
 /** Jeda antar komentar dari satu pengguna (detik). Mencegah spam dan perang komentar. */
 const JEDA_KOMENTAR_DETIK = 12;
 
-/** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
-const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
+/**
+ * Jeda antar pergantian **nama tampilan, foto profil, dan background**: sekali per 24 jam
+ * per kolom. Dihitung server supaya tidak bisa dilewati dengan memanggil API langsung.
+ */
+const JEDA_GANTI_PROFIL_MS = 24 * 60 * 60 * 1000;
+
+/** Nama lama untuk jeda nama — nilainya kini 24 jam (sama dengan foto & background). */
+const JEDA_GANTI_NAMA_MS = JEDA_GANTI_PROFIL_MS;
+
+/** Batas komentar per episode: pengguna biasa 5, Premium/admin/Developer 15. */
+const BATAS_KOMENTAR_GRATIS = 5;
+const BATAS_KOMENTAR_PREMIUM = 15;
+
+/** Kalimat sisa jeda: "X jam Y menit" (atau "Y menit" bila kurang dari sejam). */
+function teksSisaJeda(ms: number): string {
+  const jam = Math.floor(ms / 3_600_000);
+  const menit = Math.floor((ms % 3_600_000) / 60_000);
+  return jam > 0 ? `${jam} jam ${menit} menit` : `${Math.max(1, menit)} menit`;
+}
+
+/** Sisa jeda (ms) dari sebuah kolom `*_changed_at`; 0 = boleh diganti sekarang. */
+function sisaJedaProfil(nilai: unknown, sekarang = Date.now()): number {
+  const at = nilai ? Date.parse(String(nilai)) : 0;
+  if (!Number.isFinite(at) || at <= 0) return 0;
+  return Math.max(0, at + JEDA_GANTI_PROFIL_MS - sekarang);
+}
+
+/** Batas komentar per episode untuk akun ini (Premium/admin/Developer = 15). */
+async function batasKomentarUntuk(userId: string, role: string): Promise<number> {
+  if (role === "admin") return BATAS_KOMENTAR_PREMIUM;
+  // deno-lint-ignore no-explicit-any
+  const r = (await rows<any>(
+    `users?select=is_developer,premium_until&id=eq.${enc(userId)}&limit=1`,
+  ))[0];
+  if (!r) return BATAS_KOMENTAR_GRATIS;
+  const premium = r.premium_until ? ms(r.premium_until) > Date.now() : false;
+  if (premium || isDeveloperRow(r)) return BATAS_KOMENTAR_PREMIUM;
+  return BATAS_KOMENTAR_GRATIS;
+}
 
 /** Jeda antar pesan chat pribadi (detik). Berlaku untuk semua orang, termasuk Developer. */
 const JEDA_CHAT_DETIK = 5;
@@ -3671,21 +3708,71 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const sebelum = await identify(req, payload.id ?? payload.sub, payload.email, payload.name);
       if (sebelum) {
-        const baris = await rows(`users?select=username,name_changed_at&id=eq.${enc(sebelum.sub)}`);
-        const namaSekarang = String(baris[0]?.username ?? "");
+        // Jeda ganti profil: nama, foto, dan background **masing-masing** 1× per 24 jam.
+        // Hanya field yang benar-benar berubah yang memakai jatah — mengirim ulang nilai yang
+        // sama (sinkronisasi profil) tidak menghabiskan kuota.
+        const baris = await rows(
+          `users?select=username,name_changed_at,avatar_url,avatar_changed_at,` +
+            `background_url,background_changed_at&id=eq.${enc(sebelum.sub)}`,
+        );
+        // deno-lint-ignore no-explicit-any
+        const lama: any = baris[0] ?? {};
+
+        const namaSekarang = String(lama.username ?? "");
         const berubah = namaDiminta !== "" && namaDiminta !== namaSekarang;
         if (berubah) {
-          const at = baris[0]?.name_changed_at ? Date.parse(baris[0].name_changed_at) : 0;
-          const sisa = at + JEDA_GANTI_NAMA_MS - Date.now();
-          if (Number.isFinite(at) && at > 0 && sisa > 0) {
-            const menit = Math.max(1, Math.ceil(sisa / 60_000));
-            return fail(429, `Nama hanya bisa diubah sekali per jam. Coba lagi dalam ${menit} menit.`);
+          const sisa = sisaJedaProfil(lama.name_changed_at);
+          if (sisa > 0) {
+            return fail(
+              429,
+              `Nama hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+            );
           }
           // Tandai sekarang — perubahan ini yang memulai jeda berikutnya.
           await rows(`users?id=eq.${enc(sebelum.sub)}`, {
             method: "PATCH",
             headers: REPR,
             body: JSON.stringify({ name_changed_at: new Date().toISOString() }),
+          });
+        }
+
+        const avatarDiminta = payload.avatar_url === undefined
+          ? String(lama.avatar_url ?? "")
+          : String(unproxyAvatar(String(payload.avatar_url ?? "")));
+        const avatarBerubah = payload.avatar_url !== undefined &&
+          avatarDiminta !== String(unproxyAvatar(String(lama.avatar_url ?? "")));
+        if (avatarBerubah) {
+          const sisa = sisaJedaProfil(lama.avatar_changed_at);
+          if (sisa > 0) {
+            return fail(
+              429,
+              `Foto profil hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+            );
+          }
+          await rows(`users?id=eq.${enc(sebelum.sub)}`, {
+            method: "PATCH",
+            headers: REPR,
+            body: JSON.stringify({ avatar_changed_at: new Date().toISOString() }),
+          });
+        }
+
+        const backgroundDiminta = payload.background_url === undefined
+          ? String(lama.background_url ?? "")
+          : String(unproxyAvatar(String(payload.background_url ?? "")));
+        const backgroundBerubah = payload.background_url !== undefined &&
+          backgroundDiminta !== String(unproxyAvatar(String(lama.background_url ?? "")));
+        if (backgroundBerubah) {
+          const sisa = sisaJedaProfil(lama.background_changed_at);
+          if (sisa > 0) {
+            return fail(
+              429,
+              `Background hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+            );
+          }
+          await rows(`users?id=eq.${enc(sebelum.sub)}`, {
+            method: "PATCH",
+            headers: REPR,
+            body: JSON.stringify({ background_changed_at: new Date().toISOString() }),
           });
         }
       }
@@ -4006,6 +4093,21 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         avatar: author.avatar_url,
       });
       if (!me) return fail(401, "Login Google diperlukan");
+
+      // Batas komentar per episode: 5 pengguna biasa, 15 Premium/admin/Developer. Dihitung dari
+      // komentar milik sendiri di episode yang sama (komentar + balasan).
+      const peranKomentar = resolveRole(me.id.email, me.row?.role);
+      const batasKomentar = await batasKomentarUntuk(me.id.sub, peranKomentar);
+      const terhitung = await rows(
+        `episode_comments?select=id&user_id=eq.${enc(me.id.sub)}` +
+          `&episode_slug=eq.${enc(String(payload.episode_slug))}&limit=${batasKomentar}`,
+      );
+      if ((terhitung as unknown[]).length >= batasKomentar) {
+        return fail(
+          429,
+          `Batas ${batasKomentar} komentar per episode. Premium: ${BATAS_KOMENTAR_PREMIUM} komentar.`,
+        );
+      }
 
       // Jeda antar komentar: dijaga di server supaya tidak bisa dilewati dengan mengubah APK.
       const terakhir = await rows(

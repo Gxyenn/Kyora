@@ -422,8 +422,12 @@ private fun KyoraApp() {
     }
 
     val gayaSekarang = com.kyora.app.ui.theme.StyleStore.aktif.value
-    val temaLatarApp = com.kyora.app.ui.theme.temaChat(gayaSekarang.idTemaLatar)
-    Box(Modifier.fillMaxSize().background(com.kyora.app.ui.components.LatarKyora).latarTema(temaLatarApp, aktif = gayaSekarang.idTemaLatar != "kyora")) {
+    // Latar aplikasi dari tema chat hanya untuk Premium/admin/Developer. Akun tanpa hak selalu
+    // memakai tema bawaan, walau ada id tema lama yang tersimpan di perangkat.
+    val bolehLatarPremium = repo.punyaAksesPremium()
+    val idTemaLatarAktif = if (bolehLatarPremium) gayaSekarang.idTemaLatar else "kyora"
+    val temaLatarApp = com.kyora.app.ui.theme.temaChat(idTemaLatarAktif)
+    Box(Modifier.fillMaxSize().background(com.kyora.app.ui.components.LatarKyora).latarTema(temaLatarApp, aktif = idTemaLatarAktif != "kyora")) {
         // Latar tema pilihan pengguna — mesin animasi yang SAMA dengan tema obrolan
         // (Modifier.latarTema menggambar efek di belakang konten, jadi tidak makan layout).
         //
@@ -699,6 +703,10 @@ private fun KyoraShell(
         if (repo.isSignedIn) repo.sinkronkanNotifikasi()
         // Tema obrolan tersimpan per akun — muat setiap kali sesi dimulai, supaya berganti
         // akun (atau login pertama) tidak memakai tema akun sebelumnya.
+        // Fitur Premium (popup chat & latar tema) dibersihkan untuk akun yang tidak berhak,
+        // supaya sisa pengaturan lama tidak ikut terbawa.
+        repo.bersihkanFiturPremiumLokal()
+        repo.muatChatPopup()
         com.kyora.app.data.ThemeStore.muat(context, repo.currentUser?.id)
         com.kyora.app.ui.theme.StyleStore.muat(context, repo.currentUser?.id)
     }
@@ -1083,6 +1091,7 @@ private fun KyoraShell(
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenSystem = { nav.navigate(Routes.SYSTEM) },
                     onOpenProfile = { id -> profileId = id },
+                    onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                 )
             }
 
@@ -1204,6 +1213,7 @@ private fun KyoraShell(
                     focusCommentId = entry.arguments?.getString("comment"),
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onOpenProfile = { id -> profileId = id },
+                    onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                     onBackToDetail = { animeSlug ->
                         if (nav.previousBackStackEntry?.destination?.route == Routes.DETAIL) {
                             nav.popBackStack()
@@ -1347,6 +1357,7 @@ private fun KyoraShell(
             onOpenProfile = { id -> profileId = id },
             onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
             onOpenSystem = { nav.navigate(Routes.SYSTEM) },
+            onOpenPremium = { nav.navigate(Routes.PREMIUM) },
         )
 
         // Halaman profil tampil di lapisan paling atas, dari layar mana pun. Masuk dan keluar

@@ -184,8 +184,10 @@ fun IntroAura(modifier: Modifier = Modifier) {
 @Composable
 private fun Modifier.introSurface(): Modifier {
     val gaya = StyleStore.aktif.value
-    val tema = remember(gaya.idTemaLatar) { temaChat(gaya.idTemaLatar) }
-    return if (gaya.idTemaLatar != "kyora") {
+    // Latar dari tema chat hanya untuk Premium/admin/Developer — akun tanpa hak memakai bawaan.
+    val idLatar = if (com.kyora.app.KyoraApplication.repo.punyaAksesPremium()) gaya.idTemaLatar else "kyora"
+    val tema = remember(idLatar) { temaChat(idLatar) }
+    return if (idLatar != "kyora") {
         this.latarTema(tema, aktif = tema.beranimasi())
     } else {
         this

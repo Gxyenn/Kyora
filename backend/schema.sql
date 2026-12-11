@@ -162,6 +162,14 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS added_by TEXT;
 -- aplikasi: kalau hanya di aplikasi, jeda itu bisa dilewati dengan mengirim permintaan langsung.
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS name_changed_at TIMESTAMPTZ;
 
+-- Waktu terakhir **foto profil** dan **background kartu profil** diubah.
+--
+-- Sama seperti nama: masing-masing hanya boleh diganti **sekali per 24 jam per kolom**. Satu
+-- kolom per field (bukan satu penanda gabungan) supaya mengganti background tidak ikut memakan
+-- jatah foto, dan sebaliknya. Ditegakkan server; aplikasi hanya menampilkan sisa jedanya.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_changed_at     TIMESTAMPTZ;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS background_changed_at TIMESTAMPTZ;
+
 -- Pemilik selalu admin, tidak bisa dicabut lewat aplikasi.
 UPDATE public.users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
 

@@ -293,8 +293,18 @@ function cariKataKasar(text) {
 /** Jeda antar komentar dari satu pengguna (detik). */
 const JEDA_KOMENTAR_DETIK = 12;
 
-/** Jeda antar pergantian nama tampilan: 1 jam, dihitung server. */
-const JEDA_GANTI_NAMA_MS = 60 * 60 * 1000;
+/** Batas komentar per episode: pengguna biasa 5, Premium/admin/Developer 15. */
+const BATAS_KOMENTAR_GRATIS = 5;
+const BATAS_KOMENTAR_PREMIUM = 15;
+
+/**
+ * Jeda antar pergantian **nama tampilan, foto profil, dan background**: sekali per 24 jam per
+ * kolom, dihitung server (bukan hanya di aplikasi).
+ */
+const JEDA_GANTI_PROFIL_MS = 24 * 60 * 60 * 1000;
+
+/** Nama lama — dipakai kode yang sudah ada; nilainya kini 24 jam. */
+const JEDA_GANTI_NAMA_MS = JEDA_GANTI_PROFIL_MS;
 
 /** Jeda antar pesan chat (detik). */
 const JEDA_CHAT_DETIK = 2;
@@ -552,6 +562,40 @@ async function identityFromSession(token) {
 const isDeveloperRow = (r) =>
   OWNER_EMAILS.has(String(r?.email || "").trim().toLowerCase()) || r?.is_developer === true;
 
+/**
+ * Batas komentar per episode untuk identitas ini.
+ *
+ * Premium (masa aktif `premium_until` masih berjalan), admin, dan Developer utama mendapat 15;
+ * selain itu 5. Sama persis dengan Edge Function dan aplikasi Android.
+ */
+async function batasKomentarUntuk(who) {
+  if (!who) return BATAS_KOMENTAR_GRATIS;
+  if (isPrivilegedEmail(who.email)) return BATAS_KOMENTAR_PREMIUM;
+  const { rows } = await pool.query(
+    "SELECT role, email, is_developer, premium_until FROM users WHERE id = $1",
+    [who.sub],
+  );
+  const r = rows[0];
+  if (!r) return BATAS_KOMENTAR_GRATIS;
+  const premium = r.premium_until ? new Date(r.premium_until).getTime() > Date.now() : false;
+  if (premium || r.role === "admin" || isDeveloperRow(r)) return BATAS_KOMENTAR_PREMIUM;
+  return BATAS_KOMENTAR_GRATIS;
+}
+
+/** Sisa jeda (ms) sebuah kolom `*_changed_at`; 0 berarti boleh diganti sekarang. */
+const sisaJedaProfil = (nilai, sekarang = Date.now()) => {
+  const at = nilai ? new Date(nilai).getTime() : 0;
+  if (!Number.isFinite(at) || at <= 0) return 0;
+  return Math.max(0, at + JEDA_GANTI_PROFIL_MS - sekarang);
+};
+
+/** Kalimat jeda: "X jam Y menit" (atau "Y menit" bila kurang dari sejam). */
+const teksSisaJeda = (ms) => {
+  const jam = Math.floor(ms / 3_600_000);
+  const menit = Math.floor((ms % 3_600_000) / 60_000);
+  return jam > 0 ? `${jam} jam ${menit} menit` : `${Math.max(1, menit)} menit`;
+};
+
 /** Siapa yang boleh membuka panel Developer. */
 async function bolehPanel(who) {
   if (OWNER_EMAILS.has(String(who.email).trim().toLowerCase())) return true;
@@ -689,29 +733,71 @@ const server = http.createServer(async (req, res) => {
       const me = await identify(req, b.id || b.sub, b.email, b.name);
       if (!me) return fail(res, 401, "Login Google diperlukan");
 
-      // Jeda ganti nama: sekali per jam, diperiksa di server.
+      // Jeda ganti profil: nama, foto, dan background masing-masing **sekali per 24 jam**
+      // per kolom. Hanya kolom yang benar-benar berubah yang memakai jatah — mengirim ulang
+      // nilai yang sama (mis. aplikasi menyinkronkan profil) tidak dihitung.
       const namaDiminta = String(b.username || "").trim();
       const { rows: sekarang } = await pool.query(
-        "SELECT username, name_changed_at FROM users WHERE id = $1",
+        `SELECT username, name_changed_at, avatar_url, avatar_changed_at,
+                background_url, background_changed_at
+           FROM users WHERE id = $1`,
         [me.sub],
       );
-      const namaSekarang = String(sekarang[0]?.username || "");
+      const lama = sekarang[0] || {};
+      const namaSekarang = String(lama.username || "");
       if (namaDiminta && namaDiminta !== namaSekarang) {
-        const at = sekarang[0]?.name_changed_at ? new Date(sekarang[0].name_changed_at).getTime() : 0;
-        const sisa = at + JEDA_GANTI_NAMA_MS - Date.now();
-        if (Number.isFinite(at) && at > 0 && sisa > 0) {
-          const menit = Math.max(1, Math.ceil(sisa / 60000));
-          return fail(res, 429, `Nama hanya bisa diubah sekali per jam. Coba lagi dalam ${menit} menit.`);
+        const sisa = sisaJedaProfil(lama.name_changed_at);
+        if (sisa > 0) {
+          return fail(
+            res,
+            429,
+            `Nama hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+          );
         }
         await pool.query("UPDATE users SET name_changed_at = now() WHERE id = $1", [me.sub]);
       }
+
+      // Foto profil: pakai yang tersimpan di server, bukan foto Google dari token —
+      // kalau tidak, foto yang sudah diunggah pengguna hilang tiap kali login ulang.
+      const avatarBaru = await pilihAvatar(me, b.avatar_url, b.avatar_set === true);
+      const avatarBerubah = String(avatarBaru || "") !== String(lama.avatar_url || "");
+      if (avatarBerubah) {
+        const sisa = sisaJedaProfil(lama.avatar_changed_at);
+        if (sisa > 0) {
+          return fail(
+            res,
+            429,
+            `Foto profil hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+          );
+        }
+        await pool.query("UPDATE users SET avatar_changed_at = now() WHERE id = $1", [me.sub]);
+      }
+
+      const backgroundBaru = b.background_url !== undefined
+        ? String(b.background_url ?? "")
+        : undefined;
+      const backgroundBerubah = backgroundBaru !== undefined &&
+        backgroundBaru !== String(lama.background_url || "");
+      if (backgroundBerubah) {
+        const sisa = sisaJedaProfil(lama.background_changed_at);
+        if (sisa > 0) {
+          return fail(
+            res,
+            429,
+            `Background hanya bisa diganti 1× per 24 jam. Coba lagi dalam ${teksSisaJeda(sisa)}.`,
+          );
+        }
+        await pool.query(
+          "UPDATE users SET background_url = $2, background_changed_at = now() WHERE id = $1",
+          [me.sub, backgroundBaru],
+        );
+      }
+
       const row = await upsertUser({
         id: me.sub,
         email: me.email,
         name: b.name || me.name,
-        // Foto profil: pakai yang tersimpan di server, bukan foto Google dari token —
-        // kalau tidak, foto yang sudah diunggah pengguna hilang tiap kali login ulang.
-        avatar_url: await pilihAvatar(me, b.avatar_url, b.avatar_set === true),
+        avatar_url: avatarBaru,
         username: b.username,
       });
       return json(res, 200, { data: row });
@@ -871,6 +957,21 @@ const server = http.createServer(async (req, res) => {
       // Penulis ditentukan ID token, bukan `author.id` kiriman klien.
       const me = await identify(req, author.id, author.email, author.name);
       if (!me) return fail(res, 401, "Login Google diperlukan");
+
+      // Batas komentar per episode (5 biasa / 15 Premium-admin-Developer). Dihitung dari
+      // komentar milik sendiri di episode yang sama — termasuk balasan.
+      const batasKomentar = await batasKomentarUntuk(me);
+      const { rows: jumlahKomentar } = await pool.query(
+        "SELECT count(*)::int AS n FROM episode_comments WHERE user_id = $1 AND episode_slug = $2",
+        [me.sub, b.episode_slug],
+      );
+      if ((jumlahKomentar[0]?.n || 0) >= batasKomentar) {
+        return fail(
+          res,
+          429,
+          `Batas ${batasKomentar} komentar per episode. Premium: ${BATAS_KOMENTAR_PREMIUM} komentar.`,
+        );
+      }
 
       // Jeda antar komentar — dijaga di server supaya tidak bisa dilewati dengan mengubah APK.
       const { rows: terakhir } = await pool.query(

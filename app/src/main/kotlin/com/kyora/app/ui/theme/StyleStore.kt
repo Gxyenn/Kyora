@@ -2,6 +2,7 @@ package com.kyora.app.ui.theme
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import com.kyora.app.KyoraApplication
 
 /**
  * **Aksen** — satu warna yang menguasai identitas aplikasi.
@@ -172,11 +173,40 @@ object StyleStore {
     /**
      * Pemilih tema sudah dihapus, jadi semua akun memakai gaya bawaan Kyora — pilihan lama yang
      * tersimpan diabaikan supaya tidak ada yang tertahan di tema yang tak bisa diganti lagi.
+     *
+     * Latar aplikasi dari tema chat hanya untuk Premium/admin/Developer. Akun tanpa hak selalu
+     * memakai [GayaAktif]`()` bawaan, dan nilai `temalatar` yang pernah tersimpan **dihapus** dari
+     * perangkat (kunci lain seperti aksen/latar/efek tidak disentuh).
      */
     @Suppress("UNUSED_PARAMETER")
     fun muat(context: android.content.Context, akunId: String?) {
+        // Hanya dihapus saat akunnya sudah dikenal; saat aplikasi baru dibuka (akun belum
+        // dimuat) jangan menyentuh penyimpanan, supaya latar milik akun Premium tidak hilang.
+        if (!bolehTemaLatar() && akunId != null) hapusTemaLatar(context)
         aktif.value = GayaAktif()
         turunkanWarnaPermukaan(AKSEN_BAWAAN)
+    }
+
+    /** `true` bila akun yang sedang masuk boleh memasang latar dari tema chat. */
+    private fun bolehTemaLatar(): Boolean = runCatching {
+        KyoraApplication.repo.punyaAksesPremium()
+    }.getOrDefault(false)
+
+    /**
+     * Hapus **hanya** kunci `*.temalatar` milik semua akun di perangkat ini. Aksen, latar, dan
+     * efek tetap utuh — pengguna tidak kehilangan gaya lain yang tidakPremium.
+     */
+    fun hapusTemaLatar(context: android.content.Context, akunId: String? = null) {
+        val p = prefs(context)
+        val awalan = if (akunId != null) KEY_AKUN + akunId + ".temalatar" else null
+        val kunci = p.all.keys.filter { k ->
+            if (awalan != null) k == awalan else k.endsWith(".temalatar")
+        }
+        if (kunci.isEmpty()) return
+        val editor = p.edit()
+        kunci.forEach { editor.remove(it) }
+        editor.apply()
+        aktif.value = aktif.value.copy(idTemaLatar = GayaAktif().idTemaLatar)
     }
 
     /**
@@ -191,18 +221,23 @@ object StyleStore {
     /** Simpan gaya untuk satu akun dan langsung terapkan. */
     fun simpan(context: android.content.Context, akunId: String?, gaya: GayaAktif) {
         val kunci = KEY_AKUN + (akunId ?: "tamu")
-        prefs(context).edit()
+        // Latar dari tema chat adalah fitur Premium: akun tanpa hak selalu disimpan sebagai
+        // bawaan, dan nilai lama dihapus — bukan hanya diabaikan saat dibaca.
+        val bolehLatar = bolehTemaLatar()
+        val gayaFinal = if (bolehLatar) gaya else gaya.copy(idTemaLatar = GayaAktif().idTemaLatar)
+        val editor = prefs(context).edit()
             // Ingat pemilik tema ini. Tanpa ini, saat aplikasi dibuka ulang tema dimuat
             // dengan kunci "tamu" dulu (bawaan), lalu berganti ketika akun dikenali —
             // itulah kedipan "balik ke default" yang terasa seperti delay.
             .putString(KEY_TERAKHIR, akunId ?: "tamu")
-            .putString("$kunci.aksen", gaya.aksen.id)
-            .putString("$kunci.latar", gaya.latar.id)
-            .putString("$kunci.efek", gaya.efek.id)
-            .putString("$kunci.temalatar", gaya.idTemaLatar)
-            .apply()
-        aktif.value = gaya
-        turunkanWarnaPermukaan(gaya.aksen)
+            .putString("$kunci.aksen", gayaFinal.aksen.id)
+            .putString("$kunci.latar", gayaFinal.latar.id)
+            .putString("$kunci.efek", gayaFinal.efek.id)
+        if (bolehLatar) editor.putString("$kunci.temalatar", gayaFinal.idTemaLatar)
+        else editor.remove("$kunci.temalatar")
+        editor.apply()
+        aktif.value = gayaFinal
+        turunkanWarnaPermukaan(gayaFinal.aksen)
     }
 }
 

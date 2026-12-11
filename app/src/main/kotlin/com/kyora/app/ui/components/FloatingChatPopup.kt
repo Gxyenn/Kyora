@@ -113,6 +113,8 @@ fun FloatingChatPopupOverlay(
     onOpenProfile: (String) -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenSystem: () -> Unit,
+    /** Membuka layar Premium dari baris yang terkunci di Pengaturan Chat. */
+    onOpenPremium: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     var terbuka by remember { mutableStateOf(false) }
@@ -507,6 +509,7 @@ private fun PopupChatHost(
                             onOpenGlobal = { roomId -> layar = LayarPopup.Global(roomId) },
                             onOpenFeedback = onOpenFeedback,
                             onOpenSystem = onOpenSystem,
+                            onOpenPremium = onOpenPremium,
                             dalamPopup = true,
                         )
 

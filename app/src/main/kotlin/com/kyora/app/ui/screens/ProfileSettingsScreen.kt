@@ -34,6 +34,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +143,19 @@ fun ProfileSettingsScreen(
 
     val ikonPilihan = repo.avatarIcons
     val sisaGantiNama = user?.renameCooldownLeft() ?: 0L
+    // Jeda 24 jam per field juga dicatat di perangkat (per akun) supaya tombolnya bisa
+    // dinonaktifkan sebelum server menolak. Server tetap penjaga terakhir (429).
+    var sisaGantiFoto by remember(user?.id) { mutableStateOf(repo.sisaJedaGanti("foto")) }
+    var sisaGantiBanner by remember(user?.id) { mutableStateOf(repo.sisaJedaGanti("background")) }
+    LaunchedEffect(user?.id, sisaGantiFoto, sisaGantiBanner) {
+        while (sisaGantiFoto > 0L || sisaGantiBanner > 0L) {
+            kotlinx.coroutines.delay(15_000)
+            sisaGantiFoto = repo.sisaJedaGanti("foto")
+            sisaGantiBanner = repo.sisaJedaGanti("background")
+        }
+    }
+    val fotoTerkunci = sisaGantiFoto > 0L
+    val bannerTerkunci = sisaGantiBanner > 0L
 
     // Tag Developer - hanya pemilik asli. Perubahannya ikut ditahan seperti foto/nama: baru
     // dikirim ke server saat Simpan ditekan.
@@ -535,7 +549,7 @@ fun ProfileSettingsScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.42f))
-                                .clickable(enabled = !sibuk) { sheetBanner = true },
+                                .clickable(enabled = !sibuk && !bannerTerkunci) { sheetBanner = true },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -571,7 +585,7 @@ fun ProfileSettingsScreen(
                                     .clip(CircleShape)
                                     .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                                     .border(3.dp, KyoraCard, CircleShape)
-                                    .clickable(enabled = !sibuk) { sheetFoto = true },
+                                    .clickable(enabled = !sibuk && !fotoTerkunci) { sheetFoto = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(KyoraIcons.Edit, contentDescription = "Ganti foto", tint = Color.White, modifier = Modifier.size(16.dp))
@@ -595,6 +609,32 @@ fun ProfileSettingsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (fotoTerkunci || bannerTerkunci) {
+                        Spacer(Modifier.height(8.dp))
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (fotoTerkunci) {
+                                Text(
+                                    "Foto bisa diganti lagi dalam ${teksSisaProfil(sisaGantiFoto)}",
+                                    color = KyoraMutedForeground,
+                                    fontSize = 10.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            if (bannerTerkunci) {
+                                Text(
+                                    "Banner bisa diganti lagi dalam ${teksSisaProfil(sisaGantiBanner)}",
+                                    color = KyoraMutedForeground,
+                                    fontSize = 10.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
                     if (!user?.publicId.isNullOrBlank()) {
                         Spacer(Modifier.height(8.dp))
                         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -667,8 +707,8 @@ fun ProfileSettingsScreen(
                 KartuBagian(
                     KyoraIcons.Edit,
                     "Nama tampilan",
-                    if (sisaGantiNama > 0L) "Bisa diubah lagi dalam ${menitTersisa(sisaGantiNama)} menit."
-                    else "Sekali per jam, maksimal $MAKS_NAMA karakter.",
+                    if (sisaGantiNama > 0L) "Bisa diubah lagi dalam ${teksSisaProfil(sisaGantiNama)}."
+                    else "Sekali per 24 jam, maksimal $MAKS_NAMA karakter.",
                 ) {
                     Text(
                         "${namaBaru.length}/$MAKS_NAMA",
@@ -699,7 +739,7 @@ fun ProfileSettingsScreen(
                     if (sisaGantiNama > 0L) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Nama sedang dalam jeda. Kamu tetap bisa mengubah foto/ikon sekarang.",
+                            "Nama sedang dalam jeda 24 jam. Foto dan banner punya jeda sendiri.",
                             color = KyoraMutedForeground,
                             fontSize = 10.sp,
                         )
@@ -1401,3 +1441,11 @@ private fun IkonPilihan(
 
 /** Sisa waktu ganti nama dalam menit (dibulatkan ke atas, minimal 1). */
 private fun menitTersisa(ms: Long): Long = ((ms + 59_999L) / 60_000L).coerceAtLeast(1L)
+
+/** "X jam Y menit" (atau "Y menit" bila kurang dari sejam) untuk jeda ganti profil 24 jam. */
+private fun teksSisaProfil(ms: Long): String {
+    val totalMenit = ((ms + 59_999L) / 60_000L).coerceAtLeast(1L)
+    val jam = totalMenit / 60L
+    val menit = totalMenit % 60L
+    return if (jam > 0L) "$jam jam $menit menit" else "$menit menit"
+}

@@ -116,6 +116,8 @@ fun WatchScreen(
     onOpenProfile: (String) -> Unit = {},
     /** Komentar yang harus dibuka & disorot — datang dari notifikasi balasan. */
     focusCommentId: String? = null,
+    /** Membuka layar Premium (pengingat batas komentar per episode). */
+    onOpenPremium: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -625,6 +627,7 @@ fun WatchScreen(
                                         // Dari notifikasi: komentar tujuan langsung dibuka,
                                         // disorot, dan tampilan bergulir ke sana.
                                         focusCommentId = focusCommentId,
+                                        onOpenPremium = onOpenPremium,
                                     )
 
                                     Spacer(Modifier.height(24.dp))

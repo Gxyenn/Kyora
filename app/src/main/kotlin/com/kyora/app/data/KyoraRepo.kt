@@ -963,6 +963,45 @@ class KyoraRepo(context: Context) {
         currentUser = user.copy(role = role)
     }
 
+    /* ------------------------------------------------------------- gerbang premium ---- */
+
+    /**
+     * Apakah akun ini berhak atas fitur Premium.
+     *
+     * Satu-satunya tempat aturan itu ditulis: masa aktif Premium masih berjalan, **atau** akun
+     * berperan admin, **atau** ia Developer utama (pemilik). Semua gerbang fitur memakai ini
+     * supaya daftar fitur Premium tidak pernah berbeda antar layar.
+     */
+    fun punyaAksesPremium(sekarang: Long = System.currentTimeMillis()): Boolean {
+        val u = currentUser ?: return false
+        return u.premiumUntil > sekarang || u.role == UserRole.ADMIN || u.isDeveloper ||
+            AccountConfig.isOwner(u.email)
+    }
+
+    /** Batas komentar per episode: 5 untuk pengguna biasa, 15 untuk Premium/admin/Developer. */
+    fun batasKomentarPerEpisode(): Int = if (punyaAksesPremium()) 15 else 5
+
+    /** Teks pengingat batas komentar — satu bentuk kalimat untuk server & aplikasi. */
+    fun pesanBatasKomentar(): String =
+        "Batas ${batasKomentarPerEpisode()} komentar per episode. Premium: 15 komentar."
+
+    /**
+     * Bersihkan sisa fitur Premium milik akun yang tidak berhak.
+     *
+     * Dipanggil setiap kali sesi dimulai: popup chat dipaksa mati (termasuk nilai lamanya di
+     * `SharedPreferences`) dan tema latar yang pernah dipasang **dihapus**, bukan sekadar
+     * disembunyikan.
+     */
+    fun bersihkanFiturPremiumLokal() {
+        // Belum ada akun yang dikenal (mis. baru membuka aplikasi) — jangan sentuh apa pun.
+        if (currentUser == null) return
+        if (punyaAksesPremium()) return
+        _chatPopupAktif = false
+        prefs.edit().putBoolean(KEY_CHAT_POPUP, false).apply()
+        ThemeStore.hapusTersimpan(appContext, currentUser?.id)
+        com.kyora.app.ui.theme.StyleStore.hapusTemaLatar(appContext, currentUser?.id)
+    }
+
     /* -------------------------------------------------------------------- settings ---- */
 
     var preferQuality: String
@@ -979,14 +1018,36 @@ class KyoraRepo(context: Context) {
         get() = prefs.getBoolean("hide_chat_header", false)
         set(v) = prefs.edit().putBoolean("hide_chat_header", v).apply()
 
-    /** Popup chat mengambang kecil di dalam aplikasi (diatur dari Pengaturan Chat Manager). */
-    private var _chatPopupAktif by mutableStateOf(prefs.getBoolean(KEY_CHAT_POPUP, false))
+    /**
+     * Popup chat mengambang kecil di dalam aplikasi (diatur dari Pengaturan Chat Manager).
+     *
+     * Fitur Premium: akun tanpa hak **selalu** membaca `false`, dan nilai lamanya dihapus dari
+     * penyimpanan — supaya pengaturan yang dibeli lalu kedaluwarsa tidak menyisakan perilaku
+     * setengah aktif.
+     */
+    private var _chatPopupAktif by mutableStateOf(false)
     var chatPopupAktif: Boolean
-        get() = _chatPopupAktif
-        set(v) {
-            _chatPopupAktif = v
-            prefs.edit().putBoolean(KEY_CHAT_POPUP, v).apply()
+        get() {
+            if (!punyaAksesPremium()) {
+                if (_chatPopupAktif || prefs.getBoolean(KEY_CHAT_POPUP, false)) {
+                    _chatPopupAktif = false
+                    prefs.edit().putBoolean(KEY_CHAT_POPUP, false).apply()
+                }
+                return false
+            }
+            return _chatPopupAktif
         }
+        set(v) {
+            val boleh = v && punyaAksesPremium()
+            _chatPopupAktif = boleh
+            prefs.edit().putBoolean(KEY_CHAT_POPUP, boleh).apply()
+        }
+
+    /** Muat ulang sakelar popup dari penyimpanan, tetap tunduk pada gerbang Premium. */
+    fun muatChatPopup() {
+        _chatPopupAktif = punyaAksesPremium() && prefs.getBoolean(KEY_CHAT_POPUP, false)
+        if (!punyaAksesPremium()) prefs.edit().putBoolean(KEY_CHAT_POPUP, false).apply()
+    }
 
     /**
      * Ikon popup chat disembunyikan (ditekan lama) — yang tersisa hanya tab tipis di tepi layar

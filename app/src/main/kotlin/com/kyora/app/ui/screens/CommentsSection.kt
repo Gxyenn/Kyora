@@ -84,6 +84,7 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -114,6 +115,8 @@ fun CommentsSection(
     onOpenProfile: (String) -> Unit = {},
     /** Komentar yang harus dibuka & disorot — dipakai saat datang dari notifikasi. */
     focusCommentId: String? = null,
+    /** Membuka layar Premium — dipakai pengingat batas komentar. */
+    onOpenPremium: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val repo = KyoraApplication.repo
@@ -141,6 +144,10 @@ fun CommentsSection(
     var mintaFokus by remember { mutableStateOf(0) }
     val me = repo.currentUser
     val configured = repo.cloud.configured
+    // Batas komentar per episode: 5 untuk pengguna biasa, 15 untuk Premium/admin/Developer.
+    // Server menegakkannya juga (429), ini hanya supaya pengguna tahu sebelum menulis.
+    val batasKomentar = repo.batasKomentarPerEpisode()
+    val premiumAktif = repo.punyaAksesPremium()
 
     suspend fun refresh() {
         loading = true
@@ -205,6 +212,12 @@ fun CommentsSection(
             sending = false
         }
     }
+
+    // Komentar milik sendiri di episode ini (komentar + balasan) — dasar batas per episode.
+    val jumlahKomentarku = remember(comments, me?.id) {
+        if (me == null) 0 else hitungKomentarku(comments, me.id)
+    }
+    val batasTercapai = me != null && jumlahKomentarku >= batasKomentar
 
     // Suka: tampilan langsung berubah saat diketuk (optimis), lalu disetel ulang oleh server.
     val sukaLokal = remember { mutableStateMapOf<String, Pair<Boolean, Int>>() }
@@ -305,6 +318,14 @@ fun CommentsSection(
 
         if (me == null) {
             LoginPrompt(onClick = onRequireLogin)
+        } else if (batasTercapai) {
+            // Batas tercapai: kotak tulis diganti pengingat yang bisa diketuk menuju Premium.
+            BatasKomentarNotice(
+                pesan = repo.pesanBatasKomentar(),
+                premium = premiumAktif,
+                onOpenPremium = onOpenPremium,
+                modifier = Modifier.bringIntoViewRequester(gulirTulis),
+            )
         } else {
             Composer(
                 value = draft,
@@ -916,6 +937,70 @@ private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit, inde
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
         )
+    }
+}
+
+/* --------------------------------------------------------- batas komentar per episode ---- */
+
+/** Hitung komentar milik satu pengguna di seluruh cabang (komentar + balasan). */
+private fun hitungKomentarku(comments: List<Comment>, userId: String): Int {
+    var n = 0
+    fun jalan(list: List<Comment>) {
+        for (c in list) {
+            if (c.author.id == userId) n++
+            if (c.replies.isNotEmpty()) jalan(c.replies)
+        }
+    }
+    jalan(comments)
+    return n
+}
+
+/**
+ * Pengingat batas komentar per episode.
+ *
+ * Untuk pengguna biasa baris ini **bisa diketuk** dan membuka layar Premium (batasnya 15);
+ * Premium/admin/Developer hanya melihat keterangan batasnya.
+ */
+@Composable
+private fun BatasKomentarNotice(
+    pesan: String,
+    premium: Boolean,
+    onOpenPremium: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(KyoraSecondary)
+            .then(if (premium) Modifier else Modifier.clickable { onOpenPremium() })
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (premium) KyoraIcons.Lock else KyoraIcons.Star,
+            contentDescription = null,
+            tint = KyoraGold,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                pesan,
+                color = KyoraForeground,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 15.sp,
+            )
+            if (!premium) {
+                Text(
+                    "Ketuk untuk lihat Premium.",
+                    color = KyoraPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 

@@ -117,6 +117,8 @@ fun ChatManagerScreen(
     /** Membuka percakapan **System** (daftar masukan) — khusus Developer/admin. */
     onOpenSystem: () -> Unit = {},
     onOpenProfile: ((String) -> Unit)? = null,
+    /** Membuka layar Premium — dipakai baris yang terkunci untuk pengguna tanpa hak Premium. */
+    onOpenPremium: () -> Unit = {},
     /**
      * `true` saat layar ini disematkan di dalam popup chat mengambang. Di dalam popup tidak ada
      * fitur Pengaturan (tombol gigi & dialog popup chat dihilangkan) — pengaturannya hanya bisa
@@ -632,7 +634,14 @@ fun ChatManagerScreen(
     }
 
     if (tampilPengaturan && !dalamPopup) {
+        val bolehPremium = repo.punyaAksesPremium()
         val popupAktif = repo.chatPopupAktif
+        // Akun tanpa hak Premium: baris diredupkan, ikon gembok + lencana "Premium", dan
+        // diketuk membuka layar Premium — bukan mengubah sakelar.
+        val bukaPremium = {
+            tampilPengaturan = false
+            onOpenPremium()
+        }
         com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { tampilPengaturan = false },
             title = { Text("Pengaturan Chat") },
@@ -642,8 +651,10 @@ fun ChatManagerScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(KyoraCard)
-                            .clickable { repo.chatPopupAktif = !popupAktif }
+                            .background(if (bolehPremium) KyoraCard else KyoraCard.copy(alpha = 0.55f))
+                            .clickable {
+                                if (bolehPremium) repo.chatPopupAktif = !popupAktif else bukaPremium()
+                            }
                             .padding(horizontal = 13.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -651,27 +662,35 @@ fun ChatManagerScreen(
                             Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(KyoraPrimary.copy(alpha = 0.16f)),
+                                .background(
+                                    KyoraPrimary.copy(alpha = if (bolehPremium) 0.16f else 0.08f),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                KyoraIcons.ChatBubble,
+                                if (bolehPremium) KyoraIcons.ChatBubble else KyoraIcons.Lock,
                                 contentDescription = null,
-                                tint = KyoraPrimary,
+                                tint = if (bolehPremium) KyoraPrimary else KyoraMutedForeground,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                "Popup chat kecil",
-                                color = KyoraForeground,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Popup chat kecil",
+                                    color = if (bolehPremium) KyoraForeground else KyoraMutedForeground,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                if (!bolehPremium) {
+                                    Spacer(Modifier.width(6.dp))
+                                    PremiumBadge()
+                                }
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                "Muncul di dalam app saat di luar layar chat, dengan titik & angka pesan baru (Global, Pribadi, Pengumuman). Ikon menyembunyikan diri sendiri saat tidak dipakai — tidak perlu pengaturan manual.",
+                                "Popup chat + angka pesan baru.",
                                 color = KyoraMutedForeground,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,
@@ -679,13 +698,18 @@ fun ChatManagerScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Switch(
-                            checked = popupAktif,
+                            checked = bolehPremium && popupAktif,
+                            enabled = bolehPremium,
                             onCheckedChange = { repo.chatPopupAktif = it },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
                                 checkedTrackColor = KyoraPrimary,
                                 uncheckedThumbColor = KyoraMutedForeground,
                                 uncheckedTrackColor = KyoraBorder,
+                                disabledCheckedThumbColor = Color.White.copy(alpha = 0.5f),
+                                disabledUncheckedThumbColor = KyoraMutedForeground.copy(alpha = 0.5f),
+                                disabledCheckedTrackColor = KyoraPrimary.copy(alpha = 0.4f),
+                                disabledUncheckedTrackColor = KyoraBorder.copy(alpha = 0.6f),
                             ),
                         )
                     }
@@ -696,6 +720,25 @@ fun ChatManagerScreen(
                     Text("Selesai", color = Color.White)
                 }
             },
+        )
+    }
+}
+
+/** Lencana kecil "Premium" — penanda baris yang terkunci. */
+@Composable
+private fun PremiumBadge() {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(KyoraGold.copy(alpha = 0.18f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+        Text(
+            "Premium",
+            color = KyoraGold,
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.2.sp,
         )
     }
 }
