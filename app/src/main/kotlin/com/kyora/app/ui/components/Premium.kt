@@ -126,10 +126,23 @@ private fun formatRupiah(nominal: Int): String {
     return "Rp${nf.format(nominal)}"
 }
 
-private fun sisaHariDari(untilMs: Long): Int {
-    val diff = untilMs - System.currentTimeMillis()
-    if (diff <= 0L) return 0
-    return maxOf(1, ((diff + 86_400_000L - 1L) / 86_400_000L).toInt())
+/** Hitung mundur Premium yang berjalan tiap detik; `null` bila tidak aktif. */
+@Composable
+private fun sisaWaktuPremium(sampai: Long): String? {
+    var kini by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sampai) {
+        while (true) {
+            kini = System.currentTimeMillis()
+            if (kini >= sampai) break
+            delay(1000L)
+        }
+    }
+    val detik = (sampai - kini) / 1000L
+    if (detik <= 0L) return null
+    return String.format(
+        Locale.US, "%d hari %02d jam %02d mnt %02d dtk",
+        detik / 86_400L, detik % 86_400L / 3600L, detik % 3600L / 60L, detik % 60L,
+    )
 }
 
 /** Satu baris keuntungan Premium. */
@@ -186,7 +199,15 @@ fun BannerPremium(
 ) {
     val repo = KyoraApplication.repo
     val user = repo.currentUser ?: return
-    if (user.premiumUntil > System.currentTimeMillis()) return
+    // Ambil status terbaru supaya Premium yang baru di-approve langsung terlihat.
+    LaunchedEffect(user.id) {
+        while (true) {
+            runCatching { repo.sinkronkanIdentitas() }
+            delay(60_000L)
+        }
+    }
+    val sisa = sisaWaktuPremium(user.premiumUntil)
+    val aktif = sisa != null
 
     val kilau = rememberInfiniteTransition(label = "kilauPremium")
     val geser by kilau.animateFloat(
@@ -243,7 +264,7 @@ fun BannerPremium(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Unlock Kyora Premium",
+                    if (aktif) "Kamu sedang Premium" else "Unlock Kyora Premium",
                     color = KyoraForeground,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -251,7 +272,7 @@ fun BannerPremium(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "3× XP · Badge & centang custom · Mulai Rp5.000",
+                    if (sisa != null) "Sisa $sisa" else "3× XP · Badge & centang custom · Mulai Rp5.000",
                     color = KyoraMutedForeground,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -266,7 +287,7 @@ fun BannerPremium(
                     .background(WarnaPremium.copy(alpha = 0.22f))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
-                Text("Beli", color = WarnaPremium, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (aktif) "Tambah" else "Beli", color = WarnaPremium, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -437,7 +458,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 Icon(KyoraIcons.Verified, null, tint = Color(0xFF4ADE80), modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    "Premium Aktif (${sisaHariDari(i.until)} hari tersisa)",
+                                    "Premium Aktif · ${sisaWaktuPremium(i.until) ?: "habis"}",
                                     color = Color(0xFF4ADE80),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,

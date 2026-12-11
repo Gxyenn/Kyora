@@ -248,12 +248,16 @@ class KyoraRepo(context: Context) {
             backgroundShiftX = if (baru.backgroundUrl.isBlank()) dasar.backgroundShiftX else baru.backgroundShiftX,
             backgroundShiftY = if (baru.backgroundUrl.isBlank()) dasar.backgroundShiftY else baru.backgroundShiftY,
             publicId = baru.publicId.ifBlank { dasar.publicId },
+            // Masa aktif Premium milik server. `publicId` kosong = balasan bukan dari server.
+            premiumUntil = if (baru.publicId.isNotBlank()) baru.premiumUntil else dasar.premiumUntil,
         )
+        // Premium bukan admin, tapi gaya badge & warna centangnya harus tetap dipakai.
+        val premium = baru.premiumUntil > System.currentTimeMillis()
         return if (!dicabut) gabungan else gabungan.copy(
             tag = baru.tag,
             isDeveloper = false,
             devTagStyle = "",
-            adminTagStyle = "",
+            adminTagStyle = if (premium) baru.adminTagStyle else "",
             avatarFrame = "",
         )
     }
