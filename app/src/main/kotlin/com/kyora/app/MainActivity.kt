@@ -706,6 +706,8 @@ private fun KyoraShell(
         // Fitur Premium (popup chat & latar tema) dibersihkan untuk akun yang tidak berhak,
         // supaya sisa pengaturan lama tidak ikut terbawa.
         repo.bersihkanFiturPremiumLokal()
+        // Background profil milik akun tanpa Premium dihapus otomatis (tanpa menunggu jeda 24 jam).
+        runCatching { repo.bersihkanBackgroundTanpaHak() }
         repo.muatChatPopup()
         com.kyora.app.data.ThemeStore.muat(context, repo.currentUser?.id)
         com.kyora.app.ui.theme.StyleStore.muat(context, repo.currentUser?.id)

@@ -706,6 +706,35 @@ async function sapuPremiumKedaluwarsa(paksa = false): Promise<void> {
     `users?premium_until=gt.${kini}&tag=eq.&role=neq.admin&is_developer=not.is.true`,
     { method: "PATCH", headers: REPR, body: JSON.stringify({ tag: TAG_PREMIUM, admin_tag_style: "amber.kapsul.none" }) },
   ).catch(() => {});
+  await hapusBackgroundTanpaHak(kini);
+}
+
+/**
+ * Background profil adalah fitur Premium: hapus (bukan sekadar sembunyikan) background milik
+ * akun yang sudah tidak berhak — Premium habis, atau bekas dari sebelum aturan ini berlaku.
+ * Penghapusan TIDAK menunggu jeda ganti 24 jam dan tidak memulai jeda baru.
+ */
+async function hapusBackgroundTanpaHak(kini: string): Promise<void> {
+  // deno-lint-ignore no-explicit-any
+  const kandidat = await rows<any>(
+    `users?select=id,email,role,is_developer,premium_until&background_url=neq.&` +
+      `or=(premium_until.is.null,premium_until.lt.${kini})&limit=500`,
+  ).catch(() => []);
+  // deno-lint-ignore no-explicit-any
+  const ids = kandidat.filter((r: any) => !bolehTampilBackground(r)).map((r: any) => String(r.id));
+  if (!ids.length) return;
+  await rows(`users?id=in.(${ids.map(enc).join(",")})`, {
+    method: "PATCH",
+    headers: REPR,
+    body: JSON.stringify({
+      background_url: "",
+      background_blur: false,
+      background_type: "image",
+      background_scale: 1,
+      background_shift_x: 0,
+      background_shift_y: 0,
+    }),
+  }).catch(() => {});
 }
 
 /** Hapus Premium penuh dari satu user: masa aktif, paket, serta badge & centang PREMIUM. */
@@ -3812,9 +3841,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           (urlBg === undefined && (payload.background_blur === true ||
             payload.background_type !== undefined || payload.background_scale !== undefined ||
             payload.background_shift_x !== undefined || payload.background_shift_y !== undefined));
-        if (sentuhBackground && !(await akunBerhakPremium(sebelum.sub, "member"))) {
+        const berhakBg = payload.background_url !== undefined || sentuhBackground
+          ? await akunBerhakPremium(sebelum.sub, "member")
+          : true;
+        if (sentuhBackground && !berhakBg) {
           return fail(403, PESAN_BACKGROUND_PREMIUM);
         }
+        // Akun tanpa hak yang MENGHAPUS background lamanya dikecualikan dari jeda 24 jam dan
+        // tidak memulai jeda baru: background itu tidak seharusnya ada.
+        const bersihkanTanpaHak = !berhakBg && urlBg === "";
         // Jeda ganti profil: nama, foto, dan background **masing-masing** 1× per 24 jam.
         // Hanya field yang benar-benar berubah yang memakai jatah — mengirim ulang nilai yang
         // sama (sinkronisasi profil) tidak menghabiskan kuota.
@@ -3880,7 +3915,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           : String(unproxyAvatar(String(payload.background_url ?? "")));
         const backgroundBerubah = payload.background_url !== undefined &&
           backgroundDiminta !== String(unproxyAvatar(String(lama.background_url ?? "")));
-        if (backgroundBerubah) {
+        if (backgroundBerubah && !bersihkanTanpaHak) {
           const sisa = sisaJedaProfil(lama.background_changed_at);
           if (sisa > 0) {
             return fail(

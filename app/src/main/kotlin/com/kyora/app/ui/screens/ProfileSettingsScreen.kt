@@ -158,6 +158,9 @@ fun ProfileSettingsScreen(
     val fotoTerkunci = sisaGantiFoto > 0L
     val bannerTerkunci = sisaGantiBanner > 0L
 
+    // Popup pemberitahuan jeda ganti 24 jam / aturan Premium: (judul, isi, tawarkan Premium).
+    var infoJeda by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
+
     // Tag Developer - hanya pemilik asli. Perubahannya ikut ditahan seperti foto/nama: baru
     // dikirim ke server saat Simpan ditekan.
     val pemilik = com.kyora.app.data.AccountConfig.isOwner(user?.email)
@@ -352,6 +355,8 @@ fun ProfileSettingsScreen(
             galat = false
             pesan = "Menyimpan…"
             var gagalPesan: String? = null
+            val fotoDiganti = avatarDipilih != avatarTersimpan && !avatarDipilih.isNullOrBlank()
+            val bannerDiganti = backgroundDipilih != backgroundTersimpan
 
             // Foto lebih dulu, baru nama — supaya pesan galat menunjuk bagian yang salah.
             if (avatarDipilih != avatarTersimpan && !avatarDipilih.isNullOrBlank()) {
@@ -411,12 +416,39 @@ fun ProfileSettingsScreen(
             geserYTersimpan = terbaru?.backgroundShiftY ?: 0f
             geserYDipilih = geserYTersimpan
 
+            // Segarkan sisa jeda supaya tombol foto/banner langsung terkunci & hitung mundur jalan.
+            sisaGantiFoto = repo.sisaJedaGanti("foto")
+            sisaGantiBanner = repo.sisaJedaGanti("background")
+
             if (gagalPesan == null) {
                 galat = false
                 pesan = "Perubahan disimpan."
+                // Foto/banner yang baru diganti langsung kena jeda 24 jam — beri tahu lewat popup.
+                val terkunciBaru = buildList {
+                    if (fotoDiganti && sisaGantiFoto > 0L) {
+                        add("Foto profil bisa diganti lagi dalam ${teksSisaProfil(sisaGantiFoto)}.")
+                    }
+                    if (bannerDiganti && sisaGantiBanner > 0L) {
+                        add("Banner bisa diganti lagi dalam ${teksSisaProfil(sisaGantiBanner)}.")
+                    }
+                }
+                if (terkunciBaru.isNotEmpty()) {
+                    infoJeda = Triple(
+                        "Perubahan disimpan",
+                        terkunciBaru.joinToString("\n") + "\n\nFoto profil dan banner hanya bisa diganti 1× per 24 jam.",
+                        false,
+                    )
+                }
             } else {
                 galat = true
                 pesan = gagalPesan
+                // Ditolak karena jeda 24 jam atau karena khusus Premium: jelaskan lewat popup.
+                val g = gagalPesan.orEmpty()
+                if (g.contains("24 jam")) {
+                    infoJeda = Triple("Belum bisa diganti", g, false)
+                } else if (g.contains("khusus Premium")) {
+                    infoJeda = Triple("Khusus Premium", g, true)
+                }
             }
             sibuk = false
             if (gagalPesan == null) setelah()
@@ -449,6 +481,23 @@ fun ProfileSettingsScreen(
                     tanyaKeluar = false
                     onBack()
                 }) { Text("Batal") }
+            },
+        )
+    }
+
+    infoJeda?.let { (judul, isi, tawarPremium) ->
+        com.kyora.app.ui.components.KyoraAlertDialog(
+            onDismissRequest = { infoJeda = null },
+            title = { Text(judul) },
+            text = { Text(isi) },
+            dismissButton = if (tawarPremium) {
+                { TextButton(onClick = { infoJeda = null }) { Text("Tutup") } }
+            } else null,
+            confirmButton = {
+                TextButton(onClick = {
+                    infoJeda = null
+                    if (tawarPremium) onOpenPremium()
+                }) { Text(if (tawarPremium) "Buka Premium" else "Mengerti") }
             },
         )
     }
@@ -552,8 +601,20 @@ fun ProfileSettingsScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.42f))
-                                .clickable(enabled = !sibuk && (!bolehBackground || !bannerTerkunci)) {
-                                    if (bolehBackground) sheetBanner = true else onOpenPremium()
+                                .clickable(enabled = !sibuk) {
+                                    when {
+                                        !bolehBackground -> infoJeda = Triple(
+                                            "Khusus Premium",
+                                            "Background profil hanya untuk pengguna Premium. Buka Premium untuk memasang banner gambar, GIF, atau video di profilmu.",
+                                            true,
+                                        )
+                                        bannerTerkunci -> infoJeda = Triple(
+                                            "Banner belum bisa diganti",
+                                            "Banner profil baru saja diganti. Kamu bisa menggantinya lagi dalam ${teksSisaProfil(sisaGantiBanner)}.\n\nBanner hanya bisa diganti 1× per 24 jam.",
+                                            false,
+                                        )
+                                        else -> sheetBanner = true
+                                    }
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -594,7 +655,15 @@ fun ProfileSettingsScreen(
                                     .clip(CircleShape)
                                     .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                                     .border(3.dp, KyoraCard, CircleShape)
-                                    .clickable(enabled = !sibuk && !fotoTerkunci) { sheetFoto = true },
+                                    .clickable(enabled = !sibuk) {
+                                        if (fotoTerkunci) {
+                                            infoJeda = Triple(
+                                                "Foto belum bisa diganti",
+                                                "Foto profil baru saja diganti. Kamu bisa menggantinya lagi dalam ${teksSisaProfil(sisaGantiFoto)}.\n\nFoto profil hanya bisa diganti 1× per 24 jam.",
+                                                false,
+                                            )
+                                        } else sheetFoto = true
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(KyoraIcons.Edit, contentDescription = "Ganti foto", tint = Color.White, modifier = Modifier.size(16.dp))

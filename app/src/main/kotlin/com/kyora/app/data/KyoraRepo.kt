@@ -951,9 +951,26 @@ class KyoraRepo(context: Context) {
         }
         // Hanya mengganti gambar/video yang kena jeda; atur blur/posisi tetap bebas.
         val gantiMedia = url != user.backgroundUrl
-        if (gantiMedia) gagalJeda("background", "Background")?.let { return it }
+        // Akun tanpa hak yang menghapus background lamanya dikecualikan dari jeda 24 jam
+        // (dan tidak memulai jeda baru) — background itu memang tidak boleh ada.
+        val bersihkanTanpaHak = url.isBlank() && !punyaAksesPremium()
+        if (gantiMedia && !bersihkanTanpaHak) gagalJeda("background", "Background")?.let { return it }
         return cloud.updateBackground(user, url, blur, type, scale, shiftX, shiftY)
-            .map { tersimpan -> currentUser = tersimpan; if (gantiMedia) catatGanti("background") }
+            .map { tersimpan ->
+                currentUser = tersimpan
+                if (gantiMedia && !bersihkanTanpaHak) catatGanti("background")
+            }
+    }
+
+    /**
+     * Hapus otomatis background profil milik akun yang bukan Premium/admin/Developer — mis.
+     * sisa dari sebelum fitur ini jadi Premium, atau Premium yang sudah habis. Berlaku walau
+     * banner itu baru diganti dan masih kena jeda 24 jam. Dipanggil saat sesi dimulai.
+     */
+    suspend fun bersihkanBackgroundTanpaHak() {
+        val user = currentUser ?: return
+        if (user.backgroundUrl.isNullOrBlank() || punyaAksesPremium()) return
+        simpanBackground(url = "", blur = false)
     }
 
     /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */

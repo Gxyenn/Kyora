@@ -861,9 +861,9 @@ const server = http.createServer(async (req, res) => {
       // Background profil khusus Premium/admin/Developer. Diperiksa SEBELUM jeda 24 jam
       // dicatat supaya penolakan tidak menghabiskan jatah. Menghapus (URL kosong) tetap boleh
       // supaya akun yang Premium-nya habis bisa membersihkan banner lamanya.
+      const berhakBg = b.background_url !== undefined ? await akunBerhakPremium(me) : true;
       if (b.background_url !== undefined && String(b.background_url ?? "") !== "" &&
-          String(b.background_url) !== String(lama.background_url || "") &&
-          !(await akunBerhakPremium(me))) {
+          String(b.background_url) !== String(lama.background_url || "") && !berhakBg) {
         return fail(res, 403, PESAN_BACKGROUND_PREMIUM);
       }
       const namaSekarang = String(lama.username || "");
@@ -904,7 +904,13 @@ const server = http.createServer(async (req, res) => {
         : undefined;
       const backgroundBerubah = backgroundBaru !== undefined &&
         backgroundBaru !== String(lama.background_url || "");
-      if (backgroundBerubah) {
+      if (backgroundBerubah && backgroundBaru === "" && !berhakBg) {
+        // Akun tanpa hak yang menghapus background lamanya: tanpa jeda 24 jam, dan tidak
+        // memulai jeda baru (background itu tidak seharusnya ada).
+        await denganKolomProfil(() =>
+          pool.query("UPDATE users SET background_url = '' WHERE id = $1", [me.sub]),
+        );
+      } else if (backgroundBerubah) {
         const sisa = sisaJedaProfil(lama.background_changed_at);
         if (sisa > 0) {
           return fail(
