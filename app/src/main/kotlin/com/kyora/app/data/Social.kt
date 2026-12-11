@@ -262,6 +262,7 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     // TIDAK ditulis di sini, sehingga salinan lokal kehilangan status Developer setiap kali
     // disimpan \u2014 akibatnya panel Developer menolak Developer asli setelah aplikasi dibuka ulang.
     .put("google_avatar", googleAvatar ?: "")
+    .put("premium_until", premiumUntil)
     .put("username", username ?: "")
     .put("role", role.wire)
     .put("created_at", createdAt)

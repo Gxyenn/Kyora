@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.kyora.app.KyoraApplication
+import com.kyora.app.R
 import com.kyora.app.data.AccountConfig
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.data.PremiumCheckout
@@ -143,6 +146,59 @@ private fun sisaWaktuPremium(sampai: Long): String? {
         Locale.US, "%d hari %02d jam %02d mnt %02d dtk",
         detik / 86_400L, detik % 86_400L / 3600L, detik % 3600L / 60L, detik % 60L,
     )
+}
+
+/** Kartu paket bergaya poster anime: gambar 2:3, penanda di kaki poster, judul di bawahnya. */
+@Composable
+private fun KartuPaket(pkg: PremiumPackage, terpilih: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val bentuk = RoundedCornerShape(14.dp)
+    Column(modifier.clickable(onClick = onClick)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(bentuk)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF8B5CF6).copy(alpha = 0.55f), Color(0xFF2E1065).copy(alpha = 0.75f)),
+                    ),
+                )
+                .then(if (terpilih) Modifier.border(2.dp, WarnaPremium, bentuk) else Modifier),
+        ) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${pkg.durationDays / 30}", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Black)
+                Text("BULAN", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))),
+            )
+            Text(
+                formatRupiah(pkg.price),
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(7.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF8B5CF6))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+            if (terpilih) {
+                Icon(
+                    KyoraIcons.CheckCircle,
+                    "Dipilih",
+                    tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(pkg.name, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+        Text("${pkg.durationDays} hari · 3× EXP", color = KyoraMutedForeground, fontSize = 10.5.sp)
+    }
 }
 
 /** Satu baris keuntungan Premium. */
@@ -574,74 +630,14 @@ fun PremiumScreen(onBack: () -> Unit) {
                             fontWeight = FontWeight.ExtraBold,
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             i.packages.forEach { pkg ->
-                                val terpilih = selectedPkg?.id == pkg.id
-                                val hemat = pkg.id == "4m"
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (terpilih) WarnaPremium.copy(alpha = 0.14f) else KartuPremium,
-                                        )
-                                        .clickable { selectedPkg = pkg }
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(if (terpilih) WarnaPremium else Color.Transparent)
-                                            .border(
-                                                1.5.dp,
-                                                if (terpilih) WarnaPremium else KyoraMutedForeground,
-                                                CircleShape,
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (terpilih) {
-                                            Icon(KyoraIcons.CheckCircle, null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                pkg.name,
-                                                color = KyoraForeground,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                            )
-                                            if (hemat) {
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(
-                                                    "HEMAT Rp5.000",
-                                                    color = Color.Black,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .background(WarnaPremium)
-                                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            "Durasi ${pkg.durationLabel} (${pkg.durationDays} hari) · 3× EXP selama aktif",
-                                            color = KyoraMutedForeground,
-                                            fontSize = 11.5.sp,
-                                        )
-                                    }
-                                    Text(
-                                        formatRupiah(pkg.price),
-                                        color = if (terpilih) WarnaPremium else KyoraForeground,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                    )
-                                }
+                                KartuPaket(
+                                    pkg = pkg,
+                                    terpilih = selectedPkg?.id == pkg.id,
+                                    onClick = { selectedPkg = pkg },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
 
@@ -744,7 +740,21 @@ fun PremiumScreen(onBack: () -> Unit) {
                                         ) {
                                             Text("Scan QRIS Dinamis", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             Spacer(Modifier.height(12.dp))
-                                            val qr = remember(co.qris) { bitmapQr(co.qris) }
+                                            val gambar = when (co.packageId) {
+                                                "1m" -> R.drawable.qris_1m
+                                                "2m" -> R.drawable.qris_2m
+                                                "4m" -> R.drawable.qris_4m
+                                                else -> null
+                                            }
+                                            val qr = remember(co.qris) { if (gambar == null) bitmapQr(co.qris) else null }
+                                            if (gambar != null) {
+                                                Image(
+                                                    painterResource(gambar),
+                                                    "QRIS ${formatRupiah(co.amount)}",
+                                                    contentScale = ContentScale.FillWidth,
+                                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)),
+                                                )
+                                            }
                                             if (qr != null) {
                                                 Column(
                                                     Modifier

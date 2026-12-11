@@ -495,40 +495,12 @@ function cariPaketPremium(id: string) {
   const k = id.trim().toLowerCase();
   return PREMIUM_PACKAGES.find((p) => p.id === k) ?? null;
 }
-const QRIS_STATIS = Deno.env.get("KYORA_QRIS") ??
-  "00020101021126570011ID.DANA.WWW011893600915302409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI5204899953033605802ID5906Gxyenn6015Kab. Pandeglang61054227963042078";
-
-/** CRC16-CCITT (FALSE) sesuai spesifikasi EMVCo/QRIS. */
-function crcQris(teks: string): string {
-  let crc = 0xffff;
-  for (const b of new TextEncoder().encode(teks)) {
-    crc ^= b << 8;
-    for (let i = 0; i < 8; i++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
-  }
-  return crc.toString(16).toUpperCase().padStart(4, "0");
-}
-
-/** Ubah QRIS statis menjadi QRIS **dinamis** bernominal tetap. */
-function qrisNominal(statis: string, nominal: number): string {
-  const tanpaCrc = statis.slice(0, statis.lastIndexOf("6304"));
-  const tag: [string, string][] = [];
-  let i = 0;
-  while (i + 4 <= tanpaCrc.length) {
-    const id = tanpaCrc.slice(i, i + 2);
-    const pj = parseInt(tanpaCrc.slice(i + 2, i + 4), 10);
-    tag.push([id, tanpaCrc.slice(i + 4, i + 4 + pj)]);
-    i += 4 + pj;
-  }
-  const jumlah = String(nominal);
-  const hasil: [string, string][] = [];
-  for (const [id, v] of tag) {
-    if (id === "54") continue;
-    hasil.push(id === "01" ? [id, "12"] : [id, v]);
-    if (id === "53") hasil.push(["54", jumlah]);
-  }
-  const isi = hasil.map(([id, v]) => id + String(v.length).padStart(2, "0") + v).join("") + "6304";
-  return isi + crcQris(isi);
-}
+/** QRIS DANA resmi per paket (nominal sudah tertanam), disalin dari gambar QRIS pemilik. */
+const QRIS_PAKET: Record<string, string> = {
+  "1m": "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI520489995303360540450005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW63043B86",
+  "2m": "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI5204899953033605405100005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW63043710",
+  "4m": "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI5204899953033605405150005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW630438B5",
+};
 
 const SKEMA_PREMIUM = `
 SELECT pg_advisory_xact_lock(20261211);
@@ -7057,7 +7029,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         price: HARGA_PREMIUM,
         days: 30,
         packages: PREMIUM_PACKAGES,
-        qris: qrisNominal(QRIS_STATIS, HARGA_PREMIUM),
+        qris: QRIS_PAKET["1m"],
         active: prem.aktif,
         until: prem.until,
         started_at: userRow.premium_started_at ? ms(userRow.premium_started_at) : 0,
@@ -7096,7 +7068,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
       );
       if (ada.length) return fail(409, "Kamu masih memiliki transaksi yang sedang menunggu verifikasi");
-      const qris = qrisNominal(QRIS_STATIS, pkg.price);
+      const qris = QRIS_PAKET[pkg.id];
       // deno-lint-ignore no-explicit-any
       const created = (await rows<any>("premium_checkouts", {
         method: "POST",

@@ -523,6 +523,17 @@ private fun IdentityCard(
                 // Admin tanpa label/gaya pita tidak diberi badge — dulu selalu muncul badge ADMIN.
                 Spacer(Modifier.width(6.dp))
                 AdminBadge(size = 18.dp)
+            } else if (com.kyora.app.ui.components.adalahTagPremium(tag)) {
+                // Premium: centang di samping nama dengan warna pilihannya.
+                com.kyora.app.ui.components.warnaCentang(false, role, tag, devTagStyle, adminTagStyle, userId)?.let { warna ->
+                    Spacer(Modifier.width(6.dp))
+                    androidx.compose.material3.Icon(
+                        com.kyora.app.ui.icons.KyoraIcons.Verified,
+                        contentDescription = "Premium",
+                        tint = warna,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
 
@@ -545,7 +556,7 @@ private fun IdentityCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (sebagaiDeveloper ||
+            if (sebagaiDeveloper || com.kyora.app.ui.components.adalahTagPremium(tag) ||
                 (role == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
             ) {
                 com.kyora.app.ui.components.LencanaPeran(

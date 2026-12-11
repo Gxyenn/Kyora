@@ -269,6 +269,17 @@ private fun ProfilIsi(
                 // Admin tanpa label/gaya pita tidak diberi badge sama sekali.
                 Spacer(Modifier.width(6.dp))
                 AdminBadge(size = 18.dp)
+            } else if (com.kyora.app.ui.components.adalahTagPremium(tagEfektif)) {
+                // Premium: centang di samping nama dengan warna pilihannya.
+                com.kyora.app.ui.components.warnaCentang(false, profile.role, tagEfektif, devTagStyleEfektif, adminTagStyleEfektif, profile.id)?.let { warna ->
+                    Spacer(Modifier.width(6.dp))
+                    androidx.compose.material3.Icon(
+                        com.kyora.app.ui.icons.KyoraIcons.Verified,
+                        contentDescription = "Premium",
+                        tint = warna,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
         if (profile.username.isNotBlank()) {
@@ -712,7 +723,9 @@ private fun RoleChips(
     levelRank: Int,
     donorRank: Int,
 ) {
-    if (isOwner || isDeveloper || (isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank()))) {
+    if (isOwner || isDeveloper || adalahTagPremium(tag) ||
+        (isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
+    ) {
         LencanaPeran(
             isOwner = isOwner || isDeveloper,
             role = role,
