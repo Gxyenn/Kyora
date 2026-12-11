@@ -88,11 +88,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Aksen biru lembut untuk Premium. */
-val WarnaPremium = Color(0xFF7DB4FF)
+/** Aksen ungu lembut untuk Premium. */
+val WarnaPremium = Color(0xFFB794FF)
 
-/** Latar kartu: kebiruan tembus pandang, tanpa bingkai. */
-private val KartuPremium = Color(0xFF7DB4FF).copy(alpha = 0.08f)
+/** Latar kartu: keunguan tembus pandang, tanpa bingkai. */
+private val KartuPremium = Color(0xFFB794FF).copy(alpha = 0.08f)
 
 private enum class LangkahBeliPremium {
     PILIH_PAKET,
@@ -204,7 +204,7 @@ fun BannerPremium(
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFF3B82F6).copy(alpha = 0.34f), Color(0xFF6366F1).copy(alpha = 0.18f)),
+                    listOf(Color(0xFF8B5CF6).copy(alpha = 0.34f), Color(0xFFA855F7).copy(alpha = 0.18f)),
                 ),
             )
             .clickable { onClick() },
