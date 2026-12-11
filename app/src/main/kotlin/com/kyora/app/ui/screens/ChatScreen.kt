@@ -301,9 +301,15 @@ fun ChatScreen(
     LaunchedEffect(peerId, ChatAktif.sinyal) {
         // Pemuatan pertama langsung jalan (tidak menunggu animasi buka layar selesai).
         muat()
+        // Percakapan yang sepi diperiksa lebih jarang; begitu ada perubahan, cepat lagi.
+        var sepi = 0
         while (true) {
-            delay(3_000)
-            if (siklusHidup.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) muat()
+            delay(if (sepi < 10) 3_000L else 10_000L)
+            if (siklusHidup.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                val sebelum = pesan
+                muat()
+                sepi = if (pesan == sebelum) sepi + 1 else 0
+            }
         }
     }
 

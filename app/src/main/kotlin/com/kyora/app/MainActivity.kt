@@ -377,9 +377,8 @@ private fun KyoraApp() {
     // aktifkan perawatan dari panel, dan aplikasi lain ikut terkunci tanpa perlu dibuka ulang.
     LaunchedEffect(gate) {
         while (gate == EntryGate.App) {
-            // Diperiksa rapat (15 detik) supaya popup pengumuman, mode perawatan, dan pembaruan
-            // terasa langsung — sebelumnya 60 detik sehingga pengguna harus keluar-masuk aplikasi.
-            delay(15_000)
+            // Semenit sekali: cukup cepat untuk pengumuman & mode perawatan, hemat kuota server.
+            delay(60_000)
             // Tanpa internet, permintaan ini pasti gagal — jadi dilewati saja. Ini yang membuat
             // aplikasi tidak terus-menerus menghubungi API saat offline (hemat baterai & kuota).
             if (!Koneksi.online(context)) continue

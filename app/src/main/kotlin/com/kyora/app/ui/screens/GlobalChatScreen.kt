@@ -293,11 +293,16 @@ fun GlobalChatScreen(
         muatPesan(roomId)
         repo.cloud.markGlobalRead(roomId)
         repo.refreshUnread()
+        // Room yang sepi diperiksa lebih jarang, dan "sudah dibaca" hanya dikirim bila ada pesan baru.
+        var sepi = 0
         while (true) {
-            delay(3_500)
+            delay(if (sepi < 10) 3_500L else 10_000L)
             if (siklusHidup.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                val terakhir = pesan.lastOrNull()?.id
+                val sebelum = pesan
                 muatPesan(roomId)
-                repo.cloud.markGlobalRead(roomId)
+                sepi = if (pesan == sebelum) sepi + 1 else 0
+                if (pesan.lastOrNull()?.id != terakhir) repo.cloud.markGlobalRead(roomId)
             }
         }
     }

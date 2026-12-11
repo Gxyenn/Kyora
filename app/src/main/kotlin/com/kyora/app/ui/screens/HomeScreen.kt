@@ -182,9 +182,7 @@ fun HomeScreen(
         var putaran = 0
         while (true) {
             repo.refreshInbox()
-            // Angka belum dibaca untuk ikon Chat (DM + Chat Global) ikut disegarkan, jadi badge
-            // di beranda selalu benar tanpa perlu membuka layar chat.
-            repo.refreshUnread()
+            // Angka belum dibaca untuk ikon Chat sudah disegarkan berkala oleh MainActivity.
             // Permintaan afinitas/teman yang masuk dicatat ke lonceng. Dicek tiap tiga putaran
             // (30 detik) supaya tidak menambah beban jaringan setiap 10 detik.
             if (putaran % 3 == 0) {

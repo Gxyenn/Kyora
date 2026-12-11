@@ -52,6 +52,7 @@
  */
 
 import postgres from "npm:postgres@3.4.4";
+import { buatTurso } from "./turso.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -914,8 +915,25 @@ async function rest(path: string, init: RequestInit = {}): Promise<Response> {
 const REPR = { "Prefer": "return=representation", "Content-Type": "application/json" };
 const MERGE = { Prefer: "resolution=merge-duplicates,return=representation" };
 
+/**
+ * Chat, komentar, riwayat, dan bookmark disimpan di Turso bila dua secret ini terisi; kalau
+ * kosong, tetap di Supabase. Gangguan Turso sengaja tidak dialihkan ke Supabase supaya data
+ * tidak tercecer di dua tempat.
+ */
+const TURSO_URL = Deno.env.get("TURSO_DATABASE_URL") ?? "";
+const TURSO_TOKEN = Deno.env.get("TURSO_AUTH_TOKEN") ?? "";
+const turso = TURSO_URL && TURSO_TOKEN
+  ? buatTurso({ url: TURSO_URL, token: TURSO_TOKEN, supabase: (path) => rowsSupabase(path) })
+  : null;
+
 // deno-lint-ignore no-explicit-any
 async function rows<T = any>(path: string, init?: RequestInit): Promise<T[]> {
+  if (turso?.mengurus(path)) return await turso.rows(path, init) as T[];
+  return await rowsSupabase<T>(path, init);
+}
+
+// deno-lint-ignore no-explicit-any
+async function rowsSupabase<T = any>(path: string, init?: RequestInit): Promise<T[]> {
   const res = await rest(path, init);
   const text = await res.text();
   if (!res.ok) throw new Error(text || `HTTP ${res.status}`);
@@ -2529,6 +2547,11 @@ async function upsertUser(u: any) {
       headers: REPR,
       body: JSON.stringify({ ...patch, id }),
     });
+    const idLama = String((byEmail[0] as { id?: string }).id ?? "");
+    if (turso && idLama && idLama !== id) {
+      await turso.gantiIdAkun(idLama, id)
+        .catch((err) => console.error("[kyora] pindah id di Turso gagal:", (err as Error).message));
+    }
   } else {
     await rows("users", {
       method: "POST",
@@ -6258,6 +6281,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!id) return fail(400, "id wajib");
       if (payload.hard === true) {
         await rows(`global_rooms?id=eq.${enc(id)}`, { method: "DELETE" });
+        await turso?.hapusRoom(id);
       } else {
         // Bawaan: nonaktifkan saja. Pesannya tetap tersimpan kalau nanti room dihidupkan lagi.
         await rows(`global_rooms?id=eq.${enc(id)}`, {
