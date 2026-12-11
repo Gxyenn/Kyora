@@ -944,6 +944,11 @@ class KyoraRepo(context: Context) {
         shiftY: Float = 0f,
     ): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        // Background profil khusus Premium/admin/Developer. Menghapus banner (URL kosong)
+        // tetap boleh supaya akun yang Premium-nya habis bisa membersihkannya.
+        if (url.isNotBlank() && !punyaAksesPremium()) {
+            return Result.failure(ApiException("Background profil khusus Premium. Buka Premium untuk memasangnya."))
+        }
         // Hanya mengganti gambar/video yang kena jeda; atur blur/posisi tetap bebas.
         val gantiMedia = url != user.backgroundUrl
         if (gantiMedia) gagalJeda("background", "Background")?.let { return it }

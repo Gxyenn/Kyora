@@ -121,6 +121,7 @@ fun ProfileSettingsScreen(
     onBack: () -> Unit,
     onOpenFeedback: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
+    onOpenPremium: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
     val context = LocalContext.current
@@ -175,7 +176,9 @@ fun ProfileSettingsScreen(
     var bingkaiTersimpan by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
     var bingkaiDipilih by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
 
-    // Background profil — tersedia untuk SEMUA pengguna (bukan hanya Developer/admin).
+    // Background profil — KHUSUS Premium/admin/Developer. Akun biasa melihat ikon gembok dan
+    // ketukannya membuka layar Premium; server juga menolak (403) bila dilewati.
+    val bolehBackground = repo.punyaAksesPremium()
     var backgroundTersimpan by remember(user?.id) { mutableStateOf(user?.backgroundUrl.orEmpty()) }
     var blurTersimpan by remember(user?.id) { mutableStateOf(user?.backgroundBlur == true) }
     var backgroundDipilih by remember(user?.id) { mutableStateOf(user?.backgroundUrl.orEmpty()) }
@@ -533,7 +536,7 @@ fun ProfileSettingsScreen(
 
                         if (backgroundDipilih.isBlank()) {
                             Text(
-                                "Belum ada banner",
+                                if (bolehBackground) "Belum ada banner" else "Background profil khusus Premium",
                                 color = Color.White.copy(alpha = 0.75f),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -549,13 +552,19 @@ fun ProfileSettingsScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.42f))
-                                .clickable(enabled = !sibuk && !bannerTerkunci) { sheetBanner = true },
+                                .clickable(enabled = !sibuk && (!bolehBackground || !bannerTerkunci)) {
+                                    if (bolehBackground) sheetBanner = true else onOpenPremium()
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                if (backgroundDipilih.isBlank()) KyoraIcons.Image else KyoraIcons.Edit,
-                                contentDescription = "Banner",
-                                tint = Color.White,
+                                when {
+                                    !bolehBackground -> KyoraIcons.Lock
+                                    backgroundDipilih.isBlank() -> KyoraIcons.Image
+                                    else -> KyoraIcons.Edit
+                                },
+                                contentDescription = if (bolehBackground) "Banner" else "Banner khusus Premium",
+                                tint = if (bolehBackground) Color.White else com.kyora.app.ui.theme.KyoraGold,
                                 modifier = Modifier.size(17.dp),
                             )
                         }
@@ -609,7 +618,7 @@ fun ProfileSettingsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (fotoTerkunci || bannerTerkunci) {
+                    if (fotoTerkunci || (bannerTerkunci && bolehBackground)) {
                         Spacer(Modifier.height(8.dp))
                         Column(
                             Modifier
@@ -625,7 +634,7 @@ fun ProfileSettingsScreen(
                                     textAlign = TextAlign.Center,
                                 )
                             }
-                            if (bannerTerkunci) {
+                            if (bannerTerkunci && bolehBackground) {
                                 Text(
                                     "Banner bisa diganti lagi dalam ${teksSisaProfil(sisaGantiBanner)}",
                                     color = KyoraMutedForeground,

@@ -2169,16 +2169,33 @@ function sisaJedaProfil(nilai: unknown, sekarang = Date.now()): number {
 
 /** Batas komentar per episode untuk akun ini (Premium/admin/Developer = 15). */
 async function batasKomentarUntuk(userId: string, role: string): Promise<number> {
-  if (role === "admin") return BATAS_KOMENTAR_PREMIUM;
+  return (await akunBerhakPremium(userId, role)) ? BATAS_KOMENTAR_PREMIUM : BATAS_KOMENTAR_GRATIS;
+}
+
+/**
+ * Apakah akun ini berhak atas fitur Premium: masa aktif `premium_until` masih berjalan, ATAU
+ * admin, ATAU Developer utama. Dipakai batas komentar dan background profil — sama dengan
+ * server Node dan `KyoraRepo.punyaAksesPremium()` di aplikasi.
+ */
+async function akunBerhakPremium(userId: string, role: string): Promise<boolean> {
+  if (role === "admin") return true;
   // deno-lint-ignore no-explicit-any
   const r = (await rows<any>(
-    `users?select=is_developer,premium_until&id=eq.${enc(userId)}&limit=1`,
+    `users?select=email,role,is_developer,premium_until&id=eq.${enc(userId)}&limit=1`,
   ))[0];
-  if (!r) return BATAS_KOMENTAR_GRATIS;
+  if (!r) return false;
   const premium = r.premium_until ? ms(r.premium_until) > Date.now() : false;
-  if (premium || isDeveloperRow(r)) return BATAS_KOMENTAR_PREMIUM;
-  return BATAS_KOMENTAR_GRATIS;
+  return premium || resolveRole(r.email, r.role) === "admin" || isDeveloperRow(r);
 }
+
+/** Dari baris `users`: apakah background profil boleh ditampilkan (Premium aktif/admin/Developer). */
+// deno-lint-ignore no-explicit-any
+const bolehTampilBackground = (r: any): boolean =>
+  (r.premium_until ? ms(r.premium_until) > Date.now() : false) ||
+  resolveRole(r.email, r.role) === "admin" || isDeveloperRow(r);
+
+/** Pesan penolakan bila akun non-Premium mencoba memasang/mengubah background profil. */
+const PESAN_BACKGROUND_PREMIUM = "Background profil khusus Premium. Buka Premium untuk memasangnya.";
 
 /** Jeda antar pesan chat pribadi (detik). Berlaku untuk semua orang, termasuk Developer. */
 const JEDA_CHAT_DETIK = 5;
@@ -2649,7 +2666,11 @@ const mapUser = (r: any) => ({
   leader_donor_rank: Number(r.leader_donor_rank) || 0,
   // Background kartu profil (semua pengguna). Gambar/GIF diproksi supaya alamat penyimpanan
   // tidak bocor; video memakai URL asli karena pemutar butuh akses langsung (range request).
-  background_url: r.background_type === "video"
+  // Khusus Premium/admin/Developer: bila masa aktif habis, background tidak lagi ditampilkan
+  // (datanya tidak dihapus, jadi muncul lagi setelah Premium diperpanjang).
+  background_url: !bolehTampilBackground(r)
+    ? ""
+    : r.background_type === "video"
     ? unproxyAvatar(String(r.background_url ?? ""))
     : proxyAvatar(r.background_url),
   background_blur: r.background_blur === true,
@@ -3780,6 +3801,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const sebelum = await identify(req, payload.id ?? payload.sub, payload.email, payload.name);
       if (sebelum) {
+        // Background profil khusus Premium/admin/Developer. Diperiksa SEBELUM jeda 24 jam
+        // dicatat supaya penolakan tidak menghabiskan jatah. Hanya penghapusan (URL kosong)
+        // yang boleh untuk akun biasa; memasang gambar/GIF/video atau mengubah blur/posisi
+        // ditolak dengan 403.
+        const urlBg = payload.background_url === undefined
+          ? undefined
+          : String(payload.background_url ?? "");
+        const sentuhBackground = (urlBg !== undefined && urlBg !== "") ||
+          (urlBg === undefined && (payload.background_blur === true ||
+            payload.background_type !== undefined || payload.background_scale !== undefined ||
+            payload.background_shift_x !== undefined || payload.background_shift_y !== undefined));
+        if (sentuhBackground && !(await akunBerhakPremium(sebelum.sub, "member"))) {
+          return fail(403, PESAN_BACKGROUND_PREMIUM);
+        }
         // Jeda ganti profil: nama, foto, dan background **masing-masing** 1× per 24 jam.
         // Hanya field yang benar-benar berubah yang memakai jatah — mengirim ulang nilai yang
         // sama (sinkronisasi profil) tidak menghabiskan kuota.

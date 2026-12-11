@@ -1245,6 +1245,7 @@ private fun KyoraShell(
                     onBack = { nav.popBackStack() },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenPrivacy = { nav.navigate(Routes.PRIVACY) },
+                    onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                 )
             }
 

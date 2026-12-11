@@ -625,18 +625,29 @@ const isDeveloperRow = (r) =>
  * selain itu 5. Sama persis dengan Edge Function dan aplikasi Android.
  */
 async function batasKomentarUntuk(who) {
-  if (!who) return BATAS_KOMENTAR_GRATIS;
-  if (isPrivilegedEmail(who.email)) return BATAS_KOMENTAR_PREMIUM;
+  return (await akunBerhakPremium(who)) ? BATAS_KOMENTAR_PREMIUM : BATAS_KOMENTAR_GRATIS;
+}
+
+/**
+ * Apakah identitas ini berhak atas fitur Premium: masa aktif `premium_until` masih berjalan,
+ * ATAU admin, ATAU Developer utama. Satu aturan untuk batas komentar dan background profil —
+ * sama persis dengan Edge Function dan `KyoraRepo.punyaAksesPremium()` di aplikasi.
+ */
+async function akunBerhakPremium(who) {
+  if (!who) return false;
+  if (isPrivilegedEmail(who.email)) return true;
   const { rows } = await pool.query(
     "SELECT role, email, is_developer, premium_until FROM users WHERE id = $1",
     [who.sub],
   );
   const r = rows[0];
-  if (!r) return BATAS_KOMENTAR_GRATIS;
+  if (!r) return false;
   const premium = r.premium_until ? new Date(r.premium_until).getTime() > Date.now() : false;
-  if (premium || r.role === "admin" || isDeveloperRow(r)) return BATAS_KOMENTAR_PREMIUM;
-  return BATAS_KOMENTAR_GRATIS;
+  return premium || r.role === "admin" || isDeveloperRow(r);
 }
+
+/** Pesan penolakan bila akun non-Premium mencoba memasang/mengubah background profil. */
+const PESAN_BACKGROUND_PREMIUM = "Background profil khusus Premium. Buka Premium untuk memasangnya.";
 
 /** Sisa jeda (ms) sebuah kolom `*_changed_at`; 0 berarti boleh diganti sekarang. */
 const sisaJedaProfil = (nilai, sekarang = Date.now()) => {
@@ -847,6 +858,14 @@ const server = http.createServer(async (req, res) => {
         ),
       );
       const lama = sekarang[0] || {};
+      // Background profil khusus Premium/admin/Developer. Diperiksa SEBELUM jeda 24 jam
+      // dicatat supaya penolakan tidak menghabiskan jatah. Menghapus (URL kosong) tetap boleh
+      // supaya akun yang Premium-nya habis bisa membersihkan banner lamanya.
+      if (b.background_url !== undefined && String(b.background_url ?? "") !== "" &&
+          String(b.background_url) !== String(lama.background_url || "") &&
+          !(await akunBerhakPremium(me))) {
+        return fail(res, 403, PESAN_BACKGROUND_PREMIUM);
+      }
       const namaSekarang = String(lama.username || "");
       if (namaDiminta && namaDiminta !== namaSekarang) {
         const sisa = sisaJedaProfil(lama.name_changed_at);
