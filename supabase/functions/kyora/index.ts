@@ -6959,7 +6959,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       const bukti = String(payload.proof_url ?? "").trim().slice(0, 1000);
-      if (!/^https?:\/\//.test(bukti)) return fail(400, "Unggah foto bukti pembayaran dulu");
+      // Bukti transaksi WAJIB: tanpa foto bukti, permintaan ditolak.
+      if (!/^https?:\/\//.test(bukti)) return fail(400, "Bukti transaksi wajib diunggah");
       const ada = await rows(
         `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
       );
@@ -6981,12 +6982,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/premium/requests" && method === "GET") {
       await siapkanSkemaPremium();
       const who = await identify(req);
-      if (!actorIsOwner(who)) return fail(403, "Khusus Developer utama");
+      // Developer utama memutuskan; admin boleh MELIHAT bukti transaksi (tanpa approve).
+      if (!who || !(actorIsOwner(who) || await bolehPanelAdmin(who))) {
+        return fail(403, "Khusus Developer utama & admin");
+      }
       await sapuPremiumKedaluwarsa(true);
       const status = url.searchParams.get("status") ?? "pending";
+      const filter = status === "all" ? "" : `&status=eq.${enc(status)}`;
       // deno-lint-ignore no-explicit-any
       const daftar = await rows<any>(
-        `premium_requests?select=*&status=eq.${enc(status)}&order=created_at.desc&limit=100`,
+        `premium_requests?select=*${filter}&order=created_at.desc&limit=200`,
       );
       const ids = [...new Set(daftar.map((r) => String(r.user_id)))];
       // deno-lint-ignore no-explicit-any
@@ -7007,6 +7012,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           amount: Number(r.amount) || HARGA_PREMIUM,
           status: r.status,
           created_at: ms(r.created_at),
+          decided_at: r.decided_at ? ms(r.decided_at) : 0,
           premium_until: u.premium_until ? ms(u.premium_until) : 0,
         };
       }));

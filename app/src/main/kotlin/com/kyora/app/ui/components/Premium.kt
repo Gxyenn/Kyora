@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -225,7 +229,12 @@ fun PremiumSheet(onDismiss: () -> Unit) {
 
 /** Daftar permintaan Premium untuk Developer utama: lihat bukti, Approve (+30 hari) atau Tolak. */
 @Composable
-fun DaftarPermintaanPremium() {
+fun DaftarPermintaanPremium(
+    /** "pending", "approved", "rejected", atau "all". */
+    status: String = "pending",
+    /** `true` = Developer utama (Approve/Tolak); `false` = admin hanya melihat bukti. */
+    bolehPutuskan: Boolean = true,
+) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
     var daftar by remember { mutableStateOf<List<PremiumRequest>?>(null) }
@@ -233,11 +242,11 @@ fun DaftarPermintaanPremium() {
     var lihatBukti by remember { mutableStateOf<String?>(null) }
 
     suspend fun muat() {
-        repo.cloud.premiumRequests()
+        repo.cloud.premiumRequests(status)
             .onSuccess { daftar = it; galat = null }
             .onFailure { galat = it.message }
     }
-    LaunchedEffect(Unit) { muat() }
+    LaunchedEffect(status) { daftar = null; muat() }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         galat?.let { Text(it, color = Color(0xFFF87171), fontSize = 11.sp) }
@@ -245,7 +254,7 @@ fun DaftarPermintaanPremium() {
         if (d == null) {
             Text("Memuat…", color = KyoraMutedForeground, fontSize = 11.sp)
         } else if (d.isEmpty()) {
-            Text("Belum ada permintaan Premium yang menunggu.", color = KyoraMutedForeground, fontSize = 11.sp)
+            Text("Belum ada transaksi di sini.", color = KyoraMutedForeground, fontSize = 11.sp)
         } else d.forEach { r ->
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -266,6 +275,22 @@ fun DaftarPermintaanPremium() {
                 if (r.premiumUntil > System.currentTimeMillis()) {
                     Text("Masih premium sampai ${tanggal(r.premiumUntil)}", color = WarnaPremium, fontSize = 10.sp)
                 }
+                if (r.status != "pending") {
+                    val ok = r.status == "approved"
+                    Text(
+                        if (ok) "Disetujui" else "Ditolak",
+                        color = if (ok) Color(0xFF4ADE80) else Color(0xFFF87171),
+                        fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
+                    )
+                }
+                // Bukti transaksi langsung terlihat sebagai pratinjau; ketuk untuk memperbesar.
+                Spacer(Modifier.height(6.dp))
+                AsyncImage(
+                    r.proofUrl, "Bukti transaksi", contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable { lihatBukti = r.proofUrl },
+                )
+                if (bolehPutuskan && r.status == "pending") {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -281,6 +306,7 @@ fun DaftarPermintaanPremium() {
                         modifier = Modifier.weight(1f).height(38.dp),
                     ) { Text("Tolak", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 }
+                }
             }
         }
     }
@@ -293,4 +319,120 @@ fun DaftarPermintaanPremium() {
             Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+
+/**
+ * **Pusat Premium** — layar khusus Developer utama untuk meninjau bukti transaksi dan
+ * meng-approve Premium. Tab: Menunggu / Disetujui / Ditolak.
+ */
+@Composable
+fun PusatPremiumScreen(onDismiss: () -> Unit) {
+    var tab by remember { mutableStateOf(0) }
+    val tabs = listOf("Menunggu" to "pending", "Disetujui" to "approved", "Ditolak" to "rejected")
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeightSafe().background(Color(0xFF0E0B1F)).padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    KyoraIcons.ArrowBack, "Kembali", tint = KyoraForeground,
+                    modifier = Modifier.size(24.dp).clickable { onDismiss() },
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(WarnaPremium.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(KyoraIcons.Verified, null, tint = WarnaPremium, modifier = Modifier.size(20.dp)) }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Pusat Premium", color = KyoraForeground, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Tinjau bukti transaksi & approve", color = KyoraMutedForeground, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tabs.forEachIndexed { i, (label, _) ->
+                    val aktif = tab == i
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50))
+                            .background(if (aktif) WarnaPremium else Color.White.copy(alpha = 0.06f))
+                            .clickable { tab = i }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            label, color = if (aktif) Color.Black else KyoraMutedForeground,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                DaftarPermintaanPremium(status = tabs[tab].second, bolehPutuskan = true)
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+private fun Modifier.fillMaxHeightSafe(): Modifier = this.then(Modifier.fillMaxHeight())
+
+/** Banner kuning **Unlock Premium** di Home — disembunyikan bila Premium sudah aktif. */
+@Composable
+fun BannerPremium(modifier: Modifier = Modifier) {
+    val repo = KyoraApplication.repo
+    val user = repo.currentUser ?: return
+    if (user.premiumUntil > System.currentTimeMillis()) return
+    var buka by remember { mutableStateOf(false) }
+    val kilau = androidx.compose.animation.core.rememberInfiniteTransition(label = "kilauPremium")
+    val geser by kilau.animateFloat(
+        initialValue = -1f, targetValue = 2f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "geser",
+    )
+    Box(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFFFFD54A), Color(0xFFF5B301), Color(0xFFE08A00)),
+                ),
+            )
+            .clickable { buka = true },
+    ) {
+        // Kilau tipis yang menyapu banner.
+        Box(
+            Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.35f), Color.Transparent),
+                    start = androidx.compose.ui.geometry.Offset(geser * 900f, 0f),
+                    end = androidx.compose.ui.geometry.Offset(geser * 900f + 260f, 260f),
+                ),
+            ),
+        )
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Unlock Premium", color = Color(0xFF1A1200), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "3× XP · badge & centang custom · cuma Rp5.000/bulan",
+                    color = Color(0xFF3A2A00), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1A1200))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) { Text("Beli", color = WarnaPremium, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) }
+        }
+    }
+    if (buka) PremiumSheet { buka = false }
 }

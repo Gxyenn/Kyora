@@ -336,6 +336,15 @@ fun HomeScreen(
                 item { Reveal("hero", delayMs = 120, gaya = GayaReveal.Zoom) { PopularHeroCarousel(heroSlides, onOpenAnime) } }
             }
 
+            // Banner kuning "Unlock Premium" → membuka halaman beli Premium (hilang bila sudah aktif).
+            item {
+                Reveal("premium", delayMs = 150, gaya = GayaReveal.Zoom) {
+                    com.kyora.app.ui.components.BannerPremium(
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                    )
+                }
+            }
+
             item {
                 Reveal("genreJudul", delayMs = 180, gaya = GayaReveal.DariKiri) {
                     Column {

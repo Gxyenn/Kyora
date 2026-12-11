@@ -244,6 +244,19 @@ fun SettingsScreen(
                 }
             }
 
+            // Panel khusus Developer utama: tempat approve Premium.
+            if (com.kyora.app.data.AccountConfig.isOwner(repo.currentUser?.email)) item {
+                var bukaPusat by remember { mutableStateOf(false) }
+                KartuBagian(KyoraIcons.Verified, "Pusat Premium", "Khusus Developer utama — approve transaksi Premium") {
+                    com.kyora.app.ui.components.ActionRow(
+                        label = "Buka Pusat Premium",
+                        icon = KyoraIcons.Verified,
+                        onClick = { bukaPusat = true },
+                    )
+                }
+                if (bukaPusat) com.kyora.app.ui.components.PusatPremiumScreen { bukaPusat = false }
+            }
+
             item {
                 KartuBagian(KyoraIcons.Verified, "Level & XP", "100 XP per menit menonton, 1.000 XP per level") {
                     var popXp by remember { mutableStateOf(repo.popupXp) }

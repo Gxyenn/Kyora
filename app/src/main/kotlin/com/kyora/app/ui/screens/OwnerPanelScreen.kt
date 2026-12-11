@@ -664,16 +664,26 @@ fun OwnerPanelScreen(
                             StatRow("Rilis terbaru", config.update?.version ?: "belum diketahui")
                         }
                     }
-                    if (ownerAsli) {
-                        item {
-                            PanelSection(
-                                icon = KyoraIcons.Verified,
-                                title = "Permintaan Premium",
-                                subtitle = "Cek bukti QRIS Rp5.000, lalu Approve (+30 hari) atau Tolak.",
-                            ) {
-                                com.kyora.app.ui.components.DaftarPermintaanPremium()
+                    item {
+                        var bukaPusat by remember { mutableStateOf(false) }
+                        PanelSection(
+                            icon = KyoraIcons.Verified,
+                            title = if (ownerAsli) "Pusat Premium" else "Transaksi Premium",
+                            subtitle = if (ownerAsli) "Panel khusus untuk approve Premium."
+                            else "Bukti transaksi Premium (lihat saja — approve oleh Developer utama).",
+                        ) {
+                            if (ownerAsli) {
+                                QuickAction(
+                                    icon = KyoraIcons.Verified,
+                                    label = "Buka Pusat Premium",
+                                    desc = "Tinjau bukti transaksi, Approve (+30 hari) atau Tolak",
+                                    onClick = { bukaPusat = true },
+                                )
+                            } else {
+                                com.kyora.app.ui.components.DaftarPermintaanPremium(status = "all", bolehPutuskan = false)
                             }
                         }
+                        if (bukaPusat) com.kyora.app.ui.components.PusatPremiumScreen { bukaPusat = false }
                     }
                     item {
                         PanelSection(
