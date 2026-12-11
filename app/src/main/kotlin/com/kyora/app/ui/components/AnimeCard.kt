@@ -172,11 +172,11 @@ fun AnimeCard(
 }
 
 /** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 98.dp
-internal val LIST_POSTER_H = 142.dp
+internal val LIST_POSTER_W = 92.dp
+internal val LIST_POSTER_H = 132.dp
 
 /** Lengkung kartu daftar (anime, riwayat) — satu nilai supaya semua kartu daftar seragam. */
-internal val LIST_CARD_RADIUS = 20.dp
+internal val LIST_CARD_RADIUS = 22.dp
 
 /** "9.30" -> "9.3", "N/A" -> apa adanya. */
 fun formatScore(raw: String): String = runCatching { "%.1f".format(raw.toFloat()) }.getOrDefault(raw)
@@ -209,9 +209,7 @@ fun AnimeListRow(
             .padding(horizontal = tepi)
             .kyoraClickable(onClick = onClick)
             .clip(shape)
-            .background(com.kyora.app.ui.theme.KyoraCardBrush)
-            // Highlight tipis di tepi atas: kartu terasa terangkat tanpa bayangan berat.
-            .border(0.8.dp, com.kyora.app.ui.theme.KyoraCardEdge, shape)
+            .background(KyoraCard)
             .height(IntrinsicSize.Min),
     ) {
         // Poster penuh setinggi kartu; sudut kirinya ikut lengkung kartu karena di-clip bersama.
@@ -261,8 +259,8 @@ fun AnimeListRow(
             Modifier
                 .weight(1f)
                 .heightIn(min = LIST_POSTER_H)
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             val status = anime.status?.takeIf { it.isNotBlank() }
             val tanggal = anime.tanggal?.takeIf { it.isNotBlank() }
@@ -272,18 +270,10 @@ fun AnimeListRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    jumlahEps?.let { CardInfoTag(it, netral = true) }
+                    jumlahEps?.let { CardInfoTag(it) }
                     status?.let { CardInfoTag(it.trim()) }
                     Spacer(Modifier.weight(1f))
-                    tanggal?.let {
-                        Text(
-                            it.trim(),
-                            color = KyoraMutedForeground.copy(alpha = 0.85f),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                    }
+                    tanggal?.let { CardInfoTag(it.trim()) }
                 }
             }
             Text(
@@ -291,8 +281,7 @@ fun AnimeListRow(
                 color = KyoraForeground,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 21.sp,
-                letterSpacing = (-0.2).sp,
+                lineHeight = 20.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -338,9 +327,9 @@ fun AnimeListRow(
             anime.synopsis?.trim()?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     it,
-                    color = KyoraMutedForeground.copy(alpha = 0.9f),
-                    fontSize = 12.sp,
-                    lineHeight = 17.5.sp,
+                    color = KyoraMutedForeground,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -360,8 +349,8 @@ private fun CardInfoTag(text: String, netral: Boolean = false) {
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (netral) com.kyora.app.ui.theme.KyoraTagNetral else com.kyora.app.ui.theme.KyoraTagIsi)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
 

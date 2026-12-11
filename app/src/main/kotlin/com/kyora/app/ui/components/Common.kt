@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -482,49 +481,12 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
 
 /** Gradasi latar bawaan Kyora (indigo → hampir hitam), sama di splash, login, dan semua layar. */
 val LatarKyora: Brush = Brush.verticalGradient(
-    // Dark purple yang dalam dan tenang: sedikit lebih terang di atas, memudar ke hampir-hitam
-    // keunguan di bawah. Cahaya ambien (radial putih/lavender tipis) ditambahkan di atasnya oleh
-    // [kyoraAmbientGlow].
-    0f to Color(0xFF1B172D),
-    0.40f to Color(0xFF161227),
-    1f to Color(0xFF100D1C),
+    // Gradasi diredam: indigo di atas jauh lebih tipis.
+    0f to Color(0xFF1C1931),
+    0.35f to Color(0xFF16142A),
+    0.65f to Color(0xFF141220),
+    1f to Color(0xFF13111B),
 )
-
-/**
- * Cahaya ambien: dua pendar radial yang sangat lembut — putih-keabuan dari pojok kanan-atas dan
- * lavender redup dari kiri-tengah. Alfanya sengaja rendah (≤ 9%) sehingga latar tetap terbaca
- * dark purple; yang muncul hanya kesan ruang yang diterangi, bukan gradasi warna mencolok.
- */
-private fun DrawScope.gambarCahayaAmbien(aksen: Color) {
-    val w = size.width
-    val h = size.height
-    val pusat1 = Offset(w * 0.88f, h * -0.04f)
-    val r1 = w * 1.05f
-    drawCircle(
-        brush = Brush.radialGradient(
-            0f to Color(0x17F3F0FF),
-            0.45f to Color(0x0AE7E2FA),
-            1f to Color.Transparent,
-            center = pusat1,
-            radius = r1,
-        ),
-        radius = r1,
-        center = pusat1,
-    )
-    val pusat2 = Offset(w * 0.02f, h * 0.50f)
-    val r2 = w * 0.95f
-    drawCircle(
-        brush = Brush.radialGradient(
-            0f to aksen.copy(alpha = 0.10f),
-            0.55f to aksen.copy(alpha = 0.035f),
-            1f to Color.Transparent,
-            center = pusat2,
-            radius = r2,
-        ),
-        radius = r2,
-        center = pusat2,
-    )
-}
 
 /** Campur dua warna secara linear (dipakai agar latar klasik ikut warna aksen). */
 private fun Color.lerpMenuju(lain: Color, rasio: Float): Color = Color(
@@ -574,7 +536,6 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
         // Dulu tiap layar dalam aplikasi memakai gaya latar sendiri sehingga warnanya berbeda
         // dari pembuka; sekarang satu sumber warna untuk semuanya.
         drawRect(brush = LatarKyora)
-        gambarCahayaAmbien(Color(aksen.glowTop).lerpMenuju(Color(aksen.primary), 0.55f))
 
         // Gelembung lembut yang sama persis dengan splash/login (jam bersama, jadi tidak melompat
         // saat layar berganti). Hanya bila pengguna tidak memilih efek latar lain.

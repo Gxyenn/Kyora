@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
  * halaman. Kini latar tembus: warna khas halaman (semburat ungu, bintang, sampul) tetap terlihat,
  * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
  */
-val KacaCairIsi: Brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF231F34))
+val KacaCairIsi: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x1AFFFFFF))
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
 val KacaCairKilau: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
