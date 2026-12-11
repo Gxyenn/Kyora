@@ -63,6 +63,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +74,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -213,6 +216,39 @@ private fun sisaWaktuPremium(sampai: Long): String? {
     )
 }
 
+
+/**
+ * Border kilau ungu spesial: garis tipis dengan kilatan lavender yang menyapu pelan.
+ * Dipakai hanya pada elemen penting/terpilih; elemen lain dibuat tanpa border.
+ */
+@Composable
+private fun Modifier.borderKilau(shape: Shape, lebar: Dp = 1.2.dp): Modifier {
+    val transisi = rememberInfiniteTransition(label = "kilauBorder")
+    val geser by transisi.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "geserKilauBorder",
+    )
+    val x = geser * 1600f - 400f
+    return this.border(
+        lebar,
+        Brush.linearGradient(
+            colors = listOf(
+                UnguPremium.copy(alpha = 0.35f),
+                UnguPremiumTerang.copy(alpha = 0.95f),
+                Color.White.copy(alpha = 0.95f),
+                UnguPremiumTerang.copy(alpha = 0.95f),
+                UnguPremium.copy(alpha = 0.35f),
+            ),
+            start = Offset(x, 0f),
+            end = Offset(x + 400f, 300f),
+            tileMode = TileMode.Clamp,
+        ),
+        shape,
+    )
+}
+
 /** Bar tab bulat bergaya pil kaca Kyora di dalam halaman Premium. */
 @Composable
 private fun TabPremiumBar(
@@ -226,7 +262,6 @@ private fun TabPremiumBar(
             .fillMaxWidth()
             .clip(bentukTrack)
             .background(Color(0x16FFFFFF))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), bentukTrack)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -251,6 +286,7 @@ private fun TabPremiumBar(
                             Modifier.background(Color.Transparent)
                         },
                     )
+                    .then(if (terpilih) Modifier.borderKilau(bentukPil) else Modifier)
                     .clickable { onPilih(tab) }
                     .padding(vertical = 10.dp, horizontal = 8.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -283,7 +319,6 @@ private fun ChipBenefitMini(teks: String) {
         Modifier
             .clip(RoundedCornerShape(50))
             .background(UnguPremium.copy(alpha = 0.22f))
-            .border(1.dp, UnguPremiumTerang.copy(alpha = 0.30f), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
         Text(
@@ -323,11 +358,7 @@ private fun KartuPaket(
                     Brush.linearGradient(listOf(KartuPremium, Color(0x10FFFFFF)))
                 },
             )
-            .border(
-                width = if (terpilih) 1.5.dp else 1.dp,
-                color = if (terpilih) UnguPremiumTerang.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.08f),
-                shape = bentuk,
-            )
+            .then(if (terpilih) Modifier.borderKilau(bentuk, 1.5.dp) else Modifier)
             .animateContentSize(animationSpec = tween(260, easing = FastOutSlowInEasing))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -460,11 +491,7 @@ private fun BarisBenefit(
             .fillMaxWidth()
             .clip(bentuk)
             .background(if (terbuka) KartuPremiumUngu else Color(0x14FFFFFF))
-            .border(
-                1.dp,
-                if (terbuka) GarisPremiumUngu else Color.White.copy(alpha = 0.08f),
-                bentuk,
-            )
+            .then(if (terbuka) Modifier.borderKilau(bentuk) else Modifier)
             .animateContentSize(animationSpec = tween(240, easing = FastOutSlowInEasing))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -521,7 +548,6 @@ private fun DaftarBenefitPremium() {
             .fillMaxWidth()
             .clip(bentukKartu)
             .background(KartuPremium)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), bentukKartu)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -604,16 +630,7 @@ fun BannerPremium(
                     ),
                 ),
             )
-            .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        UnguPremiumTerang.copy(alpha = 0.48f),
-                        UnguPremium.copy(alpha = 0.20f),
-                    ),
-                ),
-                bentukBanner,
-            )
+            .borderKilau(bentukBanner)
             .clickable { onClick() },
     ) {
         // Cahaya aurora ungu lembut di sisi kiri banner.
@@ -664,7 +681,6 @@ fun BannerPremium(
                         .background(
                             Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
                         )
-                        .border(1.dp, UnguPremiumTerang.copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -696,7 +712,6 @@ fun BannerPremium(
                     .background(
                         Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
                     )
-                    .border(1.dp, UnguPremiumTerang.copy(alpha = 0.40f), RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
                 Text(
@@ -874,7 +889,6 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 .fillMaxWidth()
                                 .clip(bentukAktif)
                                 .background(Color(0xFF22C55E).copy(alpha = 0.14f))
-                                .border(1.dp, Color(0xFF4ADE80).copy(alpha = 0.30f), bentukAktif)
                                 .padding(16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -907,7 +921,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 .fillMaxWidth()
                                 .clip(bentukPending)
                                 .background(KartuPremiumUngu)
-                                .border(1.dp, GarisPremiumUngu, bentukPending)
+                                .borderKilau(bentukPending)
                                 .padding(16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1084,7 +1098,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(KartuPremiumUngu)
-                                    .border(1.dp, GarisPremiumUngu, RoundedCornerShape(20.dp))
+                                    .borderKilau(RoundedCornerShape(20.dp))
                                     .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -1138,7 +1152,6 @@ fun PremiumScreen(onBack: () -> Unit) {
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(22.dp))
                                             .background(KartuPremium)
-                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
                                             .padding(16.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
@@ -1188,7 +1201,6 @@ fun PremiumScreen(onBack: () -> Unit) {
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(22.dp))
                                             .background(KartuPremium)
-                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
                                             .padding(16.dp),
                                     ) {
                                         Text("Upload Bukti Transaksi (Wajib)", color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
@@ -1205,7 +1217,6 @@ fun PremiumScreen(onBack: () -> Unit) {
                                                 .height(if (buktiUrl != null) 190.dp else 92.dp)
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .background(Color.White.copy(alpha = 0.04f))
-                                                .border(1.dp, UnguPremiumTerang.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
                                                 .clickable(enabled = !uploadingBukti && !submitting) {
                                                     pilihGambar.launch("image/*")
                                                 },
@@ -1329,7 +1340,6 @@ private fun RiwayatPembelian(daftar: List<PremiumHistoryItem>) {
                 .fillMaxWidth()
                 .clip(bentuk)
                 .background(KartuPremium)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), bentuk)
                 .padding(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
