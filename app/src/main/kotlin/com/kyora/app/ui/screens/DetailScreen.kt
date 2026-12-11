@@ -272,16 +272,21 @@ fun DetailScreen(
                             } else if (target != null) {
                                 val entry = ditonton[target.slug]
                                 val namaEpisode = target.number?.let { "Episode $it" } ?: target.title
-                                LanjutCard(
-                                    poster = d.poster,
-                                    judul = if (resumeEpisode != null) "Lanjutkan Menonton" else "Mulai Menonton",
-                                    subjudul = if (resumeEpisode != null && entry != null && entry.durationMs > 0)
-                                        "$namaEpisode · ${waktuTonton(entry.positionMs)} / ${waktuTonton(entry.durationMs)}"
-                                    else namaEpisode,
-                                    progres = if (resumeEpisode != null && entry != null && entry.positionMs > 0)
-                                        entry.progress else null,
-                                    onClick = { onWatch(target) },
-                                )
+                                if (resumeEpisode != null) {
+                                    // Sudah pernah nonton → kartu "Lanjutkan Menonton".
+                                    LanjutCard(
+                                        poster = d.poster,
+                                        judul = "Lanjutkan Menonton",
+                                        subjudul = if (entry != null && entry.durationMs > 0)
+                                            "$namaEpisode · ${waktuTonton(entry.positionMs)} / ${waktuTonton(entry.durationMs)}"
+                                        else namaEpisode,
+                                        progres = if (entry != null && entry.positionMs > 0) entry.progress else null,
+                                        onClick = { onWatch(target) },
+                                    )
+                                } else {
+                                    // Belum pernah nonton → tombol "Tonton Sekarang" (episode pertama).
+                                    PlayButton(label = "Tonton Sekarang", onClick = { onWatch(target) })
+                                }
                             }
                             Spacer(Modifier.height(14.dp))
                         }
@@ -1098,10 +1103,10 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-            .clickable { onClick() }
-            .padding(vertical = 15.dp),
+            .height(56.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(KyoraPrimary)
+            .clickable { onClick() },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1109,13 +1114,13 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
             KyoraIcons.PlayArrow,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(22.dp),
         )
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             label,
             color = Color.White,
-            fontSize = 13.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
         )
     }
