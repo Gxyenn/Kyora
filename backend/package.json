@@ -2,7 +2,7 @@
   "name": "kyora-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Backend REST Kyora di depan CockroachDB (profil, bookmark, riwayat, komentar).",
+  "description": "Backend REST Kyora di depan CockroachDB (profil, bookmark, riwayat, komentar) + Turso untuk data sosial ringan (inbox, pertemanan, Afinitas, kehadiran).",
   "type": "module",
   "main": "server.mjs",
   "engines": {
@@ -10,9 +10,11 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "dev": "node --watch server.mjs"
+    "dev": "node --watch server.mjs",
+    "migrate:turso": "node scripts/migrate-turso.mjs"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "@libsql/client": "^0.15.0"
   }
 }

@@ -23,6 +23,22 @@
 
 import http from "node:http";
 import { Pool } from "pg";
+// Data sosial yang ringan (inbox/chat pribadi, pertemanan, Afinitas, kehadiran) bisa disimpan
+// di Turso (libSQL) — dipakai hanya bila TURSO_DATABASE_URL diisi. Lihat backend/turso.mjs.
+import {
+  tursoAktif,
+  simpanPengguna as simpanPenggunaTurso,
+  pengguna as penggunaTurso,
+  inboxDaftar as inboxDaftarTurso,
+  inboxThread as inboxThreadTurso,
+  inboxTandaiBaca as inboxTandaiBacaTurso,
+  inboxHapus as inboxHapusTurso,
+  inboxHapusThread as inboxHapusThreadTurso,
+  inboxThreadsPemilik as inboxThreadsPemilikTurso,
+  chatTerakhir as chatTerakhirTurso,
+  inboxTulis as inboxTulisTurso,
+  satu as satuTurso,
+} from "./turso.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const DATABASE_URL = process.env.DATABASE_URL || "";
@@ -467,7 +483,7 @@ async function pilihAvatar(me, legacyAvatar, avatarSet) {
  * Versi pertama hanya memakai `ON CONFLICT (id)`, sehingga kasus 2 meledak dengan
  * `duplicate key ... users_email_key`.
  */
-async function upsertUser(u) {
+async function upsertUserPg(u) {
   // ── PERAN TIDAK PERNAH DIAMBIL DARI KLIEN ────────────────────────────────────────────────
   // Sebelumnya `role` ikut dibaca dari isi permintaan, jadi siapa pun bisa mengirim
   // {"role":"admin"} lalu menjadi admin. Sekarang hanya dua sumber yang sah: daftar email yang
@@ -525,6 +541,19 @@ async function upsertUser(u) {
     );
     return rows[0];
   });
+}
+
+/**
+ * Profil disimpan ke Postgres, lalu **disalin ringan** ke Turso (bila aktif) supaya nama/foto
+ * pengirim pesan di inbox selalu segar. Penyalinan tidak menahan respons: kegagalan Turso tidak
+ * boleh menggagalkan login.
+ */
+async function upsertUser(u) {
+  const row = await upsertUserPg(u);
+  if (tursoAktif && row?.id) {
+    simpanPenggunaTurso({ ...row, is_developer: isDeveloperRow(row) }).catch(() => {});
+  }
+  return row;
 }
 
 /** Identitas dari token sesi Kyora, atau null bila tidak ada / kedaluwarsa. */
@@ -1236,6 +1265,12 @@ const server = http.createServer(async (req, res) => {
       const me = await identify(req, q.get("sub"), q.get("email"), null);
       if (!me) return fail(res, 401, "Login Google diperlukan");
       const limit = Math.min(Number(q.get("limit") || 100) || 100, 200);
+      // Turso (bila dikonfigurasi): inbox dibaca dari libSQL. Bentuk JSON-nya sama persis,
+      // jadi aplikasi tidak tahu backend mana yang dipakai.
+      if (tursoAktif) {
+        const { items, unread } = await inboxDaftarTurso(me.sub, limit);
+        return json(res, 200, { data: { items: items.map(mapInbox), unread } });
+      }
       // Nama & foto pengirim diambil dari tabel pengguna (salinan di baris pesan bisa basi).
       const { rows } = await pool.query(
         `SELECT i.*,
@@ -1267,6 +1302,10 @@ const server = http.createServer(async (req, res) => {
       if (!me) return fail(res, 401, "Login Google diperlukan");
       const lawan = String(q.get("with") || "");
       if (!lawan) return fail(res, 400, "Parameter with wajib");
+      if (tursoAktif) {
+        const rows = await inboxThreadTurso(threadKey(me.sub, lawan));
+        return json(res, 200, { data: rows.map(mapInbox) });
+      }
       const { rows } = await pool.query(
         `SELECT i.*,
                 COALESCE(NULLIF(u.name, ''), u.email, i.from_name) AS nama_asli,
@@ -1296,6 +1335,31 @@ const server = http.createServer(async (req, res) => {
       }
       // Hanya percakapan yang melibatkan pemilik — jangan sampai obrolan antar pengguna lain
       // ikut terlihat di panel pemilik. Termasuk feedback (kind='feedback').
+      if (tursoAktif) {
+        const rows = await inboxThreadsPemilikTurso(me.sub);
+        const peta = new Map();
+        for (const r of rows) {
+          const lawan = String(r.from_id && r.from_id !== me.sub ? r.from_id : r.user_id);
+          if (!lawan || lawan === me.sub) continue;
+          const ada = peta.get(lawan);
+          if (!ada) {
+            peta.set(lawan, {
+              id: lawan,
+              name: r.nama_lawan || "Pengguna",
+              avatar_url: r.avatar_lawan || "",
+              email: r.email_lawan || "",
+              role: resolveRole(r.email_lawan, r.peran_lawan),
+              tag: r.tag_lawan || "",
+              last: r.body || "",
+              last_at: ms(r.created_at),
+              unread: r.user_id === me.sub && !r.is_read ? 1 : 0,
+            });
+          } else if (r.user_id === me.sub && !r.is_read) {
+            ada.unread += 1;
+          }
+        }
+        return json(res, 200, { data: [...peta.values()].sort((a, b) => b.last_at - a.last_at) });
+      }
       const { rows } = await pool.query(
         `SELECT i.user_id, i.from_id, i.body, i.created_at, i.is_read, i.kind,
                 COALESCE(NULLIF(u.name, ''), u.email) AS nama_lawan,
@@ -1337,6 +1401,11 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const me = await identify(req, b.sub, b.email, null);
       if (!me) return fail(res, 401, "Login Google diperlukan");
+      if (tursoAktif) {
+        const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+        await inboxTandaiBacaTurso(me.sub, b.all ? null : ids);
+        return json(res, 200, { data: { ok: true } });
+      }
       if (b.all) {
         await pool.query("UPDATE inbox SET is_read = true WHERE user_id = $1 AND is_read = false", [me.sub]);
       } else {
@@ -1357,6 +1426,10 @@ const server = http.createServer(async (req, res) => {
       if (!me) return fail(res, 401, "Login Google diperlukan");
       if (!b.id) return fail(res, 400, "id wajib");
       const milikPemilik = OWNER_EMAILS.has(String(me.email).trim().toLowerCase());
+      if (tursoAktif) {
+        await inboxHapusTurso(me.sub, b.id, milikPemilik);
+        return json(res, 200, { data: { ok: true } });
+      }
       await pool.query(
         milikPemilik
           ? "DELETE FROM inbox WHERE id = $1"
@@ -1371,6 +1444,20 @@ const server = http.createServer(async (req, res) => {
       if (!me) return fail(res, 401, "Login Google diperlukan");
       const id = String(q.get("id") || "");
       if (!id) return fail(res, 400, "Parameter id wajib");
+      if (tursoAktif) {
+        const r = await penggunaTurso(id);
+        if (!r) return fail(res, 404, "Pengguna tidak ditemukan");
+        return json(res, 200, {
+          data: {
+            id: r.id,
+            email: r.email || "",
+            name: r.name || r.email || "Pengguna",
+            avatar_url: r.avatar_url || "",
+            role: resolveRole(r.email, r.role),
+            tag: r.tag || "",
+          },
+        });
+      }
       const { rows } = await pool.query(
         "SELECT id, email, name, avatar_url, role, tag FROM users WHERE id = $1",
         [id],
@@ -1395,6 +1482,10 @@ const server = http.createServer(async (req, res) => {
       if (!me) return fail(res, 401, "Login Google diperlukan");
       const lawan = String(b.with || "");
       if (!lawan) return fail(res, 400, "Parameter with wajib");
+      if (tursoAktif) {
+        await inboxHapusThreadTurso(threadKey(me.sub, lawan));
+        return json(res, 200, { data: { ok: true, with: lawan } });
+      }
       await pool.query("DELETE FROM inbox WHERE thread_key = $1", [threadKey(me.sub, lawan)]);
       return json(res, 200, { data: { ok: true, with: lawan } });
     }
@@ -1410,12 +1501,14 @@ const server = http.createServer(async (req, res) => {
       if (text.length > batas) return fail(res, 400, `Pesan terlalu panjang (maks ${batas})`);
 
       // Jeda anti-spam (ditegakkan server).
-      const { rows: terakhirChat } = await pool.query(
-        "SELECT created_at FROM inbox WHERE from_id = $1 AND kind = 'chat' ORDER BY created_at DESC LIMIT 1",
-        [me.sub],
-      );
-      if (terakhirChat[0]) {
-        const sisa = JEDA_CHAT_DETIK - (Date.now() - ms(terakhirChat[0].created_at)) / 1000;
+      const waktuTerakhirChat = tursoAktif
+        ? await chatTerakhirTurso(me.sub)
+        : (await pool.query(
+          "SELECT created_at FROM inbox WHERE from_id = $1 AND kind = 'chat' ORDER BY created_at DESC LIMIT 1",
+          [me.sub],
+        )).rows[0]?.created_at;
+      if (waktuTerakhirChat) {
+        const sisa = JEDA_CHAT_DETIK - (Date.now() - ms(waktuTerakhirChat)) / 1000;
         if (sisa > 0) {
           return fail(res, 429, `Sabar ya — tunggu ${Math.ceil(sisa)} detik sebelum mengirim pesan lagi.`);
         }
@@ -1432,10 +1525,25 @@ const server = http.createServer(async (req, res) => {
       }
       if (kepada === me.sub) return fail(res, 400, "Tidak bisa mengirim pesan ke diri sendiri");
 
-      const { rows: aku } = await pool.query(
-        "SELECT name, avatar_url FROM users WHERE id = $1",
-        [me.sub],
-      );
+      const aku = tursoAktif
+        ? await penggunaTurso(me.sub)
+        : (await pool.query("SELECT name, avatar_url, role FROM users WHERE id = $1", [me.sub])).rows[0];
+      if (tursoAktif) {
+        await inboxTulisTurso({
+          user_id: kepada,
+          kind: "chat",
+          thread_key: threadKey(me.sub, kepada),
+          title: aku?.name || "Pesan",
+          body: text,
+          from_id: me.sub,
+          from_name: aku?.name || "Pengguna",
+          from_avatar: aku?.avatar_url || "",
+          reply_id: String(b.reply_id || ""),
+          reply_preview: String(b.reply_preview || "").slice(0, 160),
+          from_role: aku?.role || "member",
+        });
+        return json(res, 200, { data: { ok: true } });
+      }
       await pool.query(
         `INSERT INTO inbox (user_id, kind, thread_key, title, body, from_id, from_name, from_avatar,
                             reply_id, reply_preview, from_role)
@@ -1443,14 +1551,14 @@ const server = http.createServer(async (req, res) => {
         [
           kepada,
           threadKey(me.sub, kepada),
-          aku[0]?.name || "Pesan",
+          aku?.name || "Pesan",
           text,
           me.sub,
-          aku[0]?.name || "Pengguna",
-          aku[0]?.avatar_url || "",
+          aku?.name || "Pengguna",
+          aku?.avatar_url || "",
           String(b.reply_id || ""),
           String(b.reply_preview || "").slice(0, 160),
-          aku[0]?.role || "member",
+          aku?.role || "member",
         ],
       );
       return json(res, 200, { data: { ok: true } });
@@ -1469,10 +1577,15 @@ const server = http.createServer(async (req, res) => {
       if (body.length > 5000) return fail(res, 400, "Masukan terlalu panjang (maks 5000)");
 
       // Jeda anti-spam feedback: 30 detik per user
-      const { rows: terakhirFeedback } = await pool.query(
-        "SELECT created_at FROM inbox WHERE from_id = $1 AND kind = 'feedback' ORDER BY created_at DESC LIMIT 1",
-        [me.sub],
-      );
+      const terakhirFeedback = tursoAktif
+        ? [await satuTurso(
+          "SELECT created_at FROM inbox WHERE from_id = ? AND kind = 'feedback' ORDER BY created_at DESC LIMIT 1",
+          [me.sub],
+        )]
+        : (await pool.query(
+          "SELECT created_at FROM inbox WHERE from_id = $1 AND kind = 'feedback' ORDER BY created_at DESC LIMIT 1",
+          [me.sub],
+        )).rows;
       if (terakhirFeedback[0]) {
         const sisa = 30 - (Date.now() - ms(terakhirFeedback[0].created_at)) / 1000;
         if (sisa > 0) {
@@ -1488,10 +1601,26 @@ const server = http.createServer(async (req, res) => {
       const pemilik = await ownerIdentity();
       if (!pemilik) return fail(res, 503, "Pemilik aplikasi belum dikenal server");
 
-      const { rows: aku } = await pool.query(
-        "SELECT name, avatar_url FROM users WHERE id = $1",
-        [me.sub],
-      );
+      const akuFb = tursoAktif
+        ? [await penggunaTurso(me.sub)]
+        : (await pool.query("SELECT name, avatar_url, role FROM users WHERE id = $1", [me.sub])).rows;
+      const aku = akuFb;
+
+      if (tursoAktif) {
+        await inboxTulisTurso({
+          user_id: pemilik.sub,
+          kind: "feedback",
+          // thread_key kosong karena ini bukan percakapan dua arah
+          thread_key: "",
+          title: `Masukan: ${String(b.kategori || "Lainnya")}`,
+          body: bodyWithImages,
+          from_id: me.sub,
+          from_name: aku[0]?.name || "Pengguna",
+          from_avatar: aku[0]?.avatar_url || "",
+          from_role: aku[0]?.role || "member",
+        });
+        return json(res, 200, { data: { ok: true } });
+      }
 
       // Masukkan ke inbox owner dengan kind="feedback"
       // thread_key kosong karena ini bukan percakapan dua arah

@@ -27,3 +27,11 @@ services:
         sync: false
       - key: KYORA_ADMIN_EMAILS
         value: gxyenndev@gmail.com
+      # ── Turso (libSQL) — data sosial ringan: inbox/chat pribadi, pertemanan, Afinitas,
+      # kehadiran. Kosongkan keduanya untuk tetap memakai Postgres saja (perilaku lama).
+      # Isi lewat dashboard Render: sync: false = nilainya tidak disimpan di repo.
+      # Setelah diisi, jalankan sekali: node scripts/migrate-turso.mjs
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false

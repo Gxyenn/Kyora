@@ -387,6 +387,37 @@ Tabel Supabase: `users`, `bookmarks`, `history`, `episode_comments` — semuanya
 [`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header
 `x-kyora-token`.
 
+### Turso (libSQL) untuk data sosial ringan — opsional
+
+Data sosial **ringan** (inbox/chat pribadi, permintaan pertemanan, hubungan Afinitas, dan
+kehadiran) dibaca-tulis jauh lebih sering daripada sisanya. Versi Node (`backend/`) bisa
+menyimpannya di **Turso** supaya pool koneksi Postgres tidak cepat penuh dan query berat tetap
+lancar:
+
+- Kalau `TURSO_DATABASE_URL` **kosong** → semua tetap di Postgres, persis seperti sebelumnya.
+- Kalau diisi → rute `/inbox*` dan `/feedback` membaca/menulis ke Turso. **Bentuk HTTP dan JSON
+  tidak berubah sama sekali**, jadi APK tidak perlu diperbarui.
+- Tabel berat/media (komentar, riwayat, bookmark, pengaturan, transaksi) **tidak** dipindah.
+
+Langkah singkat:
+
+```bash
+cd backend
+cp .env.example .env         # isi DATABASE_URL + TURSO_DATABASE_URL + TURSO_AUTH_TOKEN
+npm install
+node scripts/migrate-turso.mjs --dry-run   # lihat jumlah baris yang akan disalin
+node scripts/migrate-turso.mjs             # salin sungguhan (idempoten, aman diulang)
+node server.mjs
+```
+
+Skema Turso (tabel + indeks) dibuat otomatis saat server menyala
+([`backend/turso.mjs`](backend/turso.mjs)). Penyalinan awal ada di
+[`backend/scripts/migrate-turso.mjs`](backend/scripts/migrate-turso.mjs) — memakai
+`INSERT … ON CONFLICT` (upsert), punya opsi `--dry-run` dan `--bersih`.
+
+> Catatan: Edge Function (Deno) tetap memakai Postgres untuk semua rute — Turso khusus backend
+> Node. Keduanya konsisten karena bentuk datanya sama.
+
 Admin (`gxyenndev@gmail.com`) dinaikkan otomatis ke `role = 'admin'` oleh backend; hanya peran
 itu yang mendapat centang biru.
 
