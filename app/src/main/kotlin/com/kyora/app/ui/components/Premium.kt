@@ -257,11 +257,18 @@ private fun TabPremiumBar(
     onPilih: (TabPremium) -> Unit,
 ) {
     val bentukTrack = RoundedCornerShape(50)
+    val kilauTab = rememberInfiniteTransition(label = "kilauTabPremium")
+    val geserTab by kilauTab.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing)),
+        label = "geserTabPremium",
+    )
     Row(
         Modifier
             .fillMaxWidth()
             .clip(bentukTrack)
-            .background(Color(0x16FFFFFF))
+            .background(Color(0x14FFFFFF))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -279,14 +286,23 @@ private fun TabPremiumBar(
                     .clip(bentukPil)
                     .then(
                         if (terpilih) {
-                            Modifier.background(
-                                Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
-                            )
+                            Modifier
+                                .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            Color.White.copy(alpha = 0.22f),
+                                            Color.Transparent,
+                                        ),
+                                        start = Offset(geserTab * 400f, 0f),
+                                        end = Offset(geserTab * 400f + 160f, 120f),
+                                    ),
+                                )
                         } else {
                             Modifier.background(Color.Transparent)
                         },
                     )
-                    .then(if (terpilih) Modifier.borderKilau(bentukPil) else Modifier)
                     .clickable { onPilih(tab) }
                     .padding(vertical = 10.dp, horizontal = 8.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -368,10 +384,8 @@ private fun KartuPaket(
                 Modifier
                     .size(22.dp)
                     .clip(CircleShape)
-                    .border(
-                        1.5.dp,
-                        if (terpilih) UnguPremiumTerang else Color.White.copy(alpha = 0.35f),
-                        CircleShape,
+                    .background(
+                        if (terpilih) UnguPremium.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -491,7 +505,6 @@ private fun BarisBenefit(
             .fillMaxWidth()
             .clip(bentuk)
             .background(if (terbuka) KartuPremiumUngu else Color(0x14FFFFFF))
-            .then(if (terbuka) Modifier.borderKilau(bentuk) else Modifier)
             .animateContentSize(animationSpec = tween(240, easing = FastOutSlowInEasing))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -606,15 +619,6 @@ fun BannerPremium(
         ),
         label = "geser",
     )
-    val denyutAurora by kilau.animateFloat(
-        initialValue = 0.16f,
-        targetValue = 0.34f,
-        animationSpec = infiniteRepeatable(
-            tween(2000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "denyutAurora",
-    )
 
     val bentukBanner = RoundedCornerShape(18.dp)
     Box(
@@ -624,30 +628,13 @@ fun BannerPremium(
             .background(
                 Brush.linearGradient(
                     listOf(
-                        UnguPremiumPekat.copy(alpha = 0.42f),
-                        UnguPremiumLatar.copy(alpha = 0.30f),
-                        UnguPremium.copy(alpha = 0.24f),
+                        UnguPremiumLatar.copy(alpha = 0.40f),
+                        UnguPremium.copy(alpha = 0.18f),
                     ),
                 ),
             )
-            .borderKilau(bentukBanner)
             .clickable { onClick() },
     ) {
-        // Cahaya aurora ungu lembut di sisi kiri banner.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            UnguPremium.copy(alpha = denyutAurora),
-                            Color.Transparent,
-                        ),
-                        center = Offset(120f, 80f),
-                        radius = 360f,
-                    ),
-                ),
-        )
         // Animasi shimmer lavender-ungu yang menyapu banner secara halus.
         Box(
             Modifier
@@ -680,7 +667,7 @@ fun BannerPremium(
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
-                        )
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -921,7 +908,6 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 .fillMaxWidth()
                                 .clip(bentukPending)
                                 .background(KartuPremiumUngu)
-                                .borderKilau(bentukPending)
                                 .padding(16.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1098,7 +1084,6 @@ fun PremiumScreen(onBack: () -> Unit) {
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(KartuPremiumUngu)
-                                    .borderKilau(RoundedCornerShape(20.dp))
                                     .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

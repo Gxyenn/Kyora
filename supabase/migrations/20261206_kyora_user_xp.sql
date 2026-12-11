@@ -25,7 +25,7 @@ BEGIN
   SELECT x.updated_at INTO terakhir FROM public.user_xp x WHERE x.user_id = p_user FOR UPDATE;
 
   detik := GREATEST(0, LEAST(p_seconds, floor(extract(epoch FROM now() - terakhir))::integer + 2, 21600));
-  tambah := detik * 100 / 60;
+  tambah := round(detik * 100 / 60.0)::integer;
 
   RETURN QUERY
     UPDATE public.user_xp x
