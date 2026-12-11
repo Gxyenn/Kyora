@@ -13,6 +13,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -76,26 +77,28 @@ fun KyoraNavBar(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         GlassPanel(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
-            shape = RoundedCornerShape(33.dp),
+                .height(58.dp),
+            shape = RoundedCornerShape(29.dp),
             color = GlassNavSurface,
             borderColor = KyoraPrimary.copy(alpha = 0.30f),
         ) {
             Row(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    // Hairline putih tipis di atas permukaan dok: menyatu dengan kartu, bukan blok terpisah.
+                    .border(0.8.dp, com.kyora.app.ui.theme.KyoraCardEdge, RoundedCornerShape(29.dp))
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, tab ->
                     val selected = index == safeIndex
                     val bobot by animateFloatAsState(
-                        targetValue = if (selected) 2.3f else 1f,
+                        targetValue = if (selected) 2.1f else 1f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMediumLow,
@@ -134,7 +137,11 @@ private fun NavBarItem(
         modifier
             .clip(RoundedCornerShape(50))
             .then(
-                if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                if (selected) Modifier.background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(KyoraPrimary.copy(alpha = 0.95f), KyoraPrimary.copy(alpha = 0.78f)),
+                    ),
+                )
                 else Modifier
             )
             .selectable(
@@ -154,15 +161,15 @@ private fun NavBarItem(
             imageVector = tab.icon,
             contentDescription = if (selected) null else tab.title,
             tint = tint,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(21.dp),
         )
         if (selected) {
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 tab.title,
                 color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -172,4 +179,4 @@ private fun NavBarItem(
 }
 
 /** Jarak aman di bawah konten supaya tidak tertutup navbar. */
-val NavBarReservedSpace = 104.dp
+val NavBarReservedSpace = 90.dp

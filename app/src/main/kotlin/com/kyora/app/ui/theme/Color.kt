@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
  * Ungunya sengaja *subtle*: muncul di aksen dan cahaya tipis, bukan membanjiri layar. Latar dan
  * permukaan tetap gelap agar konten tetap jadi bintang utamanya.
  */
-val KyoraBackground = Color(0xFF10172A)
+val KyoraBackground = Color(0xFF141122)
 val KyoraForeground = Color(0xFFF5F4F8)
 /**
  * Warna permukaan **diturunkan dari aksen**, bukan angka mati.
@@ -32,7 +32,7 @@ val KyoraForeground = Color(0xFFF5F4F8)
  * Sekarang putih 8% sehingga latar halaman (dan semburat warnanya) tetap terlihat menembus —
  * bahasa yang sama dengan pil statistik & panel menu di Profil.
  */
-var KyoraCard = Color(0x1AFFFFFF)
+var KyoraCard = Color(0xFF231F34)
     private set
 val KyoraCardForeground = Color(0xFFF5F4F8)
 // Warna aksen utama kini DINAMIS: berubah otomatis mengikuti pilihan aksen pengguna
@@ -45,7 +45,7 @@ val KyoraSecondary = Color(0x1FFFFFFF)
 val KyoraSecondaryForeground = Color(0xFFD8D4E4)
 val KyoraMuted = Color(0x1FFFFFFF)
 
-var KyoraMutedForeground = Color(0xFFA1ADC4)
+var KyoraMutedForeground = Color(0xFFA7A3BC)
     private set
 
 /**
@@ -103,13 +103,13 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  * Sedikit terangkat dari latar dan diberi garis tipis supaya panelnya tetap terlihat,
  * tanpa menyatu dengan halaman.
  */
-val KyoraSheetSurface = Color(0xFF282E3F)
+val KyoraSheetSurface = Color(0xFF2A2640)
 val KyoraSheetBorder = Color.Transparent
 
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
-val GlassSurface = Color(0xFF282E3F)
+val GlassSurface = Color(0xFF2A2640)
 val GlassSurfaceSoft = Color(0x24FFFFFF)
-val GlassNavSurface = Color(0xFF282E3F)
+val GlassNavSurface = Color(0xFF1D1A2D)
 val GlassBorder = Color.Transparent
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
@@ -164,9 +164,9 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
     // terasa berbeda tanpa kembali menjadi blok gelap.
     // Surface solid (bukan kaca tembus) dengan semburat aksen tipis; tanpa garis tepi.
     // Glassmorphism: permukaan putih tembus pandang yang NETRAL — tidak lagi diwarnai aksen.
-    KyoraCard = Color(0x1AFFFFFF)
+    KyoraCard = Color(0xFF231F34)
     KyoraBorder = Color(0x24FFFFFF)
-    KyoraMutedForeground = Color(0xFFAAB4C8)
+    KyoraMutedForeground = Color(0xFFA7A3BC)
 }
 
 /**
@@ -176,16 +176,16 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
  * jadi panelnya dibuat padat: kartu `PanelGelap` menampung baris-baris `PanelIsi` yang sedikit
  * lebih terang. Ini satu-satunya keluarga warna yang sengaja tidak memakai kaca putih transparan.
  */
-val PanelGelap = Color(0x1AFFFFFF)
+val PanelGelap = Color(0xFF231F34)
 val PanelIsi = Color(0x14FFFFFF)
 val PanelGaris = Color.Transparent
 
 /** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
-val KacaIsi = Color(0x1AFFFFFF)
+val KacaIsi = Color(0xFF231F34)
 val KacaGaris = Color.Transparent
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
-val KacaDialog = Color(0xFF282E3F)
+val KacaDialog = Color(0xFF2A2640)
 
 /** Biru pekat polos untuk isi popup: tombol, ikon, dan penanda. Tanpa gradien atau kilap putih. */
 /** Garis lembut khusus kontrol form (checkbox, kolom isian) — satu-satunya tempat garis dipakai. */
@@ -193,7 +193,26 @@ val KyoraGarisForm = Color(0x40FFFFFF)
 
 /** Tag/label kecil di dalam kartu (ONA, Tayang, Episode, skor): kapsul semburat ungu tipis. */
 val KyoraTagIsi: Color
-    get() = KyoraPrimary.copy(alpha = 0.16f)
+    get() = KyoraPrimary.copy(alpha = 0.14f)
+
+/** Tag netral (genre, jumlah episode): putih tipis — tidak bersaing dengan tag status berwarna. */
+val KyoraTagNetral = Color(0x12FFFFFF)
+
+/**
+ * Isi kartu dengan kedalaman halus: charcoal-ungu yang sedikit lebih terang di tepi atas
+ * (menangkap cahaya ambien) lalu memudar ke warna dasar kartu. Bukan gradien mencolok.
+ */
+val KyoraCardBrush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+    0f to Color(0xFF292439),
+    1f to Color(0xFF211D31),
+)
+
+/** Garis tepi kartu: highlight putih 7% di atas yang memudar ke bawah — kesan permukaan terangkat. */
+val KyoraCardEdge: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+    0f to Color(0x14FFFFFF),
+    0.5f to Color(0x08FFFFFF),
+    1f to Color(0x03FFFFFF),
+)
 val KyoraTagTeks: Color
     get() = androidx.compose.ui.graphics.lerp(KyoraPrimary, Color.White, 0.45f)
 

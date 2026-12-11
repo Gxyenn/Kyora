@@ -53,11 +53,11 @@ private val WARNA_PARTIKEL = listOf(
     Color(0xFFB4B8FF),
 )
 
-private val DAFTAR_PARTIKEL: List<TitikDebu> = List(56) { i ->
+private val DAFTAR_PARTIKEL: List<TitikDebu> = List(24) { i ->
     val r = Random(i * 7919 + 31)
     // Sebaran ukuran condong kecil: kebanyakan titik halus, segelintir yang besar dan berhalo.
     val u = r.nextFloat()
-    val radius = 0.8f + u * u * u * 3.4f
+    val radius = 0.7f + u * u * u * 2.2f
     TitikDebu(
         x = r.nextFloat(),
         awal = r.nextFloat(),
@@ -67,7 +67,7 @@ private val DAFTAR_PARTIKEL: List<TitikDebu> = List(56) { i ->
         frek = 0.15f + r.nextFloat() * 0.3f,
         kedip = 0.35f + r.nextFloat() * 0.9f,
         fase = r.nextFloat() * (2 * PI).toFloat(),
-        alpha = 0.16f + r.nextFloat() * 0.26f,
+        alpha = 0.07f + r.nextFloat() * 0.13f,
         warna = WARNA_PARTIKEL[r.nextInt(WARNA_PARTIKEL.size)],
     )
 }
