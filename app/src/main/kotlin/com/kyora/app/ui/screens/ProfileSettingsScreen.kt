@@ -203,9 +203,6 @@ fun ProfileSettingsScreen(
     var sheetBanner by remember { mutableStateOf(false) }
     var sheetFoto by remember { mutableStateOf(false) }
 
-    // Tab di Edit Profil: bagian foto/banner dan identitas/tag dipisah supaya tidak menumpuk.
-    var editTab by remember { mutableStateOf(0) }
-
     /**
      * Bingkai & paket lencana (title) berlaku **seketika**: begitu dipilih, langsung dikirim ke
      * server — tidak menunggu tombol Simpan. Pekerjaan terakhir disimpan di sini supaya ketukan
@@ -755,11 +752,8 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            item {
-                EditProfilTabs(pilihan = editTab, onPilih = { editTab = it })
-            }
-
-            if (editTab == 0) {
+            // Semua bagian tersusun berderet ke bawah dalam satu halaman (tanpa tab):
+            // Pilihan ikon → Nama tampilan → Gaya Badge → Bingkai Foto.
             if (ikonPilihan.isNotEmpty()) {
                 item {
                     KartuBagian(KyoraIcons.AccountCircle, "Pilihan ikon", "Ketuk salah satu, lalu tekan Simpan.") {
@@ -825,9 +819,6 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            }
-
-            if (editTab == 1) {
             // Pengaturan badge: rakit sendiri (warna, bentuk, centang), lihat preview, lalu Simpan.
             // Tidak ada lagi paket khusus Admin/Developer — semua pemilik badge punya pilihan sama.
             if (bolehAturBadge) {
@@ -1044,8 +1035,6 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            }
-
             item {
                 Column(Modifier.fillMaxWidth()) {
                     if (adaPerubahan) {
@@ -1147,7 +1136,8 @@ fun ProfileSettingsScreen(
                 ket = "Gunakan ikon bawaan aplikasi",
             ) {
                 sheetFoto = false
-                editTab = 0
+                galat = false
+                pesan = "Pilih ikon di bagian \"Pilihan ikon\" di bawah, lalu tekan Simpan."
             }
             AksiSheet(
                 ikon = KyoraIcons.DeleteSweep,
@@ -1320,43 +1310,6 @@ private fun AksiSheet(
             tint = KyoraMutedForeground.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp),
         )
-    }
-}
-
-/** Tab navigasi Edit Profil: pisahkan foto/banner dari identitas & tag. */
-@Composable
-private fun EditProfilTabs(pilihan: Int, onPilih: (Int) -> Unit) {
-    val label = listOf("Foto, Ikon & Nama", "Badge & Bingkai")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(KyoraCard)
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        label.forEachIndexed { i, teks ->
-            val aktif = i == pilihan
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .then(
-                        if (aktif) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        else Modifier
-                    )
-                    .clickable { onPilih(i) }
-                    .padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    teks,
-                    color = if (aktif) Color.White else KyoraMutedForeground,
-                    fontSize = 12.sp,
-                    fontWeight = if (aktif) FontWeight.Bold else FontWeight.Medium,
-                )
-            }
-        }
     }
 }
 

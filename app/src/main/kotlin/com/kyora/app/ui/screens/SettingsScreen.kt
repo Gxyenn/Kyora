@@ -70,7 +70,6 @@ fun SettingsScreen(
     val user = repo.currentUser
 
     var quality by remember { mutableStateOf(repo.preferQuality) }
-    var server by remember { mutableStateOf(repo.serverUtama) }
     var autoplay by remember { mutableStateOf(repo.autoplayNext) }
     var gestures by remember { mutableStateOf(repo.gestures) }
     // SATU sakelar untuk semua kabar Kyora: episode baru, balasan komentar, dan pesan pribadi.
@@ -158,38 +157,6 @@ fun SettingsScreen(
                             ) {
                                 Text(
                                     q,
-                                    color = if (terpilih) Color.White else KyoraForeground.copy(alpha = 0.78f),
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                KartuBagian(KyoraIcons.PlayCircle, "Server video", "Server yang dicoba lebih dulu") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 3).forEach { n ->
-                            val terpilih = n == server
-                            val bentuk = RoundedCornerShape(16.dp)
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .clip(bentuk)
-                                    .then(
-                                        if (terpilih) Modifier.background(KyoraPrimaryBrush)
-                                        else Modifier.background(com.kyora.app.ui.theme.PanelIsi)
-                                    )
-                                    .kyoraClickable { server = n; repo.serverUtama = n }
-                                    .heightIn(min = 52.dp)
-                                    .padding(vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    "Server $n",
                                     color = if (terpilih) Color.White else KyoraForeground.copy(alpha = 0.78f),
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
