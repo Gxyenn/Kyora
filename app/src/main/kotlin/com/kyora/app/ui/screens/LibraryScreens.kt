@@ -119,7 +119,7 @@ fun LibraryScreen(
                 selected = tab == 0,
                 onClick = { onTab(0) },
                 modifier = Modifier.weight(1f),
-                icon = KyoraIcons.FavoriteBorder,
+                icon = KyoraIcons.Bookmark,
             )
             KoleksiTab(
                 label = "Riwayat",
@@ -135,8 +135,8 @@ fun LibraryScreen(
             if (favourites.isEmpty()) {
                 StateMessage(
                     title = "Belum ada bookmark",
-                    subtitle = "Tandai anime dengan ikon hati di halaman detail.",
-                    icon = KyoraIcons.FavoriteBorder,
+                    subtitle = "Tandai anime dengan tombol Simpan di halaman detail.",
+                    icon = KyoraIcons.BookmarkBorder,
                 )
             } else {
                 LazyColumn(

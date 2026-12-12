@@ -105,13 +105,13 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  */
 val KyoraSheetSurface: Color
     // Tembus pandang hanya bila latarnya bisa diburamkan (Android 12+); selain itu dibuat pekat.
-    get() = if (android.os.Build.VERSION.SDK_INT >= 31) Color(0xB31C1630) else Color(0xF21C1630)
+    get() = if (android.os.Build.VERSION.SDK_INT >= 31) Color(0xB31C1A24) else Color(0xF21C1A24)
 val KyoraSheetBorder = Color.Transparent
 
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
-val GlassSurface = Color(0xFF282E3F)
+val GlassSurface = Color(0xFF1C1A24)
 val GlassSurfaceSoft = Color(0x24FFFFFF)
-val GlassNavSurface = Color(0xFF282E3F)
+val GlassNavSurface = Color(0xFF1C1A24)
 val GlassBorder = Color.Transparent
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
@@ -187,7 +187,7 @@ val KacaIsi = Color(0x1AFFFFFF)
 val KacaGaris = Color.Transparent
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
-val KacaDialog = Color(0xFF110C1F)
+val KacaDialog = Color(0xFF1C1A24)
 
 /** Isian kolom teks di dalam popup: sedikit lebih terang dari [KacaDialog] supaya batasnya jelas. */
 val KyoraKolomPopup = Color(0x17FFFFFF)
