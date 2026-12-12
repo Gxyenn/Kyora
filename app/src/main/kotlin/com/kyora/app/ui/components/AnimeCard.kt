@@ -172,8 +172,8 @@ fun AnimeCard(
 }
 
 /** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 98.dp
-internal val LIST_POSTER_H = 146.dp
+internal val LIST_POSTER_W = 112.dp
+internal val LIST_POSTER_H = 168.dp
 
 /** Lengkung kartu daftar (anime, riwayat) — satu nilai supaya semua kartu daftar seragam. */
 internal val LIST_CARD_RADIUS = 22.dp

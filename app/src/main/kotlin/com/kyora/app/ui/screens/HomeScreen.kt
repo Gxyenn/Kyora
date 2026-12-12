@@ -588,7 +588,7 @@ internal fun KartuUpdate(
     label: String? = null,
     /** Skor di kanan atas (dipakai halaman detail). */
     skor: String? = null,
-    /** Varian kecil (beranda): kartu lebih ringkas. Halaman lain memakai ukuran biasa. */
+    /** Varian besar untuk beranda (nama lama `kecil`): kartu lebih lega. Halaman lain memakai ukuran biasa. */
     kecil: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -596,12 +596,12 @@ internal fun KartuUpdate(
     val episode = com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)
     Column(
         Modifier
-            .width(if (kecil) 100.dp else 122.dp)
-            .clip(RoundedCornerShape(if (kecil) 16.dp else 20.dp))
+            .width(if (kecil) 138.dp else 122.dp)
+            .clip(RoundedCornerShape(if (kecil) 22.dp else 20.dp))
             .background(KyoraCard)
             .clickable(onClick = onClick),
     ) {
-        Box(Modifier.fillMaxWidth().height(if (kecil) 132.dp else 160.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (kecil) 184.dp else 160.dp)) {
             coil.compose.AsyncImage(
                 model = anime.poster,
                 contentDescription = judul,
@@ -643,7 +643,7 @@ internal fun KartuUpdate(
                 Text(
                     "Ep $episode",
                     color = Color.White,
-                    fontSize = if (kecil) 9.5.sp else 11.sp,
+                    fontSize = if (kecil) 11.5.sp else 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -655,12 +655,12 @@ internal fun KartuUpdate(
             }
         }
         // Tinggi tetap supaya semua kartu sejajar, judul satu maupun dua baris.
-        Box(Modifier.fillMaxWidth().height(if (kecil) 46.dp else 56.dp).padding(horizontal = if (kecil) 9.dp else 11.dp, vertical = if (kecil) 7.dp else 9.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (kecil) 62.dp else 56.dp).padding(horizontal = if (kecil) 12.dp else 11.dp, vertical = if (kecil) 10.dp else 9.dp)) {
             Text(
                 judul,
                 color = KyoraForeground,
-                fontSize = if (kecil) 10.5.sp else 11.5.sp,
-                lineHeight = if (kecil) 13.5.sp else 15.sp,
+                fontSize = if (kecil) 12.5.sp else 11.5.sp,
+                lineHeight = if (kecil) 16.sp else 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
