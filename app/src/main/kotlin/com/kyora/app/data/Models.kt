@@ -94,6 +94,21 @@ data class Anime(
     val ageRating: String? = null,
 )
 
+/** Gabungkan info lengkap dari [AnimeDetail] ke kartu anime (nilai yang sudah ada dipertahankan). */
+fun Anime.dilengkapi(d: AnimeDetail): Anime = copy(
+    poster = poster ?: d.poster,
+    type = type ?: d.type,
+    status = status ?: d.status,
+    score = score ?: d.score,
+    totalEpisodes = totalEpisodes ?: d.episodesTotal,
+    titleEnglish = titleEnglish ?: d.titleEnglish,
+    synopsis = synopsis ?: d.synopsis,
+    genres = genres.ifEmpty { d.genres.map { it.name } },
+    studio = studio ?: d.studio,
+    tanggal = tanggal ?: d.aired?.substringBefore(" s/d")?.trim()?.takeIf { it.isNotBlank() && it != "?" },
+    ageRating = ageRating ?: d.ageRating,
+)
+
 data class Episode(
     val title: String,
     val number: String?,

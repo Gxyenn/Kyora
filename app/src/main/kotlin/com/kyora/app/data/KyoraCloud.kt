@@ -1640,6 +1640,19 @@ internal fun Anime.toJson(): JSONObject = JSONObject()
     .put("episode_slug", episodeSlug ?: "")
     .put("source", source ?: "")
 
+/**
+ * Versi **lengkap** untuk simpanan lokal bookmark: ditambah info yang tidak punya kolom di
+ * database cloud (sinopsis, genre, studio, tanggal), supaya kartu bookmark selengkap kartu lain.
+ */
+internal fun Anime.toJsonLokal(): JSONObject = toJson()
+    .put("title_english", titleEnglish ?: "")
+    .put("synopsis", synopsis ?: "")
+    .put("genres", JSONArray(genres))
+    .put("studio", studio ?: "")
+    .put("aired", tanggal ?: "")
+    .put("relation", relation ?: "")
+    .put("age_rating", ageRating ?: "")
+
 internal fun HistoryEntry.toJson(): JSONObject = JSONObject()
     .put("episode_slug", episodeSlug)
     .put("anime_slug", animeSlug)

@@ -71,7 +71,8 @@ fun NotificationSheet(
     onOpenChatManager: () -> Unit = {},
     onDelete: (InboxItem) -> Unit,
 ) {
-    KyoraSheet(onDismiss = onDismiss, latarKyora = true) {
+    // Setengah layar & bisa digulir, sama seperti popup lain (lihat KyoraSheet.tinggiMaks).
+    KyoraSheet(onDismiss = onDismiss, latarKyora = true, tinggiMaks = 0.5f) {
         SheetHeader(
             title = "Notifikasi",
             subtitle = when {
@@ -82,78 +83,72 @@ fun NotificationSheet(
             icon = KyoraIcons.Notif,
         )
 
-        if (state.items.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 26.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        KyoraIcons.Notif,
-                        contentDescription = null,
-                        tint = KyoraMutedForeground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(30.dp),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Belum ada notifikasi", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Balasan komentar, permintaan teman, dan kabar Afinitas akan muncul di sini.",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
-                }
-            }
+        // Satu daftar saja, terbaru di atas — tanpa pembagi bagian dan tanpa catatan kaki.
+        val semua = (state.replies + state.permintaan).sortedByDescending { it.createdAt }
+        if (semua.isEmpty()) {
+            Text(
+                "Balasan komentar dan kabar Afinitas akan muncul di sini.",
+                color = KyoraMutedForeground,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(vertical = 14.dp),
+            )
             return@KyoraSheet
         }
 
         if (state.unread > 0) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onReadAll) {
-                    Text("Tandai semua dibaca", color = KyoraPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        SectionLabel("Komentar")
-        val balasan = state.replies
-        if (balasan.isEmpty()) {
             Text(
-                "Belum ada balasan komentar. Setiap kali komentarmu dibalas, kabarnya muncul di sini.",
-                color = KyoraMutedForeground,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
+                "Tandai semua dibaca",
+                color = KyoraPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onReadAll)
+                    .padding(vertical = 2.dp),
             )
-        } else {
-            balasan.forEach { item ->
-                ReplyRow(
-                    item = item,
-                    onClick = { onOpenReply(item) },
-                    onDelete = { onDelete(item) },
-                )
-            }
         }
 
-        if (state.permintaan.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            SectionLabel("Permintaan & Afinitas")
-            state.permintaan.forEach { item ->
-                AffinityNoticeRow(
-                    item = item,
-                    onClick = { onOpenAffinity(item) },
-                    onDelete = { onDelete(item) },
-                )
-            }
+        val idBalasan = state.replies.map { it.id }.toSet()
+        semua.forEach { item ->
+            val balasan = item.id in idBalasan
+            NotifRow(
+                item = item,
+                judul = if (balasan) "${item.fromName} membalas komentarmu"
+                else item.title.ifBlank { "Kabar Afinitas" },
+                onClick = { if (balasan) onOpenReply(item) else onOpenAffinity(item) },
+                onDelete = { onDelete(item) },
+            )
         }
+    }
+}
 
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Notifikasi komentar disimpan di perangkat ini saja.",
-            color = KyoraMutedForeground.copy(alpha = 0.8f),
-            fontSize = 9.5.sp,
-        )
+/** Satu baris notifikasi — ringkas: avatar, judul satu baris, isi satu baris, waktu. */
+@Composable
+private fun NotifRow(item: InboxItem, judul: String, onClick: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .background(KyoraCard, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UserAvatar(item.fromAvatar, item.fromName, size = 30.dp, frameStyle = item.fromAvatarFrame.ifBlank { null })
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(judul, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(censorImageBody(item.body), color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(waktuRingkas(item.createdAt), color = KyoraMutedForeground, fontSize = 9.5.sp)
+        Box(
+            Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(KyoraIcons.Close, contentDescription = "Hapus notifikasi", tint = KyoraMutedForeground, modifier = Modifier.size(13.dp))
+        }
     }
 }
 

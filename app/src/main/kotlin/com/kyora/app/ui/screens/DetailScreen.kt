@@ -83,6 +83,7 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.AnimeDetail
 import com.kyora.app.data.Episode
+import com.kyora.app.data.dilengkapi
 import com.kyora.app.data.HistoryEntry
 import com.kyora.app.data.KyoraDownloads
 import com.kyora.app.data.UnduhanPermintaan
@@ -116,6 +117,24 @@ import com.kyora.app.ui.theme.KyoraVioletSoft
 import com.kyora.app.ui.theme.kyoraFieldStyle
 import kotlinx.coroutines.launch
 import com.kyora.app.ui.theme.kacaCair
+
+/**
+ * Episode **pertama** sebuah anime, apa pun urutan daftar dari API.
+ *
+ * Daftar bisa datang terbaru-dulu atau terlama-dulu; mengambil elemen terakhir/pertama saja
+ * membuat "Tonton Sekarang" kadang membuka episode terbaru. Yang dicari: nomor episode terkecil
+ * (misalnya "1", "Episode 1", "01"). Bila tidak ada nomor sama sekali, jatuh ke elemen terakhir.
+ */
+internal fun episodePertama(daftar: List<Episode>): Episode? {
+    fun nomor(e: Episode): Double? =
+        Regex("""\d+(?:\.\d+)?""").find(e.number ?: "")?.value?.toDoubleOrNull()
+            ?: Regex("""(?i)(?:episode|eps?)\s*(\d+(?:\.\d+)?)""").find(e.title)?.groupValues?.get(1)?.toDoubleOrNull()
+    val berNomor = daftar.mapNotNull { e -> nomor(e)?.let { it to e } }
+    // Nomor 0 (mis. prolog/OVA) tidak dipakai bila ada episode bernomor ≥ 1.
+    return berNomor.filter { it.first >= 1.0 }.minByOrNull { it.first }?.second
+        ?: berNomor.minByOrNull { it.first }?.second
+        ?: daftar.lastOrNull()
+}
 
 /** Halaman detail anime. */
 @Composable
@@ -265,7 +284,7 @@ fun DetailScreen(
 
                     // Kartu "Lanjutkan Menonton" (atau "Mulai Menonton" kalau belum pernah nonton).
                     item(key = "aksi") {
-                        val target = resumeEpisode ?: d.episodes.lastOrNull()
+                        val target = resumeEpisode ?: episodePertama(d.episodes)
                         Body {
                             if (!riwayatSiap) {
                                 Sk(Modifier.fillMaxWidth().height(LANJUT_H), radius = 22.dp)
@@ -368,7 +387,7 @@ fun DetailScreen(
                             status = it.status,
                             score = it.score,
                             totalEpisodes = it.episodesTotal,
-                        )
+                        ).dilengkapi(it)
                     )
                 }
             },
@@ -387,7 +406,7 @@ fun DetailScreen(
         detail?.let { anime ->
             com.kyora.app.ui.components.DownloadPickerSheet(
                 detail = anime,
-                episodeAwal = resumeEpisode ?: anime.episodes.lastOrNull(),
+                episodeAwal = resumeEpisode ?: episodePertama(anime.episodes),
                 sudahTerunduh = sudahTerunduh,
                 onConfirm = { eps, q -> mulaiUnduh(eps, q) },
                 onDismiss = { showUnduh = false },

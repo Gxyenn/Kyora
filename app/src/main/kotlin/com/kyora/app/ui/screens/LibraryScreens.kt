@@ -94,6 +94,8 @@ fun LibraryScreen(
         repo.pullFromCloud()
         favourites = repo.favourites()
         history = repo.historyByAnime()
+        // Bookmark lama belum punya sinopsis/genre/studio: dilengkapi di latar, lalu daftar disegarkan.
+        if (repo.lengkapiBookmark()) favourites = repo.favourites()
     }
 
     Column(

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,8 +62,16 @@ fun KyoraSheet(
     onDismiss: () -> Unit,
     /** `true` = latar halaman Kyora (gelap berpartikel), bukan permukaan sheet polos. */
     latarKyora: Boolean = false,
+    /**
+     * Bila > 0, isi sheet dibatasi setinggi sekian bagian layar (mis. `0.5f` = setengah) dan
+     * bisa digulir — dipakai daftar panjang supaya sheet tidak membengkak jadi layar penuh.
+     */
+    tinggiMaks: Float = 0f,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
+    val tinggiBatas = if (tinggiMaks > 0f)
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * tinggiMaks
+    else androidx.compose.ui.unit.Dp.Unspecified
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -79,6 +88,12 @@ fun KyoraSheet(
                 // Tanpa ini, kolom yang diketuk di dalam sheet (mis. pencarian akun) tertutup
                 // keyboard: yang terlihat hanya keyboard, teks yang sedang diketik tidak.
                 .imePadding()
+                .then(
+                    if (tinggiMaks > 0f) Modifier
+                        .heightIn(max = tinggiBatas)
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    else Modifier
+                )
                 .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 30.dp),
         ) {
             content()

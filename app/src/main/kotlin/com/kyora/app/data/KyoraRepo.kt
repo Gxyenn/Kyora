@@ -1273,6 +1273,26 @@ class KyoraRepo(context: Context) {
     fun isFavourite(slug: String): Boolean = favourites().any { it.slug == slug }
 
     /**
+     * Lengkapi bookmark yang datanya masih tipis (tersimpan sebelum info lengkap ikut disimpan,
+     * atau datang dari cloud): sinopsis, genre, studio, dan tanggal diambil dari detail anime.
+     * Mengembalikan `true` bila ada yang berubah.
+     */
+    suspend fun lengkapiBookmark(): Boolean {
+        val daftar = favourites()
+        val kurang = daftar.filter { it.synopsis.isNullOrBlank() }.take(12)
+        if (kurang.isEmpty()) return false
+        val hasil = daftar.associateBy { it.slug }.toMutableMap()
+        var berubah = false
+        for (a in kurang) {
+            val d = runCatching { detailTersimpan(a.slug) ?: detailAnime(a.slug) }.getOrNull() ?: continue
+            hasil[a.slug] = a.dilengkapi(d)
+            berubah = true
+        }
+        if (berubah) writeAnimeArray(scoped(KEY_FAVOURITES), daftar.map { hasil[it.slug] ?: it })
+        return berubah
+    }
+
+    /**
      * Tandai/lepas bookmark. Penyimpanan lokal langsung berubah (UI responsif), lalu perubahan
      * disalin ke Supabase di belakang.
      */
@@ -1854,8 +1874,12 @@ class KyoraRepo(context: Context) {
         val localFav = favourites()
         cloud.bookmarks(user.id).onSuccess { remote ->
             val remoteSlugs = remote.map { it.slug }.toSet()
-            val merged = remote + localFav.filterNot { it.slug in remoteSlugs }
-            if (merged.map { it.slug } != localFav.map { it.slug }) {
+            // Data cloud tidak membawa sinopsis/genre/studio/tanggal: pakai salinan lokal yang
+            // sudah lengkap bila ada, supaya info kartu bookmark tidak hilang tiap sinkron.
+            val lokal = localFav.associateBy { it.slug }
+            val merged = remote.map { r -> lokal[r.slug]?.takeIf { !it.synopsis.isNullOrBlank() } ?: r } +
+                localFav.filterNot { it.slug in remoteSlugs }
+            if (merged != localFav) {
                 writeAnimeArray(scoped(KEY_FAVOURITES), merged)
             }
             localFav.filterNot { it.slug in remoteSlugs }.forEach { cloud.addBookmark(user.id, it) }
@@ -1891,7 +1915,7 @@ class KyoraRepo(context: Context) {
 
     private fun writeAnimeArray(key: String, list: List<Anime>) {
         val arr = JSONArray()
-        list.forEach { arr.put(it.toJson()) }
+        list.forEach { arr.put(it.toJsonLokal()) }
         prefs.edit().putString(key, arr.toString()).apply()
     }
 
