@@ -100,7 +100,8 @@ import com.kyora.app.ui.theme.KyoraViolet
 fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     val repo = KyoraApplication.repo
     // Tab Donatur dihapus — Leaderboard hanya Level.
-    var tab by rememberSaveable { mutableIntStateOf(1) }
+    // Tab awal dari banner Explore: 2 = Giveaway; lainnya = Level.
+    var tab by rememberSaveable { mutableIntStateOf(if (tabAwal == 2) 2 else 1) }
     // Daftar mulai dari cache (bila ada) supaya halaman langsung terisi tanpa "memuat"; server
     // hanya ditanya lagi bila cache kedaluwarsa atau pengguna menekan "Segarkan".
     var daftar by remember { mutableStateOf(repo.donasiTersimpan().orEmpty()) }
@@ -996,7 +997,7 @@ private fun KartuLevel(entri: LevelLeaderEntry) {
 }
 
 /** Aksen papan Giveaway (hijau zamrud), selaras dengan tag "TOP GIVEAWAY". */
-private val WARNA_GIVEAWAY = Color(0xFF10B981)
+internal val WARNA_GIVEAWAY = Color(0xFF10B981)
 
 /** Satu kartu di tab **Giveaway**. Email tidak pernah ditampilkan — server memang tidak mengirimnya. */
 @Composable

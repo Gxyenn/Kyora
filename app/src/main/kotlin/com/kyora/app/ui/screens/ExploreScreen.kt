@@ -28,12 +28,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.kyora.app.KyoraApplication
-import com.kyora.app.data.DonationLeaderEntry
+import com.kyora.app.data.GiveawayLeaderEntry
 import com.kyora.app.data.LevelLeaderEntry
 import com.kyora.app.ui.components.PapanPeringkat
 import com.kyora.app.ui.components.UserAvatar
@@ -162,52 +164,56 @@ private val KILAU_BINTANG = listOf(
     floatArrayOf(0.84f, 0.62f, 0.9f),
 )
 
+/** Kode tab/halaman banner: sama dengan kode tab di [LeaderboardScreen] (1 = Level, 2 = Giveaway). */
+private const val TAB_LEVEL = 1
+private const val TAB_GIVEAWAY = 2
+
+/** Warna aksen banner per tab. */
+private fun aksenTab(tab: Int): Color = if (tab == TAB_GIVEAWAY) WARNA_GIVEAWAY else KyoraPrimary
+
 /**
  * Banner Leaderboard di Explore: **podium tiga teratas** (1-2-3) dengan efek hidup.
  *
- * Halaman yang tampil mengikuti data: **Donatur hanya muncul bila sudah ada donatur**, dan
- * ditaruh paling depan; **Level** menyusul (atau jadi satu-satunya halaman bila belum ada
- * donasi). Banner baru digambar setelah kedua daftar selesai dimuat, jadi tidak ada halaman
- * kosong yang sempat tampil lalu bergeser sendiri saat Explore dibuka. Dengan dua halaman,
- * banner berpindah sendiri tiap beberapa detik (bisa juga digeser manual); dengan satu halaman
- * ia diam. Mengetuk banner membuka Leaderboard di tab yang sedang terlihat.
+ * Isinya **dua halaman**: **Giveaway** (pertama) lalu **Level** (kedua), dengan tab Giveaway/Level
+ * di dalam banner. Banner berpindah sendiri dari Giveaway ke Level tiap beberapa detik (lalu
+ * kembali), bisa juga digeser manual atau dipilih lewat tab. Banner baru digambar setelah kedua
+ * daftar selesai dimuat, jadi tidak ada halaman kosong yang sempat tampil lalu bergeser sendiri.
+ * Mengetuk banner membuka Leaderboard di tab yang sedang terlihat.
  */
 @Composable
 private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     val repo = KyoraApplication.repo
     // Data terakhir yang sudah dimuat dipakai langsung (tanpa "Memuat…"); server hanya ditanya
     // lagi bila cache-nya sudah kedaluwarsa.
-    var donasi by remember { mutableStateOf(repo.donasiTersimpan()) }
+    var giveaway by remember { mutableStateOf(repo.giveawayTersimpan()) }
     var level by remember { mutableStateOf(repo.levelTersimpan(10)) }
-    // Leaderboard donatur dihapus: banner hanya menampilkan Level.
-    LaunchedEffect(Unit) { donasi = emptyList() }
+    LaunchedEffect(Unit) {
+        repo.leaderboardGiveaway().onSuccess { giveaway = it }.onFailure { if (giveaway == null) giveaway = emptyList() }
+    }
     LaunchedEffect(Unit) {
         repo.leaderboardLevel(10).onSuccess { level = it }.onFailure { if (level == null) level = emptyList() }
     }
 
-    val dDonasi = donasi
+    val dGiveaway = giveaway
     val dLevel = level
-    if (dDonasi == null || dLevel == null) {
-        BannerKerangka(tab = 1, onKlik = {}) { PodiumHalaman(null, kosong = "") }
+    if (dGiveaway == null || dLevel == null) {
+        BannerKerangka(tab = TAB_GIVEAWAY, onKlik = {}, onPilihTab = null) { PodiumHalaman(null, kosong = "") }
         return
     }
-    // 0 = Donatur, 1 = Level. Donatur hanya bila ada isinya; bila keduanya kosong, tampilkan
-    // keterangan kosong milik Level.
-    val halaman = buildList {
-        if (dLevel.isNotEmpty()) add(1)
-    }.ifEmpty { listOf(1) }
-    BannerIsi(halaman, dDonasi, dLevel, onBuka)
+    BannerIsi(dGiveaway, dLevel, onBuka)
 }
 
-/** Bingkai banner (judul, label tab, "Lihat semua") dengan isi yang diberikan pemanggil. */
+/** Bingkai banner (judul, tab Giveaway/Level, "Lihat semua") dengan isi yang diberikan pemanggil. */
 @Composable
 private fun BannerKerangka(
     tab: Int,
     onKlik: () -> Unit,
+    /** Dipanggil saat tab ditekan; `null` = tab hanya tampilan (saat data masih dimuat). */
+    onPilihTab: ((Int) -> Unit)?,
     isi: @Composable ColumnScope.() -> Unit,
 ) {
     val aksen by animateColorAsState(
-        if (tab == 0) EMAS else KyoraPrimary,
+        aksenTab(tab),
         animationSpec = tween(DURASI_CEPAT_MS),
         label = "aksenBanner",
     )
@@ -241,21 +247,6 @@ private fun BannerKerangka(
                 maxLines = 1,
                 softWrap = false,
             )
-            Spacer(Modifier.width(8.dp))
-            Crossfade(targetState = tab, animationSpec = tween(DURASI_CEPAT_MS), label = "labelBanner") { h ->
-                Text(
-                    if (h == 0) "DONATUR" else "LEVEL",
-                    color = aksen,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(aksen.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
             Text(
                 "Lihat semua ›",
                 color = KyoraMutedForeground,
@@ -269,51 +260,91 @@ private fun BannerKerangka(
             )
         }
         Spacer(Modifier.height(8.dp))
+        // Tab di dalam banner: Giveaway | Level. Warna chip aktif mengikuti aksen tab-nya.
+        Row(
+            Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(TAB_GIVEAWAY to "GIVEAWAY", TAB_LEVEL to "LEVEL").forEach { (nomor, label) ->
+                val aktif = tab == nomor
+                val warna = aksenTab(nomor)
+                Text(
+                    label,
+                    color = if (aktif) warna else KyoraMutedForeground,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (aktif) warna.copy(alpha = 0.18f) else KyoraMutedForeground.copy(alpha = 0.10f))
+                        .then(if (onPilihTab != null) Modifier.kyoraClickable { onPilihTab(nomor) } else Modifier)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         isi()
     }
 }
 
 @Composable
 private fun BannerIsi(
-    halaman: List<Int>,
-    donasi: List<DonationLeaderEntry>,
+    giveaway: List<GiveawayLeaderEntry>,
     level: List<LevelLeaderEntry>,
     onBuka: (Int) -> Unit,
 ) {
+    // Urutan halaman: Giveaway dulu, lalu Level.
+    val halaman = listOf(TAB_GIVEAWAY, TAB_LEVEL)
     val banyak = halaman.size
     val pager = rememberPagerState(pageCount = { banyak })
+    val scope = rememberCoroutineScope()
     val tabAktif = halaman[pager.currentPage.coerceIn(0, banyak - 1)]
 
-    // Berpindah otomatis hanya bila ada lebih dari satu halaman; kunci `currentPage` membuat
-    // hitungan mulai ulang setelah geseran manual.
-    if (banyak > 1) {
-        LaunchedEffect(pager.currentPage) {
-            delay(JEDA_OTOMATIS_MS)
-            if (!pager.isScrollInProgress) {
-                pager.animateScrollToPage(
-                    (pager.currentPage + 1) % banyak,
-                    animationSpec = tween(durationMillis = DURASI_PINDAH_MS, easing = EaseOutCubic),
-                )
-            }
+    // Berpindah otomatis (Giveaway → Level → Giveaway …); kunci `currentPage` membuat hitungan
+    // mulai ulang setelah geseran manual atau ketukan tab.
+    LaunchedEffect(pager.currentPage) {
+        delay(JEDA_OTOMATIS_MS)
+        if (!pager.isScrollInProgress) {
+            pager.animateScrollToPage(
+                (pager.currentPage + 1) % banyak,
+                animationSpec = tween(durationMillis = DURASI_PINDAH_MS, easing = EaseOutCubic),
+            )
         }
     }
 
-    BannerKerangka(tab = tabAktif, onKlik = { onBuka(tabAktif) }) {
+    BannerKerangka(
+        tab = tabAktif,
+        onKlik = { onBuka(tabAktif) },
+        onPilihTab = { nomor ->
+            val tujuan = halaman.indexOf(nomor)
+            if (tujuan >= 0 && tujuan != pager.currentPage) {
+                scope.launch {
+                    pager.animateScrollToPage(
+                        tujuan,
+                        animationSpec = tween(durationMillis = DURASI_PINDAH_MS, easing = EaseOutCubic),
+                    )
+                }
+            }
+        },
+    ) {
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = 1,
-            userScrollEnabled = banyak > 1,
             modifier = Modifier.fillMaxWidth(),
         ) { indeks ->
             // 0 = halaman ini di tengah, 1 = sudah sepenuhnya di luar. Dipakai memudarkan dan
             // mengecilkan halaman yang sedang bergeser supaya peralihannya mulus.
             val jarak = abs((pager.currentPage - indeks) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-            val baris: List<BarisPapan>? = if (halaman[indeks] == 0) {
-                donasi.map {
+            val baris: List<BarisPapan> = if (halaman[indeks] == TAB_GIVEAWAY) {
+                giveaway.map {
                     BarisPapan(
-                        it.rank, it.donorName, it.avatarUrl,
-                        "Rp${com.kyora.app.ui.screens.formatRupiah(it.total)}", "${it.count}x donasi",
+                        it.rank, it.username, it.avatarUrl,
+                        "${com.kyora.app.ui.screens.formatRupiah(it.totalDays.toLong())} hari",
+                        "${com.kyora.app.ui.screens.formatRupiah(it.recipients.toLong())} penerima",
                         warnaPeringkat(it.rank),
+                        bingkai = com.kyora.app.ui.components.kodeBingkaiUntuk(it.userId, it.avatarFrame),
+                        centang = centangGiveaway(it),
                     )
                 }
             } else {
@@ -335,34 +366,33 @@ private fun BannerIsi(
                     scaleY = skala
                 },
             ) {
-                PodiumHalaman(baris, kosong = "Belum ada peringkat level")
+                PodiumHalaman(
+                    baris,
+                    kosong = if (halaman[indeks] == TAB_GIVEAWAY) "Belum ada giveaway" else "Belum ada peringkat level",
+                )
             }
         }
 
-        if (banyak > 1) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                repeat(banyak) { i ->
-                    val aktif = pager.currentPage == i
-                    val lebar by animateDpAsState(if (aktif) 18.dp else 6.dp, tween(DURASI_CEPAT_MS), label = "titik$i")
-                    Box(
-                        Modifier
-                            .padding(horizontal = 3.dp)
-                            .height(6.dp)
-                            .width(lebar)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (aktif) (if (tabAktif == 0) EMAS else KyoraPrimary)
-                                else KyoraMutedForeground.copy(alpha = 0.35f)
-                            ),
-                    )
-                }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            repeat(banyak) { i ->
+                val aktif = pager.currentPage == i
+                val lebar by animateDpAsState(if (aktif) 18.dp else 6.dp, tween(DURASI_CEPAT_MS), label = "titik$i")
+                Box(
+                    Modifier
+                        .padding(horizontal = 3.dp)
+                        .height(6.dp)
+                        .width(lebar)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (aktif) aksenTab(tabAktif)
+                            else KyoraMutedForeground.copy(alpha = 0.35f)
+                        ),
+                )
             }
-        } else {
-            Spacer(Modifier.height(6.dp))
         }
     }
 }
