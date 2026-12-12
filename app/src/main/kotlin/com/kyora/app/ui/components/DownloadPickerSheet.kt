@@ -80,12 +80,18 @@ fun DownloadPickerSheet(
     // Pilihan kualitas = kualitas yang benar-benar tersedia menurut data unduhan API.
     val repo = com.kyora.app.KyoraApplication.repo
     var pilihanReal by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Selama true, pilihan kualitas masih dimuat: tombol Unduh dikunci dan tampil indikator.
+    var memuatKualitas by remember { mutableStateOf(true) }
     // Dari Detail tidak ada episode aktif: pakai episode pertama yang tersedia sebagai acuan
     // kualitas. Dulu ini kosong sehingga dari Detail selalu "Kualitas belum tersedia".
     val slugAcuan = episodeAwal?.slug ?: tersedia.firstOrNull()?.slug
     LaunchedEffect(slugAcuan) {
         val slug = slugAcuan
-        if (slug.isNullOrBlank()) return@LaunchedEffect
+        if (slug.isNullOrBlank()) {
+            memuatKualitas = false
+            return@LaunchedEffect
+        }
+        memuatKualitas = true
         val hasil = runCatching { repo.api.episode(slug) }.getOrNull()
         pilihanReal = hasil?.downloads
             ?.mapNotNull { d ->
@@ -96,6 +102,7 @@ fun DownloadPickerSheet(
             ?.map { it.second }
             ?.distinct()
             ?: emptyList()
+        memuatKualitas = false
     }
     val kualitasAwal: String = pilihanReal.firstOrNull()
         ?: detail.quality?.filter { it.isDigit() }?.toIntOrNull()?.let { "${it}p" }
@@ -137,12 +144,14 @@ fun DownloadPickerSheet(
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.width(12.dp))
-            if (pilihanReal.isEmpty()) {
-                Text(
-                    "Belum tersedia dari sumber.",
-                    color = KyoraMutedForeground,
-                    fontSize = 10.5.sp,
+            if (memuatKualitas) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = KyoraPrimary,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(22.dp),
                 )
+            } else if (pilihanReal.isEmpty()) {
+                Text("—", color = KyoraMutedForeground, fontSize = 14.sp)
             } else {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),
@@ -180,12 +189,6 @@ fun DownloadPickerSheet(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Tahan lalu geser ke atas/bawah untuk pilih atau batal pilih. Geser balik untuk mengurungkan.",
-            color = KyoraMutedForeground,
-            fontSize = 10.sp,
-        )
         Spacer(Modifier.height(10.dp))
 
         val tinggiBaris = 66.dp
@@ -364,8 +367,8 @@ fun DownloadPickerSheet(
 
         Spacer(Modifier.height(14.dp))
 
-        // Footer tetap: satu tombol berisi jumlah, kualitas, dan perkiraan ukuran.
-        val aktif = terpilih.isNotEmpty()
+        // Footer tetap: satu tombol. Terkunci sampai kualitas selesai dimuat dan terpilih.
+        val aktif = terpilih.isNotEmpty() && !memuatKualitas && kualitas in pilihanReal
         Row(
             Modifier
                 .fillMaxWidth()
@@ -385,44 +388,24 @@ fun DownloadPickerSheet(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (aktif) "Unduh ${terpilih.size} episode" else "Pilih episode dulu",
-                    color = if (aktif) Color.White else KyoraMutedForeground,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+            Text(
+                if (terpilih.isNotEmpty()) "Unduh ${terpilih.size} episode" else "Unduh",
+                color = if (aktif) Color.White else KyoraMutedForeground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            if (memuatKualitas) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = KyoraMutedForeground,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
                 )
-                if (aktif) {
-                    Text(
-                        "$kualitas · ±${perkiraanUkuran(terpilih.size, kualitas)}",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                    )
-                }
             }
         }
         }
     }
-}
-
-/**
- * Perkiraan ukuran unduhan.
- *
- * Ini **perkiraan kasar** berdasarkan bitrate rata-rata anime ±24 menit, bukan angka pasti dari
- * server (server tidak mengirim ukuran berkas di katalog). Dipakai hanya untuk memberi gambaran
- * sebelum pengguna memutuskan, jadi kekurangtepatannya tidak merugikan.
- */
-private fun perkiraanUkuran(jumlah: Int, kualitas: String): String {
-    val perEpisodeMb = when {
-        kualitas.startsWith("1080") -> 250.0
-        kualitas.startsWith("720") -> 140.0
-        kualitas.startsWith("480") -> 80.0
-        else -> 120.0
-    }
-    val totalMb = perEpisodeMb * jumlah
-    return if (totalMb >= 1024) "%.1f GB".format(totalMb / 1024.0) else "%.0f MB".format(totalMb)
 }
 
 /** Dipakai kartu unduhan di halaman Unduhan untuk menampilkan ukuran yang terbaca manusia. */
