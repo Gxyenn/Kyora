@@ -705,12 +705,16 @@ async function hapusBackgroundTanpaHak(kini: string): Promise<void> {
 /* ───────────────────────── Gift & giveaway Premium ───────────────────────── */
 
 /**
- * Potongan giveaway/gift: 0,2 hari (288 menit) untuk tiap 1 hari Premium yang dibagikan.
- * Potongan ini diambil dari sisa Premium pemberi, di luar hari yang dikirim; penerima
- * mendapat hari penuh. Contoh: bagikan 20 hari → potongan 4 hari → saldo pemberi berkurang 24 hari.
+ * Potongan giveaway/gift: 0,5 hari untuk tiap 1 hari Premium yang dibagikan, dibulatkan ke
+ * atas ke hari penuh (tidak ada hitungan jam). Potongan diambil dari sisa Premium pemberi,
+ * di luar hari yang dikirim; penerima mendapat hari penuh.
+ * Contoh: bagikan 20 hari → potongan 10 hari → saldo pemberi berkurang 30 hari.
+ *         bagikan 3 hari  → potongan 1,5 → 2 hari → saldo pemberi berkurang 5 hari.
  */
-const POTONGAN_GIFT_MENIT_PER_HARI = 288;
+const POTONGAN_GIFT_PER_HARI = 0.5;
 const MENIT_PER_HARI = 1440;
+/** Potongan (hari penuh) untuk [totalHari] hari yang dibagikan. */
+const potonganGiftHari = (totalHari: number): number => Math.ceil(totalHari * POTONGAN_GIFT_PER_HARI);
 const GIFT_MAKS_HARI = 365;
 const GIFT_MAKS_ORANG = 50;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
@@ -825,9 +829,11 @@ async function kembalikanGift(idBatal = ""): Promise<void> {
   for (const g of sisa) {
     try {
       // Slot yang tidak diklaim dikembalikan bersama potongannya.
+      const belum = Number(g.slots) - Number(g.claimed);
+      const potonganMenit = potonganGiftHari(Number(g.slots) * Number(g.days)) * MENIT_PER_HARI;
       await tambahPremium(
         String(g.from_id),
-        (Number(g.slots) - Number(g.claimed)) * Number(g.days) * (MENIT_PER_HARI + POTONGAN_GIFT_MENIT_PER_HARI),
+        belum * Number(g.days) * MENIT_PER_HARI + Math.floor((potonganMenit * belum) / Number(g.slots)),
       );
     } catch (err) {
       // Saldo belum kembali: buka lagi supaya dicoba pada permintaan berikutnya.
@@ -844,8 +850,10 @@ async function buatGift(
   hari: number,
   orang: number,
 ): Promise<{ id: string } | { galat: string }> {
-  // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan 0,2 hari per 1 hari.
-  const menit = hari * orang * (MENIT_PER_HARI + POTONGAN_GIFT_MENIT_PER_HARI);
+  // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan (0,5 hari per 1 hari, dibulatkan ke atas).
+  const dibagikan = hari * orang;
+  const butuhHari = dibagikan + potonganGiftHari(dibagikan);
+  const menit = butuhHari * MENIT_PER_HARI;
   // Syarat saldo ada di WHERE: dua kiriman bersamaan tidak bisa memakai saldo yang sama.
   const potong = await dbGift((tx) =>
     tx`
@@ -855,8 +863,7 @@ async function buatGift(
        RETURNING id`
   );
   if (!potong.length) {
-    const butuh = String((hari * orang * 12) / 10).replace(".", ",");
-    return { galat: `Sisa Premium tidak cukup. Butuh ${butuh} hari (termasuk potongan giveaway).` };
+    return { galat: `Sisa Premium tidak cukup. Butuh ${butuhHari} hari (termasuk potongan giveaway).` };
   }
 
   const id = crypto.randomUUID();
@@ -7639,7 +7646,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           ended: Number(g.closed) === 1 || String(g.expires_at) < sekarang,
           full: penuh,
           limit_days: GIFT_BATAS_KLAIM_HARI,
-          fee_per_day: POTONGAN_GIFT_MENIT_PER_HARI / MENIT_PER_HARI,
+          fee_per_day: POTONGAN_GIFT_PER_HARI,
           xp_per_day: XP_GIFT_PER_HARI,
         };
       }

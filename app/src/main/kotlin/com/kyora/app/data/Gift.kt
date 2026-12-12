@@ -39,12 +39,8 @@ fun labelBonusGift(days: Int, xpPerHari: Int = XP_GIFT_PER_HARI): String {
     return "+$level Level · ${formatAngka(xp)} XP"
 }
 
-/** Potongan giveaway/gift: 0,2 hari per 1 hari Premium yang dibagikan, diambil dari Premium pemberi. */
-const val POTONGAN_GIFT_PERSEPULUH_PER_HARI = 2
-
-/** Format nilai dalam persepuluh hari: 40 -> "4", 36 -> "3,6". */
-fun hariDariPersepuluh(persepuluh: Long): String {
-    val bulat = persepuluh / 10
-    val sisa = persepuluh % 10
-    return if (sisa == 0L) "$bulat" else "$bulat,$sisa"
-}
+/**
+ * Potongan giveaway/gift: 0,5 hari per 1 hari Premium yang dibagikan, dibulatkan ke atas ke hari
+ * penuh (tanpa jam), diambil dari Premium pemberi. 20 hari → 10; 3 hari → 2.
+ */
+fun potonganGiftHari(dibagikan: Long): Long = (dibagikan + 1) / 2

@@ -51,8 +51,7 @@ import com.kyora.app.data.HasilKlaimGift
 import com.kyora.app.data.StatusGift
 import com.kyora.app.data.XP_GIFT_PER_HARI
 import com.kyora.app.data.XpStore
-import com.kyora.app.data.POTONGAN_GIFT_PERSEPULUH_PER_HARI
-import com.kyora.app.data.hariDariPersepuluh
+import com.kyora.app.data.potonganGiftHari
 import com.kyora.app.data.labelBonusGift
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBiruPopup
@@ -379,11 +378,11 @@ fun DialogGift(
     val n = if (langsung) 1 else orang.toIntOrNull() ?: 0
     val sisa = ((repo.currentUser?.premiumUntil ?: 0L) - System.currentTimeMillis())
         .coerceAtLeast(0L) / 86_400_000.0
-    // Dalam persepuluh hari supaya 0,2 hari per 1 hari tidak kena galat pecahan.
+    // Semua dalam hari penuh: potongan 0,5 hari per 1 hari, dibulatkan ke atas.
     val dibagikan = h.toLong() * n
-    val potongan10 = dibagikan * POTONGAN_GIFT_PERSEPULUH_PER_HARI
-    val total10 = dibagikan * 10 + potongan10
-    val cukup = total10 <= sisa * 10
+    val potongan = potonganGiftHari(dibagikan)
+    val total = dibagikan + potongan
+    val cukup = total <= sisa
     val sah = h in 1..365 && n in 1..50 && cukup
     val namaPotongan = if (langsung) "Potongan gift" else "Potongan giveaway"
 
@@ -468,10 +467,10 @@ fun DialogGift(
                     if (h > 0 && n > 0) {
                         BarisRingkas(if (langsung) "Penerima dapat" else "Tiap penerima dapat", "$h hari")
                         BarisRingkas(if (langsung) "Bonus XP untukmu" else "Bonus XP untukmu tiap klaim", labelBonusGift(h))
-                        BarisRingkas(namaPotongan, "${hariDariPersepuluh(potongan10)} hari")
-                        BarisRingkas("Total dipotong dari Premium-mu", "${hariDariPersepuluh(total10)} hari")
+                        BarisRingkas(namaPotongan, "$potongan hari")
+                        BarisRingkas("Total dipotong dari Premium-mu", "$total hari")
                         Text(
-                            "Potongan 0,2 hari tiap 1 hari yang dibagikan, diambil dari Premium-mu.",
+                            "Potongan 0,5 hari tiap 1 hari yang dibagikan (dibulatkan ke atas), diambil dari Premium-mu.",
                             color = KyoraMutedForeground,
                             fontSize = 11.sp,
                         )
