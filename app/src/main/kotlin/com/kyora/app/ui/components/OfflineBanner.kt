@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,7 +86,7 @@ fun OfflineBanner(
             Modifier
                 .size(30.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(com.kyora.app.ui.theme.KyoraBiruPopup),
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -122,7 +121,7 @@ fun OfflineBanner(
         Row(
             Modifier
                 .clip(RoundedCornerShape(11.dp))
-                .background(com.kyora.app.ui.theme.KyoraBiruPopup)
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -16,6 +16,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -55,7 +56,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.kyora.app.ui.components.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -215,45 +216,22 @@ private const val SPLASH_HOLD_MS = 2100L
 /**
  * Splash.
  *
- * Urutannya mengikuti bentuk logo: dua bilah "K" meluncur dari arah berlawanan lalu mengunci,
- * pendar ungu memancar sekali, kilau menyapu bilahnya, dan tulisan KYORA menyusul merenggang.
+ * Hanya satu gerakan: kedua bilah logo bertemu dengan halus, lalu nama aplikasi memudar masuk.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
-    var started by remember { mutableStateOf(false) }
     // Lihat catatan di versi sebelumnya: tanpa internet pembuka ditahan di sini.
     var menunggu by remember { mutableStateOf(false) }
 
-    val masuk by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(620, easing = EaseOutCubic),
-        label = "splashMasuk",
-    )
-    val bar by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(SPLASH_HOLD_MS.toInt(), easing = LinearEasing),
-        label = "splashBar",
-    )
     val rakit = remember { Animatable(0f) }
-    val pendar = remember { Animatable(0f) }
-    val kilau = remember { Animatable(-1f) }
     val kata = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        rakit.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 140f))
-    }
-    LaunchedEffect(Unit) {
-        delay(420)
-        launch { pendar.animateTo(1f, tween(900, easing = EaseOutCubic)) }
-        delay(160)
-        launch { kata.animateTo(1f, tween(700, easing = EaseOutCubic)) }
-        delay(120)
-        kilau.snapTo(-0.45f)
-        kilau.animateTo(1.45f, tween(850, easing = EaseInOut))
+        rakit.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+        kata.animateTo(1f, tween(450))
     }
 
     LaunchedEffect(Unit) {
-        started = true
         var gagal = 0
         while (!Koneksi.online(context)) {
             gagal++
@@ -272,103 +250,32 @@ fun SplashScreen(onFinished: () -> Unit) {
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
-                val aksen = com.kyora.app.ui.theme.KyoraPrimary
-                Canvas(Modifier.fillMaxSize()) {
-                    val r = size.minDimension / 2f
-                    val p = pendar.value
-                    if (p > 0f) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                listOf(aksen.copy(alpha = 0.22f * p), Color.Transparent),
-                                center = center,
-                                radius = r,
-                            ),
-                            radius = r,
-                        )
-                        // Satu cincin yang memancar saat kedua bilah mengunci.
-                        drawCircle(
-                            aksen.copy(alpha = (1f - p) * 0.45f),
-                            radius = r * (0.40f + 0.60f * p),
-                            style = Stroke(1.5.dp.toPx()),
-                        )
-                    }
-                }
-                KyoraMark(
-                    Modifier.size(112.dp),
-                    rakit = { rakit.value },
-                    kilau = { kilau.value },
-                )
-            }
+            KyoraMark(Modifier.size(120.dp), rakit = { rakit.value })
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(30.dp))
 
             Text(
                 "KYORA",
                 color = KyoraForeground,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (3f + 9f * kata.value).sp,
+                letterSpacing = 12.sp,
                 // Jarak huruf juga menambah ruang setelah huruf terakhir; diimbangi di kiri.
                 modifier = Modifier
                     .padding(start = 12.dp)
                     .graphicsLayer { alpha = kata.value },
             )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                "Nonton anime favoritmu",
-                color = KyoraMutedForeground,
-                fontSize = 12.5.sp,
-                letterSpacing = 0.2.sp,
-                modifier = Modifier.graphicsLayer {
-                    alpha = kata.value * 0.9f
-                    translationY = (1f - kata.value) * 8.dp.toPx()
-                },
-            )
         }
 
-        // Kaki layar: satu garis kemajuan tipis + keterangan. Tidak ada elemen lain.
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 56.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                Modifier
-                    .width(112.dp)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.1f)),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(if (menunggu) 0.35f else bar)
-                        .clip(CircleShape)
-                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
+        if (menunggu) {
             Text(
-                if (menunggu) "Menunggu koneksi…" else "Menyiapkan…",
-                color = KyoraMutedForeground.copy(alpha = 0.7f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.3.sp,
-                modifier = Modifier.graphicsLayer { alpha = masuk },
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "v${com.kyora.app.BuildConfig.VERSION_NAME}",
-                color = KyoraMutedForeground.copy(alpha = 0.55f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.graphicsLayer { alpha = masuk },
+                "Menunggu koneksi…",
+                color = KyoraMutedForeground,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 56.dp),
             )
         }
     }
@@ -697,7 +604,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                         Modifier
                             .size(width = w.dp, height = 7.dp)
                             .clip(CircleShape)
-                            .background(if (active) KyoraPrimary else com.kyora.app.ui.theme.KyoraSecondary)
+                            .background(if (active) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(com.kyora.app.ui.theme.KyoraSecondary))
                             .clickable { if (i <= step) step = i }
                     )
                 }
@@ -857,7 +764,7 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
                 Modifier
                     .size(22.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (accepted) KyoraPrimary else Color.Transparent)
+                    .background(if (accepted) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(Color.Transparent))
                     .border(
                         1.5.dp,
                         if (accepted) KyoraPrimary else com.kyora.app.ui.theme.KyoraGarisForm,

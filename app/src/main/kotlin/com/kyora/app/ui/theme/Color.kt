@@ -21,10 +21,10 @@ import androidx.compose.ui.graphics.Color
  * Ganti empat warna ini saja: semua layar, sheet, dan popup ikut berubah.
  * Warna latar jendela Android (`kyora_bg` di colors.xml) perlu disamakan dengan [LatarTengah].
  */
-val LatarAtas = Color(0xFF1A1F3D)
-val LatarAtasTengah = Color(0xFF181D38)
-val LatarTengah = Color(0xFF161A33)
-val LatarBawah = Color(0xFF12152B)
+val LatarAtas = Color(0xFF1C1A24)
+val LatarAtasTengah = Color(0xFF1A1822)
+val LatarTengah = Color(0xFF16151D)
+val LatarBawah = Color(0xFF111017)
 
 val KyoraBackground = LatarTengah
 val KyoraForeground = Color(0xFFF5F4F8)
@@ -223,11 +223,9 @@ val KyoraBiruPopup: Color
 
 /** Palet gradien ikon: satu keluarga periwinkle–violet, dipilih stabil dari teks. */
 val PaletGradien: List<List<Color>> = listOf(
-    listOf(Color(0xFF958CFF), Color(0xFF6359EE)), // periwinkle (utama)
-    listOf(Color(0xFFB4AEFF), Color(0xFF857FFD)), // lavender
-    listOf(Color(0xFF818CF8), Color(0xFF4F46E5)), // indigo
-    listOf(Color(0xFFB79CFF), Color(0xFF7C5CE0)), // violet
-    listOf(Color(0xFF9FB0FF), Color(0xFF5F6FE8)), // biru keunguan
+    listOf(Color(0xFFD6D3FF), Color(0xFF6C63FF)),
+    listOf(Color(0xFFE4E1FF), Color(0xFF857FFD)),
+    listOf(Color(0xFFC7CCFF), Color(0xFF5B57E8)),
 )
 fun gradienDari(seed: String): List<Color> =
     PaletGradien[(seed.hashCode() and 0x7fffffff) % PaletGradien.size]
@@ -245,7 +243,11 @@ val KacaGarisBrush: androidx.compose.ui.graphics.Brush = KacaCairGaris
 val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
     get() {
         val dasar = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
-        return androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF857FFD), dasar))
+        return androidx.compose.ui.graphics.Brush.linearGradient(
+            0f to Color(0xFFCFCBFF),
+            0.45f to Color(0xFF857FFD),
+            1f to dasar,
+        )
     }
 
 /** Isian keadaan **terpilih** (tab, chip): biru tipis di atas warna malam, bukan blok penuh. */
@@ -255,3 +257,10 @@ val KyoraPilihanBrush: androidx.compose.ui.graphics.Brush
 /** Gradien ikon diagonal dua warna, tanpa kilau putih. */
 fun kilapBrush(c: List<Color>): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.linearGradient(c)
+
+/** Gradien ikon beraksen: sorot putih di kiri atas → periwinkle → ungu biru. */
+val KyoraIkonBrush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.linearGradient(
+    0f to Color(0xFFFFFFFF),
+    0.5f to Color(0xFFA29BFF),
+    1f to Color(0xFF6C63FF),
+)

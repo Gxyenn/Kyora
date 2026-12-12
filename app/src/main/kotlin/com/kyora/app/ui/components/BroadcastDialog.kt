@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -180,7 +178,7 @@ private fun BroadcastMark(popup: BroadcastPopup) {
             Modifier
                 .size(72.dp)
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KyoraBiruPopup),
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -198,7 +196,7 @@ private fun BroadcastMark(popup: BroadcastPopup) {
             Modifier
                 .size(64.dp)
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KyoraBiruPopup),
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

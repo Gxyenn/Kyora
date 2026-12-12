@@ -37,7 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
+import com.kyora.app.ui.components.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -272,7 +272,7 @@ fun ChatManagerScreen(
                                     .padding(2.dp)
                                     .size(8.dp)
                                     .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(com.kyora.app.ui.theme.KyoraPrimary)
+                                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                                     .border(1.5.dp, KyoraCard, androidx.compose.foundation.shape.CircleShape),
                             )
                         }
@@ -923,7 +923,7 @@ private fun ChipTabChat(label: String, jumlah: Int?, aktif: Boolean, modifier: M
         modifier
             .height(40.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (aktif) KyoraPrimary else KyoraCard)
+            .background(if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(KyoraCard))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

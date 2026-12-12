@@ -43,7 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.kyora.app.ui.components.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1170,7 +1170,7 @@ private fun Composer(
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(if (bisa) KyoraPrimary else KyoraBorder.copy(alpha = 0.5f))
+                .background(if (bisa) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(KyoraBorder.copy(alpha = 0.5f)))
                 .clickable(enabled = bisa) { onSend() },
             contentAlignment = Alignment.Center,
         ) {

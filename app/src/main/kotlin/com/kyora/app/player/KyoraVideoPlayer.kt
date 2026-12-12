@@ -64,7 +64,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.kyora.app.ui.components.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -2124,7 +2124,7 @@ private fun PillButton(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(com.kyora.app.ui.theme.KyoraPrimary)
+            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
             .kyoraClickableTight(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {

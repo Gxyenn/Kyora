@@ -25,10 +25,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.kyora.app.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.kyora.app.ui.components.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -200,7 +200,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (aktif) com.kyora.app.ui.theme.KyoraAksiIsi else KyoraBorder.copy(alpha = .35f))
+                                .background(if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(KyoraBorder.copy(alpha = .35f)))
                                 .clickable(enabled = !sibuk) { kategori = item }
                                 .padding(horizontal = 13.dp, vertical = 9.dp),
                         ) {

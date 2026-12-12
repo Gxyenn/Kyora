@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,7 +89,7 @@ fun OfflinePopup(
                 Modifier
                     .size(68.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(KyoraBiruPopup),
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

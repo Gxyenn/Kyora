@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -138,7 +137,7 @@ fun SectionHeader(
                     Modifier
                         .size(width = 4.dp, height = 18.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(com.kyora.app.ui.theme.KyoraPrimary),
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                 )
             }
             Spacer(Modifier.width(10.dp))

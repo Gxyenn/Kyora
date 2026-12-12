@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -804,7 +803,7 @@ private fun AffinityProfileSection(
                     pair?.status == "ended" || pair?.status == "declined" ->
                         Text("Permintaan baru ke orang ini tersedia setelah jeda 24 jam.", color = KyoraMutedForeground, fontSize = 10.5.sp)
                     affinity.canRequest -> {
-                        androidx.compose.material3.Button(
+                        Button(
                             onClick = { pilihJenis = true },
                             modifier = Modifier.fillMaxWidth().height(42.dp),
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),

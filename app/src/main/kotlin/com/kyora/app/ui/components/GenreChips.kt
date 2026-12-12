@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -78,7 +77,7 @@ fun GenreChip(
     Box(
         Modifier
             .clip(shape)
-            .background(if (selected) KyoraPrimary else KyoraSecondary)
+            .background(if (selected) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(KyoraSecondary))
             .kyoraClickableTight(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -157,7 +156,7 @@ fun GenreBottomSheet(
                     Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(com.kyora.app.ui.theme.KyoraBiruPopup),
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(KyoraIcons.Apps, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))

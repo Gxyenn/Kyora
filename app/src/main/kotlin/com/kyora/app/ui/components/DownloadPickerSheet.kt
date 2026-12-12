@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -349,7 +348,7 @@ fun DownloadPickerSheet(
                             .padding(end = 8.dp)
                             .size(24.dp)
                             .clip(CircleShape)
-                            .background(if (aktif) KyoraPrimary else com.kyora.app.ui.theme.KyoraBorder),
+                            .background(if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(com.kyora.app.ui.theme.KyoraBorder)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (aktif) {
@@ -374,7 +373,7 @@ fun DownloadPickerSheet(
                 .fillMaxWidth()
                 .height(56.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (aktif) KyoraPrimary else KyoraBorder)
+                .background(if (aktif) com.kyora.app.ui.theme.KyoraPrimaryBrush else androidx.compose.ui.graphics.SolidColor(KyoraBorder))
                 .clickable(enabled = aktif) {
                     onConfirm(tersedia.filter { it.slug in terpilih }, kualitas)
                 }

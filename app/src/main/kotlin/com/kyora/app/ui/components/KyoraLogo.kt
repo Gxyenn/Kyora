@@ -45,17 +45,13 @@ import com.kyora.app.ui.theme.KyoraPrimary
  * (`drawable/ic_launcher_foreground.xml`). Digambar langsung dengan Canvas supaya tajam di semua
  * ukuran dan kedua bilahnya bisa dianimasikan sendiri-sendiri (lihat splash).
  */
-private val LatarIkon = listOf(Color(0xFF1B1927), Color(0xFF111016))
+private val LatarIkon = listOf(Color(0xFF1C1A24), Color(0xFF131219))
 
-/**
- * Monogram Kyora. [rakit] 0 → 1 menyatukan kedua bilah dari arah berlawanan; [kilau] -0.5 → 1.5
- * menggeser pantulan cahaya melintasi bilah (di luar rentang 0..1 berarti tidak terlihat).
- */
+/** Monogram Kyora. [rakit] 0 → 1 mempertemukan kedua bilah dari arah berlawanan. */
 @Composable
 fun KyoraMark(
     modifier: Modifier = Modifier,
     rakit: () -> Float = { 1f },
-    kilau: () -> Float = { -1f },
 ) {
     Canvas(modifier) {
         // Kotak asli monogram pada desain: x 552..703, y 218..527.
@@ -70,39 +66,21 @@ fun KyoraMark(
         }
         val atas = bidang(listOf(titik(662f, 218f), titik(662f, 313f), titik(552f, 408f), titik(552f, 313f)))
         val bawah = bidang(listOf(titik(628f, 369f), titik(703f, 432f), titik(703f, 527f), titik(571f, 419f)))
-
+        // Satu gradien untuk kedua bilah: putih di kanan atas → periwinkle → ungu biru.
+        val warna = Brush.linearGradient(
+            0f to Color(0xFFFFFFFF),
+            0.45f to Color(0xFF958CFF),
+            1f to Color(0xFF5B52E8),
+            start = titik(662f, 218f),
+            end = titik(600f, 527f),
+        )
         val t = rakit()
         val sisa = 1f - t
         val alfa = t.coerceIn(0f, 1f)
-        val cahaya = kilau()
-
-        fun bilah(path: Path, warna: Brush, dx: Float, dy: Float) {
-            translate(dx, dy) {
-                drawPath(path, warna, alpha = alfa)
-                if (cahaya > -0.5f && cahaya < 1.5f) {
-                    val x = size.width * cahaya
-                    drawPath(
-                        path,
-                        Brush.linearGradient(
-                            listOf(Color.Transparent, Color(0x80FFFFFF), Color.Transparent),
-                            start = Offset(x - size.width * 0.35f, 0f),
-                            end = Offset(x + size.width * 0.35f, size.height * 0.35f),
-                        ),
-                    )
-                }
-            }
-        }
-
-        bilah(
-            atas,
-            Brush.linearGradient(listOf(Color(0xFF8E7DBA), Color(0xFF5C4E88)), titik(662f, 218f), titik(552f, 408f)),
-            sisa * size.width * 0.55f, -sisa * size.height * 0.45f,
-        )
-        bilah(
-            bawah,
-            Brush.linearGradient(listOf(Color(0xFF71619E), Color(0xFF51457A)), titik(575f, 375f), titik(703f, 527f)),
-            sisa * size.width * 0.55f, sisa * size.height * 0.45f,
-        )
+        val dx = sisa * size.width * 0.5f
+        val dy = sisa * size.height * 0.3f
+        translate(dx, -dy) { drawPath(atas, warna, alpha = alfa) }
+        translate(dx, dy) { drawPath(bawah, warna, alpha = alfa) }
     }
 }
 

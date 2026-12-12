@@ -53,7 +53,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Icon
+import com.kyora.app.ui.components.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -835,7 +835,7 @@ private fun DetailTopBar(
     Box(
         Modifier
             .fillMaxWidth()
-            .background(com.kyora.app.ui.theme.LatarAtas.copy(alpha = progres * 0.96f)),
+            .background(com.kyora.app.ui.theme.LatarAtas.copy(alpha = progres)),
     ) {
         Row(
             Modifier
@@ -1347,7 +1347,7 @@ private fun EpisodeAksi(
                     .padding(8.dp)
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(com.kyora.app.ui.theme.KyoraPrimary),
+                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             )
         }
     }
