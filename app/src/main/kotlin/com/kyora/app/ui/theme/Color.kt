@@ -64,9 +64,9 @@ var KyoraMutedForeground = Color(0xFFA1ADC4)
  * Gelembung pesan sendiri dan cahaya latar chat memakai warna ini. Karena seluruh aplikasi
  * beraksen violet, warna ini menyatu dengan sisa antarmuka, bukan warna terpisah.
  */
-val KyoraChatFrom = Color(0xFF8B5CF6)
+val KyoraChatFrom = Color(0x8C7C4DE0)
 val KyoraChatTo = KyoraChatFrom
-val KyoraChatAccent = Color(0xFF8B5CF6)
+val KyoraChatAccent = Color(0xFFA78BFA)
 
 val KyoraAccent: Color
     get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary.toInt())
@@ -90,7 +90,7 @@ val KyoraDestructive = Color(0xFFEF4444)
 var KyoraBorder = Color(0x24FFFFFF)
     private set
 val KyoraInput = Color(0x1AFFFFFF)
-val KyoraRing = Color(0xFF8B5CF6)
+val KyoraRing = Color(0xFFA78BFA)
 
 /** Warna aksen tambahan. */
 val KyoraGold = Color(0xFFF5B301)
@@ -146,12 +146,12 @@ val KyoraHairline = Color.Transparent
 val KyoraHairlineSoft = Color.Transparent
 
 /** Gradien banner/hero: violet bercahaya (kiri → kanan). */
-val KyoraBannerFrom = Color(0xFF7C3AED)
+val KyoraBannerFrom = Color(0x617C4DE0)
 val KyoraBannerMid = KyoraBannerFrom
 val KyoraBannerTo = KyoraBannerFrom
 
 /** Gradien tombol aksi utama di atas hero. */
-val KyoraActionFrom = Color(0xFF7C3AED)
+val KyoraActionFrom = Color(0x617C4DE0)
 val KyoraActionTo = KyoraActionFrom
 
 

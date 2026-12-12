@@ -38,11 +38,14 @@ val KATALOG_AKSEN: List<Aksen> = listOf(
         // Violet khas Kyora — TIDAK dicampur putih ataupun hitam. Ujung gradien memakai
         // **putih transparan** (alpha rendah), bukan ungu pucat hasil campuran putih: begitu
         // digambar di atas latar gelap, gradiennya menyatu lembut dan ungunya tetap murni.
-        primary = 0xFF8B5CF6.toInt(),
-        glowTop = 0xFF4C1D95.toInt(), glowBottom = 0xFF8B5CF6.toInt(),
-        actionFrom = 0xFF8B5CF6.toInt(), actionTo = 0x59FFFFFF.toInt(),
-        bannerFrom = 0xFF8B5CF6.toInt(), bannerTo = 0x40FFFFFF.toInt(),
-        chatFrom = 0xFF8B5CF6.toInt(), chatTo = 0x59FFFFFF.toInt(),
+        // v2.81: ungu minimalis & transparan. `primary` (teks/ikon/semburat) jadi lavender lembut;
+        // isian aksi (`actionFrom`, `bannerFrom`, `chatFrom`) jadi violet TEMBUS PANDANG — di atas
+        // latar gelap hasilnya ungu tua redup (seperti chip "Giveaway"), bukan blok ungu terang.
+        primary = 0xFFA78BFA.toInt(),
+        glowTop = 0xFF4C1D95.toInt(), glowBottom = 0xFF7C4DE0.toInt(),
+        actionFrom = 0x617C4DE0.toInt(), actionTo = 0x40FFFFFF.toInt(),
+        bannerFrom = 0x617C4DE0.toInt(), bannerTo = 0x26FFFFFF.toInt(),
+        chatFrom = 0x8C7C4DE0.toInt(), chatTo = 0x40FFFFFF.toInt(),
     ),
     Aksen(
         "hutan", "Hutan Pinus",
