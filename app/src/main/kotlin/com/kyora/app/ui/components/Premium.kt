@@ -1,5 +1,7 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KacaDialog
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -294,69 +296,48 @@ private fun TabPilKaca(
     onPilih: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bentukTrack = RoundedCornerShape(50)
-    val kilauTab = rememberInfiniteTransition(label = "kilauTabPremium")
-    val geserTab by kilauTab.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing)),
-        label = "geserTabPremium",
-    )
+    val bentukTrack = RoundedCornerShape(22.dp)
     Row(
         modifier
             .fillMaxWidth()
             .clip(bentukTrack)
-            .background(Color(0x14FFFFFF))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .background(KacaDialog)
+            .border(1.dp, GarisPremiumUngu.copy(alpha = 0.30f), bentukTrack)
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         items.forEachIndexed { idx, (label, icon) ->
             val terpilih = idx == aktifIndex
-            val warnaTeks by animateColorAsState(
+            val warna by animateColorAsState(
                 targetValue = if (terpilih) Color.White else KyoraMutedForeground,
                 animationSpec = tween(220),
                 label = "warnaTabPremium",
             )
-            val bentukPil = RoundedCornerShape(50)
-            Row(
+            val atas by animateColorAsState(
+                targetValue = if (terpilih) UnguPremium else Color.Transparent,
+                animationSpec = tween(220),
+                label = "latarTabAtas",
+            )
+            val bawah by animateColorAsState(
+                targetValue = if (terpilih) UnguPremiumPekat else Color.Transparent,
+                animationSpec = tween(220),
+                label = "latarTabBawah",
+            )
+            Column(
                 Modifier
                     .weight(1f)
-                    .clip(bentukPil)
-                    .then(
-                        if (terpilih) {
-                            Modifier
-                                .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.Transparent,
-                                            Color.White.copy(alpha = 0.22f),
-                                            Color.Transparent,
-                                        ),
-                                        start = Offset(geserTab * 400f, 0f),
-                                        end = Offset(geserTab * 400f + 160f, 120f),
-                                    ),
-                                )
-                        } else {
-                            Modifier.background(Color.Transparent)
-                        },
-                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.verticalGradient(listOf(atas, bawah)))
                     .clickable { onPilih(idx) }
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(vertical = 9.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = warnaTeks,
-                    modifier = Modifier.size(15.dp),
-                )
-                Spacer(Modifier.width(6.dp))
+                Icon(icon, contentDescription = null, tint = warna, modifier = Modifier.size(18.dp))
                 Text(
                     label,
-                    color = warnaTeks,
-                    fontSize = 12.5.sp,
+                    color = warna,
+                    fontSize = 11.5.sp,
                     fontWeight = if (terpilih) FontWeight.ExtraBold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -660,6 +641,7 @@ private fun DaftarBenefitPremium() {
  * Banner Premium di halaman Home — ukuran & proporsi menyamai banner Global Chat (`ChatTicker`),
  * memakai animasi shimmer & aurora ungu khas Kyora, dan langsung membuka halaman Premium saat ditekan.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun BannerPremium(
     modifier: Modifier = Modifier,
@@ -687,93 +669,100 @@ fun BannerPremium(
         label = "geser",
     )
 
-    val bentukBanner = RoundedCornerShape(18.dp)
-    Box(
+    val bentukBanner = RoundedCornerShape(24.dp)
+    Column(
         modifier
             .fillMaxWidth()
             .clip(bentukBanner)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        UnguPremiumLatar.copy(alpha = 0.40f),
-                        UnguPremium.copy(alpha = 0.18f),
+            .background(KacaDialog)
+            .drawBehind {
+                // Dua cahaya aksen di sudut, lalu satu pita kilau yang menyapu pelan.
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(UnguPremium.copy(alpha = 0.55f), Color.Transparent),
+                        center = Offset(size.width, 0f),
+                        radius = size.width * 0.75f,
                     ),
-                ),
-            )
-            .clickable { onClick() },
-    ) {
-        // Animasi shimmer lavender-ungu yang menyapu banner secara halus.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(UnguPremiumLatar.copy(alpha = 0.70f), Color.Transparent),
+                        center = Offset(0f, size.height),
+                        radius = size.width * 0.65f,
+                    ),
+                )
+                drawRect(
                     Brush.linearGradient(
-                        listOf(
-                            Color.Transparent,
-                            UnguPremiumTerang.copy(alpha = 0.18f),
-                            Color.White.copy(alpha = 0.12f),
-                            UnguPremium.copy(alpha = 0.10f),
-                            Color.Transparent,
-                        ),
-                        start = Offset(geser * 900f, 0f),
-                        end = Offset(geser * 900f + 300f, 260f),
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.09f), Color.Transparent),
+                        start = Offset(geser * size.width, 0f),
+                        end = Offset(geser * size.width + 260f, size.height),
                     ),
-                ),
-        )
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(44.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (aktif) "Kamu sedang Premium" else "Unlock Kyora Premium",
-                    color = KyoraForeground,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (sisa != null) "Sisa $sisa" else "3× XP · Badge & centang custom · Mulai Rp5.000",
-                    color = UnguPremiumTerang.copy(alpha = 0.90f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            .border(1.dp, GarisPremiumUngu.copy(alpha = 0.35f), bentukBanner)
+            .clickable { onClick() }
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "KYORA PREMIUM",
+                    color = UnguPremiumTerang,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.4.sp,
+                )
+                Text(
+                    if (aktif) "Kamu sedang Premium" else "Buka semua fitur eksklusif",
+                    color = KyoraForeground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf("3× XP", "Badge custom", "Centang custom").forEach { ChipBenefitMini(it) }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (sisa != null) "Sisa $sisa" else "Mulai Rp5.000",
+                color = KyoraForeground,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(
-                        Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)),
-                    )
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
+                    .padding(start = 16.dp, end = 11.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (aktif) "Tambah" else "Beli",
+                    if (aktif) "Perpanjang" else "Upgrade",
                     color = Color.White,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
+                Spacer(Modifier.width(4.dp))
+                Icon(KyoraIcons.ChevronRight, null, tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
     }

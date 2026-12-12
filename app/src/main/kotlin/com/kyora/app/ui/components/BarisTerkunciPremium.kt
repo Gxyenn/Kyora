@@ -1,5 +1,12 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import com.kyora.app.ui.theme.KyoraTagTeks
+import com.kyora.app.ui.theme.KyoraPrimaryBrush
+import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraGarisPopup
+import com.kyora.app.ui.theme.KacaDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,9 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
-import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 
 /**
@@ -52,97 +57,93 @@ fun BarisTerkunciPremium(
     ikon: ImageVector = KyoraIcons.Lock,
     aksi: String = "Buka Premium",
 ) {
-    val bentuk = RoundedCornerShape(18.dp)
+    val bentuk = RoundedCornerShape(20.dp)
     Row(
         modifier
             .fillMaxWidth()
             .clip(bentuk)
-            // Kaca kartu apa adanya — JANGAN `copy(alpha = …)`.
-            .background(KyoraCard)
-            .border(1.dp, KyoraGold.copy(alpha = 0.22f), bentuk)
+            .background(KacaDialog)
+            // Semburat aksen dari kiri atas supaya terasa satu keluarga dengan banner Premium.
+            .background(Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.24f), Color.Transparent)))
+            .border(1.dp, KyoraGarisPopup, bentuk)
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 12.dp),
+            .padding(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(KyoraGold.copy(alpha = 0.16f)),
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                ikon,
-                contentDescription = null,
-                tint = KyoraGold,
-                modifier = Modifier.size(17.dp),
-            )
+            Icon(ikon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    judul,
-                    color = KyoraForeground,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(6.dp))
-                LencanaPremium()
-            }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LencanaPremium()
+            Text(
+                judul,
+                color = KyoraForeground,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 deskripsi,
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        Spacer(Modifier.width(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                aksi,
-                color = KyoraGold,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Spacer(Modifier.width(2.dp))
-            Icon(
-                KyoraIcons.ChevronRight,
-                contentDescription = null,
-                tint = KyoraGold,
-                modifier = Modifier.size(14.dp),
-            )
+            // Ajakan ditaruh di bawah teks: di dialog yang sempit judul tidak lagi terhimpit.
+            Row(
+                Modifier
+                    .padding(top = 5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraPrimaryBrush)
+                    .padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    aksi,
+                    color = Color.White,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(3.dp))
+                Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+            }
         }
     }
 }
 
 /**
- * Pil kecil "PREMIUM" — emas, selalu satu baris.
+ * Pil kecil "PREMIUM" berwarna aksen Kyora — selalu satu baris.
  *
  * `maxLines = 1` + `softWrap = false` penting: dulu lencana ini bisa terhimpit sampai beberapa dp
- * dan labelnya terlipat huruf per huruf, tampak seperti garis kuning tegak.
+ * dan labelnya terlipat huruf per huruf.
  */
 @Composable
 fun LencanaPremium(modifier: Modifier = Modifier) {
-    Box(
+    Row(
         modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(KyoraGold.copy(alpha = 0.18f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .clip(RoundedCornerShape(50))
+            .background(KyoraPrimary.copy(alpha = 0.22f))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(KyoraIcons.Star, contentDescription = null, tint = KyoraTagTeks, modifier = Modifier.size(9.dp))
+        Spacer(Modifier.width(3.dp))
         Text(
             "PREMIUM",
-            color = KyoraGold,
-            fontSize = 7.5.sp,
+            color = KyoraTagTeks,
+            fontSize = 8.sp,
             fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.3.sp,
+            letterSpacing = 0.6.sp,
             maxLines = 1,
             softWrap = false,
         )
