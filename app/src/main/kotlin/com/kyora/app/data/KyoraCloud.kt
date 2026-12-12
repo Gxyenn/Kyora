@@ -742,7 +742,7 @@ class KyoraCloud {
      * Developer utama sudah dibuang di server, jadi daftar ini aman ditampilkan apa adanya.
      */
     suspend fun leaderboardLevel(limit: Int = 100): Result<List<LevelLeaderEntry>> = runCatching {
-        val data = call("GET", "/leaderboard/level?limit=$limit").optJSONObject("data")
+        val data = call("GET", "/leaderboard/level?limit=${limit.coerceIn(1, 100)}").optJSONObject("data")
         val isi = data?.optJSONArray("entries") ?: JSONArray()
         (0 until isi.length()).mapNotNull { i ->
             isi.optJSONObject(i)?.let { LevelLeaderEntry.from(it) }

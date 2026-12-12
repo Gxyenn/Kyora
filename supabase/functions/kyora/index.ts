@@ -5604,7 +5604,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * Query: `limit` (bawaan 100, maksimal 200).
      */
     if (path === "/leaderboard/level" && method === "GET") {
-      const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 100), 200));
+      const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 100), 100));
       const kunci = `lv:${batas}`;
       const cached = cacheLevel.get(kunci);
       if (cached && Date.now() - cached.at < CACHE_LEVEL_MS) {

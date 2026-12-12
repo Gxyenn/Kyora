@@ -193,7 +193,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                 },
                             )
                         }
-                        items(daftar.filter { it.rank > 3 }, key = { "${it.rank}-${it.donorName}" }) { entri ->
+                        items(daftar.filter { it.rank in 4..100 }, key = { "${it.rank}-${it.donorName}" }) { entri ->
                             KartuDonatur(entri)
                         }
                     }
@@ -241,7 +241,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                                 },
                             )
                         }
-                        items(daftarLevel.filter { it.rank > 3 }, key = { "${it.rank}-${it.userId}" }) { entri ->
+                        items(daftarLevel.filter { it.rank in 4..100 }, key = { "${it.rank}-${it.userId}" }) { entri ->
                             KartuLevel(entri)
                         }
                     }
@@ -810,15 +810,15 @@ private fun KartuPeringkat(
             // Perbaikan #1: baris peringkat memuat foto berbingkai — latarnya digambar bersudut
             // tanpa memotong isi, jadi bingkai besar tetap utuh.
             .background(latar, bentuk)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LencanaPeringkat(rank, ukuran = 28.dp)
-        Spacer(Modifier.width(9.dp))
+        LencanaPeringkat(rank, ukuran = 32.dp)
+        Spacer(Modifier.width(10.dp))
         UserAvatar(
             avatarUrl = avatarUrl.ifBlank { null },
             name = nama,
-            size = 36.dp,
+            size = 46.dp,
             frameStyle = bingkai,
         )
         Spacer(Modifier.width(10.dp))
@@ -828,7 +828,7 @@ private fun KartuPeringkat(
                 com.kyora.app.ui.components.NamaBercentang(
                     name = nama,
                     centang = centang,
-                    fontSize = 13.5f,
+                    fontSize = 15f,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 // Tag peringkat "TOP LEVEL/TOP DONATUR" — hanya untuk tiga teratas, gayanya
@@ -848,14 +848,14 @@ private fun KartuPeringkat(
             Text(
                 nilai,
                 color = if (rank <= 3) aksen else KyoraForeground,
-                fontSize = 13.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.End,
             )
             Text(
                 satuan,
                 color = KyoraMutedForeground,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 textAlign = TextAlign.End,
             )
         }
@@ -898,7 +898,7 @@ private fun KartuLevel(entri: LevelLeaderEntry) {
                 tag = entri.tag,
                 devTagStyle = entri.devTagStyle,
                 adminTagStyle = entri.adminTagStyle,
-                fontSize = 7.5f,
+                fontSize = 8.5f,
                 userId = entri.userId,
                 jarakAwal = 0.dp,
             )
