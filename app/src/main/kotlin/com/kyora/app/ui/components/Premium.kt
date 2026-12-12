@@ -910,8 +910,6 @@ fun PremiumScreen(onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
-            .latarGelembung()
             .navigationBarsPadding(),
     ) {
         KyoraTopBar(
@@ -1515,8 +1513,6 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
-            .latarGelembung()
             .navigationBarsPadding(),
     ) {
         KyoraTopBar(

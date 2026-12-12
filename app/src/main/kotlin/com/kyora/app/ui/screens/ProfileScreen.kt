@@ -168,8 +168,6 @@ fun ProfileScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(com.kyora.app.ui.components.kyoraBackdropBrush())
-            .latarGelembung()
     ) {
         LazyColumn(
             Modifier.fillMaxSize(),

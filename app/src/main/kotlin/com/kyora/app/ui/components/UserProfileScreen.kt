@@ -61,6 +61,7 @@ import com.kyora.app.ui.screens.PilihJenis
 import com.kyora.app.ui.screens.keNode
 import com.kyora.app.ui.screens.nodeKosong
 import com.kyora.app.ui.screens.warna
+import com.kyora.app.ui.theme.latarTema
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
@@ -102,11 +103,15 @@ fun UserProfileScreen(
     onFriendCancel: (FriendEntry) -> Unit = {},
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
+    // Latar SAMA dengan latar utama aplikasi (Home): gradasi LatarKyora + tema latar pilihan
+    // (Premium) + gelembung. Halaman ini tampil di atas layar lain sehingga perlu latar pekat sendiri.
+    val gayaLatar = com.kyora.app.ui.theme.StyleStore.aktif.value
+    val idLatar = if (com.kyora.app.KyoraApplication.repo.punyaAksesPremium()) gayaLatar.idTemaLatar else "kyora"
     Box(
         Modifier
             .fillMaxSize()
-            .background(com.kyora.app.ui.theme.KyoraBackground)
-            .latarGelembung()
+            .background(LatarKyora)
+            .latarTema(com.kyora.app.ui.theme.temaChat(idLatar), aktif = idLatar != "kyora")
             // Menyerap sentuhan supaya halaman di bawahnya tidak ikut tertekan.
             .clickable(
                 interactionSource = androidx.compose.runtime.remember {
@@ -115,6 +120,7 @@ fun UserProfileScreen(
                 indication = null,
             ) {},
     ) {
+        BubbleFall()
         when {
             error != null || profile == null -> {
                 Column(Modifier.fillMaxSize()) {
