@@ -16,7 +16,12 @@ private const val LEBAR_RANCANGAN_DP = 360f
  * dipilih pengguna: sisi pendek layar selalu dihitung [LEBAR_RANCANGAN_DP] dp dan skala font 1.
  * Tablet (dilihat dari kepadatan bawaan pabrik) tetap memakai ukuran bawaannya.
  */
-fun kunciUkuranUi(dasar: Context): Context {
+fun kunciUkuranUi(dasar: Context): Context =
+    // Dipanggil dari attachBaseContext, sebelum apa pun siap: kegagalan di sini tidak boleh
+    // membuat aplikasi force close. Kalau gagal, pakai ukuran bawaan sistem.
+    runCatching { hitungKunciUkuranUi(dasar) }.getOrDefault(dasar)
+
+private fun hitungKunciUkuranUi(dasar: Context): Context {
     val layar = dasar.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
         ?: return dasar
     val ukuran = DisplayMetrics()
