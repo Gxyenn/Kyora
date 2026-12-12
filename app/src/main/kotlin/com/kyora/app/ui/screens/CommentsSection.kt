@@ -713,7 +713,7 @@ private fun CommentItem(
     suka: SukaAksi? = null,
     modifier: Modifier = Modifier,
 ) {
-    val avatarSize = if (compact) 28.dp else 34.dp
+    val avatarSize = if (compact) 36.dp else 42.dp
 
     // Sorotan: kartu berdenyut lembut beberapa saat setelah digulir ke sini.
     val denyut by rememberInfiniteTransition(label = "sorotKomentar").animateFloat(
@@ -781,7 +781,7 @@ private fun CommentItem(
                         role = comment.author.role,
                         // Label kustom apa adanya; lencana DEVELOPER khusus pemilik asli.
                         tag = comment.author.tag,
-                        fontSize = if (compact) 11.5f else 12f,
+                        fontSize = if (compact) 14f else 15f,
                         isOwner = comment.author.isOwner,
                         devTagStyle = comment.author.devTagStyle,
                         adminTagStyle = comment.author.adminTagStyle,
@@ -807,7 +807,7 @@ private fun CommentItem(
                         Text(
                             "Disematkan",
                             color = KyoraPrimary.copy(alpha = 0.85f),
-                            fontSize = 8.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.2.sp,
                         )
@@ -836,7 +836,7 @@ private fun CommentItem(
                         Text(
                             "ke $replyToName",
                             color = KyoraPrimary,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -848,7 +848,7 @@ private fun CommentItem(
                 Text(
                     text = timeAgo(comment.createdAt) + if (comment.isEdited) " · diedit" else "",
                     color = KyoraMutedForeground,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                 )
             }
         }
@@ -857,8 +857,8 @@ private fun CommentItem(
         Text(
             text = comment.body,
             color = KyoraForeground,
-            fontSize = if (compact) 12.sp else 12.5.sp,
-            lineHeight = 18.sp,
+            fontSize = if (compact) 14.sp else 15.sp,
+            lineHeight = 21.sp,
             modifier = Modifier.padding(start = avatarSize + 10.dp),
         )
         Spacer(Modifier.height(4.dp))
@@ -908,7 +908,7 @@ private fun ActionLabel(
         Text(
             label,
             color = warna,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }
@@ -918,7 +918,7 @@ private fun ActionLabel(
 private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit, indent: Int = 0) {
     Row(
         Modifier
-            .padding(start = (44 + indent).dp)
+            .padding(start = (52 + indent).dp)
             .clip(RoundedCornerShape(8.dp))
             .background(KyoraPrimary.copy(alpha = 0.07f))
             .clickable { onClick() }

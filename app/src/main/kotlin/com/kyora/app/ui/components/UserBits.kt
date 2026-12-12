@@ -231,7 +231,7 @@ fun NamaBercentang(
                 KyoraIcons.Verified,
                 contentDescription = "Terverifikasi",
                 tint = centang,
-                modifier = Modifier.size((fontSize + 2f).dp),
+                modifier = Modifier.size((fontSize + 3f).dp),
             )
         }
     }
@@ -417,7 +417,7 @@ fun BarisBadge(
         verticalArrangement = Arrangement.spacedBy(1.5.dp),
     ) {
         if (publicId.isNotBlank()) {
-            Box(Modifier.align(Alignment.CenterVertically)) { KyoraIdChip(publicId, fontSize = 7.5f) }
+            Box(Modifier.align(Alignment.CenterVertically)) { KyoraIdChip(publicId, fontSize = 9f) }
         }
         Box(Modifier.align(Alignment.CenterVertically)) { level() }
         Box(Modifier.align(Alignment.CenterVertically)) { lencana() }
@@ -460,10 +460,10 @@ fun UserNameWithRole(
             fontSize = fontSize,
         )
         if (publicId.isNotBlank()) {
-            KyoraIdChip(publicId, fontSize = 7f)
+            KyoraIdChip(publicId, fontSize = 9f)
         }
         if (userId.isNotBlank()) {
-            LevelChip(userId, fontSize = 7.5f)
+            LevelChip(userId, fontSize = 9.5f)
         }
         LencanaPeran(
             isOwner = isOwner,
@@ -471,7 +471,7 @@ fun UserNameWithRole(
             tag = tag,
             devTagStyle = devTagStyle,
             adminTagStyle = adminTagStyle,
-            fontSize = (fontSize - 3.5f).coerceAtLeast(7f),
+            fontSize = (fontSize - 5f).coerceAtLeast(9f),
             jarakAwal = 0.dp,
             userId = userId,
             levelRank = levelRank,

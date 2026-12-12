@@ -371,7 +371,7 @@ fun ChatBubble(
             if (tampilkanIdentitas) {
                 // Lebar tetap selebar avatar berbingkai supaya semua gelembung sejajar.
                 // Tidak ada clip di sini: bingkai (sayap, mahkota) harus tampil utuh.
-                Box(Modifier.width(52.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.width(62.dp), contentAlignment = Alignment.TopCenter) {
                     Box(
                         Modifier
                             .padding(top = 6.dp)
@@ -384,18 +384,18 @@ fun ChatBubble(
                             UserAvatar(
                                 authorAvatar,
                                 authorName,
-                                size = 30.dp,
+                                size = 40.dp,
                                 // Bingkai hanya digambar bila memang dipakai; catatan bersama
                                 // (termasuk "tanpa bingkai") menang atas data baris yang basi.
                                 frameStyle = kodeBingkaiUntuk(authorId, authorFrameStyle),
                             )
-                            TitikStatusAvatar(authorId, ukuran = 7.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
+                            TitikStatusAvatar(authorId, ukuran = 9.dp, latar = com.kyora.app.ui.theme.KyoraBackground)
                         }
                     }
                 }
             } else {
                 // Ruang kosong selebar avatar supaya semua gelembung tetap sejajar.
-                Spacer(Modifier.width(52.dp))
+                Spacer(Modifier.width(62.dp))
             }
         }
 
@@ -422,7 +422,7 @@ fun ChatBubble(
                         name = authorName,
                         centang = warnaCentang(authorIsOwner, authorRole, authorTag, authorDevTagStyle, authorAdminTagStyle, authorId),
                         color = KyoraMutedForeground,
-                        fontSize = 10.5f,
+                        fontSize = 14f,
                         fontWeight = FontWeight.SemiBold,
                     )
                     // Di dalam chat: nama / #id / level / badge menurun, rapat, rata ke sisi pengirim.
@@ -432,9 +432,9 @@ fun ChatBubble(
                         verticalArrangement = Arrangement.spacedBy(1.5.dp),
                     ) {
                         if (authorPublicId.isNotBlank()) {
-                            KyoraIdChip(authorPublicId, fontSize = 7f)
+                            KyoraIdChip(authorPublicId, fontSize = 9f)
                         }
-                        LevelChip(authorId, fontSize = 7.5f)
+                        LevelChip(authorId, fontSize = 9.5f)
                         LencanaPeran(
                             isOwner = authorIsOwner,
                             role = authorRole,
@@ -442,6 +442,7 @@ fun ChatBubble(
                             devTagStyle = authorDevTagStyle,
                             adminTagStyle = authorAdminTagStyle,
                             userId = authorId,
+                            fontSize = 9.5f,
                             jarakAwal = 0.dp,
                         )
                     }
@@ -610,7 +611,7 @@ fun ChatBubble(
                                         if (it.length > 32) it.take(32).trimEnd() + ".." else it
                                     },
                                     color = Color.White.copy(alpha = 0.7f),
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -621,7 +622,7 @@ fun ChatBubble(
                             Text(
                                 deletedLabel,
                                 color = KyoraMutedForeground,
-                                fontSize = 12.5.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
                         } else if (adaStiker && stikerVideo(sticker)) {
@@ -680,8 +681,8 @@ fun ChatBubble(
                                 Text(
                                     captionAman,
                                     color = KyoraForeground,
-                                    fontSize = 13.5.sp,
-                                    lineHeight = 19.sp,
+                                    fontSize = 16.sp,
+                                    lineHeight = 22.sp,
                                     modifier = if (adaGambar) {
                                         Modifier.padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 4.dp)
                                     } else {
@@ -694,7 +695,7 @@ fun ChatBubble(
                         Text(
                             (if (edited && !deleted) "Edited · " else "") + waktuRingkas(createdAt),
                             color = KyoraMutedForeground,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             modifier = Modifier
                                 .align(Alignment.End)
                                 .padding(top = 3.dp, end = if (adaGambar) 6.dp else 0.dp),
