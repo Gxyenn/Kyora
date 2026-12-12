@@ -172,8 +172,8 @@ fun AnimeCard(
 }
 
 /** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 92.dp
-internal val LIST_POSTER_H = 132.dp
+internal val LIST_POSTER_W = 98.dp
+internal val LIST_POSTER_H = 146.dp
 
 /** Lengkung kartu daftar (anime, riwayat) — satu nilai supaya semua kartu daftar seragam. */
 internal val LIST_CARD_RADIUS = 22.dp
@@ -264,8 +264,8 @@ fun AnimeListRow(
             Modifier
                 .weight(1f)
                 .heightIn(min = LIST_POSTER_H)
-                .padding(start = 12.dp, end = 12.dp, top = if (kompak) 9.dp else 6.dp, bottom = if (kompak) 10.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (kompak) 4.dp else 3.dp),
+                .padding(start = 12.dp, end = 12.dp, top = if (kompak) 7.dp else 5.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             val status = anime.status?.takeIf { it.isNotBlank() }
             val tanggal = anime.tanggal?.takeIf { it.isNotBlank() }
@@ -336,8 +336,8 @@ fun AnimeListRow(
                     it,
                     color = KyoraMutedForeground,
                     fontSize = if (kompak) 11.5.sp else 11.sp,
-                    lineHeight = if (kompak) 16.sp else 15.sp,
-                    maxLines = if (kompak) 3 else 2,
+                    lineHeight = if (kompak) 15.sp else 14.sp,
+                    maxLines = if (kompak) 5 else 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -351,13 +351,14 @@ private fun CardInfoTag(text: String, netral: Boolean = false, kecil: Boolean = 
     Text(
         text,
         color = if (netral) KyoraMutedForeground else com.kyora.app.ui.theme.KyoraTagTeks,
-        fontSize = if (kecil) 9.5.sp else 9.5.sp,
+        fontSize = if (kecil) 8.5.sp else 8.5.sp,
+        lineHeight = 11.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(com.kyora.app.ui.theme.KyoraTagIsi)
-            .padding(horizontal = if (kecil) 8.dp else 7.dp, vertical = 2.dp),
+            .padding(horizontal = if (kecil) 6.dp else 5.5.dp, vertical = 1.5.dp),
     )
 }
 
