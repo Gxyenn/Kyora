@@ -298,6 +298,13 @@ private fun TabPilKaca(
     onPilih: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val kilauTab = rememberInfiniteTransition(label = "kilauTabPremium")
+    val geserTab by kilauTab.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing)),
+        label = "geserTabPremium",
+    )
     val bentukPil = RoundedCornerShape(18.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
