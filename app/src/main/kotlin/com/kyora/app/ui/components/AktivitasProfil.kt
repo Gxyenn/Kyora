@@ -274,7 +274,7 @@ private fun KartuKomentar(k: ProfilKomentar, onBuka: (String, String?) -> Unit) 
         Spacer(Modifier.height(8.dp))
         Text(
             // Komentar bergambar disimpan sebagai tautan; di daftar cukup penanda "[gambar]".
-            k.body.replace(Regex("https?://\\S+"), "[gambar]").trim(),
+            (if (com.kyora.app.data.idGift(k.body) != null) "Giveaway Premium" else k.body).replace(Regex("https?://\\S+"), "[gambar]").trim(),
             color = KyoraForeground.copy(alpha = 0.9f),
             fontSize = 13.sp,
             lineHeight = 17.sp,

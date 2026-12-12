@@ -737,6 +737,153 @@ async function hapusBackgroundTanpaHak(kini: string): Promise<void> {
   }).catch(() => {});
 }
 
+/* ───────────────────────── Gift & giveaway Premium ───────────────────────── */
+
+/** Potongan per penerima: 0,5 hari. Pemberi membayar penuh, penerima mendapat sisanya. */
+const PAJAK_GIFT_JAM = 12;
+const GIFT_MAKS_HARI = 365;
+const GIFT_MAKS_ORANG = 50;
+/** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
+const GIFT_BERLAKU_HARI = 7;
+const POLA_GIFT = "#gift ";
+
+const SKEMA_GIFT = `
+SELECT pg_advisory_xact_lock(20261212);
+CREATE TABLE IF NOT EXISTS public.premium_gifts (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  from_id    TEXT NOT NULL,
+  to_id      TEXT,
+  days       INTEGER NOT NULL,
+  slots      INTEGER NOT NULL,
+  claimed    INTEGER NOT NULL DEFAULT 0,
+  closed     BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS public.premium_gift_claims (
+  gift_id    UUID NOT NULL REFERENCES public.premium_gifts(id) ON DELETE CASCADE,
+  user_id    TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (gift_id, user_id)
+);
+ALTER TABLE public.premium_gifts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.premium_gift_claims ENABLE ROW LEVEL SECURITY;
+NOTIFY pgrst, 'reload schema';
+`;
+
+// deno-lint-ignore no-explicit-any
+async function dbGift<T>(kerja: (tx: any) => Promise<T>): Promise<T> {
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+  try {
+    return await db.begin(kerja) as T;
+  } finally {
+    await db.end();
+  }
+}
+
+let skemaGiftSiap: Promise<void> | null = null;
+function siapkanSkemaGift(): Promise<void> {
+  skemaGiftSiap ??= (async () => {
+    await siapkanSkemaPremium();
+    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_GIFT);
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaGiftSiap = null;
+    throw e;
+  });
+  return skemaGiftSiap;
+}
+
+/** Tambah masa aktif di atas sisa yang ada; tag peran (admin/moderator/developer) tidak ditimpa. */
+// deno-lint-ignore no-explicit-any
+async function tambahJamPremium(tx: any, userId: string, jam: number): Promise<void> {
+  const diubah = await tx`
+    UPDATE public.users
+       SET premium_started_at = CASE
+             WHEN premium_until > now() AND premium_started_at IS NOT NULL THEN premium_started_at
+             ELSE now() END,
+           premium_until = GREATEST(COALESCE(premium_until, now()), now()) + make_interval(hours => ${jam}),
+           premium_package = CASE WHEN premium_until > now() AND premium_package <> ''
+             THEN premium_package ELSE 'Gift' END,
+           tag = CASE WHEN COALESCE(role, '') = 'admin' OR COALESCE(is_developer, false) = true
+                           OR lower(btrim(COALESCE(tag, ''))) IN ('developer', 'moderator', 'admin')
+                      THEN tag ELSE 'PREMIUM' END,
+           admin_tag_style = CASE
+             WHEN NOT (COALESCE(role, '') = 'admin' OR COALESCE(is_developer, false) = true
+                       OR lower(btrim(COALESCE(tag, ''))) IN ('developer', 'moderator', 'admin'))
+                  AND btrim(COALESCE(admin_tag_style, '')) = ''
+             THEN 'amber.kapsul.none' ELSE admin_tag_style END
+     WHERE id::text = ${userId}
+     RETURNING id`;
+  if (!diubah.length) throw new Error("Akun penerima tidak ditemukan");
+}
+
+/** Kembalikan slot yang tidak diklaim dari giveaway kedaluwarsa (atau yang dibatalkan). */
+async function kembalikanGift(idBatal = ""): Promise<void> {
+  await dbGift(async (tx) => {
+    const sisa = await tx`
+      UPDATE public.premium_gifts SET closed = true
+       WHERE closed = false AND claimed < slots AND (expires_at < now() OR id::text = ${idBatal})
+       RETURNING from_id, days, slots, claimed`;
+    for (const g of sisa) {
+      await tambahJamPremium(tx, g.from_id, (g.slots - g.claimed) * g.days * 24);
+    }
+  });
+}
+
+/** Potong saldo Premium pemberi dan catat gift. Gift langsung sekaligus diberikan ke penerima. */
+async function buatGift(
+  dari: string,
+  ke: string | null,
+  hari: number,
+  orang: number,
+): Promise<{ id: string } | { galat: string }> {
+  return await dbGift(async (tx) => {
+    const jam = hari * 24 * orang;
+    // Syarat saldo ada di WHERE: dua kiriman bersamaan tidak bisa memakai saldo yang sama.
+    const potong = await tx`
+      UPDATE public.users
+         SET premium_until = premium_until - make_interval(hours => ${jam})
+       WHERE id::text = ${dari} AND premium_until >= now() + make_interval(hours => ${jam})
+       RETURNING id`;
+    if (!potong.length) {
+      return { galat: `Sisa Premium tidak cukup. Butuh ${hari * orang} hari.` };
+    }
+    const [g] = await tx`
+      INSERT INTO public.premium_gifts (from_id, to_id, days, slots, claimed, expires_at)
+      VALUES (${dari}, ${ke}, ${hari}, ${orang}, ${ke ? 1 : 0},
+              now() + make_interval(days => ${GIFT_BERLAKU_HARI}))
+      RETURNING id`;
+    if (ke) await tambahJamPremium(tx, ke, hari * 24 - PAJAK_GIFT_JAM);
+    return { id: String(g.id) };
+  });
+}
+
+/** Klaim satu slot. Baris gift dikunci, dan kunci utama klaim menjamin satu akun satu kali. */
+async function klaimGift(id: string, userId: string): Promise<{ jam: number } | { galat: string }> {
+  return await dbGift(async (tx) => {
+    const [g] = await tx`
+      SELECT from_id, to_id, days, slots, claimed, closed, expires_at < now() AS lewat
+        FROM public.premium_gifts WHERE id::text = ${id} FOR UPDATE`;
+    if (!g || g.to_id) return { galat: "Giveaway tidak ditemukan" };
+    if (g.from_id === userId) return { galat: "Tidak bisa klaim giveaway milik sendiri" };
+    const sudah = await tx`
+      SELECT 1 FROM public.premium_gift_claims WHERE gift_id::text = ${id} AND user_id = ${userId}`;
+    if (sudah.length) return { galat: "Kamu sudah klaim giveaway ini" };
+    if (g.closed || g.lewat) return { galat: "Giveaway sudah berakhir" };
+    if (g.claimed >= g.slots) return { galat: "Kuota giveaway sudah habis" };
+    await tx`INSERT INTO public.premium_gift_claims (gift_id, user_id) VALUES (${id}::uuid, ${userId})`;
+    await tx`UPDATE public.premium_gifts SET claimed = claimed + 1 WHERE id::text = ${id}`;
+    const jam = g.days * 24 - PAJAK_GIFT_JAM;
+    await tambahJamPremium(tx, userId, jam);
+    return { jam };
+  });
+}
+
 /** Hapus Premium penuh dari satu user: masa aktif, paket, serta badge & centang PREMIUM. */
 async function hapusPremiumUser(userId: string): Promise<boolean> {
   const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
@@ -4237,6 +4384,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const text = String(payload.body ?? "").trim();
       if (!payload.episode_slug || !text) return fail(400, "episode_slug dan body wajib");
       if (text.length > 2000) return fail(400, "Komentar terlalu panjang (maks 2000)");
+      if (text.startsWith(POLA_GIFT)) return fail(400, "Teks tidak valid");
 
       // Penulis ditentukan oleh ID token, bukan oleh `author.id` kiriman klien — jadi komentar
       // tidak bisa lagi ditulis atas nama orang lain.
@@ -6075,7 +6223,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const teks = String(payload.text ?? "").trim();
       if (!id || !teks) return fail(400, "id dan teks wajib");
       if (teks.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
-      if (/^#(imgs?|stk) /.test(teks)) return fail(400, "Teks tidak valid");
+      if (/^#(imgs?|stk|gift) /.test(teks)) return fail(400, "Teks tidak valid");
       const filter = `inbox?id=eq.${enc(id)}&from_id=eq.${enc(me.id.sub)}&kind=eq.chat`;
       const asal = await rows(`${filter}&select=body,user_id&limit=1`);
       if (!asal.length) return fail(403, "Hanya pesanmu sendiri yang bisa diedit");
@@ -6084,6 +6232,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       }
       const lama = String(asal[0].body ?? "");
       if (lama.startsWith("#stk ")) return fail(400, "Stiker tidak bisa diedit");
+      if (lama.startsWith(POLA_GIFT)) return fail(400, "Giveaway tidak bisa diedit");
       const isi = /^#imgs? /.test(lama)
         ? `${lama.split("\n")[0].replace(/^#img /, "#imgs ")}\n${teks}`
         : teks;
@@ -6505,6 +6654,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const text = String(payload.body ?? "").trim();
       if (!roomId) return fail(400, "Parameter room wajib");
       if (!text) return fail(400, "Pesan tidak boleh kosong");
+      if (text.startsWith(POLA_GIFT)) return fail(400, "Teks tidak valid");
       const batasGlobal = (text.startsWith("http") || text.startsWith("#img")) ? 2000 : 1000;
       if (text.length > batasGlobal) return fail(400, `Pesan terlalu panjang (maks ${batasGlobal})`);
 
@@ -6660,12 +6810,13 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const teks = String(payload.text ?? "").trim();
       if (!id || !teks) return fail(400, "id dan teks wajib");
       if (teks.length > 1000) return fail(400, "Pesan terlalu panjang (maks 1000)");
-      if (/^#(imgs?|stk) /.test(teks)) return fail(400, "Teks tidak valid");
+      if (/^#(imgs?|stk|gift) /.test(teks)) return fail(400, "Teks tidak valid");
       const filter = `global_messages?id=eq.${enc(id)}&user_id=eq.${enc(me.id.sub)}&deleted_at=is.null`;
       const asal = await rows(`${filter}&select=body&limit=1`);
       if (!asal.length) return fail(403, "Hanya pesanmu sendiri yang bisa diedit");
       const lama = String(asal[0].body ?? "");
       if (lama.startsWith("#stk ")) return fail(400, "Stiker tidak bisa diedit");
+      if (lama.startsWith(POLA_GIFT)) return fail(400, "Giveaway tidak bisa diedit");
       const saringan = await saringanChat();
       if (saringan.enabled && cariKataKasarDengan(teks, saringan.normal, saringan.pendek)) {
         return fail(400, "Pesan memuat kata yang tidak boleh dipakai. Tolong tulis dengan cara lain.");
@@ -7392,6 +7543,115 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
     }
 
+    if (path === "/premium/gift" && method === "GET") {
+      await siapkanSkemaGift();
+      await kembalikanGift();
+      const ids = (q.get("ids") ?? "").split(",").map((v) => v.trim())
+        .filter((v) => /^[0-9a-f-]{36}$/i.test(v)).slice(0, 50);
+      if (!ids.length) return ok({});
+      const me = await identify(req);
+      const aku = me?.sub ?? "";
+      const daftar = await dbGift((tx) => tx`
+        SELECT g.id::text AS id, g.from_id, g.days, g.slots, g.claimed, g.closed,
+               g.expires_at < now() AS lewat,
+               EXISTS (SELECT 1 FROM public.premium_gift_claims c
+                        WHERE c.gift_id = g.id AND c.user_id = ${aku}) AS diklaim
+          FROM public.premium_gifts g
+         WHERE g.to_id IS NULL AND g.id::text IN ${tx(ids)}`);
+      // deno-lint-ignore no-explicit-any
+      const hasil: Record<string, unknown> = {};
+      // deno-lint-ignore no-explicit-any
+      for (const g of daftar as any[]) {
+        hasil[g.id] = {
+          days: g.days,
+          slots: g.slots,
+          claimed: g.claimed,
+          mine: g.diklaim,
+          own: g.from_id === aku,
+          ended: g.closed || g.lewat,
+          tax_hours: PAJAK_GIFT_JAM,
+        };
+      }
+      return ok(hasil);
+    }
+
+    /** Kirim gift ke satu user (`to`), atau buat giveaway di room chat / komentar episode. */
+    if (path === "/premium/gift" && method === "POST") {
+      await siapkanSkemaGift();
+      const payload = await readBody();
+      const me = await identifyAndSave(req, { sub: payload.sub, email: payload.email });
+      if (!me) return fail(401, "Login Google diperlukan");
+      await kembalikanGift();
+
+      const hari = Number(payload.days);
+      const ke = String(payload.to ?? "").trim();
+      const room = String(payload.room ?? "").trim();
+      const episode = String(payload.episode_slug ?? "").trim();
+      const orang = ke ? 1 : Number(payload.slots);
+      if (!Number.isInteger(hari) || hari < 1 || hari > GIFT_MAKS_HARI) {
+        return fail(400, `Jumlah hari harus 1–${GIFT_MAKS_HARI}`);
+      }
+      if (!Number.isInteger(orang) || orang < 1 || orang > GIFT_MAKS_ORANG) {
+        return fail(400, `Jumlah orang harus 1–${GIFT_MAKS_ORANG}`);
+      }
+      if (ke) {
+        if (ke === me.id.sub) return fail(400, "Tidak bisa gift ke diri sendiri");
+        const ada = await rows(`users?select=id&id=eq.${enc(ke)}&limit=1`);
+        if (!ada.length) return fail(404, "Penerima tidak ditemukan");
+      } else if (room) {
+        const r = await rows(`global_rooms?select=kind,is_active&id=eq.${enc(room)}&limit=1`);
+        // deno-lint-ignore no-explicit-any
+        const info = r[0] as any;
+        if (!info || info.is_active === false) return fail(404, "Room tidak tersedia");
+        if (info.kind === "announcement") return fail(400, "Giveaway tidak bisa dibuat di Pengumuman");
+      } else if (!episode) {
+        return fail(400, "Tujuan gift belum dipilih");
+      }
+
+      const gift = await buatGift(me.id.sub, ke || null, hari, orang);
+      if ("galat" in gift) return fail(400, gift.galat);
+
+      if (ke) {
+        await pushKeUser(
+          ke,
+          `${namaTampil(me.row)} memberimu Premium`,
+          `${String(hari - PAJAK_GIFT_JAM / 24).replace(".", ",")} hari Premium sudah aktif di akunmu.`,
+          { jenis: "gift", dari: me.id.sub, ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)) },
+        ).catch(() => {});
+      } else {
+        try {
+          await rows(room ? "global_messages" : "episode_comments", {
+            method: "POST",
+            headers: REPR,
+            body: JSON.stringify(
+              room ? { room_id: room, user_id: me.id.sub, body: POLA_GIFT + gift.id, reply_id: null } : {
+                episode_slug: episode,
+                anime_slug: String(payload.anime_slug ?? ""),
+                user_id: me.id.sub,
+                parent_id: null,
+                body: POLA_GIFT + gift.id,
+              },
+            ),
+          });
+        } catch (err) {
+          // Pesannya gagal terkirim: saldo pemberi dikembalikan.
+          await kembalikanGift(gift.id);
+          throw err;
+        }
+      }
+      return ok({ ok: true, id: gift.id });
+    }
+
+    if (path === "/premium/gift/claim" && method === "POST") {
+      await siapkanSkemaGift();
+      const payload = await readBody();
+      const me = await identifyAndSave(req, { sub: payload.sub, email: payload.email });
+      if (!me) return fail(401, "Login Google diperlukan");
+      const hasil = await klaimGift(String(payload.id ?? ""), me.id.sub);
+      if ("galat" in hasil) return fail(409, hasil.galat);
+      return ok({ ok: true, hours: hasil.jam });
+    }
+
     /** Buat sesi pembayaran QRIS dinamis sesuai paket yang dipilih. */
     if (path === "/premium/checkout" && method === "POST") {
       await siapkanSkemaPremium();
@@ -7578,6 +7838,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!actorIsOwner(who)) return fail(403, "Panel Transaksi hanya dapat diakses oleh Developer Utama");
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "ID pengguna wajib diisi");
+      await siapkanSkemaGift();
+      await dbGift((tx) => tx`UPDATE public.premium_gifts SET closed = true WHERE from_id = ${userId}`);
       const ada = await hapusPremiumUser(userId);
       if (!ada) return fail(404, "Pengguna tidak ditemukan");
       return ok({ ok: true });

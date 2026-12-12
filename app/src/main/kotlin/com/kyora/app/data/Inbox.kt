@@ -585,6 +585,7 @@ fun censorImageBody(raw: String): String {
 fun ringkasPesan(raw: String, maks: Int = 90): String {
     val t = raw.trim()
     if (t.isBlank()) return "Pesan"
+    if (idGift(t) != null) return "Giveaway Premium"
     val disensor = censorImageBody(t)
     if (disensor != t) return disensor
     return if (t.length <= maks) t else t.take(maks).trimEnd() + "…"

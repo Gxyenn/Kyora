@@ -336,6 +336,17 @@ private fun ProfilIsi(
                 if (isSelf) {
                     TombolUtama("Edit Profil", KyoraIcons.Edit, Modifier.fillMaxWidth(), onEditProfile)
                 } else {
+                    var buatGift by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(false)
+                    }
+                    TombolGift("Gift Premium") { buatGift = true }
+                    if (buatGift) {
+                        DialogGift(
+                            onTutup = { buatGift = false },
+                            keUserId = profile.id,
+                            keNama = profile.displayName,
+                        )
+                    }
                     FriendProfileActions(
                         profileName = profile.displayName,
                         friend = friend,

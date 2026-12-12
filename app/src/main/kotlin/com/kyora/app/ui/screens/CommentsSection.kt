@@ -317,6 +317,23 @@ fun CommentsSection(
         }
         Spacer(Modifier.height(12.dp))
 
+        var buatGift by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        if (me != null) {
+            com.kyora.app.ui.components.TombolGift("Giveaway Premium", Modifier.padding(bottom = 8.dp)) {
+                buatGift = true
+            }
+        }
+        if (buatGift) {
+            com.kyora.app.ui.components.DialogGift(
+                onTutup = { buatGift = false },
+                episodeSlug = episodeSlug,
+                animeSlug = animeSlug.orEmpty(),
+                onTerkirim = { scope.launch { refresh() } },
+            )
+        }
+
         if (me == null) {
             LoginPrompt(onClick = onRequireLogin)
         } else if (batasTercapai) {
@@ -872,13 +889,18 @@ private fun CommentItem(
         }
 
         Spacer(Modifier.height(7.dp))
-        Text(
-            text = comment.body,
-            color = KyoraForeground,
-            fontSize = if (compact) 14.sp else 15.sp,
-            lineHeight = 21.sp,
-            modifier = Modifier.padding(start = avatarSize + 10.dp),
-        )
+        val gift = com.kyora.app.data.idGift(comment.body)
+        if (gift != null) {
+            com.kyora.app.ui.components.KartuGiveaway(gift, Modifier.padding(start = avatarSize + 10.dp))
+        } else {
+            Text(
+                text = comment.body,
+                color = KyoraForeground,
+                fontSize = if (compact) 14.sp else 15.sp,
+                lineHeight = 21.sp,
+                modifier = Modifier.padding(start = avatarSize + 10.dp),
+            )
+        }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.padding(start = avatarSize + 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (suka != null) {

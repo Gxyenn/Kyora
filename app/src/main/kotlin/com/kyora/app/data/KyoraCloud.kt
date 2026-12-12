@@ -1162,6 +1162,43 @@ class KyoraCloud {
 
     /* ---------------------------------------------------------------- premium ---- */
 
+    /** Gift ke satu user ([to]), atau giveaway di room chat / komentar episode. */
+    suspend fun kirimGift(
+        days: Int,
+        slots: Int = 1,
+        to: String = "",
+        room: String = "",
+        episodeSlug: String = "",
+        animeSlug: String = "",
+    ): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/premium/gift",
+            JSONObject().put("days", days).put("slots", slots).put("to", to).put("room", room)
+                .put("episode_slug", episodeSlug).put("anime_slug", animeSlug),
+        )
+        Unit
+    }
+
+    suspend fun statusGift(id: String): Result<StatusGift> = runCatching {
+        val o = call("GET", "/premium/gift?ids=${enc(id)}").optJSONObject("data")?.optJSONObject(id)
+            ?: throw ApiException("Giveaway tidak ditemukan")
+        StatusGift(
+            days = o.optInt("days"),
+            slots = o.optInt("slots"),
+            claimed = o.optInt("claimed"),
+            mine = o.optBoolean("mine"),
+            own = o.optBoolean("own"),
+            ended = o.optBoolean("ended"),
+            taxHours = o.optInt("tax_hours", 12),
+        )
+    }
+
+    suspend fun klaimGift(id: String): Result<Unit> = runCatching {
+        call("POST", "/premium/gift/claim", JSONObject().put("id", id))
+        Unit
+    }
+
     /** Info Premium milik sendiri, daftar paket, transaksi menunggu, dan penolakan terakhir. */
     suspend fun premiumInfo(): Result<PremiumInfo> = runCatching {
         val o = call("GET", "/premium").optJSONObject("data") ?: JSONObject()

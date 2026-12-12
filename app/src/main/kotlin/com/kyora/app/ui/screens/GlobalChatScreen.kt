@@ -196,6 +196,7 @@ fun GlobalChatScreen(
     // Polling di Pengumuman: hasil per id pesan + dialog pembuatan.
     var hasilPoll by remember { mutableStateOf<Map<String, com.kyora.app.data.HasilPoll>>(emptyMap()) }
     var buatPoll by remember { mutableStateOf(false) }
+    var buatGift by remember { mutableStateOf(false) }
 
     /**
      * Batas jumlah pesan yang dimuat di layar: **50 pesan terbaru**.
@@ -686,6 +687,26 @@ fun GlobalChatScreen(
                             onOpenProfile = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
                             onDelete = { hapus = m },
                         )
+                    } else if (com.kyora.app.data.idGift(m.body) != null) {
+                        Column {
+                            Text(
+                                (if (dariAku && aku != null) aku.displayName else m.author.displayName) + " bagi-bagi Premium",
+                                color = KyoraMutedForeground,
+                                fontSize = 11.sp,
+                                modifier = Modifier
+                                    .clickable { if (m.userId.isNotBlank()) onOpenProfile(m.userId) }
+                                    .padding(bottom = 4.dp),
+                            )
+                            com.kyora.app.ui.components.KartuGiveaway(com.kyora.app.data.idGift(m.body)!!)
+                            if (bolehHapus) {
+                                Text(
+                                    "Hapus",
+                                    color = KyoraRose,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.clickable { hapus = m }.padding(top = 4.dp),
+                                )
+                            }
+                        }
                     } else {
                         val indeksPesan = tampil.indexOf(m)
                         val sebelum = tampil.getOrNull(indeksPesan - 1)
@@ -862,6 +883,20 @@ fun GlobalChatScreen(
                                 .onFailure { galat = it.message ?: "Gagal membuat polling" }
                         }
                     },
+                )
+            }
+
+            if (room?.isAnnouncement == false && edit == null) {
+                com.kyora.app.ui.components.TombolGift("Giveaway Premium", Modifier.padding(bottom = 8.dp)) {
+                    buatGift = true
+                }
+            }
+            if (buatGift) {
+                val idRoom = room?.id ?: roomId
+                com.kyora.app.ui.components.DialogGift(
+                    onTutup = { buatGift = false },
+                    room = idRoom,
+                    onTerkirim = { scope.launch { muatPesan(idRoom) } },
                 )
             }
 
