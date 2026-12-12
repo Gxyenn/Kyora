@@ -91,7 +91,7 @@ fun ChatIconButton(
         Modifier
             .size(ukuran)
             .clip(CircleShape)
-            .background(if (aktif) Color(0xFF363B78) else Color(0xFF222746))
+            .background(KyoraPrimary.copy(alpha = if (aktif) 0.14f else 0.06f))
             .clickable(enabled = aktif, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -198,7 +198,7 @@ private fun TombolLipat(keterangan: String, putar: Float, onClick: () -> Unit) {
         Modifier
             .size(32.dp)
             .clip(CircleShape)
-            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .background(KyoraPrimary.copy(alpha = 0.14f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -222,7 +222,7 @@ fun ChatKosong(judul: String, keterangan: String) {
             Modifier
                 .size(76.dp)
                 .clip(CircleShape)
-                .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                .background(KyoraPrimary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

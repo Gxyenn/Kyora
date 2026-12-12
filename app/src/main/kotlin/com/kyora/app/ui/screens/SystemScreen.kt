@@ -153,7 +153,7 @@ private fun SystemCard(item: InboxItem) {
                 Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                    .background(KyoraPrimary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -180,7 +180,7 @@ private fun SystemCard(item: InboxItem) {
                         fontWeight = FontWeight.Black,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                            .background(KyoraPrimary.copy(alpha = 0.13f))
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }

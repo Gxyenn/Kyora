@@ -635,7 +635,7 @@ private fun GenrePil(label: String, aksen: Boolean = false, onClick: () -> Unit)
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraSecondary)
+            .background(Color.White.copy(alpha = 0.11f))
             .clickable { onClick() }
             .padding(horizontal = 13.dp, vertical = 6.dp),
     )
@@ -875,7 +875,7 @@ private fun DetailTopBar(
                     Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(com.kyora.app.ui.theme.KyoraSecondary)
+                        .background(Color.White.copy(alpha = 0.14f))
                         .clickable { onInfo() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -979,7 +979,7 @@ private fun CollapsibleRail(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                    .background(KyoraPrimary.copy(alpha = 0.15f))
                     .padding(horizontal = 9.dp, vertical = 2.dp),
             )
             Spacer(Modifier.weight(1f))
@@ -1589,7 +1589,7 @@ private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit,
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .background(KyoraPrimary.copy(alpha = 0.12f))
             .clickable { onClick() }
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,

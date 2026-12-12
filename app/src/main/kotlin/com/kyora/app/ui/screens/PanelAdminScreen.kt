@@ -438,7 +438,7 @@ fun PanelAdminScreen(
                                     .fillMaxWidth()
                                     .padding(vertical = 3.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                                    .background(KyoraPrimary.copy(alpha = 0.08f))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -458,7 +458,7 @@ fun PanelAdminScreen(
                                     color = KyoraPrimary, fontSize = 8.sp, fontWeight = FontWeight.Black,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                                        .background(KyoraPrimary.copy(alpha = 0.14f))
                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))

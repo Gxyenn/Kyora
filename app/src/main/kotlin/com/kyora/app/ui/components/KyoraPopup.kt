@@ -95,7 +95,7 @@ fun Modifier.permukaanPopup(): Modifier {
     return this
         .clip(RoundedCornerShape(28.dp))
         .background(KyoraSheetSurface)
-        .background(com.kyora.app.ui.theme.KyoraSecondary)
+        .background(Color.White.copy(alpha = 0.06f))
 }
 
 /** Garis kecil di puncak popup dan sheet — netral, tanpa warna aksen. */

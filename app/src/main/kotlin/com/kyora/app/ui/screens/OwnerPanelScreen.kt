@@ -878,7 +878,7 @@ fun OwnerPanelScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         // Perbaikan #1: kartu berfoto berbingkai — tidak dipotong.
-                                        .background(com.kyora.app.ui.theme.KyoraTagIsi, RoundedCornerShape(12.dp))
+                                        .background(KyoraPrimary.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                                         .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1096,7 +1096,7 @@ fun OwnerPanelScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xFF1D213D))
+                                        .background(Color(0x0DFFFFFF))
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -1155,7 +1155,7 @@ fun OwnerPanelScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                                    .background(KyoraPrimary.copy(alpha = 0.12f))
                                     .clickable { sosialLinks = sosialLinks + SocialLink() }
                                     .padding(vertical = 11.dp),
                                 horizontalArrangement = Arrangement.Center,
@@ -1755,7 +1755,7 @@ private fun QuickAction(
             Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                .background(KyoraPrimary.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(19.dp))
@@ -1805,8 +1805,8 @@ private fun PanelField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = KyoraForeground,
             unfocusedTextColor = KyoraForeground,
-            focusedContainerColor = Color(0xFF2A3054),
-            unfocusedContainerColor = Color(0xFF2A3054),
+            focusedContainerColor = Color(0x14FFFFFF),
+            unfocusedContainerColor = Color(0x14FFFFFF),
             focusedBorderColor = KyoraPrimary.copy(alpha = 0.6f),
             unfocusedBorderColor = Color(0x24FFFFFF),
             cursorColor = KyoraPrimary,

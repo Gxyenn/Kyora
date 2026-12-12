@@ -35,12 +35,17 @@ data class Aksen(
 val KATALOG_AKSEN: List<Aksen> = listOf(
     Aksen(
         "kyora", "Kyora (bawaan)",
-        // Periwinkle pekat (tanpa transparansi): tombol & tab aktif, pil ungu tua, teks/ikon terang.
+        // Violet khas Kyora — TIDAK dicampur putih ataupun hitam. Ujung gradien memakai
+        // **putih transparan** (alpha rendah), bukan ungu pucat hasil campuran putih: begitu
+        // digambar di atas latar gelap, gradiennya menyatu lembut dan ungunya tetap murni.
+        // v2.82: ungu kebiruan (indigo-periwinkle), minimalis & transparan. `primary` (teks/ikon)
+        // periwinkle lembut; isian aksi (`actionFrom`, `bannerFrom`, `chatFrom`) indigo TEMBUS
+        // PANDANG, dengan semburat putih tipis yang ditambahkan di KyoraPrimaryBrush.
         primary = 0xFF958CFF.toInt(),
-        glowTop = 0xFF4C46A6.toInt(), glowBottom = 0xFF7067FE.toInt(),
-        actionFrom = 0xFF7067FE.toInt(), actionTo = 0xFFB4AEFF.toInt(),
-        bannerFrom = 0xFF4C46A6.toInt(), bannerTo = 0xFF363B78.toInt(),
-        chatFrom = 0xFF6A62E0.toInt(), chatTo = 0xFF857FFD.toInt(),
+        glowTop = 0xFF3730A3.toInt(), glowBottom = 0xFF6C74F0.toInt(),
+        actionFrom = 0xFF7067FE.toInt(), actionTo = 0x40FFFFFF.toInt(),
+        bannerFrom = 0x666C74F0.toInt(), bannerTo = 0x26FFFFFF.toInt(),
+        chatFrom = 0x996C74F0.toInt(), chatTo = 0x40FFFFFF.toInt(),
     ),
     Aksen(
         "hutan", "Hutan Pinus",

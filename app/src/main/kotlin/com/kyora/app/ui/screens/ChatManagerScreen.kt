@@ -495,7 +495,7 @@ fun ChatManagerScreen(
                                 .fillMaxWidth()
                                 .padding(vertical = 5.dp)
                                 .clip(RoundedCornerShape(24.dp))
-                                .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                                .background(KyoraPrimary.copy(alpha = 0.14f))
                                 .clickable { tabAktif = TAB_TEMAN }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -668,7 +668,7 @@ fun ChatManagerScreen(
                                 Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(11.dp))
-                                    .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                                    .background(KyoraPrimary.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -747,7 +747,7 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
             Modifier
                 .size(50.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                .background(KyoraPrimary.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -774,7 +774,7 @@ private fun BarisSystem(unread: Int, onClick: () -> Unit) {
                     fontWeight = FontWeight.Black,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                        .background(KyoraPrimary.copy(alpha = 0.14f))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }

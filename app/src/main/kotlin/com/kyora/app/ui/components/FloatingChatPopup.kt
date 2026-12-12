@@ -333,7 +333,7 @@ private fun FloatingChatBubbleButton(
                 .size(44.dp)
                 .clip(bentuk)
                 // Dasar beku: membuat kaca tidak terlalu transparan di atas daftar/poster.
-                .background(GlassSurface)
+                .background(GlassSurface.copy(alpha = 0.62f))
                 // Putih transparan khas kartu kaca Kyora.
                 .background(KacaCairIsi)
                 .semantics { semanticsOnClick(label = "Buka popup chat") { klikTerbaru(); true } }
@@ -361,7 +361,7 @@ private fun FloatingChatBubbleButton(
                     .widthIn(min = 18.dp)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraRose)
-                    .border(1.5.dp, Color(0xFF161A33), RoundedCornerShape(50))
+                    .border(1.5.dp, Color(0xFF12172A), RoundedCornerShape(50))
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -405,7 +405,7 @@ private fun TabMunculkanIkon(
                 .height(40.dp)
                 .width(16.dp)
                 .clip(bentuk)
-                .background(GlassSurface)
+                .background(GlassSurface.copy(alpha = 0.62f))
                 .background(KacaCairIsi),
             contentAlignment = Alignment.Center,
         ) {

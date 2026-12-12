@@ -42,7 +42,7 @@ val KyoraForeground = Color(0xFFF5F4F8)
  * Sekarang putih 8% sehingga latar halaman (dan semburat warnanya) tetap terlihat menembus —
  * bahasa yang sama dengan pil statistik & panel menu di Profil.
  */
-var KyoraCard = Color(0xFF222746)
+var KyoraCard = Color(0x1AFFFFFF)
     private set
 val KyoraCardForeground = Color(0xFFF5F4F8)
 // Warna aksen utama kini DINAMIS: berubah otomatis mengikuti pilihan aksen pengguna
@@ -57,11 +57,11 @@ val KyoraPrimary: Color
 val KyoraAksiIsi: Color
     get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
 val KyoraPrimaryForeground = Color(0xFFFFFFFF)
-val KyoraSecondary = Color(0xFF2F355C)
+val KyoraSecondary = Color(0x1FFFFFFF)
 val KyoraSecondaryForeground = Color(0xFFD8D4E4)
-val KyoraMuted = Color(0xFF2F355C)
+val KyoraMuted = Color(0x1FFFFFFF)
 
-var KyoraMutedForeground = Color(0xFFBDBAC8)
+var KyoraMutedForeground = Color(0xFFA1ADC4)
     private set
 
 /**
@@ -70,9 +70,9 @@ var KyoraMutedForeground = Color(0xFFBDBAC8)
  * Gelembung pesan sendiri dan cahaya latar chat memakai warna ini. Karena seluruh aplikasi
  * beraksen violet, warna ini menyatu dengan sisa antarmuka, bukan warna terpisah.
  */
-val KyoraChatFrom = Color(0xFF6A62E0)
+val KyoraChatFrom = Color(0x996C74F0)
 val KyoraChatTo = KyoraChatFrom
-val KyoraChatAccent = Color(0xFFA9A2FF)
+val KyoraChatAccent = Color(0xFF9AA6FF)
 
 val KyoraAccent: Color
     get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary.toInt())
@@ -93,10 +93,10 @@ val KyoraVioletSoft: Color
 val KyoraAccentForeground = Color(0xFF1A1030)
 val KyoraDestructive = Color(0xFFEF4444)
 /** Dipakai sebagai warna ISIAN (track, chip nonaktif) — bukan garis tepi. */
-var KyoraBorder = Color(0xFF3A4068)
+var KyoraBorder = Color(0x24FFFFFF)
     private set
-val KyoraInput = Color(0xFF2A3054)
-val KyoraRing = Color(0xFF958CFF)
+val KyoraInput = Color(0x1AFFFFFF)
+val KyoraRing = Color(0xFF9AA6FF)
 
 /** Warna aksen tambahan. */
 val KyoraGold = Color(0xFFF5B301)
@@ -120,12 +120,13 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  * tanpa menyatu dengan halaman.
  */
 val KyoraSheetSurface: Color
-    get() = Color(0xFF1E2342)
+    // Tembus pandang hanya bila latarnya bisa diburamkan (Android 12+); selain itu dibuat pekat.
+    get() = if (android.os.Build.VERSION.SDK_INT >= 31) LatarAtas.copy(alpha = 0.70f) else LatarAtas.copy(alpha = 0.95f)
 val KyoraSheetBorder = Color.Transparent
 
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
 val GlassSurface = LatarAtas
-val GlassSurfaceSoft = Color(0xFF2F355C)
+val GlassSurfaceSoft = Color(0x24FFFFFF)
 val GlassNavSurface = LatarAtas
 val GlassBorder = Color.Transparent
 
@@ -140,10 +141,10 @@ val GlassBorder = Color.Transparent
  * ══════════════════════════════════════════════════════════════════════════════════════════ */
 
 /** Ungu paling gelap untuk semburat permukaan — terbaca di atas hitam tanpa menerangi konten. */
-val KyoraSurfaceTint = Color(0xFF222746)
+val KyoraSurfaceTint = Color(0x14FFFFFF)
 
 /** Warna semburat latar: violet gelap, senada aksen. */
-val KyoraGlowTop = Color(0xFF4C46A6)
+val KyoraGlowTop = Color(0xFF3730A3)
 val KyoraGlowBottom = KyoraGlowTop
 
 /** Hairline putih untuk tepi kartu kaca — 8–15% saja, sesuai referensi. Netral, tanpa rona biru. */
@@ -151,7 +152,7 @@ val KyoraHairline = Color.Transparent
 val KyoraHairlineSoft = Color.Transparent
 
 /** Gradien banner/hero: violet bercahaya (kiri → kanan). */
-val KyoraBannerFrom = Color(0xFF4C46A6)
+val KyoraBannerFrom = Color(0x666C74F0)
 val KyoraBannerMid = KyoraBannerFrom
 val KyoraBannerTo = KyoraBannerFrom
 
@@ -181,9 +182,9 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
     // terasa berbeda tanpa kembali menjadi blok gelap.
     // Surface solid (bukan kaca tembus) dengan semburat aksen tipis; tanpa garis tepi.
     // Glassmorphism: permukaan putih tembus pandang yang NETRAL — tidak lagi diwarnai aksen.
-    KyoraCard = Color(0xFF222746)
-    KyoraBorder = Color(0xFF3A4068)
-    KyoraMutedForeground = Color(0xFFBDBAC8)
+    KyoraCard = Color(0x1AFFFFFF)
+    KyoraBorder = Color(0x24FFFFFF)
+    KyoraMutedForeground = Color(0xFFAAB4C8)
 }
 
 /**
@@ -193,19 +194,19 @@ fun turunkanWarnaPermukaan(aksen: Aksen) {
  * jadi panelnya dibuat padat: kartu `PanelGelap` menampung baris-baris `PanelIsi` yang sedikit
  * lebih terang. Ini satu-satunya keluarga warna yang sengaja tidak memakai kaca putih transparan.
  */
-val PanelGelap = Color(0xFF1D213D)
-val PanelIsi = Color(0xFF2A3054)
+val PanelGelap = Color(0x1AFFFFFF)
+val PanelIsi = Color(0x14FFFFFF)
 val PanelGaris = Color.Transparent
 
 /** Permukaan kaca: putih tembus pandang di atas latar Kyora, dengan garis tepi tipis. */
-val KacaIsi = Color(0xFF222746)
+val KacaIsi = Color(0x1AFFFFFF)
 val KacaGaris = Color.Transparent
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
 val KacaDialog = LatarAtas
 
 /** Isian kolom teks di dalam popup: sedikit lebih terang dari [KacaDialog] supaya batasnya jelas. */
-val KyoraKolomPopup = Color(0xFF2A3054)
+val KyoraKolomPopup = Color(0x17FFFFFF)
 
 /** Biru pekat polos untuk isi popup: tombol, ikon, dan penanda. Tanpa gradien atau kilap putih. */
 /** Garis lembut khusus kontrol form (checkbox, kolom isian) — satu-satunya tempat garis dipakai. */
@@ -213,17 +214,14 @@ val KyoraGarisForm = Color(0x40FFFFFF)
 
 /** Tag/label kecil di dalam kartu (ONA, Tayang, Episode, skor): kapsul semburat ungu tipis. */
 val KyoraTagIsi: Color
-    get() = Color(0xFF363B78)
+    get() = Color(0xFF413364)
 val KyoraTagTeks: Color
     get() = Color(0xFFF1EFFF)
 
 val KyoraBiruPopup: Color
     get() = KyoraAksiIsi
 
-/**
- * Palet gradien ikon — satu keluarga ungu (periwinkle → violet) supaya senada dengan aksen,
- * dipilih stabil dari teks sehingga satu fitur selalu sewarna.
- */
+/** Palet gradien ikon: satu keluarga periwinkle–violet, dipilih stabil dari teks. */
 val PaletGradien: List<List<Color>> = listOf(
     listOf(Color(0xFF958CFF), Color(0xFF6359EE)), // periwinkle (utama)
     listOf(Color(0xFFB4AEFF), Color(0xFF857FFD)), // lavender
@@ -246,15 +244,13 @@ val KacaGarisBrush: androidx.compose.ui.graphics.Brush = KacaCairGaris
  */
 val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
     get() {
-        val aksen = com.kyora.app.ui.theme.StyleStore.aktif.value.aksen
-        return androidx.compose.ui.graphics.Brush.linearGradient(
-            listOf(Color(0xFF857FFD), Color(aksen.actionFrom)),
-        )
+        val dasar = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
+        return androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF857FFD), dasar))
     }
 
 /** Isian keadaan **terpilih** (tab, chip): biru tipis di atas warna malam, bukan blok penuh. */
 val KyoraPilihanBrush: androidx.compose.ui.graphics.Brush
-    get() = androidx.compose.ui.graphics.SolidColor(Color(0xFF363B78))
+    get() = androidx.compose.ui.graphics.SolidColor(Color(0xFF413364))
 
 /** Gradien ikon diagonal dua warna, tanpa kilau putih. */
 fun kilapBrush(c: List<Color>): androidx.compose.ui.graphics.Brush =

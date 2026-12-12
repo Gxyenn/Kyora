@@ -98,7 +98,7 @@ private fun ChipBonusXp(teks: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .background(KyoraPrimary.copy(alpha = 0.16f))
             .padding(start = 9.dp, end = 13.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -166,7 +166,7 @@ fun TombolGift(
         Row(
             modifier
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                .background(KyoraPrimary.copy(alpha = 0.16f))
                 .clickable { onClick() }
                 .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -215,7 +215,7 @@ fun PopupGift(pengirim: String, status: StatusGift, keAtas: Boolean, modifier: M
     Row(
         modifier
             .clip(bentuk)
-            .background(Color(0xFF1E2342))
+            .background(Color(0xF21A1426))
             .borderKilau(bentuk, 1.5.dp)
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
@@ -317,7 +317,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(com.kyora.app.ui.theme.KyoraSecondary)
+                    .background(Color.White.copy(alpha = 0.08f))
                     .padding(horizontal = 12.dp, vertical = 9.dp),
             )
         }
@@ -328,7 +328,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KyoraSecondary),
+                    .background(Color.White.copy(alpha = 0.10f)),
             ) {
                 Box(
                     Modifier
@@ -356,7 +356,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KyoraSecondary)
+                    .background(Color.White.copy(alpha = 0.10f))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -527,7 +527,7 @@ fun DialogGift(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                        .background(KyoraPrimary.copy(alpha = 0.14f))
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -564,7 +564,7 @@ fun DialogGift(
                             listOf(0, 3, 5, 10).forEach { d ->
                                 TombolPil(
                                     label = if (d == 0) "Tanpa" else "${d}s",
-                                    latar = if (jeda == d) KyoraPrimary else Color(0xFF2A3054),
+                                    latar = if (jeda == d) KyoraPrimary else Color(0x14FFFFFF),
                                     modifier = Modifier.weight(1f),
                                 ) { jeda = d }
                             }
@@ -576,7 +576,7 @@ fun DialogGift(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF222746))
+                        .background(Color(0x12FFFFFF))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -734,7 +734,7 @@ private fun IsianAngka(
                         .clip(RoundedCornerShape(50))
                         .then(
                             if (aktif) Modifier.background(KyoraPrimaryBrush)
-                            else Modifier.background(Color(0xFF2A3054)),
+                            else Modifier.background(Color(0x14FFFFFF)),
                         )
                         .clickable { onUbah("$p") }
                         .padding(horizontal = 14.dp),

@@ -710,7 +710,7 @@ private fun DownloadEntryRow(
             Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                .background(KyoraPrimary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -941,7 +941,7 @@ private fun NoStreamPanel(onRetry: () -> Unit) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(com.kyora.app.ui.theme.KyoraSecondary)
+                .background(Color.White.copy(alpha = 0.14f))
                 .clickable { onRetry() }
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
@@ -1093,7 +1093,7 @@ private fun WatchCommentsHeaderSkeleton() {
             Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                .background(KyoraPrimary.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

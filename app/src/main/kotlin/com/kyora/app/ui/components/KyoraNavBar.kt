@@ -55,8 +55,8 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
     PROFILE("profile", "Profil", KyoraIcons.Person),
 }
 
-/** Warna latar navbar beranda: #1E2342, solid. */
-val WarnaNavBar = Color(0xFF1E2342)
+/** Warna latar navbar beranda: #1C1A24, solid. */
+val WarnaNavBar = Color(0xFF1C1A24)
 
 /**
  * Navbar bawah melayang bergaya "dok".
@@ -80,7 +80,7 @@ fun KyoraNavBar(
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        // Warna solid #1E2342 — tanpa kilau/blur kaca dan tanpa semburat ungu.
+        // Warna solid #1C1A24 — tanpa kilau/blur kaca dan tanpa semburat ungu.
         Box(
             modifier = Modifier
                 .fillMaxWidth()

@@ -342,7 +342,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                     .width(112.dp)
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF353B63)),
+                    .background(Color.White.copy(alpha = 0.1f)),
             ) {
                 Box(
                     Modifier
@@ -509,7 +509,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(com.kyora.app.ui.theme.KyoraSecondary),
+                    .background(Color.White.copy(alpha = 0.08f)),
             ) {
                 Box(
                     Modifier
@@ -586,7 +586,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                             Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                                .background(KyoraPrimary.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(

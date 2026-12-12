@@ -278,7 +278,7 @@ fun CommentsSection(
                 Modifier
                     .size(30.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                    .background(KyoraPrimary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -855,7 +855,7 @@ private fun CommentItem(
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                            .background(KyoraPrimary.copy(alpha = 0.10f))
                             .clickable(enabled = onJumpTo != null && comment.parentId != null) {
                                 comment.parentId?.let { onJumpTo?.invoke(it) }
                             }
@@ -962,7 +962,7 @@ private fun ReplyToggle(expanded: Boolean, count: Int, onClick: () -> Unit, inde
         Modifier
             .padding(start = (52 + indent).dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .background(KyoraPrimary.copy(alpha = 0.07f))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1094,7 +1094,7 @@ private fun Composer(
                     Modifier
                         .padding(top = 2.dp, bottom = 4.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                        .background(KyoraPrimary.copy(alpha = 0.12f))
                         .padding(
                             start = 8.dp,
                             end = if (onCancelReply != null) 2.dp else 8.dp,

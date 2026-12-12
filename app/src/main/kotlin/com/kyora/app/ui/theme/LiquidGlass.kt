@@ -87,4 +87,4 @@ fun Modifier.liquidKaca(
     terang: Float = 1f,
 ): Modifier = this
     .clip(shape)
-    .background(androidx.compose.ui.graphics.lerp(Color(0xFF222746), Color.White, (0.06f * (terang - 1f)).coerceIn(0f, 0.2f)))
+    .background(Color.White.copy(alpha = (0.10f * terang).coerceAtMost(1f)))

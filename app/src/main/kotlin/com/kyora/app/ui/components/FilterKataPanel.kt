@@ -162,7 +162,7 @@ fun FilterKataPanel() {
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                    .background(KyoraPrimary.copy(alpha = 0.07f))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 BasicTextField(
@@ -192,7 +192,7 @@ fun FilterKataPanel() {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (kataBaru.isNotBlank()) androidx.compose.ui.graphics.Color(0xFF363B78) else androidx.compose.ui.graphics.Color(0xFF222746))
+                    .background(KyoraPrimary.copy(alpha = if (kataBaru.isNotBlank()) 0.14f else 0.06f))
                     .clickable(enabled = kataBaru.isNotBlank()) {
                         val kata = kataBaru.trim().lowercase()
                         if (kata.isNotBlank() && !tambahan.any { it.equals(kata, true) }) {
@@ -214,7 +214,7 @@ fun FilterKataPanel() {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+                            .background(KyoraPrimary.copy(alpha = 0.14f))
                             .padding(start = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

@@ -130,7 +130,7 @@ fun LencanaPremium(modifier: Modifier = Modifier) {
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(com.kyora.app.ui.theme.KyoraTagIsi)
+            .background(KyoraPrimary.copy(alpha = 0.22f))
             .padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

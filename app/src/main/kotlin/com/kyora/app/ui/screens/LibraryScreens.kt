@@ -341,7 +341,7 @@ private fun HistoryRow(
                 .padding(end = 12.dp)
                 .size(40.dp)
                 .clip(RoundedCornerShape(13.dp))
-                .background(com.kyora.app.ui.theme.KyoraTagIsi),
+                .background(KyoraPrimary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
