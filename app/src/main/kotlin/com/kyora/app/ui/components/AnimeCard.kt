@@ -264,8 +264,8 @@ fun AnimeListRow(
             Modifier
                 .weight(1f)
                 .heightIn(min = LIST_POSTER_H)
-                .padding(start = 12.dp, end = 12.dp, top = if (kompak) 9.dp else 10.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (kompak) 4.dp else 5.dp),
+                .padding(start = 12.dp, end = 12.dp, top = if (kompak) 9.dp else 6.dp, bottom = if (kompak) 10.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (kompak) 4.dp else 3.dp),
         ) {
             val status = anime.status?.takeIf { it.isNotBlank() }
             val tanggal = anime.tanggal?.takeIf { it.isNotBlank() }
@@ -274,7 +274,7 @@ fun AnimeListRow(
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (kompak) 6.dp else 4.dp),
                 ) {
                     relasi?.let { CardInfoTag(it.trim(), kecil = kompak) }
                     jumlahEps?.let { CardInfoTag(it, kecil = kompak) }
@@ -293,7 +293,7 @@ fun AnimeListRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (anime.genres.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (kompak) 6.dp else 4.dp)) {
                     anime.genres.take(2).forEach { CardInfoTag(it, netral = true, kecil = kompak) }
                 }
             }
@@ -305,27 +305,27 @@ fun AnimeListRow(
                         Text(
                             it,
                             color = KyoraMutedForeground,
-                            fontSize = if (kompak) 11.5.sp else 12.5.sp,
+                            fontSize = if (kompak) 11.5.sp else 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                     if (studio != null && skor != null) {
-                        Text("  •  ", color = KyoraMutedForeground, fontSize = if (kompak) 11.5.sp else 12.5.sp)
+                        Text("  •  ", color = KyoraMutedForeground, fontSize = if (kompak) 11.5.sp else 11.sp)
                     }
                     skor?.let {
                         Icon(
                             KyoraIcons.Star,
                             contentDescription = "Skor",
                             tint = KyoraGold,
-                            modifier = Modifier.size(if (kompak) 12.dp else 14.dp),
+                            modifier = Modifier.size(if (kompak) 12.dp else 12.dp),
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             formatScore(it),
                             color = KyoraForeground,
-                            fontSize = if (kompak) 11.5.sp else 12.5.sp,
+                            fontSize = if (kompak) 11.5.sp else 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -335,8 +335,8 @@ fun AnimeListRow(
                 Text(
                     it,
                     color = KyoraMutedForeground,
-                    fontSize = if (kompak) 11.5.sp else 12.5.sp,
-                    lineHeight = if (kompak) 16.sp else 18.sp,
+                    fontSize = if (kompak) 11.5.sp else 11.sp,
+                    lineHeight = if (kompak) 16.sp else 15.sp,
                     maxLines = if (kompak) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -351,13 +351,13 @@ private fun CardInfoTag(text: String, netral: Boolean = false, kecil: Boolean = 
     Text(
         text,
         color = if (netral) KyoraMutedForeground else com.kyora.app.ui.theme.KyoraTagTeks,
-        fontSize = if (kecil) 9.5.sp else 10.5.sp,
+        fontSize = if (kecil) 9.5.sp else 9.5.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(com.kyora.app.ui.theme.KyoraTagIsi)
-            .padding(horizontal = if (kecil) 8.dp else 10.dp, vertical = if (kecil) 2.dp else 3.dp),
+            .padding(horizontal = if (kecil) 8.dp else 7.dp, vertical = 2.dp),
     )
 }
 
