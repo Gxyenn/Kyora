@@ -58,7 +58,6 @@ import com.kyora.app.ui.screens.IkonRelasi
 import com.kyora.app.ui.screens.PetaAfinitas
 import com.kyora.app.ui.screens.BarisChipJenis
 import com.kyora.app.ui.screens.PilihJenis
-import com.kyora.app.ui.screens.bingkaiMewah
 import com.kyora.app.ui.screens.keNode
 import com.kyora.app.ui.screens.nodeKosong
 import com.kyora.app.ui.screens.warna
@@ -428,8 +427,8 @@ private fun ProfilIsi(
     }
 }
 
-/** Warna kartu halaman profil: gelap netral, tanpa semburat ungu. */
-private val PERMUKAAN_PROFIL = Color(0xF21B1A24)
+/** Kartu halaman profil: kaca putih tipis, sama dengan kartu lain di aplikasi. */
+private val PERMUKAAN_PROFIL = Color(0x1AFFFFFF)
 private val ISIAN_PROFIL = Color(0x12FFFFFF)
 
 /** Melebarkan isi melewati jarak tepi [tepi] milik induknya, kiri dan kanan. */
@@ -450,7 +449,6 @@ private fun KartuPasangan(profile: PublicProfile, pasangan: AffinityEntry, onCli
             .fillMaxWidth()
             .clip(bentuk)
             .background(Brush.linearGradient(listOf(pink.copy(alpha = 0.26f), pink.copy(alpha = 0.08f))))
-            .border(1.dp, pink.copy(alpha = 0.30f), bentuk)
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -704,7 +702,6 @@ private fun AffinityProfileSection(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .bingkaiMewah(aksen = pink, bentuk = bentuk, tebal = 1.5.dp, cahaya = 12.dp)
             .clip(bentuk)
             .background(Brush.verticalGradient(listOf(pink.copy(alpha = 0.22f), pink.copy(alpha = 0.05f), KyoraCard)))
             .padding(top = 13.dp, bottom = 12.dp),

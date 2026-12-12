@@ -1,5 +1,19 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraSheetSurface
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import android.os.Build
 import com.kyora.app.ui.theme.KyoraBiruPopup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,22 +47,55 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.kyora.app.ui.theme.KacaDialog
-import com.kyora.app.ui.theme.KyoraGarisPopup
 import com.kyora.app.ui.theme.KyoraKolomPopup
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.kyora.app.ui.theme.KyoraSecondary
 
+/** Jumlah popup/sheet yang sedang terbuka; dibaca akar aplikasi untuk memburamkan latarnya. */
+object KaburPopup {
+    var terbuka by mutableIntStateOf(0)
+}
+
 /**
- * Permukaan bersama semua popup: hitam keunguan pekat, sudut besar, dan bingkai ungu tipis.
+ * Dipanggil dari dalam popup/sheet: memburamkan halaman di belakangnya selama popup tampil dan
+ * meringankan peredupan bawaan dialog supaya efek kacanya terlihat.
+ */
+@Composable
+fun EfekKaburPopup() {
+    DisposableEffect(Unit) {
+        KaburPopup.terbuka++
+        onDispose { KaburPopup.terbuka-- }
+    }
+    val tampilan = LocalView.current
+    SideEffect { (tampilan.parent as? DialogWindowProvider)?.window?.setDimAmount(0.32f) }
+}
+
+/** Pasang di akar aplikasi. Blur GPU baru tersedia di Android 12+. */
+@Composable
+fun Modifier.kaburSaatPopup(): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
+    val radius = animateFloatAsState(
+        targetValue = if (KaburPopup.terbuka > 0) 18f else 0f,
+        animationSpec = tween(220),
+        label = "kaburPopup",
+    )
+    return graphicsLayer {
+        val r = radius.value.dp.toPx()
+        renderEffect = if (r > 0.5f) BlurEffect(r, r, TileMode.Clamp) else null
+    }
+}
+
+/**
+ * Permukaan bersama semua popup: kaca transparan bersemburat ungu, tanpa garis tepi.
  * Dipasang sebelum `padding` pemanggil.
  */
+@Composable
 fun Modifier.permukaanPopup(): Modifier {
-    val bentuk = RoundedCornerShape(28.dp)
+    EfekKaburPopup()
     return this
-        .clip(bentuk)
-        .background(KacaDialog)
-        .border(1.dp, KyoraGarisPopup, bentuk)
+        .clip(RoundedCornerShape(28.dp))
+        .background(KyoraSheetSurface)
+        .background(Color.White.copy(alpha = 0.06f))
 }
 
 /** Garis kecil di puncak popup dan sheet — netral, tanpa warna aksen. */
@@ -166,8 +213,8 @@ private fun TombolPopup(latar: Color, modifier: Modifier, isi: @Composable () ->
 fun warnaKolomPopup() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = KyoraKolomPopup,
     unfocusedContainerColor = KyoraKolomPopup,
-    focusedBorderColor = com.kyora.app.ui.theme.KyoraPrimary,
-    unfocusedBorderColor = KyoraGarisPopup,
+    focusedBorderColor = Color.Transparent,
+    unfocusedBorderColor = Color.Transparent,
     focusedTextColor = KyoraForeground,
     unfocusedTextColor = KyoraForeground,
     focusedLabelColor = com.kyora.app.ui.theme.KyoraPrimary,

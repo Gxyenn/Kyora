@@ -103,7 +103,9 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  * Sedikit terangkat dari latar dan diberi garis tipis supaya panelnya tetap terlihat,
  * tanpa menyatu dengan halaman.
  */
-val KyoraSheetSurface = Color(0xFF110C1F)
+val KyoraSheetSurface: Color
+    // Tembus pandang hanya bila latarnya bisa diburamkan (Android 12+); selain itu dibuat pekat.
+    get() = if (android.os.Build.VERSION.SDK_INT >= 31) Color(0xB31C1630) else Color(0xF21C1630)
 val KyoraSheetBorder = Color.Transparent
 
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
@@ -188,11 +190,7 @@ val KacaGaris = Color.Transparent
 val KacaDialog = Color(0xFF110C1F)
 
 /** Isian kolom teks di dalam popup: sedikit lebih terang dari [KacaDialog] supaya batasnya jelas. */
-val KyoraKolomPopup = Color(0xFF1E1734)
-
-/** Garis tepi popup: ungu tipis supaya panel hitam tidak menyatu dengan latar. */
-val KyoraGarisPopup: Color
-    get() = KyoraPrimary.copy(alpha = 0.22f)
+val KyoraKolomPopup = Color(0x17FFFFFF)
 
 /** Biru pekat polos untuk isi popup: tombol, ikon, dan penanda. Tanpa gradien atau kilap putih. */
 /** Garis lembut khusus kontrol form (checkbox, kolom isian) — satu-satunya tempat garis dipakai. */

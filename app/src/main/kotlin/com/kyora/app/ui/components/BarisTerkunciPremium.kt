@@ -1,12 +1,11 @@
 package com.kyora.app.ui.components
 
+import com.kyora.app.ui.theme.KyoraCard
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import com.kyora.app.ui.theme.KyoraTagTeks
 import com.kyora.app.ui.theme.KyoraPrimaryBrush
 import com.kyora.app.ui.theme.KyoraPrimary
-import com.kyora.app.ui.theme.KyoraGarisPopup
-import com.kyora.app.ui.theme.KacaDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,10 +61,9 @@ fun BarisTerkunciPremium(
         modifier
             .fillMaxWidth()
             .clip(bentuk)
-            .background(KacaDialog)
+            .background(KyoraCard)
             // Semburat aksen dari kiri atas supaya terasa satu keluarga dengan banner Premium.
             .background(Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.24f), Color.Transparent)))
-            .border(1.dp, KyoraGarisPopup, bentuk)
             .clickable(onClick = onClick)
             .padding(13.dp),
         verticalAlignment = Alignment.CenterVertically,

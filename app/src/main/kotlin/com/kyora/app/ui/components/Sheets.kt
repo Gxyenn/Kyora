@@ -68,9 +68,10 @@ fun KyoraSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = if (latarKyora) com.kyora.app.ui.theme.KyoraBackground else KyoraSheetSurface,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        scrimColor = Color.Black.copy(alpha = 0.66f),
+        scrimColor = Color.Black.copy(alpha = 0.34f),
         dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
     ) {
+        com.kyora.app.ui.components.EfekKaburPopup()
         Column(
             Modifier
                 .fillMaxWidth()

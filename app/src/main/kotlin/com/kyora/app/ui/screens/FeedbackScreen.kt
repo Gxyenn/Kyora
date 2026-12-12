@@ -170,6 +170,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         dragHandle = null,
     ) {
+        com.kyora.app.ui.components.EfekKaburPopup()
         Column(
             Modifier
                 .fillMaxWidth()

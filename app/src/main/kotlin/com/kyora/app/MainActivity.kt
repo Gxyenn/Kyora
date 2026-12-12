@@ -1,5 +1,6 @@
 package com.kyora.app
 
+import com.kyora.app.ui.components.kaburSaatPopup
 import android.widget.Toast
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -427,7 +428,7 @@ private fun KyoraApp() {
     val bolehLatarPremium = repo.punyaAksesPremium()
     val idTemaLatarAktif = if (bolehLatarPremium) gayaSekarang.idTemaLatar else "kyora"
     val temaLatarApp = com.kyora.app.ui.theme.temaChat(idTemaLatarAktif)
-    Box(Modifier.fillMaxSize().background(com.kyora.app.ui.components.LatarKyora).latarTema(temaLatarApp, aktif = idTemaLatarAktif != "kyora")) {
+    Box(Modifier.fillMaxSize().kaburSaatPopup().background(com.kyora.app.ui.components.LatarKyora).latarTema(temaLatarApp, aktif = idTemaLatarAktif != "kyora")) {
         // Latar tema pilihan pengguna — mesin animasi yang SAMA dengan tema obrolan
         // (Modifier.latarTema menggambar efek di belakang konten, jadi tidak makan layout).
         //

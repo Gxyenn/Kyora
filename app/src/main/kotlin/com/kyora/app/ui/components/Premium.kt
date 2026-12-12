@@ -1,6 +1,8 @@
 package com.kyora.app.ui.components
 
-import com.kyora.app.ui.theme.KacaDialog
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import com.kyora.app.ui.theme.KyoraCard
 import androidx.compose.ui.draw.drawBehind
 import android.graphics.Bitmap
 import android.net.Uri
@@ -296,52 +298,76 @@ private fun TabPilKaca(
     onPilih: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bentukTrack = RoundedCornerShape(22.dp)
-    Row(
+    val bentukPil = RoundedCornerShape(18.dp)
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .clip(bentukTrack)
-            .background(KacaDialog)
-            .border(1.dp, GarisPremiumUngu.copy(alpha = 0.30f), bentukTrack)
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .clip(RoundedCornerShape(22.dp))
+            .background(KyoraCard)
+            .padding(5.dp)
+            .height(58.dp),
     ) {
-        items.forEachIndexed { idx, (label, icon) ->
-            val terpilih = idx == aktifIndex
-            val warna by animateColorAsState(
-                targetValue = if (terpilih) Color.White else KyoraMutedForeground,
-                animationSpec = tween(220),
-                label = "warnaTabPremium",
-            )
-            val atas by animateColorAsState(
-                targetValue = if (terpilih) UnguPremium else Color.Transparent,
-                animationSpec = tween(220),
-                label = "latarTabAtas",
-            )
-            val bawah by animateColorAsState(
-                targetValue = if (terpilih) UnguPremiumPekat else Color.Transparent,
-                animationSpec = tween(220),
-                label = "latarTabBawah",
-            )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.verticalGradient(listOf(atas, bawah)))
-                    .clickable { onPilih(idx) }
-                    .padding(vertical = 9.dp, horizontal = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(icon, contentDescription = null, tint = warna, modifier = Modifier.size(18.dp))
-                Text(
-                    label,
-                    color = warna,
-                    fontSize = 11.5.sp,
-                    fontWeight = if (terpilih) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        val lebar = maxWidth / items.size
+        // Satu pil yang meluncur membal ke tab terpilih.
+        val posisi by androidx.compose.animation.core.animateDpAsState(
+            targetValue = lebar * aktifIndex.coerceAtLeast(0),
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 380f),
+            label = "posisiTabPremium",
+        )
+        Box(
+            Modifier
+                .offset(x = posisi)
+                .width(lebar)
+                .height(58.dp)
+                .clip(bentukPil)
+                .background(Brush.linearGradient(listOf(UnguPremium.copy(alpha = 0.75f), UnguPremiumPekat.copy(alpha = 0.55f))))
+                .drawBehind {
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                            start = Offset(geserTab * size.width, 0f),
+                            end = Offset(geserTab * size.width + size.width * 0.5f, size.height),
+                        ),
+                    )
+                },
+        )
+        Row {
+            items.forEachIndexed { idx, (label, icon) ->
+                val terpilih = idx == aktifIndex
+                val warna by animateColorAsState(
+                    targetValue = if (terpilih) Color.White else KyoraMutedForeground,
+                    animationSpec = tween(220),
+                    label = "warnaTabPremium",
                 )
+                val skala by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (terpilih) 1.18f else 1f,
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.45f),
+                    label = "skalaTabPremium",
+                )
+                Column(
+                    Modifier
+                        .width(lebar)
+                        .height(58.dp)
+                        .clip(bentukPil)
+                        .clickable { onPilih(idx) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = warna,
+                        modifier = Modifier.size(18.dp).graphicsLayer { scaleX = skala; scaleY = skala },
+                    )
+                    Text(
+                        label,
+                        color = warna,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (terpilih) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -641,7 +667,6 @@ private fun DaftarBenefitPremium() {
  * Banner Premium di halaman Home — ukuran & proporsi menyamai banner Global Chat (`ChatTicker`),
  * memakai animasi shimmer & aurora ungu khas Kyora, dan langsung membuka halaman Premium saat ditekan.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun BannerPremium(
     modifier: Modifier = Modifier,
@@ -669,101 +694,108 @@ fun BannerPremium(
         label = "geser",
     )
 
-    val bentukBanner = RoundedCornerShape(24.dp)
-    Column(
+    // Denyut pelan untuk cahaya ikon, kelip bintang, dan tombol.
+    val denyut by kilau.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
+        label = "denyut",
+    )
+
+    val bentukBanner = RoundedCornerShape(18.dp)
+    Row(
         modifier
             .fillMaxWidth()
             .clip(bentukBanner)
-            .background(KacaDialog)
+            .background(KyoraCard)
+            .background(Brush.linearGradient(listOf(UnguPremium.copy(alpha = 0.24f), UnguPremium.copy(alpha = 0.06f))))
             .drawBehind {
-                // Dua cahaya aksen di sudut, lalu satu pita kilau yang menyapu pelan.
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(UnguPremium.copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(size.width, 0f),
-                        radius = size.width * 0.75f,
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(UnguPremiumLatar.copy(alpha = 0.70f), Color.Transparent),
-                        center = Offset(0f, size.height),
-                        radius = size.width * 0.65f,
-                    ),
-                )
+                // Bintang kecil yang berkelip bergantian.
+                listOf(0.20f to 0.22f, 0.47f to 0.80f, 0.64f to 0.18f, 0.73f to 0.66f, 0.95f to 0.20f)
+                    .forEachIndexed { i, (x, y) ->
+                        val t = if (i % 2 == 0) denyut else 1f - denyut
+                        val pusat = Offset(size.width * x, size.height * y)
+                        val r = (2f + 3f * t).dp.toPx()
+                        val warna = UnguPremiumTerang.copy(alpha = 0.15f + 0.65f * t)
+                        drawLine(warna, Offset(pusat.x - r, pusat.y), Offset(pusat.x + r, pusat.y), 1.dp.toPx())
+                        drawLine(warna, Offset(pusat.x, pusat.y - r), Offset(pusat.x, pusat.y + r), 1.dp.toPx())
+                    }
+                // Pita kilap yang menyapu dari kiri ke kanan.
                 drawRect(
                     Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.09f), Color.Transparent),
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
                         start = Offset(geser * size.width, 0f),
-                        end = Offset(geser * size.width + 260f, size.height),
+                        end = Offset(geser * size.width + size.width * 0.28f, size.height),
                     ),
                 )
             }
-            .border(1.dp, GarisPremiumUngu.copy(alpha = 0.35f), bentukBanner)
             .clickable { onClick() }
-            .padding(16.dp),
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(44.dp)
+                    .graphicsLayer {
+                        scaleX = 0.88f + 0.2f * denyut
+                        scaleY = 0.88f + 0.2f * denyut
+                        alpha = 0.55f - 0.3f * denyut
+                    }
+                    .clip(CircleShape)
+                    .background(UnguPremium),
+            )
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat))),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(KyoraIcons.Verified, null, tint = Color.White, modifier = Modifier.size(23.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "KYORA PREMIUM",
-                    color = UnguPremiumTerang,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.4.sp,
-                )
-                Text(
-                    if (aktif) "Kamu sedang Premium" else "Buka semua fitur eksklusif",
-                    color = KyoraForeground,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                Icon(
+                    KyoraIcons.Verified,
+                    null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = -8f + 16f * denyut },
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            listOf("3× XP", "Badge custom", "Centang custom").forEach { ChipBenefitMini(it) }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                if (sisa != null) "Sisa $sisa" else "Mulai Rp5.000",
+                if (aktif) "Kamu sedang Premium" else "Unlock Kyora Premium",
                 color = KyoraForeground,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
-                    .padding(start = 16.dp, end = 11.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    if (aktif) "Perpanjang" else "Upgrade",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(KyoraIcons.ChevronRight, null, tint = Color.White, modifier = Modifier.size(14.dp))
-            }
+            Text(
+                if (sisa != null) "Sisa $sisa" else "3× XP · Badge & centang · Mulai Rp5.000",
+                color = UnguPremiumTerang,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .graphicsLayer {
+                    scaleX = 1f + 0.05f * denyut
+                    scaleY = 1f + 0.05f * denyut
+                }
+                .clip(RoundedCornerShape(50))
+                .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+        ) {
+            Text(
+                if (aktif) "Tambah" else "Beli",
+                color = Color.White,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
         }
     }
 }

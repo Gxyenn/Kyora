@@ -142,9 +142,10 @@ fun GenreBottomSheet(
         sheetState = sheetState,
         containerColor = KyoraSheetSurface,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        scrimColor = Color.Black.copy(alpha = 0.6f),
+        scrimColor = Color.Black.copy(alpha = 0.34f),
         dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
     ) {
+        com.kyora.app.ui.components.EfekKaburPopup()
         Column(
             Modifier
                 .fillMaxWidth()
