@@ -704,8 +704,13 @@ async function hapusBackgroundTanpaHak(kini: string): Promise<void> {
 
 /* ───────────────────────── Gift & giveaway Premium ───────────────────────── */
 
-/** Potongan per penerima: 0,5 hari. Pemberi membayar penuh, penerima mendapat sisanya. */
-const PAJAK_GIFT_JAM = 12;
+/**
+ * Potongan giveaway/gift: 0,2 hari (288 menit) untuk tiap 1 hari Premium yang dibagikan.
+ * Potongan ini diambil dari sisa Premium pemberi, di luar hari yang dikirim; penerima
+ * mendapat hari penuh. Contoh: bagikan 20 hari → potongan 4 hari → saldo pemberi berkurang 24 hari.
+ */
+const POTONGAN_GIFT_MENIT_PER_HARI = 288;
+const MENIT_PER_HARI = 1440;
 const GIFT_MAKS_HARI = 365;
 const GIFT_MAKS_ORANG = 50;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
@@ -743,13 +748,13 @@ function siapkanSkemaGift(): Promise<void> {
 
 /** Tambah masa aktif di atas sisa yang ada; tag peran (admin/moderator/developer) tidak ditimpa. */
 // deno-lint-ignore no-explicit-any
-async function tambahJamPremium(tx: any, userId: string, jam: number): Promise<void> {
+async function tambahJamPremium(tx: any, userId: string, menit: number): Promise<void> {
   const diubah = await tx`
     UPDATE public.users
        SET premium_started_at = CASE
              WHEN premium_until > now() AND premium_started_at IS NOT NULL THEN premium_started_at
              ELSE now() END,
-           premium_until = GREATEST(COALESCE(premium_until, now()), now()) + make_interval(hours => ${jam}),
+           premium_until = GREATEST(COALESCE(premium_until, now()), now()) + make_interval(mins => ${menit}),
            premium_package = CASE WHEN premium_until > now() AND premium_package <> ''
              THEN premium_package ELSE 'Gift' END,
            tag = CASE WHEN COALESCE(role, '') = 'admin' OR COALESCE(is_developer, false) = true
@@ -778,8 +783,9 @@ function tursoWajib() {
 
 const sekarangIso = () => new Date().toISOString();
 
-async function tambahPremium(userId: string, jam: number): Promise<void> {
-  await dbGift((tx) => tambahJamPremium(tx, userId, jam));
+/** Tambah masa Premium sebanyak [menit] menit. */
+async function tambahPremium(userId: string, menit: number): Promise<void> {
+  await dbGift((tx) => tambahJamPremium(tx, userId, menit));
 }
 
 /**
@@ -812,7 +818,11 @@ async function kembalikanGift(idBatal = ""): Promise<void> {
   }]);
   for (const g of sisa) {
     try {
-      await tambahPremium(String(g.from_id), (Number(g.slots) - Number(g.claimed)) * Number(g.days) * 24);
+      // Slot yang tidak diklaim dikembalikan bersama potongannya.
+      await tambahPremium(
+        String(g.from_id),
+        (Number(g.slots) - Number(g.claimed)) * Number(g.days) * (MENIT_PER_HARI + POTONGAN_GIFT_MENIT_PER_HARI),
+      );
     } catch (err) {
       // Saldo belum kembali: buka lagi supaya dicoba pada permintaan berikutnya.
       await tursoWajib().sql([{ sql: "UPDATE premium_gifts SET closed = 0 WHERE id = ?", args: [g.id] }]);
@@ -828,16 +838,20 @@ async function buatGift(
   hari: number,
   orang: number,
 ): Promise<{ id: string } | { galat: string }> {
-  const jam = hari * 24 * orang;
+  // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan 0,2 hari per 1 hari.
+  const menit = hari * orang * (MENIT_PER_HARI + POTONGAN_GIFT_MENIT_PER_HARI);
   // Syarat saldo ada di WHERE: dua kiriman bersamaan tidak bisa memakai saldo yang sama.
   const potong = await dbGift((tx) =>
     tx`
       UPDATE public.users
-         SET premium_until = premium_until - make_interval(hours => ${jam})
-       WHERE id::text = ${dari} AND premium_until >= now() + make_interval(hours => ${jam})
+         SET premium_until = premium_until - make_interval(mins => ${menit})
+       WHERE id::text = ${dari} AND premium_until >= now() + make_interval(mins => ${menit})
        RETURNING id`
   );
-  if (!potong.length) return { galat: `Sisa Premium tidak cukup. Butuh ${hari * orang} hari.` };
+  if (!potong.length) {
+    const butuh = String((hari * orang * 12) / 10).replace(".", ",");
+    return { galat: `Sisa Premium tidak cukup. Butuh ${butuh} hari (termasuk potongan giveaway).` };
+  }
 
   const id = crypto.randomUUID();
   try {
@@ -849,11 +863,11 @@ async function buatGift(
         new Date(Date.now() + GIFT_BERLAKU_HARI * 86_400_000).toISOString(),
       ],
     }]);
-    if (ke) await tambahPremium(ke, hari * 24 - PAJAK_GIFT_JAM);
+    if (ke) await tambahPremium(ke, hari * MENIT_PER_HARI);
   } catch (err) {
     // Gagal di tengah jalan: catatan gift dibuang dan saldo pemberi dikembalikan utuh.
     await tursoWajib().sql([{ sql: "DELETE FROM premium_gifts WHERE id = ?", args: [id] }]).catch(() => {});
-    await tambahPremium(dari, jam).catch((e) => console.error("[kyora] refund gift gagal:", (e as Error).message));
+    await tambahPremium(dari, menit).catch((e) => console.error("[kyora] refund gift gagal:", (e as Error).message));
     throw err;
   }
   // Bonus XP penerima gift langsung. Premium sudah aktif, jadi kegagalan XP tidak membatalkan gift.
@@ -911,9 +925,9 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number; xp:
     return { galat: "Kuota giveaway sudah habis atau giveaway sudah berakhir" };
   }
 
-  const jam = Number(g.days) * 24 - PAJAK_GIFT_JAM;
+  const jam = Number(g.days) * 24; // hari penuh; potongannya sudah diambil dari pemberi
   try {
-    await tambahPremium(userId, jam);
+    await tambahPremium(userId, jam * 60);
   } catch (err) {
     // Saldo gagal bertambah: klaim dan slotnya dikembalikan supaya bisa dicoba lagi.
     await t.sql([
@@ -7618,7 +7632,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           ended: Number(g.closed) === 1 || String(g.expires_at) < sekarang,
           full: penuh,
           limit_days: GIFT_BATAS_KLAIM_HARI,
-          tax_hours: PAJAK_GIFT_JAM,
+          fee_per_day: POTONGAN_GIFT_MENIT_PER_HARI / MENIT_PER_HARI,
           xp_per_day: XP_GIFT_PER_HARI,
         };
       }
@@ -7665,7 +7679,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         await pushKeUser(
           ke,
           `${namaTampil(me.row)} memberimu Premium`,
-          `${String(hari - PAJAK_GIFT_JAM / 24).replace(".", ",")} hari Premium sudah aktif di akunmu, plus bonus ${hari * 5} level (${(hari * XP_GIFT_PER_HARI).toLocaleString("id-ID")} XP).`,
+          `${hari} hari Premium sudah aktif di akunmu, plus bonus ${hari * 5} level (${(hari * XP_GIFT_PER_HARI).toLocaleString("id-ID")} XP).`,
           { jenis: "gift", dari: me.id.sub, ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)) },
         ).catch(() => {});
       } else {

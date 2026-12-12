@@ -51,7 +51,8 @@ import com.kyora.app.data.HasilKlaimGift
 import com.kyora.app.data.StatusGift
 import com.kyora.app.data.XpStore
 import com.kyora.app.data.formatAngka
-import com.kyora.app.data.hariBersih
+import com.kyora.app.data.POTONGAN_GIFT_PERSEPULUH_PER_HARI
+import com.kyora.app.data.hariDariPersepuluh
 import com.kyora.app.data.labelBonusGift
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBiruPopup
@@ -215,7 +216,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                     letterSpacing = 1.sp,
                 )
                 Text(
-                    if (s == null) "Memuat…" else "${hariBersih(s.days, s.taxHours)} hari untuk ${s.slots} orang",
+                    if (s == null) "Memuat…" else "${s.days} hari untuk ${s.slots} orang",
                     color = KyoraForeground,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -319,7 +320,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                 Column {
                     Text("Klaim berhasil", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "+${hariBersih(s.days, s.taxHours)} hari Premium · +${h.xp / 1000} Level · ${formatAngka(h.xp)} XP",
+                        "+${s.days} hari Premium · +${h.xp / 1000} Level · ${formatAngka(h.xp)} XP",
                         color = KyoraMutedForeground,
                         fontSize = 11.sp,
                     )
@@ -367,8 +368,13 @@ fun DialogGift(
     val n = if (langsung) 1 else orang.toIntOrNull() ?: 0
     val sisa = ((repo.currentUser?.premiumUntil ?: 0L) - System.currentTimeMillis())
         .coerceAtLeast(0L) / 86_400_000.0
-    val potong = h.toLong() * n
-    val sah = h in 1..365 && n in 1..50 && potong <= sisa
+    // Dalam persepuluh hari supaya 0,2 hari per 1 hari tidak kena galat pecahan.
+    val dibagikan = h.toLong() * n
+    val potongan10 = dibagikan * POTONGAN_GIFT_PERSEPULUH_PER_HARI
+    val total10 = dibagikan * 10 + potongan10
+    val cukup = total10 <= sisa * 10
+    val sah = h in 1..365 && n in 1..50 && cukup
+    val namaPotongan = if (langsung) "Potongan gift" else "Potongan giveaway"
 
     Dialog(
         onDismissRequest = { if (!mengirim) onTutup() },
@@ -449,11 +455,12 @@ fun DialogGift(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (h > 0 && n > 0) {
-                        BarisRingkas("Dipotong dari Premium-mu", "$potong hari")
-                        BarisRingkas(if (langsung) "Penerima dapat" else "Tiap penerima dapat", "${hariBersih(h)} hari")
+                        BarisRingkas(if (langsung) "Penerima dapat" else "Tiap penerima dapat", "$h hari")
                         BarisRingkas(if (langsung) "Bonus XP penerima" else "Bonus XP tiap penerima", labelBonusGift(h))
+                        BarisRingkas(namaPotongan, "${hariDariPersepuluh(potongan10)} hari")
+                        BarisRingkas("Total dipotong dari Premium-mu", "${hariDariPersepuluh(total10)} hari")
                         Text(
-                            if (langsung) "Ada pajak 0,5 hari." else "Ada pajak 0,5 hari per penerima.",
+                            "Potongan 0,2 hari tiap 1 hari yang dibagikan, diambil dari Premium-mu.",
                             color = KyoraMutedForeground,
                             fontSize = 11.sp,
                         )
@@ -471,7 +478,7 @@ fun DialogGift(
                             fontSize = 11.sp,
                         )
                     }
-                    if (h > 0 && n > 0 && potong > sisa) {
+                    if (h > 0 && n > 0 && !cukup) {
                         Text(
                             "Sisa Premium-mu tidak cukup untuk jumlah ini.",
                             color = KyoraRose,

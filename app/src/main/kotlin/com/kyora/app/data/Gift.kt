@@ -15,7 +15,6 @@ data class StatusGift(
     /** Akun ini pemberinya. */
     val own: Boolean,
     val ended: Boolean,
-    val taxHours: Int,
     /** Sisa Premium akun ini sudah mencapai [batasHari]: klaim ditutup sampai sisanya turun di bawah batas. */
     val full: Boolean = false,
     val batasHari: Int = 50,
@@ -40,6 +39,12 @@ fun labelBonusGift(days: Int, xpPerHari: Int = XP_GIFT_PER_HARI): String {
     return "+$level Level · ${formatAngka(xp)} XP"
 }
 
-/** "14,5" untuk 15 hari dipotong 12 jam. */
-fun hariBersih(days: Int, taxHours: Int = 12): String =
-    (days - taxHours / 24.0).toString().removeSuffix(".0").replace('.', ',')
+/** Potongan giveaway/gift: 0,2 hari per 1 hari Premium yang dibagikan, diambil dari Premium pemberi. */
+const val POTONGAN_GIFT_PERSEPULUH_PER_HARI = 2
+
+/** Format nilai dalam persepuluh hari: 40 -> "4", 36 -> "3,6". */
+fun hariDariPersepuluh(persepuluh: Long): String {
+    val bulat = persepuluh / 10
+    val sisa = persepuluh % 10
+    return if (sisa == 0L) "$bulat" else "$bulat,$sisa"
+}
