@@ -931,7 +931,7 @@ fun EditorialTab(
  * menampilkan layar "memuat" besar, melainkan bentuk akhir halaman yang perlahan terisi.
  */
 /** Satu warna untuk semua balok skeleton: putih tipis yang menyatu dengan latar maupun kartu. */
-val WARNA_SKELETON = Color(0xFF232135)
+val WARNA_SKELETON = Color(0xFF222746)
 val DASAR_SKELETON_KARTU = WARNA_SKELETON
 
 @Composable

@@ -1096,7 +1096,7 @@ fun OwnerPanelScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xFF1F1D2F))
+                                        .background(Color(0xFF1D213D))
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -1805,8 +1805,8 @@ private fun PanelField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = KyoraForeground,
             unfocusedTextColor = KyoraForeground,
-            focusedContainerColor = Color(0xFF2B2940),
-            unfocusedContainerColor = Color(0xFF2B2940),
+            focusedContainerColor = Color(0xFF2A3054),
+            unfocusedContainerColor = Color(0xFF2A3054),
             focusedBorderColor = KyoraPrimary.copy(alpha = 0.6f),
             unfocusedBorderColor = Color(0x24FFFFFF),
             cursorColor = KyoraPrimary,

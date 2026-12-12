@@ -113,13 +113,13 @@ import java.util.Locale
 val WarnaPremium = Color(0xFFF5F4F8)
 
 /** Latar kartu: kaca putih tipis tembus pandang, sama dengan kartu lain di aplikasi. */
-private val KartuPremium = Color(0xFF232135)
+private val KartuPremium = Color(0xFF222746)
 
 /** Token aksen ungu khas Kyora untuk banner & tab Premium. */
 private val UnguPremium = Color(0x666C74F0)
 private val UnguPremiumPekat = Color(0x4D4A52C9)
 private val UnguPremiumTerang = Color(0xFFAAB4FF)
-private val UnguPremiumLatar = Color(0xFF1E2166)
+private val UnguPremiumLatar = Color(0xFF2A3068)
 private val KartuPremiumUngu = Color(0x266C74F0)
 private val GarisPremiumUngu = Color(0x4D9AA6FF)
 
@@ -401,7 +401,7 @@ private fun ChipFilterPremium(label: String, aktif: Boolean, onClick: () -> Unit
             .clip(bentuk)
             .then(
                 if (aktif) Modifier.background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
-                else Modifier.background(Color(0xFF2B2940)),
+                else Modifier.background(Color(0xFF2A3054)),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -459,7 +459,7 @@ private fun KartuPaket(
                         ),
                     )
                 } else {
-                    Brush.linearGradient(listOf(KartuPremium, Color(0xFF232135)))
+                    Brush.linearGradient(listOf(KartuPremium, Color(0xFF222746)))
                 },
             )
             .then(if (terpilih) Modifier.borderKilau(bentuk, 1.5.dp) else Modifier)
@@ -592,7 +592,7 @@ private fun BarisBenefit(
         Modifier
             .fillMaxWidth()
             .clip(bentuk)
-            .background(if (terbuka) KartuPremiumUngu else Color(0xFF2B2940))
+            .background(if (terbuka) KartuPremiumUngu else Color(0xFF2A3054))
             .animateContentSize(animationSpec = tween(240, easing = FastOutSlowInEasing))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1566,8 +1566,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color(0xFF2B2940),
-                            unfocusedContainerColor = Color(0xFF2B2940),
+                            focusedContainerColor = Color(0xFF2A3054),
+                            unfocusedContainerColor = Color(0xFF2A3054),
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
@@ -1769,8 +1769,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color(0xFF2B2940),
-                            unfocusedContainerColor = Color(0xFF2B2940),
+                            focusedContainerColor = Color(0xFF2A3054),
+                            unfocusedContainerColor = Color(0xFF2A3054),
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),

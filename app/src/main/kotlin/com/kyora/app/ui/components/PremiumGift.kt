@@ -215,7 +215,7 @@ fun PopupGift(pengirim: String, status: StatusGift, keAtas: Boolean, modifier: M
     Row(
         modifier
             .clip(bentuk)
-            .background(Color(0xF21A1426))
+            .background(Color(0xFF1E2342))
             .borderKilau(bentuk, 1.5.dp)
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
@@ -564,7 +564,7 @@ fun DialogGift(
                             listOf(0, 3, 5, 10).forEach { d ->
                                 TombolPil(
                                     label = if (d == 0) "Tanpa" else "${d}s",
-                                    latar = if (jeda == d) KyoraPrimary else Color(0xFF2B2940),
+                                    latar = if (jeda == d) KyoraPrimary else Color(0xFF2A3054),
                                     modifier = Modifier.weight(1f),
                                 ) { jeda = d }
                             }
@@ -576,7 +576,7 @@ fun DialogGift(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF232135))
+                        .background(Color(0xFF222746))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -734,7 +734,7 @@ private fun IsianAngka(
                         .clip(RoundedCornerShape(50))
                         .then(
                             if (aktif) Modifier.background(KyoraPrimaryBrush)
-                            else Modifier.background(Color(0xFF2B2940)),
+                            else Modifier.background(Color(0xFF2A3054)),
                         )
                         .clickable { onUbah("$p") }
                         .padding(horizontal = 14.dp),

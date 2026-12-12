@@ -91,7 +91,7 @@ fun ChatIconButton(
         Modifier
             .size(ukuran)
             .clip(CircleShape)
-            .background(KyoraPrimary.copy(alpha = if (aktif) 0.14f else 0.06f))
+            .background(if (aktif) Color(0xFF363B78) else Color(0xFF222746))
             .clickable(enabled = aktif, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

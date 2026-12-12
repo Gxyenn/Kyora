@@ -342,7 +342,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                     .width(112.dp)
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF34324A)),
+                    .background(Color(0xFF353B63)),
             ) {
                 Box(
                     Modifier

@@ -450,8 +450,8 @@ private fun ProfilIsi(
 }
 
 /** Kartu halaman profil: kaca putih tipis, sama dengan kartu lain di aplikasi. */
-private val PERMUKAAN_PROFIL = Color(0xFF232135)
-private val ISIAN_PROFIL = Color(0xFF232135)
+private val PERMUKAAN_PROFIL = Color(0xFF222746)
+private val ISIAN_PROFIL = Color(0xFF222746)
 
 /** Melebarkan isi melewati jarak tepi [tepi] milik induknya, kiri dan kanan. */
 private fun Modifier.lebarPenuhLayar(tepi: Dp): Modifier = layout { measurable, constraints ->

@@ -1036,8 +1036,7 @@ private fun HeaderIcon(
                 .align(Alignment.Center)
                 .size(42.dp)
                 .clip(CircleShape)
-                // Tombol tetap polos; tandanya cukup lencana merah berangka di sudut.
-                .background(KyoraCard)
+                // Tanpa latar: ikon menyatu dengan halaman; tandanya cukup lencana berangka.
                 .clickable { onClick() },
             contentAlignment = Alignment.Center,
         ) {

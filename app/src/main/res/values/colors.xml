@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Palet gelap Kyora: latar nyaris hitam, permukaan grafit bersemburat ungu, aksen violet. -->
-    <color name="kyora_bg">#181726</color>
-    <color name="kyora_card">#232135</color>
+    <color name="kyora_bg">#161A33</color>
+    <color name="kyora_card">#222746</color>
     <color name="kyora_primary">#958CFF</color>
     <color name="kyora_accent">#B4AEFF</color>
     <color name="kyora_on_primary">#FFFFFF</color>

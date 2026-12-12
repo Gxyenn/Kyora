@@ -39,7 +39,7 @@ val KATALOG_AKSEN: List<Aksen> = listOf(
         primary = 0xFF958CFF.toInt(),
         glowTop = 0xFF4C46A6.toInt(), glowBottom = 0xFF7067FE.toInt(),
         actionFrom = 0xFF7067FE.toInt(), actionTo = 0xFFB4AEFF.toInt(),
-        bannerFrom = 0xFF4C46A6.toInt(), bannerTo = 0xFF413364.toInt(),
+        bannerFrom = 0xFF4C46A6.toInt(), bannerTo = 0xFF363B78.toInt(),
         chatFrom = 0xFF6A62E0.toInt(), chatTo = 0xFF857FFD.toInt(),
     ),
     Aksen(
