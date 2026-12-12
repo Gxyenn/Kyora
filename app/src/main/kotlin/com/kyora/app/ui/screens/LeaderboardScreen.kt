@@ -101,7 +101,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     val repo = KyoraApplication.repo
     // Tab Donatur dihapus — Leaderboard hanya Level.
     // Tab awal dari banner Explore: 2 = Giveaway; lainnya = Level.
-    var tab by rememberSaveable { mutableIntStateOf(if (tabAwal == 2) 2 else 1) }
+    var tab by rememberSaveable { mutableIntStateOf(if (tabAwal == 1) 1 else 2) }
     // Daftar mulai dari cache (bila ada) supaya halaman langsung terisi tanpa "memuat"; server
     // hanya ditanya lagi bila cache kedaluwarsa atau pengguna menekan "Segarkan".
     var daftar by remember { mutableStateOf(repo.donasiTersimpan().orEmpty()) }
@@ -167,12 +167,12 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
 
         Spacer(Modifier.height(4.dp))
 
-        // Pemilih papan: Level | Giveaway (tab Donatur sudah dihapus).
+        // Pemilih papan: Giveaway | Level (tab Donatur sudah dihapus).
         Row(
             Modifier.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(1 to "Level", 2 to "Giveaway").forEach { (nomor, label) ->
+            listOf(2 to "Giveaway", 1 to "Level").forEach { (nomor, label) ->
                 val aktif = tab == nomor
                 Text(
                     label,

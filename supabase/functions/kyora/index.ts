@@ -3750,18 +3750,20 @@ function topTiga(entries: { rank: number; userId?: string; user_id?: string }[])
  * Nilainya: total hari Premium yang BENAR-BENAR diterima orang lain, yaitu SUM(days × claimed)
  * per pemberi di `premium_gifts` (Turso). Gift langsung dihitung begitu terkirim; giveaway
  * dihitung per klaim, jadi slot yang tidak diklaim dan dikembalikan tidak ikut. Aturan sisanya
- * sama dengan papan Level: Developer/pemilik tidak ikut, nilai sama = peringkat sama (1,2,2,3).
+ * sama dengan papan Level: Developer/pemilik tidak ikut, peringkat selalu unik (1,2,3).
  */
 async function hitungEntriGiveaway(batas: number) {
   await siapkanSkemaGift();
   // Ambil lebih banyak: sebagian baris dibuang (Developer/pemilik) dan kita tetap ingin daftar penuh.
   const ambil = Math.max(1, Math.min(Math.floor(batas * 2 + 20), 400));
   const [agregat] = await tursoWajib().sql([{
-    sql: `SELECT from_id, SUM(days * claimed) AS total_hari, SUM(claimed) AS penerima, COUNT(*) AS jumlah
-            FROM premium_gifts
+    // Total sama: yang lebih dulu mencapainya (klaim/gift terakhirnya lebih lama) di atas.
+    sql: `SELECT from_id, SUM(days * claimed) AS total_hari, SUM(claimed) AS penerima, COUNT(*) AS jumlah,
+                 MAX(COALESCE((SELECT MAX(c.created_at) FROM premium_gift_claims c WHERE c.gift_id = g.id), g.created_at)) AS dicapai
+            FROM premium_gifts g
            WHERE claimed > 0
            GROUP BY from_id
-           ORDER BY SUM(days * claimed) DESC, from_id ASC
+           ORDER BY SUM(days * claimed) DESC, dicapai ASC, from_id ASC
            LIMIT ${ambil}`,
   }]);
   // deno-lint-ignore no-explicit-any
@@ -3775,8 +3777,6 @@ async function hitungEntriGiveaway(batas: number) {
   const peta = new Map<string, any>((pengguna as any[]).map((u) => [String(u.id), u]));
   // deno-lint-ignore no-explicit-any
   const entries: any[] = [];
-  let peringkat = 0;
-  let totalSebelum = -1;
   // deno-lint-ignore no-explicit-any
   for (const r of agregat as any[]) {
     const id = String(r.from_id ?? "");
@@ -3787,12 +3787,8 @@ async function hitungEntriGiveaway(batas: number) {
     if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
     const total = Number(r.total_hari) || 0;
     if (total <= 0) continue;
-    if (total !== totalSebelum) {
-      peringkat = entries.length + 1;
-      totalSebelum = total;
-    }
     entries.push({
-      rank: peringkat,
+      rank: entries.length + 1,
       user_id: id,
       username: String(u.username ?? "").trim() || String(u.name ?? "").trim() || "Penonton",
       avatar_url: proxyAvatar(u.avatar_url),
@@ -3816,8 +3812,8 @@ async function hitungEntriGiveaway(batas: number) {
  *
  * Dipakai oleh [segarkanPeringkatBerkala] supaya tag peringkat naik/turun/hilang otomatis —
  * tidak bergantung pada ada-tidaknya orang yang membuka layar Leaderboard. Aturannya sama
- * persis dengan rute `/leaderboard/level` (Developer/pemilik tidak ikut, XP sama = peringkat
- * sama) dan `/leaderboard/donations` (hanya donatur yang tertaut ke akun).
+ * persis dengan rute `/leaderboard/level` (Developer/pemilik tidak ikut, XP sama = yang lebih
+ * dulu mencapainya di atas) dan `/leaderboard/donations` (hanya donatur yang tertaut ke akun).
  */
 async function hitungTopTiga(): Promise<{
   level: PeringkatPapan[];
@@ -3828,7 +3824,7 @@ async function hitungTopTiga(): Promise<{
   await Promise.all([siapkanSkemaXp(), siapkanSkemaDonasi()]);
   const [xpRows, donasiRows] = await Promise.all([
     rows(
-      `user_xp?select=xp,user_id,users!inner(id,tag,is_developer,email)&xp=gt.0&order=xp.desc&limit=60`,
+      `user_xp?select=xp,user_id,users!inner(id,tag,is_developer,email)&xp=gt.0&order=xp.desc,updated_at.asc,user_id.asc&limit=60`,
     ),
     rows("rpc/kyora_donation_leaderboard", {
       method: "POST",
@@ -3836,8 +3832,6 @@ async function hitungTopTiga(): Promise<{
     }),
   ]);
   const level: PeringkatPapan[] = [];
-  let peringkat = 0;
-  let xpSebelum = -1;
   let urutan = 0;
   // deno-lint-ignore no-explicit-any
   for (const r of xpRows as any[]) {
@@ -3847,11 +3841,8 @@ async function hitungTopTiga(): Promise<{
     if (OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase())) continue;
     const xp = Number(r.xp) || 0;
     if (xp <= 0) continue;
-    urutan++;
-    if (xp !== xpSebelum) {
-      peringkat = urutan;
-      xpSebelum = xp;
-    }
+    // Peringkat selalu berurutan (1, 2, 3): tidak ada top yang dobel.
+    const peringkat = ++urutan;
     if (peringkat > 3) break;
     const id = String(r.user_id ?? "");
     if (id) level.push({ id, rank: peringkat });
@@ -5955,7 +5946,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const ambil = Math.min(batas * 2 + 20, 400);
       const found = await rows(
         `user_xp?select=xp,user_id,users!inner(id,username,name,avatar_url,public_id,tag,is_developer,email,role,admin_tag_style,dev_tag_style,avatar_frame)` +
-          `&xp=gt.0&order=xp.desc&limit=${ambil}`,
+          `&xp=gt.0&order=xp.desc,updated_at.asc,user_id.asc&limit=${ambil}`,
       );
 
       const BATAS_TIER = [1, 50, 100, 400, 1500, 5500, 10_000, 25_000, 75_000, 150_000];
@@ -5965,8 +5956,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       ];
       // deno-lint-ignore no-explicit-any
       const entries: any[] = [];
-      let peringkat = 0;
-      let xpSebelum = -1;
       // deno-lint-ignore no-explicit-any
       for (const r of found as any[]) {
         const u = r.users ?? {};
@@ -5976,17 +5965,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const xp = Number(r.xp) || 0;
         if (xp <= 0) continue;
 
-        // Peringkat kompetisi: XP sama mendapat peringkat sama (1,2,2,3 …).
-        if (xp !== xpSebelum) {
-          peringkat = entries.length + 1;
-          xpSebelum = xp;
-        }
         const level = Math.floor(xp / 1000) + 1;
         let tierIndex = 0;
         for (let i = 0; i < BATAS_TIER.length; i++) if (level >= BATAS_TIER[i]) tierIndex = i;
 
         entries.push({
-          rank: peringkat,
+          rank: entries.length + 1,
           user_id: String(r.user_id ?? ""),
           username:
             String(u.username ?? "").trim() || String(u.name ?? "").trim() || "Penonton",
