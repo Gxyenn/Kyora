@@ -930,9 +930,17 @@ class KyoraRepo(context: Context) {
     suspend fun gantiAvatar(url: String): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
         if (url == user.avatarUrl) return Result.success(Unit)
+        // Foto profil GIF khusus Premium/admin/Developer.
+        if (urlGif(url) && !punyaAksesPremium()) {
+            return Result.failure(ApiException("Foto profil GIF khusus Premium. Buka Premium untuk memasangnya."))
+        }
         gagalJeda("foto", "Foto profil")?.let { return it }
         return cloud.updateAvatar(user, url).map { tersimpan -> currentUser = tersimpan; catatGanti("foto") }
     }
+
+    /** `true` bila [url] menunjuk berkas GIF (abaikan query/fragmen). */
+    private fun urlGif(url: String): Boolean =
+        url.substringBefore('#').substringBefore('?').lowercase().endsWith(".gif")
 
     /** Simpan / lepas background kartu profil, termasuk blur, jenis media, dan transformasi. */
     suspend fun simpanBackground(

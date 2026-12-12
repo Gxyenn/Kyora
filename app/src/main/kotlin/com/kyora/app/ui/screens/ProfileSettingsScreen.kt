@@ -267,6 +267,41 @@ fun ProfileSettingsScreen(
 
     val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val gif = context.contentResolver.getType(uri).orEmpty().lowercase() == "image/gif" ||
+            ImageUpload.displayName(context, uri).lowercase().endsWith(".gif")
+        if (gif) {
+            // GIF (termasuk GIF dari Google) khusus Premium; diunggah apa adanya supaya tetap bergerak.
+            if (!repo.punyaAksesPremium()) {
+                infoJeda = Triple(
+                    "Khusus Premium",
+                    "Foto profil GIF hanya untuk pengguna Premium. Buka Premium untuk memasang GIF sebagai foto profilmu.",
+                    true,
+                )
+                return@rememberLauncherForActivityResult
+            }
+            if (ImageUpload.sizeOf(context, uri) >= ImageUpload.MAKS_BACKGROUND_BYTE) {
+                galat = true
+                pesan = "Ukuran GIF harus di bawah 10 MB."
+                return@rememberLauncherForActivityResult
+            }
+            scope.launch {
+                sibuk = true
+                galat = false
+                progres = 0f
+                pesan = "Mengunggah GIF…"
+                ImageUpload.uploadMedia(context, uri, "gif") { progres = it }
+                    .onSuccess { url ->
+                        avatarDipilih = url
+                        pesan = "GIF dipilih. Tekan Simpan untuk menerapkannya."
+                    }
+                    .onFailure {
+                        galat = true
+                        pesan = it.message ?: "Unggahan gagal"
+                    }
+                sibuk = false
+            }
+            return@rememberLauncherForActivityResult
+        }
         // Jangan langsung unggah — arahkan dulu ke layar atur foto (zoom + posisi + ceklis).
         uriAturFoto = uri
     }

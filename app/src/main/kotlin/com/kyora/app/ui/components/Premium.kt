@@ -165,6 +165,13 @@ private val daftarBenefitData = listOf(
         detail = "Buka Pengaturan Profil → ikon banner untuk mengunggah gambar, GIF, atau MP4 (di bawah 10 MB) sebagai background profil. Atur ukuran, posisi, dan efek blur; banner tampil di profilmu untuk semua orang. Pengguna biasa tidak bisa memasang banner.",
     ),
     BenefitPremiumItem(
+        id = "fotogif",
+        icon = KyoraIcons.Image,
+        judul = "Foto profil GIF",
+        ringkas = "Pasang foto profil GIF beranimasi, termasuk GIF dari Google.",
+        detail = "Pengguna biasa hanya bisa memakai foto profil gambar statis. Dengan Premium kamu bisa memasang GIF sebagai foto profil di Pengaturan Profil (di bawah 10 MB) dan animasinya tampil di chat, komentar, dan profil publik.",
+    ),
+    BenefitPremiumItem(
         id = "komentar",
         icon = KyoraIcons.Comment,
         judul = "Komentar 15 per episode",

@@ -346,6 +346,23 @@ fun CommentsSection(
             )
         }
 
+        // Footer: batas komentar per episode, selalu terlihat (juga untuk Premium).
+        if (me != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (premiumAktif) {
+                    "Premium: $jumlahKomentarku/$batasKomentar komentar di episode ini (batas 15 per episode)."
+                } else {
+                    "$jumlahKomentarku/$batasKomentar komentar di episode ini. Batas 5 per episode, " +
+                        "Premium 15 per episode."
+                },
+                color = KyoraMutedForeground,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
+        }
+
         Spacer(Modifier.height(16.dp))
 
         // Catatan: komentar Developer yang disematkan **bukan lagi kartu terpisah di sini**.
