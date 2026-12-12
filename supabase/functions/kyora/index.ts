@@ -716,6 +716,8 @@ const GIFT_BERLAKU_HARI = 7;
  */
 const GIFT_BATAS_KLAIM_HARI = 50;
 const POLA_GIFT = "#gift ";
+/** Bonus XP gift/giveaway: tiap 1 hari Premium = 5 level (1.000 XP per level) = 5.000 XP. */
+const XP_GIFT_PER_HARI = 5000;
 
 // deno-lint-ignore no-explicit-any
 async function dbGift<T>(kerja: (tx: any) => Promise<T>): Promise<T> {
@@ -780,6 +782,24 @@ async function tambahPremium(userId: string, jam: number): Promise<void> {
   await dbGift((tx) => tambahJamPremium(tx, userId, jam));
 }
 
+/**
+ * Beri bonus XP gift/giveaway ke satu akun: [hari] × 5.000 XP (= hari × 5 level).
+ * Penambahan atomik (INSERT … ON CONFLICT); `updated_at` sengaja tidak disentuh supaya
+ * perhitungan detik tontonan di `kyora_add_xp` tidak terganggu.
+ */
+async function tambahXpGift(userId: string, hari: number): Promise<number> {
+  const xp = Math.max(0, Math.floor(hari)) * XP_GIFT_PER_HARI;
+  if (xp <= 0) return 0;
+  await siapkanSkemaXp();
+  await dbGift((tx) =>
+    tx`
+      INSERT INTO public.user_xp (user_id, xp, updated_at)
+      VALUES (${userId}, ${xp}, now() - interval '1 hour')
+      ON CONFLICT (user_id) DO UPDATE SET xp = public.user_xp.xp + EXCLUDED.xp`
+  );
+  return xp;
+}
+
 /** Kembalikan slot yang tidak diklaim dari giveaway kedaluwarsa (atau yang dibatalkan). */
 async function kembalikanGift(idBatal = ""): Promise<void> {
   // Satu pernyataan menutup gift sekaligus mengembalikan barisnya, jadi tiap gift hanya
@@ -836,6 +856,10 @@ async function buatGift(
     await tambahPremium(dari, jam).catch((e) => console.error("[kyora] refund gift gagal:", (e as Error).message));
     throw err;
   }
+  // Bonus XP penerima gift langsung. Premium sudah aktif, jadi kegagalan XP tidak membatalkan gift.
+  if (ke) {
+    await tambahXpGift(ke, hari).catch((e) => console.error("[kyora] bonus XP gift gagal:", (e as Error).message));
+  }
   return { id };
 }
 
@@ -848,7 +872,7 @@ async function premiumPenuh(userId: string): Promise<boolean> {
 }
 
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
-async function klaimGift(id: string, userId: string): Promise<{ jam: number } | { galat: string }> {
+async function klaimGift(id: string, userId: string): Promise<{ jam: number; xp: number } | { galat: string }> {
   const t = tursoWajib();
   const [[g]] = await t.sql([{
     sql: "SELECT from_id, to_id, days, slots, claimed, closed, expires_at FROM premium_gifts WHERE id = ?",
@@ -898,7 +922,12 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
     ]).catch(() => {});
     throw err;
   }
-  return { jam };
+  // Bonus XP: 1 hari = 5 level (5.000 XP). Premium sudah masuk, jadi XP yang gagal hanya dicatat.
+  const xp = await tambahXpGift(userId, Number(g.days)).catch((e) => {
+    console.error("[kyora] bonus XP giveaway gagal:", (e as Error).message);
+    return 0;
+  });
+  return { jam, xp };
 }
 
 /** Hapus Premium penuh dari satu user: masa aktif, paket, serta badge & centang PREMIUM. */
@@ -7590,6 +7619,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           full: penuh,
           limit_days: GIFT_BATAS_KLAIM_HARI,
           tax_hours: PAJAK_GIFT_JAM,
+          xp_per_day: XP_GIFT_PER_HARI,
         };
       }
       return ok(hasil);
@@ -7635,7 +7665,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         await pushKeUser(
           ke,
           `${namaTampil(me.row)} memberimu Premium`,
-          `${String(hari - PAJAK_GIFT_JAM / 24).replace(".", ",")} hari Premium sudah aktif di akunmu.`,
+          `${String(hari - PAJAK_GIFT_JAM / 24).replace(".", ",")} hari Premium sudah aktif di akunmu, plus bonus ${hari * 5} level (${(hari * XP_GIFT_PER_HARI).toLocaleString("id-ID")} XP).`,
           { jenis: "gift", dari: me.id.sub, ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)) },
         ).catch(() => {});
       } else {
@@ -7669,7 +7699,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const hasil = await klaimGift(String(payload.id ?? ""), me.id.sub);
       if ("galat" in hasil) return fail(409, hasil.galat);
-      return ok({ ok: true, hours: hasil.jam });
+      return ok({ ok: true, hours: hasil.jam, xp: hasil.xp, levels: hasil.xp / 1000 });
     }
 
     /** Buat sesi pembayaran QRIS dinamis sesuai paket yang dipilih. */

@@ -1193,12 +1193,13 @@ class KyoraCloud {
             taxHours = o.optInt("tax_hours", 12),
             full = o.optBoolean("full"),
             batasHari = o.optInt("limit_days", 50),
+            xpPerHari = o.optInt("xp_per_day", XP_GIFT_PER_HARI),
         )
     }
 
-    suspend fun klaimGift(id: String): Result<Unit> = runCatching {
-        call("POST", "/premium/gift/claim", JSONObject().put("id", id))
-        Unit
+    suspend fun klaimGift(id: String): Result<HasilKlaimGift> = runCatching {
+        val d = call("POST", "/premium/gift/claim", JSONObject().put("id", id)).optJSONObject("data")
+        HasilKlaimGift(jam = d?.optInt("hours") ?: 0, xp = d?.optLong("xp") ?: 0L)
     }
 
     /** Info Premium milik sendiri, daftar paket, transaksi menunggu, dan penolakan terakhir. */

@@ -82,6 +82,13 @@ object XpStore {
         }
     }
 
+    /** Ambil ulang XP satu pengguna sekarang juga (mis. setelah klaim bonus giveaway). */
+    fun segarkan(userId: String) {
+        if (userId.isBlank()) return
+        diambil.remove(userId)
+        minta(userId)
+    }
+
     /** Detik tontonan yang belum pernah ditampilkan lewat popup. */
     private var detikBelumPopup = 0
 

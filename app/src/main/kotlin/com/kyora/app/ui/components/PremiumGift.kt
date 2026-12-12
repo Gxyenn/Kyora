@@ -47,8 +47,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyora.app.KyoraApplication
+import com.kyora.app.data.HasilKlaimGift
 import com.kyora.app.data.StatusGift
+import com.kyora.app.data.XpStore
+import com.kyora.app.data.formatAngka
 import com.kyora.app.data.hariBersih
+import com.kyora.app.data.labelBonusGift
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraBiruPopup
 import com.kyora.app.ui.theme.KyoraForeground
@@ -76,6 +80,22 @@ private fun IkonGift(ukuran: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(KyoraIcons.Gift, contentDescription = null, tint = Color.White, modifier = Modifier.size(ukuran * 0.52f))
+    }
+}
+
+/** Pil kaca ungu penanda bonus XP/level — dipakai di kartu giveaway dan popup gift. */
+@Composable
+private fun ChipBonusXp(teks: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(KyoraPrimary.copy(alpha = 0.16f))
+            .padding(start = 9.dp, end = 13.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(KyoraIcons.Star, contentDescription = null, tint = KyoraTagTeks, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(teks, color = KyoraTagTeks, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -157,6 +177,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
     var status by remember(id) { mutableStateOf<StatusGift?>(null) }
     var galat by remember(id) { mutableStateOf<String?>(null) }
     var mengklaim by remember(id) { mutableStateOf(false) }
+    var hasilKlaim by remember(id) { mutableStateOf<HasilKlaimGift?>(null) }
 
     LaunchedEffect(id) {
         while (true) {
@@ -222,6 +243,9 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             Text("${s.claimed}/${s.slots} sudah diklaim", color = KyoraMutedForeground, fontSize = 11.sp)
         }
 
+        // Bonus tiap klaim: 1 hari Premium = 5 level (5.000 XP).
+        ChipBonusXp("Bonus klaim ${labelBonusGift(s.days, s.xpPerHari)}")
+
         val keterangan = when {
             s.mine -> "Sudah kamu klaim"
             s.own -> "Giveaway milikmu"
@@ -256,7 +280,11 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                         galat = null
                         scope.launch {
                             repo.cloud.klaimGift(id)
-                                .onSuccess { repo.pastikanSesi(paksa = true) }
+                                .onSuccess {
+                                    hasilKlaim = it
+                                    repo.pastikanSesi(paksa = true)
+                                    XpStore.segarkan(repo.myId)
+                                }
                                 .onFailure { galat = it.message }
                             repo.cloud.statusGift(id).onSuccess { status = it }
                             mengklaim = false
@@ -275,6 +303,27 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 )
+            }
+        }
+        hasilKlaim?.let { h ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(KyoraSuccess.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(KyoraIcons.CheckCircle, contentDescription = null, tint = KyoraSuccess, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("Klaim berhasil", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "+${hariBersih(s.days, s.taxHours)} hari Premium · +${h.xp / 1000} Level · ${formatAngka(h.xp)} XP",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                    )
+                }
             }
         }
         galat?.let {
@@ -383,7 +432,12 @@ fun DialogGift(
                     )
                 }
 
-                IsianAngka("Hari per orang", "Atau ketik jumlah hari", hari, listOf(3, 7, 10, 15, 30)) { hari = it }
+                IsianAngka(
+                    if (langsung) "Jumlah hari" else "Hari per orang",
+                    "Atau ketik jumlah hari",
+                    hari,
+                    listOf(3, 7, 10, 15, 30),
+                ) { hari = it }
                 if (!langsung) IsianAngka("Jumlah orang", "Atau ketik jumlah orang", orang, listOf(5, 10)) { orang = it }
 
                 Column(
@@ -396,10 +450,19 @@ fun DialogGift(
                 ) {
                     if (h > 0 && n > 0) {
                         BarisRingkas("Dipotong dari Premium-mu", "$potong hari")
-                        BarisRingkas("Tiap penerima dapat", "${hariBersih(h)} hari")
-                        Text("Ada pajak 0,5 hari per penerima.", color = KyoraMutedForeground, fontSize = 11.sp)
+                        BarisRingkas(if (langsung) "Penerima dapat" else "Tiap penerima dapat", "${hariBersih(h)} hari")
+                        BarisRingkas(if (langsung) "Bonus XP penerima" else "Bonus XP tiap penerima", labelBonusGift(h))
+                        Text(
+                            if (langsung) "Ada pajak 0,5 hari." else "Ada pajak 0,5 hari per penerima.",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.sp,
+                        )
                     } else {
-                        Text("Isi jumlah hari dan orang.", color = KyoraMutedForeground, fontSize = 12.sp)
+                        Text(
+                            if (langsung) "Isi jumlah hari." else "Isi jumlah hari dan orang.",
+                            color = KyoraMutedForeground,
+                            fontSize = 12.sp,
+                        )
                     }
                     if (!langsung) {
                         Text(
