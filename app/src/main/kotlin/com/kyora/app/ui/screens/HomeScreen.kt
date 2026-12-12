@@ -894,7 +894,9 @@ private fun ChatTicker(
                     )
                 }
                 Spacer(Modifier.height(3.dp))
-                Text(
+                if (!chat.deleted && com.kyora.app.data.idGift(chat.body) != null) {
+                    com.kyora.app.ui.components.TeksKilau("🎁 ${author.displayName} mengirim Gift Premium", fontSize = 11.sp)
+                } else Text(
                     // Pengirim dan isi pesan digabung dalam satu baris keterangan: ringkas dan
                     // tetap terbaca. Pesan gambar tampil sebagai "mengirim foto".
                     buildString {

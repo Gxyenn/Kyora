@@ -295,6 +295,8 @@ fun ChatBubble(
     sticker: String = "",
     edited: Boolean = false,
     onEdit: (() -> Unit)? = null,
+    /** Pesan gift: kartunya menggantikan isi gelembung. */
+    isiGift: (@Composable () -> Unit)? = null,
 ) {
     val adaStiker = sticker.isNotBlank() && !deleted
     val context = LocalContext.current
@@ -627,6 +629,8 @@ fun ChatBubble(
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
+                        } else if (isiGift != null) {
+                            Box(Modifier.width(250.dp)) { isiGift() }
                         } else if (adaStiker && stikerVideo(sticker)) {
                             VideoStiker(sticker, Modifier.size(140.dp))
                         } else if (adaStiker) {
@@ -718,6 +722,7 @@ fun ChatBubble(
         val tutup = { menu = false }
         val cuplikan = when {
             deleted -> deletedLabel
+            isiGift != null -> "🎁 Gift Premium"
             adaStiker -> "Stiker"
             captionAman.isNotBlank() -> captionAman
             else -> "Foto"

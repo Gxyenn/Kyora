@@ -1181,29 +1181,44 @@ class KyoraCloud {
         room: String = "",
         episodeSlug: String = "",
         animeSlug: String = "",
+        pesan: String = "",
+        jedaDetik: Int = 0,
     ): Result<String> = runCatching {
         call(
             "POST",
             "/premium/gift",
             JSONObject().put("days", days).put("slots", slots).put("to", to).put("room", room)
-                .put("episode_slug", episodeSlug).put("anime_slug", animeSlug),
+                .put("episode_slug", episodeSlug).put("anime_slug", animeSlug)
+                .put("message", pesan).put("delay_seconds", jedaDetik),
         ).optJSONObject("data")?.optString("id").orEmpty()
     }
 
     suspend fun statusGift(id: String): Result<StatusGift> = runCatching {
-        val o = call("GET", "/premium/gift?ids=${enc(id)}").optJSONObject("data")?.optJSONObject(id)
-            ?: throw ApiException("Giveaway tidak ditemukan")
-        StatusGift(
-            days = o.optInt("days"),
-            slots = o.optInt("slots"),
-            claimed = o.optInt("claimed"),
-            mine = o.optBoolean("mine"),
-            own = o.optBoolean("own"),
-            ended = o.optBoolean("ended"),
-            full = o.optBoolean("full"),
-            batasHari = o.optInt("limit_days", 50),
-            xpPerHari = o.optInt("xp_per_day", XP_GIFT_PER_HARI),
-        )
+        statusGiftBanyak(listOf(id)).getOrThrow()[id] ?: throw ApiException("Giveaway tidak ditemukan")
+    }
+
+    /** Status beberapa gift sekaligus; hasilnya juga disimpan ke [StatusGiftCache]. */
+    suspend fun statusGiftBanyak(ids: List<String>): Result<Map<String, StatusGift>> = runCatching {
+        val data = call("GET", "/premium/gift?ids=${enc(ids.joinToString(","))}").optJSONObject("data")
+        val hasil = ids.mapNotNull { id ->
+            val o = data?.optJSONObject(id) ?: return@mapNotNull null
+            val sisa = o.optLong("claim_in_ms")
+            id to StatusGift(
+                days = o.optInt("days"),
+                slots = o.optInt("slots"),
+                claimed = o.optInt("claimed"),
+                mine = o.optBoolean("mine"),
+                own = o.optBoolean("own"),
+                ended = o.optBoolean("ended"),
+                full = o.optBoolean("full"),
+                batasHari = o.optInt("limit_days", 50),
+                xpPerHari = o.optInt("xp_per_day", XP_GIFT_PER_HARI),
+                pesan = o.optString("message"),
+                bukaPada = if (sisa > 0) System.currentTimeMillis() + sisa else 0L,
+            )
+        }.toMap()
+        com.kyora.app.data.StatusGiftCache.peta.putAll(hasil)
+        hasil
     }
 
     suspend fun klaimGift(id: String): Result<HasilKlaimGift> = runCatching {

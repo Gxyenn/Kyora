@@ -2,6 +2,15 @@ package com.kyora.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import com.kyora.app.data.StatusGiftCache
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -169,12 +178,69 @@ fun TombolGift(
     }
 }
 
+/** Teks ungu–emas dengan kilau yang terus menyapu, penanda khas gift Premium. */
+@Composable
+fun TeksKilau(teks: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
+    val waktu by rememberInfiniteTransition(label = "kilauGift").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "waktuKilauGift",
+    )
+    val lebar = 260f
+    val x = waktu * lebar * 2f
+    Text(
+        teks,
+        modifier = modifier,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            brush = Brush.linearGradient(
+                listOf(KyoraPrimary, Color(0xFFFFD76A), Color.White, Color(0xFFFF8AD8), KyoraPrimary),
+                start = Offset(x - lebar, 0f),
+                end = Offset(x + lebar, 0f),
+                tileMode = TileMode.Mirror,
+            ),
+            fontSize = fontSize,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.6.sp,
+        ),
+    )
+}
+
+/** Popup di atas Chat Global untuk gift yang sedang tidak terlihat di layar. */
+@Composable
+fun PopupGift(pengirim: String, status: StatusGift, keAtas: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val bentuk = RoundedCornerShape(50)
+    Row(
+        modifier
+            .clip(bentuk)
+            .background(Color(0xF21A1426))
+            .borderKilau(bentuk, 1.5.dp)
+            .clickable(onClick = onClick)
+            .padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IkonGift(30.dp)
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            TeksKilau("$pengirim kirim Gift Premium", fontSize = 12.sp)
+            Text(
+                "${status.days} hari · sisa ${status.slots - status.claimed} slot · ketuk untuk lihat ${if (keAtas) "↑" else "↓"}",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 /** Kartu giveaway di chat global dan komentar. */
 @Composable
 fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
-    var status by remember(id) { mutableStateOf<StatusGift?>(null) }
+    val status = StatusGiftCache.peta[id]
     var galat by remember(id) { mutableStateOf<String?>(null) }
     var mengklaim by remember(id) { mutableStateOf(false) }
     var hasilKlaim by remember(id) { mutableStateOf<HasilKlaimGift?>(null) }
@@ -182,7 +248,6 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
     LaunchedEffect(id) {
         while (true) {
             repo.cloud.statusGift(id).onSuccess { st ->
-                status = st
                 // Giveaway milikku: tiap ada klaim baru, XP pemberi bertambah → popup naik level.
                 if (st.own) {
                     val dasar = repo.giftDirayakan(id)
@@ -194,8 +259,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            val s = status
-            if (s != null && (s.ended || s.claimed >= s.slots)) break
+            if (StatusGiftCache.peta[id]?.selesai == true) break
             delay(15_000)
         }
     }
@@ -207,11 +271,25 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
         label = "progresGiveaway",
     )
 
+    // Hitung mundur sampai klaim dibuka.
+    var sekarang by remember(id) { mutableStateOf(System.currentTimeMillis()) }
+    val bukaPada = s?.bukaPada ?: 0L
+    LaunchedEffect(bukaPada) {
+        sekarang = System.currentTimeMillis()
+        while (sekarang < bukaPada) {
+            delay(200)
+            sekarang = System.currentTimeMillis()
+        }
+    }
+    val tunggu = ((bukaPada - sekarang + 999) / 1000).coerceAtLeast(0L)
+
+    val bentukKartu = RoundedCornerShape(22.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.26f), KyoraPrimary.copy(alpha = 0.08f))))
+            .clip(bentukKartu)
+            .background(Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.34f), Color(0x33FFC53D), KyoraPrimary.copy(alpha = 0.10f))))
+            .borderKilau(bentukKartu, 1.5.dp)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -219,13 +297,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             IkonGift(42.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    "GIVEAWAY PREMIUM",
-                    color = KyoraTagTeks,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.sp,
-                )
+                TeksKilau("GIFT PREMIUM", fontSize = 12.sp)
                 Text(
                     if (s == null) "Memuat…" else "${s.days} hari untuk ${s.slots} orang",
                     color = KyoraForeground,
@@ -235,6 +307,20 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             }
         }
         if (s == null) return@Column
+
+        if (s.pesan.isNotBlank()) {
+            Text(
+                s.pesan,
+                color = KyoraForeground,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            )
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(
@@ -287,7 +373,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                     .heightIn(min = 46.dp)
                     .clip(RoundedCornerShape(50))
                     .background(KyoraPrimaryBrush)
-                    .clickable(enabled = !mengklaim) {
+                    .clickable(enabled = !mengklaim && tunggu == 0L) {
                         mengklaim = true
                         galat = null
                         scope.launch {
@@ -297,7 +383,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                                     repo.pastikanSesi(paksa = true)
                                 }
                                 .onFailure { galat = it.message }
-                            repo.cloud.statusGift(id).onSuccess { status = it }
+                            repo.cloud.statusGift(id)
                             mengklaim = false
                         }
                     },
@@ -309,7 +395,11 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    if (mengklaim) "Mengklaim…" else "Klaim Premium",
+                    when {
+                        mengklaim -> "Mengklaim…"
+                        tunggu > 0 -> "Bisa diklaim dalam ${tunggu}s"
+                        else -> "Klaim Premium"
+                    },
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -372,6 +462,8 @@ fun DialogGift(
     var hari by remember { mutableStateOf("10") }
     var orang by remember { mutableStateOf("5") }
     var mengirim by remember { mutableStateOf(false) }
+    var pesanGift by remember { mutableStateOf("") }
+    var jeda by remember { mutableStateOf(0) }
     var galat by remember { mutableStateOf<String?>(null) }
     val langsung = keUserId.isNotBlank()
     val h = hari.toIntOrNull() ?: 0
@@ -456,6 +548,30 @@ fun DialogGift(
                 ) { hari = it }
                 if (!langsung) IsianAngka("Jumlah orang", "Atau ketik jumlah orang", orang, listOf(5, 10)) { orang = it }
 
+                if (!langsung) {
+                    OutlinedTextField(
+                        value = pesanGift,
+                        onValueChange = { pesanGift = it.take(100) },
+                        placeholder = { Text("Tulis pesan di gift (opsional)", fontSize = 13.sp, color = KyoraMutedForeground) },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = warnaKolomPopup(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("TIMER SEBELUM BISA DIKLAIM", color = KyoraTagTeks, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(0, 3, 5, 10).forEach { d ->
+                                TombolPil(
+                                    label = if (d == 0) "Tanpa" else "${d}s",
+                                    latar = if (jeda == d) KyoraPrimary else Color(0x14FFFFFF),
+                                    modifier = Modifier.weight(1f),
+                                ) { jeda = d }
+                            }
+                        }
+                    }
+                }
+
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -525,7 +641,11 @@ fun DialogGift(
                     mengirim = true
                     galat = null
                     scope.launch {
-                        repo.cloud.kirimGift(h, n, keUserId, room, episodeSlug, animeSlug)
+                        repo.cloud.kirimGift(
+                            h, n, keUserId, room, episodeSlug, animeSlug,
+                            pesan = if (langsung) "" else pesanGift.trim(),
+                            jedaDetik = if (langsung) 0 else jeda,
+                        )
                             .onSuccess { idBaru ->
                                 repo.pastikanSesi(paksa = true)
                                 if (langsung) {

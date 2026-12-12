@@ -915,7 +915,8 @@ private fun CommentItem(
                 Spacer(Modifier.width(8.dp))
             }
             ActionLabel("Balas", KyoraIcons.Reply, onClick = onReply)
-            if (canDelete) {
+            // Gift baru boleh dihapus setelah habis diklaim atau berakhir.
+            if (canDelete && (gift == null || com.kyora.app.data.StatusGiftCache.peta[gift]?.selesai == true)) {
                 Spacer(Modifier.width(8.dp))
                 ActionLabel("Hapus", KyoraIcons.DeleteSweep, onClick = onDelete, danger = true)
             }

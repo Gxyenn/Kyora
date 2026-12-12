@@ -749,6 +749,12 @@ function siapkanSkemaGift(): Promise<void> {
   skemaGiftSiap ??= (async () => {
     await siapkanSkemaPremium();
     await tursoWajib().sql([]); // membuat tabel gift di Turso bila belum ada
+    // Kolom pesan dan timer klaim ditambahkan ke tabel yang sudah ada.
+    for (const kolom of ["message", "claim_at"]) {
+      await tursoWajib().sql([{ sql: `ALTER TABLE premium_gifts ADD COLUMN ${kolom} TEXT` }]).catch((e) => {
+        if (!/duplicate column/i.test(String((e as Error).message))) throw e;
+      });
+    }
   })().catch((e) => {
     skemaGiftSiap = null;
     throw e;
@@ -843,12 +849,28 @@ async function kembalikanGift(idBatal = ""): Promise<void> {
   }
 }
 
+/** `true` bila isi pesan adalah giveaway yang belum habis diklaim: tidak boleh dihapus. */
+async function giftMasihAktif(isi: unknown): Promise<boolean> {
+  const teks = String(isi ?? "").trim();
+  if (!turso || !teks.startsWith(POLA_GIFT)) return false;
+  await siapkanSkemaGift();
+  const [ada] = await turso.sql([{
+    sql: "SELECT 1 AS ada FROM premium_gifts WHERE id = ? AND closed = 0 AND claimed < slots AND expires_at >= ?",
+    args: [teks.slice(POLA_GIFT.length).trim(), sekarangIso()],
+  }]);
+  return ada.length > 0;
+}
+
+const GALAT_HAPUS_GIFT = "Gift belum habis diklaim, belum bisa dihapus";
+
 /** Potong saldo Premium pemberi dan catat gift. Gift langsung sekaligus diberikan ke penerima. */
 async function buatGift(
   dari: string,
   ke: string | null,
   hari: number,
   orang: number,
+  pesan = "",
+  jedaDetik = 0,
 ): Promise<{ id: string } | { galat: string }> {
   // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan (0,5 hari per 1 hari, dibulatkan ke atas).
   const dibagikan = hari * orang;
@@ -869,11 +891,12 @@ async function buatGift(
   const id = crypto.randomUUID();
   try {
     await tursoWajib().sql([{
-      sql: `INSERT INTO premium_gifts (id, from_id, to_id, days, slots, claimed, closed, created_at, expires_at)
-            VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      sql: `INSERT INTO premium_gifts (id, from_id, to_id, days, slots, claimed, closed, created_at, expires_at, message, claim_at)
+            VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
       args: [
         id, dari, ke, hari, orang, ke ? 1 : 0, sekarangIso(),
         new Date(Date.now() + GIFT_BERLAKU_HARI * 86_400_000).toISOString(),
+        pesan, new Date(Date.now() + jedaDetik * 1000).toISOString(),
       ],
     }]);
     if (ke) await tambahPremium(ke, hari * MENIT_PER_HARI);
@@ -903,7 +926,7 @@ async function premiumPenuh(userId: string): Promise<boolean> {
 async function klaimGift(id: string, userId: string): Promise<{ jam: number } | { galat: string }> {
   const t = tursoWajib();
   const [[g]] = await t.sql([{
-    sql: "SELECT from_id, to_id, days, slots, claimed, closed, expires_at FROM premium_gifts WHERE id = ?",
+    sql: "SELECT from_id, to_id, days, slots, claimed, closed, expires_at, claim_at FROM premium_gifts WHERE id = ?",
     args: [id],
   }]);
   if (!g || g.to_id) return { galat: "Giveaway tidak ditemukan" };
@@ -915,6 +938,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   if (sudah.length) return { galat: "Kamu sudah klaim giveaway ini" };
   if (Number(g.closed) === 1 || String(g.expires_at) < sekarangIso()) return { galat: "Giveaway sudah berakhir" };
   if (Number(g.claimed) >= Number(g.slots)) return { galat: "Kuota giveaway sudah habis" };
+  if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
   if (await premiumPenuh(userId)) {
     return {
@@ -4672,8 +4696,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
 
-      const target = await rows(`episode_comments?select=user_id&id=eq.${enc(payload.id)}`);
+      const target = await rows(`episode_comments?select=user_id,body&id=eq.${enc(payload.id)}`);
       if (!target.length) return fail(404, "Komentar tidak ditemukan");
+      if (await giftMasihAktif(target[0].body)) return fail(409, GALAT_HAPUS_GIFT);
 
       const actorRow = await rows(`users?select=role&id=eq.${enc(who.sub)}`);
       const isOwner = target[0].user_id === who.sub;
@@ -6590,6 +6615,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const t = String(rawBody ?? "").trim();
       if (!t) return { preview: "", is_foto: false };
       if (t.startsWith("#stk ")) return { preview: "Stiker", is_foto: false };
+      if (t.startsWith(POLA_GIFT)) return { preview: "🎁 Gift Premium", is_foto: false };
       if (
         t.startsWith("#imgs ") ||
         t.startsWith("#img ") ||
@@ -7042,18 +7068,28 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const roomId = String(payload.room ?? "");
         if (!roomId) return fail(400, "Parameter room wajib");
         // Hapus permanen, termasuk sisa baris "Pesan dihapus" dari penghapusan sebelumnya.
-        await rows(`global_messages?room_id=eq.${enc(roomId)}`, {
-          method: "DELETE",
-          headers: REPR,
-        });
+        // Gift yang belum habis diklaim dipertahankan.
+        if (turso) {
+          await siapkanSkemaGift();
+          await turso.sql([{
+            sql: `DELETE FROM global_messages WHERE room_id = ? AND id NOT IN (
+                    SELECT m.id FROM global_messages m
+                      JOIN premium_gifts g ON m.body = '#gift ' || g.id
+                     WHERE m.room_id = ? AND g.closed = 0 AND g.claimed < g.slots AND g.expires_at >= ?)`,
+            args: [roomId, roomId, sekarangIso()],
+          }]);
+        } else {
+          await rows(`global_messages?room_id=eq.${enc(roomId)}`, { method: "DELETE", headers: REPR });
+        }
         return ok({ ok: true, all: true, room: roomId });
       }
 
       const id = String(payload.id ?? "");
       if (!id) return fail(400, "id wajib");
 
-      const target = await rows(`global_messages?select=user_id&id=eq.${enc(id)}&limit=1`);
+      const target = await rows(`global_messages?select=user_id,body&id=eq.${enc(id)}&limit=1`);
       if (!target.length) return fail(404, "Pesan tidak ditemukan");
+      if (await giftMasihAktif(target[0].body)) return fail(409, GALAT_HAPUS_GIFT);
       const milikSendiri = String(target[0].user_id ?? "") === me.sub;
       if (!milikSendiri && !ownerUtama) {
         return fail(403, "Hanya Developer Utama yang bisa menghapus pesan orang lain");
@@ -7741,7 +7777,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const me = await identify(req);
       const aku = me?.sub ?? "";
       const [daftar] = await tursoWajib().sql([{
-        sql: `SELECT g.id, g.from_id, g.days, g.slots, g.claimed, g.closed, g.expires_at,
+        sql: `SELECT g.id, g.from_id, g.days, g.slots, g.claimed, g.closed, g.expires_at, g.message, g.claim_at,
                      EXISTS (SELECT 1 FROM premium_gift_claims c
                               WHERE c.gift_id = g.id AND c.user_id = ?) AS diklaim
                 FROM premium_gifts g
@@ -7760,6 +7796,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           own: g.from_id === aku,
           ended: Number(g.closed) === 1 || String(g.expires_at) < sekarang,
           full: penuh,
+          message: String(g.message ?? ""),
+          // Sisa waktu (bukan jam server) supaya jam HP yang meleset tidak mengganggu timer.
+          claim_in_ms: Math.max(0, (Date.parse(String(g.claim_at ?? "")) || 0) - Date.now()),
           limit_days: GIFT_BATAS_KLAIM_HARI,
           fee_per_day: POTONGAN_GIFT_PER_HARI,
           xp_per_day: XP_GIFT_PER_HARI,
@@ -7801,7 +7840,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         return fail(400, "Tujuan gift belum dipilih");
       }
 
-      const gift = await buatGift(me.id.sub, ke || null, hari, orang);
+      const pesan = String(payload.message ?? "").trim().slice(0, 100);
+      if (pesan) {
+        const saringan = await saringanChat();
+        if (saringan.enabled && cariKataKasarDengan(pesan, saringan.normal, saringan.pendek)) {
+          return fail(400, "Pesan gift memuat kata yang tidak boleh dipakai.");
+        }
+      }
+      const jeda = Math.max(0, Math.min(10, Math.floor(Number(payload.delay_seconds) || 0)));
+      const gift = await buatGift(me.id.sub, ke || null, hari, orang, pesan, jeda);
       if ("galat" in gift) return fail(400, gift.galat);
 
       if (ke) {

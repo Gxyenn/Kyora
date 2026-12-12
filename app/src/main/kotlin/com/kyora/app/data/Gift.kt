@@ -20,7 +20,19 @@ data class StatusGift(
     val batasHari: Int = 50,
     /** Bonus XP pemberi per hari Premium yang diberikan (5 level = 5.000 XP). */
     val xpPerHari: Int = XP_GIFT_PER_HARI,
-)
+    /** Pesan dari pemberi. */
+    val pesan: String = "",
+    /** Waktu HP (epoch ms) saat klaim dibuka; 0 = tanpa timer. */
+    val bukaPada: Long = 0L,
+) {
+    /** Sudah tidak bisa diklaim siapa pun: pesannya baru boleh dihapus. */
+    val selesai: Boolean get() = ended || claimed >= slots
+}
+
+/** Status gift terakhir yang diketahui, dipakai bersama oleh kartu, popup, dan menu hapus. */
+object StatusGiftCache {
+    val peta = androidx.compose.runtime.mutableStateMapOf<String, StatusGift>()
+}
 
 /** Hasil klaim giveaway: jam Premium yang masuk ke akun pengklaim. */
 data class HasilKlaimGift(val jam: Int)

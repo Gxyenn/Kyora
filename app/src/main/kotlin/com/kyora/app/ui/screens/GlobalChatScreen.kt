@@ -640,6 +640,18 @@ fun GlobalChatScreen(
             }
         }
 
+        // Status semua gift yang termuat, untuk popup dan menu hapus.
+        val pesanGift = tampil.filter { com.kyora.app.data.idGift(it.body) != null }
+        val idSemuaGift = pesanGift.mapNotNull { com.kyora.app.data.idGift(it.body) }
+        LaunchedEffect(idSemuaGift) {
+            while (true) {
+                val belum = idSemuaGift.filter { com.kyora.app.data.StatusGiftCache.peta[it]?.selesai != true }
+                if (belum.isEmpty()) break
+                repo.cloud.statusGiftBanyak(belum.takeLast(50))
+                kotlinx.coroutines.delay(8_000)
+            }
+        }
+
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -662,7 +674,10 @@ fun GlobalChatScreen(
                     // Pesan sendiri selalu bisa dihapus. Pesan **orang lain** hanya bisa dihapus
                     // Developer Utama (moderasi) — server menegakkan aturan yang sama, jadi APK lama
                     // atau APK yang diubah tidak bisa melewatinya.
-                    val bolehHapus = !m.deleted && (dariAku || akuOwner)
+                    // Gift baru boleh dihapus setelah habis diklaim atau berakhir.
+                    val gift = com.kyora.app.data.idGift(m.body)
+                    val bolehHapus = !m.deleted && (dariAku || akuOwner) &&
+                        (gift == null || com.kyora.app.data.StatusGiftCache.peta[gift]?.selesai == true)
 
                     if (room?.isAnnouncement == true) {
                         // Pengumuman = satu arah, jadi digambar sebagai kartu di tengah — bukan
@@ -687,26 +702,6 @@ fun GlobalChatScreen(
                             onOpenProfile = { if (m.userId.isNotBlank()) onOpenProfile(m.userId) },
                             onDelete = { hapus = m },
                         )
-                    } else if (com.kyora.app.data.idGift(m.body) != null) {
-                        Column {
-                            Text(
-                                (if (dariAku && aku != null) aku.displayName else m.author.displayName) + " bagi-bagi Premium",
-                                color = KyoraMutedForeground,
-                                fontSize = 11.sp,
-                                modifier = Modifier
-                                    .clickable { if (m.userId.isNotBlank()) onOpenProfile(m.userId) }
-                                    .padding(bottom = 4.dp),
-                            )
-                            com.kyora.app.ui.components.KartuGiveaway(com.kyora.app.data.idGift(m.body)!!)
-                            if (bolehHapus) {
-                                Text(
-                                    "Hapus",
-                                    color = KyoraRose,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.clickable { hapus = m }.padding(top = 4.dp),
-                                )
-                            }
-                        }
                     } else {
                         val indeksPesan = tampil.indexOf(m)
                         val sebelum = tampil.getOrNull(indeksPesan - 1)
@@ -728,7 +723,7 @@ fun GlobalChatScreen(
                             tema = ThemeStore.aktif.value,
                             sticker = m.sticker,
                             edited = m.edited,
-                            onEdit = if (dariAku && !m.id.startsWith("lokal-") && m.caption.isNotBlank() && !m.deleted) {
+                            onEdit = if (gift == null && dariAku && !m.id.startsWith("lokal-") && m.caption.isNotBlank() && !m.deleted) {
                                 {
                                     edit = m
                                     balas = null
@@ -737,7 +732,8 @@ fun GlobalChatScreen(
                                 }
                             } else null,
                             images = if (m.deleted) emptyList() else m.images,
-                            caption = if (m.deleted) "" else m.caption,
+                            caption = if (m.deleted || gift != null) "" else m.caption,
+                            isiGift = if (gift != null) ({ com.kyora.app.ui.components.KartuGiveaway(gift) }) else null,
                             deleted = m.deleted,
                             createdAt = m.createdAt,
                             dariAku = dariAku,
@@ -763,6 +759,24 @@ fun GlobalChatScreen(
                         )
                     }
                 }
+            }
+
+            // Gift aktif terbaru yang tidak sedang terlihat muncul sebagai popup di atas.
+            val terlihat by remember {
+                derivedStateOf { listState.layoutInfo.visibleItemsInfo.map { it.key } }
+            }
+            val sasaran = pesanGift.lastOrNull { p ->
+                val st = com.kyora.app.data.StatusGiftCache.peta[com.kyora.app.data.idGift(p.body)]
+                st != null && !st.selesai && !st.mine && p.stableKey !in terlihat
+            }
+            if (sasaran != null) {
+                val st = com.kyora.app.data.StatusGiftCache.peta[com.kyora.app.data.idGift(sasaran.body)]!!
+                com.kyora.app.ui.components.PopupGift(
+                    pengirim = sasaran.author.displayName,
+                    status = st,
+                    keAtas = tampil.indexOf(sasaran) < listState.firstVisibleItemIndex,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 6.dp),
+                ) { bukaKutipan(sasaran.id) }
             }
 
             com.kyora.app.ui.components.ChatScrollBottomButton(
