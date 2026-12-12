@@ -68,6 +68,26 @@ const TABEL: Record<string, Tabel> = {
     kunci: ["user_id", "episode_slug"],
     indeks: ["user_id, updated_at DESC", "anime_slug"],
   },
+  premium_requests: {
+    kolom: {
+      ...teks(
+        "id", "user_id", "proof_url", "note", "package_id", "package_name", "status",
+        "rejection_reason", "decided_by", "checkout_id",
+      ),
+      duration_days: "angka", amount: "angka", created_at: "waktu", decided_at: "waktu",
+    },
+    kunci: ["id"],
+    // Satu pengguna hanya boleh punya satu transaksi menunggu (menahan kiriman ganda bersamaan).
+    indeks: ["status, created_at DESC", "user_id, created_at DESC", "UNIQUE user_id WHERE status = 'pending'"],
+  },
+  premium_checkouts: {
+    kolom: {
+      ...teks("id", "user_id", "package_id", "package_name", "qris_payload", "status"),
+      duration_days: "angka", amount: "angka", created_at: "waktu",
+    },
+    kunci: ["id"],
+    indeks: ["user_id, created_at DESC"],
+  },
   premium_gifts: {
     kolom: {
       ...teks("id", "from_id", "to_id"),
@@ -96,7 +116,7 @@ const TABEL: Record<string, Tabel> = {
 };
 
 /** Kolom yang boleh kosong; sisanya diberi nilai bawaan seperti di Supabase. */
-const BOLEH_NULL = new Set(["user_id", "to_id", "parent_id", "reply_id", "updated_at", "edited_at", "deleted_at"]);
+const BOLEH_NULL = new Set(["user_id", "to_id", "decided_at", "parent_id", "reply_id", "updated_at", "edited_at", "deleted_at"]);
 /** Tabel yang dulu ikut pindah lewat `ON UPDATE CASCADE` saat id akun berganti. */
 const IKUT_ID_AKUN = ["global_messages", "episode_comments", "history", "bookmarks"];
 
@@ -109,7 +129,17 @@ const skema = (): Pernyataan[] => [
         ).join(", ") +
         `, PRIMARY KEY (${t.kunci.join(", ")}))`,
     },
-    ...t.indeks.map((isi, i) => ({ sql: `CREATE INDEX IF NOT EXISTS ${nama}_idx${i} ON ${nama} (${isi})` })),
+    ...t.indeks.map((isi, i) => {
+      // "UNIQUE kolom WHERE syarat" = indeks unik sebagian.
+      if (isi.startsWith("UNIQUE ")) {
+        const [kolom, syarat] = isi.slice(7).split(" WHERE ");
+        return {
+          sql: `CREATE UNIQUE INDEX IF NOT EXISTS ${nama}_unik${i} ON ${nama} (${kolom})` +
+            (syarat ? ` WHERE ${syarat}` : ""),
+        };
+      }
+      return { sql: `CREATE INDEX IF NOT EXISTS ${nama}_idx${i} ON ${nama} (${isi})` };
+    }),
   ]),
   { sql: "CREATE TABLE IF NOT EXISTS kyora_meta (kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL)" },
 ];

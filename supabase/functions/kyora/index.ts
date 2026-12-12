@@ -574,57 +574,13 @@ SELECT pg_advisory_xact_lock(20261211);
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS premium_until TIMESTAMPTZ;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS premium_started_at TIMESTAMPTZ;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS premium_package TEXT NOT NULL DEFAULT '';
-CREATE TABLE IF NOT EXISTS public.premium_requests (
-  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id          TEXT NOT NULL,
-  proof_url        TEXT NOT NULL DEFAULT '',
-  note             TEXT NOT NULL DEFAULT '',
-  package_id       TEXT NOT NULL DEFAULT '1m',
-  package_name     TEXT NOT NULL DEFAULT '1 Bulan',
-  duration_days    INTEGER NOT NULL DEFAULT 30,
-  amount           INTEGER NOT NULL DEFAULT ${HARGA_PREMIUM},
-  status           TEXT NOT NULL DEFAULT 'pending',
-  rejection_reason TEXT NOT NULL DEFAULT '',
-  decided_by       TEXT NOT NULL DEFAULT '',
-  checkout_id      TEXT NOT NULL DEFAULT '',
-  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-  decided_at       TIMESTAMPTZ
-);
-ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS package_id TEXT NOT NULL DEFAULT '1m';
-ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS package_name TEXT NOT NULL DEFAULT '1 Bulan';
-ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS duration_days INTEGER NOT NULL DEFAULT 30;
-ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS rejection_reason TEXT NOT NULL DEFAULT '';
-ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS decided_by TEXT NOT NULL DEFAULT '';
-ALTER TABLE public.premium_requests ADD COLUMN IF NOT EXISTS checkout_id TEXT NOT NULL DEFAULT '';
-CREATE INDEX IF NOT EXISTS premium_requests_status_idx ON public.premium_requests (status, created_at DESC);
-CREATE INDEX IF NOT EXISTS premium_requests_user_idx ON public.premium_requests (user_id, created_at DESC);
-ALTER TABLE public.premium_requests ENABLE ROW LEVEL SECURITY;
-CREATE TABLE IF NOT EXISTS public.premium_checkouts (
-  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id       TEXT NOT NULL,
-  package_id    TEXT NOT NULL,
-  package_name  TEXT NOT NULL,
-  duration_days INTEGER NOT NULL,
-  amount        INTEGER NOT NULL,
-  qris_payload  TEXT NOT NULL,
-  status        TEXT NOT NULL DEFAULT 'created',
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS premium_checkouts_user_idx ON public.premium_checkouts (user_id, created_at DESC);
-ALTER TABLE public.premium_checkouts ENABLE ROW LEVEL SECURITY;
--- Satu pengguna hanya boleh punya satu transaksi menunggu (menahan kiriman ganda bersamaan).
-DO $f$ BEGIN
-  CREATE UNIQUE INDEX IF NOT EXISTS premium_requests_satu_pending_idx
-    ON public.premium_requests (user_id) WHERE status = 'pending';
-EXCEPTION WHEN unique_violation THEN
-  RAISE NOTICE 'masih ada transaksi pending ganda, indeks unik dilewati';
-END $f$;
 NOTIFY pgrst, 'reload schema';
 `;
 
 let skemaPremiumSiap: Promise<void> | null = null;
 function siapkanSkemaPremium(): Promise<void> {
   skemaPremiumSiap ??= (async () => {
+    await tursoWajib().sql([]); // tabel transaksi Premium ada di Turso
     const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
     try {
       await db.unsafe(SKEMA_PREMIUM);
@@ -639,32 +595,35 @@ function siapkanSkemaPremium(): Promise<void> {
   return skemaPremiumSiap;
 }
 
-/** Approve/tolak secara atomik. Approve menambah durasi di atas sisa masa aktif. */
+/**
+ * Approve/tolak. Status pengajuan ada di Turso: satu pernyataan bersyarat (`status = 'pending'`)
+ * memastikan tiap pengajuan diputuskan satu kali. Approve menambah durasi di atas sisa masa aktif
+ * di Supabase; bila itu gagal, pengajuan dikembalikan ke pending.
+ */
 async function putuskanPremium(
   id: string,
   setuju: boolean,
   alasan: string,
   olehSub: string,
 ): Promise<"ok" | "sudah" | "tidak-ada"> {
-  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+  const t = tursoWajib();
+  const [[r]] = await t.sql([{
+    sql: `UPDATE premium_requests
+             SET status = ?, rejection_reason = ?, decided_by = ?, decided_at = ?
+           WHERE id = ? AND status = 'pending'
+       RETURNING user_id, duration_days, package_name`,
+    args: [setuju ? "approved" : "rejected", setuju ? "" : alasan, olehSub, new Date().toISOString(), id],
+  }]);
+  if (!r) {
+    const [ada] = await t.sql([{ sql: "SELECT 1 AS ada FROM premium_requests WHERE id = ?", args: [id] }]);
+    return ada.length ? "sudah" : "tidak-ada";
+  }
+  if (!setuju) return "ok";
+  const hari = Math.max(1, Number(r.duration_days) || 30);
   try {
-    return await db.begin(async (tx) => {
-      const [r] = await tx`
-        UPDATE public.premium_requests
-           SET status = ${setuju ? "approved" : "rejected"},
-               rejection_reason = ${setuju ? "" : alasan},
-               decided_by = ${olehSub},
-               decided_at = now()
-         WHERE id::text = ${id} AND status = 'pending'
-         RETURNING user_id, duration_days, package_name`;
-      if (!r) {
-        const [ada] = await tx`SELECT 1 FROM public.premium_requests WHERE id::text = ${id}`;
-        return ada ? "sudah" as const : "tidak-ada" as const;
-      }
-      if (!setuju) return "ok" as const;
-      const hari = Math.max(1, Number(r.duration_days) || 30);
-      // Tag peran yang sudah ada (mis. MODERATOR) tidak ditimpa.
-      const diubah = await tx`
+    // Tag peran yang sudah ada (mis. MODERATOR) tidak ditimpa.
+    const diubah = await dbGift((tx) =>
+      tx`
         UPDATE public.users
            SET premium_started_at = CASE
                  WHEN premium_until > now() AND premium_started_at IS NOT NULL THEN premium_started_at
@@ -681,13 +640,19 @@ async function putuskanPremium(
                       AND btrim(COALESCE(admin_tag_style, '')) = ''
                  THEN 'amber.kapsul.none' ELSE admin_tag_style END
          WHERE id::text = ${r.user_id}
-         RETURNING id`;
-      if (!diubah.length) throw new Error("Akun pembeli tidak ditemukan");
-      return "ok" as const;
-    }) as "ok" | "sudah" | "tidak-ada";
-  } finally {
-    await db.end();
+         RETURNING id`
+    );
+    if (!diubah.length) throw new Error("Akun pembeli tidak ditemukan");
+  } catch (err) {
+    await t.sql([{
+      sql: `UPDATE premium_requests
+               SET status = 'pending', rejection_reason = '', decided_by = '', decided_at = NULL
+             WHERE id = ?`,
+      args: [id],
+    }]).catch(() => {});
+    throw err;
   }
+  return "ok";
 }
 
 /** Lepas tag & gaya PREMIUM yang masa aktifnya sudah habis (paling sering 1× per 5 menit). */
@@ -766,7 +731,7 @@ let skemaGiftSiap: Promise<void> | null = null;
 function siapkanSkemaGift(): Promise<void> {
   skemaGiftSiap ??= (async () => {
     await siapkanSkemaPremium();
-    await giftTurso().sql([]); // membuat tabel gift di Turso bila belum ada
+    await tursoWajib().sql([]); // membuat tabel gift di Turso bila belum ada
   })().catch((e) => {
     skemaGiftSiap = null;
     throw e;
@@ -804,8 +769,8 @@ async function tambahJamPremium(tx: any, userId: string, jam: number): Promise<v
  * tidak bisa satu transaksi: tiap langkah di Turso memakai pernyataan bersyarat (satu baris, satu
  * kali) dan kegagalan di sisi Supabase dibatalkan dengan langkah balik.
  */
-function giftTurso() {
-  if (!turso) throw new Error("Gift Premium disimpan di Turso: isi TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN");
+function tursoWajib() {
+  if (!turso) throw new Error("Gift dan transaksi Premium disimpan di Turso: isi TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN");
   return turso;
 }
 
@@ -819,7 +784,7 @@ async function tambahPremium(userId: string, jam: number): Promise<void> {
 async function kembalikanGift(idBatal = ""): Promise<void> {
   // Satu pernyataan menutup gift sekaligus mengembalikan barisnya, jadi tiap gift hanya
   // dikembalikan satu kali walau dua permintaan berjalan bersamaan.
-  const [sisa] = await giftTurso().sql([{
+  const [sisa] = await tursoWajib().sql([{
     sql: `UPDATE premium_gifts SET closed = 1
            WHERE closed = 0 AND claimed < slots AND (expires_at < ? OR id = ?)
        RETURNING id, from_id, days, slots, claimed`,
@@ -830,7 +795,7 @@ async function kembalikanGift(idBatal = ""): Promise<void> {
       await tambahPremium(String(g.from_id), (Number(g.slots) - Number(g.claimed)) * Number(g.days) * 24);
     } catch (err) {
       // Saldo belum kembali: buka lagi supaya dicoba pada permintaan berikutnya.
-      await giftTurso().sql([{ sql: "UPDATE premium_gifts SET closed = 0 WHERE id = ?", args: [g.id] }]);
+      await tursoWajib().sql([{ sql: "UPDATE premium_gifts SET closed = 0 WHERE id = ?", args: [g.id] }]);
       console.error("[kyora] pengembalian saldo giveaway gagal:", (err as Error).message);
     }
   }
@@ -856,7 +821,7 @@ async function buatGift(
 
   const id = crypto.randomUUID();
   try {
-    await giftTurso().sql([{
+    await tursoWajib().sql([{
       sql: `INSERT INTO premium_gifts (id, from_id, to_id, days, slots, claimed, closed, created_at, expires_at)
             VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       args: [
@@ -867,7 +832,7 @@ async function buatGift(
     if (ke) await tambahPremium(ke, hari * 24 - PAJAK_GIFT_JAM);
   } catch (err) {
     // Gagal di tengah jalan: catatan gift dibuang dan saldo pemberi dikembalikan utuh.
-    await giftTurso().sql([{ sql: "DELETE FROM premium_gifts WHERE id = ?", args: [id] }]).catch(() => {});
+    await tursoWajib().sql([{ sql: "DELETE FROM premium_gifts WHERE id = ?", args: [id] }]).catch(() => {});
     await tambahPremium(dari, jam).catch((e) => console.error("[kyora] refund gift gagal:", (e as Error).message));
     throw err;
   }
@@ -884,7 +849,7 @@ async function premiumPenuh(userId: string): Promise<boolean> {
 
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
 async function klaimGift(id: string, userId: string): Promise<{ jam: number } | { galat: string }> {
-  const t = giftTurso();
+  const t = tursoWajib();
   const [[g]] = await t.sql([{
     sql: "SELECT from_id, to_id, days, slots, claimed, closed, expires_at FROM premium_gifts WHERE id = ?",
     args: [id],
@@ -7603,7 +7568,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!ids.length) return ok({});
       const me = await identify(req);
       const aku = me?.sub ?? "";
-      const [daftar] = await giftTurso().sql([{
+      const [daftar] = await tursoWajib().sql([{
         sql: `SELECT g.id, g.from_id, g.days, g.slots, g.claimed, g.closed, g.expires_at,
                      EXISTS (SELECT 1 FROM premium_gift_claims c
                               WHERE c.gift_id = g.id AND c.user_id = ?) AS diklaim
@@ -7894,7 +7859,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "ID pengguna wajib diisi");
       await siapkanSkemaGift();
-      await giftTurso().sql([{ sql: "UPDATE premium_gifts SET closed = 1 WHERE from_id = ?", args: [userId] }]);
+      await tursoWajib().sql([{ sql: "UPDATE premium_gifts SET closed = 1 WHERE from_id = ?", args: [userId] }]);
       const ada = await hapusPremiumUser(userId);
       if (!ada) return fail(404, "Pengguna tidak ditemukan");
       return ok({ ok: true });
