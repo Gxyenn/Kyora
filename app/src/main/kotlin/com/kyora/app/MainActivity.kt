@@ -114,6 +114,11 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    /** Ukuran UI tidak ikut pengaturan DPI / ukuran font HP (lihat [kunciUkuranUi]). */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.kyora.app.ui.theme.kunciUkuranUi(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
