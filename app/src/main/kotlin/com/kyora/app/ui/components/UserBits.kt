@@ -327,8 +327,11 @@ fun LencanaPeran(
             adalahTagPremium(tag)
         )
     val peranTampil = !hanyaPeringkat && (developer || admin)
+    // Developer/Admin/Moderator yang juga Premium aktif: tag-nya tetap peran, jadi badge PREMIUM
+    // digambar TAMBAHAN di sebelahnya (dua badge sekaligus), bukan menggantikan.
+    val premiumTambahan = !hanyaPeringkat && catatan?.premium == true && !adalahTagPremium(tag)
     val tagPeringkatAktif = tagPeringkat(levelRankEfektif, donorRankEfektif)
-    if (!peranTampil && tagPeringkatAktif == null) return
+    if (!peranTampil && !premiumTambahan && tagPeringkatAktif == null) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(jarakAwal))
         if (peranTampil && denganMedali) {
@@ -351,8 +354,17 @@ fun LencanaPeran(
                 tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
             )
         }
+        if (premiumTambahan) {
+            if (peranTampil || tag.isNotBlank()) Spacer(Modifier.width(4.dp))
+            TagDevBanner(
+                style = gayaTagDev("amber.kapsul.none"),
+                teks = TAG_PREMIUM,
+                fontSize = fontSize,
+                tingkat = TingkatTagDev.ADMIN,
+            )
+        }
         if (tagPeringkatAktif != null) {
-            if (!hanyaPeringkat && (peranTampil || tag.isNotBlank())) Spacer(Modifier.width(4.dp))
+            if (!hanyaPeringkat && (peranTampil || premiumTambahan || tag.isNotBlank())) Spacer(Modifier.width(4.dp))
             TagPeringkat(
                 papan = tagPeringkatAktif.first,
                 rank = tagPeringkatAktif.second,

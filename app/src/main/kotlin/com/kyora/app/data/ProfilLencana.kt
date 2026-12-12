@@ -25,6 +25,12 @@ object ProfilLencana {
         val levelRank: Int = 0,
         /** Peringkat **Leaderboard Donatur** (1..3, 0 = bukan top 3). */
         val donorRank: Int = 0,
+        /**
+         * Premium aktif (dikirim server sebagai `premium_aktif`). `null` = sumber tidak menyebutnya,
+         * jadi nilai yang sudah tercatat dipertahankan. Dipisah dari [tag] supaya Developer/Admin
+         * yang membeli Premium menampilkan DUA badge: peran + PREMIUM.
+         */
+        val premium: Boolean? = null,
     )
 
     private val peta = mutableStateMapOf<String, Info>()
@@ -37,6 +43,7 @@ object ProfilLencana {
         val lama = peta[id]
         val baru = info.copy(
             developer = if (lengkapDeveloper) info.developer else info.developer || lama?.developer == true,
+            premium = info.premium ?: lama?.premium,
         )
         if (lama != baru) peta[id] = baru
     }

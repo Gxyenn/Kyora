@@ -160,6 +160,7 @@ fun ProfileScreen(
                     bingkai = u.avatarFrame,
                     levelRank = u.levelRank,
                     donorRank = u.donorRank,
+                    premium = u.premiumUntil > System.currentTimeMillis(),
                 ),
             )
         }

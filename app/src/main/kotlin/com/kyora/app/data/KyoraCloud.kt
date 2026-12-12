@@ -1456,6 +1456,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
                     else lama?.levelRank ?: 0,
                     donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                     else lama?.donorRank ?: 0,
+                    premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
                 ),
             )
         }
