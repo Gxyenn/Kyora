@@ -63,13 +63,13 @@ fun KyoraMark(
         val ox = (size.width - 151f * s) / 2f
         val oy = (size.height - 309f * s) / 2f
         fun titik(x: Float, y: Float) = Offset(ox + (x - 552f) * s, oy + (y - 218f) * s)
-        fun bidang(vararg p: Offset) = Path().apply {
+        fun bidang(p: List<Offset>) = Path().apply {
             moveTo(p[0].x, p[0].y)
             p.drop(1).forEach { lineTo(it.x, it.y) }
             close()
         }
-        val atas = bidang(titik(662f, 218f), titik(662f, 313f), titik(552f, 408f), titik(552f, 313f))
-        val bawah = bidang(titik(628f, 369f), titik(703f, 432f), titik(703f, 527f), titik(571f, 419f))
+        val atas = bidang(listOf(titik(662f, 218f), titik(662f, 313f), titik(552f, 408f), titik(552f, 313f)))
+        val bawah = bidang(listOf(titik(628f, 369f), titik(703f, 432f), titik(703f, 527f), titik(571f, 419f)))
 
         val t = rakit()
         val sisa = 1f - t
