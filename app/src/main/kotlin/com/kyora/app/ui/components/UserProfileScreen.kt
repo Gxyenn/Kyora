@@ -339,7 +339,6 @@ private fun ProfilIsi(
                     var buatGift by androidx.compose.runtime.remember {
                         androidx.compose.runtime.mutableStateOf(false)
                     }
-                    TombolGift("Gift Premium") { buatGift = true }
                     if (buatGift) {
                         DialogGift(
                             onTutup = { buatGift = false },
@@ -355,6 +354,13 @@ private fun ProfilIsi(
                         onDecision = onFriendDecision,
                         onCancel = onFriendCancel,
                     )
+                    // Aksi sekunder setelah aksi utama (Chat / Tambah Teman); hanya tampil untuk akun Premium.
+                    TombolGift(
+                        "Gift Premium",
+                        Modifier.fillMaxWidth(),
+                        penuh = true,
+                        keterangan = "Hadiahkan hari Premium-mu ke ${profile.displayName}",
+                    ) { buatGift = true }
                 }
             }
         }

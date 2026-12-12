@@ -1191,6 +1191,8 @@ class KyoraCloud {
             own = o.optBoolean("own"),
             ended = o.optBoolean("ended"),
             taxHours = o.optInt("tax_hours", 12),
+            full = o.optBoolean("full"),
+            batasHari = o.optInt("limit_days", 50),
         )
     }
 

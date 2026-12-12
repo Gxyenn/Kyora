@@ -745,6 +745,11 @@ const GIFT_MAKS_HARI = 365;
 const GIFT_MAKS_ORANG = 50;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
 const GIFT_BERLAKU_HARI = 7;
+/**
+ * Batas klaim giveaway: akun yang sisa Premium-nya sudah 50 hari atau lebih tidak bisa klaim.
+ * Yang masih di bawah batas boleh klaim walau hasilnya melewati batas (49 hari + klaim 3 hari = 52 hari).
+ */
+const GIFT_BATAS_KLAIM_HARI = 50;
 const POLA_GIFT = "#gift ";
 
 const SKEMA_GIFT = `
@@ -876,6 +881,15 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
     if (sudah.length) return { galat: "Kamu sudah klaim giveaway ini" };
     if (g.closed || g.lewat) return { galat: "Giveaway sudah berakhir" };
     if (g.claimed >= g.slots) return { galat: "Kuota giveaway sudah habis" };
+    const [akun] = await tx`
+      SELECT COALESCE(premium_until >= now() + make_interval(days => ${GIFT_BATAS_KLAIM_HARI}), false) AS penuh
+        FROM public.users WHERE id::text = ${userId}`;
+    if (akun?.penuh) {
+      return {
+        galat: `Premium-mu sudah ${GIFT_BATAS_KLAIM_HARI} hari atau lebih. ` +
+          `Klaim lagi setelah sisanya di bawah ${GIFT_BATAS_KLAIM_HARI} hari.`,
+      };
+    }
     await tx`INSERT INTO public.premium_gift_claims (gift_id, user_id) VALUES (${id}::uuid, ${userId})`;
     await tx`UPDATE public.premium_gifts SET claimed = claimed + 1 WHERE id::text = ${id}`;
     const jam = g.days * 24 - PAJAK_GIFT_JAM;
@@ -7555,7 +7569,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         SELECT g.id::text AS id, g.from_id, g.days, g.slots, g.claimed, g.closed,
                g.expires_at < now() AS lewat,
                EXISTS (SELECT 1 FROM public.premium_gift_claims c
-                        WHERE c.gift_id = g.id AND c.user_id = ${aku}) AS diklaim
+                        WHERE c.gift_id = g.id AND c.user_id = ${aku}) AS diklaim,
+               COALESCE((SELECT u.premium_until >= now() + make_interval(days => ${GIFT_BATAS_KLAIM_HARI})
+                           FROM public.users u WHERE u.id::text = ${aku}), false) AS penuh
           FROM public.premium_gifts g
          WHERE g.to_id IS NULL AND g.id::text IN ${tx(ids)}`);
       // deno-lint-ignore no-explicit-any
@@ -7569,6 +7585,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           mine: g.diklaim,
           own: g.from_id === aku,
           ended: g.closed || g.lewat,
+          full: g.penuh === true,
+          limit_days: GIFT_BATAS_KLAIM_HARI,
           tax_hours: PAJAK_GIFT_JAM,
         };
       }

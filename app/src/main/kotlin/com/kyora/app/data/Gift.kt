@@ -16,6 +16,9 @@ data class StatusGift(
     val own: Boolean,
     val ended: Boolean,
     val taxHours: Int,
+    /** Sisa Premium akun ini sudah mencapai [batasHari]: klaim ditutup sampai sisanya turun di bawah batas. */
+    val full: Boolean = false,
+    val batasHari: Int = 50,
 )
 
 /** "14,5" untuk 15 hari dipotong 12 jam. */

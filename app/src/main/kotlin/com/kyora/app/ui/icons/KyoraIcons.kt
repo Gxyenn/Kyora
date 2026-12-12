@@ -402,6 +402,21 @@ object KyoraIcons {
         )
     }
 
+    /** `gift` — kado dengan pita, dipakai untuk Gift/Giveaway Premium. */
+    val Gift: ImageVector by lazy {
+        materialIcon(
+            name = "Gift",
+            pathData = listOf(
+            "M160 -660 H450 V-520 H120 V-620 Q120 -660 160 -660 Z",
+            "M510 -660 H800 Q840 -660 840 -620 V-520 H510 Z",
+            "M160 -480 H450 V-160 H200 Q160 -160 160 -200 Z",
+            "M510 -480 H800 V-200 Q800 -160 760 -160 H510 Z",
+            "M470 -670 C400 -670 300 -710 300 -770 C300 -820 360 -830 410 -800 C450 -775 470 -720 470 -670 Z",
+            "M490 -670 C560 -670 660 -710 660 -770 C660 -820 600 -830 550 -800 C510 -775 490 -720 490 -670 Z",
+            ),
+        )
+    }
+
     /** `subtitles` — Material Symbols rounded, filled. */
     val Subtitles: ImageVector by lazy {
         materialIcon(

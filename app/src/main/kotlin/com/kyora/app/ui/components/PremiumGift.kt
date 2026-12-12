@@ -1,20 +1,30 @@
 package com.kyora.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,40 +32,121 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.StatusGift
 import com.kyora.app.data.hariBersih
-import com.kyora.app.ui.theme.KacaDialog
-import com.kyora.app.ui.theme.KyoraCard
+import com.kyora.app.ui.icons.KyoraIcons
+import com.kyora.app.ui.theme.KyoraBiruPopup
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import com.kyora.app.ui.theme.KyoraPrimaryBrush
 import com.kyora.app.ui.theme.KyoraRose
+import com.kyora.app.ui.theme.KyoraSecondary
+import com.kyora.app.ui.theme.KyoraSuccess
+import com.kyora.app.ui.theme.KyoraTagTeks
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Tombol kecil pembuka gift/giveaway. Tampil hanya untuk akun yang punya sisa masa Premium. */
+/**
+ * Gift & Giveaway Premium — memakai bahasa visual Kyora yang sama dengan profil dan popup lain:
+ * kaca putih tipis, sudut bulat, satu aksen ungu, tanpa garis tepi tebal. Ikon kado di
+ * gelembung ungu jadi penanda tetap di tombol, popup, dan kartu.
+ */
+
+/** Gelembung ungu berisi ikon kado — penanda visual semua elemen gift. */
 @Composable
-fun TombolGift(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun IkonGift(ukuran: Dp) {
+    Box(
+        Modifier.size(ukuran).clip(CircleShape).background(KyoraPrimaryBrush),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(KyoraIcons.Gift, contentDescription = null, tint = Color.White, modifier = Modifier.size(ukuran * 0.52f))
+    }
+}
+
+/**
+ * Tombol pembuka gift/giveaway. Tampil hanya untuk akun yang punya sisa masa Premium.
+ *
+ *  - [penuh] = false: pil kecil berikon (di atas kolom tulis chat dan komentar).
+ *  - [penuh] = true: baris selebar kolom dengan gelembung ikon, keterangan, dan kilau ungu
+ *    khas elemen Premium (di profil pengguna).
+ */
+@Composable
+fun TombolGift(
+    label: String,
+    modifier: Modifier = Modifier,
+    penuh: Boolean = false,
+    keterangan: String? = null,
+    onClick: () -> Unit,
+) {
     val sampai = KyoraApplication.repo.currentUser?.premiumUntil ?: 0L
     if (sampai <= System.currentTimeMillis()) return
-    Text(
-        label,
-        color = KyoraPrimary,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(KyoraPrimary.copy(alpha = 0.16f))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    )
+    if (penuh) {
+        val bentuk = RoundedCornerShape(50)
+        Row(
+            modifier
+                .heightIn(min = 58.dp)
+                .clip(bentuk)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(KyoraPrimary.copy(alpha = 0.30f), KyoraPrimary.copy(alpha = 0.08f)),
+                    ),
+                )
+                .borderKilau(bentuk, 1.dp)
+                .clickable(onClick = onClick)
+                .padding(start = 9.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IkonGift(40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                if (keterangan != null) {
+                    Text(
+                        keterangan,
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                KyoraIcons.ChevronRight,
+                contentDescription = null,
+                tint = KyoraMutedForeground,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    } else {
+        Row(
+            modifier
+                .clip(RoundedCornerShape(50))
+                .background(KyoraPrimary.copy(alpha = 0.16f))
+                .clickable { onClick() }
+                .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(KyoraIcons.Gift, contentDescription = null, tint = KyoraTagTeks, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = KyoraTagTeks, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 /** Kartu giveaway di chat global dan komentar. */
@@ -76,46 +167,90 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
         }
     }
 
+    val s = status
+    val progres by animateFloatAsState(
+        targetValue = if (s == null) 0f else (s.claimed.toFloat() / s.slots.coerceAtLeast(1)).coerceIn(0f, 1f),
+        animationSpec = tween(420),
+        label = "progresGiveaway",
+    )
+
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(KyoraCard)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(KyoraPrimary.copy(alpha = 0.26f), KyoraPrimary.copy(alpha = 0.08f))))
             .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Giveaway Premium", color = KyoraPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-        val s = status
-        if (s == null) {
-            Text("Memuat…", color = KyoraMutedForeground, fontSize = 11.sp)
-            return@Column
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IkonGift(42.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "GIVEAWAY PREMIUM",
+                    color = KyoraTagTeks,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp,
+                )
+                Text(
+                    if (s == null) "Memuat…" else "${hariBersih(s.days, s.taxHours)} hari untuk ${s.slots} orang",
+                    color = KyoraForeground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "${hariBersih(s.days, s.taxHours)} hari untuk ${s.slots} orang",
-            color = KyoraForeground,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text("${s.claimed}/${s.slots} sudah diklaim", color = KyoraMutedForeground, fontSize = 11.sp)
-        Spacer(Modifier.height(8.dp))
+        if (s == null) return@Column
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.10f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progres)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(KyoraPrimaryBrush),
+                )
+            }
+            Text("${s.claimed}/${s.slots} sudah diklaim", color = KyoraMutedForeground, fontSize = 11.sp)
+        }
+
         val keterangan = when {
             s.mine -> "Sudah kamu klaim"
             s.own -> "Giveaway milikmu"
             s.claimed >= s.slots -> "Kuota habis"
             s.ended -> "Sudah berakhir"
+            s.full -> "Premium-mu sudah ${s.batasHari} hari atau lebih. Klaim lagi setelah sisanya di bawah ${s.batasHari} hari."
             else -> null
         }
         if (keterangan != null) {
-            Text(keterangan, color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        } else {
-            Text(
-                if (mengklaim) "Mengklaim…" else "Klaim",
-                color = KyoraForeground,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
+            Row(
+                Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (s.mine) {
+                    Icon(KyoraIcons.CheckCircle, contentDescription = null, tint = KyoraSuccess, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(keterangan, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraPrimaryBrush)
                     .clickable(enabled = !mengklaim) {
                         mengklaim = true
                         galat = null
@@ -126,17 +261,41 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                             repo.cloud.statusGift(id).onSuccess { status = it }
                             mengklaim = false
                         }
-                    }
-                    .padding(horizontal = 22.dp, vertical = 8.dp),
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!mengklaim) {
+                    Icon(KyoraIcons.Gift, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (mengklaim) "Mengklaim…" else "Klaim Premium",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        galat?.let {
+            Text(
+                it,
+                color = KyoraRose,
+                fontSize = 11.5.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(KyoraRose.copy(alpha = 0.12f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
-        galat?.let { Text(it, color = KyoraRose, fontSize = 11.sp) }
     }
 }
 
 /**
- * Dialog gift. [keUserId] terisi = gift ke satu orang; kosong = giveaway di [room] atau komentar
- * [episodeSlug].
+ * Popup gift. [keUserId] terisi = gift ke satu orang; kosong = giveaway di [room] atau komentar
+ * [episodeSlug]. Rangka popup sama dengan [KyoraAlertDialog] (kaca, sudut 28dp, pegangan di atas,
+ * tombol pil), hanya isinya dibuat khusus gift.
  */
 @Composable
 fun DialogGift(
@@ -159,45 +318,130 @@ fun DialogGift(
     val n = if (langsung) 1 else orang.toIntOrNull() ?: 0
     val sisa = ((repo.currentUser?.premiumUntil ?: 0L) - System.currentTimeMillis())
         .coerceAtLeast(0L) / 86_400_000.0
-    val sah = h in 1..365 && n in 1..50 && h.toLong() * n <= sisa
+    val potong = h.toLong() * n
+    val sah = h in 1..365 && n in 1..50 && potong <= sisa
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = { if (!mengirim) onTutup() },
-        containerColor = KacaDialog,
-        title = {
-            Text(
-                if (langsung) "Gift Premium ke $keNama" else "Giveaway Premium",
-                color = KyoraForeground,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column {
-                IsianAngka("Hari per orang", hari, listOf(3, 7, 10, 15, 30)) { hari = it }
-                if (!langsung) IsianAngka("Jumlah orang", orang, listOf(5, 10)) { orang = it }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (h > 0 && n > 0) {
-                        "Dipotong ${h.toLong() * n} hari dari Premium-mu (sisa ${sisa.toInt()} hari). " +
-                            "Tiap penerima dapat ${hariBersih(h)} hari (pajak 0,5 hari)."
-                    } else "Isi jumlah hari dan orang.",
-                    color = KyoraMutedForeground,
-                    fontSize = 12.sp,
-                )
-                if (!langsung) {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .permukaanPopup()
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { KyoraDragHandle() }
+
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IkonGift(46.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        "Yang tidak diklaim dalam 7 hari kembali ke akunmu.",
+                        if (langsung) "Gift Premium" else "Giveaway Premium",
+                        color = KyoraForeground,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        when {
+                            langsung -> "untuk $keNama"
+                            room.isNotBlank() -> "Dibagikan di chat ini"
+                            else -> "Dibagikan di komentar episode ini"
+                        },
                         color = KyoraMutedForeground,
                         fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                galat?.let { Text(it, color = KyoraRose, fontSize = 12.sp) }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = sah && !mengirim,
-                onClick = {
+
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(KyoraPrimary.copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Sisa Premium-mu", color = KyoraMutedForeground, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "${sisa.toInt()} hari",
+                        color = KyoraTagTeks,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+
+                IsianAngka("Hari per orang", "Atau ketik jumlah hari", hari, listOf(3, 7, 10, 15, 30)) { hari = it }
+                if (!langsung) IsianAngka("Jumlah orang", "Atau ketik jumlah orang", orang, listOf(5, 10)) { orang = it }
+
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0x12FFFFFF))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (h > 0 && n > 0) {
+                        BarisRingkas("Dipotong dari Premium-mu", "$potong hari")
+                        BarisRingkas("Tiap penerima dapat", "${hariBersih(h)} hari")
+                        Text("Ada pajak 0,5 hari per penerima.", color = KyoraMutedForeground, fontSize = 11.sp)
+                    } else {
+                        Text("Isi jumlah hari dan orang.", color = KyoraMutedForeground, fontSize = 12.sp)
+                    }
+                    if (!langsung) {
+                        Text(
+                            "Yang tidak diklaim dalam 7 hari kembali ke akunmu.",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (h > 0 && n > 0 && potong > sisa) {
+                        Text(
+                            "Sisa Premium-mu tidak cukup untuk jumlah ini.",
+                            color = KyoraRose,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                galat?.let {
+                    Text(
+                        it,
+                        color = KyoraRose,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(KyoraRose.copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TombolPil("Batal", KyoraSecondary, Modifier.weight(1f), enabled = !mengirim) { onTutup() }
+                TombolPil(
+                    label = if (mengirim) "Mengirim…" else "Kirim",
+                    latar = KyoraBiruPopup,
+                    modifier = Modifier.weight(1f),
+                    ikon = if (mengirim) null else KyoraIcons.Gift,
+                    enabled = sah && !mengirim,
+                ) {
                     mengirim = true
                     galat = null
                     scope.launch {
@@ -210,35 +454,103 @@ fun DialogGift(
                             .onFailure { galat = it.message ?: "Gagal mengirim gift" }
                         mengirim = false
                     }
-                },
-            ) { Text(if (mengirim) "Mengirim…" else "Kirim") }
-        },
-        dismissButton = { TextButton(enabled = !mengirim, onClick = onTutup) { Text("Batal") } },
-    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun IsianAngka(label: String, nilai: String, pilihan: List<Int>, onUbah: (String) -> Unit) {
-    OutlinedTextField(
-        value = nilai,
-        onValueChange = { onUbah(it.filter(Char::isDigit).take(3)) },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        pilihan.forEach { p ->
-            Text(
-                "$p",
-                color = KyoraForeground,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (nilai == "$p") KyoraPrimary.copy(alpha = 0.3f) else KyoraCard)
-                    .clickable { onUbah("$p") }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+private fun BarisRingkas(label: String, nilai: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = KyoraMutedForeground, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(nilai, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** Tombol pil selebar kolomnya; meredup saat [enabled] = false. */
+@Composable
+private fun TombolPil(
+    label: String,
+    latar: Color,
+    modifier: Modifier,
+    ikon: ImageVector? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(50))
+            .background(latar.copy(alpha = if (enabled) latar.alpha else latar.alpha * 0.4f))
+            .clickable(enabled = enabled, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (ikon != null) {
+            Icon(ikon, contentDescription = null, tint = Color.White.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
         }
+        Text(
+            label,
+            color = Color.White.copy(alpha = if (enabled) 1f else 0.5f),
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/** Satu isian angka: judul kecil, pil pilihan cepat, lalu kolom ketik bebas. */
+@Composable
+private fun IsianAngka(
+    judul: String,
+    petunjuk: String,
+    nilai: String,
+    pilihan: List<Int>,
+    onUbah: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            judul.uppercase(),
+            color = KyoraTagTeks,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.2.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            pilihan.forEach { p ->
+                val aktif = nilai == "$p"
+                Box(
+                    Modifier
+                        .widthIn(min = 46.dp)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .then(
+                            if (aktif) Modifier.background(KyoraPrimaryBrush)
+                            else Modifier.background(Color(0x14FFFFFF)),
+                        )
+                        .clickable { onUbah("$p") }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "$p",
+                        color = if (aktif) Color.White else KyoraForeground,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = nilai,
+            onValueChange = { onUbah(it.filter(Char::isDigit).take(3)) },
+            placeholder = { Text(petunjuk, fontSize = 13.sp, color = KyoraMutedForeground) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = warnaKolomPopup(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

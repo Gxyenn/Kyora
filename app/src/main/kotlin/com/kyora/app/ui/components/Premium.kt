@@ -253,7 +253,7 @@ private fun sisaWaktuPremium(sampai: Long): String? {
  * Dipakai hanya pada elemen penting/terpilih; elemen lain dibuat tanpa border.
  */
 @Composable
-private fun Modifier.borderKilau(shape: Shape, lebar: Dp = 1.2.dp): Modifier {
+internal fun Modifier.borderKilau(shape: Shape, lebar: Dp = 1.2.dp): Modifier {
     val transisi = rememberInfiniteTransition(label = "kilauBorder")
     val geser by transisi.animateFloat(
         initialValue = 0f,
