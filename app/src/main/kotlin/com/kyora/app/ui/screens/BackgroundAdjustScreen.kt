@@ -76,7 +76,7 @@ fun BackgroundAdjustScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0913))
+            .background(com.kyora.app.ui.theme.KyoraBackground)
             .statusBarsPadding(),
     ) {
         Row(

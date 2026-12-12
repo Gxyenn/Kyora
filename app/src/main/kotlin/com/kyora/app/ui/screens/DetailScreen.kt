@@ -816,7 +816,7 @@ private fun DetailTopBar(
     Box(
         Modifier
             .fillMaxWidth()
-            .background(KyoraBackground.copy(alpha = progres * 0.96f)),
+            .background(com.kyora.app.ui.theme.LatarAtas.copy(alpha = progres * 0.96f)),
     ) {
         Row(
             Modifier

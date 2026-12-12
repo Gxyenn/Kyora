@@ -482,11 +482,10 @@ fun kyoraBackdropBrush(gaya: com.kyora.app.ui.theme.GayaAktif = StyleStore.aktif
 
 /** Gradasi latar bawaan Kyora (indigo → hampir hitam), sama di splash, login, dan semua layar. */
 val LatarKyora: Brush = Brush.verticalGradient(
-    // Gradasi diredam: indigo di atas jauh lebih tipis.
-    0f to Color(0xFF1C1931),
-    0.35f to Color(0xFF16142A),
-    0.65f to Color(0xFF141220),
-    1f to Color(0xFF13111B),
+    0f to com.kyora.app.ui.theme.LatarAtas,
+    0.35f to com.kyora.app.ui.theme.LatarAtasTengah,
+    0.65f to com.kyora.app.ui.theme.LatarTengah,
+    1f to com.kyora.app.ui.theme.LatarBawah,
 )
 
 /**
@@ -542,22 +541,11 @@ fun Modifier.kyoraAmbientGlow(): Modifier {
         }
     }
 
-    return this.drawWithContent {
-        // Jam bersama yang terus berjalan (satu satuan = 14 detik). Dulu memakai animasi yang
-        // diulang dari 0, sehingga partikel dan gumpalan cahaya meloncat tiap putaran.
+    // Latar dasarnya diambil dari [latarUtama] (termasuk tema latar pilihan dan gelembung), jadi
+    // ganti latar cukup di satu tempat dan semua layar ikut berubah.
+    return this.latarUtama().drawWithContent {
+        // Jam bersama yang terus berjalan (satu satuan = 14 detik).
         val waktu = waktuGelembung.value / 14f
-
-        // Latar dipilih di sini, bukan oleh masing-masing layar — jadi pilihan tema berlaku di
-        // SEMUA layar, bukan hanya yang kebetulan memakainya.
-        //
-        // Warna latar SELALU sama dengan layar pembuka (splash → login): gradasi [LatarKyora].
-        // Dulu tiap layar dalam aplikasi memakai gaya latar sendiri sehingga warnanya berbeda
-        // dari pembuka; sekarang satu sumber warna untuk semuanya.
-        drawRect(brush = LatarKyora)
-
-        // Gelembung lembut yang sama persis dengan splash/login (jam bersama, jadi tidak melompat
-        // saat layar berganti). Hanya bila pengguna tidak memilih efek latar lain.
-        if (efek.id == "mati") gambarGelembung(waktuGelembung.value, Color(aksen.primary), Color(aksen.glowTop))
 
         // Partikel. Sebelumnya komponen efek ini tidak pernah dipanggil di layar mana pun,
         // jadi animasi apa pun yang dipilih pengguna tidak pernah terlihat.

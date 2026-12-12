@@ -157,7 +157,7 @@ fun AvatarCropScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0913))
+            .background(com.kyora.app.ui.theme.KyoraBackground)
             .statusBarsPadding(),
     ) {
         Column(Modifier.fillMaxSize()) {

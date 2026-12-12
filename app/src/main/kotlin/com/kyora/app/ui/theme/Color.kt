@@ -16,7 +16,17 @@ import androidx.compose.ui.graphics.Color
  * Ungunya sengaja *subtle*: muncul di aksen dan cahaya tipis, bukan membanjiri layar. Latar dan
  * permukaan tetap gelap agar konten tetap jadi bintang utamanya.
  */
-val KyoraBackground = Color(0xFF10172A)
+/**
+ * **Satu-satunya sumber warna latar aplikasi** (gradasi atas → bawah, sama dengan Profil).
+ * Ganti empat warna ini saja: semua layar, sheet, dan popup ikut berubah.
+ * Warna latar jendela Android (`kyora_bg` di colors.xml) perlu disamakan dengan [LatarTengah].
+ */
+val LatarAtas = Color(0xFF1C1931)
+val LatarAtasTengah = Color(0xFF16142A)
+val LatarTengah = Color(0xFF141220)
+val LatarBawah = Color(0xFF13111B)
+
+val KyoraBackground = LatarTengah
 val KyoraForeground = Color(0xFFF5F4F8)
 /**
  * Warna permukaan **diturunkan dari aksen**, bukan angka mati.
@@ -105,13 +115,13 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  */
 val KyoraSheetSurface: Color
     // Tembus pandang hanya bila latarnya bisa diburamkan (Android 12+); selain itu dibuat pekat.
-    get() = if (android.os.Build.VERSION.SDK_INT >= 31) Color(0xB31C1A24) else Color(0xF21C1A24)
+    get() = if (android.os.Build.VERSION.SDK_INT >= 31) LatarAtas.copy(alpha = 0.70f) else LatarAtas.copy(alpha = 0.95f)
 val KyoraSheetBorder = Color.Transparent
 
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
-val GlassSurface = Color(0xFF1C1A24)
+val GlassSurface = LatarAtas
 val GlassSurfaceSoft = Color(0x24FFFFFF)
-val GlassNavSurface = Color(0xFF1C1A24)
+val GlassNavSurface = LatarAtas
 val GlassBorder = Color.Transparent
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
@@ -187,7 +197,7 @@ val KacaIsi = Color(0x1AFFFFFF)
 val KacaGaris = Color.Transparent
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
-val KacaDialog = Color(0xFF1C1A24)
+val KacaDialog = LatarAtas
 
 /** Isian kolom teks di dalam popup: sedikit lebih terang dari [KacaDialog] supaya batasnya jelas. */
 val KyoraKolomPopup = Color(0x17FFFFFF)
