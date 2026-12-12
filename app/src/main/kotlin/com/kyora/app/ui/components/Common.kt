@@ -58,6 +58,7 @@ import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.GlassSurface
 import com.kyora.app.ui.theme.KyoraAccent
 import com.kyora.app.ui.theme.KyoraBackground
+import com.kyora.app.ui.theme.latarTema
 import com.kyora.app.ui.theme.KyoraBorder
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatFrom
@@ -487,6 +488,23 @@ val LatarKyora: Brush = Brush.verticalGradient(
     0.65f to Color(0xFF141220),
     1f to Color(0xFF13111B),
 )
+
+/**
+ * Latar utama aplikasi untuk layar yang perlu latar pekat sendiri (panel, chat, profil, dll.).
+ *
+ * Resepnya SAMA dengan akar aplikasi di MainActivity (yang dipakai Home): gradasi [LatarKyora]
+ * + tema latar pilihan (khusus Premium/admin/Developer) + gelembung. Jadi semua layar tampil
+ * dengan warna latar yang sama persis.
+ */
+@Composable
+fun Modifier.latarUtama(): Modifier {
+    val gaya = StyleStore.aktif.value
+    val idLatar = if (com.kyora.app.KyoraApplication.repo.punyaAksesPremium()) gaya.idTemaLatar else "kyora"
+    return this
+        .background(LatarKyora)
+        .latarTema(com.kyora.app.ui.theme.temaChat(idLatar), aktif = idLatar != "kyora")
+        .latarGelembung()
+}
 
 /** Campur dua warna secara linear (dipakai agar latar klasik ikut warna aksen). */
 private fun Color.lerpMenuju(lain: Color, rasio: Float): Color = Color(

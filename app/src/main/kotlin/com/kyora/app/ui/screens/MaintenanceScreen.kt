@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarUtama
 import com.kyora.app.ui.components.latarGelembung
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,8 +84,7 @@ fun MaintenanceScreen(
     Box(
         modifier
             .fillMaxSize()
-            .background(KyoraBackground)
-            .latarGelembung()
+            .latarUtama()
             .systemBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {

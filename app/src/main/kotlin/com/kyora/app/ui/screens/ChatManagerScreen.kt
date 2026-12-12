@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarUtama
 import android.widget.Toast
 import com.kyora.app.ui.components.latarGelembung
 import com.kyora.app.data.ProfilLencana
@@ -249,8 +250,7 @@ fun ChatManagerScreen(
         Modifier
             .fillMaxSize()
             // Latar tema, sama seperti layar lain. Sebelumnya layar ini datar.
-            .background(com.kyora.app.ui.components.LatarKyora)
-            .latarGelembung(),
+            .latarUtama(),
     ) {
         ChatTopBar(
             judul = "Chat",

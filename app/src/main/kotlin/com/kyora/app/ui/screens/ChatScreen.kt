@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarUtama
 import com.kyora.app.ui.components.latarGelembung
 import com.kyora.app.data.AccountConfig
 
@@ -467,8 +468,7 @@ fun ChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .background(com.kyora.app.ui.components.LatarKyora)
-            .latarGelembung(),
+            .latarUtama(),
     ) {
         val namaLawan = lawan?.displayName ?: peerName
 

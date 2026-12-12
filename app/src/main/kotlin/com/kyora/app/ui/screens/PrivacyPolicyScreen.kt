@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarUtama
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebResourceError
@@ -186,7 +187,7 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
 @Composable
 private fun GagalMuat(onRetry: () -> Unit, onBrowser: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(KyoraBackground).padding(24.dp),
+        Modifier.fillMaxSize().latarUtama().padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(

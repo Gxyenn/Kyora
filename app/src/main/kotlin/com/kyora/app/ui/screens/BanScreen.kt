@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarUtama
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -86,7 +87,7 @@ fun BanScreen(
     Box(
         modifier
             .fillMaxSize()
-            .background(KyoraBackground)
+            .latarUtama()
             .systemBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {
@@ -270,7 +271,7 @@ fun PerluMasukUlangScreen(onSignInAgain: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(KyoraBackground)
+            .latarUtama()
             .systemBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {

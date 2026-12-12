@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.latarUtama
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -495,8 +496,7 @@ fun GlobalChatScreen(
         Modifier
             .fillMaxSize()
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
-            .background(com.kyora.app.ui.components.LatarKyora)
-            .latarGelembung(),
+            .latarUtama(),
     ) {
         run {
             ChatTopBar(
