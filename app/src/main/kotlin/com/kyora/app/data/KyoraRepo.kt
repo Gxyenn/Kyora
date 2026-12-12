@@ -1164,6 +1164,10 @@ class KyoraRepo(context: Context) {
     fun xpTertunda(userId: String): Int = prefs.getInt("xp_tertunda_$userId", 0)
     fun setXpTertunda(userId: String, detik: Int) = prefs.edit().putInt("xp_tertunda_$userId", detik).apply()
 
+    /** Jumlah klaim giveaway milikku yang sudah dirayakan lewat popup level; -1 = belum tercatat. */
+    fun giftDirayakan(idGift: String): Int = prefs.getInt("gift_dirayakan_$idGift", -1)
+    fun setGiftDirayakan(idGift: String, klaim: Int) = prefs.edit().putInt("gift_dirayakan_$idGift", klaim).apply()
+
     var autoplayNext: Boolean
         get() = prefs.getBoolean(KEY_AUTOPLAY, true)
         set(v) = prefs.edit().putBoolean(KEY_AUTOPLAY, v).apply()

@@ -1170,14 +1170,13 @@ class KyoraCloud {
         room: String = "",
         episodeSlug: String = "",
         animeSlug: String = "",
-    ): Result<Unit> = runCatching {
+    ): Result<String> = runCatching {
         call(
             "POST",
             "/premium/gift",
             JSONObject().put("days", days).put("slots", slots).put("to", to).put("room", room)
                 .put("episode_slug", episodeSlug).put("anime_slug", animeSlug),
-        )
-        Unit
+        ).optJSONObject("data")?.optString("id").orEmpty()
     }
 
     suspend fun statusGift(id: String): Result<StatusGift> = runCatching {

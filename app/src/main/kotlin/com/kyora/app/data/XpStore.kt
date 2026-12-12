@@ -12,9 +12,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Hasil satu sesi tontonan, untuk popup. */
-data class HasilXp(val tambah: Int, val total: Long) {
+data class HasilXp(val tambah: Int, val total: Long, val dariGift: Boolean = false) {
     val level: Int get() = XpStore.level(total)
     val naikLevel: Boolean get() = level > XpStore.level(total - tambah)
+
+    /** Berapa level yang naik sekaligus (bonus giveaway bisa menaikkan banyak level). */
+    val levelNaik: Int get() = level - XpStore.level(total - tambah)
 
     /** True bila level baru ini membuka tier (judul + logo) yang lebih tinggi. */
     val naikTier: Boolean get() = XpStore.indeksTier(level) > XpStore.indeksTier(XpStore.level(total - tambah))
@@ -87,6 +90,26 @@ object XpStore {
         if (userId.isBlank()) return
         diambil.remove(userId)
         minta(userId)
+    }
+
+    /**
+     * Bonus XP gift/giveaway untuk PEMBERI sudah dicatat server. Ambil XP terbaru lalu tampilkan
+     * popup naik level versi gift. [bonus] = XP yang dijanjikan (hari × 5.000). Akun owner
+     * levelnya tetap di server, jadi tidak diberi popup.
+     */
+    fun catatBonusGift(bonus: Long) {
+        val uid = repo.myId
+        if (uid.isBlank() || bonus <= 0) return
+        if (AccountConfig.isOwner(repo.currentUser?.email.orEmpty())) return
+        scope.launch {
+            repo.cloud.xpBanyak(listOf(uid)).onSuccess { m ->
+                val total = m[uid] ?: return@onSuccess
+                peta[uid] = total
+                diambil[uid] = System.currentTimeMillis()
+                val hasil = HasilXp(bonus.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), total, dariGift = true)
+                if (hasil.naikLevel && (repo.popupLevel || repo.popupXp)) popup = hasil
+            }
+        }
     }
 
     /** Detik tontonan yang belum pernah ditampilkan lewat popup. */

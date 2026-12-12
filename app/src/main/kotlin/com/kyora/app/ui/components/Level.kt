@@ -664,6 +664,32 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (hasil.dariGift) {
+                // Penanda sumber: pil kaca ungu bergambar kado, sama dengan elemen gift lainnya.
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(com.kyora.app.ui.theme.KyoraPrimary.copy(alpha = 0.18f))
+                        .padding(start = 9.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        com.kyora.app.ui.icons.KyoraIcons.Gift,
+                        contentDescription = null,
+                        tint = com.kyora.app.ui.theme.KyoraTagTeks,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "BONUS GIVEAWAY",
+                        color = com.kyora.app.ui.theme.KyoraTagTeks,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             IkonLevel(hasil.level, if (tierBaru) 100.dp else if (naik) 84.dp else 60.dp)
             Spacer(Modifier.height(10.dp))
             Text(
@@ -675,6 +701,8 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
             Text(
                 when {
                     tierBaru -> "${t.nama} · Level ${hasil.level}"
+                    naik && hasil.dariGift ->
+                        "Level ${hasil.level} · +${hasil.levelNaik} Level (+${com.kyora.app.data.formatAngka(hasil.tambah.toLong())} XP)"
                     naik -> "Level ${hasil.level} · +${hasil.tambah} XP"
                     else -> "Level ${hasil.level}"
                 },

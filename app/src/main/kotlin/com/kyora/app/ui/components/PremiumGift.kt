@@ -49,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.HasilKlaimGift
 import com.kyora.app.data.StatusGift
+import com.kyora.app.data.XP_GIFT_PER_HARI
 import com.kyora.app.data.XpStore
 import com.kyora.app.data.POTONGAN_GIFT_PERSEPULUH_PER_HARI
 import com.kyora.app.data.hariDariPersepuluh
@@ -181,7 +182,19 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
 
     LaunchedEffect(id) {
         while (true) {
-            repo.cloud.statusGift(id).onSuccess { status = it }
+            repo.cloud.statusGift(id).onSuccess { st ->
+                status = st
+                // Giveaway milikku: tiap ada klaim baru, XP pemberi bertambah → popup naik level.
+                if (st.own) {
+                    val dasar = repo.giftDirayakan(id)
+                    if (dasar < 0) {
+                        repo.setGiftDirayakan(id, st.claimed)
+                    } else if (st.claimed > dasar) {
+                        repo.setGiftDirayakan(id, st.claimed)
+                        XpStore.catatBonusGift((st.claimed - dasar).toLong() * st.days * st.xpPerHari)
+                    }
+                }
+            }
             val s = status
             if (s != null && (s.ended || s.claimed >= s.slots)) break
             delay(15_000)
@@ -514,9 +527,15 @@ fun DialogGift(
                     galat = null
                     scope.launch {
                         repo.cloud.kirimGift(h, n, keUserId, room, episodeSlug, animeSlug)
-                            .onSuccess {
+                            .onSuccess { idBaru ->
                                 repo.pastikanSesi(paksa = true)
-                                XpStore.segarkan(repo.myId)
+                                if (langsung) {
+                                    // Gift langsung: bonus XP pemberi masuk seketika.
+                                    XpStore.catatBonusGift(h.toLong() * XP_GIFT_PER_HARI)
+                                } else if (idBaru.isNotBlank()) {
+                                    // Giveaway baru: klaim berikutnya yang dirayakan lewat popup.
+                                    repo.setGiftDirayakan(idBaru, 0)
+                                }
                                 onTerkirim()
                                 onTutup()
                             }
