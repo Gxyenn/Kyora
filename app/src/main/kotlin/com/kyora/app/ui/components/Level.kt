@@ -625,7 +625,7 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (naik) 0.7f else 0.45f))
+            .background(Color.Black.copy(alpha = if (naik) 0.4f else 0.25f))
             .clickable { onTutup() },
         contentAlignment = Alignment.Center,
     ) {
@@ -648,23 +648,28 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
         }
         Column(
             Modifier
-                .padding(horizontal = 40.dp)
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 240.dp)
                 .graphicsLayer {
                     scaleX = 0.6f + 0.4f * masuk.value
                     scaleY = 0.6f + 0.4f * masuk.value
                     alpha = masuk.value.coerceIn(0f, 1f)
                 }
+                // Permukaan kaca yang sama dengan popup lain (KyoraSheetSurface + semburat putih).
+                // Sengaja tidak memakai `permukaanPopup()` karena ini overlay, bukan Dialog, dan
+                // efek kaburnya akan ikut memburamkan popup ini sendiri.
                 .clip(RoundedCornerShape(28.dp))
-                .background(KyoraCard)
-                .padding(22.dp),
+                .background(com.kyora.app.ui.theme.KyoraSheetSurface)
+                .background(Color.White.copy(alpha = 0.06f))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IkonLevel(hasil.level, if (tierBaru) 132.dp else if (naik) 112.dp else 72.dp)
+            IkonLevel(hasil.level, if (tierBaru) 100.dp else if (naik) 84.dp else 60.dp)
             Spacer(Modifier.height(10.dp))
             Text(
                 if (tierBaru) "TIER BARU!" else if (naik) "NAIK LEVEL!" else "+${hasil.tambah} XP",
                 color = warna,
-                fontSize = 24.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Black,
             )
             Text(
@@ -674,9 +679,9 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
                     else -> "Level ${hasil.level}"
                 },
                 color = KyoraForeground,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             BarXp(hasil.total, warna)
             Spacer(Modifier.height(6.dp))
             Text(
