@@ -5995,31 +5995,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * Query: `limit` (bawaan 100, maksimal 100).
      */
     if (path === "/leaderboard/giveaway" && method === "GET") {
-      // SEMENTARA: hapus riwayat giveaway tes milik akun public_id 1 (hanya sebelum batas waktu).
-      if (turso) {
-        const [akun] = await rows("users?select=id,username&public_id=eq.1&limit=1");
-        let terhapus = 0;
-        if (akun?.id) {
-          await siapkanSkemaGift();
-          const args = [String(akun.id), "2026-12-12T18:11:00"];
-          const hasil = await tursoWajib().sql([
-            {
-              sql: `DELETE FROM premium_gift_claims WHERE gift_id IN
-                      (SELECT id FROM premium_gifts WHERE from_id = ? AND created_at < ?)`,
-              args,
-            },
-            { sql: "DELETE FROM premium_gifts WHERE from_id = ? AND created_at < ? RETURNING id", args },
-          ]);
-          terhapus = hasil[1].length;
-          cacheGiveaway.clear();
-        }
-        if (q.get("cek") === "bersih") {
-          const entries = await hitungEntriGiveaway(100);
-          await perbaruiPeringkatPapan(null, null, topTiga(entries));
-          return ok({ akun: akun?.username ?? null, terhapus, entries: entries.map((e) => [e.rank, e.username, e.total_days]) });
-        }
-      }
-
       const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 100), 100));
       const kunci = `gw:${batas}`;
       const cached = cacheGiveaway.get(kunci);

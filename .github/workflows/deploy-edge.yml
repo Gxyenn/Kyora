@@ -82,11 +82,3 @@ jobs:
             echo "::error::Rute /presence/ping tidak ditemukan atau error (HTTP $kodePing) — deploy belum memuat versi terbaru"
             exit 1
           fi
-
-      - name: Pembersihan tes (sementara)
-        env:
-          KYORA_APP_TOKEN: ${{ secrets.KYORA_APP_TOKEN }}
-        run: |
-          sleep 10
-          curl -sS -w '\nHTTP %{http_code}\n' -H "x-kyora-token: ${KYORA_APP_TOKEN:-}" \
-            'https://exroacinloirouierqkj.supabase.co/functions/v1/kyora/leaderboard/giveaway?cek=bersih'
