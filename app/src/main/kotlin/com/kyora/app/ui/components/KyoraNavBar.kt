@@ -13,6 +13,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.GlassNavSurface
 import com.kyora.app.ui.theme.KyoraMutedForeground
 
 /**
@@ -55,6 +55,9 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
     LIBRARY("library", "Koleksi", KyoraIcons.Bookmark),
     PROFILE("profile", "Profil", KyoraIcons.Person),
 }
+
+/** Warna latar navbar beranda: #1C1A24, solid. */
+val WarnaNavBar = Color(0xFF1C1A24)
 
 /**
  * Navbar bawah melayang bergaya "dok".
@@ -78,13 +81,14 @@ fun KyoraNavBar(
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        GlassPanel(
+        // Warna solid #1C1A24 — tanpa kilau/blur kaca dan tanpa semburat ungu.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
-            shape = RoundedCornerShape(33.dp),
-            color = GlassNavSurface,
-            borderColor = KyoraPrimary.copy(alpha = 0.30f),
+                .height(66.dp)
+                .clip(RoundedCornerShape(33.dp))
+                .background(WarnaNavBar)
+                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(33.dp)),
         ) {
             Row(
                 Modifier
