@@ -18,14 +18,14 @@ data class StatusGift(
     /** Sisa Premium akun ini sudah mencapai [batasHari]: klaim ditutup sampai sisanya turun di bawah batas. */
     val full: Boolean = false,
     val batasHari: Int = 50,
-    /** Bonus XP per hari Premium yang diklaim (5 level = 5.000 XP). */
+    /** Bonus XP pemberi per hari Premium yang diberikan (5 level = 5.000 XP). */
     val xpPerHari: Int = XP_GIFT_PER_HARI,
 )
 
-/** Hasil klaim giveaway: jam Premium yang masuk dan bonus XP-nya. */
-data class HasilKlaimGift(val jam: Int, val xp: Long)
+/** Hasil klaim giveaway: jam Premium yang masuk ke akun pengklaim. */
+data class HasilKlaimGift(val jam: Int)
 
-/** Bonus gift/giveaway: tiap 1 hari Premium = 5 level = 5.000 XP (1.000 XP per level). */
+/** Bonus untuk PEMBERI gift/giveaway: tiap 1 hari Premium yang diberikan = 5 level = 5.000 XP. */
 const val XP_GIFT_PER_HARI = 5000
 const val LEVEL_GIFT_PER_HARI = 5
 

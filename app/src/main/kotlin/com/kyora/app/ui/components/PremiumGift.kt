@@ -50,7 +50,6 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.HasilKlaimGift
 import com.kyora.app.data.StatusGift
 import com.kyora.app.data.XpStore
-import com.kyora.app.data.formatAngka
 import com.kyora.app.data.POTONGAN_GIFT_PERSEPULUH_PER_HARI
 import com.kyora.app.data.hariDariPersepuluh
 import com.kyora.app.data.labelBonusGift
@@ -244,8 +243,8 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             Text("${s.claimed}/${s.slots} sudah diklaim", color = KyoraMutedForeground, fontSize = 11.sp)
         }
 
-        // Bonus tiap klaim: 1 hari Premium = 5 level (5.000 XP).
-        ChipBonusXp("Bonus klaim ${labelBonusGift(s.days, s.xpPerHari)}")
+        // Bonus XP milik PEMBERI: 5 level (5.000 XP) per hari yang berhasil diklaim orang lain.
+        if (s.own) ChipBonusXp("Bonusmu ${labelBonusGift(s.days * s.claimed, s.xpPerHari)}")
 
         val keterangan = when {
             s.mine -> "Sudah kamu klaim"
@@ -284,7 +283,6 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                                 .onSuccess {
                                     hasilKlaim = it
                                     repo.pastikanSesi(paksa = true)
-                                    XpStore.segarkan(repo.myId)
                                 }
                                 .onFailure { galat = it.message }
                             repo.cloud.statusGift(id).onSuccess { status = it }
@@ -320,7 +318,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
                 Column {
                     Text("Klaim berhasil", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "+${s.days} hari Premium · +${h.xp / 1000} Level · ${formatAngka(h.xp)} XP",
+                        "+${s.days} hari Premium sudah masuk ke akunmu",
                         color = KyoraMutedForeground,
                         fontSize = 11.sp,
                     )
@@ -456,7 +454,7 @@ fun DialogGift(
                 ) {
                     if (h > 0 && n > 0) {
                         BarisRingkas(if (langsung) "Penerima dapat" else "Tiap penerima dapat", "$h hari")
-                        BarisRingkas(if (langsung) "Bonus XP penerima" else "Bonus XP tiap penerima", labelBonusGift(h))
+                        BarisRingkas(if (langsung) "Bonus XP untukmu" else "Bonus XP untukmu tiap klaim", labelBonusGift(h))
                         BarisRingkas(namaPotongan, "${hariDariPersepuluh(potongan10)} hari")
                         BarisRingkas("Total dipotong dari Premium-mu", "${hariDariPersepuluh(total10)} hari")
                         Text(
@@ -518,6 +516,7 @@ fun DialogGift(
                         repo.cloud.kirimGift(h, n, keUserId, room, episodeSlug, animeSlug)
                             .onSuccess {
                                 repo.pastikanSesi(paksa = true)
+                                XpStore.segarkan(repo.myId)
                                 onTerkirim()
                                 onTutup()
                             }

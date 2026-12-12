@@ -1198,7 +1198,7 @@ class KyoraCloud {
 
     suspend fun klaimGift(id: String): Result<HasilKlaimGift> = runCatching {
         val d = call("POST", "/premium/gift/claim", JSONObject().put("id", id)).optJSONObject("data")
-        HasilKlaimGift(jam = d?.optInt("hours") ?: 0, xp = d?.optLong("xp") ?: 0L)
+        HasilKlaimGift(jam = d?.optInt("hours") ?: 0)
     }
 
     /** Info Premium milik sendiri, daftar paket, transaksi menunggu, dan penolakan terakhir. */
