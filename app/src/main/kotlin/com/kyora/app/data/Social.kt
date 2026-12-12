@@ -144,6 +144,8 @@ data class KyoraUser(
     val devTagStyle: String = "",
     /** Gaya pita tag ADMIN (label admin) — diatur pemilik asli lewat panel. */
     val adminTagStyle: String = "",
+    /** Gaya badge PREMIUM terpisah (Developer/admin yang juga Premium). Kosong = bawaan. */
+    val premiumTagStyle: String = "",
     /** Bingkai foto profil (khusus Developer & admin), mis. `"ring.aurora"`. */
     val avatarFrame: String = "",
     /**
@@ -271,6 +273,7 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("is_developer", isDeveloper)
     .put("dev_tag_style", devTagStyle)
     .put("admin_tag_style", adminTagStyle)
+    .put("premium_tag_style", premiumTagStyle)
     .put("avatar_frame", avatarFrame)
     .put("leader_level_rank", levelRank)
     .put("leader_donor_rank", donorRank)
@@ -302,6 +305,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         isDeveloper = o.optBoolean("is_developer", false),
         devTagStyle = o.optString("dev_tag_style"),
         adminTagStyle = o.optString("admin_tag_style"),
+        premiumTagStyle = o.optString("premium_tag_style"),
         avatarFrame = o.optString("avatar_frame"),
         levelRank = o.optInt("leader_level_rank", 0),
         donorRank = o.optInt("leader_donor_rank", 0),
@@ -352,6 +356,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
                 donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                 else lama?.donorRank ?: 0,
                 premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
+                premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
             ),
             lengkapDeveloper = o.has("is_developer"),
         )

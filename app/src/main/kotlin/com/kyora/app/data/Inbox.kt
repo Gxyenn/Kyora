@@ -338,6 +338,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                             donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                             else lama?.donorRank ?: 0,
                             premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
+                            premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
                         ),
                         lengkapDeveloper = o.has("is_developer"),
                     )
@@ -646,6 +647,7 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
                 donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                 else lama?.donorRank ?: 0,
                 premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
+                premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
             ),
             lengkapDeveloper = o.has("is_developer"),
         )
@@ -840,6 +842,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
             donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
             else lama?.donorRank ?: 0,
             premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
+            premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
         ),
         lengkapDeveloper = o.has("is_developer") || o.has("is_owner"),
     )

@@ -357,7 +357,8 @@ fun LencanaPeran(
         if (premiumTambahan) {
             if (peranTampil || tag.isNotBlank()) Spacer(Modifier.width(4.dp))
             TagDevBanner(
-                style = gayaTagDev("amber.kapsul.none"),
+                // Gaya custom dari pemilik akun (disimpan terpisah dari badge peran); bawaan: amber.
+                style = gayaTagDev(catatan?.premiumStyle?.ifBlank { null } ?: "amber.kapsul.none"),
                 teks = TAG_PREMIUM,
                 fontSize = fontSize,
                 tingkat = TingkatTagDev.ADMIN,

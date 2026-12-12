@@ -161,6 +161,7 @@ fun ProfileScreen(
                     levelRank = u.levelRank,
                     donorRank = u.donorRank,
                     premium = u.premiumUntil > System.currentTimeMillis(),
+                    premiumStyle = u.premiumTagStyle,
                 ),
             )
         }

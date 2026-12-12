@@ -238,6 +238,7 @@ class KyoraRepo(context: Context) {
                 (baru.tag.isBlank() && dasar.isDeveloper),
             devTagStyle = baru.devTagStyle.ifBlank { dasar.devTagStyle },
             adminTagStyle = baru.adminTagStyle.ifBlank { dasar.adminTagStyle },
+            premiumTagStyle = baru.premiumTagStyle.ifBlank { dasar.premiumTagStyle },
             avatarFrame = baru.avatarFrame.ifBlank { dasar.avatarFrame },
             // Background: pakai nilai server bila ada; kalau balasan lama tidak membawanya,
             // pertahankan banner lokal supaya tidak "menghilang" setelah login/sinkronisasi.
@@ -258,6 +259,7 @@ class KyoraRepo(context: Context) {
             isDeveloper = false,
             devTagStyle = "",
             adminTagStyle = if (premium) baru.adminTagStyle else "",
+            premiumTagStyle = if (premium) baru.premiumTagStyle else "",
             avatarFrame = "",
         )
     }
@@ -369,6 +371,7 @@ class KyoraRepo(context: Context) {
                 levelRank = u.levelRank,
                 donorRank = u.donorRank,
                 premium = u.premiumUntil > System.currentTimeMillis(),
+                premiumStyle = u.premiumTagStyle,
             ),
         )
     }
@@ -852,6 +855,17 @@ class KyoraRepo(context: Context) {
             // `currentUser` mencatat ulang lencana bersama di setter-nya, jadi pita/title baru
             // langsung terbaca oleh chat, komentar, dan halaman profil.
             currentUser = if (sebagaiDev) user.copy(devTagStyle = style) else user.copy(adminTagStyle = style)
+        }
+    }
+
+    /**
+     * Simpan gaya badge **PREMIUM** milik Developer/admin yang juga membeli Premium. Disimpan di
+     * kolom terpisah dari gaya badge peran, jadi keduanya bisa tampil beda.
+     */
+    suspend fun simpanGayaPremium(style: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.simpanGayaTagDev(style, untukPremium = true).map {
+            currentUser = user.copy(premiumTagStyle = style)
         }
     }
 

@@ -31,6 +31,11 @@ object ProfilLencana {
          * yang membeli Premium menampilkan DUA badge: peran + PREMIUM.
          */
         val premium: Boolean? = null,
+        /**
+         * Kode gaya badge PREMIUM milik Developer/Admin yang membeli Premium (`premium_tag_style`).
+         * Kosong/`null` = pakai gaya bawaan. `null` = sumber tidak menyebutnya, nilai lama dipertahankan.
+         */
+        val premiumStyle: String? = null,
     )
 
     private val peta = mutableStateMapOf<String, Info>()
@@ -44,6 +49,7 @@ object ProfilLencana {
         val baru = info.copy(
             developer = if (lengkapDeveloper) info.developer else info.developer || lama?.developer == true,
             premium = info.premium ?: lama?.premium,
+            premiumStyle = info.premiumStyle ?: lama?.premiumStyle,
         )
         if (lama != baru) peta[id] = baru
     }

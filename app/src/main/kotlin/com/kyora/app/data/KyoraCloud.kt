@@ -401,8 +401,10 @@ class KyoraCloud {
      * Server hanya mengizinkan **pemilik asli**; permintaan dari akun lain ditolak 403, jadi
      * fitur ini memang tidak bisa dipakai admin biasa walau memanggil API langsung.
      */
-    suspend fun simpanGayaTagDev(style: String): Result<Unit> = runCatching {
-        call("POST", "/profile/dev-tag-style", JSONObject().put("style", style))
+    suspend fun simpanGayaTagDev(style: String, untukPremium: Boolean = false): Result<Unit> = runCatching {
+        val body = JSONObject().put("style", style)
+        if (untukPremium) body.put("target", "premium")
+        call("POST", "/profile/dev-tag-style", body)
         Unit
     }
 
@@ -1456,6 +1458,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
                     donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                     else lama?.donorRank ?: 0,
                     premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
+                    premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
                 ),
             )
         }

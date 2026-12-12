@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
@@ -175,6 +176,13 @@ fun ProfileSettingsScreen(
     val kodeAwalTag = if (adalahDev) user?.devTagStyle else user?.adminTagStyle?.ifBlank { null } ?: "azure.kapsul.perisai"
     var tagTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalTag).kode) }
     var tagDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalTag)) }
+    // Developer/Admin yang juga membeli Premium: badge PREMIUM-nya punya gaya sendiri (terpisah dari
+    // badge peran). Di kartu "Gaya Badge" keduanya dipilih lewat tombol panah di preview.
+    val punyaBadgePremium = bolehAturTag && premiumAktif
+    val kodeAwalPremium = user?.premiumTagStyle?.ifBlank { null } ?: "amber.kapsul.none"
+    var premiumTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalPremium).kode) }
+    var premiumDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalPremium)) }
+    var halamanBadge by remember(user?.id) { mutableStateOf(0) } // 0 = badge peran, 1 = badge Premium
     // Bingkai foto — khusus Developer & admin. Banyak bingkai bisa dipakai sekaligus.
     var bingkaiTersimpan by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
     var bingkaiDipilih by remember(user?.id) { mutableStateOf(user?.avatarFrame.orEmpty()) }
@@ -250,6 +258,17 @@ fun ProfileSettingsScreen(
             kerja = { repo.simpanGayaTagDev(kode, adalahDev) },
             sukses = { tagTersimpan = kode },
             gagal = { tagDipilih = gayaTagDev(tagTersimpan) },
+        )
+    }
+
+    fun pakaiPremium(gaya: com.kyora.app.ui.components.GayaTagDev) {
+        val kode = gaya.kode
+        premiumDipilih = gaya
+        if (kode == premiumTersimpan) return
+        terapkanLencana(
+            kerja = { repo.simpanGayaPremium(kode) },
+            sukses = { premiumTersimpan = kode },
+            gagal = { premiumDipilih = gayaTagDev(premiumTersimpan) },
         )
     }
 
@@ -403,6 +422,10 @@ fun ProfileSettingsScreen(
                 repo.simpanGayaTagDev(tagDipilih.kode, adalahDev)
                     .onFailure { gagalPesan = it.message ?: "Gagal menyimpan tag" }
             }
+            if (gagalPesan == null && punyaBadgePremium && premiumDipilih.kode != premiumTersimpan) {
+                repo.simpanGayaPremium(premiumDipilih.kode)
+                    .onFailure { gagalPesan = it.message ?: "Gagal menyimpan badge Premium" }
+            }
             if (gagalPesan == null && (pemilik || user?.role == com.kyora.app.data.UserRole.ADMIN) &&
                 bingkaiDipilih != bingkaiTersimpan
             ) {
@@ -433,6 +456,9 @@ fun ProfileSettingsScreen(
             else terbaru?.adminTagStyle?.ifBlank { null } ?: "azure.kapsul.perisai"
             tagTersimpan = gayaTagDev(kodeTerbaru).kode
             tagDipilih = gayaTagDev(kodeTerbaru)
+            val kodePremiumTerbaru = terbaru?.premiumTagStyle?.ifBlank { null } ?: "amber.kapsul.none"
+            premiumTersimpan = gayaTagDev(kodePremiumTerbaru).kode
+            premiumDipilih = gayaTagDev(kodePremiumTerbaru)
             bingkaiTersimpan = terbaru?.avatarFrame.orEmpty()
             bingkaiDipilih = bingkaiTersimpan
             backgroundTersimpan = terbaru?.backgroundUrl.orEmpty()
@@ -855,31 +881,114 @@ fun ProfileSettingsScreen(
             }
 
             // Pengaturan badge: rakit sendiri (warna, bentuk, centang), lihat preview, lalu Simpan.
-            // Tidak ada lagi paket khusus Admin/Developer — semua pemilik badge punya pilihan sama.
+            // Developer/Admin yang juga Premium punya DUA badge: peran + PREMIUM. Di preview ada tombol
+            // panah (next/prev) untuk berpindah dan mengatur gaya masing-masing secara terpisah.
             if (bolehAturBadge) {
                 item {
                     KartuBagian(
                         KyoraIcons.Verified,
                         "Gaya Badge",
-                        "Atur warna, bentuk, dan centang. Cek preview, lalu tekan Simpan Badge.",
+                        if (punyaBadgePremium) {
+                            "Atur badge peran dan badge Premium. Pakai tombol panah di preview untuk berpindah, lalu tekan Simpan."
+                        } else {
+                            "Atur warna, bentuk, dan centang. Cek preview, lalu tekan Simpan Badge."
+                        },
                     ) {
-                        val teksBadge = (user?.tag ?: "").ifBlank { if (adalahDev) "DEVELOPER" else "ADMIN" }.uppercase()
-                        val warnaCek = com.kyora.app.ui.components.warnaCentangDariGaya(tagDipilih.kode)
+                        val halaman = if (punyaBadgePremium) halamanBadge else 0
+                        val untukPremium = halaman == 1
+                        val gayaAktif = if (untukPremium) premiumDipilih else tagDipilih
+                        val kodeTersimpanAktif = if (untukPremium) premiumTersimpan else tagTersimpan
+                        fun ubahGayaAktif(g: com.kyora.app.ui.components.GayaTagDev) {
+                            if (untukPremium) premiumDipilih = g else tagDipilih = g
+                        }
+                        val labelPeran = if (adalahDev) "Developer" else "Admin"
+                        val teksBadge = if (untukPremium) {
+                            com.kyora.app.ui.components.TAG_PREMIUM
+                        } else {
+                            (user?.tag ?: "").ifBlank { if (adalahDev) "DEVELOPER" else "ADMIN" }.uppercase()
+                        }
+                        // Centang di samping nama mengikuti badge peran, jadi tidak ikut diatur di badge Premium.
+                        val warnaCek = if (untukPremium) null
+                        else com.kyora.app.ui.components.warnaCentangDariGaya(tagDipilih.kode)
 
-                        // ── Preview: hanya badge-nya ──
+                        // ── Preview: badge + tombol panah untuk berpindah (bila punya dua badge) ──
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(com.kyora.app.ui.theme.KyoraSecondary)
-                                .padding(vertical = 22.dp),
+                                .padding(vertical = 18.dp, horizontal = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TagDevBanner(style = tagDipilih, teks = teksBadge, fontSize = 11f, megah = false)
-                                if (warnaCek != null) {
-                                    Spacer(Modifier.width(8.dp))
-                                    Icon(KyoraIcons.Verified, contentDescription = null, tint = warnaCek, modifier = Modifier.size(20.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                    if (punyaBadgePremium && untukPremium) {
+                                        Box(
+                                            Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .clickable { halamanBadge = 0 },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                KyoraIcons.ChevronRight,
+                                                contentDescription = "Ke badge $labelPeran",
+                                                tint = KyoraForeground,
+                                                modifier = Modifier.size(22.dp).rotate(180f),
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TagDevBanner(style = gayaAktif, teks = teksBadge, fontSize = 11f, megah = false)
+                                        if (warnaCek != null) {
+                                            Spacer(Modifier.width(8.dp))
+                                            Icon(KyoraIcons.Verified, contentDescription = null, tint = warnaCek, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                    if (punyaBadgePremium) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            if (untukPremium) "Badge Premium" else "Badge $labelPeran",
+                                            color = KyoraMutedForeground,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Spacer(Modifier.height(5.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            repeat(2) { i ->
+                                                Box(
+                                                    Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (i == halaman) KyoraForeground else KyoraMutedForeground.copy(alpha = 0.35f)),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                    if (punyaBadgePremium && !untukPremium) {
+                                        Box(
+                                            Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .clickable { halamanBadge = 1 },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                KyoraIcons.ChevronRight,
+                                                contentDescription = "Ke badge Premium",
+                                                tint = KyoraForeground,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -890,8 +999,8 @@ fun ProfileSettingsScreen(
                         com.kyora.app.ui.components.WARNA_TAG_DEV.chunked(7).forEach { baris ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 baris.forEach { w ->
-                                    PilihanWarna(w, terpilih = tagDipilih.warna.id == w.id) {
-                                        tagDipilih = tagDipilih.copy(warna = w, tema = null)
+                                    PilihanWarna(w, terpilih = gayaAktif.warna.id == w.id) {
+                                        ubahGayaAktif(gayaAktif.copy(warna = w, tema = null))
                                     }
                                 }
                             }
@@ -907,8 +1016,8 @@ fun ProfileSettingsScreen(
                             ) {
                                 baris.forEach { b ->
                                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                        PilihanBentuk(b, tagDipilih.warna.warna, terpilih = tagDipilih.bentuk == b) {
-                                            tagDipilih = tagDipilih.copy(bentuk = b)
+                                        PilihanBentuk(b, gayaAktif.warna.warna, terpilih = gayaAktif.bentuk == b) {
+                                            ubahGayaAktif(gayaAktif.copy(bentuk = b))
                                         }
                                     }
                                 }
@@ -916,47 +1025,54 @@ fun ProfileSettingsScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(4.dp))
-                        Text("Centang di samping nama", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            (com.kyora.app.ui.components.WARNA_CENTANG.map { it.first to it.second } + ("off" to KyoraMutedForeground))
-                                .forEach { (id, warna) ->
-                                    val terpilih = tagDipilih.centang == id
-                                    Box(
-                                        Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(if (terpilih) warna.copy(alpha = 0.22f) else Color.Transparent)
-                                            .clickable { tagDipilih = tagDipilih.copy(centang = id) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (id == "off") {
-                                            Text("Off", color = warna, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        } else {
-                                            Icon(KyoraIcons.Verified, contentDescription = id, tint = warna, modifier = Modifier.size(20.dp))
+                        if (!untukPremium) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("Centang di samping nama", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                (com.kyora.app.ui.components.WARNA_CENTANG.map { it.first to it.second } + ("off" to KyoraMutedForeground))
+                                    .forEach { (id, warna) ->
+                                        val terpilih = tagDipilih.centang == id
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(if (terpilih) warna.copy(alpha = 0.22f) else Color.Transparent)
+                                                .clickable { tagDipilih = tagDipilih.copy(centang = id) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (id == "off") {
+                                                Text("Off", color = warna, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            } else {
+                                                Icon(KyoraIcons.Verified, contentDescription = id, tint = warna, modifier = Modifier.size(20.dp))
+                                            }
                                         }
                                     }
-                                }
+                            }
                         }
 
                         Spacer(Modifier.height(14.dp))
-                        val berubah = tagDipilih.kode != tagTersimpan
+                        val berubah = gayaAktif.kode != kodeTersimpanAktif
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(
-                                onClick = { tagDipilih = gayaTagDev(tagTersimpan) },
+                                onClick = {
+                                    if (untukPremium) premiumDipilih = gayaTagDev(premiumTersimpan)
+                                    else tagDipilih = gayaTagDev(tagTersimpan)
+                                },
                                 enabled = berubah,
                                 modifier = Modifier.weight(1f),
                             ) { Text("Batal") }
                             Button(
-                                onClick = { pakaiTag(tagDipilih) },
+                                onClick = {
+                                    if (untukPremium) pakaiPremium(premiumDipilih) else pakaiTag(tagDipilih)
+                                },
                                 enabled = berubah,
                                 modifier = Modifier.weight(1f),
-                            ) { Text("Simpan Badge") }
+                            ) { Text(if (untukPremium) "Simpan Badge Premium" else "Simpan Badge") }
                         }
                     }
                 }
