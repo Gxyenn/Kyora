@@ -25,6 +25,8 @@ object ProfilLencana {
         val levelRank: Int = 0,
         /** Peringkat **Leaderboard Donatur** (1..3, 0 = bukan top 3). */
         val donorRank: Int = 0,
+        /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
+        val giveawayRank: Int = 0,
         /**
          * Premium aktif (dikirim server sebagai `premium_aktif`). `null` = sumber tidak menyebutnya,
          * jadi nilai yang sudah tercatat dipertahankan. Dipisah dari [tag] supaya Developer/Admin

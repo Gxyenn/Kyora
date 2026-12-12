@@ -303,6 +303,8 @@ fun LencanaPeran(
     levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3); diabaikan bila [userId] punya catatan lengkap. */
     donorRank: Int = 0,
+    /** Peringkat Leaderboard Giveaway (1..3); diabaikan bila [userId] punya catatan lengkap. */
+    giveawayRank: Int = 0,
     /** `true` = hanya tag peringkat Leaderboard yang digambar (tanpa lencana Developer/Admin). */
     hanyaPeringkat: Boolean = false,
 ) {
@@ -317,6 +319,7 @@ fun LencanaPeran(
     // membuat tag/bingkai peringkat tetap menempel setelah pengguna turun dari top 3.
     val levelRankEfektif = catatan?.levelRank ?: levelRank
     val donorRankEfektif = catatan?.donorRank ?: donorRank
+    val giveawayRankEfektif = catatan?.giveawayRank ?: giveawayRank
     val developer = isOwner || catatan?.developer == true ||
         tag.trim().equals("developer", ignoreCase = true)
     // Admin hanya mendapat lencana bila memang punya label/gaya pita. Tag atau gaya yang kosong
@@ -330,8 +333,9 @@ fun LencanaPeran(
     // Developer/Admin/Moderator yang juga Premium aktif: tag-nya tetap peran, jadi badge PREMIUM
     // digambar TAMBAHAN di sebelahnya (dua badge sekaligus), bukan menggantikan.
     val premiumTambahan = !hanyaPeringkat && catatan?.premium == true && !adalahTagPremium(tag)
-    val tagPeringkatAktif = tagPeringkat(levelRankEfektif, donorRankEfektif)
-    if (!peranTampil && !premiumTambahan && tagPeringkatAktif == null) return
+    // Level dan/atau Giveaway: pemegang top 3 di kedua papan menampilkan dua tag berdampingan.
+    val tagPeringkatSemua = daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif)
+    if (!peranTampil && !premiumTambahan && tagPeringkatSemua.isEmpty()) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(jarakAwal))
         if (peranTampil && denganMedali) {
@@ -364,13 +368,11 @@ fun LencanaPeran(
                 tingkat = TingkatTagDev.ADMIN,
             )
         }
-        if (tagPeringkatAktif != null) {
-            if (!hanyaPeringkat && (peranTampil || premiumTambahan || tag.isNotBlank())) Spacer(Modifier.width(4.dp))
-            TagPeringkat(
-                papan = tagPeringkatAktif.first,
-                rank = tagPeringkatAktif.second,
-                fontSize = fontSize,
-            )
+        tagPeringkatSemua.forEachIndexed { i, (papan, rank) ->
+            if (i > 0 || (!hanyaPeringkat && (peranTampil || premiumTambahan || tag.isNotBlank()))) {
+                Spacer(Modifier.width(4.dp))
+            }
+            TagPeringkat(papan = papan, rank = rank, fontSize = fontSize)
         }
     }
 }
@@ -498,6 +500,7 @@ fun UserNameWithRole(
     /** Peringkat Leaderboard dari payload baris ini (dipakai bila belum ada catatan lencana). */
     levelRank: Int = 0,
     donorRank: Int = 0,
+    giveawayRank: Int = 0,
 ) {
     // Menurun seperti di dalam chat: nama / #id / level / badge, rapat.
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
@@ -523,6 +526,7 @@ fun UserNameWithRole(
             userId = userId,
             levelRank = levelRank,
             donorRank = donorRank,
+            giveawayRank = giveawayRank,
         )
     }
 }

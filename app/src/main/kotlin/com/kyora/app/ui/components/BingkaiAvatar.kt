@@ -126,8 +126,8 @@ fun bingkaiAvatarAktif(kode: String?): GayaBingkaiAvatar? =
         .split(",")
         .firstNotNullOfOrNull { id -> GayaBingkaiAvatar.entries.firstOrNull { it.id == id.trim() } }
 
-/** Papan skor pemilik tag peringkat: Leaderboard **Level** atau **Donatur**. */
-enum class PapanPeringkat { LEVEL, DONATUR }
+/** Papan skor pemilik tag peringkat: Leaderboard **Level**, **Donatur**, atau **Giveaway**. */
+enum class PapanPeringkat { LEVEL, DONATUR, GIVEAWAY }
 
 /**
  * Kode bingkai yang **benar-benar dipakai** seseorang, dibaca dari catatan lencana bersama.

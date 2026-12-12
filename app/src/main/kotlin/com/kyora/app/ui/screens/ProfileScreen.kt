@@ -160,6 +160,7 @@ fun ProfileScreen(
                     bingkai = u.avatarFrame,
                     levelRank = u.levelRank,
                     donorRank = u.donorRank,
+                    giveawayRank = u.giveawayRank,
                     premium = u.premiumUntil > System.currentTimeMillis(),
                     premiumStyle = u.premiumTagStyle,
                 ),
@@ -220,6 +221,7 @@ fun ProfileScreen(
                         publicId = user!!.publicId,
                         levelRank = catatan?.levelRank ?: user!!.levelRank,
                         donorRank = catatan?.donorRank ?: user!!.donorRank,
+                        giveawayRank = catatan?.giveawayRank ?: user!!.giveawayRank,
                         backgroundUrl = user!!.backgroundUrl,
                         backgroundBlur = user!!.backgroundBlur,
                         backgroundType = user!!.backgroundType,
@@ -418,6 +420,7 @@ private fun IdentityCard(
     levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3) milik akun ini. */
     donorRank: Int = 0,
+    giveawayRank: Int = 0,
     backgroundUrl: String = "",
     backgroundBlur: Boolean = false,
     backgroundType: String = "image",
@@ -580,15 +583,15 @@ private fun IdentityCard(
                     jarakAwal = 0.dp,
                     levelRank = levelRank,
                     donorRank = donorRank,
+                    giveawayRank = giveawayRank,
                 )
-            } else if (com.kyora.app.ui.components.tagPeringkat(levelRank, donorRank) != null) {
+            } else if (com.kyora.app.ui.components.daftarTagPeringkat(levelRank, giveawayRank).isNotEmpty()) {
                 // Member biasa yang memegang top 1–3 Leaderboard: tag peringkatnya tetap tampil.
-                val tagRank = com.kyora.app.ui.components.tagPeringkat(levelRank, donorRank)!!
-                com.kyora.app.ui.components.TagPeringkat(
-                    papan = tagRank.first,
-                    rank = tagRank.second,
-                    fontSize = 10f,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.kyora.app.ui.components.daftarTagPeringkat(levelRank, giveawayRank).forEach { (papan, rank) ->
+                        com.kyora.app.ui.components.TagPeringkat(papan = papan, rank = rank, fontSize = 10f)
+                    }
+                }
             } else {
                 Text(
                     pangkat,

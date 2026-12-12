@@ -176,6 +176,7 @@ private fun ProfilIsi(
     val adminTagStyleEfektif = catatan?.adminTagStyle ?: profile.adminTagStyle
     val levelRankEfektif = catatan?.levelRank ?: profile.levelRank
     val donorRankEfektif = catatan?.donorRank ?: profile.donorRank
+    val giveawayRankEfektif = catatan?.giveawayRank ?: profile.giveawayRank
     var tab by rememberSaveable(profile.id) { mutableIntStateOf(0) }
     val hariBergabung = if (profile.createdAt > 0L) {
         ((System.currentTimeMillis() - profile.createdAt) / 86_400_000L).coerceAtLeast(1L).toString()
@@ -305,6 +306,7 @@ private fun ProfilIsi(
                 adminTagStyle = adminTagStyleEfektif,
                 levelRank = levelRankEfektif,
                 donorRank = donorRankEfektif,
+                giveawayRank = giveawayRankEfektif,
             )
             if (profile.publicId.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
@@ -895,6 +897,7 @@ private fun RoleChips(
     adminTagStyle: String,
     levelRank: Int,
     donorRank: Int,
+    giveawayRank: Int = 0,
 ) {
     if (isOwner || isDeveloper || adalahTagPremium(tag) ||
         (isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
@@ -910,13 +913,16 @@ private fun RoleChips(
             userId = userId,
             levelRank = levelRank,
             donorRank = donorRank,
+            giveawayRank = giveawayRank,
         )
         return
     }
     // Member biasa: tag peringkat Leaderboard (bila memegang top 1–3), selain itu MEMBER biasa.
-    val tagRank = tagPeringkat(levelRank, donorRank)
-    if (tagRank != null) {
-        TagPeringkat(papan = tagRank.first, rank = tagRank.second, fontSize = 9f)
+    val tagRank = daftarTagPeringkat(levelRank, giveawayRank)
+    if (tagRank.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            tagRank.forEach { (papan, rank) -> TagPeringkat(papan = papan, rank = rank, fontSize = 9f) }
+        }
     } else {
         Chip(tag.ifBlank { "MEMBER" }, KyoraMutedForeground)
     }

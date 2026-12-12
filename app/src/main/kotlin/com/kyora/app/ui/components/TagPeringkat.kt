@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * **Tag peringkat Leaderboard** — kapsul kecil "TOP LEVEL 1/2/3" dan "TOP DONATUR 1/2/3" untuk
- * pemegang top 1–3 di papan Level maupun papan Donatur.
+ * **Tag peringkat Leaderboard** — kapsul kecil "TOP LEVEL 1/2/3" dan "TOP GIVEAWAY 1/2/3" untuk
+ * pemegang top 1–3 di papan Level maupun papan Giveaway.
  *
  * Aturannya:
  *
@@ -51,6 +51,13 @@ fun gayaTagPapan(papan: PapanPeringkat, rank: Int): String = when (papan) {
         3 -> "rose.kapsul.none"
         else -> ""
     }
+    // Papan Giveaway: keluarga hijau (zamrud → teal → lime), beda dari Level (emas/es/perunggu).
+    PapanPeringkat.GIVEAWAY -> when (rank) {
+        1 -> "emerald.kapsul.none"
+        2 -> "teal.kapsul.none"
+        3 -> "lime.kapsul.none"
+        else -> ""
+    }
 }
 
 /** Teks pita milik peringkat di [papan]. Kosong bila bukan top 3. */
@@ -67,6 +74,12 @@ fun teksTagPapan(papan: PapanPeringkat, rank: Int): String = when (papan) {
         3 -> "TOP DONATUR 3"
         else -> ""
     }
+    PapanPeringkat.GIVEAWAY -> when (rank) {
+        1 -> "TOP GIVEAWAY 1"
+        2 -> "TOP GIVEAWAY 2"
+        3 -> "TOP GIVEAWAY 3"
+        else -> ""
+    }
 }
 
 /**
@@ -80,6 +93,16 @@ fun tagPeringkat(levelRank: Int, donorRank: Int): Pair<PapanPeringkat, Int>? = w
     else -> null
 }
 
+/**
+ * Semua tag peringkat yang berlaku untuk seorang pengguna: Level dulu, lalu Giveaway. Seseorang
+ * yang memegang top 3 di dua papan sekaligus menampilkan kedua tagnya; yang tidak memegang
+ * apa pun mendapat daftar kosong.
+ */
+fun daftarTagPeringkat(levelRank: Int, giveawayRank: Int): List<Pair<PapanPeringkat, Int>> = buildList {
+    if (levelRank in 1..3) add(PapanPeringkat.LEVEL to levelRank)
+    if (giveawayRank in 1..3) add(PapanPeringkat.GIVEAWAY to giveawayRank)
+}
+
 /** Satu warna aksen per papan/peringkat — cukup untuk membedakan juara tanpa efek berlebihan. */
 fun warnaTagPeringkat(papan: PapanPeringkat, rank: Int): Color = when (papan) {
     PapanPeringkat.LEVEL -> when (rank) {
@@ -91,6 +114,11 @@ fun warnaTagPeringkat(papan: PapanPeringkat, rank: Int): Color = when (papan) {
         1 -> Color(0xFFF43F5E)
         2 -> Color(0xFFFB7185)
         else -> Color(0xFFFDA4AF)
+    }
+    PapanPeringkat.GIVEAWAY -> when (rank) {
+        1 -> Color(0xFF10B981)
+        2 -> Color(0xFF14B8A6)
+        else -> Color(0xFF84CC16)
     }
 }
 

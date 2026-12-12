@@ -370,6 +370,7 @@ class KyoraRepo(context: Context) {
                 bingkai = u.avatarFrame,
                 levelRank = u.levelRank,
                 donorRank = u.donorRank,
+                giveawayRank = u.giveawayRank,
                 premium = u.premiumUntil > System.currentTimeMillis(),
                 premiumStyle = u.premiumTagStyle,
             ),
@@ -1135,6 +1136,7 @@ class KyoraRepo(context: Context) {
 
     @Volatile private var cacheDonasi: CacheDaftar<DonationLeaderEntry>? = null
     @Volatile private var cacheLevel: CacheDaftar<LevelLeaderEntry>? = null
+    @Volatile private var cacheGiveaway: CacheDaftar<GiveawayLeaderEntry>? = null
     private val UMUR_CACHE_LEADERBOARD_MS = 120_000L
 
     /** Daftar donatur terakhir yang berhasil dimuat (boleh sudah lama), atau null bila belum ada. */
@@ -1143,6 +1145,20 @@ class KyoraRepo(context: Context) {
     /** Daftar Level terakhir yang berhasil dimuat (boleh sudah lama), atau null bila belum ada. */
     fun levelTersimpan(limit: Int = 100): List<LevelLeaderEntry>? =
         cacheLevel?.takeIf { it.limit >= limit }?.data?.take(limit)
+
+    /** Daftar Giveaway terakhir yang berhasil dimuat (boleh sudah lama), atau null bila belum ada. */
+    fun giveawayTersimpan(): List<GiveawayLeaderEntry>? = cacheGiveaway?.data
+
+    /** Peringkat Giveaway: pemberi gift/giveaway Premium dengan total hari terbanyak. */
+    suspend fun leaderboardGiveaway(paksa: Boolean = false): Result<List<GiveawayLeaderEntry>> {
+        val c = cacheGiveaway
+        if (!paksa && c != null && System.currentTimeMillis() - c.at < UMUR_CACHE_LEADERBOARD_MS) {
+            return Result.success(c.data)
+        }
+        return cloud.leaderboardGiveaway().onSuccess {
+            cacheGiveaway = CacheDaftar(System.currentTimeMillis(), 0, it)
+        }
+    }
 
     /** Peringkat donatur Saweria, diurutkan dari total donasi terbesar. */
     suspend fun leaderboardDonasi(paksa: Boolean = false): Result<List<DonationLeaderEntry>> {

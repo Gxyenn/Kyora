@@ -890,6 +890,7 @@ private fun ChatTicker(
                         userId = author.id,
                         levelRank = author.levelRank,
                         donorRank = author.donorRank,
+                        giveawayRank = author.giveawayRank,
                     )
                 }
                 Spacer(Modifier.height(3.dp))

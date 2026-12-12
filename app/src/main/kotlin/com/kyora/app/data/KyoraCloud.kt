@@ -751,6 +751,15 @@ class KyoraCloud {
         }
     }
 
+    /** Leaderboard Giveaway (total hari Premium yang dibagikan). Publik, Developer utama dikecualikan server. */
+    suspend fun leaderboardGiveaway(limit: Int = 100): Result<List<GiveawayLeaderEntry>> = runCatching {
+        val data = call("GET", "/leaderboard/giveaway?limit=${limit.coerceIn(1, 100)}").optJSONObject("data")
+        val isi = data?.optJSONArray("entries") ?: JSONArray()
+        (0 until isi.length()).mapNotNull { i ->
+            isi.optJSONObject(i)?.let { GiveawayLeaderEntry.from(it) }
+        }
+    }
+
     /** Ping kehadiran: menandai akun ini sedang online. */
     suspend fun pingKehadiran(): Result<Unit> = runCatching {
         call("POST", "/presence/ping", JSONObject())
@@ -1425,6 +1434,8 @@ data class AppUser(
     val levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
     val donorRank: Int = 0,
+    /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
+    val giveawayRank: Int = 0,
     /** Apakah pengguna ini menerima permintaan Afinitas baru. */
     val affinityRequestsEnabled: Boolean = true,
     val isFriend: Boolean = false,
@@ -1457,6 +1468,8 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
                     else lama?.levelRank ?: 0,
                     donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                     else lama?.donorRank ?: 0,
+                    giveawayRank = if (o.has("leader_giveaway_rank")) o.optInt("leader_giveaway_rank", 0)
+                    else lama?.giveawayRank ?: 0,
                     premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
                     premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
                 ),
@@ -1478,6 +1491,7 @@ internal fun parseAppUsers(a: JSONArray?): List<AppUser> {
             publicId = o.optString("public_id"),
             levelRank = o.optInt("leader_level_rank", 0),
             donorRank = o.optInt("leader_donor_rank", 0),
+            giveawayRank = o.optInt("leader_giveaway_rank", 0),
             affinityRequestsEnabled = o.optBoolean("affinity_requests_enabled", true),
             isFriend = o.optBoolean("is_friend", false),
         )

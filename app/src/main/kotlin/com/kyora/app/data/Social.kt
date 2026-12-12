@@ -155,6 +155,8 @@ data class KyoraUser(
     val levelRank: Int = 0,
     /** Peringkat **Leaderboard Donatur** (1..3, 0 = bukan top 3). */
     val donorRank: Int = 0,
+    /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
+    val giveawayRank: Int = 0,
     /** Foto latar kartu profil (semua pengguna). Kosong = gradien tema bawaan. */
     val backgroundUrl: String = "",
     /** Tampilkan latar dengan efek blur. */
@@ -210,6 +212,8 @@ data class CommentAuthor(
     val levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
     val donorRank: Int = 0,
+    /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
+    val giveawayRank: Int = 0,
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -277,6 +281,7 @@ internal fun KyoraUser.toJson(): JSONObject = JSONObject()
     .put("avatar_frame", avatarFrame)
     .put("leader_level_rank", levelRank)
     .put("leader_donor_rank", donorRank)
+    .put("leader_giveaway_rank", giveawayRank)
     // Background ikut disimpan ke cache lokal supaya banner tetap ada saat aplikasi dibuka ulang.
     // Saat mengirim profil ke server, `upsertProfile` membuang kolom ini (lihat KyoraCloud)
     // agar login ulang tidak menghapus background.
@@ -309,6 +314,7 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         avatarFrame = o.optString("avatar_frame"),
         levelRank = o.optInt("leader_level_rank", 0),
         donorRank = o.optInt("leader_donor_rank", 0),
+        giveawayRank = o.optInt("leader_giveaway_rank", 0),
         backgroundUrl = o.optString("background_url"),
         backgroundBlur = o.optBoolean("background_blur", false),
         backgroundType = o.optString("background_type").ifBlank { "image" },
@@ -334,6 +340,7 @@ internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
     .put("avatar_frame", avatarFrame)
     .put("leader_level_rank", levelRank)
     .put("leader_donor_rank", donorRank)
+    .put("leader_giveaway_rank", giveawayRank)
 
 internal fun parseAuthor(o: JSONObject?): CommentAuthor {
     if (o == null) return CommentAuthor(id = "", name = "Pengguna")
@@ -355,6 +362,8 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
                 else lama?.levelRank ?: 0,
                 donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                 else lama?.donorRank ?: 0,
+                giveawayRank = if (o.has("leader_giveaway_rank")) o.optInt("leader_giveaway_rank", 0)
+                else lama?.giveawayRank ?: 0,
                 premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
                 premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
             ),
@@ -376,6 +385,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         adminTagStyle = o.optString("admin_tag_style"),
         levelRank = o.optInt("leader_level_rank", 0),
         donorRank = o.optInt("leader_donor_rank", 0),
+        giveawayRank = o.optInt("leader_giveaway_rank", 0),
     )
 }
 

@@ -181,6 +181,8 @@ data class ChatPartner(
     val levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
     val donorRank: Int = 0,
+    /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
+    val giveawayRank: Int = 0,
 ) {
     /** Nama tampilan: username menang atas nama Google, seperti di seluruh aplikasi. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -337,6 +339,8 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                             else lama?.levelRank ?: 0,
                             donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                             else lama?.donorRank ?: 0,
+                            giveawayRank = if (o.has("leader_giveaway_rank")) o.optInt("leader_giveaway_rank", 0)
+                            else lama?.giveawayRank ?: 0,
                             premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
                             premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
                         ),
@@ -361,6 +365,7 @@ internal fun parseChatPartners(a: JSONArray?): List<ChatPartner> =
                     adminTagStyle = o.optString("admin_tag_style"),
                     levelRank = o.optInt("leader_level_rank", 0),
                     donorRank = o.optInt("leader_donor_rank", 0),
+                    giveawayRank = o.optInt("leader_giveaway_rank", 0),
                 )
             }
         }
@@ -618,6 +623,8 @@ data class ChatPeer(
     val levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
     val donorRank: Int = 0,
+    /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
+    val giveawayRank: Int = 0,
 ) {
     /** Nama tampilan: username menang atas nama Google, sama seperti di seluruh aplikasi. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
@@ -646,6 +653,8 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
                 else lama?.levelRank ?: 0,
                 donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
                 else lama?.donorRank ?: 0,
+                giveawayRank = if (o.has("leader_giveaway_rank")) o.optInt("leader_giveaway_rank", 0)
+                else lama?.giveawayRank ?: 0,
                 premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
                 premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
             ),
@@ -666,6 +675,7 @@ internal fun parseChatPeer(o: JSONObject?): ChatPeer? {
         adminTagStyle = o.optString("admin_tag_style"),
         levelRank = o.optInt("leader_level_rank", 0),
         donorRank = o.optInt("leader_donor_rank", 0),
+        giveawayRank = o.optInt("leader_giveaway_rank", 0),
     )
 }
 
@@ -702,6 +712,8 @@ data class PublicProfile(
     val levelRank: Int = 0,
     /** Peringkat Leaderboard Donatur (1..3, 0 = bukan top 3). */
     val donorRank: Int = 0,
+    /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
+    val giveawayRank: Int = 0,
     /** Foto latar kartu profil (semua pengguna). */
     val backgroundUrl: String = "",
     val backgroundBlur: Boolean = false,
@@ -841,6 +853,8 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
             else lama?.levelRank ?: 0,
             donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
             else lama?.donorRank ?: 0,
+            giveawayRank = if (o.has("leader_giveaway_rank")) o.optInt("leader_giveaway_rank", 0)
+            else lama?.giveawayRank ?: 0,
             premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
             premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
         ),
@@ -861,6 +875,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         avatarFrame = o.optString("avatar_frame"),
         levelRank = o.optInt("leader_level_rank", 0),
         donorRank = o.optInt("leader_donor_rank", 0),
+        giveawayRank = o.optInt("leader_giveaway_rank", 0),
         backgroundUrl = o.optString("background_url"),
         backgroundBlur = o.optBoolean("background_blur", false),
         backgroundType = o.optString("background_type").ifBlank { "image" },

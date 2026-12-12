@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.DonationLeaderEntry
+import com.kyora.app.data.GiveawayLeaderEntry
 import com.kyora.app.data.LevelLeaderEntry
 import com.kyora.app.data.KyoraUser
 import com.kyora.app.ui.components.ErrorState
@@ -108,6 +109,11 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     var percobaan by remember { mutableIntStateOf(0) }
     var dialogDonasi by remember { mutableStateOf(false) }
 
+    var daftarGiveaway by remember { mutableStateOf(repo.giveawayTersimpan().orEmpty()) }
+    var memuatGiveaway by remember { mutableStateOf(false) }
+    var galatGiveaway by remember { mutableStateOf<String?>(null) }
+    var percobaanGiveaway by remember { mutableIntStateOf(0) }
+
     var daftarLevel by remember { mutableStateOf(repo.levelTersimpan().orEmpty()) }
     var memuatLevel by remember { mutableStateOf(false) }
     var galatLevel by remember { mutableStateOf<String?>(null) }
@@ -134,6 +140,17 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
         memuatLevel = false
     }
 
+    // Tab Giveaway punya pemuatan sendiri, sama seperti Level.
+    LaunchedEffect(tab, percobaanGiveaway) {
+        if (tab != 2) return@LaunchedEffect
+        memuatGiveaway = daftarGiveaway.isEmpty()
+        galatGiveaway = null
+        repo.leaderboardGiveaway(paksa = percobaanGiveaway > 0)
+            .onSuccess { daftarGiveaway = it }
+            .onFailure { if (daftarGiveaway.isEmpty()) galatGiveaway = it.message ?: "Tidak bisa memuat leaderboard giveaway" }
+        memuatGiveaway = false
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -141,11 +158,34 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     ) {
         KyoraPageTitle(
             title = "Leaderboard",
-            subtitle = "Peringkat XP dari waktu menonton",
+            subtitle = if (tab == 2) "Peringkat pemberi giveaway Premium" else "Peringkat XP dari waktu menonton",
             onBack = onBack,
             modifier = Modifier.padding(horizontal = 16.dp),
             ringkas = true,
         )
+
+        Spacer(Modifier.height(4.dp))
+
+        // Pemilih papan: Level | Giveaway (tab Donatur sudah dihapus).
+        Row(
+            Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(1 to "Level", 2 to "Giveaway").forEach { (nomor, label) ->
+                val aktif = tab == nomor
+                Text(
+                    label,
+                    color = if (aktif) KyoraForeground else KyoraMutedForeground,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (aktif) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (aktif) KyoraPrimary.copy(alpha = 0.22f) else KyoraCard)
+                        .clickable { tab = nomor }
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                )
+            }
+        }
 
         Spacer(Modifier.height(4.dp))
 
@@ -195,6 +235,54 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                         }
                         items(daftar.filter { it.rank in 4..100 }, key = { "${it.rank}-${it.donorName}" }) { entri ->
                             KartuDonatur(entri)
+                        }
+                    }
+                }
+            }
+        } else if (tab == 2) {
+            Box(Modifier.weight(1f)) {
+                when {
+                    memuatGiveaway -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        LoadingDots()
+                    }
+
+                    galatGiveaway != null -> ErrorState(
+                        message = galatGiveaway!!,
+                        onRetry = { percobaanGiveaway++ },
+                    )
+
+                    daftarGiveaway.isEmpty() -> StateMessage(
+                        title = "Belum ada giveaway",
+                        subtitle = "Bagikan hari Premium lewat giveaway atau gift untuk masuk peringkat.",
+                        icon = KyoraIcons.Favorite,
+                    )
+
+                    else -> LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 40.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        item(key = "banner-giveaway") {
+                            BannerTiga(
+                                label = "GIVEAWAY",
+                                aksen = WARNA_GIVEAWAY,
+                                baris = daftarGiveaway.map {
+                                    BarisPapan(
+                                        it.rank, it.username, it.avatarUrl,
+                                        "${formatRupiah(it.totalDays.toLong())} hari", "${formatRupiah(it.recipients.toLong())} penerima",
+                                        warnaPeringkat(it.rank),
+                                        bingkai = com.kyora.app.ui.components.kodeBingkaiUntuk(it.userId, it.avatarFrame),
+                                        centang = centangGiveaway(it),
+                                    )
+                                },
+                            )
+                        }
+                        items(daftarGiveaway.filter { it.rank in 4..100 }, key = { "${it.rank}-${it.userId}" }) { entri ->
+                            KartuGiveaway(entri)
                         }
                     }
                 }
@@ -906,6 +994,59 @@ private fun KartuLevel(entri: LevelLeaderEntry) {
         },
     )
 }
+
+/** Aksen papan Giveaway (hijau zamrud), selaras dengan tag "TOP GIVEAWAY". */
+private val WARNA_GIVEAWAY = Color(0xFF10B981)
+
+/** Satu kartu di tab **Giveaway**. Email tidak pernah ditampilkan — server memang tidak mengirimnya. */
+@Composable
+private fun KartuGiveaway(entri: GiveawayLeaderEntry) {
+    KartuPeringkat(
+        rank = entri.rank,
+        nama = entri.username,
+        avatarUrl = entri.avatarUrl,
+        publicId = entri.publicId,
+        aksen = WARNA_GIVEAWAY,
+        nilai = "${formatRupiah(entri.totalDays.toLong())} hari",
+        satuan = "${formatRupiah(entri.recipients.toLong())} penerima",
+        papan = if (entri.rank <= 3) PapanPeringkat.GIVEAWAY else null,
+        userId = entri.userId,
+        bingkai = com.kyora.app.ui.components.kodeBingkaiUntuk(entri.userId, entri.avatarFrame),
+        centang = centangGiveaway(entri),
+        badge = {
+            // Pita badge/title pengguna (mis. MODERATOR) — tampil apa adanya, tidak disembunyikan.
+            com.kyora.app.ui.components.LencanaPeran(
+                isOwner = false,
+                role = if (entri.role == "admin") com.kyora.app.data.UserRole.ADMIN else com.kyora.app.data.UserRole.MEMBER,
+                tag = entri.tag,
+                devTagStyle = entri.devTagStyle,
+                adminTagStyle = entri.adminTagStyle,
+                fontSize = 8.5f,
+                userId = entri.userId,
+                jarakAwal = 0.dp,
+            )
+        },
+        info = {
+            Text(
+                "${entri.giveawayCount}x giveaway/gift",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+            )
+        },
+    )
+}
+
+/** Warna centang pengguna di Leaderboard Giveaway (admin berlabel); `null` = tanpa centang. */
+@Composable
+internal fun centangGiveaway(e: GiveawayLeaderEntry): Color? = com.kyora.app.ui.components.warnaCentang(
+    isOwner = false,
+    role = if (e.role == "admin") com.kyora.app.data.UserRole.ADMIN else com.kyora.app.data.UserRole.MEMBER,
+    tag = e.tag,
+    devTagStyle = e.devTagStyle,
+    adminTagStyle = e.adminTagStyle,
+    userId = e.userId,
+)
 
 /** Warna centang pengguna di Leaderboard (admin berlabel); `null` = tanpa centang. */
 @Composable

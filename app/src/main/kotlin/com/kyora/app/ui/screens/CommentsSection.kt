@@ -824,6 +824,7 @@ private fun CommentItem(
                         userId = comment.author.id,
                         levelRank = comment.author.levelRank,
                         donorRank = comment.author.donorRank,
+                        giveawayRank = comment.author.giveawayRank,
                     )
                 }
 

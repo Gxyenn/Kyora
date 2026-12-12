@@ -511,3 +511,46 @@ data class LevelLeaderEntry(
         )
     }
 }
+
+/**
+ * Satu baris **Leaderboard Giveaway** — peringkat pemberi gift/giveaway Premium.
+ *
+ * [totalDays] = total hari Premium yang benar-benar diterima orang lain (dihitung server dari
+ * gift langsung + klaim giveaway; slot yang tidak diklaim tidak ikut). Seperti papan Level,
+ * akun Developer utama tidak pernah dikirim server dan email tidak pernah ikut.
+ */
+data class GiveawayLeaderEntry(
+    val rank: Int,
+    val userId: String = "",
+    val username: String,
+    val avatarUrl: String = "",
+    val publicId: String = "",
+    val totalDays: Int = 0,
+    /** Jumlah penerima (klaim giveaway + gift langsung). */
+    val recipients: Int = 0,
+    /** Berapa gift/giveaway yang sudah diklaim minimal satu orang. */
+    val giveawayCount: Int = 0,
+    val role: String = "member",
+    val tag: String = "",
+    val adminTagStyle: String = "",
+    val devTagStyle: String = "",
+    val avatarFrame: String = "",
+) {
+    companion object {
+        fun from(o: JSONObject): GiveawayLeaderEntry = GiveawayLeaderEntry(
+            rank = o.optInt("rank"),
+            userId = o.optString("user_id"),
+            username = o.optString("username").ifBlank { "Penonton" },
+            avatarUrl = o.optString("avatar_url"),
+            publicId = o.optString("public_id"),
+            totalDays = o.optInt("total_days"),
+            recipients = o.optInt("recipients"),
+            giveawayCount = o.optInt("giveaway_count"),
+            role = o.optString("role", "member"),
+            tag = o.optString("tag"),
+            adminTagStyle = o.optString("admin_tag_style"),
+            devTagStyle = o.optString("dev_tag_style"),
+            avatarFrame = o.optString("avatar_frame"),
+        )
+    }
+}
