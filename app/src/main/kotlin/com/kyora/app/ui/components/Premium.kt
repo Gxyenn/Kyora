@@ -116,11 +116,11 @@ val WarnaPremium = Color(0xFFF5F4F8)
 private val KartuPremium = Color(0xFF222746)
 
 /** Token aksen ungu khas Kyora untuk banner & tab Premium. */
-private val UnguPremium = Color(0x666C74F0)
-private val UnguPremiumPekat = Color(0x4D4A52C9)
+private val UnguPremium = Color(0xFF4C50B8)
+private val UnguPremiumPekat = Color(0xFF3A3F94)
 private val UnguPremiumTerang = Color(0xFFAAB4FF)
 private val UnguPremiumLatar = Color(0xFF2A3068)
-private val KartuPremiumUngu = Color(0x266C74F0)
+private val KartuPremiumUngu = Color(0xFF2A3068)
 private val GarisPremiumUngu = Color(0x4D9AA6FF)
 
 private enum class LangkahBeliPremium {
@@ -334,7 +334,7 @@ private fun TabPilKaca(
                 .width(lebar)
                 .height(58.dp)
                 .clip(bentukPil)
-                .background(Brush.linearGradient(listOf(UnguPremium.copy(alpha = 0.75f), UnguPremiumPekat.copy(alpha = 0.55f))))
+                .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
                 .drawBehind {
                     drawRect(
                         Brush.linearGradient(
@@ -722,7 +722,7 @@ fun BannerPremium(
             .fillMaxWidth()
             .clip(bentukBanner)
             .background(KyoraCard)
-            .background(Brush.linearGradient(listOf(UnguPremium.copy(alpha = 0.24f), UnguPremium.copy(alpha = 0.06f))))
+            .background(Brush.linearGradient(listOf(KartuPremiumUngu, Color(0xFF222746))))
             .drawBehind {
                 // Bintang kecil yang berkelip bergantian.
                 listOf(0.20f to 0.22f, 0.47f to 0.80f, 0.64f to 0.18f, 0.73f to 0.66f, 0.95f to 0.20f)
