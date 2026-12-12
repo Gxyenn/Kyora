@@ -172,8 +172,8 @@ fun AnimeCard(
 }
 
 /** Ukuran poster di [AnimeListRow] (2:3). Dipakai bersama oleh skeleton-nya. */
-internal val LIST_POSTER_W = 98.dp
-internal val LIST_POSTER_H = 146.dp
+internal val LIST_POSTER_W = 116.dp
+internal val LIST_POSTER_H = 180.dp
 
 /** Lengkung kartu daftar (anime, riwayat) — satu nilai supaya semua kartu daftar seragam. */
 internal val LIST_CARD_RADIUS = 22.dp
@@ -286,9 +286,9 @@ fun AnimeListRow(
             Text(
                 judul,
                 color = KyoraForeground,
-                fontSize = if (kompak) 14.5.sp else 16.sp,
+                fontSize = if (kompak) 15.5.sp else 17.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = if (kompak) 18.sp else 20.sp,
+                lineHeight = if (kompak) 19.sp else 21.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -335,9 +335,9 @@ fun AnimeListRow(
                 Text(
                     it,
                     color = KyoraMutedForeground,
-                    fontSize = if (kompak) 11.5.sp else 11.sp,
-                    lineHeight = if (kompak) 15.sp else 14.sp,
-                    maxLines = if (kompak) 5 else 4,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 5,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
