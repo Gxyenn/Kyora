@@ -21,8 +21,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -297,17 +298,22 @@ private fun BannerIsi(
     // Urutan halaman: Giveaway dulu, lalu Level.
     val halaman = listOf(TAB_GIVEAWAY, TAB_LEVEL)
     val banyak = halaman.size
-    val pager = rememberPagerState(pageCount = { banyak })
+    // Sengaja `remember`, bukan `rememberPagerState`: posisi tidak disimpan, jadi banner selalu
+    // mulai dari Giveaway dan tidak pernah dipulihkan dalam keadaan setengah geser.
+    val pager = remember { PagerState(pageCount = { banyak }) }
+    val disentuh by pager.interactionSource.collectIsDraggedAsState()
     val scope = rememberCoroutineScope()
     val tabAktif = halaman[pager.currentPage.coerceIn(0, banyak - 1)]
 
-    // Berpindah otomatis (Giveaway → Level → Giveaway …); kunci `currentPage` membuat hitungan
-    // mulai ulang setelah geseran manual atau ketukan tab.
-    LaunchedEffect(pager.currentPage) {
+    // Berpindah otomatis (Giveaway → Level → Giveaway …). Kuncinya `settledPage`, BUKAN
+    // `currentPage`: `currentPage` sudah berganti di tengah geseran, sehingga animasinya ikut
+    // dibatalkan dan banner berhenti di antara dua halaman.
+    LaunchedEffect(pager.settledPage, disentuh) {
+        if (disentuh) return@LaunchedEffect
         delay(JEDA_OTOMATIS_MS)
         if (!pager.isScrollInProgress) {
             pager.animateScrollToPage(
-                (pager.currentPage + 1) % banyak,
+                (pager.settledPage + 1) % banyak,
                 animationSpec = tween(durationMillis = DURASI_PINDAH_MS, easing = EaseOutCubic),
             )
         }

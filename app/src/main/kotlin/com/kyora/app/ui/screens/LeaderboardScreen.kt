@@ -952,11 +952,11 @@ private fun KartuPeringkat(
     }
 }
 
-/** Warna medali: emas, perak, perunggu; sisanya ungu netral. */
+/** Warna medali: ungu (sama dengan bingkai banner), biru, perak; sisanya ungu netral. */
 internal fun warnaPeringkat(rank: Int): Color = when (rank) {
-    1 -> KyoraGold
-    2 -> Color(0xFFC0C7D4)
-    3 -> Color(0xFFCD7F32)
+    1 -> KyoraPrimary
+    2 -> Color(0xFF3B82F6)
+    3 -> Color(0xFFC0C7D4)
     else -> KyoraPrimary
 }
 

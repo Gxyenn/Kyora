@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyora.app.ui.theme.KyoraPrimary
 
 /**
  * **Tag peringkat Leaderboard** — kapsul kecil "TOP LEVEL 1/2/3" dan "TOP GIVEAWAY 1/2/3" untuk
@@ -105,20 +106,16 @@ fun daftarTagPeringkat(levelRank: Int, giveawayRank: Int): List<Pair<PapanPering
 
 /** Satu warna aksen per papan/peringkat — cukup untuk membedakan juara tanpa efek berlebihan. */
 fun warnaTagPeringkat(papan: PapanPeringkat, rank: Int): Color = when (papan) {
-    PapanPeringkat.LEVEL -> when (rank) {
-        1 -> Color(0xFFF59E0B)
-        2 -> Color(0xFF38BDF8)
-        else -> Color(0xFFFB923C)
+    // Level dan Giveaway memakai warna yang sama: ungu, biru, perak.
+    PapanPeringkat.LEVEL, PapanPeringkat.GIVEAWAY -> when (rank) {
+        1 -> KyoraPrimary
+        2 -> Color(0xFF3B82F6)
+        else -> Color(0xFF94A3B8)
     }
     PapanPeringkat.DONATUR -> when (rank) {
         1 -> Color(0xFFF43F5E)
         2 -> Color(0xFFFB7185)
         else -> Color(0xFFFDA4AF)
-    }
-    PapanPeringkat.GIVEAWAY -> when (rank) {
-        1 -> Color(0xFF10B981)
-        2 -> Color(0xFF14B8A6)
-        else -> Color(0xFF84CC16)
     }
 }
 
