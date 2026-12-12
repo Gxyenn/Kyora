@@ -257,25 +257,33 @@ fun SplashScreen(onFinished: () -> Unit) {
             Text(
                 "KYORA",
                 color = KyoraForeground,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 12.sp,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 8.sp,
                 // Jarak huruf juga menambah ruang setelah huruf terakhir; diimbangi di kiri.
                 modifier = Modifier
-                    .padding(start = 12.dp)
+                    .padding(start = 8.dp)
                     .graphicsLayer { alpha = kata.value },
             )
         }
 
-        if (menunggu) {
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (menunggu) {
+                Text("Menunggu koneksi…", color = KyoraMutedForeground, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
-                "Menunggu koneksi…",
+                "v${com.kyora.app.BuildConfig.VERSION_NAME}",
                 color = KyoraMutedForeground,
-                fontSize = 11.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 56.dp),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
             )
         }
     }

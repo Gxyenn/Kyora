@@ -75,7 +75,8 @@ import com.kyora.app.ui.theme.kyoraFieldStyle
 
 /** Warna polos percakapan, dipakai tombol kirim dan tab room. */
 @Composable
-fun gradienChat(): Brush = SolidColor(chatAksen())
+fun gradienChat(): Brush =
+    if (chatAksen() == KyoraPrimary) com.kyora.app.ui.theme.KyoraPrimaryBrush else SolidColor(chatAksen())
 
 /** Tombol ikon bulat untuk area percakapan. */
 @Composable
@@ -97,7 +98,12 @@ fun ChatIconButton(
         Icon(
             ikon,
             contentDescription = keterangan,
-            tint = if (aktif) KyoraForeground else KyoraMutedForeground,
+            // Tombol aksi ungu-biru; navigasi (kembali/tutup) tetap putih.
+            tint = when {
+                !aktif -> KyoraMutedForeground
+                ikon == KyoraIcons.ArrowBack || ikon == KyoraIcons.Close -> KyoraForeground
+                else -> KyoraPrimary
+            },
             modifier = Modifier.size(ukuran * 0.45f),
         )
     }
@@ -395,7 +401,10 @@ fun ChatKolomTulis(
                     scaleY = skala
                 }
                 .clip(CircleShape)
-                .background(warnaKirim)
+                .then(
+                    if (bisaKirim) Modifier.background(gradienChat())
+                    else Modifier.background(warnaKirim),
+                )
                 .clickable(enabled = bisaKirim, onClick = onKirim),
             contentAlignment = Alignment.Center,
         ) {

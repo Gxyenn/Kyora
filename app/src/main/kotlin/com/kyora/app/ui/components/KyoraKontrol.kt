@@ -36,7 +36,7 @@ fun Icon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
 ) {
-    val gradien = tint == KyoraPrimary || tint == KyoraAccent
+    val gradien = tint == KyoraPrimary || tint == KyoraAccent || tint.ungubiru()
     androidx.compose.material3.Icon(
         imageVector = imageVector,
         contentDescription = contentDescription,
@@ -49,6 +49,10 @@ fun Icon(
             },
     )
 }
+
+/** Warna pekat berona biru–ungu (bukan putih, abu-abu, atau biru verifikasi). */
+private fun Color.ungubiru(): Boolean =
+    alpha > 0.9f && blue > 0.75f && blue - green > 0.18f && blue - red > 0.08f && red > 0.3f
 
 /** `Button` Material; tombol aksi utama diisi gradien Kyora. */
 @Composable
