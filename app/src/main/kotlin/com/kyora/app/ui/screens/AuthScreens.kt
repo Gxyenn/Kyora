@@ -375,6 +375,15 @@ fun SplashScreen(onFinished: () -> Unit) {
                 letterSpacing = 0.3.sp,
                 modifier = Modifier.graphicsLayer { alpha = masuk },
             )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "v${com.kyora.app.BuildConfig.VERSION_NAME}",
+                color = KyoraMutedForeground.copy(alpha = 0.55f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.graphicsLayer { alpha = masuk },
+            )
         }
     }
 }
