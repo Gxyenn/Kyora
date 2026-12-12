@@ -439,7 +439,7 @@ private fun TombolDonate(onClick: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(com.kyora.app.ui.theme.KyoraAksiIsi)
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                 .padding(horizontal = 16.dp, vertical = 7.dp),
         )
     }
@@ -551,7 +551,7 @@ private fun DialogDonasi(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (tersalin) Color(0xFF22C55E) else KyoraPrimary)
+                                .background(if (tersalin) Color(0xFF22C55E) else com.kyora.app.ui.theme.KyoraAksiIsi)
                                 .clickable(enabled = idKyora.isNotBlank()) {
                                     clipboard.setText(AnnotatedString(idKyora))
                                     tersalin = true

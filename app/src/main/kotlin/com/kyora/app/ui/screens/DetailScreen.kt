@@ -705,7 +705,7 @@ private fun LanjutCard(
                         Modifier
                             .fillMaxWidth(progres.coerceIn(0.03f, 1f))
                             .height(3.dp)
-                            .background(com.kyora.app.ui.theme.KyoraAksiIsi),
+                            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                     )
                 }
             }
@@ -734,7 +734,7 @@ private fun LanjutCard(
             Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(com.kyora.app.ui.theme.KyoraAksiIsi),
+                .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -1072,7 +1072,7 @@ private fun PlayButton(label: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .height(56.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(com.kyora.app.ui.theme.KyoraAksiIsi)
+            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
             .clickable { onClick() },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -1510,7 +1510,7 @@ private fun EpisodeRow(
                         Modifier
                             .fillMaxWidth(if (sudah) 1f else (entry?.progress ?: 0f).coerceIn(0.03f, 0.98f))
                             .height(4.dp)
-                            .background(com.kyora.app.ui.theme.KyoraAksiIsi),
+                            .background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
                     )
                 }
             } else {

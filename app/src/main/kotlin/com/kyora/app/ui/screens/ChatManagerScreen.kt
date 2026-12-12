@@ -948,7 +948,7 @@ private fun ChipTabChat(label: String, jumlah: Int?, aktif: Boolean, modifier: M
                 softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (aktif) Color.White else KyoraPrimary)
+                    .background(if (aktif) Color.White else com.kyora.app.ui.theme.KyoraAksiIsi)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }

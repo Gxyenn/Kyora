@@ -778,7 +778,7 @@ fun OwnerPanelScreen(
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
-                                                    .background(com.kyora.app.ui.theme.KyoraAksiIsi)
+                                                    .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
                                                     .clickable(enabled = !busy) {
                                                         scope.launch {
                                                             busy = true

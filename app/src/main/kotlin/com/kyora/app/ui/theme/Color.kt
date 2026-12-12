@@ -70,9 +70,9 @@ var KyoraMutedForeground = Color(0xFFA1ADC4)
  * Gelembung pesan sendiri dan cahaya latar chat memakai warna ini. Karena seluruh aplikasi
  * beraksen violet, warna ini menyatu dengan sisa antarmuka, bukan warna terpisah.
  */
-val KyoraChatFrom = Color(0x8C7C4DE0)
+val KyoraChatFrom = Color(0x996C74F0)
 val KyoraChatTo = KyoraChatFrom
-val KyoraChatAccent = Color(0xFFA78BFA)
+val KyoraChatAccent = Color(0xFF9AA6FF)
 
 val KyoraAccent: Color
     get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary.toInt())
@@ -96,7 +96,7 @@ val KyoraDestructive = Color(0xFFEF4444)
 var KyoraBorder = Color(0x24FFFFFF)
     private set
 val KyoraInput = Color(0x1AFFFFFF)
-val KyoraRing = Color(0xFFA78BFA)
+val KyoraRing = Color(0xFF9AA6FF)
 
 /** Warna aksen tambahan. */
 val KyoraGold = Color(0xFFF5B301)
@@ -144,7 +144,7 @@ val GlassBorder = Color.Transparent
 val KyoraSurfaceTint = Color(0x14FFFFFF)
 
 /** Warna semburat latar: violet gelap, senada aksen. */
-val KyoraGlowTop = Color(0xFF4C1D95)
+val KyoraGlowTop = Color(0xFF3730A3)
 val KyoraGlowBottom = KyoraGlowTop
 
 /** Hairline putih untuk tepi kartu kaca — 8–15% saja, sesuai referensi. Netral, tanpa rona biru. */
@@ -152,12 +152,12 @@ val KyoraHairline = Color.Transparent
 val KyoraHairlineSoft = Color.Transparent
 
 /** Gradien banner/hero: violet bercahaya (kiri → kanan). */
-val KyoraBannerFrom = Color(0x617C4DE0)
+val KyoraBannerFrom = Color(0x666C74F0)
 val KyoraBannerMid = KyoraBannerFrom
 val KyoraBannerTo = KyoraBannerFrom
 
 /** Gradien tombol aksi utama di atas hero. */
-val KyoraActionFrom = Color(0x617C4DE0)
+val KyoraActionFrom = Color(0x666C74F0)
 val KyoraActionTo = KyoraActionFrom
 
 
@@ -219,7 +219,7 @@ val KyoraTagTeks: Color
     get() = androidx.compose.ui.graphics.lerp(KyoraPrimary, Color.White, 0.45f)
 
 val KyoraBiruPopup: Color
-    get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary)
+    get() = KyoraAksiIsi
 
 /**
  * Palet gradien ikon — **aneka warna** lagi, seperti versi awal Kyora.
@@ -232,7 +232,7 @@ val KyoraBiruPopup: Color
 val PaletGradien: List<List<Color>> = listOf(
     listOf(Color(0xFFFF8FB1), Color(0xFFE5388A)), // merah muda
     listOf(Color(0xFF6FE3F2), Color(0xFF2CA6C9)), // sian
-    listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)), // violet
+    listOf(Color(0xFF818CF8), Color(0xFF4F46E5)), // indigo
     listOf(Color(0xFFF0A6FF), Color(0xFFB44BC9)), // magenta
     listOf(Color(0xFFFFC661), Color(0xFFF2761E)), // amber
     listOf(Color(0xFFFFD86B), Color(0xFFD9A21B)), // emas
@@ -255,9 +255,12 @@ val KacaGarisBrush: androidx.compose.ui.graphics.Brush = KacaCairGaris
  * ungu terang [KyoraPrimary] dipakai untuk teks dan ikon di atas latar gelap.
  */
 val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
-    get() = androidx.compose.ui.graphics.SolidColor(
-        Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom),
-    )
+    get() {
+        val dasar = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
+        // Semburat putih tipis (28%) di ujung diagonal: hidup, tapi tidak mencolok.
+        val ujung = androidx.compose.ui.graphics.lerp(dasar, Color.White, 0.28f).copy(alpha = dasar.alpha)
+        return androidx.compose.ui.graphics.Brush.linearGradient(listOf(dasar, ujung))
+    }
 
 /** Isian keadaan **terpilih** (tab, chip): biru tipis di atas warna malam, bukan blok penuh. */
 val KyoraPilihanBrush: androidx.compose.ui.graphics.Brush

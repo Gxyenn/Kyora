@@ -753,9 +753,9 @@ private fun KotakIkon(
         Modifier
             .size(44.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (bahaya) aksen.copy(alpha = 0.18f).compositeOver(com.kyora.app.ui.theme.PanelIsi)
-                else KyoraPrimary,
+            .then(
+                if (bahaya) Modifier.background(aksen.copy(alpha = 0.18f).compositeOver(com.kyora.app.ui.theme.PanelIsi))
+                else Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush),
             ),
         contentAlignment = Alignment.Center,
     ) {

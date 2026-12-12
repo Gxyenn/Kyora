@@ -73,7 +73,7 @@ internal val AffinityKind.warna: Color
         AffinityKind.PARTNER -> Color(0xFFFF6B9D)
         AffinityKind.FRIEND -> Color(0xFFFFB347)
         AffinityKind.SIBLING -> Color(0xFF6BA8FF)
-        AffinityKind.TRUSTED -> Color(0xFFA78BFA)
+        AffinityKind.TRUSTED -> Color(0xFF9AA6FF)
     }
 
 /** Ikon tiap jenis hubungan: hati (pasangan), bunga (sahabat), grup (saudara), centang (kepercayaan). */
