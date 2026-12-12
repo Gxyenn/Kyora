@@ -39,7 +39,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
-import com.kyora.app.ui.theme.KyoraPrimaryBrush
+import androidx.compose.ui.graphics.SolidColor
+
+/** Latar kartu profil bila pengguna belum memasang background. */
+private val LATAR_KOSONG = Color(0xFF1B1A24)
 
 /**
  * **Skeleton loading** untuk latar profil: kilau (shimmer) tunggal yang menyapu lembut **di atas
@@ -57,13 +60,13 @@ fun SkeletonLatar(modifier: Modifier = Modifier) {
     )
     Box(
         modifier
-            .background(Color(0xFF110D1C))
+            .background(LATAR_KOSONG)
             .drawBehind {
                 val lebar = size.width
                 val x = geser * lebar
                 drawRect(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color(0xFF7C3AED).copy(alpha = 0.16f), Color.Transparent),
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.08f), Color.Transparent),
                         startX = x - lebar * 0.35f,
                         endX = x + lebar * 0.35f,
                     ),
@@ -82,7 +85,7 @@ fun SkeletonLatar(modifier: Modifier = Modifier) {
  * Selama gambar/video masih dimuat, **skeleton beranimasi** (lihat [SkeletonLatar]) mengisi
  * areanya — dengan penyesuaian bentuk membulat yang sama seperti kontennya.
  *
- * Tanpa foto, latar kembali ke gradien tema supaya kartu tidak pernah kosong.
+ * Tanpa foto, latar memakai warna gelap netral (tanpa ungu).
  */
 @Composable
 fun ProfileBackdrop(
@@ -90,7 +93,7 @@ fun ProfileBackdrop(
     blur: Boolean,
     modifier: Modifier = Modifier,
     radius: Dp = 24.dp,
-    fallback: Brush = KyoraPrimaryBrush,
+    fallback: Brush = SolidColor(LATAR_KOSONG),
     /** `image` (statis), `gif` (animasi), atau `video` (diputar tanpa suara & berulang). */
     type: String = "image",
     /** Zoom tampilan (1..3) dan geser (-0.5..0.5) — diatur pengguna di layar Atur Background. */

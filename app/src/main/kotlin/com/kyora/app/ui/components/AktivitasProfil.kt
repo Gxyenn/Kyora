@@ -69,15 +69,18 @@ fun AktivitasProfilSection(
     namaPengguna: String,
     onBukaEpisode: (episodeSlug: String, komentarId: String?) -> Unit,
     modifier: Modifier = Modifier,
+    /** 0 = komentar, 1 = riwayat. Diisi bila tabnya sudah disediakan halaman pemanggil. */
+    tabTetap: Int? = null,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tabSendiri by rememberSaveable { mutableIntStateOf(0) }
+    val tab = tabTetap ?: tabSendiri
     val jumlah = remember { mutableIntStateOf(JUMLAH_AWAL) }
 
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         when {
             aktivitas == null && memuat -> {
-                Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
-                    LoadingDots()
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    repeat(3) { ShimmerBox(Modifier.fillMaxWidth().height(124.dp), RoundedCornerShape(18.dp)) }
                 }
             }
 
@@ -89,28 +92,30 @@ fun AktivitasProfilSection(
             )
 
             else -> {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraCard)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    listOf("Komentar", "Riwayat").forEachIndexed { i, label ->
-                        PillTab(
-                            label = label,
-                            selected = tab == i,
-                            onClick = {
-                                tab = i
-                                jumlah.intValue = JUMLAH_AWAL
-                            },
-                            modifier = Modifier.weight(1f),
-                            icon = if (i == 0) KyoraIcons.Comment else KyoraIcons.History,
-                        )
+                if (tabTetap == null) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraCard)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf("Komentar", "Riwayat").forEachIndexed { i, label ->
+                            PillTab(
+                                label = label,
+                                selected = tab == i,
+                                onClick = {
+                                    tabSendiri = i
+                                    jumlah.intValue = JUMLAH_AWAL
+                                },
+                                modifier = Modifier.weight(1f),
+                                icon = if (i == 0) KyoraIcons.Comment else KyoraIcons.History,
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
-                Spacer(Modifier.height(12.dp))
 
                 val total = if (tab == 0) aktivitas.komentar.size else aktivitas.riwayat.size
                 if (total == 0) {
