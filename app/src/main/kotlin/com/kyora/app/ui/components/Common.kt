@@ -63,6 +63,7 @@ import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatFrom
 import com.kyora.app.ui.theme.KyoraChatTo
 import com.kyora.app.ui.theme.KyoraGlowBottom
+import com.kyora.app.ui.theme.cahayaLembut
 import com.kyora.app.ui.theme.KyoraGlowTop
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
@@ -121,6 +122,7 @@ fun SectionHeader(
                 Box(
                     Modifier
                         .size(30.dp)
+                        .cahayaLembut(jangkauan = 10.dp, intensitas = 0.28f, geserY = 2.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(KyoraPrimary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,

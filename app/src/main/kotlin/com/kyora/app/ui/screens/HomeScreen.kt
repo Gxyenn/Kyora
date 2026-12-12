@@ -81,6 +81,8 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.Anime
 import com.kyora.app.data.InboxState
 import com.kyora.app.data.Genre
+import com.kyora.app.ui.theme.cahayaLembut
+import androidx.compose.ui.layout.layout
 import com.kyora.app.data.UserRole
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.AdminBadge
@@ -571,13 +573,21 @@ private fun UpdateTerbaru(
                 modifier = Modifier.padding(vertical = 18.dp),
             )
             else -> androidx.compose.foundation.lazy.LazyRow(
+                // Melebar 16dp ke kiri-kanan (menembus padding halaman) supaya cahaya lembut
+                // kartu pertama/terakhir tidak terpotong di tepi baris.
+                modifier = Modifier.layout { ukur, batas ->
+                    val ekstra = 16.dp.roundToPx()
+                    val p = ukur.measure(batas.copy(maxWidth = batas.maxWidth + ekstra * 2))
+                    layout(p.width - ekstra * 2, p.height) { p.place(-ekstra, 0) }
+                },
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
             ) {
                 val daftar = state.items.take(18)
                 items(daftar.size) { i -> KartuUpdate(daftar[i], kecil = true) { onOpenAnime(daftar[i]) } }
             }
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -596,12 +606,13 @@ internal fun KartuUpdate(
     val episode = com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)
     Column(
         Modifier
-            .width(if (kecil) 138.dp else 122.dp)
+            .width(if (kecil) 130.dp else 122.dp)
+            .then(if (kecil) Modifier.cahayaLembut(jangkauan = 16.dp, intensitas = 0.15f, geserY = 8.dp) else Modifier)
             .clip(RoundedCornerShape(if (kecil) 22.dp else 20.dp))
             .background(KyoraCard)
             .clickable(onClick = onClick),
     ) {
-        Box(Modifier.fillMaxWidth().height(if (kecil) 184.dp else 160.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (kecil) 174.dp else 160.dp)) {
             coil.compose.AsyncImage(
                 model = anime.poster,
                 contentDescription = judul,
@@ -655,12 +666,12 @@ internal fun KartuUpdate(
             }
         }
         // Tinggi tetap supaya semua kartu sejajar, judul satu maupun dua baris.
-        Box(Modifier.fillMaxWidth().height(if (kecil) 62.dp else 56.dp).padding(horizontal = if (kecil) 12.dp else 11.dp, vertical = if (kecil) 10.dp else 9.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (kecil) 58.dp else 56.dp).padding(horizontal = if (kecil) 11.dp else 11.dp, vertical = if (kecil) 9.dp else 9.dp)) {
             Text(
                 judul,
                 color = KyoraForeground,
-                fontSize = if (kecil) 12.5.sp else 11.5.sp,
-                lineHeight = if (kecil) 16.sp else 15.sp,
+                fontSize = if (kecil) 12.sp else 11.5.sp,
+                lineHeight = if (kecil) 15.5.sp else 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -979,6 +990,7 @@ private fun GenrePill(
     val bentuk = RoundedCornerShape(50)
     Row(
         Modifier
+            .then(if (unggulan) Modifier.cahayaLembut(jangkauan = 12.dp, intensitas = 0.20f, geserY = 3.dp) else Modifier)
             .liquidKaca(bentuk, if (unggulan) 1.5f else 1f)
             .clickable { onClick() }
             .padding(start = 14.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),

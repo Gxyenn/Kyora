@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.kyora.app.ui.theme.cahayaLembut
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -133,6 +134,10 @@ private fun NavBarItem(
 
     Row(
         modifier
+            .then(
+                if (selected) Modifier.cahayaLembut(jangkauan = 10.dp, intensitas = 0.22f, geserY = 3.dp)
+                else Modifier
+            )
             .clip(RoundedCornerShape(50))
             .then(
                 if (selected) Modifier.background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
