@@ -11,7 +11,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 type Baris = Record<string, any>;
-type Pernyataan = { sql: string; args?: unknown[] };
+export type Pernyataan = { sql: string; args?: unknown[] };
 type Jenis = "teks" | "waktu" | "bool" | "angka";
 type Tabel = { kolom: Record<string, Jenis>; kunci: string[]; indeks: string[] };
 
@@ -68,6 +68,20 @@ const TABEL: Record<string, Tabel> = {
     kunci: ["user_id", "episode_slug"],
     indeks: ["user_id, updated_at DESC", "anime_slug"],
   },
+  premium_gifts: {
+    kolom: {
+      ...teks("id", "from_id", "to_id"),
+      days: "angka", slots: "angka", claimed: "angka", closed: "bool",
+      created_at: "waktu", expires_at: "waktu",
+    },
+    kunci: ["id"],
+    indeks: ["expires_at"],
+  },
+  premium_gift_claims: {
+    kolom: { ...teks("gift_id", "user_id"), created_at: "waktu" },
+    kunci: ["gift_id", "user_id"],
+    indeks: [],
+  },
   bookmarks: {
     kolom: {
       ...teks(
@@ -82,7 +96,7 @@ const TABEL: Record<string, Tabel> = {
 };
 
 /** Kolom yang boleh kosong; sisanya diberi nilai bawaan seperti di Supabase. */
-const BOLEH_NULL = new Set(["user_id", "parent_id", "reply_id", "updated_at", "edited_at", "deleted_at"]);
+const BOLEH_NULL = new Set(["user_id", "to_id", "parent_id", "reply_id", "updated_at", "edited_at", "deleted_at"]);
 /** Tabel yang dulu ikut pindah lewat `ON UPDATE CASCADE` saat id akun berganti. */
 const IKUT_ID_AKUN = ["global_messages", "episode_comments", "history", "bookmarks"];
 
@@ -413,6 +427,11 @@ export function buatTurso(opsi: {
   return {
     mengurus: (path: string) => Object.hasOwn(TABEL, path.split("?")[0]),
     rows,
+    /** SQL mentah (gift & giveaway). Nilai kembali apa adanya sebagai teks; pemanggil mengubah angkanya. */
+    async sql(daftar: Pernyataan[]): Promise<Baris[][]> {
+      await siap();
+      return daftar.length ? await jalankan(daftar) : [];
+    },
     /** Pengganti `ON DELETE CASCADE` saat room dihapus permanen di Supabase. */
     async hapusRoom(roomId: string) {
       await siap();

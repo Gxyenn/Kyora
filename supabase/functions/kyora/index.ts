@@ -752,30 +752,6 @@ const GIFT_BERLAKU_HARI = 7;
 const GIFT_BATAS_KLAIM_HARI = 50;
 const POLA_GIFT = "#gift ";
 
-const SKEMA_GIFT = `
-SELECT pg_advisory_xact_lock(20261212);
-CREATE TABLE IF NOT EXISTS public.premium_gifts (
-  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  from_id    TEXT NOT NULL,
-  to_id      TEXT,
-  days       INTEGER NOT NULL,
-  slots      INTEGER NOT NULL,
-  claimed    INTEGER NOT NULL DEFAULT 0,
-  closed     BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at TIMESTAMPTZ NOT NULL
-);
-CREATE TABLE IF NOT EXISTS public.premium_gift_claims (
-  gift_id    UUID NOT NULL REFERENCES public.premium_gifts(id) ON DELETE CASCADE,
-  user_id    TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (gift_id, user_id)
-);
-ALTER TABLE public.premium_gifts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.premium_gift_claims ENABLE ROW LEVEL SECURITY;
-NOTIFY pgrst, 'reload schema';
-`;
-
 // deno-lint-ignore no-explicit-any
 async function dbGift<T>(kerja: (tx: any) => Promise<T>): Promise<T> {
   const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
@@ -790,12 +766,7 @@ let skemaGiftSiap: Promise<void> | null = null;
 function siapkanSkemaGift(): Promise<void> {
   skemaGiftSiap ??= (async () => {
     await siapkanSkemaPremium();
-    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
-    try {
-      await db.unsafe(SKEMA_GIFT);
-    } finally {
-      await db.end();
-    }
+    await giftTurso().sql([]); // membuat tabel gift di Turso bila belum ada
   })().catch((e) => {
     skemaGiftSiap = null;
     throw e;
@@ -827,17 +798,42 @@ async function tambahJamPremium(tx: any, userId: string, jam: number): Promise<v
   if (!diubah.length) throw new Error("Akun penerima tidak ditemukan");
 }
 
+/**
+ * Data gift & giveaway disimpan di Turso (tabel `premium_gifts` dan `premium_gift_claims`), bukan
+ * Supabase. Saldo Premium tetap kolom `users.premium_until` di Supabase, jadi dua penyimpanan itu
+ * tidak bisa satu transaksi: tiap langkah di Turso memakai pernyataan bersyarat (satu baris, satu
+ * kali) dan kegagalan di sisi Supabase dibatalkan dengan langkah balik.
+ */
+function giftTurso() {
+  if (!turso) throw new Error("Gift Premium disimpan di Turso: isi TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN");
+  return turso;
+}
+
+const sekarangIso = () => new Date().toISOString();
+
+async function tambahPremium(userId: string, jam: number): Promise<void> {
+  await dbGift((tx) => tambahJamPremium(tx, userId, jam));
+}
+
 /** Kembalikan slot yang tidak diklaim dari giveaway kedaluwarsa (atau yang dibatalkan). */
 async function kembalikanGift(idBatal = ""): Promise<void> {
-  await dbGift(async (tx) => {
-    const sisa = await tx`
-      UPDATE public.premium_gifts SET closed = true
-       WHERE closed = false AND claimed < slots AND (expires_at < now() OR id::text = ${idBatal})
-       RETURNING from_id, days, slots, claimed`;
-    for (const g of sisa) {
-      await tambahJamPremium(tx, g.from_id, (g.slots - g.claimed) * g.days * 24);
+  // Satu pernyataan menutup gift sekaligus mengembalikan barisnya, jadi tiap gift hanya
+  // dikembalikan satu kali walau dua permintaan berjalan bersamaan.
+  const [sisa] = await giftTurso().sql([{
+    sql: `UPDATE premium_gifts SET closed = 1
+           WHERE closed = 0 AND claimed < slots AND (expires_at < ? OR id = ?)
+       RETURNING id, from_id, days, slots, claimed`,
+    args: [sekarangIso(), idBatal],
+  }]);
+  for (const g of sisa) {
+    try {
+      await tambahPremium(String(g.from_id), (Number(g.slots) - Number(g.claimed)) * Number(g.days) * 24);
+    } catch (err) {
+      // Saldo belum kembali: buka lagi supaya dicoba pada permintaan berikutnya.
+      await giftTurso().sql([{ sql: "UPDATE premium_gifts SET closed = 0 WHERE id = ?", args: [g.id] }]);
+      console.error("[kyora] pengembalian saldo giveaway gagal:", (err as Error).message);
     }
-  });
+  }
 }
 
 /** Potong saldo Premium pemberi dan catat gift. Gift langsung sekaligus diberikan ke penerima. */
@@ -847,55 +843,97 @@ async function buatGift(
   hari: number,
   orang: number,
 ): Promise<{ id: string } | { galat: string }> {
-  return await dbGift(async (tx) => {
-    const jam = hari * 24 * orang;
-    // Syarat saldo ada di WHERE: dua kiriman bersamaan tidak bisa memakai saldo yang sama.
-    const potong = await tx`
+  const jam = hari * 24 * orang;
+  // Syarat saldo ada di WHERE: dua kiriman bersamaan tidak bisa memakai saldo yang sama.
+  const potong = await dbGift((tx) =>
+    tx`
       UPDATE public.users
          SET premium_until = premium_until - make_interval(hours => ${jam})
        WHERE id::text = ${dari} AND premium_until >= now() + make_interval(hours => ${jam})
-       RETURNING id`;
-    if (!potong.length) {
-      return { galat: `Sisa Premium tidak cukup. Butuh ${hari * orang} hari.` };
-    }
-    const [g] = await tx`
-      INSERT INTO public.premium_gifts (from_id, to_id, days, slots, claimed, expires_at)
-      VALUES (${dari}, ${ke}, ${hari}, ${orang}, ${ke ? 1 : 0},
-              now() + make_interval(days => ${GIFT_BERLAKU_HARI}))
-      RETURNING id`;
-    if (ke) await tambahJamPremium(tx, ke, hari * 24 - PAJAK_GIFT_JAM);
-    return { id: String(g.id) };
-  });
+       RETURNING id`
+  );
+  if (!potong.length) return { galat: `Sisa Premium tidak cukup. Butuh ${hari * orang} hari.` };
+
+  const id = crypto.randomUUID();
+  try {
+    await giftTurso().sql([{
+      sql: `INSERT INTO premium_gifts (id, from_id, to_id, days, slots, claimed, closed, created_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      args: [
+        id, dari, ke, hari, orang, ke ? 1 : 0, sekarangIso(),
+        new Date(Date.now() + GIFT_BERLAKU_HARI * 86_400_000).toISOString(),
+      ],
+    }]);
+    if (ke) await tambahPremium(ke, hari * 24 - PAJAK_GIFT_JAM);
+  } catch (err) {
+    // Gagal di tengah jalan: catatan gift dibuang dan saldo pemberi dikembalikan utuh.
+    await giftTurso().sql([{ sql: "DELETE FROM premium_gifts WHERE id = ?", args: [id] }]).catch(() => {});
+    await tambahPremium(dari, jam).catch((e) => console.error("[kyora] refund gift gagal:", (e as Error).message));
+    throw err;
+  }
+  return { id };
 }
 
-/** Klaim satu slot. Baris gift dikunci, dan kunci utama klaim menjamin satu akun satu kali. */
+/** Sisa Premium akun sudah mencapai batas klaim giveaway (50 hari atau lebih). */
+async function premiumPenuh(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  const [u] = await rows(`users?select=premium_until&id=eq.${enc(userId)}&limit=1`);
+  const sampai = Date.parse(String(u?.premium_until ?? ""));
+  return Number.isFinite(sampai) && sampai >= Date.now() + GIFT_BATAS_KLAIM_HARI * 86_400_000;
+}
+
+/** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
 async function klaimGift(id: string, userId: string): Promise<{ jam: number } | { galat: string }> {
-  return await dbGift(async (tx) => {
-    const [g] = await tx`
-      SELECT from_id, to_id, days, slots, claimed, closed, expires_at < now() AS lewat
-        FROM public.premium_gifts WHERE id::text = ${id} FOR UPDATE`;
-    if (!g || g.to_id) return { galat: "Giveaway tidak ditemukan" };
-    if (g.from_id === userId) return { galat: "Tidak bisa klaim giveaway milik sendiri" };
-    const sudah = await tx`
-      SELECT 1 FROM public.premium_gift_claims WHERE gift_id::text = ${id} AND user_id = ${userId}`;
-    if (sudah.length) return { galat: "Kamu sudah klaim giveaway ini" };
-    if (g.closed || g.lewat) return { galat: "Giveaway sudah berakhir" };
-    if (g.claimed >= g.slots) return { galat: "Kuota giveaway sudah habis" };
-    const [akun] = await tx`
-      SELECT COALESCE(premium_until >= now() + make_interval(days => ${GIFT_BATAS_KLAIM_HARI}), false) AS penuh
-        FROM public.users WHERE id::text = ${userId}`;
-    if (akun?.penuh) {
-      return {
-        galat: `Premium-mu sudah ${GIFT_BATAS_KLAIM_HARI} hari atau lebih. ` +
-          `Klaim lagi setelah sisanya di bawah ${GIFT_BATAS_KLAIM_HARI} hari.`,
-      };
-    }
-    await tx`INSERT INTO public.premium_gift_claims (gift_id, user_id) VALUES (${id}::uuid, ${userId})`;
-    await tx`UPDATE public.premium_gifts SET claimed = claimed + 1 WHERE id::text = ${id}`;
-    const jam = g.days * 24 - PAJAK_GIFT_JAM;
-    await tambahJamPremium(tx, userId, jam);
-    return { jam };
-  });
+  const t = giftTurso();
+  const [[g]] = await t.sql([{
+    sql: "SELECT from_id, to_id, days, slots, claimed, closed, expires_at FROM premium_gifts WHERE id = ?",
+    args: [id],
+  }]);
+  if (!g || g.to_id) return { galat: "Giveaway tidak ditemukan" };
+  if (g.from_id === userId) return { galat: "Tidak bisa klaim giveaway milik sendiri" };
+  const [sudah] = await t.sql([{
+    sql: "SELECT 1 AS ada FROM premium_gift_claims WHERE gift_id = ? AND user_id = ?",
+    args: [id, userId],
+  }]);
+  if (sudah.length) return { galat: "Kamu sudah klaim giveaway ini" };
+  if (Number(g.closed) === 1 || String(g.expires_at) < sekarangIso()) return { galat: "Giveaway sudah berakhir" };
+  if (Number(g.claimed) >= Number(g.slots)) return { galat: "Kuota giveaway sudah habis" };
+
+  if (await premiumPenuh(userId)) {
+    return {
+      galat: `Premium-mu sudah ${GIFT_BATAS_KLAIM_HARI} hari atau lebih. ` +
+        `Klaim lagi setelah sisanya di bawah ${GIFT_BATAS_KLAIM_HARI} hari.`,
+    };
+  }
+
+  // 1) Catat klaim (kunci utama menolak klaim ganda), 2) ambil satu slot bila masih ada.
+  const [catat] = await t.sql([{
+    sql: "INSERT OR IGNORE INTO premium_gift_claims (gift_id, user_id, created_at) VALUES (?, ?, ?) RETURNING gift_id",
+    args: [id, userId, sekarangIso()],
+  }]);
+  if (!catat.length) return { galat: "Kamu sudah klaim giveaway ini" };
+  const [slot] = await t.sql([{
+    sql: `UPDATE premium_gifts SET claimed = claimed + 1
+           WHERE id = ? AND closed = 0 AND claimed < slots AND expires_at >= ? RETURNING claimed`,
+    args: [id, sekarangIso()],
+  }]);
+  if (!slot.length) {
+    await t.sql([{ sql: "DELETE FROM premium_gift_claims WHERE gift_id = ? AND user_id = ?", args: [id, userId] }]);
+    return { galat: "Kuota giveaway sudah habis atau giveaway sudah berakhir" };
+  }
+
+  const jam = Number(g.days) * 24 - PAJAK_GIFT_JAM;
+  try {
+    await tambahPremium(userId, jam);
+  } catch (err) {
+    // Saldo gagal bertambah: klaim dan slotnya dikembalikan supaya bisa dicoba lagi.
+    await t.sql([
+      { sql: "DELETE FROM premium_gift_claims WHERE gift_id = ? AND user_id = ?", args: [id, userId] },
+      { sql: "UPDATE premium_gifts SET claimed = claimed - 1 WHERE id = ? AND claimed > 0", args: [id] },
+    ]).catch(() => {});
+    throw err;
+  }
+  return { jam };
 }
 
 /** Hapus Premium penuh dari satu user: masa aktif, paket, serta badge & centang PREMIUM. */
@@ -7560,32 +7598,31 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/premium/gift" && method === "GET") {
       await siapkanSkemaGift();
       await kembalikanGift();
-      const ids = (q.get("ids") ?? "").split(",").map((v) => v.trim())
-        .filter((v) => /^[0-9a-f-]{36}$/i.test(v)).slice(0, 50);
+      const ids = (q.get("ids") ?? "").split(",").map((v) => v.trim().toLowerCase())
+        .filter((v) => /^[0-9a-f-]{36}$/.test(v)).slice(0, 50);
       if (!ids.length) return ok({});
       const me = await identify(req);
       const aku = me?.sub ?? "";
-      const daftar = await dbGift((tx) => tx`
-        SELECT g.id::text AS id, g.from_id, g.days, g.slots, g.claimed, g.closed,
-               g.expires_at < now() AS lewat,
-               EXISTS (SELECT 1 FROM public.premium_gift_claims c
-                        WHERE c.gift_id = g.id AND c.user_id = ${aku}) AS diklaim,
-               COALESCE((SELECT u.premium_until >= now() + make_interval(days => ${GIFT_BATAS_KLAIM_HARI})
-                           FROM public.users u WHERE u.id::text = ${aku}), false) AS penuh
-          FROM public.premium_gifts g
-         WHERE g.to_id IS NULL AND g.id::text IN ${tx(ids)}`);
-      // deno-lint-ignore no-explicit-any
+      const [daftar] = await giftTurso().sql([{
+        sql: `SELECT g.id, g.from_id, g.days, g.slots, g.claimed, g.closed, g.expires_at,
+                     EXISTS (SELECT 1 FROM premium_gift_claims c
+                              WHERE c.gift_id = g.id AND c.user_id = ?) AS diklaim
+                FROM premium_gifts g
+               WHERE g.to_id IS NULL AND g.id IN (${ids.map(() => "?").join(",")})`,
+        args: [aku, ...ids],
+      }]);
+      const penuh = await premiumPenuh(aku);
+      const sekarang = sekarangIso();
       const hasil: Record<string, unknown> = {};
-      // deno-lint-ignore no-explicit-any
-      for (const g of daftar as any[]) {
-        hasil[g.id] = {
-          days: g.days,
-          slots: g.slots,
-          claimed: g.claimed,
-          mine: g.diklaim,
+      for (const g of daftar) {
+        hasil[String(g.id)] = {
+          days: Number(g.days),
+          slots: Number(g.slots),
+          claimed: Number(g.claimed),
+          mine: Number(g.diklaim) === 1,
           own: g.from_id === aku,
-          ended: g.closed || g.lewat,
-          full: g.penuh === true,
+          ended: Number(g.closed) === 1 || String(g.expires_at) < sekarang,
+          full: penuh,
           limit_days: GIFT_BATAS_KLAIM_HARI,
           tax_hours: PAJAK_GIFT_JAM,
         };
@@ -7857,7 +7894,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const userId = String(payload.user_id ?? "").trim();
       if (!userId) return fail(400, "ID pengguna wajib diisi");
       await siapkanSkemaGift();
-      await dbGift((tx) => tx`UPDATE public.premium_gifts SET closed = true WHERE from_id = ${userId}`);
+      await giftTurso().sql([{ sql: "UPDATE premium_gifts SET closed = 1 WHERE from_id = ?", args: [userId] }]);
       const ada = await hapusPremiumUser(userId);
       if (!ada) return fail(404, "Pengguna tidak ditemukan");
       return ok({ ok: true });
