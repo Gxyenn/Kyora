@@ -162,7 +162,7 @@ fun FilterKataPanel() {
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(KyoraPrimary.copy(alpha = 0.07f))
+                    .background(com.kyora.app.ui.theme.KyoraTagIsi)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 BasicTextField(
@@ -214,7 +214,7 @@ fun FilterKataPanel() {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(KyoraPrimary.copy(alpha = 0.14f))
+                            .background(com.kyora.app.ui.theme.KyoraTagIsi)
                             .padding(start = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

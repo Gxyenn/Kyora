@@ -404,7 +404,7 @@ private fun waktuTonton(xp: Long): String {
 private fun BarPersen(fraksi: Float, warna: Color, tinggi: Dp = 5.dp) {
     val gerak = remember { Animatable(0f) }
     LaunchedEffect(fraksi) { gerak.animateTo(fraksi.coerceIn(0f, 1f), tween(900)) }
-    Box(Modifier.fillMaxWidth().height(tinggi).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+    Box(Modifier.fillMaxWidth().height(tinggi).clip(CircleShape).background(com.kyora.app.ui.theme.KyoraSecondary)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(gerak.value).clip(CircleShape).background(warna))
     }
 }
@@ -660,7 +660,7 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
                 // efek kaburnya akan ikut memburamkan popup ini sendiri.
                 .clip(RoundedCornerShape(28.dp))
                 .background(com.kyora.app.ui.theme.KyoraSheetSurface)
-                .background(Color.White.copy(alpha = 0.06f))
+                .background(com.kyora.app.ui.theme.KyoraSecondary)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -669,7 +669,7 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(com.kyora.app.ui.theme.KyoraPrimary.copy(alpha = 0.18f))
+                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
                         .padding(start = 9.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

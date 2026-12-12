@@ -98,7 +98,7 @@ fun AllGenresChip(onClick: () -> Unit) {
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(KyoraPrimary.copy(alpha = 0.18f))
+            .background(com.kyora.app.ui.theme.KyoraTagIsi)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

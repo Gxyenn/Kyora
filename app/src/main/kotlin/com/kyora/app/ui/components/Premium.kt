@@ -113,7 +113,7 @@ import java.util.Locale
 val WarnaPremium = Color(0xFFF5F4F8)
 
 /** Latar kartu: kaca putih tipis tembus pandang, sama dengan kartu lain di aplikasi. */
-private val KartuPremium = Color(0x1AFFFFFF)
+private val KartuPremium = Color(0xFF232135)
 
 /** Token aksen ungu khas Kyora untuk banner & tab Premium. */
 private val UnguPremium = Color(0x666C74F0)
@@ -401,7 +401,7 @@ private fun ChipFilterPremium(label: String, aktif: Boolean, onClick: () -> Unit
             .clip(bentuk)
             .then(
                 if (aktif) Modifier.background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
-                else Modifier.background(Color(0x14FFFFFF)),
+                else Modifier.background(Color(0xFF2B2940)),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -459,7 +459,7 @@ private fun KartuPaket(
                         ),
                     )
                 } else {
-                    Brush.linearGradient(listOf(KartuPremium, Color(0x10FFFFFF)))
+                    Brush.linearGradient(listOf(KartuPremium, Color(0xFF232135)))
                 },
             )
             .then(if (terpilih) Modifier.borderKilau(bentuk, 1.5.dp) else Modifier)
@@ -522,7 +522,7 @@ private fun KartuPaket(
                     Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.10f)),
+                        .background(com.kyora.app.ui.theme.KyoraSecondary),
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -592,7 +592,7 @@ private fun BarisBenefit(
         Modifier
             .fillMaxWidth()
             .clip(bentuk)
-            .background(if (terbuka) KartuPremiumUngu else Color(0x14FFFFFF))
+            .background(if (terbuka) KartuPremiumUngu else Color(0xFF2B2940))
             .animateContentSize(animationSpec = tween(240, easing = FastOutSlowInEasing))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1301,7 +1301,7 @@ fun PremiumScreen(onBack: () -> Unit) {
                                                 .fillMaxWidth()
                                                 .height(if (buktiUrl != null) 190.dp else 92.dp)
                                                 .clip(RoundedCornerShape(18.dp))
-                                                .background(Color.White.copy(alpha = 0.04f))
+                                                .background(com.kyora.app.ui.theme.KyoraSecondary)
                                                 .clickable(enabled = !uploadingBukti && !submitting) {
                                                     pilihGambar.launch("image/*")
                                                 },
@@ -1566,8 +1566,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color(0x14FFFFFF),
-                            unfocusedContainerColor = Color(0x14FFFFFF),
+                            focusedContainerColor = Color(0xFF2B2940),
+                            unfocusedContainerColor = Color(0xFF2B2940),
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
@@ -1641,7 +1641,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                         model = r.avatarUrl,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+                                        modifier = Modifier.size(38.dp).clip(CircleShape).background(com.kyora.app.ui.theme.KyoraSecondary),
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
@@ -1769,8 +1769,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color(0x14FFFFFF),
-                            unfocusedContainerColor = Color(0x14FFFFFF),
+                            focusedContainerColor = Color(0xFF2B2940),
+                            unfocusedContainerColor = Color(0xFF2B2940),
                             focusedTextColor = KyoraForeground,
                             unfocusedTextColor = KyoraForeground,
                         ),
@@ -1830,7 +1830,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                         model = s.avatarUrl,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+                                        modifier = Modifier.size(38.dp).clip(CircleShape).background(com.kyora.app.ui.theme.KyoraSecondary),
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {

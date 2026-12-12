@@ -42,7 +42,7 @@ import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.graphics.SolidColor
 
 /** Latar kartu profil bila pengguna belum memasang background. */
-private val LATAR_KOSONG = Color(0x0FFFFFFF)
+private val LATAR_KOSONG = Color(0xFF1F1D2F)
 
 /**
  * **Skeleton loading** untuk latar profil: kilau (shimmer) tunggal yang menyapu lembut **di atas

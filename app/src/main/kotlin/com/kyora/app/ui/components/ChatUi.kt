@@ -198,7 +198,7 @@ private fun TombolLipat(keterangan: String, putar: Float, onClick: () -> Unit) {
         Modifier
             .size(32.dp)
             .clip(CircleShape)
-            .background(KyoraPrimary.copy(alpha = 0.14f))
+            .background(com.kyora.app.ui.theme.KyoraTagIsi)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -222,7 +222,7 @@ fun ChatKosong(judul: String, keterangan: String) {
             Modifier
                 .size(76.dp)
                 .clip(CircleShape)
-                .background(KyoraPrimary.copy(alpha = 0.14f)),
+                .background(com.kyora.app.ui.theme.KyoraTagIsi),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

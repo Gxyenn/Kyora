@@ -408,7 +408,7 @@ private fun TombolDonate(onClick: () -> Unit) {
             Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(KyoraPrimary.copy(alpha = 0.18f)),
+                .background(com.kyora.app.ui.theme.KyoraTagIsi),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -679,7 +679,7 @@ private fun LangkahDonasi(
             Modifier
                 .size(22.dp)
                 .clip(RoundedCornerShape(50))
-                .background(KyoraPrimary.copy(alpha = 0.22f)),
+                .background(com.kyora.app.ui.theme.KyoraTagIsi),
             contentAlignment = Alignment.Center,
         ) {
             Text("$nomor", color = KyoraPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)

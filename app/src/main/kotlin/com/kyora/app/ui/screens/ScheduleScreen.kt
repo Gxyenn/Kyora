@@ -144,7 +144,7 @@ fun ScheduleScreen(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(KyoraPrimary.copy(alpha = 0.14f))
+                                    .background(com.kyora.app.ui.theme.KyoraTagIsi)
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }

@@ -240,7 +240,7 @@ private fun RingkasanUnduhan(selesai: Int, total: Int, offline: Boolean, terkunc
                     .fillMaxWidth()
                     .padding(top = 10.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(KyoraPrimary.copy(alpha = 0.12f))
+                    .background(com.kyora.app.ui.theme.KyoraTagIsi)
                     .padding(horizontal = 11.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -487,7 +487,7 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                     Modifier
                         .size(30.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f)),
+                        .background(com.kyora.app.ui.theme.KyoraTagIsi),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -510,7 +510,7 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(9.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
                         .clickable { KyoraDownloads.cobaLagi(tugas.episodeSlug) }
                         .padding(horizontal = 9.dp, vertical = 5.dp),
                 ) {
@@ -540,7 +540,7 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                     Modifier
                         .size(30.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
                         .clickable { KyoraDownloads.jeda(tugas.episodeSlug) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -567,7 +567,7 @@ private fun BarisSatuEpisode(tugas: DownloadTask, onPlay: (String) -> Unit) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(9.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
                         .clickable { KyoraDownloads.lanjutkan(tugas.episodeSlug) }
                         .padding(horizontal = 9.dp, vertical = 5.dp),
                 ) {

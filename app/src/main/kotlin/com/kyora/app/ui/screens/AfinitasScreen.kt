@@ -441,7 +441,7 @@ private fun JudulBagian(judul: String, jumlah: Int?, keterangan: String? = null)
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary.copy(alpha = 0.16f))
+                        .background(com.kyora.app.ui.theme.KyoraTagIsi)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }

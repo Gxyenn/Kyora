@@ -822,7 +822,7 @@ fun ChatScreen(
                         .padding(18.dp)
                         .size(38.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(com.kyora.app.ui.theme.KyoraSecondary)
                         .clickable { lihatPenuh = null },
                     contentAlignment = Alignment.Center,
                 ) {

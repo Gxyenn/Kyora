@@ -13,7 +13,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -56,8 +55,8 @@ enum class KyoraTab(val route: String, val title: String, val icon: ImageVector)
     PROFILE("profile", "Profil", KyoraIcons.Person),
 }
 
-/** Warna latar navbar beranda: #1C1A24, solid. */
-val WarnaNavBar = Color(0xFF1C1A24)
+/** Warna latar navbar beranda: #221D33, solid. */
+val WarnaNavBar = Color(0xFF221D33)
 
 /**
  * Navbar bawah melayang bergaya "dok".
@@ -81,14 +80,13 @@ fun KyoraNavBar(
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        // Warna solid #1C1A24 — tanpa kilau/blur kaca dan tanpa semburat ungu.
+        // Warna solid #221D33 — tanpa kilau/blur kaca dan tanpa semburat ungu.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(66.dp)
                 .clip(RoundedCornerShape(33.dp))
-                .background(WarnaNavBar)
-                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(33.dp)),
+                .background(WarnaNavBar),
         ) {
             Row(
                 Modifier

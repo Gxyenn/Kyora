@@ -450,8 +450,8 @@ private fun ProfilIsi(
 }
 
 /** Kartu halaman profil: kaca putih tipis, sama dengan kartu lain di aplikasi. */
-private val PERMUKAAN_PROFIL = Color(0x1AFFFFFF)
-private val ISIAN_PROFIL = Color(0x12FFFFFF)
+private val PERMUKAAN_PROFIL = Color(0xFF232135)
+private val ISIAN_PROFIL = Color(0xFF232135)
 
 /** Melebarkan isi melewati jarak tepi [tepi] milik induknya, kiri dan kanan. */
 private fun Modifier.lebarPenuhLayar(tepi: Dp): Modifier = layout { measurable, constraints ->
@@ -511,7 +511,7 @@ private fun KartuAngka(ikon: ImageVector, nilai: String, label: String, modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape).background(KyoraPrimary.copy(alpha = 0.18f)),
+            Modifier.size(36.dp).clip(CircleShape).background(com.kyora.app.ui.theme.KyoraTagIsi),
             contentAlignment = Alignment.Center,
         ) {
             Icon(ikon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(17.dp))

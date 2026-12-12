@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
  * halaman. Kini latar tembus: warna khas halaman (semburat ungu, bintang, sampul) tetap terlihat,
  * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
  */
-val KacaCairIsi: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x1AFFFFFF))
+val KacaCairIsi: Brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF232135))
 
 /** Lapisan 2 — pantulan miring dari kiri atas (specular). */
 val KacaCairKilau: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
@@ -48,7 +48,7 @@ val KacaCairKilau: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transpa
 val KacaCairGaris: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
-val KacaCairIsiTipis: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x14FFFFFF))
+val KacaCairIsiTipis: Brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF2B2940))
 
 /**
  * Permukaan kaca (glassmorphism): isi putih tembus pandang bergradien, kilau miring, dan garis

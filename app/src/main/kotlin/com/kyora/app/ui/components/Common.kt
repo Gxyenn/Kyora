@@ -123,7 +123,7 @@ fun SectionHeader(
                     Modifier
                         .size(30.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.16f)),
+                        .background(com.kyora.app.ui.theme.KyoraTagIsi),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -931,7 +931,7 @@ fun EditorialTab(
  * menampilkan layar "memuat" besar, melainkan bentuk akhir halaman yang perlahan terisi.
  */
 /** Satu warna untuk semua balok skeleton: putih tipis yang menyatu dengan latar maupun kartu. */
-val WARNA_SKELETON = Color(0x1AFFFFFF)
+val WARNA_SKELETON = Color(0xFF232135)
 val DASAR_SKELETON_KARTU = WARNA_SKELETON
 
 @Composable
