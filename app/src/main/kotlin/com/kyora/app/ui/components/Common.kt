@@ -138,7 +138,7 @@ fun SectionHeader(
                     Modifier
                         .size(width = 4.dp, height = 18.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(KyoraPrimary),
+                        .background(com.kyora.app.ui.theme.KyoraPrimary),
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -957,7 +957,7 @@ fun KyoraSkeleton(
     // (0xFF090D16), tanpa semburat ungu. Jadi kerangka terbaca sebagai bayangan permukaan,
     // bukan lubang hitam di atas halaman.
     // Kilau berwarna aksen Kyora (violet) supaya geraknya terbaca dan senada tema.
-    val kilau = Color(0xFF8B5CF6).copy(alpha = 0.10f)
+    val kilau = Color(0xFF7C4DE0).copy(alpha = 0.10f)
     val tepi = Color.White.copy(alpha = 0.03f)
     Box(
         modifier

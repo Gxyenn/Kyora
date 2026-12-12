@@ -234,7 +234,7 @@ fun AvatarCropScreen(
                 Button(
                     onClick = { potongDanSelesai() },
                     enabled = bitmap != null && !sibuk,
-                    colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     if (sibuk) {

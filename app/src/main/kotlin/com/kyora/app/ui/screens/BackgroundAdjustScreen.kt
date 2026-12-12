@@ -147,7 +147,7 @@ fun BackgroundAdjustScreen(
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = { onSelesai(skala, geser.x, geser.y) },
-                colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Icon(KyoraIcons.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))

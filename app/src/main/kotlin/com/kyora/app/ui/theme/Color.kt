@@ -50,6 +50,12 @@ val KyoraCardForeground = Color(0xFFF5F4F8)
 // tanpa perlu disentuh satu per satu. Nilai awalnya tetap violet bawaan.
 val KyoraPrimary: Color
     get() = com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.primary.toInt().let { Color(it) }
+/**
+ * Isian solid untuk tombol/chip/penanda aktif: ungu **tembus pandang** (lihat `actionFrom`),
+ * bukan [KyoraPrimary] yang kini lavender terang untuk teks & ikon.
+ */
+val KyoraAksiIsi: Color
+    get() = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
 val KyoraPrimaryForeground = Color(0xFFFFFFFF)
 val KyoraSecondary = Color(0x1FFFFFFF)
 val KyoraSecondaryForeground = Color(0xFFD8D4E4)

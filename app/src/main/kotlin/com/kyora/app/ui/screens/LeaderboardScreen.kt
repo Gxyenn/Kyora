@@ -439,7 +439,7 @@ private fun TombolDonate(onClick: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(KyoraPrimary)
+                .background(com.kyora.app.ui.theme.KyoraAksiIsi)
                 .padding(horizontal = 16.dp, vertical = 7.dp),
         )
     }

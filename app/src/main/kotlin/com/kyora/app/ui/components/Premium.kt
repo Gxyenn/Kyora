@@ -116,12 +116,12 @@ val WarnaPremium = Color(0xFFF5F4F8)
 private val KartuPremium = Color(0x1AFFFFFF)
 
 /** Token aksen ungu khas Kyora untuk banner & tab Premium. */
-private val UnguPremium = Color(0xFF8B5CF6)
-private val UnguPremiumPekat = Color(0xFF6D28D9)
-private val UnguPremiumTerang = Color(0xFFC4B5FD)
-private val UnguPremiumLatar = Color(0xFF4C1D95)
-private val KartuPremiumUngu = Color(0x268B5CF6)
-private val GarisPremiumUngu = Color(0x66A78BFA)
+private val UnguPremium = Color(0x617C4DE0)
+private val UnguPremiumPekat = Color(0x4D5B35B8)
+private val UnguPremiumTerang = Color(0xFFB9A5F5)
+private val UnguPremiumLatar = Color(0xFF2E1B5E)
+private val KartuPremiumUngu = Color(0x267C4DE0)
+private val GarisPremiumUngu = Color(0x4DA78BFA)
 
 private enum class LangkahBeliPremium {
     PILIH_PAKET,

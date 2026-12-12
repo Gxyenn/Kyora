@@ -84,7 +84,7 @@ fun KyoraPageTitle(
                         Modifier
                             .size(width = 28.dp, height = 4.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(KyoraPrimary),
+                            .background(com.kyora.app.ui.theme.KyoraAksiIsi),
                     )
                     Spacer(Modifier.size(8.dp))
                 }

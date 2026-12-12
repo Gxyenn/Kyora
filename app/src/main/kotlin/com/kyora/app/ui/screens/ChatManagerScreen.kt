@@ -272,7 +272,7 @@ fun ChatManagerScreen(
                                     .padding(2.dp)
                                     .size(8.dp)
                                     .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(KyoraPrimary)
+                                    .background(com.kyora.app.ui.theme.KyoraPrimary)
                                     .border(1.5.dp, KyoraCard, androidx.compose.foundation.shape.CircleShape),
                             )
                         }

@@ -778,7 +778,7 @@ fun OwnerPanelScreen(
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
-                                                    .background(KyoraPrimary)
+                                                    .background(com.kyora.app.ui.theme.KyoraAksiIsi)
                                                     .clickable(enabled = !busy) {
                                                         scope.launch {
                                                             busy = true
@@ -863,7 +863,7 @@ fun OwnerPanelScreen(
                             if (kandidatAdmin == null) {
                                 Button(
                                     onClick = { pilihAdmin = true },
-                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -947,7 +947,7 @@ fun OwnerPanelScreen(
                                         }
                                     },
                                     enabled = kandidatAdmin != null,
-                                    colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -1901,7 +1901,7 @@ private fun SaveButton(busy: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = !busy,
-        colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+        colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().height(48.dp),
     ) {

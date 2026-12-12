@@ -242,7 +242,7 @@ fun UpdateScreen(
                         Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = { ApkUpdater.openInstallPermission(context) },
-                            colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Icon(KyoraIcons.Settings, contentDescription = null, tint = KyoraBackground, modifier = Modifier.size(15.dp))
@@ -265,7 +265,7 @@ fun UpdateScreen(
                         Spacer(Modifier.height(10.dp))
                         Button(
                             onClick = { ApkUpdater.install(context, apk!!) },
-                            colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Text("Pasang sekarang", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
@@ -299,7 +299,7 @@ fun UpdateScreen(
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = { attempt++ },
-                        colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Icon(KyoraIcons.Download, contentDescription = null, tint = KyoraBackground, modifier = Modifier.size(15.dp))

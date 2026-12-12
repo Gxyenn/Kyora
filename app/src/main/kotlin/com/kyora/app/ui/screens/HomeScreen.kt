@@ -703,7 +703,7 @@ fun KyoraSearchBar(onClick: () -> Unit) {
         Box(
             Modifier
                 .clip(RoundedCornerShape(50))
-                .background(KyoraPrimary)
+                .background(com.kyora.app.ui.theme.KyoraAksiIsi)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(

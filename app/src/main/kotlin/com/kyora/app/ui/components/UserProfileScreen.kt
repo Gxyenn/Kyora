@@ -807,7 +807,7 @@ private fun AffinityProfileSection(
                         androidx.compose.material3.Button(
                             onClick = { pilihJenis = true },
                             modifier = Modifier.fillMaxWidth().height(42.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
                         ) { Text("Minta afinitas dengan ${profile.displayName}", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     !affinity.requestEnabled -> Text("Pengguna ini sedang tidak menerima permintaan afinitas.", color = KyoraMutedForeground, fontSize = 10.5.sp)

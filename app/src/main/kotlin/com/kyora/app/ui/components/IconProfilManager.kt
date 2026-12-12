@@ -198,7 +198,7 @@ fun IconProfilManager() {
         Button(
             onClick = { pilihGambar.launch("image/*") },
             enabled = !sibuk,
-            colors = ButtonDefaults.buttonColors(containerColor = KyoraPrimary),
+            colors = ButtonDefaults.buttonColors(containerColor = com.kyora.app.ui.theme.KyoraAksiIsi),
             shape = RoundedCornerShape(12.dp),
         ) {
             Icon(KyoraIcons.Plus, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))

@@ -163,60 +163,14 @@ fun FeedbackScreen(onBack: () -> Unit) {
     // halaman hanya untuk mengirim masukan, dan bisa menutupnya dengan menggeser ke bawah.
     // Tinggi isi dibatasi `heightIn` — bukan `weight` — supaya sheet benar-benar setinggi
     // isinya, tidak memenuhi layar, dan tidak bergantung pada tinggi induk.
-    ModalBottomSheet(
-        onDismissRequest = onBack,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        dragHandle = null,
-    ) {
-        com.kyora.app.ui.components.EfekKaburPopup()
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 16.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    KyoraIcons.Send,
-                    contentDescription = null,
-                    tint = KyoraPrimary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Feedback User",
-                        color = KyoraForeground,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        "Langsung ke Developer",
-                        color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
-                    )
-                }
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(KyoraBorder.copy(alpha = .3f))
-                        .clickable { onBack() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        KyoraIcons.Close,
-                        contentDescription = "Tutup",
-                        tint = KyoraMutedForeground,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
+    // Rangka popup yang sama dengan sheet lain (KyoraSheet + SheetHeader).
+    com.kyora.app.ui.components.KyoraSheet(onDismiss = onBack, latarKyora = true) {
+        Column(Modifier.fillMaxWidth()) {
+            com.kyora.app.ui.components.SheetHeader(
+                title = "Feedback User",
+                subtitle = "Langsung ke Developer",
+                icon = KyoraIcons.Send,
+            )
 
             Column(
                 Modifier
@@ -228,39 +182,14 @@ fun FeedbackScreen(onBack: () -> Unit) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
+                    .background(com.kyora.app.ui.theme.KyoraCard, RoundedCornerShape(18.dp))
                     .padding(16.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(KyoraPrimary.copy(alpha = .16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            KyoraIcons.Send,
-                            contentDescription = null,
-                            tint = KyoraPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column {
-                        Text(
-                            "Kirim masukan ke Developer",
-                            color = KyoraForeground,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Text(
-                            "Dikirim sebagai pesan sistem rahasia — tidak muncul di chat biasa.",
-                            color = KyoraMutedForeground,
-                            fontSize = 10.5.sp,
-                        )
-                    }
-                }
+                Text(
+                    "Dikirim sebagai pesan sistem rahasia — tidak muncul di chat biasa.",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.5.sp,
+                )
 
                 Spacer(Modifier.height(18.dp))
                 Text("Jenis masukan", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -271,7 +200,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (aktif) KyoraPrimary else KyoraBorder.copy(alpha = .35f))
+                                .background(if (aktif) com.kyora.app.ui.theme.KyoraAksiIsi else KyoraBorder.copy(alpha = .35f))
                                 .clickable(enabled = !sibuk) { kategori = item }
                                 .padding(horizontal = 13.dp, vertical = 9.dp),
                         ) {
@@ -448,7 +377,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 onClick = { kirim() },
                 enabled = bisaKirim,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = KyoraPrimary,
+                    containerColor = com.kyora.app.ui.theme.KyoraAksiIsi,
                     disabledContainerColor = KyoraBorder.copy(alpha = .4f),
                 ),
                 shape = RoundedCornerShape(12.dp),
