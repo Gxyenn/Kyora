@@ -41,7 +41,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -1898,10 +1897,9 @@ fun PanelTrxScreen(onBack: () -> Unit) {
 
     // Dialog Konfirmasi Hapus Premium
     confirmRevoke?.let { sub ->
-        AlertDialog(
-            shape = RoundedCornerShape(10.dp),
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { confirmRevoke = null },
-            containerColor = Color(0xFF151226),
+            bahaya = true,
             title = { Text("Hapus Premium?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -1921,7 +1919,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                             .onFailure { subError = it.message ?: "Gagal menghapus Premium" }
                         revokingId = null
                     }
-                }) { Text("Hapus", color = Color(0xFFF87171), fontWeight = FontWeight.Bold) }
+                }) { Text("Hapus") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmRevoke = null }) { Text("Batal", color = KyoraMutedForeground) }
@@ -1931,10 +1929,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
 
     // Dialog Konfirmasi Approve
     confirmApprove?.let { req ->
-        AlertDialog(
-            shape = RoundedCornerShape(10.dp),
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { confirmApprove = null },
-            containerColor = Color(0xFF151226),
             title = { Text("Setujui Transaksi?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -1944,8 +1940,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                Button(
-                    shape = RoundedCornerShape(10.dp),
+                TextButton(
                     onClick = {
                         confirmApprove = null
                         scope.launch {
@@ -1956,7 +1951,6 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                             muatTransaksi()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E), contentColor = Color.Black),
                 ) { Text("Ya, Approve", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
@@ -1969,10 +1963,9 @@ fun PanelTrxScreen(onBack: () -> Unit) {
 
     // Dialog Konfirmasi Tolak + Alasan Penolakan
     confirmReject?.let { req ->
-        AlertDialog(
-            shape = RoundedCornerShape(10.dp),
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { confirmReject = null },
-            containerColor = Color(0xFF151226),
+            bahaya = true,
             title = { Text("Tolak Transaksi?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1988,23 +1981,16 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color(0x14FFFFFF),
-                            unfocusedContainerColor = Color(0x14FFFFFF),
-                            focusedTextColor = KyoraForeground,
-                            unfocusedTextColor = KyoraForeground,
-                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = com.kyora.app.ui.components.warnaKolomPopup(),
                     )
                 }
             },
             confirmButton = {
-                Button(
-                    shape = RoundedCornerShape(10.dp),
+                TextButton(
                     onClick = {
                         val alasan = rejectReason.trim()
-                        if (alasan.isEmpty()) return@Button
+                        if (alasan.isEmpty()) return@TextButton
                         confirmReject = null
                         scope.launch {
                             decidingId = req.id
@@ -2015,7 +2001,6 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                         }
                     },
                     enabled = rejectReason.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White),
                 ) { Text("Tolak Transaksi", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {

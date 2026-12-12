@@ -34,20 +34,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyora.app.ui.theme.KacaDialog
+import com.kyora.app.ui.theme.KyoraGarisPopup
+import com.kyora.app.ui.theme.KyoraKolomPopup
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.kyora.app.ui.theme.KyoraSecondary
 
 /**
- * Permukaan bersama semua popup: warna polos, sudut besar, dan bingkai hairline netral.
+ * Permukaan bersama semua popup: hitam keunguan pekat, sudut besar, dan bingkai ungu tipis.
  * Dipasang sebelum `padding` pemanggil.
- *
- * Bingkainya sengaja **putih transparan**, bukan ungu: garis ungu 1 dp di sekeliling popup
- * membuat panel terasa "ditempel" dan terlalu ramai. Aksen ungu tetap dipakai pada tombol aksi.
  */
 fun Modifier.permukaanPopup(): Modifier {
     val bentuk = RoundedCornerShape(28.dp)
     return this
         .clip(bentuk)
         .background(KacaDialog)
+        .border(1.dp, KyoraGarisPopup, bentuk)
 }
 
 /** Garis kecil di puncak popup dan sheet — netral, tanpa warna aksen. */
@@ -159,3 +160,17 @@ private fun TombolPopup(latar: Color, modifier: Modifier, isi: @Composable () ->
         }
     }
 }
+
+/** Warna kolom isian di popup, dipakai semua `OutlinedTextField` di dalam dialog. */
+@Composable
+fun warnaKolomPopup() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = KyoraKolomPopup,
+    unfocusedContainerColor = KyoraKolomPopup,
+    focusedBorderColor = com.kyora.app.ui.theme.KyoraPrimary,
+    unfocusedBorderColor = KyoraGarisPopup,
+    focusedTextColor = KyoraForeground,
+    unfocusedTextColor = KyoraForeground,
+    focusedLabelColor = com.kyora.app.ui.theme.KyoraPrimary,
+    unfocusedLabelColor = KyoraMutedForeground,
+    cursorColor = com.kyora.app.ui.theme.KyoraPrimary,
+)

@@ -166,7 +166,8 @@ fun FeedbackScreen(onBack: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onBack,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = KyoraBackground,
+        containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         dragHandle = null,
     ) {
         Column(

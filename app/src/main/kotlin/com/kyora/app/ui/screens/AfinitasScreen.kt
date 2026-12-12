@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -120,7 +119,7 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
 
     if (selected != null) {
         val user = selected!!
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { selected = null },
             title = { Text("Ajukan afinitas") },
             text = {
@@ -153,22 +152,23 @@ internal fun AfinitasScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit,
 
     if (endTarget != null) {
         val target = endTarget!!
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { endTarget = null },
+            bahaya = true,
             title = { Text("Akhiri hubungan?") },
             text = { Text("Afinitas ${target.kind.label.lowercase()} dengan ${target.name} akan berakhir. Permintaan baru ke orang ini baru bisa dikirim setelah 24 jam.") },
             confirmButton = {
                 TextButton(onClick = {
                     endTarget = null
                     runAction(target.id, { repo.cloud.endAffinity(target.id) }, "Hubungan diakhiri")
-                }) { Text("Akhiri", color = KyoraRose) }
+                }) { Text("Akhiri") }
             },
             dismissButton = { TextButton(onClick = { endTarget = null }) { Text("Batal") } },
         )
     }
 
     if (showSettings) {
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { showSettings = false },
             title = { Text("Privasi dan permintaan") },
             text = {

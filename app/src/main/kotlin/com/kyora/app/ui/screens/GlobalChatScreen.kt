@@ -1219,9 +1219,8 @@ private fun DialogBuatPolling(
     var pertanyaan by remember { mutableStateOf("") }
     val opsi = remember { mutableStateListOf("", "") }
     val valid = pertanyaan.isNotBlank() && opsi.count { it.isNotBlank() } >= 2
-    androidx.compose.material3.AlertDialog(
+    com.kyora.app.ui.components.KyoraAlertDialog(
         onDismissRequest = onBatal,
-        containerColor = com.kyora.app.ui.theme.KyoraCard,
         title = { Text("Buat Polling", color = KyoraForeground, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -1229,6 +1228,8 @@ private fun DialogBuatPolling(
                     value = pertanyaan,
                     onValueChange = { pertanyaan = it.take(200) },
                     label = { Text("Pertanyaan") },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = com.kyora.app.ui.components.warnaKolomPopup(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -1239,6 +1240,8 @@ private fun DialogBuatPolling(
                             onValueChange = { opsi[i] = it.take(80) },
                             label = { Text("Pilihan ${i + 1}") },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = com.kyora.app.ui.components.warnaKolomPopup(),
                             modifier = Modifier.weight(1f).padding(bottom = 6.dp),
                         )
                         if (opsi.size > 2) {

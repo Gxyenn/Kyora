@@ -103,7 +103,7 @@ val KyoraMemberBadge = Color(0xFF9C97AC)
  * Sedikit terangkat dari latar dan diberi garis tipis supaya panelnya tetap terlihat,
  * tanpa menyatu dengan halaman.
  */
-val KyoraSheetSurface = Color(0xFF282E3F)
+val KyoraSheetSurface = Color(0xFF110C1F)
 val KyoraSheetBorder = Color.Transparent
 
 /** Permukaan mengambang (Mini Player, panel, kontrol pemutar) — kaca gelap bersemburat ungu. */
@@ -185,7 +185,14 @@ val KacaIsi = Color(0x1AFFFFFF)
 val KacaGaris = Color.Transparent
 
 /** Latar popup: gelap pekat sedikit keunguan supaya teks tetap terbaca di atas konten apa pun. */
-val KacaDialog = Color(0xFF282E3F)
+val KacaDialog = Color(0xFF110C1F)
+
+/** Isian kolom teks di dalam popup: sedikit lebih terang dari [KacaDialog] supaya batasnya jelas. */
+val KyoraKolomPopup = Color(0xFF1E1734)
+
+/** Garis tepi popup: ungu tipis supaya panel hitam tidak menyatu dengan latar. */
+val KyoraGarisPopup: Color
+    get() = KyoraPrimary.copy(alpha = 0.22f)
 
 /** Biru pekat polos untuk isi popup: tombol, ikon, dan penanda. Tanpa gradien atau kilap putih. */
 /** Garis lembut khusus kontrol form (checkbox, kolom isian) — satu-satunya tempat garis dipakai. */

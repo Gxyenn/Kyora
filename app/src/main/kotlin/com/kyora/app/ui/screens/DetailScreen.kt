@@ -973,106 +973,22 @@ private fun CollapsibleRail(
     }
 }
 
-/** Berapa anime terkait / rekomendasi yang tampil sebelum "Lihat semua". */
-private const val RELASI_RINGKAS = 4
-
-/** Daftar anime terkait / rekomendasi memakai kartu daftar kompak yang sama dengan Home. */
+/** Daftar anime terkait / rekomendasi: deretan mendatar dengan kartu yang sama dengan Home. */
 @Composable
 private fun RelatedRail(list: List<Anime>, onOpen: (Anime) -> Unit) {
-    var semua by remember { mutableStateOf(false) }
-    val tampil = if (semua) list else list.take(RELASI_RINGKAS)
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    androidx.compose.foundation.lazy.LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        tampil.forEach { anime ->
-            com.kyora.app.ui.components.AnimeListRow(
+        items(list.size) { i ->
+            val anime = list[i]
+            KartuUpdate(
                 anime = anime,
+                label = (anime.relation ?: anime.type)?.takeIf { it.isNotBlank() },
+                skor = anime.score?.takeIf { it.isNotBlank() }
+                    ?.let { com.kyora.app.ui.components.formatScore(it) },
                 onClick = { onOpen(anime) },
-                tepi = 0.dp,
-                kompak = true,
             )
         }
-        if (list.size > RELASI_RINGKAS) {
-            SeeAllButton(
-                expanded = semua,
-                remaining = list.size - RELASI_RINGKAS,
-                satuan = "anime",
-                onClick = { semua = !semua },
-            )
-        }
-    }
-}
-
-/** Poster dengan hubungan/tipe di atasnya, skor di pojok bawah, dan judul di bawah poster. */
-@Composable
-private fun RelatedCard(anime: Anime, onClick: () -> Unit) {
-    val bentuk = RoundedCornerShape(14.dp)
-    Column(
-        Modifier
-            .width(106.dp)
-            .clip(bentuk)
-            .background(KyoraCard)
-            .clickable { onClick() },
-    ) {
-        Box(Modifier.fillMaxWidth().height(146.dp)) {
-            anime.poster?.let {
-                AsyncImage(
-                    model = it,
-                    contentDescription = anime.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.55f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.75f),
-                        )
-                    ),
-            )
-            (anime.relation ?: anime.type)?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    it,
-                    color = Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
-            anime.score?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    "★ ${com.kyora.app.ui.components.formatScore(it)}",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(7.dp),
-                )
-            }
-        }
-        Text(
-            com.kyora.app.data.judulTampil(anime),
-            color = KyoraForeground,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 14.sp,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-        )
     }
 }
 
@@ -1661,42 +1577,6 @@ private fun SeeAllButton(expanded: Boolean, remaining: Int, onClick: () -> Unit,
                 .size(15.dp)
                 .rotate(if (expanded) -90f else 90f),
         )
-    }
-}
-
-@Composable
-private fun RelatedRow(anime: Anime, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .kacaCair(RoundedCornerShape(18.dp), elevasi = 14.dp)
-            .clickable { onClick() }
-            .padding(11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                com.kyora.app.data.judulTampil(anime),
-                color = KyoraForeground,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            anime.relation?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(it, color = KyoraMutedForeground, fontSize = 10.sp)
-            }
-        }
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(com.kyora.app.ui.theme.kilapBrush(com.kyora.app.ui.theme.gradienDari(anime.title))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(KyoraIcons.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-        }
     }
 }
 

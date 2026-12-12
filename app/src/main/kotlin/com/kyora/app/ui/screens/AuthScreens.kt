@@ -87,6 +87,7 @@ import android.webkit.WebViewClient
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.IconButton
+import com.kyora.app.ui.components.permukaanPopup
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.GoogleSignInResult
 import com.kyora.app.data.Koneksi
@@ -731,8 +732,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(KyoraBackground),
+                        .permukaanPopup(),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),

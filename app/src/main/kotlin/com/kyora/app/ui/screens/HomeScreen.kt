@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Animatable
@@ -581,7 +582,14 @@ private fun UpdateTerbaru(
 }
 
 @Composable
-private fun KartuUpdate(anime: Anime, onClick: () -> Unit) {
+internal fun KartuUpdate(
+    anime: Anime,
+    /** Penanda hubungan/tipe di kiri atas (dipakai halaman detail). */
+    label: String? = null,
+    /** Skor di kanan atas (dipakai halaman detail). */
+    skor: String? = null,
+    onClick: () -> Unit,
+) {
     val judul = com.kyora.app.data.judulTampil(anime)
     val episode = com.kyora.app.ui.components.EpisodeBadgeText(anime.episode)
     Column(
@@ -598,6 +606,37 @@ private fun KartuUpdate(anime: Anime, onClick: () -> Unit) {
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            label?.let {
+                Text(
+                    it,
+                    color = Color.White,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .widthIn(max = if (skor == null) 106.dp else 62.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(com.kyora.app.ui.theme.KyoraPrimaryBrush)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            skor?.let {
+                Text(
+                    "★ $it",
+                    color = Color.White,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
             if (episode != null) {
                 Text(
                     "Ep $episode",

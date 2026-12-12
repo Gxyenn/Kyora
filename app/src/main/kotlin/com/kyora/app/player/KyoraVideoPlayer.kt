@@ -2226,7 +2226,9 @@ private fun ResolusiSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
-        scrimColor = Color.Black.copy(alpha = 0.6f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        scrimColor = Color.Black.copy(alpha = 0.66f),
+        dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
     ) {
         Column(
             Modifier
@@ -2346,7 +2348,9 @@ private fun KecepatanSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
-        scrimColor = Color.Black.copy(alpha = 0.6f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        scrimColor = Color.Black.copy(alpha = 0.66f),
+        dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
     ) {
         Column(
             Modifier
@@ -2466,16 +2470,9 @@ private fun EpisodeSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = com.kyora.app.ui.theme.KyoraSheetSurface,
-        scrimColor = Color.Black.copy(alpha = 0.6f),
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.White.copy(alpha = 0.22f))
-            )
-        },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        scrimColor = Color.Black.copy(alpha = 0.66f),
+        dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
     ) {
         Column(
             Modifier

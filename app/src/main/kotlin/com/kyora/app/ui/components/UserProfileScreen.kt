@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -477,7 +476,7 @@ private fun AffinityProfileSection(
     var pilihJenis by remember { mutableStateOf(false) }
     var konfirmasiAkhiri by remember { mutableStateOf<AffinityEntry?>(null) }
     if (pilihJenis) {
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { pilihJenis = false },
             title = { Text("Minta afinitas") },
             text = {
@@ -502,13 +501,14 @@ private fun AffinityProfileSection(
         )
     }
     konfirmasiAkhiri?.let { entry ->
-        AlertDialog(
+        com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { konfirmasiAkhiri = null },
+            bahaya = true,
             title = { Text("Akhiri hubungan?") },
             text = { Text("Afinitas ${entry.kind.label.lowercase()} dengan ${profile.displayName} akan berakhir. Permintaan baru bisa dikirim setelah 24 jam.") },
             confirmButton = {
                 TextButton(onClick = { konfirmasiAkhiri = null; onEnd(entry) }) {
-                    Text("Akhiri", color = com.kyora.app.ui.theme.KyoraRose)
+                    Text("Akhiri")
                 }
             },
             dismissButton = { TextButton(onClick = { konfirmasiAkhiri = null }) { Text("Batal") } },
