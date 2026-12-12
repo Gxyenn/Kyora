@@ -286,6 +286,7 @@ fun NamaBercentang(
  * [hanyaPeringkat] dipakai di permukaan Leaderboard: di sana hanya badge peringkat yang boleh
  * tampil, bukan lencana peran Developer/Admin.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LencanaPeran(
     isOwner: Boolean,
@@ -307,6 +308,11 @@ fun LencanaPeran(
     giveawayRank: Int = 0,
     /** `true` = hanya tag peringkat Leaderboard yang digambar (tanpa lencana Developer/Admin). */
     hanyaPeringkat: Boolean = false,
+    /**
+     * `true` = badge rata kanan (gelembung milik sendiri). Bila badge terlalu banyak untuk satu
+     * baris, sisanya turun ke baris berikutnya dan mengikuti sisi ini.
+     */
+    rataKanan: Boolean = false,
 ) {
     val catatan = com.kyora.app.data.ProfilLencana[userId]
     @Suppress("NAME_SHADOWING")
@@ -336,12 +342,18 @@ fun LencanaPeran(
     // Level dan/atau Giveaway: pemegang top 3 di kedua papan menampilkan dua tag berdampingan.
     val tagPeringkatSemua = daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif)
     if (!peranTampil && !premiumTambahan && tagPeringkatSemua.isEmpty()) return
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.width(jarakAwal))
+    // Badge yang banyak (peran + PREMIUM + TOP LEVEL + TOP GIVEAWAY …) tidak lagi terpotong di
+    // ujung: bila satu baris tidak muat, badge berikutnya turun ke baris di bawahnya.
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.padding(start = jarakAwal),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, if (rataKanan) Alignment.End else Alignment.Start),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
         if (peranTampil && denganMedali) {
-            if (developer) DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
-            else AdminBadge(size = (fontSize + 3f).dp)
-            Spacer(Modifier.width(4.dp))
+            Box(Modifier.align(Alignment.CenterVertically)) {
+                if (developer) DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
+                else AdminBadge(size = (fontSize + 3f).dp)
+            }
         }
         if (!hanyaPeringkat && (peranTampil || tag.isNotBlank())) {
             val gaya = when {
@@ -349,30 +361,32 @@ fun LencanaPeran(
                 admin -> adminTagStyle.ifBlank { "azure.kapsul.none" }
                 else -> "slate.kapsul.none"
             }
-            TagDevBanner(
-                style = gayaTagDev(gaya),
-                // Teks pita mengikuti TITLE pengguna (mis. "MODERATOR") — label DEVELOPER/ADMIN
-                // hanya dipakai bila title-nya kosong, bukan menimpa title yang sudah ada.
-                teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
-                fontSize = fontSize,
-                tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
-            )
+            Box(Modifier.align(Alignment.CenterVertically)) {
+                TagDevBanner(
+                    style = gayaTagDev(gaya),
+                    // Teks pita mengikuti TITLE pengguna (mis. "MODERATOR") — label DEVELOPER/ADMIN
+                    // hanya dipakai bila title-nya kosong, bukan menimpa title yang sudah ada.
+                    teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
+                    fontSize = fontSize,
+                    tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
+                )
+            }
         }
         if (premiumTambahan) {
-            if (peranTampil || tag.isNotBlank()) Spacer(Modifier.width(4.dp))
-            TagDevBanner(
-                // Gaya custom dari pemilik akun (disimpan terpisah dari badge peran); bawaan: amber.
-                style = gayaTagDev(catatan?.premiumStyle?.ifBlank { null } ?: "amber.kapsul.none"),
-                teks = TAG_PREMIUM,
-                fontSize = fontSize,
-                tingkat = TingkatTagDev.ADMIN,
-            )
-        }
-        tagPeringkatSemua.forEachIndexed { i, (papan, rank) ->
-            if (i > 0 || (!hanyaPeringkat && (peranTampil || premiumTambahan || tag.isNotBlank()))) {
-                Spacer(Modifier.width(4.dp))
+            Box(Modifier.align(Alignment.CenterVertically)) {
+                TagDevBanner(
+                    // Gaya custom dari pemilik akun (disimpan terpisah dari badge peran); bawaan: amber.
+                    style = gayaTagDev(catatan?.premiumStyle?.ifBlank { null } ?: "amber.kapsul.none"),
+                    teks = TAG_PREMIUM,
+                    fontSize = fontSize,
+                    tingkat = TingkatTagDev.ADMIN,
+                )
             }
-            TagPeringkat(papan = papan, rank = rank, fontSize = fontSize)
+        }
+        tagPeringkatSemua.forEach { (papan, rank) ->
+            Box(Modifier.align(Alignment.CenterVertically)) {
+                TagPeringkat(papan = papan, rank = rank, fontSize = fontSize)
+            }
         }
     }
 }

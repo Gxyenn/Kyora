@@ -445,6 +445,7 @@ fun ChatBubble(
                             userId = authorId,
                             fontSize = 9.5f,
                             jarakAwal = 0.dp,
+                            rataKanan = dariAku,
                         )
                     }
                 }
