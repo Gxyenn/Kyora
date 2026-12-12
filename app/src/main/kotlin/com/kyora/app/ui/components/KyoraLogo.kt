@@ -66,10 +66,9 @@ fun KyoraMark(
         }
         val atas = bidang(listOf(titik(662f, 218f), titik(662f, 313f), titik(552f, 408f), titik(552f, 313f)))
         val bawah = bidang(listOf(titik(628f, 369f), titik(703f, 432f), titik(703f, 527f), titik(571f, 419f)))
-        // Satu gradien untuk kedua bilah: sedikit putih di kiri atas, sisanya periwinkle.
+        // Satu gradien untuk kedua bilah: periwinkle ke ungu biru.
         val warna = Brush.linearGradient(
-            0.14f to Color(0xFFE8E6FF),
-            0.42f to Color(0xFF958CFF),
+            0f to Color(0xFF958CFF),
             1f to Color(0xFF5B52E8),
             start = titik(552f, 218f),
             end = titik(703f, 527f),

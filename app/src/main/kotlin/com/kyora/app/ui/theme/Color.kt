@@ -223,9 +223,9 @@ val KyoraBiruPopup: Color
 
 /** Palet gradien ikon: satu keluarga periwinkle–violet, dipilih stabil dari teks. */
 val PaletGradien: List<List<Color>> = listOf(
-    listOf(Color(0xFFB7B2FF), Color(0xFF857FFD), Color(0xFF857FFD), Color(0xFF6C63FF)),
-    listOf(Color(0xFFC2BDFF), Color(0xFF958CFF), Color(0xFF958CFF), Color(0xFF7067FE)),
-    listOf(Color(0xFFADB3FF), Color(0xFF7078F5), Color(0xFF7078F5), Color(0xFF5B57E8)),
+    listOf(Color(0xFF857FFD), Color(0xFF6C63FF)),
+    listOf(Color(0xFF958CFF), Color(0xFF7067FE)),
+    listOf(Color(0xFF7078F5), Color(0xFF5B57E8)),
 )
 fun gradienDari(seed: String): List<Color> =
     PaletGradien[(seed.hashCode() and 0x7fffffff) % PaletGradien.size]
@@ -244,8 +244,7 @@ val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
     get() {
         val dasar = Color(com.kyora.app.ui.theme.StyleStore.aktif.value.aksen.actionFrom)
         return androidx.compose.ui.graphics.Brush.linearGradient(
-            0f to Color(0xFFD6D3FF),
-            0.28f to Color(0xFF857FFD),
+            0f to Color(0xFF857FFD),
             1f to dasar,
         )
     }
@@ -258,9 +257,8 @@ val KyoraPilihanBrush: androidx.compose.ui.graphics.Brush
 fun kilapBrush(c: List<Color>): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.linearGradient(c)
 
-/** Gradien ikon beraksen: sedikit sorot putih di kiri atas, sisanya periwinkle. */
+/** Gradien ikon beraksen: periwinkle ke ungu biru, tanpa sorot putih. */
 val KyoraIkonBrush: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.linearGradient(
-    0f to Color(0xFFDEDBFF),
-    0.32f to Color(0xFF958CFF),
+    0f to Color(0xFF958CFF),
     1f to Color(0xFF7B73FF),
 )
