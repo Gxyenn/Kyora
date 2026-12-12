@@ -430,14 +430,37 @@ private fun DetailBackdrop(poster: String?, listState: LazyListState) {
                     if (listState.firstVisibleItemIndex == 0)
                         -listState.firstVisibleItemScrollOffset * 0.55f
                     else -size.height
+            }
+            // Lapisan terpisah supaya pudar bawahnya menembus ke latar halaman asli, bukan
+            // ditimpa warna lain yang meninggalkan garis sambungan.
+            .graphicsLayer {
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    Brush.verticalGradient(0f to Color.Black, 0.35f to Color.Black, 1f to Color.Transparent),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
             },
     ) {
+        // Poster diubah jadi satu warna ungu gelap: teksturnya tetap ada, tetapi latar tidak
+        // lagi ikut warna poster (bercak hijau/merah) dan senada di semua anime.
+        val l = floatArrayOf(0.2126f, 0.7152f, 0.0722f)
+        fun baris(k: Float) = floatArrayOf(l[0] * k, l[1] * k, l[2] * k, 0f, 0f)
+        val ungu = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+            androidx.compose.ui.graphics.ColorMatrix(
+                baris(0.36f) + baris(0.24f) + baris(0.66f) + floatArrayOf(0f, 0f, 0f, 1f, 0f),
+            ),
+        )
         if (supportsBlur) {
             AsyncImage(
                 model = poster,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().softBlur(32.dp),
+                colorFilter = ungu,
+                alpha = 0.55f,
+                modifier = Modifier.fillMaxSize().softBlur(48.dp),
             )
         } else {
             // Android < 12 tidak punya blur GPU: minta gambar mungil lalu biarkan membesar halus.
@@ -446,20 +469,11 @@ private fun DetailBackdrop(poster: String?, listState: LazyListState) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 filterQuality = FilterQuality.Medium,
+                colorFilter = ungu,
+                alpha = 0.55f,
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to KyoraBackground.copy(alpha = 0.50f),
-                        0.45f to KyoraBackground.copy(alpha = 0.68f),
-                        1f to KyoraBackground,
-                    )
-                ),
-        )
     }
 }
 
