@@ -488,6 +488,7 @@ fun ChatScreen(
                         lawan?.avatarUrl ?: peerAvatar,
                         namaLawan,
                         size = 34.dp,
+                        userId = peerId,
                         frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                             peerId,
                             lawan?.avatarFrame,

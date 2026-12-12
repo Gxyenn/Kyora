@@ -385,6 +385,7 @@ fun ChatBubble(
                                 authorAvatar,
                                 authorName,
                                 size = 40.dp,
+                                userId = authorId,
                                 // Bingkai hanya digambar bila memang dipakai; catatan bersama
                                 // (termasuk "tanpa bingkai") menang atas data baris yang basi.
                                 frameStyle = kodeBingkaiUntuk(authorId, authorFrameStyle),

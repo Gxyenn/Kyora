@@ -499,6 +499,7 @@ private fun IdentityCard(
                     avatarUrl,
                     name,
                     size = 80.dp,
+                    userId = userId,
                     // Bingkai peringkat menang atas bingkai pilihan sendiri selama di top 3.
                     frameStyle = com.kyora.app.ui.components.kodeBingkaiUntuk(
                         userId,

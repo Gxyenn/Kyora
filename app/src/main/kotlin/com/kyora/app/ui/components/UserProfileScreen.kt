@@ -254,6 +254,7 @@ private fun ProfilIsi(
                         profile.avatarUrl,
                         profile.displayName,
                         size = 94.dp,
+                        userId = profile.id,
                         frameStyle = kodeBingkaiUntuk(profile.id, profile.avatarFrame),
                     )
                 }

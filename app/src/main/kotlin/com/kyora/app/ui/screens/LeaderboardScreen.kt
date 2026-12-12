@@ -819,6 +819,7 @@ private fun KartuPeringkat(
             avatarUrl = avatarUrl.ifBlank { null },
             name = nama,
             size = 46.dp,
+            userId = userId,
             frameStyle = bingkai,
         )
         Spacer(Modifier.width(10.dp))

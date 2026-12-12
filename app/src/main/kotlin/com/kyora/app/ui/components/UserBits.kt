@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +55,15 @@ fun UserAvatar(
     size: Dp = 40.dp,
     modifier: Modifier = Modifier,
     frameStyle: String? = null,
+    /** Id pemilik foto; dipakai untuk menentukan apakah GIF Google boleh bergerak (Premium). */
+    userId: String = "",
 ) {
+    // Foto profil Google bisa berupa GIF beranimasi. Hanya Premium/admin/Developer yang boleh
+    // menampilkannya bergerak; yang lain selalu mendapat bingkai pertamanya (gambar diam).
+    val bolehGerak = bolehGifAvatar(userId)
+    val urlTampil = remember(avatarUrl, bolehGerak) {
+        if (avatarUrl.isNullOrBlank() || bolehGerak) avatarUrl else urlAvatarStatis(avatarUrl)
+    }
     BingkaiAvatar(frameStyle = frameStyle, size = size, modifier = modifier) {
         Box(
             Modifier
@@ -65,7 +74,7 @@ fun UserAvatar(
         ) {
             if (!avatarUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = avatarUrl,
+                    model = urlTampil,
                     contentDescription = name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(size).clip(CircleShape),
@@ -90,6 +99,7 @@ fun UserAvatar(user: KyoraUser, size: Dp = 40.dp, modifier: Modifier = Modifier)
         size,
         modifier,
         kodeBingkaiUntuk(user.id, user.avatarFrame),
+        user.id,
     )
 
 @Composable
@@ -100,7 +110,31 @@ fun UserAvatar(author: CommentAuthor, size: Dp = 40.dp, modifier: Modifier = Mod
         size,
         modifier,
         kodeBingkaiUntuk(author.id, author.avatarFrame),
+        author.id,
     )
+
+/** Premium/admin/Developer boleh menampilkan foto GIF (mis. foto Google beranimasi). */
+@Composable
+fun bolehGifAvatar(userId: String): Boolean {
+    if (userId.isBlank()) return false
+    val repo = com.kyora.app.KyoraApplication.repo
+    if (repo.currentUser?.id == userId) return repo.punyaAksesPremium()
+    val c = com.kyora.app.data.ProfilLencana[userId] ?: return false
+    return c.developer || c.role == UserRole.ADMIN || adalahTagPremium(c.tag)
+}
+
+/**
+ * Ubah alamat foto Google menjadi versi **gambar diam** (JPEG, bingkai pertama) dengan
+ * menambahkan opsi `-rj`. Alamat lain dibiarkan apa adanya.
+ */
+fun urlAvatarStatis(url: String): String {
+    if (!url.contains("googleusercontent.com")) return url
+    val akhir = url.substringAfterLast('/')
+    val idx = akhir.indexOf('=')
+    if (idx < 0) return "$url=s256-c-rj"
+    if (akhir.substring(idx).contains("-rj")) return url
+    return url + "-rj"
+}
 
 /** Lencana **admin**: perisai bergradien biru dengan bintang putih. */
 @Composable
