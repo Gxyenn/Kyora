@@ -439,7 +439,7 @@ let skemaXpSiap: Promise<void> | null = null;
 /**
  * **Kyrstal** — mata uang Kyora (bentuk permata) untuk gacha Border (bingkai foto profil).
  * Didapat dari: (1) menonton — 100 Kyrstal tiap 1 level (1.000 XP tontonan), Premium otomatis
- * 3× karena XP-nya 3×; (2) membeli Premium — [KYRSTAL_PER_HARI_PREMIUM] per hari paket.
+ * 3× karena XP-nya 3×; (2) membeli Premium — bonus tetap per paket ([BONUS_KYRSTAL_PREMIUM]).
  * XP dari gift/giveaway TIDAK menghasilkan Kyrstal.
  */
 const SKEMA_KYRSTAL = `
@@ -482,7 +482,18 @@ function siapkanSkemaKyrstal(): Promise<void> {
 }
 
 const KYRSTAL_PER_1000_XP = 100;
-const KYRSTAL_PER_HARI_PREMIUM = 20;
+const KYRSTAL_PER_HARI_PREMIUM = 20; // hanya untuk APK lama; bonus sebenarnya: BONUS_KYRSTAL_PREMIUM
+/** Bonus Kyrstal membeli Premium, menurut lama paket (hari). Gift/giveaway tidak dapat. */
+const BONUS_KYRSTAL_PREMIUM: Array<[number, number]> = [
+  [7, 500],
+  [30, 1000],
+  [60, 3500],
+  [120, 6500],
+  [180, 10000],
+  [365, 20000],
+];
+const bonusKyrstalPremium = (hari: number): number =>
+  BONUS_KYRSTAL_PREMIUM.filter(([h]) => hari >= h).pop()?.[1] ?? 0;
 const HARGA_TARIK = 100;
 const HARGA_TARIK_10 = 1000;
 const PITY_EPIC = 10; // tiap 10 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
@@ -843,7 +854,7 @@ async function putuskanPremium(
     );
     if (!diubah.length) throw new Error("Akun pembeli tidak ditemukan");
     // Bonus Kyrstal pembelian Premium (gagal tidak membatalkan aktivasi).
-    await tambahKyrstal(String(r.user_id), hari * KYRSTAL_PER_HARI_PREMIUM).catch((e) =>
+    await tambahKyrstal(String(r.user_id), bonusKyrstalPremium(hari)).catch((e) =>
       console.error("[kyora] Kyrstal Premium gagal:", (e as Error).message)
     );
   } catch (err) {
