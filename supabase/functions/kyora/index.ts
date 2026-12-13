@@ -562,6 +562,10 @@ const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
 const KEMBALI_DUPLIKAT_1 = 80;
 // Harus jauh di bawah HARGA_TARIK_10, supaya koleksi penuh tidak bisa menghasilkan Kyrstal tanpa akhir.
 const KEMBALI_DUPLIKAT_10 = KEMBALI_DUPLIKAT_1 * 10; // tiap kembar dapat penuh
+/** Border Imortal (satu-satunya) — satu-satunya yang boleh punya warna kustom. */
+const ID_IMORTAL = "gi001";
+/** Token warna kustom Imortal di `avatar_frame`: empat warna heksadesimal 6 digit, dipisah "-". */
+const TOKEN_WARNA_IMORTAL = /^w=[0-9a-f]{6}(-[0-9a-f]{6}){3}$/;
 /** Hanya border baru: inilah isi gacha. */
 const SEMUA_BORDER_GACHA = new Set(Object.values(KOLAM_BORDER).flat());
 /** Boleh dipasang sebagai bingkai: border baru + border lama yang sudah dimiliki. */
@@ -2468,8 +2472,14 @@ const isDeveloperRow = (r: any): boolean =>
 const bingkaiSah = (u: any): string => {
   if (resolveRole(u?.email, u?.role) === "admin" || isDeveloperRow(u)) return String(u?.avatar_frame ?? "");
   // Pengguna biasa: hanya border hasil gacha Kyrstal (dipasang lewat /kyrstal/equip, yang cek kepemilikan).
-  const f = String(u?.avatar_frame ?? "").trim().toLowerCase();
-  return SEMUA_BORDER_BISA_DIPASANG.has(f) ? f : "";
+  const [dasar, ...sisa] = String(u?.avatar_frame ?? "").trim().toLowerCase().split(",").map((x) => x.trim());
+  if (!SEMUA_BORDER_BISA_DIPASANG.has(dasar)) return "";
+  // Imortal boleh membawa warna kustom: `gi001,w=RRGGBB-RRGGBB-RRGGBB-RRGGBB`. Token lain dibuang.
+  if (dasar === ID_IMORTAL) {
+    const w = sisa.find((t) => TOKEN_WARNA_IMORTAL.test(t));
+    if (w) return `${dasar},${w}`;
+  }
+  return dasar;
 };
 
 /** Email yang berhak menjadi admin karena diatur di sisi server (bukan karena klaim klien). */
@@ -6299,13 +6309,19 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           : await rows(`user_borders?select=border_id&user_id=eq.${enc(me.sub)}&border_id=eq.${enc(id)}&limit=1`);
         if (!punya.length) return fail(403, "Kamu belum punya border ini");
       }
+      // Warna kustom hanya untuk Imortal: tepat 4 warna heksadesimal; selain itu diabaikan.
+      let kode = id;
+      if (id === ID_IMORTAL && Array.isArray(payload.warna) && payload.warna.length === 4) {
+        const w = payload.warna.map((x: unknown) => String(x ?? "").trim().toLowerCase().replace(/^#/, ""));
+        if (w.every((x: string) => /^[0-9a-f]{6}$/.test(x))) kode = `${id},w=${w.join("-")}`;
+      }
       const baris = await rows(`users?id=eq.${enc(me.sub)}`, {
         method: "PATCH",
         headers: REPR,
-        body: JSON.stringify({ avatar_frame: id }),
+        body: JSON.stringify({ avatar_frame: kode }),
       });
       if (!baris.length) return fail(404, "Profil tidak ditemukan");
-      return ok({ ok: true, style: id });
+      return ok({ ok: true, style: kode });
     }
 
     if (path === "/xp" && method === "GET") {

@@ -880,9 +880,10 @@ class KyoraRepo(context: Context) {
     }
 
     /** Pasang/lepas border koleksi Kyrstal sebagai bingkai foto (berlaku untuk semua pengguna). */
-    suspend fun pasangBorder(id: String): Result<Unit> {
+    suspend fun pasangBorder(id: String, warnaHex: List<String>? = null): Result<Unit> {
         val user = currentUser ?: return Result.failure(ApiException("Belum login"))
-        return cloud.kyrstalPasang(id).map { currentUser = user.copy(avatarFrame = id) }
+        val kode = if (warnaHex != null && id.isNotBlank()) "$id,w=${warnaHex.joinToString("-")}" else id
+        return cloud.kyrstalPasang(id, warnaHex).map { currentUser = user.copy(avatarFrame = kode) }
     }
 
     /* --------------------------------------------------------------- lewati intro ---- */
