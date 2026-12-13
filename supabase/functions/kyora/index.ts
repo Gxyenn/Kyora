@@ -6008,7 +6008,13 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const c = await rows(`episode_comments?select=id&user_id=eq.${enc(String(u.id))}&limit=1000`);
         komentar = c.length;
       } catch { /* statistik bersifat tambahan */ }
+      // Jumlah teman; -1 bila gagal dihitung (aplikasi menampilkan "-").
+      let teman = -1;
+      try {
+        teman = (await idTeman(String(u.id))).size;
+      } catch { /* statistik bersifat tambahan */ }
       return ok({
+        friends: teman,
         id: u.id,
         public_id: u.public_id ?? "",
         email: bolehEmail ? (u.email ?? "") : "",

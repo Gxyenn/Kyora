@@ -229,7 +229,9 @@ private fun ProfilIsi(
                 ) {
                     Icon(KyoraIcons.ArrowBack, contentDescription = "Kembali", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
-                Row(
+                // Saat online tidak ditampilkan apa-apa; hanya waktu terakhir dilihat saat offline.
+                val dilihat = waktuRingkas(profile.lastSeenAt)
+                if (!profile.online && dilihat.isNotBlank()) Row(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(14.dp)
@@ -238,10 +240,10 @@ private fun ProfilIsi(
                         .padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TitikStatus(profile.online)
+                    TitikStatus(false)
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (profile.online) "Online" else waktuRingkas(profile.lastSeenAt).ifBlank { "Offline" },
+                        "Terakhir dilihat " + if (dilihat == "baru saja") dilihat else "$dilihat lalu",
                         color = Color.White,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -311,6 +313,18 @@ private fun ProfilIsi(
                 Spacer(Modifier.height(8.dp))
                 KyoraIdChip(profile.publicId, fontSize = 9f)
             }
+            if (profile.createdAt > 0L) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(KyoraIcons.CalendarMonth, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Bergabung ${tanggalRingkas(profile.createdAt)} · $hariBergabung hari",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
 
             Column(
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 16.dp),
@@ -319,20 +333,25 @@ private fun ProfilIsi(
                 if (pasangan != null) {
                     KartuPasangan(profile, pasangan) { onOpenAffinityProfile(pasangan.userId) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    KartuAngka(KyoraIcons.Comment, "${profile.comments}", "Komentar", Modifier.weight(1f))
-                    KartuAngka(KyoraIcons.CalendarMonth, hariBergabung, "Hari bergabung", Modifier.weight(1f))
-                }
-                Row(
+                // Satu panel, kolom sama lebar, supaya tidak ada kartu yang tingginya berbeda.
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
                         .background(ISIAN_PROFIL)
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    AngkaRingkas(xp?.let { "${XpStore.level(it)}" } ?: "-", "LEVEL", Modifier.weight(1f))
-                    AngkaRingkas(xp?.toString() ?: "-", "EXP", Modifier.weight(1f))
-                    AngkaRingkas(if (affinity?.visible == true) "${hubungan.size}" else "-", "HUBUNGAN", Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth()) {
+                        AngkaRingkas(if (profile.friends >= 0) "${profile.friends}" else "-", "TEMAN", Modifier.weight(1f))
+                        AngkaRingkas(if (affinity?.visible == true) "${hubungan.size}" else "-", "HUBUNGAN", Modifier.weight(1f))
+                        AngkaRingkas("${profile.comments}", "KOMENTAR", Modifier.weight(1f))
+                    }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(ISIAN_PROFIL))
+                    Row(Modifier.fillMaxWidth()) {
+                        AngkaRingkas(xp?.let { "${XpStore.level(it)}" } ?: "-", "LEVEL", Modifier.weight(1f))
+                        AngkaRingkas(xp?.toString() ?: "-", "EXP", Modifier.weight(1f))
+                    }
                 }
                 if (isSelf) {
                     TombolUtama("Edit Profil", KyoraIcons.Edit, Modifier.fillMaxWidth(), onEditProfile)
@@ -414,25 +433,18 @@ private fun ProfilIsi(
                     onEnd = onAffinityEnd,
                     onOpenProfile = onOpenAffinityProfile,
                 )
-                Spacer(Modifier.height(12.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(PERMUKAAN_PROFIL)
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (isSelf && profile.email.isNotBlank()) {
+                if (isSelf && profile.email.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(PERMUKAAN_PROFIL)
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                    ) {
                         ProfileFact(KyoraIcons.Notif, "Email", profile.email)
                     }
-                    ProfileFact(KyoraIcons.CalendarMonth, "Bergabung", tanggalRingkas(profile.createdAt))
-                    ProfileFact(
-                        KyoraIcons.History,
-                        "Terakhir terlihat",
-                        if (profile.online) "Sedang online" else waktuRingkas(profile.lastSeenAt).ifBlank { "belum tercatat" },
-                    )
                 }
             } else {
                 AktivitasProfilSection(
@@ -499,26 +511,6 @@ private fun KartuPasangan(profile: PublicProfile, pasangan: AffinityEntry, onCli
                 Text("$hari", color = pink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text("HARI", color = pink, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             }
-        }
-    }
-}
-
-@Composable
-private fun KartuAngka(ikon: ImageVector, nilai: String, label: String, modifier: Modifier) {
-    Row(
-        modifier.clip(RoundedCornerShape(20.dp)).background(ISIAN_PROFIL).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).background(KyoraPrimary.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(ikon, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(17.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(nilai, color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(label, color = KyoraMutedForeground, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 2)
         }
     }
 }

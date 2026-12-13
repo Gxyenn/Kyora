@@ -727,6 +727,8 @@ data class PublicProfile(
     /** Sedang online (dihitung server dari ping terakhir). */
     val online: Boolean = false,
     val comments: Int = 0,
+    /** Jumlah teman; -1 = belum diketahui. */
+    val friends: Int = -1,
     /** ID publik (1–9 digit) yang bisa dibagikan/dicari. */
     val publicId: String = "",
 ) {
@@ -886,6 +888,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         lastSeenAt = o.optLong("last_seen_at", 0L),
         online = o.optBoolean("online", false),
         comments = o.optInt("comments", 0),
+        friends = o.optInt("friends", -1),
         publicId = o.optString("public_id"),
     )
 }
