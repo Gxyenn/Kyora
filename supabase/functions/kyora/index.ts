@@ -8398,8 +8398,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           mine: Number(g.diklaim) === 1,
           own: g.from_id === aku,
           ended: Number(g.closed) === 1 || String(g.expires_at) < sekarang,
-          // "Kena limit" hanya bila jatah hari ini benar-benar habis, bukan karena gift ini lebih besar dari sisanya.
-          full: !!aku && diterima >= GIFT_BATAS_KLAIM_HARI,
+          // Selalu false: APK lama (< 2.82.3) menampilkan teks "Premium-mu sudah 30 hari atau lebih" (keliru)
+          // bila true, dan teksnya tidak bisa diubah dari server. Batasnya tetap ditegakkan di `klaimGift`,
+          // yang mengirim pesan yang benar saat tombol klaim diketuk.
+          full: false,
           received_today: diterima,
           message: String(g.message ?? ""),
           // Sisa waktu (bukan jam server) supaya jam HP yang meleset tidak mengganggu timer.
