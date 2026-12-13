@@ -246,7 +246,6 @@ fun LampiranPreview(
  *  • **Keterangan** menyatu di bawah foto, di dalam gelembung yang sama.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChatBubble(
     pesanId: String,
