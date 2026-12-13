@@ -30,6 +30,9 @@ data class HasilXp(val tambah: Int, val total: Long, val dariGift: Boolean = fal
 object XpStore {
     const val XP_PER_LEVEL = 1000L
 
+    /** Kyrstal untuk PEMBERI tiap level dari bonus gift/giveaway (sama dengan `KYRSTAL_PER_LEVEL_GIFT` di server). */
+    const val KYRSTAL_PER_LEVEL_GIFT = 50
+
     /** 100 XP per menit tonton (sama dengan fungsi `kyora_add_xp` di server). */
     const val XP_PER_MENIT = 100L
     private const val MIN_DETIK_POPUP = 60
@@ -106,7 +109,8 @@ object XpStore {
                 val total = m[uid] ?: return@onSuccess
                 peta[uid] = total
                 diambil[uid] = System.currentTimeMillis()
-                val hasil = HasilXp(bonus.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), total, dariGift = true)
+                val kyrstal = ((bonus / XP_PER_LEVEL) * KYRSTAL_PER_LEVEL_GIFT).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val hasil = HasilXp(bonus.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), total, dariGift = true, kyrstal = kyrstal)
                 if (hasil.naikLevel && (repo.popupLevel || repo.popupXp)) popup = hasil
             }
         }

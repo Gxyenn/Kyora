@@ -615,8 +615,8 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
     val warna = t.warna
     val masuk = remember(hasil) { Animatable(0f) }
     val pancar = remember(hasil) { Animatable(0f) }
-    // Tambahan Kyrstal dari naik level (hanya dari tontonan; giveaway/gift tidak memberi Kyrstal).
-    val adaKyrstal = hasil.kyrstal > 0 && !hasil.dariGift
+    // Tambahan Kyrstal dari naik level: tontonan (100/level) maupun bonus gift/giveaway (50/level).
+    val adaKyrstal = hasil.kyrstal > 0
     val kyrstalMuncul = remember(hasil) { Animatable(0f) }
     val kyrstalHitung = remember(hasil) { Animatable(0f) }
     LaunchedEffect(hasil) {
