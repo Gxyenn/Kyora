@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.KyrstalInfo
-import com.kyora.app.ui.components.GayaBingkaiAvatar
+import com.kyora.app.ui.components.namaBingkai
 import com.kyora.app.ui.components.kilapAnime
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
@@ -49,12 +49,15 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
             .onFailure { pesan = it.message ?: "Tidak bisa memuat border" }
     }
 
-    val punya = info?.kolam?.filter { it.dimiliki }.orEmpty()
+    // Paling langka di atas. Pratinjau digambar diam dan ditampilkan bertahap supaya koleksi
+    // yang besar (ratusan border) tetap ringan.
+    val punya = info?.kolam?.filter { it.dimiliki }?.sortedByDescending { it.raritas.ordinal }.orEmpty()
+    var tampil by remember { mutableStateOf(30) }
     if (info != null && punya.isEmpty()) {
         Text("Belum ada border. Summon untuk mengoleksi border.", color = KyoraMutedForeground, fontSize = 12.sp)
     }
     Column(Modifier.fillMaxWidth()) {
-        punya.chunked(3).forEach { baris ->
+        punya.take(tampil).chunked(3).forEach { baris ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 baris.forEach { b ->
                     val dipakai = terpasang == b.id
@@ -76,19 +79,38 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
                             .padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.height(64.dp), contentAlignment = Alignment.Center) { PratinjauBorder(b.id, 40.dp) }
+                        Box(Modifier.height(64.dp), contentAlignment = Alignment.Center) { PratinjauBorder(b.id, 40.dp, animasi = false) }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            GayaBingkaiAvatar.entries.firstOrNull { it.id == b.id }?.nama ?: b.id,
+                            namaBingkai(b.id),
                             color = KyoraForeground,
                             fontSize = 11.sp,
                             maxLines = 1,
                         )
+                        Text(b.raritas.label, color = warnaTingkat(b.raritas), fontSize = 9.5.sp, maxLines = 1)
                     }
                 }
                 repeat(3 - baris.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
+    if (punya.size > tampil) {
+        Text(
+            "Tampilkan lebih banyak (${punya.size - tampil})",
+            color = KyoraPrimary,
+            fontSize = 12.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().clickable { tampil += 30 }.padding(vertical = 10.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
     pesan?.let { Text(it, color = KyoraMutedForeground, fontSize = 12.sp) }
+}
+
+private fun warnaTingkat(r: com.kyora.app.data.RaritasBorder): androidx.compose.ui.graphics.Color = when (r) {
+    com.kyora.app.data.RaritasBorder.BASIC -> androidx.compose.ui.graphics.Color(0xFF9CA3C7)
+    com.kyora.app.data.RaritasBorder.LANGKA -> androidx.compose.ui.graphics.Color(0xFF4ADE80)
+    com.kyora.app.data.RaritasBorder.SUPER_LANGKA -> androidx.compose.ui.graphics.Color(0xFF5EA8FF)
+    com.kyora.app.data.RaritasBorder.EPIK -> androidx.compose.ui.graphics.Color(0xFFB06BFF)
+    com.kyora.app.data.RaritasBorder.LEGENDARIS -> androidx.compose.ui.graphics.Color(0xFFFFC53D)
 }

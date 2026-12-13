@@ -58,7 +58,8 @@ import com.kyora.app.data.HasilTarik
 import com.kyora.app.data.KyrstalInfo
 import com.kyora.app.data.RaritasBorder
 import com.kyora.app.ui.components.BannerGacha
-import com.kyora.app.ui.components.GayaBingkaiAvatar
+import com.kyora.app.ui.components.KatalogBorderGacha
+import com.kyora.app.ui.components.namaBingkai
 import com.kyora.app.ui.components.IkonKyrstal
 import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.SuaraGacha
@@ -66,11 +67,7 @@ import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.formatAngka
 import com.kyora.app.ui.components.kilapAnime
 import com.kyora.app.ui.components.kyoraAmbientGlow
-import com.kyora.app.ui.theme.KyoraCard
-import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
-import com.kyora.app.ui.theme.KyoraSecondary
-import com.kyora.app.ui.theme.KyoraSheetSurface
 import com.kyora.app.ui.theme.KyoraPrimary
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -87,8 +84,7 @@ private fun warnaRaritas(r: RaritasBorder): Color = when (r) {
 private fun persen(x: Double): String =
     String.format(java.util.Locale("id", "ID"), "%.2f", x).trimEnd('0').trimEnd(',')
 
-private fun namaBorder(id: String): String =
-    GayaBingkaiAvatar.entries.firstOrNull { it.id == id }?.nama ?: id
+private fun namaBorder(id: String): String = namaBingkai(id)
 
 /**
  * **Toko Kyrstal** — saldo Kyrstal dan gacha Border (koleksi ada di Pengaturan profil).
@@ -159,7 +155,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
     ) {
         item {
             KyoraPageTitle(
-                title = "Summon Border",
+                title = "Gacha Border",
                 ringkas = true,
                 onBack = onBack,
             )
@@ -180,23 +176,23 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
 
         // ── Saldo ───────────────────────────────────────────────────────────────────────────
         item {
-            Row(
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(KyoraCard, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .background(Brush.verticalGradient(listOf(Color(0xFF231F45), Color(0xFF17152A))), RoundedCornerShape(22.dp))
+                    .padding(vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                IkonKyrstal(26.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    if (data.takTerbatas) "∞" else formatAngka(data.saldo),
-                    color = KyoraForeground,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.weight(1f))
-                Text("Kyrstal", color = KyoraMutedForeground, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IkonKyrstal(38.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (data.takTerbatas) "∞" else formatAngka(data.saldo),
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Black,
+                    )
+                }
             }
         }
 
@@ -204,19 +200,23 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 BannerGacha(mengisi = mengisi, meledak = meledak, warnaLedak = warnaLedak)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 val bebas = data.takTerbatas
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TombolTarik("1x", false, data.hargaTarik, bebas, (bebas || data.saldo >= data.hargaTarik) && !sibuk, Modifier.weight(1f)) { tarik(1) }
-                    TombolTarik("10x", true, data.hargaTarik10, bebas, (bebas || data.saldo >= data.hargaTarik10) && !sibuk, Modifier.weight(1f)) { tarik(10) }
+                    TombolTarik("Summon 1x", false, data.hargaTarik, bebas, (bebas || data.saldo >= data.hargaTarik) && !sibuk, Modifier.weight(1f)) { tarik(1) }
+                    TombolTarik("Summon 10x", true, data.hargaTarik10, bebas, (bebas || data.saldo >= data.hargaTarik10) && !sibuk, Modifier.weight(1f)) { tarik(10) }
                 }
                 if (!bebas && data.saldo < data.hargaTarik) {
                     Text(
-                        "Kyrstal tidak cukup, butuh minimal ${data.hargaTarik}",
-                        color = KyoraMutedForeground,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+                        "Kyrstal tidak cukup (minimal ${data.hargaTarik})",
+                        color = Color(0xFFFFD98A),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .fillMaxWidth()
+                            .background(Color(0xFF3A2A0E), RoundedCornerShape(50))
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
                     )
                 }
                 Row(Modifier.padding(top = 6.dp)) {
@@ -230,17 +230,17 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
 
         // ── Koleksi ─────────────────────────────────────────────────────────────────────────
         item {
-            val jumlah = data.kolam.count { it.dimiliki }
+            val jumlah = data.kolam.count { it.dimiliki && KatalogBorderGacha.cari(it.id) != null }
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Koleksi Border", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Koleksi Border", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        "$jumlah",
-                        color = KyoraPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(KyoraPrimary.copy(alpha = 0.16f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
+                        "$jumlah/${KatalogBorderGacha.total}",
+                        color = Color(0xFF67E8F9),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.background(Color(0x3367E8F9), RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 4.dp),
                     )
                     Spacer(Modifier.weight(1f))
                     TautanKecil("Refresh") { muatUlang++ }
@@ -301,7 +301,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                 }
             }
             Text(
-                "Border tersimpan di Pengaturan profil",
+                "Border tersimpan di koleksi",
                 color = Color(0xFFC9C4F0),
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,
@@ -322,17 +322,21 @@ private fun PopupKristal(judul: String, onTutup: () -> Unit, isi: @Composable ()
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = muncul.value; scaleY = muncul.value }
-                .background(KyoraSheetSurface, RoundedCornerShape(24.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF282352), Color(0xFF191731), Color(0xFF131219))), RoundedCornerShape(28.dp))
+                .kilapAnime(28.dp)
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IkonKyrstal(36.dp)
+            IkonKyrstal(46.dp)
             Text(
-                judul,
-                color = KyoraForeground,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+                judul.uppercase(),
+                style = TextStyle(
+                    brush = Brush.verticalGradient(listOf(Color.White, Color(0xFF958CFF))),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp,
+                ),
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -397,34 +401,49 @@ private fun TautanKecil(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TombolTarik(label: String, utama: Boolean, harga: Int, bebas: Boolean, aktif: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Row(
+private fun TombolTarik(label: String, emas: Boolean, harga: Int, bebas: Boolean, aktif: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val kilap by rememberInfiniteTransition(label = "tombol").animateFloat(
+        -1f, 2f, infiniteRepeatable(tween(2_600, easing = LinearEasing)), label = "kilap",
+    )
+    val warna = if (emas) listOf(Color(0xFF958CFF), Color(0xFF5B52E8))
+    else listOf(Color(0xFF322D5E), Color(0xFF211E3F))
+    val teks = Color.White
+    Column(
         modifier
             .alpha(if (aktif) 1f else 0.45f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (utama) KyoraPrimary else KyoraSecondary)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(warna))
+            .drawWithContent {
+                drawContent()
+                val x = size.width * kilap
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                        Offset(x, 0f), Offset(x + size.width * 0.35f, size.height),
+                    ),
+                )
+            }
             .clickable(enabled = aktif, onClick = onClick)
-            .padding(vertical = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(8.dp))
-        IkonKyrstal(14.dp)
-        Spacer(Modifier.width(3.dp))
-        Text(
-            if (bebas) "Gratis" else formatAngka(harga.toLong()),
-            color = Color.White.copy(alpha = 0.85f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Text(label.uppercase(), color = teks, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        Spacer(Modifier.height(5.dp))
+        Row(
+            Modifier.background(Color(0x66000000), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IkonKyrstal(16.dp)
+            Spacer(Modifier.width(4.dp))
+            Text(if (bebas) "Gratis" else if (harga >= 1000 && harga % 1000 == 0) "${harga / 1000}K" else formatAngka(harga.toLong()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 /** Foto profil sendiri dengan border [id] terpasang — dipakai sebagai pratinjau. */
 @Composable
-internal fun PratinjauBorder(id: String, ukuran: Dp) {
+internal fun PratinjauBorder(id: String, ukuran: Dp, animasi: Boolean = true) {
     val user = KyoraApplication.repo.currentUser
-    UserAvatar(user?.avatarUrl, user?.displayName ?: "Kamu", ukuran, Modifier, id, "")
+    UserAvatar(user?.avatarUrl, user?.displayName ?: "Kamu", ukuran, Modifier, id, "", animasi = animasi)
 }
 

@@ -56,6 +56,8 @@ fun UserAvatar(
     frameStyle: String? = null,
     /** Id pemilik foto; dipakai untuk menentukan apakah GIF Google boleh bergerak (Premium). */
     userId: String = "",
+    /** `false` = bingkai digambar diam (untuk daftar panjang). */
+    animasi: Boolean = true,
 ) {
     // Foto profil Google bisa berupa GIF beranimasi. Hanya Premium/admin/Developer yang boleh
     // menampilkannya bergerak; yang lain selalu mendapat bingkai pertamanya (gambar diam).
@@ -63,7 +65,7 @@ fun UserAvatar(
     val urlTampil = remember(avatarUrl, bolehGerak) {
         if (avatarUrl.isNullOrBlank() || bolehGerak) avatarUrl else urlAvatarStatis(avatarUrl)
     }
-    BingkaiAvatar(frameStyle = frameStyle, size = size, modifier = modifier) {
+    BingkaiAvatar(frameStyle = frameStyle, size = size, modifier = modifier, animasi = animasi) {
         Box(
             Modifier
                 .size(size)

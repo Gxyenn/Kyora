@@ -51,16 +51,16 @@ enum class Partikel { KERLIP, KOMET, BARA, GELEMBUNG, KELOPAK, HATI, DAUN, PETIR
 enum class Cincin { POLOS, GANDA, SEGMEN, GELOMBANG, API, DURI, BUNGA, LAUREL }
 
 enum class GayaBingkaiAvatar(
-    val id: String,
-    val nama: String,
-    val warna: List<Color>,
-    val sayap: Sayap = Sayap.TANPA,
-    val atas: Atas = Atas.TANPA,
-    val partikel: Partikel = Partikel.KERLIP,
-    val cincin: Cincin = Cincin.POLOS,
+    override val id: String,
+    override val nama: String,
+    override val warna: List<Color>,
+    override val sayap: Sayap = Sayap.TANPA,
+    override val atas: Atas = Atas.TANPA,
+    override val partikel: Partikel = Partikel.KERLIP,
+    override val cincin: Cincin = Cincin.POLOS,
     /** `true` = hanya Developer yang boleh memakai (Admin hanya bisa melihat). */
-    val khususDev: Boolean = false,
-) {
+    override val khususDev: Boolean = false,
+) : GayaBingkai {
     CINCIN("ring", "Royal", listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFFA5B4FC)), atas = Atas.MAHKOTA, cincin = Cincin.GANDA),
     GLOW("glow", "Plasma", listOf(Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFFE879F9)), partikel = Partikel.KOMET, cincin = Cincin.GELOMBANG),
     AURORA("aurora", "Aurora", listOf(Color(0xFF22D3EE), Color(0xFFA78BFA), Color(0xFF34D399)), sayap = Sayap.BULU),
@@ -121,10 +121,13 @@ fun sayapDisembunyikan(kode: String?): Boolean =
     kode.orEmpty().lowercase().split(",").any { it.trim() == TANPA_SAYAP }
 
 /** Bingkai yang aktif dari sebuah kode tersimpan (`""`/tidak dikenal → tidak ada). */
-fun bingkaiAvatarAktif(kode: String?): GayaBingkaiAvatar? =
+fun bingkaiAvatarAktif(kode: String?): GayaBingkai? =
     (kode ?: "").trim().lowercase()
         .split(",")
-        .firstNotNullOfOrNull { id -> GayaBingkaiAvatar.entries.firstOrNull { it.id == id.trim() } }
+        .firstNotNullOfOrNull { id ->
+            val k = id.trim()
+            GayaBingkaiAvatar.entries.firstOrNull { it.id == k } ?: KatalogBorderGacha.cari(k)
+        }
 
 /** Papan skor pemilik tag peringkat: Leaderboard **Level**, **Donatur**, atau **Giveaway**. */
 enum class PapanPeringkat { LEVEL, DONATUR, GIVEAWAY }
@@ -145,7 +148,7 @@ fun kodeBingkaiUntuk(id: String, cadangan: String?): String? {
 /** Alat gambar satu bingkai. [r] radius foto, [t] waktu 0..1; semua ukuran diturunkan dari [r]. */
 private class Pelukis(
     private val d: DrawScope,
-    private val gaya: GayaBingkaiAvatar,
+    private val gaya: GayaBingkai,
     private val r: Float,
     private val t: Float,
     private val tanpaSayap: Boolean,

@@ -488,8 +488,29 @@ const HARGA_TARIK_10 = 1000;
 const PITY_EPIC = 10; // tiap 10 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
 
 type RaritasBorder = "basic" | "langka" | "super" | "epik" | "legendaris";
-/** Kolam gacha = bingkai foto non-Developer di aplikasi (id sama dengan GayaBingkaiAvatar). */
-const KOLAM_BORDER: Record<RaritasBorder, string[]> = {
+/**
+ * Kolam gacha = **500 border baru** (id `gb001`, `gl001`, … — gayanya dibuat di aplikasi,
+ * `KatalogBorderGacha`; jumlah dan urutan di sini harus sama dengan di sana).
+ * Bingkai lama bawaan aplikasi (`BORDER_LAMA`) TIDAK PERNAH masuk gacha.
+ */
+const ISI_KOLAM: Record<RaritasBorder, [string, number]> = {
+  basic: ["gb", 200],
+  langka: ["gl", 140],
+  super: ["gs", 90],
+  epik: ["ge", 50],
+  legendaris: ["gx", 20],
+};
+const KOLAM_BORDER = Object.fromEntries(
+  (Object.keys(ISI_KOLAM) as RaritasBorder[]).map((r) => {
+    const [awalan, n] = ISI_KOLAM[r];
+    return [r, Array.from({ length: n }, (_, i) => `${awalan}${String(i + 1).padStart(3, "0")}`)];
+  }),
+) as Record<RaritasBorder, string[]>;
+/**
+ * Border lama yang dulu ada di gacha. Sekarang di luar gacha, tetapi yang sudah telanjur dimiliki
+ * pengguna tetap tampil di koleksinya dan tetap bisa dipasang.
+ */
+const BORDER_LAMA: Record<RaritasBorder, string[]> = {
   basic: ["ring", "glow", "neon", "kilau", "gradien", "denyut", "daun"],
   langka: ["samudra", "sakura", "segmen", "kucing", "cinta"],
   super: ["aurora", "petir", "orbit", "es", "perak"],
@@ -508,9 +529,10 @@ const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
 const KEMBALI_DUPLIKAT_1 = 50;
 // Harus jauh di bawah HARGA_TARIK_10, supaya koleksi penuh tidak bisa menghasilkan Kyrstal tanpa akhir.
 const KEMBALI_DUPLIKAT_10 = 150;
+/** Hanya border baru: inilah isi gacha. */
 const SEMUA_BORDER_GACHA = new Set(Object.values(KOLAM_BORDER).flat());
-const raritasDari = (id: string): RaritasBorder | null =>
-  (Object.keys(KOLAM_BORDER) as RaritasBorder[]).find((r) => KOLAM_BORDER[r].includes(id)) ?? null;
+/** Boleh dipasang sebagai bingkai: border baru + border lama yang sudah dimiliki. */
+const SEMUA_BORDER_BISA_DIPASANG = new Set([...SEMUA_BORDER_GACHA, ...Object.values(BORDER_LAMA).flat()]);
 
 const acak = (): number => crypto.getRandomValues(new Uint32Array(1))[0] / 4_294_967_296;
 
@@ -2354,7 +2376,7 @@ const bingkaiSah = (u: any): string => {
   if (resolveRole(u?.email, u?.role) === "admin" || isDeveloperRow(u)) return String(u?.avatar_frame ?? "");
   // Pengguna biasa: hanya border hasil gacha Kyrstal (dipasang lewat /kyrstal/equip, yang cek kepemilikan).
   const f = String(u?.avatar_frame ?? "").trim().toLowerCase();
-  return SEMUA_BORDER_GACHA.has(f) ? f : "";
+  return SEMUA_BORDER_BISA_DIPASANG.has(f) ? f : "";
 };
 
 /** Email yang berhak menjadi admin karena diatur di sisi server (bukan karena klaim klien). */
@@ -6042,9 +6064,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         per_level: KYRSTAL_PER_1000_XP,
         premium_per_hari: KYRSTAL_PER_HARI_PREMIUM,
         peluang: PELUANG_BORDER.map(([r, p]) => ({ raritas: r, persen: Math.round(p * 1000) / 10, kembali: KEMBALI_DUPLIKAT_1, kembali_10: KEMBALI_DUPLIKAT_10 })),
-        kolam: (Object.keys(KOLAM_BORDER) as RaritasBorder[]).flatMap((r) =>
-          KOLAM_BORDER[r].map((id) => ({ id, raritas: r, jumlah: jumlah.get(id) ?? 0 }))
-        ),
+        kolam: (Object.keys(KOLAM_BORDER) as RaritasBorder[]).flatMap((r) => [
+          ...KOLAM_BORDER[r].map((id) => ({ id, raritas: r, jumlah: jumlah.get(id) ?? 0 })),
+          // Border lama: tidak ada di gacha, hanya ditampilkan bila sudah dimiliki.
+          ...BORDER_LAMA[r].filter((id) => (jumlah.get(id) ?? 0) > 0).map((id) => ({ id, raritas: r, jumlah: jumlah.get(id) ?? 0 })),
+        ]),
       });
     }
 
@@ -6101,7 +6125,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(payload.id ?? "").trim().toLowerCase();
       if (id) {
-        if (!SEMUA_BORDER_GACHA.has(id)) return fail(400, "Border tidak dikenal");
+        if (!SEMUA_BORDER_BISA_DIPASANG.has(id)) return fail(400, "Border tidak dikenal");
         const punya = await rows(`user_borders?select=border_id&user_id=eq.${enc(me.sub)}&border_id=eq.${enc(id)}&limit=1`);
         if (!punya.length) return fail(403, "Kamu belum punya border ini");
       }
