@@ -113,7 +113,7 @@ object KoordinatorKepak {
         if (!siap) return
         terakhirMs = sekarang
         // Volume nyaris seragam (pratinjau besar vs foto kecil di chat) supaya pratinjau = aslinya.
-        val volume = (0.7f + 0.2f * (saya.ukuranDp / 100f)).coerceIn(0.7f, 0.9f)
+        val volume = (0.25f + 0.1f * (saya.ukuranDp / 100f)).coerceIn(0.25f, 0.35f)
         pool?.play(sampel, volume, volume, 1, 0, 1f)
     }
 }
