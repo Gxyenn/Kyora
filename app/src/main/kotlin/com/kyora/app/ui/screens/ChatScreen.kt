@@ -577,6 +577,7 @@ fun ChatScreen(
                         createdAt = item.createdAt,
                         dariAku = dariAku,
                         replyId = item.replyId,
+                        replyName = kutipan?.fromName.orEmpty(),
                         replyPreview = kutipan?.let { cuplikan(it) } ?: item.replyPreview,
                         replyIsFoto = kutipan?.images?.isNotEmpty() == true,
                         tersorot = sorotId == item.id,

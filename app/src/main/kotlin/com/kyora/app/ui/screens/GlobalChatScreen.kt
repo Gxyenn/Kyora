@@ -721,6 +721,7 @@ fun GlobalChatScreen(
                             dariAku = dariAku,
                             tampilkanIdentitas = sebelum?.userId != m.userId,
                             replyId = if (m.deleted) "" else m.replyId,
+                            replyName = kutipan?.author?.displayName.orEmpty(),
                             replyPreview = kutipan?.let { cuplikanGlobal(it) } ?: m.replyPreview.ifBlank { "Pesan" },
                             replyIsFoto = (kutipan?.images?.isNotEmpty() == true) || (kutipan == null && m.replyIsFoto),
                             tersorot = sorotId == m.id,

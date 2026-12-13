@@ -263,7 +263,7 @@ fun ChatDock(content: @Composable androidx.compose.foundation.layout.ColumnScope
             .fillMaxWidth()
             .shadow(14.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(bentuk)
-            .background(com.kyora.app.ui.theme.KyoraSecondary)
+            .background(Color(0xF71C1B26))
             .padding(6.dp),
         content = content,
     )

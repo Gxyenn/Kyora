@@ -4,6 +4,7 @@
 
 package com.kyora.app.ui.components
 
+import androidx.compose.foundation.layout.FlowRow
 import com.kyora.app.ui.theme.KyoraGold
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -245,6 +246,7 @@ fun LampiranPreview(
  *  • **Keterangan** menyatu di bawah foto, di dalam gelembung yang sama.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChatBubble(
     pesanId: String,
@@ -271,6 +273,8 @@ fun ChatBubble(
     deleted: Boolean = false,
     deletedLabel: String = "Pesan dihapus",
     replyId: String = "",
+    /** Nama penulis pesan yang dibalas; kosong bila pesannya tidak ada di daftar. */
+    replyName: String = "",
     /** Cuplikan pesan yang dibalas (teksnya). Kosong = tidak ada kutipan. */
     replyPreview: String = "",
     /** Benar bila pesan yang dibalas berupa foto → kutipan menampilkan ikon, bukan gambarnya. */
@@ -412,47 +416,6 @@ fun ChatBubble(
                 .padding(start = if (dariAku) 32.dp else 0.dp, end = if (dariAku) 0.dp else 32.dp),
             horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
         ) {
-            // Nama + #id di baris pertama, lencana di baris sendiri supaya tidak memanjang.
-            if (tampilkanIdentitas) {
-                Column(
-                    Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onOpenAuthor() },
-                    horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
-                ) {
-                    NamaBercentang(
-                        name = authorName,
-                        centang = warnaCentang(authorIsOwner, authorRole, authorTag, authorDevTagStyle, authorAdminTagStyle, authorId),
-                        color = KyoraMutedForeground,
-                        fontSize = 14f,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    // Di dalam chat: nama / #id / level / badge menurun, rapat, rata ke sisi pengirim.
-                    Column(
-                        modifier = Modifier.padding(top = 1.5.dp),
-                        horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(1.5.dp),
-                    ) {
-                        if (authorPublicId.isNotBlank()) {
-                            KyoraIdChip(authorPublicId, fontSize = 9f)
-                        }
-                        LevelChip(authorId, fontSize = 9.5f)
-                        LencanaPeran(
-                            isOwner = authorIsOwner,
-                            role = authorRole,
-                            tag = authorTag,
-                            devTagStyle = authorDevTagStyle,
-                            adminTagStyle = authorAdminTagStyle,
-                            userId = authorId,
-                            fontSize = 9.5f,
-                            jarakAwal = 0.dp,
-                            rataKanan = dariAku,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
             AnimatedVisibility(tersorot) {
                 Row(
                     Modifier
@@ -561,16 +524,16 @@ fun ChatBubble(
                         )
                         // Warna sama untuk semua pengirim, tanpa garis tepi.
                         // Stiker tampil lepas, tanpa gelembung.
-                        .background(if (adaStiker) Color.Transparent else KyoraCard)
+                        .background(if (adaStiker && !tampilkanIdentitas) Color.Transparent else KyoraCard)
                         .padding(
-                            horizontal = if (adaStiker) 0.dp else if (adaGambar) 4.dp else 14.dp,
-                            vertical = if (adaStiker) 0.dp else if (adaGambar) 4.dp else 9.dp,
+                            horizontal = if (adaStiker && !tampilkanIdentitas) 0.dp else if (adaGambar) 4.dp else 12.dp,
+                            vertical = if (adaStiker && !tampilkanIdentitas) 0.dp else if (adaGambar) 4.dp else 9.dp,
                         ),
                 ) {
                     Column(
                         if (adaGambar && !deleted) Modifier.width(FOTO_LEBAR) else Modifier,
-                        // Stiker/isi tetap menempel ke sisi pengirim, tidak terdorong ke tengah.
-                        horizontalAlignment = if (dariAku) Alignment.End else Alignment.Start,
+                        // Isi gelembung selalu rata kiri: kutipan, identitas, lalu pesan.
+                        horizontalAlignment = Alignment.Start,
                     ) {
                         // Kutipan pesan yang dibalas — bisa diketuk untuk melompat ke aslinya.
                         if (replyId.isNotBlank()) {
@@ -592,9 +555,9 @@ fun ChatBubble(
                                 Box(
                                     Modifier
                                         .width(3.dp)
-                                        .height(22.dp)
+                                        .height(if (replyName.isNotBlank()) 32.dp else 22.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(Color.White.copy(alpha = 0.55f)),
+                                        .background(com.kyora.app.ui.theme.KyoraPrimary),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 // Kalau yang dibalas sebuah foto, tampilkan IKON — bukan
@@ -608,6 +571,17 @@ fun ChatBubble(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                 }
+                                Column {
+                                    if (replyName.isNotBlank()) {
+                                        Text(
+                                            replyName,
+                                            color = com.kyora.app.ui.theme.KyoraPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 Text(
                                     if (replyIsFoto && kutipanAman.isBlank()) "Foto"
                                     else kutipanAman.ifBlank { "Pesan" }.replace('\n', ' ').let {
@@ -618,6 +592,49 @@ fun ChatBubble(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                }
+                            }
+                        }
+
+                        if (tampilkanIdentitas) {
+                            Column(
+                                Modifier
+                                    .padding(horizontal = if (adaGambar) 7.dp else 0.dp)
+                                    .padding(bottom = 6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onOpenAuthor() },
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    NamaBercentang(
+                                        name = authorName,
+                                        centang = warnaCentang(authorIsOwner, authorRole, authorTag, authorDevTagStyle, authorAdminTagStyle, authorId),
+                                        color = com.kyora.app.ui.theme.KyoraPrimary,
+                                        fontSize = 14f,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (authorPublicId.isNotBlank()) {
+                                        Spacer(Modifier.width(6.dp))
+                                        KyoraIdChip(authorPublicId, fontSize = 10f)
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    LencanaPeran(
+                                        isOwner = authorIsOwner,
+                                        role = authorRole,
+                                        tag = authorTag,
+                                        devTagStyle = authorDevTagStyle,
+                                        adminTagStyle = authorAdminTagStyle,
+                                        userId = authorId,
+                                        fontSize = 9.5f,
+                                        jarakAwal = 0.dp,
+                                    )
+                                    LevelChip(authorId, fontSize = 9.5f)
+                                }
                             }
                         }
 
