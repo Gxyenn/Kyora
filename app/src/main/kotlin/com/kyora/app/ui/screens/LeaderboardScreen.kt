@@ -343,7 +343,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
 
 /**
  * Banner podium tiga teratas di halaman Leaderboard — gaya yang sama dengan banner Explore
- * (bingkai mewah, semburat warna, podium 2 · 1 · 3), hanya tanpa pager karena satu tab satu banner.
+ * (tanpa border, semburat warna + kilau, podium 2 · 1 · 3), hanya tanpa pager karena satu tab satu banner.
  */
 @Composable
 private fun BannerTiga(label: String, aksen: Color, baris: List<BarisPapan>) {
@@ -351,13 +351,13 @@ private fun BannerTiga(label: String, aksen: Color, baris: List<BarisPapan>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .bingkaiMewah(aksen = aksen, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
             .clip(bentuk)
             .background(
                 Brush.verticalGradient(
                     listOf(aksen.copy(alpha = 0.24f), aksen.copy(alpha = 0.06f), KyoraCard),
                 ),
             )
+            .kilauBanner(aksen)
             .padding(top = 14.dp, bottom = 10.dp),
     ) {
         Row(

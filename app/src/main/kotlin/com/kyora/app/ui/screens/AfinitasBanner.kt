@@ -67,6 +67,9 @@ import kotlin.math.sin
 private val PINK_AFINITAS = Color(0xFFFF6B9D)
 private const val DURASI_AFINITAS_MS = 3_600
 
+/** Batas simpul yang masih rapi di tata letak lingkaran; selebihnya memakai [PetaAfinitasPenuh]. */
+private const val MAKS_NODE_LINGKARAN = 5
+
 /** Warna tiap jenis hubungan: dipakai di banner, ikon, dan layar Afinitas. */
 internal val AffinityKind.warna: Color
     get() = when (this) {
@@ -186,18 +189,16 @@ internal fun KartuAfinitas(
 ) {
     val user = KyoraApplication.repo.currentUser
     val aktif = state?.active.orEmpty().sortedBy { it.kind.ordinal }
-    val maksNode = 5
     val nodes: List<NodeRelasi> = when {
         user != null && state == null -> emptyList()
         aktif.isEmpty() -> AffinityKind.entries.map { nodeKosong(it) }
-        else -> aktif.take(maksNode).map { it.keNode() }
+        else -> aktif.map { it.keNode() }
     }
     val keterangan = when {
         user == null -> "Masuk untuk melihat afinitasmu"
         state != null && aktif.isEmpty() ->
             if (onBuka != null) "Ketuk untuk mengajak pasangan, sahabat, dan lainnya"
             else "Ajak teman jadi pasangan, sahabat, atau saudara"
-        aktif.size > maksNode -> "+${aktif.size - maksNode} hubungan lainnya"
         else -> null
     }
 
@@ -206,13 +207,13 @@ internal fun KartuAfinitas(
         Modifier
             .padding(horizontal = jarakSamping)
             .fillMaxWidth()
-            .bingkaiMewah(aksen = PINK_AFINITAS, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
             .clip(bentuk)
             .background(
                 Brush.verticalGradient(
                     listOf(PINK_AFINITAS.copy(alpha = 0.24f), PINK_AFINITAS.copy(alpha = 0.06f), KyoraCard),
                 ),
             )
+            .kilauBanner(PINK_AFINITAS)
             .then(if (onBuka != null) Modifier.kyoraClickable(onClick = onBuka) else Modifier)
             .padding(top = 14.dp, bottom = 10.dp),
     ) {
@@ -362,6 +363,11 @@ internal fun PetaAfinitas(
         animationSpec = infiniteRepeatable(tween(DURASI_AFINITAS_MS, easing = LinearEasing)),
         label = "waktuAfinitas",
     )
+    // Lebih dari 5 simpul tidak muat di lingkaran: pakai tata letak penuh per jenis (semua slot terlihat).
+    if (nodes.size > MAKS_NODE_LINGKARAN) {
+        PetaAfinitasPenuh(pusatNama, pusat, nodes, pusatBerbingkai, waktu, onKlikNode)
+        return
+    }
     // Tinggi peta menyesuaikan isi: ruang atas hanya dipakai bila ada pasangan (selalu di atas),
     // ruang bawah hanya bila ada simpul yang menyebar ke bawah. Banner jadi tidak terlalu besar
     // saat isinya sedikit dan tidak bertabrakan saat isinya banyak.
@@ -463,52 +469,13 @@ internal fun PetaAfinitas(
 
         // Orang-orang yang tersambung.
         nodes.forEachIndexed { i, n ->
-            Column(
+            SimpulRelasi(
+                n,
+                onKlikNode,
                 Modifier
                     .width(62.dp)
-                    .offset(x = lebar / 2 + dx[i] - 31.dp, y = pusatY + dy[i] - 20.dp)
-                    .then(
-                        if (!n.kosong && onKlikNode != null) Modifier.clickable { onKlikNode(n.userId) } else Modifier,
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-                    if (n.kosong) {
-                        Box(
-                            Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(n.kind.warna.copy(alpha = 0.10f))
-                                .border(1.dp, n.kind.warna.copy(alpha = 0.45f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { IkonRelasi(n.kind, 18.dp, n.kind.warna.copy(alpha = 0.8f)) }
-                    } else {
-                        // Tanpa unbounded, kotak 42 dp menggencet bingkai sehingga tidak pas dengan foto.
-                        Box(Modifier.wrapContentSize(unbounded = true)) {
-                            UserAvatar(n.avatar, n.nama, size = 36.dp, frameStyle = n.bingkai)
-                        }
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(KyoraCard)
-                                .border(1.dp, n.kind.warna, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { IkonRelasi(n.kind, 10.dp) }
-                    }
-                }
-                Text(
-                    n.nama,
-                    color = if (n.kosong) KyoraMutedForeground else KyoraForeground,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 2.dp).fillMaxWidth(),
-                )
-            }
+                    .offset(x = lebar / 2 + dx[i] - 31.dp, y = pusatY + dy[i] - 20.dp),
+            )
         }
 
         if (keterangan != null) {
@@ -522,5 +489,173 @@ internal fun PetaAfinitas(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
+    }
+}
+
+/** Satu simpul orang (foto + lencana jenis + nama) atau slot kosong (lingkaran redup berikon jenis). Lebar diatur pemanggil. */
+@Composable
+private fun SimpulRelasi(n: NodeRelasi, onKlikNode: ((String) -> Unit)?, modifier: Modifier = Modifier) {
+    Column(
+        modifier.then(
+            if (!n.kosong && onKlikNode != null) Modifier.clickable { onKlikNode(n.userId) } else Modifier,
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            if (n.kosong) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(n.kind.warna.copy(alpha = 0.10f))
+                        .border(1.dp, n.kind.warna.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { IkonRelasi(n.kind, 18.dp, n.kind.warna.copy(alpha = 0.8f)) }
+            } else {
+                // Tanpa unbounded, kotak 42 dp menggencet bingkai sehingga tidak pas dengan foto.
+                Box(Modifier.wrapContentSize(unbounded = true)) {
+                    UserAvatar(n.avatar, n.nama, size = 36.dp, frameStyle = n.bingkai)
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(KyoraCard)
+                        .border(1.dp, n.kind.warna, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { IkonRelasi(n.kind, 10.dp) }
+            }
+        }
+        Text(
+            n.nama,
+            color = if (n.kosong) KyoraMutedForeground else KyoraForeground,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp).fillMaxWidth(),
+        )
+    }
+}
+
+private fun slotKosong(kind: AffinityKind) = NodeRelasi("Kosong", null, null, kind, kosong = true)
+
+/**
+ * Tata letak penuh untuk banyak hubungan: pasangan di atas, profil di tengah, lalu satu baris per
+ * jenis (Sahabat, Saudara, Orang kepercayaan) dengan **semua slot** terlihat. Slot yang belum terisi
+ * tampil sebagai lingkaran redup berikon jenisnya, jadi 5 saudara / 5 sahabat / 5 kepercayaan selalu utuh
+ * dan tidak ada yang disembunyikan.
+ */
+@Composable
+private fun PetaAfinitasPenuh(
+    pusatNama: String,
+    pusat: @Composable () -> Unit,
+    nodes: List<NodeRelasi>,
+    pusatBerbingkai: Boolean,
+    waktu: Float,
+    onKlikNode: ((String) -> Unit)?,
+) {
+    val pink = AffinityKind.PARTNER.warna
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Pasangan (1 slot) tepat di atas profil, tersambung garis pendek.
+        SimpulRelasi(
+            nodes.firstOrNull { it.kind == AffinityKind.PARTNER } ?: slotKosong(AffinityKind.PARTNER),
+            onKlikNode,
+            Modifier.width(72.dp),
+        )
+        Box(Modifier.width(2.dp).height(12.dp).background(pink.copy(alpha = 0.5f)))
+
+        // Profil sendiri dengan pendar dan cincin berputar, sama seperti di tata letak lingkaran.
+        Box(
+            Modifier.size(62.dp).wrapContentSize(unbounded = true),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(120.dp)) {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val denyut = sin(waktu * 2f * PI.toFloat()) * 0.5f + 0.5f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(PINK_AFINITAS.copy(alpha = 0.18f + 0.22f * denyut), Color.Transparent),
+                        center = c,
+                        radius = 56.dp.toPx(),
+                    ),
+                    radius = 56.dp.toPx(),
+                    center = c,
+                )
+                if (!pusatBerbingkai) rotate(degrees = waktu * 360f, pivot = c) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                PINK_AFINITAS,
+                                PINK_AFINITAS.copy(alpha = 0.18f),
+                                Color.White.copy(alpha = 0.95f),
+                                PINK_AFINITAS.copy(alpha = 0.18f),
+                                PINK_AFINITAS,
+                            ),
+                            center = c,
+                        ),
+                        radius = 36.dp.toPx(),
+                        center = c,
+                        style = Stroke(2.5.dp.toPx()),
+                    )
+                }
+            }
+            pusat()
+        }
+        Text(
+            pusatNama,
+            color = KyoraForeground,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = if (pusatBerbingkai) 15.dp else 5.dp),
+        )
+
+        // Satu baris per jenis, selalu 5 slot.
+        listOf(AffinityKind.FRIEND, AffinityKind.SIBLING, AffinityKind.TRUSTED).forEach { jenis ->
+            val anggota = nodes.filter { it.kind == jenis }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).height(1.dp).background(jenis.warna.copy(alpha = 0.30f)))
+                Row(
+                    Modifier
+                        .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(jenis.warna.copy(alpha = 0.16f))
+                        .border(1.dp, jenis.warna.copy(alpha = 0.45f), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IkonRelasi(jenis, 14.dp)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "${jenis.label.uppercase()} ${anggota.size}/${jenis.limit}",
+                        color = jenis.warna,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Box(Modifier.weight(1f).height(1.dp).background(jenis.warna.copy(alpha = 0.30f)))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                repeat(jenis.limit) { i ->
+                    SimpulRelasi(anggota.getOrNull(i) ?: slotKosong(jenis), onKlikNode, Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(2.dp))
     }
 }

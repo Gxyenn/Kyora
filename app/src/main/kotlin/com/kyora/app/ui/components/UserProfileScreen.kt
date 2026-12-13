@@ -55,6 +55,7 @@ import com.kyora.app.data.FriendProfile
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.screens.IkonRelasi
 import com.kyora.app.ui.screens.PetaAfinitas
+import com.kyora.app.ui.screens.kilauBanner
 import com.kyora.app.ui.screens.BarisChipJenis
 import com.kyora.app.ui.screens.PilihJenis
 import com.kyora.app.ui.screens.keNode
@@ -696,9 +697,9 @@ private fun AffinityProfileSection(
     val pink = AffinityKind.PARTNER.warna
     val bentuk = RoundedCornerShape(24.dp)
     val hubungan = if (affinity != null && affinity.visible) affinity.relationships else emptyList()
-    val maksNode = 5
+    // Semua hubungan ditampilkan (maks. 1 pasangan + 5 sahabat + 5 saudara + 5 kepercayaan); tidak ada yang disembunyikan.
     val nodes = when {
-        hubungan.isNotEmpty() -> hubungan.sortedBy { it.kind.ordinal }.take(maksNode).map { it.keNode() }
+        hubungan.isNotEmpty() -> hubungan.sortedBy { it.kind.ordinal }.map { it.keNode() }
         // Di profil sendiri, simpul kosong jadi ajakan; di profil orang lain tidak ditampilkan.
         isSelf && affinity != null && affinity.visible -> AffinityKind.entries.map { nodeKosong(it) }
         else -> emptyList()
@@ -707,7 +708,6 @@ private fun AffinityProfileSection(
         affinity == null -> "Memuat hubungan…"
         !affinity.visible -> "Afinitas disembunyikan oleh pemilik profil."
         hubungan.isEmpty() -> if (isSelf) "Ajak pasangan, sahabat, dan lainnya lewat tab Explore" else "Belum ada hubungan yang ditampilkan."
-        hubungan.size > maksNode -> "+${hubungan.size - maksNode} hubungan lainnya"
         else -> null
     }
 
@@ -717,6 +717,7 @@ private fun AffinityProfileSection(
             .padding(horizontal = 16.dp)
             .clip(bentuk)
             .background(Brush.verticalGradient(listOf(pink.copy(alpha = 0.22f), pink.copy(alpha = 0.05f), KyoraCard)))
+            .kilauBanner(pink)
             .padding(top = 13.dp, bottom = 12.dp),
     ) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

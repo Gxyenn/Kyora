@@ -46,13 +46,13 @@ internal fun BannerClan() {
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .bingkaiMewah(aksen = BIRU_CLAN, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
             .clip(bentuk)
             .background(
                 Brush.verticalGradient(
                     listOf(BIRU_CLAN.copy(alpha = 0.22f), BIRU_CLAN.copy(alpha = 0.05f), KyoraCard),
                 ),
             )
+            .kilauBanner(BIRU_CLAN)
             .kyoraClickable(onClick = {
                 Toast.makeText(konteks, "Clan masih dalam pengembangan", Toast.LENGTH_SHORT).show()
             })

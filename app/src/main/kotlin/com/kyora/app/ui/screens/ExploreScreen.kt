@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -171,16 +172,16 @@ private class MenuExplore(
     val onKlik: () -> Unit,
 )
 
-/** Kartu menu bergaya Kyora: bingkai berkilau, gradien aksen, ikon di tengah, judul + subjudul. */
+/** Kartu menu bergaya Kyora: tanpa border, gradien aksen + kilau, ikon di tengah, judul + subjudul. */
 @Composable
 private fun KartuMenuExplore(m: MenuExplore, modifier: Modifier = Modifier) {
     val bentuk = RoundedCornerShape(24.dp)
     Box(
         modifier
             .height(140.dp)
-            .bingkaiMewah(aksen = m.aksen, bentuk = bentuk, tebal = 1.2.dp, bergerak = false, cahaya = 8.dp)
             .clip(bentuk)
             .background(Brush.verticalGradient(listOf(m.aksen.copy(alpha = 0.30f), m.aksen.copy(alpha = 0.07f), KyoraCard)))
+            .kilauBanner(m.aksen)
             .kyoraClickable(onClick = m.onKlik),
     ) {
         m.badge?.let {
@@ -291,6 +292,54 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     BannerIsi(dGiveaway, dLevel, onBuka)
 }
 
+/**
+ * Efek kilau banner tanpa border: pita cahaya diagonal menyapu dari kiri ke kanan di atas isi
+ * (sekali tiap ~5 detik, lalu jeda), ditambah pendar lembut berwarna aksen di sudut kanan atas yang
+ * berdenyut pelan. Satu jam saja, dibaca di fase gambar, jadi tidak memicu recomposition.
+ */
+@Composable
+internal fun Modifier.kilauBanner(aksen: Color): Modifier {
+    val fase = rememberInfiniteTransition(label = "kilauBanner").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5_200, easing = LinearEasing), RepeatMode.Restart),
+        label = "faseKilauBanner",
+    )
+    return this.drawWithContent {
+        drawContent()
+        val t = fase.value
+        // Pendar aksen yang berdenyut.
+        val denyut = sin(t * 2f * PI.toFloat()) * 0.5f + 0.5f
+        drawRect(
+            Brush.radialGradient(
+                listOf(aksen.copy(alpha = 0.10f + 0.10f * denyut), Color.Transparent),
+                center = Offset(size.width * 0.9f, 0f),
+                radius = size.width * 0.75f,
+            ),
+        )
+        // Sapuan kilau: aktif di 0–60% siklus, sisanya jeda.
+        val s = (t / 0.6f)
+        if (s in 0f..1f) {
+            val lebar = size.width * 0.35f
+            val x = -lebar + s * (size.width + lebar * 2f)
+            val miring = size.height * 0.6f
+            drawRect(
+                Brush.linearGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.05f),
+                        Color(0xFFFFF4D6).copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.05f),
+                        Color.Transparent,
+                    ),
+                    start = Offset(x - lebar / 2f, 0f),
+                    end = Offset(x + lebar / 2f + miring, size.height),
+                ),
+            )
+        }
+    }
+}
+
 /** Bingkai banner (judul, tab Giveaway/Level, "Lihat semua") dengan isi yang diberikan pemanggil. */
 @Composable
 private fun BannerKerangka(
@@ -310,13 +359,14 @@ private fun BannerKerangka(
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .bingkaiMewah(aksen = aksen, bentuk = bentuk, tebal = 1.5.dp, cahaya = 14.dp)
+            // Tanpa bingkai/border: tampilan bersih, hidupnya dari kilau yang menyapu di atas isi banner.
             .clip(bentuk)
             .background(
                 Brush.verticalGradient(
                     listOf(aksen.copy(alpha = 0.24f), aksen.copy(alpha = 0.06f), KyoraCard),
                 )
             )
+            .kilauBanner(aksen)
             .kyoraClickable(onClick = onKlik)
             .padding(top = 14.dp, bottom = 12.dp),
     ) {
