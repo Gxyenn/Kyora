@@ -769,7 +769,7 @@ class KyoraCloud {
     /** Kirim detik tontonan; server yang menghitung XP-nya. */
     suspend fun xpTambah(detik: Int): Result<HasilXp> = runCatching {
         val data = call("POST", "/xp/add", JSONObject().put("seconds", detik)).getJSONObject("data")
-        HasilXp(data.optInt("gained"), data.optLong("total"))
+        HasilXp(data.optInt("gained"), data.optLong("total"), kyrstal = data.optInt("kyrstal"))
     }
 
     /**

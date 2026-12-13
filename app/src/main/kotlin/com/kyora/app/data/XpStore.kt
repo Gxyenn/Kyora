@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Hasil satu sesi tontonan, untuk popup. */
-data class HasilXp(val tambah: Int, val total: Long, val dariGift: Boolean = false) {
+data class HasilXp(val tambah: Int, val total: Long, val dariGift: Boolean = false, val kyrstal: Int = 0) {
     val level: Int get() = XpStore.level(total)
     val naikLevel: Boolean get() = level > XpStore.level(total - tambah)
 
@@ -153,7 +153,7 @@ object XpStore {
                     peta[uid] = hasil.total
                     if (hasil.tambah > 0) {
                         val lama = menunggu
-                        menunggu = HasilXp((lama?.tambah ?: 0) + hasil.tambah, hasil.total)
+                        menunggu = HasilXp((lama?.tambah ?: 0) + hasil.tambah, hasil.total, kyrstal = (lama?.kyrstal ?: 0) + hasil.kyrstal)
                     }
                     tampilkanBilaBoleh(segera)
                 }

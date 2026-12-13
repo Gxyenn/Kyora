@@ -615,8 +615,16 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
     val warna = t.warna
     val masuk = remember(hasil) { Animatable(0f) }
     val pancar = remember(hasil) { Animatable(0f) }
+    // Tambahan Kyrstal dari naik level (hanya dari tontonan; giveaway/gift tidak memberi Kyrstal).
+    val adaKyrstal = hasil.kyrstal > 0 && !hasil.dariGift
+    val kyrstalMuncul = remember(hasil) { Animatable(0f) }
+    val kyrstalHitung = remember(hasil) { Animatable(0f) }
     LaunchedEffect(hasil) {
         masuk.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 260f))
+        if (adaKyrstal) {
+            kyrstalMuncul.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 320f))
+            kyrstalHitung.animateTo(1f, tween(900, easing = LinearEasing))
+        }
         if (naik) pancar.animateTo(1f, tween(if (tierBaru) 1_500 else 1_100))
         delay(if (tierBaru) 4_200L else if (naik) 3_200L else 3_000L)
         onTutup()
@@ -716,6 +724,32 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
                 color = KyoraMutedForeground,
                 fontSize = 11.sp,
             )
+            if (adaKyrstal) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier
+                        .graphicsLayer {
+                            val m = kyrstalMuncul.value
+                            alpha = m.coerceIn(0f, 1f)
+                            scaleX = 0.7f + 0.3f * m
+                            scaleY = 0.7f + 0.3f * m
+                            translationY = (1f - m) * 18.dp.toPx()
+                        }
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF958CFF).copy(alpha = 0.18f))
+                        .padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IkonKyrstal(20.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "+${(hasil.kyrstal * kyrstalHitung.value).toInt()}",
+                        color = KyoraForeground,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                    )
+                }
+            }
         }
     }
 }
