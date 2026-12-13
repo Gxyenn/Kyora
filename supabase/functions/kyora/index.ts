@@ -546,11 +546,11 @@ const BORDER_LAMA: Record<RaritasBorder, string[]> = {
 };
 /** Peluang per tarikan (jumlah = 1). Peluang satu border = peluang tingkat ÷ isi tingkat. */
 const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
-  ["basic", 0.751],
-  ["langka", 0.15],
-  ["super", 0.07],
-  ["epik", 0.025],
-  ["legendaris", 0.004],
+  ["basic", 0.868],
+  ["langka", 0.06],
+  ["super", 0.05],
+  ["epik", 0.02],
+  ["legendaris", 0.002],
 ];
 /** Kyrstal pengganti per border kembar, dan batas totalnya dalam sekali tarik x10. */
 const KEMBALI_DUPLIKAT_1 = 80;
