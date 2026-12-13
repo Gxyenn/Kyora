@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -57,11 +58,10 @@ import com.kyora.app.data.PremiumRayakanData
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.screens.formatRupiah
 import com.kyora.app.ui.screens.kilauBanner
-import com.kyora.app.ui.theme.KyoraAccentForeground
+import com.kyora.app.ui.theme.KyoraPrimaryForeground
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraChatAccent
 import com.kyora.app.ui.theme.KyoraForeground
-import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -71,8 +71,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-private val EMAS_MUDA = Color(0xFFFFE08A)
-private val LOGAM_TERKUNCI = Color(0xFF8B87A6)
+/** Aksen popup: ungu kebiruan senada KyoraChatAccent / tombol aksi Kyora. */
+private val AKSEN = Color(0xFF7B73FE)
+private val AKSEN_TERANG = Color(0xFFB9C0FF)
+private val AKSEN_UJUNG = Color(0xFF5B8CFF)
+private val LOGAM_TERKUNCI = Color(0xFF7F86A8)
 private val KEYHOLE = Color(0xFF1B1636)
 
 /**
@@ -128,7 +131,7 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
         Column(
             Modifier
                 .padding(horizontal = 24.dp)
-                .widthIn(max = 360.dp)
+                .widthIn(max = 300.dp)
                 .fillMaxWidth()
                 .graphicsLayer {
                     val s = 0.82f + 0.18f * masuk.value
@@ -139,21 +142,29 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                 .clip(bentuk)
                 .background(
                     Brush.verticalGradient(
-                        listOf(KyoraGold.copy(alpha = 0.24f), KyoraGold.copy(alpha = 0.06f), KyoraCard),
+                        listOf(AKSEN.copy(alpha = 0.24f), AKSEN.copy(alpha = 0.06f), KyoraCard),
                     ),
                 )
-                .kilauBanner(KyoraGold)
+                .kilauBanner(AKSEN)
                 // Menelan ketukan di kartu supaya tidak ikut menutup popup lewat latarnya.
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-                .padding(top = 8.dp, bottom = 20.dp, start = 20.dp, end = 20.dp),
+                .padding(top = 6.dp, bottom = 16.dp, start = 18.dp, end = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SegelGembok(
-                gemetar = gemetar.value,
-                buka = buka.value,
-                rayakan = rayakan.value,
-                modifier = Modifier.size(240.dp),
-            )
+            // Gembok digambar di kanvas 240 dp lalu diperkecil, supaya popup berukuran sedang.
+            Box(Modifier.size(168.dp), contentAlignment = Alignment.Center) {
+                SegelGembok(
+                    gemetar = gemetar.value,
+                    buka = buka.value,
+                    rayakan = rayakan.value,
+                    modifier = Modifier
+                        .requiredSize(240.dp)
+                        .graphicsLayer {
+                            scaleX = 0.7f
+                            scaleY = 0.7f
+                        },
+                )
+            }
 
             Column(
                 Modifier.graphicsLayer {
@@ -164,21 +175,21 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
             ) {
                 Text(
                     "SEGEL TERBUKA",
-                    color = KyoraGold,
-                    fontSize = 11.sp,
+                    color = AKSEN_TERANG,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.sp,
+                    letterSpacing = 1.8.sp,
                 )
                 Spacer(Modifier.height(4.dp))
-                TeksKilau("Premium Aktif!", fontSize = 26.sp)
+                TeksKilau("Premium Aktif!", fontSize = 21.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Pembayaranmu sudah disetujui. Semua fitur Premium kini terbuka untukmu.",
+                    "Pembayaranmu sudah disetujui. Fitur Premium kini terbuka.",
                     color = KyoraMutedForeground,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 // Ringkasan transaksi.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -190,7 +201,7 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFF958CFF).copy(alpha = 0.18f))
+                            .background(AKSEN.copy(alpha = 0.18f))
                             .padding(horizontal = 12.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -198,34 +209,34 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                         Spacer(Modifier.size(6.dp))
                         Text(
                             "+${formatRupiah(data.bonusKyrstal.toLong())} Kyrstal bonus",
-                            color = KyoraChatAccent,
-                            fontSize = 11.5.sp,
+                            color = AKSEN_TERANG,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                         )
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     BarisKeuntungan("Badge & centang Premium di profilmu")
                     BarisKeuntungan("Foto GIF dan background profil")
                     BarisKeuntungan("15 komentar per episode")
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
-                        .background(Brush.horizontalGradient(listOf(KyoraGold, EMAS_MUDA)))
+                        .background(Brush.horizontalGradient(listOf(AKSEN, AKSEN_UJUNG)))
                         .clickable(enabled = bisaTutup) { onTutup() }
-                        .padding(vertical = 13.dp),
+                        .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "Mulai Nikmati",
-                        color = KyoraAccentForeground,
-                        fontSize = 14.sp,
+                        color = KyoraPrimaryForeground,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
                     )
                 }
@@ -239,12 +250,12 @@ private fun ChipInfo(teks: String) {
     Text(
         teks,
         color = KyoraForeground,
-        fontSize = 11.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(KyoraGold.copy(alpha = 0.16f))
+            .background(AKSEN.copy(alpha = 0.16f))
             .padding(horizontal = 11.dp, vertical = 5.dp),
     )
 }
@@ -253,13 +264,13 @@ private fun ChipInfo(teks: String) {
 private fun BarisKeuntungan(teks: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(18.dp).clip(CircleShape).background(KyoraGold.copy(alpha = 0.18f)),
+            Modifier.size(18.dp).clip(CircleShape).background(AKSEN.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(KyoraIcons.Verified, contentDescription = null, tint = KyoraGold, modifier = Modifier.size(12.dp))
+            Icon(KyoraIcons.Verified, contentDescription = null, tint = AKSEN, modifier = Modifier.size(12.dp))
         }
         Spacer(Modifier.size(8.dp))
-        Text(teks, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(teks, color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -278,13 +289,13 @@ private fun SegelGembok(gemetar: Float, buka: Float, rayakan: Float, modifier: M
         val c = Offset(size.width / 2f, size.height / 2f)
         // Warna logam: abu-ungu saat terkunci → emas seiring pemanasan dan pembukaan.
         val panas = maxOf(gemetar * 0.55f, buka)
-        val logam = lerp(LOGAM_TERKUNCI, KyoraGold, panas)
+        val logam = lerp(LOGAM_TERKUNCI, AKSEN, panas)
 
         // Pendar di belakang.
         val pendar = 0.10f + 0.22f * gemetar + 0.40f * buka * (1f - 0.45f * rayakan)
         drawCircle(
             Brush.radialGradient(
-                listOf(lerp(KyoraChatAccent, KyoraGold, buka).copy(alpha = pendar), Color.Transparent),
+                listOf(lerp(KyoraChatAccent, AKSEN, buka).copy(alpha = pendar), Color.Transparent),
                 center = c,
                 radius = 112.dp.toPx(),
             ),
@@ -300,7 +311,7 @@ private fun SegelGembok(gemetar: Float, buka: Float, rayakan: Float, modifier: M
                 val dalam = 60.dp.toPx()
                 val luar = dalam + (22.dp.toPx() + 30.dp.toPx() * (i % 3) / 2f) * buka
                 drawLine(
-                    EMAS_MUDA.copy(alpha = alfaSinar),
+                    AKSEN_TERANG.copy(alpha = alfaSinar),
                     Offset(c.x + cos(a) * dalam, c.y + sin(a) * dalam),
                     Offset(c.x + cos(a) * luar, c.y + sin(a) * luar),
                     strokeWidth = 2.2.dp.toPx(),
@@ -352,7 +363,7 @@ private fun SegelGembok(gemetar: Float, buka: Float, rayakan: Float, modifier: M
         // Kilatan: cincin cahaya melebar + semburan putih singkat saat terbuka.
         if (buka > 0f && buka < 1f) {
             drawCircle(
-                EMAS_MUDA.copy(alpha = (1f - buka) * 0.9f),
+                AKSEN_TERANG.copy(alpha = (1f - buka) * 0.9f),
                 radius = 30.dp.toPx() + 95.dp.toPx() * buka,
                 center = c,
                 style = Stroke(3.dp.toPx() * (1f - buka * 0.6f)),
@@ -427,7 +438,7 @@ private fun DrawScope.gambarGembok(c: Offset, dp: Float, logam: Color, gemetar: 
             if (buka > 0f) {
                 drawCircle(
                     Brush.radialGradient(
-                        listOf(EMAS_MUDA.copy(alpha = 0.95f * (1f - buka * 0.5f)), Color.Transparent),
+                        listOf(AKSEN_TERANG.copy(alpha = 0.95f * (1f - buka * 0.5f)), Color.Transparent),
                         center = pusatLubang,
                         radius = 22.dp.toPx(),
                     ),
@@ -449,7 +460,7 @@ private fun DrawScope.gambarGembok(c: Offset, dp: Float, logam: Color, gemetar: 
 /** Percikan emas/ungu/putih yang menyebar dari gembok lalu jatuh perlahan. Posisinya deterministik. */
 private fun DrawScope.gambarPercikan(c: Offset, dp: Float, q: Float) {
     val ease = 1f - (1f - q) * (1f - q)
-    val warna = listOf(KyoraGold, EMAS_MUDA, Color.White, KyoraChatAccent)
+    val warna = listOf(AKSEN, AKSEN_TERANG, Color.White, KyoraChatAccent)
     repeat(34) { i ->
         val sudut = (i * 137.5f) * PI.toFloat() / 180f
         val laju = (54f + (i * 53 % 74)) * dp
