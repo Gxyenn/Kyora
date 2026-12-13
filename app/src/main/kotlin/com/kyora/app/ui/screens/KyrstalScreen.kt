@@ -249,7 +249,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                     Spacer(Modifier.weight(1f))
                     TautanKecil("Refresh") { muatUlang++ }
                 }
-                IsiKoleksiBorder(muatUlang) { info = info?.copy(terpasang = it) }
+                IsiKoleksiBorder(muatUlang)
             }
         }
     }

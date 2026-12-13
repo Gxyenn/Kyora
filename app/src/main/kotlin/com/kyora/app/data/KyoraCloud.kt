@@ -443,6 +443,13 @@ class KyoraCloud {
     }
 
     /** Tarik gacha border: [jumlah] 1 atau 10. */
+    /** Developer utama: kirim [jumlah] Kyrstal ke ID publik [target]. Hasil = nama & saldo penerima. */
+    suspend fun kyrstalGift(target: String, jumlah: Long): Result<Pair<String, Long>> = runCatching {
+        val body = JSONObject().put("target", target).put("jumlah", jumlah)
+        val o = call("POST", "/kyrstal/gift", body).getJSONObject("data")
+        o.optString("nama") to o.optLong("saldo")
+    }
+
     suspend fun kyrstalGacha(jumlah: Int): Result<HasilGacha> = runCatching {
         val o = call("POST", "/kyrstal/gacha", JSONObject().put("jumlah", jumlah)).getJSONObject("data")
         val arr = o.optJSONArray("hasil")

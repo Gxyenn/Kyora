@@ -729,6 +729,7 @@ fun OwnerPanelScreen(
 
                 /* -------------------------------------------------------------- PENGGUNA ---- */
                 PanelTab.Pengguna -> {
+                    if (ownerAsli) item { KartuGiftKyrstal() }
                     item {
                         PanelSection(
                             icon = KyoraIcons.Notif,
@@ -1595,6 +1596,65 @@ private fun TabBar(
                 }
             }
         }
+    }
+}
+
+/** Developer utama: kirim Kyrstal dalam jumlah bebas ke ID publik mana pun. */
+@Composable
+private fun KartuGiftKyrstal() {
+    val scope = rememberCoroutineScope()
+    var target by remember { mutableStateOf("") }
+    var jumlah by remember { mutableStateOf("") }
+    var konfirmasi by remember { mutableStateOf(false) }
+    var sibuk by remember { mutableStateOf(false) }
+    var pesan by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val angka = jumlah.toLongOrNull() ?: 0L
+
+    PanelSection(KyoraIcons.Gift, "Gift Kyrstal", "Kirim Kyrstal ke akun mana pun lewat ID-nya.") {
+        PanelField("ID tujuan", target, hint = "contoh: 12345", keyboardType = KeyboardType.Number) {
+            target = it.filter(Char::isDigit).take(9)
+        }
+        PanelField("Jumlah Kyrstal", jumlah, hint = "bebas, maks 1 triliun", keyboardType = KeyboardType.Number) {
+            jumlah = it.filter(Char::isDigit).take(13)
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { konfirmasi = true },
+            enabled = !sibuk && target.isNotEmpty() && angka > 0L,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (sibuk) "Mengirim…" else "Kirim Kyrstal") }
+        pesan?.let { (teks, sukses) -> InfoLine(teks, success = sukses) }
+    }
+
+    if (konfirmasi) {
+        com.kyora.app.ui.components.KyoraAlertDialog(
+            onDismissRequest = { konfirmasi = false },
+            containerColor = com.kyora.app.ui.theme.KacaDialog,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Kirim Kyrstal?", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("$angka Kyrstal ke ID $target", color = KyoraMutedForeground, fontSize = 12.sp) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        konfirmasi = false
+                        sibuk = true
+                        pesan = null
+                        scope.launch {
+                            KyoraApplication.repo.cloud.kyrstalGift(target, angka)
+                                .onSuccess { (nama, saldo) ->
+                                    pesan = "$angka Kyrstal terkirim ke $nama. Saldonya sekarang $saldo." to true
+                                    jumlah = ""
+                                }
+                                .onFailure { pesan = (it.message ?: "Gagal mengirim") to false }
+                            sibuk = false
+                        }
+                    },
+                ) { Text("Kirim", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { konfirmasi = false }) { Text("Batal", color = KyoraMutedForeground) }
+            },
+        )
     }
 }
 

@@ -107,7 +107,7 @@ import com.kyora.app.ui.theme.kacaCair
  * Aturan tampilannya, dan alasan di baliknya:
  *
  *  1. **Komentar terbaru di paling atas.** Orang membuka komentar untuk melihat yang baru.
- *  2. **Balasan tersembunyi** sampai diketuk, lalu memanjang di bawah komentarnya.
+ *  2. **Semua balasan langsung tampil** di bawah komentarnya; bisa dilipat dengan diketuk.
  *  3. **Garis penghubung milik masing-masing induk.** Setiap balasan disambung oleh garis yang
  *     berasal dari **komentar yang dibalas**, bukan dari akar utas. Jadi komentar B yang dibalas
  *     oleh induknya akan tersambung ke B, dan balasan berikutnya tersambung ke komentar yang
@@ -294,9 +294,14 @@ fun CommentsSection(
     val tampilList = when {
         tabAktif == 1 -> daftarGift.sortedByDescending { skorPopuler(it) }
         urutPopuler -> daftarKomentar.sortedWith(
-            compareByDescending<Comment> { it.pinned }.thenByDescending { skorPopuler(it) },
+            compareByDescending<Comment> { it.pinned }
+                .thenByDescending { skorPopuler(it) }
+                .thenByDescending { aktivitasTerakhir(it) },
         )
-        else -> daftarKomentar
+        // Terbaru: utas dengan komentar/balasan paling baru ada di atas; sematan tetap teratas.
+        else -> daftarKomentar.sortedWith(
+            compareByDescending<Comment> { it.pinned }.thenByDescending { aktivitasTerakhir(it) },
+        )
     }
 
     // Gift yang masih tersisa dan sedang di luar layar → popup; ketuk untuk digulirkan ke sana.
@@ -671,7 +676,7 @@ private fun CommentThread(
         )
 
         if (comment.replies.isNotEmpty()) {
-            val expanded = terbuka[comment.id] == true
+            val expanded = terbuka[comment.id] != false
             Spacer(Modifier.height(6.dp))
             ReplyToggle(
                 expanded = expanded,
@@ -741,7 +746,7 @@ private fun ReplyTree(
     ) {
         parent.replies.forEachIndexed { index, reply ->
             val terakhir = index == parent.replies.lastIndex
-            val anakTerbuka = terbuka[reply.id] == true
+            val anakTerbuka = terbuka[reply.id] != false
             val jumlahAnak = hitungBalasan(reply)
 
             Row(
@@ -1366,6 +1371,10 @@ private fun CommentNote(title: String, subtitle: String) {
 
 /** Jumlah seluruh balasan (termasuk balasan dari balasan) di bawah satu komentar. */
 private fun hitungBalasan(c: Comment): Int = c.replies.sumOf { 1 + hitungBalasan(it) }
+
+/** Waktu komentar atau balasan paling baru di satu utas. */
+private fun aktivitasTerakhir(c: Comment): Long =
+    c.replies.fold(c.createdAt) { terbaru, balasan -> maxOf(terbaru, aktivitasTerakhir(balasan)) }
 
 /** Skor untuk urutan Populer. */
 private fun skorPopuler(c: Comment): Int = c.likes + hitungBalasan(c)

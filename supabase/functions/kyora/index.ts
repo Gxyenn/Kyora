@@ -4858,8 +4858,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         `episode_comments?episode_slug=eq.${enc(episode)}` +
           `&select=id,episode_slug,anime_slug,parent_id,body,created_at,updated_at,pinned,` +
           `author:users(id,public_id,name,avatar_url,role,email,username,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,leader_giveaway_rank,premium_until,premium_tag_style)` +
-          `&order=created_at.asc`,
+          // Ambil dari yang terbaru supaya komentar baru tidak terpotong batas baris di episode ramai.
+          `&order=created_at.desc&limit=5000`,
       );
+      // Pohon disusun dari lama ke baru.
+      found.reverse();
 
       // Saat fitur dimatikan, komentar sematan tidak ditampilkan (barisnya tetap ada di database
       // supaya balasan yang menempel padanya tidak hilang).
@@ -6284,6 +6287,27 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         daftar: layak.slice(0, 300),
         dilewati: dilewati.slice(0, 100),
       });
+    }
+
+    /** Kirim Kyrstal ke akun mana pun lewat ID publiknya — hanya Developer utama. */
+    if (path === "/kyrstal/gift" && method === "POST") {
+      await siapkanSkemaKyrstal();
+      const payload = await readBody();
+      // Tanpa sub/email kiriman klien: hanya sesi atau token Google terverifikasi.
+      if (!actorIsOwner(await identify(req))) return fail(403, "Khusus Developer utama");
+      const target = String(payload.target ?? "").trim();
+      if (!/^\d{1,9}$/.test(target)) return fail(400, "ID tujuan harus angka (maks 9 digit)");
+      const jumlah = Number(payload.jumlah);
+      if (!Number.isSafeInteger(jumlah) || jumlah < 1 || jumlah > 1_000_000_000_000) {
+        return fail(400, "Jumlah harus 1 sampai 1.000.000.000.000");
+      }
+      // deno-lint-ignore no-explicit-any
+      const [u] = await rows<any>(`users?select=id,name,username&public_id=eq.${enc(target)}&limit=1`);
+      if (!u) return fail(404, `Akun dengan ID ${target} tidak ditemukan`);
+      await tambahKyrstal(String(u.id), jumlah);
+      // deno-lint-ignore no-explicit-any
+      const [k] = await rows<any>(`user_kyrstal?select=saldo&user_id=eq.${enc(String(u.id))}&limit=1`);
+      return ok({ nama: namaTampil(u), saldo: Number(k?.saldo ?? 0) });
     }
 
     if (path === "/kyrstal/gacha" && method === "POST") {

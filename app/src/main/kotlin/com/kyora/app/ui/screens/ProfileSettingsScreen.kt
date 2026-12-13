@@ -1095,11 +1095,11 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            // Border hasil gacha — untuk akun biasa (Developer & admin sudah punya semua di bawah).
-            if (!bolehAturTag) {
-                item {
-                    KartuBagian(KyoraIcons.Image, "Border Koleksi", "Hasil Toko Kyrstal. Ketuk untuk memasang atau melepas.") {
-                        IsiKoleksiBorder { bingkaiTersimpan = it; bingkaiDipilih = it }
+            // Border hasil gacha — semua akun, termasuk Developer & admin/moderator.
+            item {
+                KartuBagian(KyoraIcons.Image, "Border Koleksi", "Hasil Toko Kyrstal. Ketuk untuk memasang atau melepas.") {
+                    IsiKoleksiBorder(bisaAtur = true, kodeAktif = bingkaiDipilih) {
+                        bingkaiTersimpan = it; bingkaiDipilih = it
                     }
                 }
             }

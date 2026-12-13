@@ -8,6 +8,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import com.kyora.app.R
+import com.kyora.app.player.PlayerHub
+import androidx.media3.common.Player
 
 /**
  * Pengatur bunyi kibasan sayap border Imortal di **semua** tempat bingkai itu tampil (chat, komentar,
@@ -21,6 +23,7 @@ import com.kyora.app.R
  *    sudah tertimbun) atau yang layarnya sedang tidak aktif (aplikasi di latar) tidak berbunyi.
  *    Keterlihatan dihitung SAAT kibasan terjadi, jadi akurat walau daftar sedang digulir.
  *  • **Volume nyaris seragam**: foto kecil di chat hanya sedikit lebih pelan dari pratinjau besar.
+ *  • **Diam selama video berjalan**: bunyi baru terdengar lagi saat video dijeda, selesai, atau ditutup.
  *  • **Jeda minimum** antarbunyi, jadi dua kibasan yang nyaris bersamaan tetap terdengar sebagai satu.
  *
  * Semua dipanggil dari thread utama (Compose), jadi tanpa penguncian.
@@ -88,8 +91,16 @@ object KoordinatorKepak {
         return (luas / penuh).coerceIn(0f, 1f)
     }
 
+    /** Video (layar Tonton atau Mini Player) sedang diputar, termasuk saat memuat sebentar. */
+    private fun videoBerjalan(): Boolean {
+        val p = PlayerHub.playerOrNull() ?: return false
+        return p.playWhenReady &&
+            (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)
+    }
+
     /** Dipanggil sebuah bingkai tiap sayapnya mengibas; berbunyi hanya bila ia pemenangnya. */
     fun kepak(kunci: Any) {
+        if (videoBerjalan()) return
         val saya = daftar[kunci] ?: return
         if (!saya.aktif || terlihat(saya) < MIN_TERLIHAT) return
         val pemenang = daftar.entries

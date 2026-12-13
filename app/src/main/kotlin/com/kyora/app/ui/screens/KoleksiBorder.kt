@@ -44,9 +44,18 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
 import kotlinx.coroutines.launch
 
-/** Border hasil gacha milik sendiri; ketuk untuk memasang, ketuk lagi untuk melepas. */
+/**
+ * Border hasil gacha milik sendiri. [bisaAtur] (Edit Profil): ketuk untuk memasang/melepas dan atur
+ * warna Imortal. Tanpa itu (Toko Kyrstal) koleksi hanya ditampilkan.
+ */
 @Composable
-internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) {
+internal fun IsiKoleksiBorder(
+    muatUlang: Int = 0,
+    bisaAtur: Boolean = false,
+    /** Bingkai yang sedang terpasang menurut pemanggil; `null` = pakai jawaban server. */
+    kodeAktif: String? = null,
+    onDipasang: (String) -> Unit = {},
+) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<KyrstalInfo?>(null) }
@@ -73,6 +82,37 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
     if (info != null && punya.isEmpty()) {
         Text("Belum ada border. Summon untuk mengoleksi border.", color = KyoraMutedForeground, fontSize = 12.sp)
     }
+    LaunchedEffect(kodeAktif) { kodeAktif?.let { terpasang = it } }
+    if (!bisaAtur && punya.isNotEmpty()) {
+        Text(
+            "Pasang border dan atur warnanya lewat Edit Profil.",
+            color = KyoraMutedForeground,
+            fontSize = 11.5.sp,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+    }
+    // Editor warna di atas daftar supaya tidak tenggelam di bawah koleksi yang panjang.
+    if (bisaAtur && punya.any { it.id == ID_IMORTAL }) {
+        EditorWarnaImortal(
+            warna = warnaImortal,
+            bawaan = bawaanImortal,
+            sibuk = sibuk,
+            onUbah = { warnaImortal = it },
+            onSimpan = { hex ->
+                sibuk = true
+                scope.launch {
+                    repo.pasangBorder(ID_IMORTAL, hex)
+                        .onSuccess {
+                            val kode = if (hex != null) "$ID_IMORTAL,w=${hex.joinToString("-")}" else ID_IMORTAL
+                            terpasang = kode; pesan = null; onDipasang(kode)
+                        }
+                        .onFailure { pesan = it.message ?: "Gagal menyimpan warna" }
+                    sibuk = false
+                }
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+    }
     Column(Modifier.fillMaxWidth()) {
         punya.take(tampil).chunked(3).forEach { baris ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -83,7 +123,7 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
                             .weight(1f)
                             .then(if (dipakai) Modifier.kilapAnime(16.dp) else Modifier)
                             .background(if (dipakai) KyoraPrimary.copy(alpha = 0.22f) else KyoraSecondary, RoundedCornerShape(16.dp))
-                            .clickable(enabled = !sibuk) {
+                            .clickable(enabled = bisaAtur && !sibuk) {
                                 sibuk = true
                                 val tujuan = if (dipakai) "" else b.id
                                 // Imortal dipasang bersama warna kustomnya (bila diubah dari bawaan).
@@ -122,26 +162,6 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             modifier = Modifier.fillMaxWidth().clickable { tampil += 30 }.padding(vertical = 10.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
-    if (punya.any { it.id == ID_IMORTAL }) {
-        EditorWarnaImortal(
-            warna = warnaImortal,
-            bawaan = bawaanImortal,
-            sibuk = sibuk,
-            onUbah = { warnaImortal = it },
-            onSimpan = { hex ->
-                sibuk = true
-                scope.launch {
-                    repo.pasangBorder(ID_IMORTAL, hex)
-                        .onSuccess {
-                            val kode = if (hex != null) "$ID_IMORTAL,w=${hex.joinToString("-")}" else ID_IMORTAL
-                            terpasang = kode; pesan = null; onDipasang(kode)
-                        }
-                        .onFailure { pesan = it.message ?: "Gagal menyimpan warna" }
-                    sibuk = false
-                }
-            },
         )
     }
     pesan?.let { Text(it, color = KyoraMutedForeground, fontSize = 12.sp) }
