@@ -9,18 +9,15 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -30,9 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -107,7 +102,7 @@ private fun DrawScope.logo3d(c: Offset, r: Float, yaw: Float, nyala: Float) {
 }
 
 /**
- * Banner **Kyrstal Summon**: sinar berputar, cincin berkilau, dan logo Kyora 3D di tengah.
+ * Banner **Kyrstal Summon**: sinar lembut, cincin berkilau, dan logo Kyora 3D di tengah (tanpa teks).
  * [mengisi] membuat logo berputar kencang; [meledak] memunculkan kilatan berwarna [warnaLedak].
  */
 @Composable
@@ -126,31 +121,26 @@ fun BannerGacha(mengisi: Boolean, meledak: Boolean, warnaLedak: Color, modifier:
     Box(
         modifier
             .fillMaxWidth()
-            .height(350.dp)
-            .kilapAnime(26.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Gelap),
+            .height(260.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Gelap)
+            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(24.dp)),
     ) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
             val d = daya.value
             val l = ledak.value
-            val c = Offset(w / 2, h * 0.52f)
+            val c = Offset(w / 2, h * 0.5f)
 
-            drawRect(Brush.radialGradient(listOf(Periwinkle.copy(alpha = 0.55f + 0.3f * d), Indigo.copy(alpha = 0.28f), Color.Transparent), c, w * 0.75f))
+            drawRect(Brush.radialGradient(listOf(Periwinkle.copy(alpha = 0.32f + 0.3f * d), Indigo.copy(alpha = 0.14f), Color.Transparent), c, w * 0.75f))
             for (i in 0 until 18) {
                 val a = i * TAU / 18 + t * TAU / 6 + d * d * TAU / 3
-                drawPath(bentuk(listOf(c, c + arah(a, w), c + arah(a + 0.11f, w))), Periwinkle.copy(alpha = 0.12f + 0.1f * d))
-            }
-            for (i in 0 until 7) {
-                val x = w * (i + 0.5f) / 7
-                val tinggi = h * (0.10f + 0.05f * (3 - kotlin.math.abs(i - 3)))
-                drawPath(bentuk(listOf(Offset(x - w * 0.06f, h), Offset(x, h - tinggi), Offset(x + w * 0.06f, h))), Indigo.copy(alpha = 0.42f))
+                drawPath(bentuk(listOf(c, c + arah(a, w), c + arah(a + 0.11f, w))), Periwinkle.copy(alpha = 0.07f + 0.1f * d))
             }
             // Dua cincin berkilau, berlawanan arah.
             for (lapis in 0..1) {
-                val jari = h * (0.27f + lapis * 0.07f) * (1f - 0.18f * d)
+                val jari = h * (0.33f + lapis * 0.08f) * (1f - 0.18f * d)
                 val sudut = (if (lapis == 0) 1f else -1f) * (t * TAU + d * d * TAU * 3)
                 drawCircle(Muda.copy(alpha = 0.3f), jari, c, style = Stroke(h * 0.004f))
                 for (i in 0 until 8) {
@@ -169,12 +159,12 @@ fun BannerGacha(mengisi: Boolean, meledak: Boolean, warnaLedak: Color, modifier:
             val bayang = h * (0.14f + 0.03f * d)
             drawOval(
                 Color(0x66000000),
-                Offset(c.x - bayang, c.y + h * 0.24f),
+                Offset(c.x - bayang, c.y + h * 0.27f),
                 androidx.compose.ui.geometry.Size(bayang * 2, h * 0.045f),
             )
             val melayang = Offset(0f, sin(t * TAU * 3) * h * 0.016f * (1f - d))
             // d*d*2 putaran penuh berakhir di sudut semula, jadi tidak melompat saat selesai.
-            logo3d(c + melayang, h * 0.19f * (1f + 0.15f * d), sin(t * TAU * 2) * 0.6f * (1f - d) + d * d * TAU * 2, d)
+            logo3d(c + melayang, h * 0.24f * (1f + 0.15f * d), sin(t * TAU * 2) * 0.6f * (1f - d) + d * d * TAU * 2, d)
             kilau(c + melayang + Offset(h * 0.14f, -h * 0.17f), h * 0.04f * (0.6f + 0.4f * sin(t * TAU * 5)), Color.White)
 
             if (l > 0f && l < 1f) {
@@ -189,20 +179,5 @@ fun BannerGacha(mengisi: Boolean, meledak: Boolean, warnaLedak: Color, modifier:
                 drawRect(Color.White.copy(alpha = (1f - l * 2.2f).coerceAtLeast(0f)))
             }
         }
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("KYRSTAL SUMMON", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Text("Koleksi border eksklusif Kyora", color = Muda.copy(alpha = 0.8f), fontSize = 11.5.sp)
-        }
-        Text(
-            "by Kyora",
-            color = Gelap,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp)
-                .background(Muda, RoundedCornerShape(50))
-                .padding(horizontal = 16.dp, vertical = 5.dp),
-        )
     }
 }
