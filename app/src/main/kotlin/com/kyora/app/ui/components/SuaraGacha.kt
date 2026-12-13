@@ -18,6 +18,7 @@ class SuaraGacha(context: Context) {
         )
         .build()
 
+    private val pukulan = pool.load(context, R.raw.gacha_pukul, 1)
     private val isi = pool.load(context, R.raw.gacha_isi, 1)
     private val ledak = pool.load(context, R.raw.gacha_ledak, 1)
     private val buka = pool.load(context, R.raw.gacha_buka, 1)
@@ -37,6 +38,7 @@ class SuaraGacha(context: Context) {
 
     fun mulaiIsi() { aliranIsi = putar(isi) }
     fun hentikanIsi() { pool.stop(aliranIsi) }
+    fun pukul() { putar(pukulan) }
     fun ledakan() { putar(ledak) }
     fun kartu() { putar(buka) }
     fun kartuEpik() { putar(epik) }

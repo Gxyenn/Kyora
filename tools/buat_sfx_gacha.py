@@ -39,6 +39,14 @@ for k in range(14):
     nada(b, 0.2 + k * 0.11, 900 + k * 130, 0.2, 0.15 + k * 0.02, 18)
 simpan("gacha_isi", b)
 
+# Pukulan beliung ke batu kristal.
+b = kosong(0.3)
+for i in range(len(b)):
+    t = i / SR
+    b[i] = (math.sin(2 * math.pi * 140 * t) + 0.8 * random.uniform(-1, 1)) * math.exp(-38 * t)
+nada(b, 0.0, 2093, 0.3, 0.55, 20); nada(b, 0.01, 3136, 0.2, 0.3, 24)
+simpan("gacha_pukul", b)
+
 # Ledakan: dentum rendah + desis + pecahan kaca.
 b = kosong(1.1); lp = 0.0
 for i in range(len(b)):

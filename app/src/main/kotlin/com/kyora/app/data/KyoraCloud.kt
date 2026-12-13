@@ -423,6 +423,7 @@ class KyoraCloud {
         val kolam = o.optJSONArray("kolam")
         KyrstalInfo(
             saldo = o.optLong("saldo"),
+            takTerbatas = o.optBoolean("tak_terbatas"),
             hargaTarik = o.optInt("harga_tarik", 300),
             hargaTarik10 = o.optInt("harga_tarik_10", 2700),
             pitySisa = o.optInt("pity_sisa"),

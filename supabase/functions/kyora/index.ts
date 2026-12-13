@@ -6030,6 +6030,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const jumlah = new Map<string, number>(punya.map((b) => [String(b.border_id), Number(b.jumlah) || 1]));
       const pity = Number(k?.pity ?? 0);
       return ok({
+        tak_terbatas: actorIsOwner(await identify(req)),
         saldo: Number(k?.saldo ?? 0),
         total_didapat: Number(k?.total_didapat ?? 0),
         harga_tarik: HARGA_TARIK,
@@ -6052,7 +6053,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const me = await identify(req, payload.sub);
       if (!me) return fail(401, "Login Google diperlukan");
       const n = Number(payload.jumlah) === 10 ? 10 : 1;
-      const biaya = n === 10 ? HARGA_TARIK_10 : HARGA_TARIK;
+      // Developer utama: Kyrstal tak terbatas. identify(req) tanpa sub/email kiriman klien,
+      // jadi hanya sesi atau token Google yang terverifikasi yang lolos.
+      const takTerbatas = actorIsOwner(await identify(req));
+      const biaya = takTerbatas ? 0 : n === 10 ? HARGA_TARIK_10 : HARGA_TARIK;
       const hasil = await dbGift(async (tx) => {
         await tx`INSERT INTO public.user_kyrstal (user_id) VALUES (${me.sub}) ON CONFLICT (user_id) DO NOTHING`;
         const [k] = await tx`SELECT saldo, pity FROM public.user_kyrstal WHERE user_id = ${me.sub} FOR UPDATE`;
@@ -6070,7 +6074,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           const daftar = KOLAM_BORDER[raritas];
           const id = daftar[Math.min(Math.floor(acak() * daftar.length), daftar.length - 1)];
           const baru = !punya.has(id);
-          const kembali = baru ? 0 : n === 10 ? KEMBALI_DUPLIKAT_10 : KEMBALI_DUPLIKAT_1;
+          const kembali = baru || takTerbatas ? 0 : n === 10 ? KEMBALI_DUPLIKAT_10 : KEMBALI_DUPLIKAT_1;
           punya.add(id);
           saldo += kembali;
           await tx`

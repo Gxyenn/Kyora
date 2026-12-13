@@ -1078,6 +1078,15 @@ fun ProfileSettingsScreen(
                 }
             }
 
+            // Border hasil gacha — untuk akun biasa (Developer & admin sudah punya semua di bawah).
+            if (!bolehAturTag) {
+                item {
+                    KartuBagian(KyoraIcons.Image, "Border Koleksi", "Hasil Toko Kyrstal. Ketuk untuk memasang atau melepas.") {
+                        IsiKoleksiBorder { bingkaiTersimpan = it; bingkaiDipilih = it }
+                    }
+                }
+            }
+
             // Bingkai foto - khusus Developer & admin. Banyak bingkai bisa dipakai sekaligus.
             if (bolehAturTag) {
                 item {

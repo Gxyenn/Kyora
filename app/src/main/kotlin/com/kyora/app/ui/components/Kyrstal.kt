@@ -80,7 +80,7 @@ fun IkonKyrstal(ukuran: Dp = 20.dp, modifier: Modifier = Modifier) {
 
 /** Kapsul saldo: ikon Kyrstal + jumlahnya. */
 @Composable
-fun KapsulKyrstal(saldo: Long, modifier: Modifier = Modifier) {
+fun KapsulKyrstal(saldo: Long, modifier: Modifier = Modifier, takTerbatas: Boolean = false) {
     Row(
         modifier
             .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
@@ -89,6 +89,6 @@ fun KapsulKyrstal(saldo: Long, modifier: Modifier = Modifier) {
     ) {
         IkonKyrstal(18.dp)
         Spacer(Modifier.width(6.dp))
-        Text(formatAngka(saldo), color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(if (takTerbatas) "∞" else formatAngka(saldo), color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

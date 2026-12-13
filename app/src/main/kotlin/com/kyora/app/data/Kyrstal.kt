@@ -23,6 +23,8 @@ data class PeluangBorder(val raritas: RaritasBorder, val persen: Double, val kem
 
 data class KyrstalInfo(
     val saldo: Long,
+    /** Developer utama: Kyrstal tak terbatas. */
+    val takTerbatas: Boolean,
     val hargaTarik: Int,
     val hargaTarik10: Int,
     /** Sisa tarikan sampai Epik atau lebih dijamin. */
