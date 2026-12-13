@@ -440,7 +440,8 @@ let skemaXpSiap: Promise<void> | null = null;
  * **Kyrstal** — mata uang Kyora (bentuk permata) untuk gacha Border (bingkai foto profil).
  * Didapat dari: (1) menonton — 100 Kyrstal tiap 1 level (1.000 XP tontonan), Premium otomatis
  * 3× karena XP-nya 3×; (2) membeli Premium — bonus tetap per paket ([BONUS_KYRSTAL_PREMIUM]).
- * XP dari gift/giveaway TIDAK menghasilkan Kyrstal.
+ * XP dari gift/giveaway menghasilkan Kyrstal lebih kecil: [KYRSTAL_PER_LEVEL_GIFT] per level yang didapat
+ * PEMBERI (1 hari Premium = 5 level), lihat `tambahXpGift`.
  */
 const SKEMA_KYRSTAL = `
 SELECT pg_advisory_xact_lock(20261214);
@@ -492,6 +493,8 @@ function siapkanSkemaKyrstal(): Promise<void> {
 }
 
 const KYRSTAL_PER_1000_XP = 100;
+/** Kyrstal untuk PEMBERI gift/giveaway tiap 1 level (1.000 XP) dari bonus XP gift; lebih kecil dari tontonan (100). */
+const KYRSTAL_PER_LEVEL_GIFT = 50;
 const KYRSTAL_PER_HARI_PREMIUM = 20; // hanya untuk APK lama; bonus sebenarnya: BONUS_KYRSTAL_PREMIUM
 /** Bonus Kyrstal membeli Premium, menurut lama paket (hari). Gift/giveaway tidak dapat. */
 const BONUS_KYRSTAL_PREMIUM: Array<[number, number]> = [
@@ -1108,7 +1111,8 @@ async function tambahPremium(userId: string, menit: number): Promise<void> {
 }
 
 /**
- * Beri bonus XP gift/giveaway ke akun PEMBERI: [hari] × 5.000 XP (= hari × 5 level).
+ * Beri bonus XP gift/giveaway ke akun PEMBERI: [hari] × 5.000 XP (= hari × 5 level), plus Kyrstal
+ * [KYRSTAL_PER_LEVEL_GIFT] per level itu.
  * Penambahan atomik (INSERT … ON CONFLICT); `updated_at` sengaja tidak disentuh supaya
  * perhitungan detik tontonan di `kyora_add_xp` tidak terganggu.
  */
@@ -1122,6 +1126,14 @@ async function tambahXpGift(userId: string, hari: number): Promise<number> {
       VALUES (${userId}, ${xp}, now() - interval '1 hour')
       ON CONFLICT (user_id) DO UPDATE SET xp = public.user_xp.xp + EXCLUDED.xp`
   );
+  // Level naik dari gift ikut memberi Kyrstal (1 hari = 5 level = 250 Kyrstal). Kegagalan hanya dicatat:
+  // gift & XP-nya sudah berhasil dan tidak boleh ikut gagal.
+  const kyrstal = Math.floor(xp / 1000) * KYRSTAL_PER_LEVEL_GIFT;
+  if (kyrstal > 0) {
+    await tambahKyrstal(userId, kyrstal).catch((e) =>
+      console.error("[kyora] Kyrstal gift gagal:", (e as Error).message)
+    );
+  }
   return xp;
 }
 

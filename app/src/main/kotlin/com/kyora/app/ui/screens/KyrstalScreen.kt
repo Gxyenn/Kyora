@@ -277,7 +277,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             Text(
                 "Epik atau lebih dijamin tiap ${data.pityMaks} tarikan (sisa ${data.pitySisa}).\n" +
                     "Border kembar otomatis jadi +${data.peluang.firstOrNull()?.kembali ?: 80} Kyrstal per border.\n" +
-                    "Kyrstal didapat ${data.perLevel} tiap naik level. Bonus beli Premium: 1 minggu 500, 1 bulan 1.000, 2 bulan 3.500, 4 bulan 6.500, 6 bulan 10.000, 1 tahun 20.000.",
+                    "Kyrstal didapat ${data.perLevel} tiap naik level. Beri gift Premium: 50 Kyrstal tiap level yang kamu dapat (1 hari = 5 level). Bonus beli Premium: 1 minggu 500, 1 bulan 1.000, 2 bulan 3.500, 4 bulan 6.500, 6 bulan 10.000, 1 tahun 20.000.",
                 color = Color(0xFFC9C4F0),
                 fontSize = 11.5.sp,
                 textAlign = TextAlign.Center,
