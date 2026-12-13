@@ -797,6 +797,9 @@ const GIFT_BERLAKU_HARI = 7;
  * Yang masih di bawah batas boleh klaim walau hasilnya melewati batas (49 hari + klaim 3 hari = 52 hari).
  */
 const GIFT_BATAS_KLAIM_HARI = 60;
+/** Maks klaim giveaway dari pemberi yang sama per jendela reset (jam). */
+const GIFT_MAKS_KLAIM_PER_PEMBERI = 3;
+const GIFT_JENDELA_PEMBERI_JAM = 24;
 const POLA_GIFT = "#gift ";
 /** Apakah nilai `premium_until` (ISO/timestamp) masih di masa depan. Dikirim ke aplikasi sebagai `premium_aktif`. */
 function premiumAktifDari(v: unknown): boolean {
@@ -1014,10 +1017,18 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
   if (await premiumPenuh(userId)) {
-    return {
-      galat: `Premium-mu sudah ${GIFT_BATAS_KLAIM_HARI} hari atau lebih. ` +
-        `Klaim lagi setelah sisanya di bawah ${GIFT_BATAS_KLAIM_HARI} hari.`,
-    };
+    return { galat: `Batas maksimal harian ${GIFT_BATAS_KLAIM_HARI} tercapai!` };
+  }
+
+  // Satu akun hanya boleh klaim giveaway dari pemberi yang sama 3x per 24 jam (jendela bergulir).
+  const [pakai] = await t.sql([{
+    sql: `SELECT COUNT(*) AS n FROM premium_gift_claims c
+            JOIN premium_gifts p ON p.id = c.gift_id
+           WHERE c.user_id = ? AND p.from_id = ? AND c.created_at >= ?`,
+    args: [userId, String(g.from_id), new Date(Date.now() - GIFT_JENDELA_PEMBERI_JAM * 3_600_000).toISOString()],
+  }]);
+  if (Number(pakai[0]?.n ?? 0) >= GIFT_MAKS_KLAIM_PER_PEMBERI) {
+    return { galat: `Maksimal ${GIFT_MAKS_KLAIM_PER_PEMBERI}x klaim dari user yang sama. Tunggu reset!` };
   }
 
   // 1) Catat klaim (kunci utama menolak klaim ganda), 2) ambil satu slot bila masih ada.
