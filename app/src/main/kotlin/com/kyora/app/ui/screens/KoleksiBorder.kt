@@ -1,5 +1,24 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,39 +111,48 @@ internal fun IsiKoleksiBorder(
             modifier = Modifier.padding(vertical = 8.dp),
         )
     }
-    // Editor warna di atas daftar supaya tidak tenggelam di bawah koleksi yang panjang.
-    if (bisaAtur && punya.any { it.id == ID_IMORTAL }) {
-        EditorWarnaImortal(
-            warna = warnaImortal,
-            bawaan = bawaanImortal,
-            sibuk = sibuk,
-            onUbah = { warnaImortal = it },
-            onSimpan = { hex ->
-                sibuk = true
-                scope.launch {
-                    repo.pasangBorder(ID_IMORTAL, hex)
-                        .onSuccess {
-                            val kode = if (hex != null) "$ID_IMORTAL,w=${hex.joinToString("-")}" else ID_IMORTAL
-                            terpasang = kode; pesan = null; onDipasang(kode)
-                        }
-                        .onFailure { pesan = it.message ?: "Gagal menyimpan warna" }
-                    sibuk = false
-                }
-            },
-        )
-        Spacer(Modifier.height(10.dp))
+    // Editor warna hanya muncul saat border Imortal dimiliki DAN sedang dipakai.
+    AnimatedVisibility(
+        visible = bisaAtur && terpasang.substringBefore(',') == ID_IMORTAL && punya.any { it.id == ID_IMORTAL },
+        enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(260)),
+        exit = shrinkVertically(tween(220)) + fadeOut(tween(160)),
+    ) {
+        Column(Modifier.padding(bottom = 10.dp)) {
+            EditorWarnaImortal(
+                warna = warnaImortal,
+                bawaan = bawaanImortal,
+                tersimpan = warnaKustomDari(terpasang) ?: bawaanImortal,
+                sibuk = sibuk,
+                onUbah = { warnaImortal = it },
+                onSimpan = { hex ->
+                    sibuk = true
+                    scope.launch {
+                        repo.pasangBorder(ID_IMORTAL, hex)
+                            .onSuccess {
+                                val kode = if (hex != null) "$ID_IMORTAL,w=${hex.joinToString("-")}" else ID_IMORTAL
+                                terpasang = kode; pesan = null; onDipasang(kode)
+                            }
+                            .onFailure { pesan = it.message ?: "Gagal menyimpan warna" }
+                        sibuk = false
+                    }
+                },
+            )
+        }
     }
     Column(Modifier.fillMaxWidth()) {
         punya.take(tampil).chunked(3).forEach { baris ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 baris.forEach { b ->
                     val dipakai = terpasang.substringBefore(',') == b.id
+                    val latar by animateColorAsState(
+                        if (dipakai) KyoraPrimary.copy(alpha = 0.22f) else KyoraSecondary, tween(280), label = "latarBorder",
+                    )
                     Column(
                         Modifier
                             .weight(1f)
                             .then(if (dipakai) Modifier.kilapAnime(16.dp) else Modifier)
-                            .background(if (dipakai) KyoraPrimary.copy(alpha = 0.22f) else KyoraSecondary, RoundedCornerShape(16.dp))
-                            .clickable(enabled = bisaAtur && !sibuk) {
+                            .background(latar, RoundedCornerShape(16.dp))
+                            .ketukKenyal(aktif = bisaAtur && !sibuk) {
                                 sibuk = true
                                 val tujuan = if (dipakai) "" else b.id
                                 // Imortal dipasang bersama warna kustomnya (bila diubah dari bawaan).
@@ -180,6 +209,7 @@ private val PALET_WARNA: List<Color> = listOf(
 private fun EditorWarnaImortal(
     warna: List<Color>,
     bawaan: List<Color>,
+    tersimpan: List<Color>,
     sibuk: Boolean,
     onUbah: (List<Color>) -> Unit,
     onSimpan: (List<String>?) -> Unit,
@@ -194,47 +224,106 @@ private fun EditorWarnaImortal(
     ) {
         Text("Warna Dewa Angin Abadi", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
-            PratinjauBorder(kodeImortal(ID_IMORTAL, warna), 64.dp)
+            val halus = warna.mapIndexed { i, c -> animateColorAsState(c, tween(350), label = "warna$i").value }
+            PratinjauBorder(kodeImortal(ID_IMORTAL, halus), 64.dp)
         }
         warna.forEachIndexed { slot, terpilih ->
             Text(LABEL_WARNA.getOrElse(slot) { "Warna ${slot + 1}" }, color = KyoraMutedForeground, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PALET_WARNA.forEach { c ->
+                    val skala by animateFloatAsState(
+                        if (c == terpilih) 1.18f else 1f,
+                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "skalaWarna",
+                    )
+                    val garis by animateColorAsState(
+                        if (c == terpilih) Color.White else Color.Transparent, tween(200), label = "garisWarna",
+                    )
                     Box(
                         Modifier
+                            .padding(vertical = 3.dp)
                             .size(28.dp)
+                            .graphicsLayer { scaleX = skala; scaleY = skala }
                             .clip(CircleShape)
                             .background(c)
-                            .then(if (c == terpilih) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
-                            .clickable { onUbah(warna.toMutableList().also { it[slot] = c }) },
+                            .border(2.dp, garis, CircleShape)
+                            .ketukKenyal { onUbah(warna.toMutableList().also { it[slot] = c }) },
                     )
                 }
             }
         }
+        // Tombol Simpan: Simpan → Menyimpan… → Tersimpan, dengan transisi.
+        val status = when {
+            sibuk -> StatusSimpan.MENYIMPAN
+            warna == tersimpan -> StatusSimpan.TERSIMPAN
+            else -> StatusSimpan.BELUM
+        }
+        val warnaTombol by animateColorAsState(
+            if (status == StatusSimpan.TERSIMPAN) Color(0xFF16A34A) else KyoraPrimary, tween(350), label = "warnaSimpan",
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Simpan & pasang",
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
+            Box(
+                Modifier
                     .weight(1f)
-                    .background(KyoraPrimary, RoundedCornerShape(12.dp))
-                    .clickable(enabled = !sibuk) { onSimpan(if (warna == bawaan) null else warna.map { hexWarna(it) }) }
+                    .ketukKenyal(aktif = status == StatusSimpan.BELUM) {
+                        onSimpan(if (warna == bawaan) null else warna.map { hexWarna(it) })
+                    }
+                    .background(warnaTombol, RoundedCornerShape(12.dp))
                     .padding(vertical = 10.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(
+                    targetState = status,
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy), 0.7f)) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(tween(140), 0.8f))
+                    },
+                    label = "teksSimpan",
+                ) { st ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (st == StatusSimpan.MENYIMPAN) {
+                            CircularProgressIndicator(Modifier.size(13.dp), color = Color.White, strokeWidth = 2.dp)
+                        }
+                        Text(
+                            when (st) {
+                                StatusSimpan.BELUM -> "Simpan warna"
+                                StatusSimpan.MENYIMPAN -> "Menyimpan…"
+                                StatusSimpan.TERSIMPAN -> "✓ Tersimpan"
+                            },
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
             Text(
                 "Setel ulang",
                 color = KyoraForeground,
                 fontSize = 12.sp,
                 modifier = Modifier
+                    .ketukKenyal(aktif = !sibuk) { onUbah(bawaan) }
                     .background(KyoraPrimary.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
-                    .clickable(enabled = !sibuk) { onUbah(bawaan) }
                     .padding(vertical = 10.dp, horizontal = 14.dp),
             )
         }
     }
+}
+
+private enum class StatusSimpan { BELUM, MENYIMPAN, TERSIMPAN }
+
+/** Ketuk dengan efek kenyal: mengecil saat ditekan lalu memantul kembali. */
+private fun Modifier.ketukKenyal(aktif: Boolean = true, onKetuk: () -> Unit): Modifier = composed {
+    val sumber = remember { MutableInteractionSource() }
+    val ditekan by sumber.collectIsPressedAsState()
+    val skala by animateFloatAsState(
+        if (ditekan) 0.92f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "ketukKenyal",
+    )
+    this
+        .graphicsLayer { scaleX = skala; scaleY = skala }
+        .clickable(sumber, LocalIndication.current, enabled = aktif, onClick = onKetuk)
 }
 
 private fun warnaTingkat(r: com.kyora.app.data.RaritasBorder): androidx.compose.ui.graphics.Color = when (r) {
