@@ -1,0 +1,6 @@
+# DOMAIN kosong  → melayani HTTP biasa di port 80 (cukup, karena APK mengizinkan cleartext).
+# DOMAIN=nama.domain.kamu → Caddy otomatis mengurus sertifikat HTTPS.
+{$DOMAIN::80} {
+	encode gzip
+	reverse_proxy kyora:8787
+}

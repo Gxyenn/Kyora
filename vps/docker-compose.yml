@@ -1,0 +1,105 @@
+# ============================================================================================
+#  Kyora di VPS sendiri (pengganti Supabase Edge Function + Supabase Postgres + Turso)
+#
+#  Isi:  db (Postgres 17) · postgrest · sqld (pengganti Turso) · kyora (backend Deno)
+#        caddy (pintu masuk HTTP/HTTPS) · cron (pemindaian notifikasi episode baru)
+#
+#  Cara pakai ada di docs/VPS.md. Singkatnya:  ./siapkan.sh http://IP_VPS  lalu  docker compose up -d
+# ============================================================================================
+name: kyora
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_MAX_ROWS: "1000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  sqld:
+    image: ghcr.io/tursodatabase/libsql-server:latest
+    restart: unless-stopped
+    environment:
+      SQLD_NODE: primary
+    volumes:
+      - sqldata:/var/lib/sqld
+
+  kyora:
+    build:
+      context: ..
+      dockerfile: vps/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8787"
+      SUPABASE_URL: ${PUBLIC_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      KYORA_REST_BASE: http://postgrest:3000
+      SUPABASE_DB_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+      TURSO_DATABASE_URL: http://sqld:8080
+      TURSO_AUTH_TOKEN: lokal
+    depends_on:
+      db:
+        condition: service_healthy
+      postgrest:
+        condition: service_started
+      sqld:
+        condition: service_started
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - kyora
+
+  cron:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    environment:
+      KYORA_CRON_TOKEN: ${KYORA_CRON_TOKEN}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          sleep 300
+          curl -s -m 90 -X POST -H "x-kyora-cron: $$KYORA_CRON_TOKEN" http://kyora:8787/push/scan > /dev/null || true
+        done
+    depends_on:
+      - kyora
+
+volumes:
+  pgdata:
+  sqldata:
+  caddy_data:
+  caddy_config:
