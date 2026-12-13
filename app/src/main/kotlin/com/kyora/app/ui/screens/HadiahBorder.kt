@@ -117,10 +117,8 @@ internal fun DaftarHadiahBorder(info: KyrstalInfo, suara: SuaraGacha, onTutup: (
     }
 
     lihat?.let { b ->
-        DisposableEffect(b.id) {
-            if (b.raritas == RaritasBorder.IMORTAL) suara.mulaiAngin()
-            onDispose { suara.hentikanAngin() }
-        }
+        // Pratinjau memakai bunyi kibasan yang SAMA dengan di chat/profil (lewat KoordinatorKepak);
+        // tanpa desir angin tambahan agar suaranya persis seperti aslinya.
         Dialog(onDismissRequest = { lihat = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(
                 Modifier

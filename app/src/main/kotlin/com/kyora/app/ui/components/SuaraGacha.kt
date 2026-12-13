@@ -37,7 +37,7 @@ class SuaraGacha(context: Context) {
     fun kartuEpik() { putar(epik) }
     fun kartuLegendaris() { putar(legendaris) }
     /** Desir angin berulang untuk border Imortal; matikan dengan [hentikanAngin]. */
-    fun mulaiAngin() { hentikanAngin(); aliranAngin = pool.play(angin, 0.45f, 0.45f, 2, -1, 1f) }
+    fun mulaiAngin() { hentikanAngin(); aliranAngin = pool.play(angin, 0.3f, 0.3f, 2, -1, 1f) }
     fun hentikanAngin() { pool.stop(aliranAngin) }
     fun lepas() { pool.release() }
 }

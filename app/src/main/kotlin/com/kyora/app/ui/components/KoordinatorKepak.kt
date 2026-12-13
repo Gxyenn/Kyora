@@ -20,7 +20,7 @@ import com.kyora.app.R
  *  • **Yang tak terlihat diam**: bingkai yang terpangkas/tergulir keluar layar (mis. chat lama yang
  *    sudah tertimbun) atau yang layarnya sedang tidak aktif (aplikasi di latar) tidak berbunyi.
  *    Keterlihatan dihitung SAAT kibasan terjadi, jadi akurat walau daftar sedang digulir.
- *  • **Volume menyesuaikan**: foto kecil di chat lebih pelan, foto besar di popup/profil penuh.
+ *  • **Volume nyaris seragam**: foto kecil di chat hanya sedikit lebih pelan dari pratinjau besar.
  *  • **Jeda minimum** antarbunyi, jadi dua kibasan yang nyaris bersamaan tetap terdengar sebagai satu.
  *
  * Semua dipanggil dari thread utama (Compose), jadi tanpa penguncian.
@@ -101,7 +101,8 @@ object KoordinatorKepak {
         if (sekarang - terakhirMs < JEDA_MS) return
         if (!siap) return
         terakhirMs = sekarang
-        val volume = (0.35f + 0.65f * (saya.ukuranDp / 100f)).coerceIn(0.35f, 1f)
+        // Volume nyaris seragam (pratinjau besar vs foto kecil di chat) supaya pratinjau = aslinya.
+        val volume = (0.7f + 0.2f * (saya.ukuranDp / 100f)).coerceIn(0.7f, 0.9f)
         pool?.play(sampel, volume, volume, 1, 0, 1f)
     }
 }

@@ -70,35 +70,47 @@ for k in range(24):
     nada(b, 0.6 + k * 0.06, random.uniform(2000, 4500), 0.3, 0.12, 14)
 simpan("gacha_legendaris", b)
 
-# Kepak sayap Imortal: desir udara pita-tengah/atas (500-4500 Hz) yang menyapu naik-turun, dengan
-# getar bulu tipis. Sengaja TANPA dentum bass: speaker HP nyaris tidak memutar di bawah ~300 Hz.
+# Kepak sayap Imortal: desir udara lembut. Dua tahap low-pass (rolloff lebih landai di atas) supaya
+# tidak mendesis/tajam, high-pass ~350 Hz supaya tetap terdengar di speaker HP (tanpa dentum bass),
+# serangan membulat (raised-cosine) dan peluruhan panjang. Dinormalisasi lebih pelan (0.6) agar nyaman.
 def pita_desir(n, sapu, getar_hz, getar_dalam):
-    """Derau lolos-pita; frekuensi potong atasnya mengikuti sapu(p), p = 0..1 sepanjang berkas."""
-    out = []; lp = 0.0; lambat = 0.0
-    a_lambat = 1 - math.exp(-2 * math.pi * 450 / SR)
+    """Derau lolos-pita halus; frekuensi potong atasnya mengikuti sapu(p), p = 0..1 sepanjang berkas."""
+    out = []; lp1 = 0.0; lp2 = 0.0; lambat = 0.0
+    a_lambat = 1 - math.exp(-2 * math.pi * 350 / SR)
     for i in range(n):
         p = i / n; t = i / SR
         a = 1 - math.exp(-2 * math.pi * sapu(p) / SR)
         x = random.uniform(-1, 1)
-        lp += a * (x - lp)
-        lambat += a_lambat * (lp - lambat)
-        out.append((lp - lambat) * (1 - getar_dalam + getar_dalam * math.sin(2 * math.pi * getar_hz * t)))
+        lp1 += a * (x - lp1)
+        lp2 += a * (lp1 - lp2)
+        lambat += a_lambat * (lp2 - lambat)
+        out.append((lp2 - lambat) * (1 - getar_dalam + getar_dalam * math.sin(2 * math.pi * getar_hz * t)))
     return out
 
-n = int(SR * 0.6)
-desir = pita_desir(n, lambda p: 900 + 3600 * math.sin(math.pi * min(p / 0.7, 1)) ** 2, 38, 0.25)
+
+def simpan_halus(nama, data, kekerasan=0.6):
+    puncak = max(abs(x) for x in data) or 1
+    with wave.open(f"app/src/main/res/raw/{nama}.wav", "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+        w.writeframes(b"".join(struct.pack("<h", int(x / puncak * kekerasan * 32767)) for x in data))
+
+
+n = int(SR * 0.7)
+desir = pita_desir(n, lambda p: 700 + 1900 * math.sin(math.pi * min(p / 0.75, 1)) ** 2, 22, 0.12)
 b = [0.0] * n
 for i in range(n):
     t = i / SR
-    env = min(t / 0.08, 1) * math.exp(-4.5 * max(t - 0.08, 0))
-    b[i] = desir[i] * env
-simpan("gacha_kepak", b)
+    naik = 0.5 - 0.5 * math.cos(math.pi * min(t / 0.14, 1))
+    b[i] = desir[i] * naik * math.exp(-3.2 * max(t - 0.14, 0)) * min((n - i) / 900, 1)
+simpan_halus("gacha_kepak", b)
 
-# Desir angin Imortal (berulang): derau pita-tengah yang berdenyut pelan; 4 detik, mulus saat diulang.
+# Desir angin Imortal (berulang): derau pita-tengah yang berdenyut pelan; 4 detik, tepi memudar mulus.
 n = int(SR * 4.0)
-desir = pita_desir(n, lambda p: 1500 + 1500 * math.sin(2 * math.pi * p * 2), 0, 0)
+desir = pita_desir(n, lambda p: 900 + 700 * math.sin(2 * math.pi * p * 2), 0, 0)
 b = []
+tepi = int(SR * 0.3)
 for i in range(n):
     t = i / SR
-    b.append(desir[i] * (0.65 + 0.35 * math.sin(2 * math.pi * t / 2.0)) * min(i / 600, 1, (n - i) / 600))
-simpan("gacha_angin", b)
+    f = min(i, n - i, tepi) / tepi
+    b.append(desir[i] * (0.7 + 0.3 * math.sin(2 * math.pi * t / 2.0)) * (0.5 - 0.5 * math.cos(math.pi * f)))
+simpan_halus("gacha_angin", b, 0.45)
