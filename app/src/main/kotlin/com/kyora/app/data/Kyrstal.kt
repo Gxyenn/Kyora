@@ -2,13 +2,15 @@ package com.kyora.app.data
 
 /** Kelangkaan border gacha (kode sama dengan yang dikirim server). */
 enum class RaritasBorder(val kode: String, val label: String) {
-    BIASA("biasa", "Biasa"),
+    BASIC("basic", "Basic"),
     LANGKA("langka", "Langka"),
+    SUPER_LANGKA("super", "Super Langka"),
     EPIK("epik", "Epik"),
     LEGENDARIS("legendaris", "Legendaris");
 
     companion object {
-        fun dari(kode: String): RaritasBorder = entries.firstOrNull { it.kode == kode } ?: BIASA
+        fun dari(kode: String): RaritasBorder =
+            entries.firstOrNull { it.kode == kode } ?: BASIC
     }
 }
 

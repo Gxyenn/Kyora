@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,11 +60,15 @@ import com.kyora.app.ui.theme.KyoraPrimary
 import kotlinx.coroutines.launch
 
 private fun warnaRaritas(r: RaritasBorder): Color = when (r) {
-    RaritasBorder.BIASA -> Color(0xFF9CA3C7)
-    RaritasBorder.LANGKA -> Color(0xFF5EA8FF)
+    RaritasBorder.BASIC -> Color(0xFF9CA3C7)
+    RaritasBorder.LANGKA -> Color(0xFF4ADE80)
+    RaritasBorder.SUPER_LANGKA -> Color(0xFF5EA8FF)
     RaritasBorder.EPIK -> Color(0xFFB06BFF)
     RaritasBorder.LEGENDARIS -> Color(0xFFFFC53D)
 }
+
+private fun persen(x: Double): String =
+    String.format(java.util.Locale("id", "ID"), "%.2f", x).trimEnd('0').trimEnd(',')
 
 private fun namaBorder(id: String): String =
     GayaBingkaiAvatar.entries.firstOrNull { it.id == id }?.nama ?: id
@@ -83,6 +89,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
     var hasil by remember { mutableStateOf<HasilGacha?>(null) }
     var pesan by remember { mutableStateOf<String?>(null) }
     var muatUlang by remember { mutableStateOf(0) }
+    var previewId by remember { mutableStateOf<String?>(null) }
 
     BackHandler(onBack = onBack)
 
@@ -164,23 +171,35 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                     TombolTarik("Tarik x1", data.hargaTarik, data.saldo >= data.hargaTarik && !sibuk, Modifier.weight(1f)) { tarik(1) }
                     TombolTarik("Tarik x10", data.hargaTarik10, data.saldo >= data.hargaTarik10 && !sibuk, Modifier.weight(1f)) { tarik(10) }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    data.peluang.forEach { p ->
-                        Text(
-                            "${p.raritas.label} ${p.persen}%",
-                            color = warnaRaritas(p.raritas),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .background(warnaRaritas(p.raritas).copy(alpha = 0.14f), RoundedCornerShape(50))
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                }
                 pesan?.let {
                     Spacer(Modifier.height(8.dp))
                     Text(it, color = KyoraPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // ── Tingkat & peluang (bisa dipratinjau) ─────────────────────────────────────────────
+        item {
+            KartuKyrstal {
+                Text("Tingkat & Peluang", color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Ketuk border mana pun untuk melihat pratinjaunya.", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                data.peluang.sortedByDescending { it.raritas.ordinal }.forEach { p ->
+                    val isi = data.kolam.filter { it.raritas == p.raritas }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.raritas.label, color = warnaRaritas(p.raritas), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        Text("${persen(p.persen)}% · ${isi.size} border", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp)) {
+                        isi.forEach { b ->
+                            Box(
+                                Modifier.width(60.dp).height(66.dp).clickable { previewId = b.id },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(Modifier.alpha(if (b.dimiliki) 1f else 0.45f)) { PratinjauBorder(b.id, 32.dp) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -218,10 +237,60 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 baris.forEach { b ->
                     SelBorder(b, dipakai = data.terpasang == b.id, modifier = Modifier.weight(1f)) {
-                        if (b.dimiliki) pasang(if (data.terpasang == b.id) "" else b.id)
+                        previewId = b.id
                     }
                 }
                 repeat(3 - baris.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+
+    previewId?.let { id ->
+        val b = data?.kolam?.firstOrNull { it.id == id }
+        val p = data?.peluang?.firstOrNull { it.raritas == b?.raritas }
+        if (data != null && b != null && p != null) {
+            val dipakai = data.terpasang == id
+            val isiTingkat = data.kolam.count { it.raritas == b.raritas }.coerceAtLeast(1)
+            KyoraSheet(onDismiss = { previewId = null }, permukaanKaca = true) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+                        PratinjauBorder(id, 96.dp)
+                    }
+                    Text(namaBorder(id), color = KyoraForeground, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(b.raritas.label, color = warnaRaritas(b.raritas), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Peluang ${persen(p.persen / isiTingkat)}% per tarikan (tingkat ${persen(p.persen)}% dibagi $isiTingkat border)",
+                        color = KyoraMutedForeground, fontSize = 12.sp, textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        if (b.dimiliki) "Kamu punya x${b.jumlah}. Kembar jadi +${p.kembali} Kyrstal"
+                        else "Belum dimiliki. Kembar nanti jadi +${p.kembali} Kyrstal",
+                        color = KyoraMutedForeground, fontSize = 12.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .alpha(if (sibuk) 0.5f else 1f)
+                            .background(KyoraAksiIsi, RoundedCornerShape(14.dp))
+                            .clickable(enabled = !sibuk) {
+                                if (b.dimiliki) pasang(if (dipakai) "" else id) else previewId = null
+                            }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            when {
+                                !b.dimiliki -> "Tarik di Gacha"
+                                dipakai -> "Lepas Border"
+                                else -> "Pasang Border"
+                            },
+                            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
             }
         }
     }
@@ -320,7 +389,7 @@ private fun SelBorder(b: BorderKoleksi, dipakai: Boolean, modifier: Modifier, on
         Text(
             when {
                 dipakai -> "Dipakai"
-                b.dimiliki -> if (b.jumlah > 1) "Pasang · x${b.jumlah}" else "Pasang"
+                b.dimiliki -> if (b.jumlah > 1) "Dimiliki · x${b.jumlah}" else "Dimiliki"
                 else -> "Belum punya"
             },
             color = if (dipakai) KyoraPrimary else KyoraMutedForeground,

@@ -487,22 +487,25 @@ const HARGA_TARIK = 300;
 const HARGA_TARIK_10 = 2700; // diskon 10%
 const PITY_EPIC = 10; // tiap 10 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
 
-type RaritasBorder = "biasa" | "langka" | "epik" | "legendaris";
+type RaritasBorder = "basic" | "langka" | "super" | "epik" | "legendaris";
 /** Kolam gacha = bingkai foto non-Developer di aplikasi (id sama dengan GayaBingkaiAvatar). */
 const KOLAM_BORDER: Record<RaritasBorder, string[]> = {
-  biasa: ["ring", "glow", "neon", "kilau", "gradien", "denyut", "daun", "samudra"],
-  langka: ["aurora", "sakura", "segmen", "kucing", "cinta", "petir", "orbit"],
-  epik: ["emas", "es", "perak", "nyala", "malaikat", "iblis"],
+  basic: ["ring", "glow", "neon", "kilau", "gradien", "denyut", "daun"],
+  langka: ["samudra", "sakura", "segmen", "kucing", "cinta"],
+  super: ["aurora", "petir", "orbit", "es", "perak"],
+  epik: ["emas", "nyala", "malaikat", "iblis"],
   legendaris: ["naga", "kaisar", "void"],
 };
+/** Peluang per tarikan (jumlah = 1). Peluang satu border = peluang tingkat ÷ isi tingkat. */
 const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
-  ["biasa", 0.55],
-  ["langka", 0.30],
-  ["epik", 0.12],
-  ["legendaris", 0.03],
+  ["basic", 0.50],
+  ["langka", 0.28],
+  ["super", 0.14],
+  ["epik", 0.065],
+  ["legendaris", 0.015],
 ];
 /** Kyrstal yang dikembalikan bila border yang didapat sudah dimiliki. */
-const KEMBALI_DUPLIKAT: Record<RaritasBorder, number> = { biasa: 30, langka: 60, epik: 150, legendaris: 450 };
+const KEMBALI_DUPLIKAT: Record<RaritasBorder, number> = { basic: 30, langka: 60, super: 120, epik: 200, legendaris: 450 };
 const SEMUA_BORDER_GACHA = new Set(Object.values(KOLAM_BORDER).flat());
 const raritasDari = (id: string): RaritasBorder | null =>
   (Object.keys(KOLAM_BORDER) as RaritasBorder[]).find((r) => KOLAM_BORDER[r].includes(id)) ?? null;
