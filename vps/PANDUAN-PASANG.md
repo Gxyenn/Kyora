@@ -93,7 +93,7 @@ tidak diduplikasi.
 
 ## 6. Setelah backend menyala
 
-1. Arahkan webhook DANA ke `https://alamatmu/functions/v1/kyora/pay/dana`
+1. Arahkan webhook DANA ke `https://alamatmu/functions/v1/kyora/webhook/dana` dengan header `x-device-secret: <DANA_WEBHOOK_SECRET>`
 2. Ubah `CLOUD_BASE_URL` di `app/src/main/kotlin/com/kyora/app/data/Social.kt`
    menjadi `https://alamatmu/functions/v1/kyora`, lalu build ulang APK
 3. Punya domain + HTTPS? `./pasang.sh --domain https://api.domainkamu.com`

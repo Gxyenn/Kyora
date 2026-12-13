@@ -403,7 +403,7 @@ fun CommentsSection(
             } else {
                 Composer(
                     value = draft,
-                    onValueChange = { draft = it },
+                    onValueChange = { draft = it.take(2000) },
                     hint = when {
                         cooldown > 0 -> "Tunggu $cooldown detik sebelum berkomentar lagi…"
                         replyTo != null -> "Tulis balasan untuk ${replyTo!!.author.name}…"
@@ -1270,7 +1270,7 @@ private fun Composer(
                 }
                 BasicTextField(
                     value = value,
-                    onValueChange = onValueChange,
+                    onValueChange = { onValueChange(it.take(2000)) },
                     textStyle = kyoraFieldStyle(KyoraForeground, 13.5.sp, 19.sp),
                     cursorBrush = SolidColor(KyoraPrimary),
                     maxLines = 6,

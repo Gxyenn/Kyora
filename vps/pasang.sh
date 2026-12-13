@@ -519,7 +519,7 @@ ringkasan() {
   if [ -z "$(env_ambil DANA_WEBHOOK_SECRET)" ]; then
     printf '  %d. Isi DANA_WEBHOOK_SECRET di .env — tanpa ini pembayaran otomatis menolak notifikasi.\n' "$step"; step=$((step+1))
   fi
-  printf '  %d. Arahkan webhook DANA ke: %s/functions/v1/kyora/pay/dana\n' "$step" "$url"
+  printf '  %d. Arahkan webhook DANA ke: %s/functions/v1/kyora/webhook/dana\n' "$step" "$url"
   printf '  %d. Ganti CLOUD_BASE_URL di app/src/main/kotlin/com/kyora/app/data/Social.kt\n' "$((step+1))"
   printf '     menjadi %s/functions/v1/kyora, lalu build ulang APK.\n' "$url"
   printf '  %d. Bila punya Turso lama: ./turso.sh pindah  (sebelum dipakai pengguna).\n' "$((step+2))"

@@ -692,7 +692,7 @@ fun ChatScreen(
             // Kolom tulis selalu ada — termasuk pada percakapan yang berawal dari masukan.
             ChatKolomTulis(
                 nilai = draft,
-                onUbah = { draft = it },
+                onUbah = { draft = it.take(1000) },
                 petunjuk = when {
                     cooldown > 0 -> "Tunggu $cooldown detik…"
                     balas != null -> "Tulis balasan…"
