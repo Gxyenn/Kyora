@@ -9,15 +9,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -28,6 +33,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.kyora.app.data.ProfilLencana
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.PI
@@ -144,6 +152,16 @@ fun hexWarna(c: Color): String = (c.toArgb() and 0xFFFFFF).toString(16).padStart
 fun kodeImortal(id: String, warna: List<Color>?): String =
     if (warna == null || warna.size != 4) id
     else id + "," + TOKEN_WARNA + warna.joinToString("-") { hexWarna(it) }
+
+/** Pemilik siklus hidup (Activity) dari sebuah Context, menembus pembungkus (mis. dialog). */
+private fun pemilikSiklus(context: Context): LifecycleOwner? {
+    var c: Context? = context
+    while (c != null) {
+        if (c is LifecycleOwner) return c
+        c = (c as? ContextWrapper)?.baseContext
+    }
+    return null
+}
 
 /** Gaya Imortal yang warnanya diganti pemakai; semua sifat lain mengikuti [dasar]. */
 private class GayaDenganWarna(dasar: GayaBingkai, override val warna: List<Color>) : GayaBingkai by dasar
@@ -761,8 +779,6 @@ fun BingkaiAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     animasi: Boolean = true,
-    /** Dipanggil tiap sayap Imortal mengibas (5× per siklus), pas dengan gambarnya; untuk sound effect. */
-    onKepak: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val gaya = remember(frameStyle) { bingkaiAvatarAktif(frameStyle) }
@@ -781,16 +797,43 @@ fun BingkaiAvatar(
     } else {
         rememberUpdatedState(0.06f)
     }
-    if (onKepak != null && animasi && gaya.tingkatEfek == 2 && !sayapDisembunyikan(frameStyle)) {
-        val kepak = rememberUpdatedState(onKepak)
-        LaunchedEffect(Unit) {
-            // Sayap mengepak 5× per siklus (lihat ayun(5) di sayapAbadi): bunyikan tiap kepakan baru.
+    // Bunyi kibasan sayap Imortal, di mana pun bingkainya tampil. Siapa yang boleh berbunyi (satu saja,
+    // yang terlihat, volume menurut ukuran) diputuskan oleh [KoordinatorKepak].
+    val bersuara = animasi && gaya.tingkatEfek == 2 && !sayapDisembunyikan(frameStyle)
+    val kunciSuara = remember { Any() }
+    if (bersuara) {
+        val context = LocalContext.current
+        val ukuranDp = size.value
+        DisposableEffect(kunciSuara) {
+            val siklus = pemilikSiklus(context)?.lifecycle
+            KoordinatorKepak.daftarkan(kunciSuara, context, ukuranDp)
+            KoordinatorKepak.setAktif(kunciSuara, siklus?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true)
+            val pengamat = LifecycleEventObserver { _, e ->
+                when (e) {
+                    Lifecycle.Event.ON_RESUME -> KoordinatorKepak.setAktif(kunciSuara, true)
+                    Lifecycle.Event.ON_PAUSE -> KoordinatorKepak.setAktif(kunciSuara, false)
+                    else -> Unit
+                }
+            }
+            siklus?.addObserver(pengamat)
+            onDispose {
+                siklus?.removeObserver(pengamat)
+                KoordinatorKepak.lepas(kunciSuara)
+            }
+        }
+        LaunchedEffect(kunciSuara) {
+            // Sayap mengepak 5× per siklus (lihat ayun(5) di sayapAbadi): lapor tiap kepakan baru.
             snapshotFlow { (waktu.value * 5f).toInt() }
                 .distinctUntilChanged()
-                .collect { kepak.value() }
+                .collect { KoordinatorKepak.kepak(kunciSuara) }
         }
     }
-    Box(modifier.size(size * FAKTOR_BINGKAI), contentAlignment = Alignment.Center) {
+    val penanda = if (bersuara) {
+        Modifier.onGloballyPositioned { KoordinatorKepak.perbarui(kunciSuara, size.value, it) }
+    } else {
+        Modifier
+    }
+    Box(modifier.size(size * FAKTOR_BINGKAI).then(penanda), contentAlignment = Alignment.Center) {
         // Aura, sayap, dan cincin digambar dulu; foto di atasnya menutup pangkal ornamen.
         Canvas(Modifier.matchParentSize()) {
             // Radius diambil dari ukuran FOTO, bukan dari kotak kanvas: wadah yang lebih sempit

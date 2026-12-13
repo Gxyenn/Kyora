@@ -58,8 +58,6 @@ fun UserAvatar(
     userId: String = "",
     /** `false` = bingkai digambar diam (untuk daftar panjang). */
     animasi: Boolean = true,
-    /** Bunyi tiap sayap Imortal mengibas (hanya dipakai di layar gacha/pratinjau). */
-    onKepak: (() -> Unit)? = null,
 ) {
     // Foto profil Google bisa berupa GIF beranimasi. Hanya Premium/admin/Developer yang boleh
     // menampilkannya bergerak; yang lain selalu mendapat bingkai pertamanya (gambar diam).
@@ -67,7 +65,7 @@ fun UserAvatar(
     val urlTampil = remember(avatarUrl, bolehGerak) {
         if (avatarUrl.isNullOrBlank() || bolehGerak) avatarUrl else urlAvatarStatis(avatarUrl)
     }
-    BingkaiAvatar(frameStyle = frameStyle, size = size, modifier = modifier, animasi = animasi, onKepak = onKepak) {
+    BingkaiAvatar(frameStyle = frameStyle, size = size, modifier = modifier, animasi = animasi) {
         Box(
             Modifier
                 .size(size)

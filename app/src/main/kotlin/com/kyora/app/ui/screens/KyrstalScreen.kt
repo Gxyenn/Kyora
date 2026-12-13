@@ -305,7 +305,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             val kolom = if (r.hasil.size == 1) 1 else 3
             r.hasil.take(terbuka).chunked(kolom).forEach { baris ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    baris.forEach { h -> KartuHasil(h, besar = kolom == 1, suara = suara, modifier = Modifier.weight(1f)) }
+                    baris.forEach { h -> KartuHasil(h, besar = kolom == 1, modifier = Modifier.weight(1f)) }
                     repeat(kolom - baris.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -369,7 +369,7 @@ private fun TombolPopup(label: String, onClick: () -> Unit) {
 
 /** Kartu satu hasil tambang, berwarna sesuai tingkatnya. */
 @Composable
-private fun KartuHasil(h: HasilTarik, besar: Boolean, suara: SuaraGacha, modifier: Modifier) {
+private fun KartuHasil(h: HasilTarik, besar: Boolean, modifier: Modifier) {
     val warna = warnaRaritas(h.raritas)
     val muncul = remember { Animatable(0f) }
     LaunchedEffect(Unit) { muncul.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 300f)) }
@@ -382,10 +382,7 @@ private fun KartuHasil(h: HasilTarik, besar: Boolean, suara: SuaraGacha, modifie
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.height(if (besar) 150.dp else 62.dp), contentAlignment = Alignment.Center) {
-            PratinjauBorder(
-                h.id, if (besar) 92.dp else 38.dp,
-                onKepak = if (h.raritas == RaritasBorder.IMORTAL) ({ suara.kepak() }) else null,
-            )
+            PratinjauBorder(h.id, if (besar) 92.dp else 38.dp)
         }
         Text(namaBorder(h.id), color = Color.White, fontSize = if (besar) 18.sp else 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         Text(h.raritas.label, color = warna, fontSize = if (besar) 12.sp else 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -454,8 +451,8 @@ private fun TombolTarik(label: String, emas: Boolean, harga: Int, bebas: Boolean
 
 /** Foto profil sendiri dengan border [id] terpasang — dipakai sebagai pratinjau. */
 @Composable
-internal fun PratinjauBorder(id: String, ukuran: Dp, animasi: Boolean = true, onKepak: (() -> Unit)? = null) {
+internal fun PratinjauBorder(id: String, ukuran: Dp, animasi: Boolean = true) {
     val user = KyoraApplication.repo.currentUser
-    UserAvatar(user?.avatarUrl, user?.displayName ?: "Kamu", ukuran, Modifier, id, "", animasi = animasi, onKepak = onKepak)
+    UserAvatar(user?.avatarUrl, user?.displayName ?: "Kamu", ukuran, Modifier, id, "", animasi = animasi)
 }
 

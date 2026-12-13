@@ -7,12 +7,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import com.kyora.app.ui.components.SuaraGacha
 import com.kyora.app.ui.components.hexWarna
 import com.kyora.app.ui.components.kodeImortal
 import com.kyora.app.ui.components.warnaKustomDari
@@ -167,10 +164,6 @@ private fun EditorWarnaImortal(
     onUbah: (List<Color>) -> Unit,
     onSimpan: (List<String>?) -> Unit,
 ) {
-    val context = LocalContext.current
-    val suara = remember { SuaraGacha(context) }
-    DisposableEffect(Unit) { onDispose { suara.lepas() } }
-
     Column(
         Modifier
             .fillMaxWidth()
@@ -181,7 +174,7 @@ private fun EditorWarnaImortal(
     ) {
         Text("Warna Dewa Angin Abadi", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
-            PratinjauBorder(kodeImortal(ID_IMORTAL, warna), 64.dp, onKepak = { suara.kepak() })
+            PratinjauBorder(kodeImortal(ID_IMORTAL, warna), 64.dp)
         }
         warna.forEachIndexed { slot, terpilih ->
             Text(LABEL_WARNA.getOrElse(slot) { "Warna ${slot + 1}" }, color = KyoraMutedForeground, fontSize = 11.sp)
