@@ -810,6 +810,10 @@ private fun KyoraShell(
                 target.room.ifBlank { null },
                 target.pesan.ifBlank { target.dibalas }.ifBlank { null },
             )
+            PushRouter.JENIS_GIVEAWAY -> nav.bukaGlobal(
+                target.room.ifBlank { null },
+                target.pesan.ifBlank { null },
+            )
             PushRouter.JENIS_FEEDBACK -> nav.navigate(Routes.SYSTEM)
             PushRouter.JENIS_PERMINTAAN -> nav.navigate(Routes.OWNER)
             PushRouter.JENIS_PREMIUM -> nav.navigate(Routes.PANEL_TRX) { launchSingleTop = true }

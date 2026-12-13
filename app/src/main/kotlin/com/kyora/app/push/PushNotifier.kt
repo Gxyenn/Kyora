@@ -106,13 +106,21 @@ object PushNotifier {
         if (jenis == PushRouter.JENIS_CHAT || jenis == PushRouter.JENIS_PENGUMUMAN ||
             jenis == PushRouter.JENIS_FEEDBACK || jenis == PushRouter.JENIS_BALASAN_GLOBAL ||
             jenis == PushRouter.JENIS_AFINITAS || jenis == PushRouter.JENIS_TEMAN ||
-            jenis == PushRouter.JENIS_PREMIUM
+            jenis == PushRouter.JENIS_PREMIUM || jenis == PushRouter.JENIS_GIVEAWAY
         ) {
             if (jenis != PushRouter.JENIS_PREMIUM) ChatAktif.kabari()
             // Percakapannya sedang dilihat: pesannya sudah muncul di layar.
             if (jenis == PushRouter.JENIS_CHAT && dari.isNotBlank() && dari == ChatAktif.peer) return
             // Room-nya sedang dibuka: balasannya sudah terlihat di layar.
             if (jenis == PushRouter.JENIS_BALASAN_GLOBAL && data["room"].orEmpty() == ChatAktif.room) return
+            // Room-nya sedang dibuka: kartu giveaway-nya sudah muncul di layar.
+            if (jenis == PushRouter.JENIS_GIVEAWAY && data["room"].orEmpty() == ChatAktif.room) return
+            // Giveaway buatan sendiri tidak perlu dikabarkan balik.
+            if (jenis == PushRouter.JENIS_GIVEAWAY &&
+                dari == runCatching { com.kyora.app.KyoraApplication.repo.myId }.getOrNull()
+            ) {
+                return
+            }
             // Pengumuman buatan sendiri tidak perlu dikabarkan balik.
             if (jenis == PushRouter.JENIS_PENGUMUMAN &&
                 dari == runCatching { com.kyora.app.KyoraApplication.repo.myId }.getOrNull()
@@ -212,6 +220,7 @@ object PushNotifier {
             builder.setSubText(
                 when {
                     jenis == PushRouter.JENIS_PENGUMUMAN -> "Pengumuman"
+                    jenis == PushRouter.JENIS_GIVEAWAY -> "Giveaway Premium"
                     jenis == PushRouter.JENIS_AFINITAS -> "Afinitas"
                     jenis == PushRouter.JENIS_TEMAN -> "Permintaan teman"
                     jenis == PushRouter.JENIS_BALASAN_GLOBAL -> "Balasan di Chat Global"

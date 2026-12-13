@@ -8388,8 +8388,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           { jenis: "gift", dari: me.id.sub, ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)) },
         ).catch(() => {});
       } else {
+        let pesanGift: unknown[] = [];
         try {
-          await rows(room ? "global_messages" : "episode_comments", {
+          pesanGift = await rows(room ? "global_messages" : "episode_comments", {
             method: "POST",
             headers: REPR,
             body: JSON.stringify(
@@ -8406,6 +8407,30 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           // Pesannya gagal terkirim: saldo pemberi dikembalikan.
           await kembalikanGift(gift.id);
           throw err;
+        }
+        // Giveaway di Chat Global: kabari semua perangkat yang notifikasinya aktif, supaya yang
+        // sedang tidak membuka room tetap sempat mengklaim. (Giveaway di komentar episode tidak.)
+        if (room) {
+          const siaran = kirimKeSemua(
+            `🎁 ${namaTampil(me.row)} bagi-bagi Premium`,
+            `${hari} hari Premium untuk ${orang} orang${pesan ? ` — ${pesan}` : ""}. Ketuk untuk klaim!`,
+            {
+              jenis: "giveaway_global",
+              room,
+              // Id pesannya ikut dikirim supaya aplikasi bisa melompat langsung ke kartu gift-nya.
+              // deno-lint-ignore no-explicit-any
+              pesan: String((pesanGift[0] as any)?.id ?? ""),
+              dari: me.id.sub,
+              event_id: `giveaway:${gift.id}`,
+              ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
+            },
+            "",
+            true,
+          ).catch((err) => console.error("[kyora] push giveaway gagal:", (err as Error).message));
+          // deno-lint-ignore no-explicit-any
+          const runtime = (globalThis as any).EdgeRuntime;
+          if (runtime?.waitUntil) runtime.waitUntil(siaran);
+          else await siaran;
         }
       }
       return ok({ ok: true, id: gift.id });

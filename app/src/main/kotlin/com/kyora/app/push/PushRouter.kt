@@ -33,6 +33,9 @@ object PushRouter {
     /** Pesan kita di Chat Global dibalas orang lain; membuka room-nya. */
     const val JENIS_BALASAN_GLOBAL = "balasan_global"
 
+    /** Ada yang membuat giveaway Premium di Chat Global; membuka room-nya, melompat ke kartu gift. */
+    const val JENIS_GIVEAWAY = "giveaway_global"
+
     /** Masukan pengguna (khusus Developer); membuka System. */
     const val JENIS_FEEDBACK = "feedback"
 
