@@ -458,10 +458,20 @@ CREATE TABLE IF NOT EXISTS public.user_borders (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, border_id)
 );
+-- Catatan bonus Kyrstal pembelian Premium: satu transaksi hanya boleh dibayar sekali.
+CREATE TABLE IF NOT EXISTS public.kyrstal_bonus_premium (
+  request_id text PRIMARY KEY,
+  user_id    text NOT NULL,
+  jumlah     integer NOT NULL,
+  sumber     text NOT NULL DEFAULT 'beli',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 ALTER TABLE public.user_kyrstal ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_borders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kyrstal_bonus_premium ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.user_kyrstal FROM anon, authenticated;
 REVOKE ALL ON public.user_borders FROM anon, authenticated;
+REVOKE ALL ON public.kyrstal_bonus_premium FROM anon, authenticated;
 NOTIFY pgrst, 'reload schema';
 `;
 
@@ -494,6 +504,12 @@ const BONUS_KYRSTAL_PREMIUM: Array<[number, number]> = [
 ];
 const bonusKyrstalPremium = (hari: number): number =>
   BONUS_KYRSTAL_PREMIUM.filter(([h]) => hari >= h).pop()?.[1] ?? 0;
+
+/** Daftar harga Premium yang pernah berlaku: [harga, hari]. Dipakai untuk menyusul bonus transaksi lama. */
+const HARGA_PREMIUM_LAMA: Array<[number, number]> = [[5000, 30], [10000, 60], [15000, 120]];
+const HARGA_PREMIUM_KINI: Array<[number, number]> = [
+  [5000, 7], [10000, 30], [15000, 60], [16000, 60], [30000, 120], [45000, 180], [65000, 365],
+];
 const HARGA_TARIK = 100;
 const HARGA_TARIK_10 = 1000;
 const PITY_EPIC = 10; // tiap 10 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
@@ -570,6 +586,31 @@ async function tambahKyrstal(userId: string, jumlah: number): Promise<void> {
             total_didapat = public.user_kyrstal.total_didapat + EXCLUDED.total_didapat,
             updated_at = now()`
   );
+}
+
+/**
+ * Bonus Kyrstal untuk SATU transaksi Premium, tepat sekali (dicatat di `kyrstal_bonus_premium`).
+ * Mengembalikan false bila transaksi itu sudah pernah dibayar.
+ */
+async function beriBonusPremium(requestId: string, userId: string, jumlah: number, sumber: string): Promise<boolean> {
+  if (!requestId || !userId || !(jumlah > 0)) return false;
+  await siapkanSkemaKyrstal();
+  return await dbGift(async (tx) => {
+    const [baru] = await tx`
+      INSERT INTO public.kyrstal_bonus_premium (request_id, user_id, jumlah, sumber)
+      VALUES (${requestId}, ${userId}, ${jumlah}, ${sumber})
+      ON CONFLICT (request_id) DO NOTHING
+      RETURNING request_id`;
+    if (!baru) return false;
+    await tx`
+      INSERT INTO public.user_kyrstal (user_id, saldo, total_didapat)
+      VALUES (${userId}, ${jumlah}, ${jumlah})
+      ON CONFLICT (user_id) DO UPDATE
+        SET saldo = public.user_kyrstal.saldo + EXCLUDED.saldo,
+            total_didapat = public.user_kyrstal.total_didapat + EXCLUDED.total_didapat,
+            updated_at = now()`;
+    return true;
+  });
 }
 
 /* -------------------------------------------------------------------- skema polling ---- */
@@ -854,7 +895,7 @@ async function putuskanPremium(
     );
     if (!diubah.length) throw new Error("Akun pembeli tidak ditemukan");
     // Bonus Kyrstal pembelian Premium (gagal tidak membatalkan aktivasi).
-    await tambahKyrstal(String(r.user_id), bonusKyrstalPremium(hari)).catch((e) =>
+    await beriBonusPremium(id, String(r.user_id), bonusKyrstalPremium(hari), "beli").catch((e) =>
       console.error("[kyora] Kyrstal Premium gagal:", (e as Error).message)
     );
   } catch (err) {
@@ -6080,6 +6121,72 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           // Border lama: tidak ada di gacha, hanya ditampilkan bila sudah dimiliki.
           ...BORDER_LAMA[r].filter((id) => (jumlah.get(id) ?? 0) > 0).map((id) => ({ id, raritas: r, jumlah: jumlah.get(id) ?? 0 })),
         ]),
+      });
+    }
+
+    /**
+     * Susulan bonus Kyrstal untuk pembelian Premium SEBELUM fitur Kyrstal rilis — hanya Developer utama.
+     *
+     * Dua tahap: tanpa `apply: true` hanya melaporkan (tidak mengubah apa pun). `sebelum` = waktu rilis
+     * Kyrstal (ISO); transaksi yang disetujui setelahnya sudah dibayar otomatis, jadi tidak disentuh.
+     * Bonus dihitung dari lama paket (hari) — paket harga lama (5k/1 bln, 10k/2 bln, 15k/4 bln) dan
+     * harga sekarang sama-sama mengikuti tabel bonus yang sama. Pasangan harga+hari yang tidak cocok
+     * dengan daftar mana pun dilewati dan dilaporkan. Aman dijalankan berulang (tiap transaksi sekali).
+     */
+    if (path === "/kyrstal/susulan-premium" && method === "POST") {
+      await siapkanSkemaKyrstal();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!actorIsOwner(who)) return fail(403, "Hanya Developer Utama");
+      const apply = payload.apply === true;
+      let batas = Date.parse(String(payload.sebelum ?? ""));
+      if (!Number.isFinite(batas)) {
+        if (apply) return fail(400, "Isi `sebelum` (waktu rilis Kyrstal, ISO) untuk menjalankan susulan");
+        const [m] = await dbGift((tx) => tx`SELECT min(updated_at) AS awal FROM public.user_kyrstal`);
+        batas = m?.awal ? new Date(m.awal).getTime() : Date.now();
+      }
+      // deno-lint-ignore no-explicit-any
+      const disetujui = await rows<any>(
+        "premium_requests?select=id,user_id,package_name,amount,duration_days,created_at,decided_at&status=eq.approved&order=created_at.asc&limit=5000",
+      );
+      const sudah = new Set<string>(
+        (await dbGift((tx) => tx`SELECT request_id FROM public.kyrstal_bonus_premium`)).map((r) => String(r.request_id)),
+      );
+      const cocok = (a: number, d: number, daftar: Array<[number, number]>) => daftar.some(([x, y]) => x === a && y === d);
+      const layak: Array<{ id: string; user_id: string; paket: string; harga: number; hari: number; daftar: string; bonus: number }> = [];
+      const dilewati: Array<{ id: string; alasan: string; paket: string; harga: number; hari: number }> = [];
+      for (const r of disetujui) {
+        const id = String(r.id);
+        const waktu = ms(r.decided_at ?? r.created_at);
+        const harga = Number(r.amount) || 0;
+        const hari = Number(r.duration_days) || 0;
+        const paket = String(r.package_name ?? "");
+        if (sudah.has(id)) continue;
+        if (!(waktu < batas)) continue;
+        const lama = cocok(harga, hari, HARGA_PREMIUM_LAMA);
+        const kini = cocok(harga, hari, HARGA_PREMIUM_KINI);
+        if (!lama && !kini) {
+          dilewati.push({ id, alasan: "harga dan lama paket tidak cocok dengan daftar harga lama maupun sekarang", paket, harga, hari });
+          continue;
+        }
+        const bonus = bonusKyrstalPremium(hari);
+        if (bonus > 0) layak.push({ id, user_id: String(r.user_id), paket, harga, hari, daftar: lama && kini ? "lama/sekarang" : lama ? "lama" : "sekarang", bonus });
+      }
+      let diberi = 0;
+      if (apply) {
+        for (const x of layak) {
+          if (await beriBonusPremium(x.id, x.user_id, x.bonus, "susulan").catch(() => false)) diberi++;
+        }
+      }
+      return ok({
+        mode: apply ? "dijalankan" : "pratinjau",
+        sebelum: new Date(batas).toISOString(),
+        transaksi: layak.length,
+        pengguna: new Set(layak.map((x) => x.user_id)).size,
+        total_kyrstal: layak.reduce((a, x) => a + x.bonus, 0),
+        diberi,
+        daftar: layak.slice(0, 300),
+        dilewati: dilewati.slice(0, 100),
       });
     }
 
