@@ -364,6 +364,15 @@ salin_supabase() { # hanya MEMBACA Supabase; hasilnya berkas dump di ~/backup
     tanya_rahasia SUMBER "Connection string Supabase (postgresql://...)"
   fi
   [ -n "$SUMBER" ] || return 0
+  SUMBER="${SUMBER#"${SUMBER%%[![:space:]\"\']*}"}"; SUMBER="${SUMBER%"${SUMBER##*[![:space:]\"\']}"}"
+  case "$SUMBER" in
+    postgres://*|postgresql://*) ;;
+    *) mati "Harus diawali postgresql:// (bukan token sbp_, anon key, atau alamat https://)." ;;
+  esac
+  case "$SUMBER" in
+    *YOUR-PASSWORD*) mati "Ganti [YOUR-PASSWORD] dengan password database kamu (tanpa kurung siku)." ;;
+    *@db.*.supabase.co*) mati "Itu 'Direct connection' (hanya IPv6). Pakai 'Session pooler' (...pooler.supabase.com:5432)." ;;
+  esac
   local dir="$HOME/backup" f
   mkdir -p "$dir"; chmod 700 "$dir"
   f="$dir/supabase-$(date +%Y%m%d-%H%M%S).dump"
@@ -374,7 +383,7 @@ salin_supabase() { # hanya MEMBACA Supabase; hasilnya berkas dump di ~/backup
         docker run --rm -e SUMBER postgres:17-alpine \
           sh -c 'pg_dump "$SUMBER" --schema=public --no-owner --no-privileges -Fc') > "$f"; then
     rm -f "$f"
-    mati "Gagal menyalin dari Supabase. Cek connection string & password, lalu jalankan ulang."
+    mati "Gagal menyalin dari Supabase. Lihat pesan pg_dump di atas. Umumnya: password salah (karakter @ # : / harus di-encode, atau reset jadi huruf+angka saja), atau bukan Session pooler."
   fi
   [ -s "$f" ] || mati "Hasil salinan kosong."
   DUMP="$f"
