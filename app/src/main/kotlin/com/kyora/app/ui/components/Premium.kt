@@ -2186,7 +2186,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(24.dp))
             }
-        } else {
+        } else if (tabUtama == 1) {
             // TAB MONITORING PREMIUM
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
