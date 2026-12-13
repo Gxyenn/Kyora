@@ -1107,6 +1107,100 @@ async function tambahJamPremium(tx: any, userId: string, menit: number): Promise
  * tidak bisa satu transaksi: tiap langkah di Turso memakai pernyataan bersyarat (satu baris, satu
  * kali) dan kegagalan di sisi Supabase dibatalkan dengan langkah balik.
  */
+/* ───────────── Pembayaran otomatis DANA Bisnis (notifikasi dari MacroDroid) ───────────── */
+
+const DANA_WEBHOOK_SECRET = (Deno.env.get("DANA_WEBHOOK_SECRET") ?? "").trim();
+/** Batas waktu pembayaran dicocokkan otomatis. */
+const BAYAR_BERLAKU_MS = 15 * 60 * 1000;
+/** Nominal yang sama baru boleh dipakai lagi setelah jeda ini (menahan notifikasi telat/ganda). */
+const NOMINAL_DIKUNCI_MS = 60 * 60 * 1000;
+
+/** Buat sesi checkout dengan nominal unik (harga + 1..999). Satu pernyataan, jadi tidak bisa bentrok. */
+async function buatCheckoutUnik(userId: string, pkg: (typeof PREMIUM_PACKAGES)[number]) {
+  const t = tursoWajib();
+  const lama = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  const [ada] = await t.sql([{
+    sql: `SELECT id, amount, qris_payload, created_at FROM premium_checkouts
+           WHERE user_id = ? AND package_id = ? AND status = 'created' AND created_at >= ?
+           ORDER BY created_at DESC LIMIT 1`,
+    args: [userId, pkg.id, lama],
+  }]);
+  if (ada[0]) {
+    return {
+      id: String(ada[0].id), amount: Number(ada[0].amount), qris: String(ada[0].qris_payload),
+      expiresAt: Date.parse(String(ada[0].created_at)) + BAYAR_BERLAKU_MS,
+    };
+  }
+  const kunci = new Date(Date.now() - NOMINAL_DIKUNCI_MS).toISOString();
+  for (let coba = 0; coba < 25; coba++) {
+    const amount = pkg.price + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 999);
+    const qris = await qrisPaket(amount);
+    const id = crypto.randomUUID();
+    const [[baru]] = await t.sql([{
+      sql: `INSERT INTO premium_checkouts
+              (id, user_id, package_id, package_name, duration_days, amount, qris_payload, status, created_at)
+            SELECT ?, ?, ?, ?, ?, ?, ?, 'created', ?
+             WHERE NOT EXISTS (SELECT 1 FROM premium_checkouts WHERE amount = ? AND created_at >= ?)
+         RETURNING id`,
+      args: [id, userId, pkg.id, pkg.name, pkg.duration_days, amount, qris, new Date().toISOString(), amount, kunci],
+    }]);
+    if (baru) return { id, amount, qris, expiresAt: Date.now() + BAYAR_BERLAKU_MS };
+  }
+  throw new Error("Nominal pembayaran sedang penuh, coba lagi sebentar");
+}
+
+/** Ambil nominal dari teks notifikasi; `null` bila bukan uang masuk atau nominalnya meragukan. */
+function nominalNotifDana(teks: string): number | null {
+  if (!/(menerima|diterima|masuk|pembayaran)/i.test(teks)) return null;
+  const semua = [...teks.matchAll(/Rp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)/gi)].map((m) => Number(m[1].replaceAll(".", "")));
+  const unik = [...new Set(semua)];
+  return unik.length === 1 ? unik[0] : null;
+}
+
+/** Cocokkan pembayaran dengan checkout, lalu aktifkan Premium lewat jalur approve yang sama. */
+async function lunasiOtomatis(amount: number): Promise<"aktif" | "tidak-cocok"> {
+  const t = tursoWajib();
+  const batas = new Date(Date.now() - BAYAR_BERLAKU_MS).toISOString();
+  const [[co]] = await t.sql([{
+    sql: `UPDATE premium_checkouts SET status = 'paid'
+           WHERE amount = ? AND status = 'created' AND created_at >= ?
+       RETURNING id, user_id, package_id, package_name, duration_days`,
+    args: [amount, batas],
+  }]);
+  if (!co) return "tidak-cocok";
+  const id = crypto.randomUUID();
+  try {
+    await t.sql([
+      {
+        // Status 'otomatis' sesaat agar tidak bentrok dengan indeks "satu pending per pengguna".
+        sql: `INSERT INTO premium_requests
+                (id, user_id, proof_url, note, package_id, package_name, duration_days, amount,
+                 status, rejection_reason, decided_by, checkout_id, created_at)
+              VALUES (?, ?, '', 'Otomatis DANA', ?, ?, ?, ?, 'otomatis', '', '', ?, ?)`,
+        args: [id, co.user_id, co.package_id, co.package_name, co.duration_days, amount, co.id, new Date().toISOString()],
+      },
+      // Sisa pengajuan manual dari versi lama ditutup.
+      {
+        sql: `UPDATE premium_requests SET status = 'rejected', rejection_reason = 'Digantikan pembayaran otomatis',
+                decided_by = 'auto-dana', decided_at = ? WHERE user_id = ? AND status = 'pending'`,
+        args: [new Date().toISOString(), co.user_id],
+      },
+      { sql: "UPDATE premium_requests SET status = 'pending' WHERE id = ?", args: [id] },
+    ]);
+    if ((await putuskanPremium(id, true, "", "auto-dana")) !== "ok") throw new Error("Gagal memutuskan transaksi");
+  } catch (e) {
+    await t.sql([
+      { sql: "DELETE FROM premium_requests WHERE id = ?", args: [id] },
+      { sql: "UPDATE premium_checkouts SET status = 'created' WHERE id = ?", args: [co.id] },
+    ]);
+    throw e;
+  }
+  return "aktif";
+}
+
+/** Riwayat yang dihapus dari Panel Transaksi hanya disembunyikan: data bonus & peringkat tetap utuh. */
+const SKEMA_SEMBUNYI = { sql: "CREATE TABLE IF NOT EXISTS premium_hidden (id TEXT PRIMARY KEY)" };
+
 function tursoWajib() {
   if (!turso) throw new Error("Gift dan transaksi Premium disimpan di Turso: isi TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN");
   return turso;
@@ -4366,6 +4460,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   // yang tidak mengirim header token apa pun. Tanpa pengecualian ini, avatar selalu gagal tampil.
   if (
     API_TOKEN && path !== "/push/scan" && path !== "/img" && path !== "/webhook/saweria" &&
+    path !== "/webhook/dana" &&
     req.headers.get("x-kyora-token") !== API_TOKEN
   ) {
     return fail(401, "Token tidak valid");
@@ -8326,14 +8421,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         `users?select=premium_started_at,premium_package&id=eq.${enc(who.sub)}&limit=1`,
       ))[0] ?? {};
       // deno-lint-ignore no-explicit-any
-      const menunggu = (await rows<any>(
-        `premium_requests?select=id,package_id,package_name,amount,duration_days,proof_url,status,created_at&user_id=eq.${enc(who.sub)}&status=eq.pending&order=created_at.desc&limit=1`,
-      ))[0];
-      // deno-lint-ignore no-explicit-any
-      const ditolakTerakhir = !menunggu ? (await rows<any>(
-        `premium_requests?select=id,package_name,amount,rejection_reason,decided_at&user_id=eq.${enc(who.sub)}&status=eq.rejected&order=decided_at.desc&limit=1`,
-      ))[0] : null;
-      // deno-lint-ignore no-explicit-any
       const riwayat = await rows<any>(
         `premium_requests?select=id,package_name,amount,status,rejection_reason,created_at,decided_at&user_id=eq.${enc(who.sub)}&order=created_at.desc&limit=20`,
       );
@@ -8355,25 +8442,6 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         until: prem.until,
         started_at: userRow.premium_started_at ? ms(userRow.premium_started_at) : 0,
         package_name: userRow.premium_package ?? "",
-        pending: !!menunggu,
-        pending_at: menunggu ? ms(menunggu.created_at) : 0,
-        pending_request: menunggu ? {
-          id: menunggu.id,
-          package_id: menunggu.package_id ?? "1m",
-          package_name: menunggu.package_name ?? "1 Bulan",
-          amount: Number(menunggu.amount) || HARGA_PREMIUM,
-          duration_days: Number(menunggu.duration_days) || 30,
-          proof_url: proxyAvatar(menunggu.proof_url),
-          status: menunggu.status,
-          created_at: ms(menunggu.created_at),
-        } : null,
-        last_rejected: ditolakTerakhir ? {
-          id: ditolakTerakhir.id,
-          package_name: ditolakTerakhir.package_name ?? "1 Bulan",
-          amount: Number(ditolakTerakhir.amount) || HARGA_PREMIUM,
-          rejection_reason: ditolakTerakhir.rejection_reason ?? "",
-          decided_at: ditolakTerakhir.decided_at ? ms(ditolakTerakhir.decided_at) : 0,
-        } : null,
       });
     }
 
@@ -8576,6 +8644,24 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
 
     /** Buat sesi pembayaran QRIS dinamis sesuai paket yang dipilih. */
+    if (path === "/webhook/dana" && method === "POST") {
+      if (!DANA_WEBHOOK_SECRET) return fail(503, "Isi secret DANA_WEBHOOK_SECRET");
+      if (!samaAman(req.headers.get("x-device-secret") ?? "", DANA_WEBHOOK_SECRET)) {
+        return fail(401, "Secret tidak sah");
+      }
+      // Isi berupa teks biasa (judul + isi notifikasi), supaya tidak rusak oleh tanda kutip.
+      const teks = (await req.text()).slice(0, 1000);
+      const amount = nominalNotifDana(teks);
+      if (amount === null) {
+        console.warn("[kyora] notifikasi DANA diabaikan:", teks);
+        return ok({ status: "diabaikan" });
+      }
+      await siapkanSkemaPremium();
+      const status = await lunasiOtomatis(amount);
+      if (status === "tidak-cocok") console.warn("[kyora] pembayaran DANA tanpa checkout:", amount);
+      return ok({ status, amount });
+    }
+
     if (path === "/premium/checkout" && method === "POST") {
       await siapkanSkemaPremium();
       const payload = await readBody();
@@ -8583,101 +8669,18 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!who) return fail(401, "Login Google diperlukan");
       const pkg = cariPaketPremium(String(payload.package_id ?? ""));
       if (!pkg) return fail(400, "Paket Premium tidak valid");
-      const ada = await rows(
-        `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
-      );
-      if (ada.length) return fail(409, "Kamu masih memiliki transaksi yang sedang menunggu verifikasi");
-      const qris = await qrisPaket(pkg.price);
-      // deno-lint-ignore no-explicit-any
-      const created = (await rows<any>("premium_checkouts", {
-        method: "POST",
-        headers: REPR,
-        body: JSON.stringify({
-          user_id: who.sub,
-          package_id: pkg.id,
-          package_name: pkg.name,
-          duration_days: pkg.duration_days,
-          amount: pkg.price,
-          qris_payload: qris,
-          status: "created",
-        }),
-      }))[0];
-      void kabarkanPembelianPremium(who, "checkout", pkg.name, pkg.price, String(created?.id ?? ""));
+      const co = await buatCheckoutUnik(who.sub, pkg);
+      void kabarkanPembelianPremium(who, "checkout", pkg.name, co.amount, co.id);
       return ok({
-        checkout_id: created?.id ?? "",
+        checkout_id: co.id,
         package_id: pkg.id,
         package_name: pkg.name,
         duration_days: pkg.duration_days,
         duration_label: pkg.duration_label,
-        amount: pkg.price,
-        qris,
+        amount: co.amount,
+        qris: co.qris,
+        expires_at: co.expiresAt,
       });
-    }
-
-    /** Kirim bukti bayar — status menjadi Menunggu Verifikasi (tidak langsung aktif). */
-    if (path === "/premium/request" && method === "POST") {
-      await siapkanSkemaPremium();
-      const payload = await readBody();
-      const who = await identify(req, payload.sub, payload.email);
-      if (!who) return fail(401, "Login Google diperlukan");
-      const bukti = String(payload.proof_url ?? "").trim().slice(0, 1000);
-      if (!/^https:\/\//.test(bukti)) return fail(400, "Bukti transaksi wajib diunggah");
-      const pkg = cariPaketPremium(String(payload.package_id ?? "1m"));
-      if (!pkg) return fail(400, "Paket Premium tidak valid");
-      const checkoutId = String(payload.checkout_id ?? "").trim().slice(0, 80);
-
-      const adaPending = await rows(
-        `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
-      );
-      if (adaPending.length) return fail(409, "Permintaanmu masih menunggu verifikasi Developer Utama");
-
-      const duplikatBukti = await rows(
-        `premium_requests?select=id&proof_url=eq.${enc(bukti)}&limit=1`,
-      );
-      if (duplikatBukti.length) return fail(409, "Bukti transaksi ini sudah pernah dikirim");
-
-      if (checkoutId) {
-        // deno-lint-ignore no-explicit-any
-        const co = (await rows<any>(
-          `premium_checkouts?select=id,user_id,package_id,status&id=eq.${enc(checkoutId)}&limit=1`,
-        ))[0];
-        if (!co || String(co.user_id) !== who.sub) {
-          return fail(400, "Sesi pembayaran QRIS tidak valid");
-        }
-        if (co.status !== "created") {
-          return fail(409, "Sesi pembayaran QRIS ini sudah digunakan");
-        }
-        if (String(co.package_id) !== pkg.id) {
-          return fail(400, "Paket tidak sesuai dengan sesi QRIS");
-        }
-      }
-
-      // deno-lint-ignore no-explicit-any
-      const inserted = (await rows<any>("premium_requests", {
-        method: "POST",
-        headers: REPR,
-        body: JSON.stringify({
-          user_id: who.sub,
-          proof_url: bukti,
-          note: String(payload.note ?? "").trim().slice(0, 200),
-          package_id: pkg.id,
-          package_name: pkg.name,
-          duration_days: pkg.duration_days,
-          amount: pkg.price,
-          checkout_id: checkoutId,
-          status: "pending",
-        }),
-      }))[0];
-      // Sesi QRIS ditandai terpakai hanya setelah pengajuan benar-benar tersimpan.
-      if (checkoutId) {
-        await rows(`premium_checkouts?id=eq.${enc(checkoutId)}`, {
-          method: "PATCH",
-          headers: REPR,
-          body: JSON.stringify({ status: "submitted" }),
-        });
-      }
-      void kabarkanPembelianPremium(who, "bukti", pkg.name, pkg.price, String(inserted?.id ?? ""));
-      return ok({ ok: true, id: inserted?.id ?? "", status: "pending" });
     }
 
     /** Daftar pengajuan & riwayat transaksi Premium — HANYA Developer Utama (Panel Transaksi). */
@@ -8690,11 +8693,23 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await sapuPremiumKedaluwarsa(true);
       const status = (url.searchParams.get("status") ?? "pending").trim().toLowerCase();
       const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
-      const filter = status === "all" || !status ? "" : `&status=eq.${enc(status)}`;
+      // Gabungan transaksi berhasil dan sesi QRIS yang belum/tidak dibayar.
+      const [, selesai, sesi, sembunyi] = await tursoWajib().sql([
+        SKEMA_SEMBUNYI,
+        { sql: "SELECT * FROM premium_requests WHERE status IN ('approved', 'rejected') ORDER BY created_at DESC LIMIT 300" },
+        { sql: "SELECT * FROM premium_checkouts WHERE status = 'created' ORDER BY created_at DESC LIMIT 300" },
+        { sql: "SELECT id FROM premium_hidden" },
+      ]);
+      const tersembunyi = new Set(sembunyi.map((r) => String(r.id)));
+      const batas = Date.now() - BAYAR_BERLAKU_MS;
       // deno-lint-ignore no-explicit-any
-      const daftar = await rows<any>(
-        `premium_requests?select=*${filter}&order=created_at.desc&limit=300`,
-      );
+      const gabungan: any[] = [
+        ...selesai,
+        ...sesi.map((r) => ({ ...r, status: Date.parse(String(r.created_at)) >= batas ? "pending" : "expired" })),
+      ];
+      const daftar = gabungan
+        .filter((r) => !tersembunyi.has(String(r.id)) && (status === "all" || !status || r.status === status))
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
       const ids = [...new Set(daftar.map((r) => String(r.user_id)))];
       // deno-lint-ignore no-explicit-any
       const pengguna = ids.length ? await rows<any>(
@@ -8733,24 +8748,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok(filtered);
     }
 
-    /** Approve / Tolak transaksi Premium — HANYA Developer Utama (atomik, cegah double-process). */
-    if (path === "/premium/decide" && method === "POST") {
+    /** Hapus riwayat terpilih dari Panel Transaksi — HANYA Developer Utama. */
+    if (path === "/premium/history/delete" && method === "POST") {
       await siapkanSkemaPremium();
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!actorIsOwner(who)) return fail(403, "Panel Transaksi hanya dapat diakses oleh Developer Utama");
-      const id = String(payload.id ?? "").trim();
-      if (!id) return fail(400, "ID transaksi wajib diisi");
-      const setuju = payload.approve === true;
-      const reason = String(payload.reason ?? "").trim().slice(0, 300);
-      if (!setuju && !reason) return fail(400, "Alasan penolakan wajib diisi");
-
-      // Status transaksi dan masa aktif ditulis dalam SATU transaksi database: kalau salah satu
-      // gagal, keduanya batal dan transaksi tetap "pending" sehingga bisa diputuskan ulang.
-      const hasil = await putuskanPremium(id, setuju, reason, who!.sub);
-      if (hasil === "tidak-ada") return fail(404, "Transaksi tidak ditemukan");
-      if (hasil === "sudah") return fail(409, "Transaksi ini sudah diproses sebelumnya");
-      return ok({ ok: true, status: setuju ? "approved" : "rejected" });
+      const ids = (Array.isArray(payload.ids) ? payload.ids : [])
+        .map((v: unknown) => String(v).trim()).filter(Boolean).slice(0, 600);
+      if (!ids.length) return fail(400, "Pilih riwayat yang akan dihapus");
+      await tursoWajib().sql([
+        SKEMA_SEMBUNYI,
+        ...ids.map((id: string) => ({ sql: "INSERT OR IGNORE INTO premium_hidden (id) VALUES (?)", args: [id] })),
+      ]);
+      return ok({ ok: true, deleted: ids.length });
     }
 
     /** Hapus Premium penuh dari user — HANYA Developer Utama. */

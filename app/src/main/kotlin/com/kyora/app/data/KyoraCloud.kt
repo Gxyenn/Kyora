@@ -1370,6 +1370,7 @@ class KyoraCloud {
             durationLabel = o.optString("duration_label"),
             amount = o.optInt("amount", 5000),
             qris = o.optString("qris"),
+            expiresAt = o.optLong("expires_at", 0L),
         )
     }
 
@@ -1393,25 +1394,6 @@ class KyoraCloud {
             merchant = o.optString("merchant"),
             city = o.optString("city"),
         )
-    }
-
-    /** Kirim bukti bayar Premium — status menjadi Menunggu Verifikasi. */
-    suspend fun premiumRequest(
-        proofUrl: String,
-        packageId: String = "1m",
-        checkoutId: String = "",
-        note: String = "",
-    ): Result<Unit> = runCatching {
-        call(
-            "POST",
-            "/premium/request",
-            JSONObject()
-                .put("proof_url", proofUrl)
-                .put("package_id", packageId)
-                .put("checkout_id", checkoutId)
-                .put("note", note),
-        )
-        Unit
     }
 
     /** Daftar pengajuan & riwayat transaksi Premium (HANYA Developer Utama). */
@@ -1442,16 +1424,9 @@ class KyoraCloud {
         }
     }
 
-    /** Approve atau tolak pengajuan transaksi Premium (HANYA Developer Utama). */
-    suspend fun premiumDecide(id: String, approve: Boolean, reason: String = ""): Result<Unit> = runCatching {
-        call(
-            "POST",
-            "/premium/decide",
-            JSONObject()
-                .put("id", id)
-                .put("approve", approve)
-                .put("reason", reason),
-        )
+    /** Hapus riwayat terpilih dari Panel Transaksi (HANYA Developer Utama). */
+    suspend fun premiumHapusRiwayat(ids: List<String>): Result<Unit> = runCatching {
+        call("POST", "/premium/history/delete", JSONObject().put("ids", JSONArray(ids)))
         Unit
     }
 
@@ -1951,6 +1926,8 @@ data class PremiumCheckout(
     val durationLabel: String,
     val amount: Int,
     val qris: String,
+    /** Batas bayar (ms epoch). */
+    val expiresAt: Long = 0L,
 )
 
 data class PremiumRequest(
