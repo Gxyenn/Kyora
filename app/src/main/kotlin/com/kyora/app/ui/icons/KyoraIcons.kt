@@ -417,6 +417,17 @@ object KyoraIcons {
         )
     }
 
+    /** `shop` — tas belanja, dipakai tombol Toko di Explore. */
+    val Shop: ImageVector by lazy {
+        materialIcon(
+            name = "Shop",
+            pathData = listOf(
+            "M320 -720 V-760 C320 -846 390 -880 480 -880 C570 -880 640 -846 640 -760 V-720 H580 V-760 C580 -800 540 -820 480 -820 C420 -820 380 -800 380 -760 V-720 Z",
+            "M180 -680 H780 Q800 -680 802 -660 L840 -200 Q842 -160 800 -160 H160 Q118 -160 120 -200 L158 -660 Q160 -680 180 -680 Z",
+            ),
+        )
+    }
+
     /** `subtitles` — Material Symbols rounded, filled. */
     val Subtitles: ImageVector by lazy {
         materialIcon(

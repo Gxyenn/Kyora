@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyora.app.ui.components.ChatIconButton
 import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.RuangBawah
 import com.kyora.app.ui.components.kyoraAmbientGlow
@@ -86,6 +87,8 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 fun ExploreScreen(
     onOpenLeaderboard: (Int) -> Unit = {},
     onOpenProfile: (String) -> Unit = {},
+    /** Membuka Toko (pojok kanan atas). */
+    onOpenShop: () -> Unit = {},
     affinityRequested: Boolean = false,
     affinityRefreshKey: Int = 0,
     friendRefreshKey: Int = 0,
@@ -118,6 +121,7 @@ fun ExploreScreen(
                 title = "Explore",
                 modifier = Modifier.padding(horizontal = 16.dp),
                 ringkas = true,
+                actions = { ChatIconButton(KyoraIcons.Shop, "Toko", onOpenShop) },
             )
         }
         item { BannerLeaderboard(onOpenLeaderboard) }

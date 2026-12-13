@@ -1510,6 +1510,7 @@ private fun MainPagerScreen(
             KyoraTab.BROWSE.ordinal -> ExploreScreen(
                 onOpenLeaderboard = onOpenLeaderboard,
                 onOpenProfile = onOpenProfile,
+                onOpenShop = onOpenPremium,
                 affinityRequested = affinityRequested,
                 affinityRefreshKey = affinityRefreshKey,
                 friendRefreshKey = friendRefreshKey,
