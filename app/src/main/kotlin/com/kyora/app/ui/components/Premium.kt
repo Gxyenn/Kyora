@@ -109,6 +109,7 @@ import com.kyora.app.data.PremiumCheckout
 import com.kyora.app.data.PremiumHistoryItem
 import com.kyora.app.data.PremiumInfo
 import com.kyora.app.data.PremiumPackage
+import com.kyora.app.data.QrisSetting
 import com.kyora.app.data.PremiumRequest
 import com.kyora.app.data.PremiumSubscriber
 import com.kyora.app.ui.icons.KyoraIcons
@@ -655,7 +656,7 @@ private fun KartuPaket(
     modifier: Modifier = Modifier,
 ) {
     val bentuk = RoundedCornerShape(22.dp)
-    val hemat = pkg.durationDays >= 120
+    val hemat = pkg.durationDays >= 365
     Column(
         modifier
             .fillMaxWidth()
@@ -773,11 +774,7 @@ private fun KartuPaket(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val perBulan = when {
-                        pkg.durationDays >= 120 -> formatRupiah(pkg.price / 4) + "/bln"
-                        pkg.durationDays >= 60 -> formatRupiah(pkg.price / 2) + "/bln"
-                        else -> formatRupiah(pkg.price) + "/bln"
-                    }
+                    val perBulan = formatRupiah((pkg.price * 30f / pkg.durationDays).toInt()) + "/bln"
                     Text(
                         "Setara $perBulan · Durasi ditumpuk jika perpanjang",
                         color = KyoraMutedForeground,
@@ -1460,12 +1457,9 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 }
                                 checkout != null && langkah == LangkahBeliPremium.PEMBAYARAN -> {
                                     val co = checkout!!
-                                    val gambar = when (co.packageId) {
-                                        "1m" -> R.drawable.qris_1m
-                                        "2m" -> R.drawable.qris_2m
-                                        "4m" -> R.drawable.qris_4m
-                                        else -> null
-                                    }
+                                    // Selalu QR dinamis dari QRIS yang diatur Developer di Panel Transaksi —
+                                    // bukan gambar QRIS statis per paket seperti dulu.
+                                    val gambar: Int? = null
                                     val qr = remember(co.qris) { if (gambar == null) bitmapQr(co.qris) else null }
 
                                     // Kartu QRIS Dinamis
@@ -1734,6 +1728,164 @@ private fun RiwayatPembelian(daftar: List<PremiumHistoryItem>) {
     }
 }
 
+/** Baca teks QR dari sebuah gambar (mis. tangkapan layar/foto QRIS). `null` bila tidak terbaca. */
+private fun bacaQrDariGambar(context: android.content.Context, uri: Uri): String? = runCatching {
+    val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+    val px = IntArray(bmp.width * bmp.height)
+    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+    val peta = com.google.zxing.BinaryBitmap(
+        com.google.zxing.common.HybridBinarizer(com.google.zxing.RGBLuminanceSource(bmp.width, bmp.height, px)),
+    )
+    com.google.zxing.MultiFormatReader().decode(
+        peta,
+        mapOf(
+            com.google.zxing.DecodeHintType.TRY_HARDER to true,
+            com.google.zxing.DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+        ),
+    ).text
+}.getOrNull()
+
+/**
+ * Tab **QRIS** di Panel Transaksi: Developer Utama menentukan QRIS mana yang dipakai pembeli.
+ * Cukup tempel kodenya atau pilih gambar QRIS; server menanam nominal tiap paket ke QRIS itu
+ * sehingga setiap paket menghasilkan QRIS dinamis dengan nominal yang tepat.
+ */
+@Composable
+private fun PanelQrisSetting(modifier: Modifier = Modifier) {
+    val repo = KyoraApplication.repo
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var setting by remember { mutableStateOf<QrisSetting?>(null) }
+    var input by remember { mutableStateOf("") }
+    var galat by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var menyimpan by remember { mutableStateOf(false) }
+
+    suspend fun muat() {
+        repo.cloud.qrisSetting()
+            .onSuccess { setting = it; galat = null }
+            .onFailure { galat = it.message ?: "Gagal memuat pengaturan QRIS" }
+    }
+    LaunchedEffect(Unit) { muat() }
+
+    val pilihGambar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val teks = bacaQrDariGambar(context, uri)
+        if (teks == null) {
+            status = null
+            galat = "QR pada gambar tidak terbaca. Coba gambar yang lebih jelas atau tempel kodenya."
+        } else {
+            input = teks
+            galat = null
+            status = "QR terbaca. Periksa lalu tekan \"Pakai QRIS ini\"."
+        }
+    }
+
+    fun simpan(isi: String) {
+        scope.launch {
+            menyimpan = true
+            galat = null
+            status = null
+            repo.cloud.simpanQris(isi)
+                .onSuccess {
+                    status = if (isi.isBlank()) "Kembali memakai QRIS bawaan." else "QRIS disimpan: ${it.merchant}."
+                    input = ""
+                    muat()
+                }
+                .onFailure { galat = it.message ?: "Gagal menyimpan QRIS" }
+            menyimpan = false
+        }
+    }
+
+    Column(
+        modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val aktif = setting
+        Column(
+            Modifier.fillMaxWidth().panelAmbien().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("QRIS yang dipakai sekarang", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(10.dp))
+            if (aktif == null) {
+                CircularProgressIndicator(color = UnguPremiumTerang, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+            } else {
+                val qr = remember(aktif.payload) { bitmapQr(aktif.payload) }
+                if (qr != null) {
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp)) {
+                        Image(qr.asImageBitmap(), "QRIS aktif", modifier = Modifier.size(180.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Text(
+                    aktif.merchant.ifBlank { "-" } + if (aktif.city.isNotBlank()) " · ${aktif.city}" else "",
+                    color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    if (aktif.custom) "Diatur oleh Developer" else "QRIS bawaan aplikasi",
+                    color = KyoraMutedForeground, fontSize = 11.sp,
+                )
+            }
+        }
+
+        Column(Modifier.fillMaxWidth().panelAmbien().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Pakai QRIS ini", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                "Tempel kode QRIS (diawali 000201) atau pilih gambar QRIS. Nominal tiap paket ditanam otomatis, jadi cukup satu QRIS.",
+                color = KyoraMutedForeground, fontSize = 11.5.sp,
+            )
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it; galat = null; status = null },
+                placeholder = { Text("000201010211…", fontSize = 12.sp) },
+                minLines = 3,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = Color(0x14FFFFFF),
+                    unfocusedContainerColor = Color(0x14FFFFFF),
+                    focusedTextColor = KyoraForeground,
+                    unfocusedTextColor = KyoraForeground,
+                ),
+            )
+            galat?.let { Text(it, color = Color(0xFFF87171), fontSize = 12.sp) }
+            status?.let { Text(it, color = Color(0xFF4ADE80), fontSize = 12.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { pilihGambar.launch("image/*") },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x1AFFFFFF), contentColor = KyoraForeground),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Pilih gambar", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = { simpan(input) },
+                    enabled = !menyimpan && input.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = UnguPremium, contentColor = Color.White),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (menyimpan) "Menyimpan…" else "Pakai QRIS ini", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+            if (setting?.custom == true) {
+                Text(
+                    "Kembalikan ke QRIS bawaan",
+                    color = UnguPremiumTerang, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(enabled = !menyimpan) { simpan("") }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
 /**
  * **Panel Transaksi** — khusus Developer Utama (`ownerAsli`).
  * Fitur:
@@ -1747,7 +1899,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ownerAsli = AccountConfig.isOwner(repo.currentUser?.email)
 
-    var tabUtama by remember { mutableStateOf(0) } // 0 = Transaksi, 1 = Monitoring Premium
+    var tabUtama by remember { mutableStateOf(0) } // 0 = Transaksi, 1 = Monitoring Premium, 2 = QRIS
     var filterStatus by remember { mutableStateOf("pending") }
     var searchTrx by remember { mutableStateOf("") }
     var searchSub by remember { mutableStateOf("") }
@@ -1782,7 +1934,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
         if (tabUtama == 0) {
             trxList = null
             muatTransaksi()
-        } else {
+        } else if (tabUtama == 1) {
             subList = null
             muatSubscribers()
         }
@@ -1822,6 +1974,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
             items = listOf(
                 "Transaksi" to KyoraIcons.Verified,
                 "Monitoring" to KyoraIcons.Star,
+                "QRIS" to KyoraIcons.Image,
             ),
             aktifIndex = tabUtama,
             onPilih = { tabUtama = it },
@@ -2166,6 +2319,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        } else {
+            PanelQrisSetting(Modifier.weight(1f))
         }
     }
 

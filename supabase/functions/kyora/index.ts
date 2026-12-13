@@ -545,29 +545,102 @@ function siapkanSkemaSuka(): Promise<void> {
 
 /* ============================================================== PREMIUM (5k / bulan) ==== */
 /**
- * **Premium Kyora** — Rp5.000 per 30 hari, dibayar manual lewat QRIS lalu di-approve Developer
+ * **Premium Kyora** — mulai Rp5.000 (1 minggu) sampai Rp65.000 (1 tahun), dibayar manual lewat QRIS lalu di-approve Developer
  * utama. Pemegang premium diberi tag `PREMIUM` di kolom `tag`, jadi pita & centangnya otomatis
  * terbaca di semua layar (chat, komentar, leaderboard) tanpa mengubah query lain. Gaya pita &
  * warna centang disimpan di `admin_tag_style` seperti moderator, tapi TANPA akses panel admin.
  */
-const HARGA_PREMIUM = 5000;
+const HARGA_PREMIUM = 5000; // paket termurah (1 Minggu)
 const DURASI_PREMIUM_MS = 30 * 24 * 3600 * 1000;
 const TAG_PREMIUM = "PREMIUM";
 const PREMIUM_PACKAGES = [
-  { id: "1m", name: "1 Bulan", price: 5000, duration_days: 30, duration_label: "1 Bulan" },
-  { id: "2m", name: "2 Bulan", price: 10000, duration_days: 60, duration_label: "2 Bulan" },
-  { id: "4m", name: "4 Bulan", price: 15000, duration_days: 120, duration_label: "4 Bulan" },
+  { id: "1w", name: "1 Minggu", price: 5000, duration_days: 7, duration_label: "1 Minggu" },
+  { id: "1m", name: "1 Bulan", price: 10000, duration_days: 30, duration_label: "1 Bulan" },
+  { id: "2m", name: "2 Bulan", price: 15000, duration_days: 60, duration_label: "2 Bulan" },
+  { id: "4m", name: "4 Bulan", price: 30000, duration_days: 120, duration_label: "4 Bulan" },
+  { id: "6m", name: "6 Bulan", price: 45000, duration_days: 180, duration_label: "6 Bulan" },
+  { id: "1y", name: "1 Tahun", price: 65000, duration_days: 365, duration_label: "1 Tahun" },
 ] as const;
 function cariPaketPremium(id: string) {
   const k = id.trim().toLowerCase();
   return PREMIUM_PACKAGES.find((p) => p.id === k) ?? null;
 }
-/** QRIS DANA resmi per paket (nominal sudah tertanam), disalin dari gambar QRIS pemilik. */
-const QRIS_PAKET: Record<string, string> = {
-  "1m": "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI520489995303360540450005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW63043B86",
-  "2m": "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI5204899953033605405100005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW63043710",
-  "4m": "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI5204899953033605405150005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW630438B5",
-};
+/**
+ * QRIS pembayaran. Developer Utama mengisi QRIS-nya sendiri lewat Panel Transaksi (disimpan di
+ * `app_settings.premium_qris`). Dari QRIS itu server membuat QRIS DINAMIS per paket: kode
+ * statis diubah ke dinamis (tag 01 = 12), nominal paket ditanam di tag 54, lalu CRC dihitung ulang.
+ * Bila belum pernah diatur, dipakai QRIS bawaan di bawah.
+ */
+const QRIS_BAWAAN =
+  "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI520489995303360540450005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW63043B86";
+
+function crc16Qris(teks: string): string {
+  let crc = 0xffff;
+  for (let i = 0; i < teks.length; i++) {
+    crc ^= teks.charCodeAt(i) << 8;
+    for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+}
+
+/** Pecah string EMV QR menjadi daftar [tag, nilai]; `null` bila formatnya rusak. */
+function uraiTlvQris(teks: string): Array<[string, string]> | null {
+  const out: Array<[string, string]> = [];
+  let i = 0;
+  while (i < teks.length) {
+    if (i + 4 > teks.length) return null;
+    const tag = teks.slice(i, i + 2);
+    const panjang = Number(teks.slice(i + 2, i + 4));
+    if (!/^\d{2}$/.test(tag) || !Number.isInteger(panjang) || teks.slice(i + 2, i + 4).length !== 2) return null;
+    const nilai = teks.slice(i + 4, i + 4 + panjang);
+    if (nilai.length !== panjang) return null;
+    out.push([tag, nilai]);
+    i += 4 + panjang;
+  }
+  return out;
+}
+
+/** Periksa QRIS dari Developer. Mengembalikan nama merchant bila sah, atau pesan galat. */
+function periksaQris(mentah: string): { ok: true; merchant: string; kota: string } | { ok: false; galat: string } {
+  const teks = mentah.trim();
+  if (!teks.startsWith("000201")) return { ok: false, galat: "Bukan kode QRIS (harus diawali 000201)" };
+  const tlv = uraiTlvQris(teks);
+  if (!tlv) return { ok: false, galat: "Format QRIS rusak" };
+  if (teks.length < 8 || teks.slice(-8, -4) !== "6304") return { ok: false, galat: "QRIS tidak berakhir dengan CRC" };
+  if (crc16Qris(teks.slice(0, -4)) !== teks.slice(-4).toUpperCase()) return { ok: false, galat: "CRC QRIS tidak cocok — salin ulang kodenya" };
+  const merchant = tlv.find(([t]) => t === "59")?.[1] ?? "";
+  if (!merchant) return { ok: false, galat: "QRIS tidak memuat nama merchant" };
+  return { ok: true, merchant, kota: tlv.find(([t]) => t === "60")?.[1] ?? "" };
+}
+
+/** Ubah QRIS (statis atau dinamis) menjadi QRIS dinamis dengan nominal tertentu. */
+function qrisDenganNominal(dasar: string, nominal: number): string {
+  const tlv = uraiTlvQris(dasar.trim());
+  if (!tlv) throw new Error("QRIS dasar rusak");
+  const jumlah = String(Math.max(1, Math.floor(nominal)));
+  const bersih = tlv
+    .filter(([t]) => t !== "54" && t !== "63")
+    .map(([t, v]): [string, string] => (t === "01" ? [t, "12"] : [t, v]));
+  const posisi = bersih.findIndex(([t]) => t === "53");
+  const sisip = posisi >= 0 ? posisi + 1 : bersih.findIndex(([t]) => Number(t) > 54);
+  bersih.splice(sisip < 0 ? bersih.length : sisip, 0, ["54", jumlah]);
+  const badan = bersih.map(([t, v]) => `${t}${String(v.length).padStart(2, "0")}${v}`).join("") + "6304";
+  return badan + crc16Qris(badan);
+}
+
+/** QRIS dasar yang berlaku: setelan Developer, atau bawaan bila belum diatur. */
+async function qrisDasarAktif(): Promise<string> {
+  try {
+    const f = await rows("app_settings?select=value&key=eq.premium_qris&limit=1");
+    // deno-lint-ignore no-explicit-any
+    const isi = String((f[0] as any)?.value?.payload ?? "").trim();
+    if (isi && periksaQris(isi).ok) return isi;
+  } catch {
+    // Jatuh ke QRIS bawaan.
+  }
+  return QRIS_BAWAAN;
+}
+const qrisPaket = async (nominal: number): Promise<string> => qrisDenganNominal(await qrisDasarAktif(), nominal);
 
 const SKEMA_PREMIUM = `
 SELECT pg_advisory_xact_lock(20261211);
@@ -6804,6 +6877,37 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           // Gagal mencari jangkar: pakai jendela biasa saja, aplikasi tetap menampilkan room.
         }
       }
+      // Gift/giveaway yang BELUM HABIS (masih ada slot & belum kedaluwarsa) tidak boleh hilang dari
+      // chat hanya karena sudah terdorong keluar dari jendela pesan terbaru. Pesannya diambil
+      // terpisah dan digabung ke jendela; begitu habis/kedaluwarsa, ia lepas dengan sendirinya.
+      if (turso) {
+        try {
+          await siapkanSkemaGift();
+          const [aktif] = await turso.sql([{
+            sql: "SELECT id FROM premium_gifts WHERE closed = 0 AND claimed < slots AND expires_at >= ?",
+            args: [sekarangIso()],
+          }]);
+          // deno-lint-ignore no-explicit-any
+          const badanGift = (aktif as any[]).slice(0, 100).map((g) => `${POLA_GIFT}${String(g.id)}`);
+          if (badanGift.length) {
+            const sudahAda = new Set((found as any[]).map((r) => String(r.id)));
+            const giftLama = await rows(
+              `global_messages?room_id=eq.${enc(roomId)}` +
+                `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,leader_giveaway_rank,premium_until,premium_tag_style,last_seen_at)` +
+                `&deleted_at=is.null&body=in.(${badanGift.map((b) => enc(`"${b}"`)).join(",")})` +
+                `&order=created_at.desc&limit=100`,
+            );
+            const tambahan = (giftLama as any[]).filter((r) => !sudahAda.has(String(r.id)));
+            if (tambahan.length) {
+              found = [...(found as any[]), ...tambahan].sort(
+                (a, b) => String(b.created_at).localeCompare(String(a.created_at)),
+              );
+            }
+          }
+        } catch {
+          // Gagal mengambil gift lama: jendela biasa tetap dikirim.
+        }
+      }
       // Lengkapi cuplikan pesan yang dibalas (termasuk bila pesan asalnya lebih lama dari batas).
       // deno-lint-ignore no-explicit-any
       const petaPesan = new Map<string, any>();
@@ -7725,7 +7829,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         price: HARGA_PREMIUM,
         days: 30,
         packages: PREMIUM_PACKAGES,
-        qris: QRIS_PAKET["1m"],
+        qris: await qrisPaket(HARGA_PREMIUM),
         active: prem.aktif,
         until: prem.until,
         started_at: userRow.premium_started_at ? ms(userRow.premium_started_at) : 0,
@@ -7876,6 +7980,51 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true, hours: hasil.jam });
     }
 
+    /** QRIS pembayaran yang dipakai — dibaca Panel Transaksi. Khusus Developer Utama. */
+    if (path === "/premium/qris-setting" && method === "GET") {
+      const who = await identify(req);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) return fail(403, "Khusus Developer Utama");
+      const f = await rows("app_settings?select=value,updated_at&key=eq.premium_qris&limit=1");
+      // deno-lint-ignore no-explicit-any
+      const tersimpan = String((f[0] as any)?.value?.payload ?? "").trim();
+      const custom = !!tersimpan && periksaQris(tersimpan).ok;
+      const aktif = custom ? tersimpan : QRIS_BAWAAN;
+      const cek = periksaQris(aktif);
+      return ok({
+        custom,
+        payload: aktif,
+        merchant: cek.ok ? cek.merchant : "",
+        city: cek.ok ? cek.kota : "",
+        updated_at: custom ? ((f[0] as any)?.updated_at ?? null) : null,
+      });
+    }
+
+    /** Ganti QRIS pembayaran (`payload` kosong = kembali ke QRIS bawaan). Khusus Developer Utama. */
+    if (path === "/premium/qris-setting" && method === "PUT") {
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) return fail(403, "Khusus Developer Utama");
+      const baru = String(payload.payload ?? "").replace(/\s+/g, "").trim();
+      if (baru) {
+        const cek = periksaQris(baru);
+        if (!cek.ok) return fail(400, cek.galat);
+      }
+      await rows("app_settings?on_conflict=key", {
+        method: "POST",
+        headers: MERGE,
+        body: JSON.stringify({ key: "premium_qris", value: baru ? { payload: baru } : {}, updated_at: new Date().toISOString() }),
+      });
+      const cek = periksaQris(baru || QRIS_BAWAAN);
+      return ok({
+        ok: true,
+        custom: !!baru,
+        merchant: cek.ok ? cek.merchant : "",
+        city: cek.ok ? cek.kota : "",
+      });
+    }
+
     /** Buat sesi pembayaran QRIS dinamis sesuai paket yang dipilih. */
     if (path === "/premium/checkout" && method === "POST") {
       await siapkanSkemaPremium();
@@ -7888,7 +8037,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
       );
       if (ada.length) return fail(409, "Kamu masih memiliki transaksi yang sedang menunggu verifikasi");
-      const qris = QRIS_PAKET[pkg.id];
+      const qris = await qrisPaket(pkg.price);
       // deno-lint-ignore no-explicit-any
       const created = (await rows<any>("premium_checkouts", {
         method: "POST",

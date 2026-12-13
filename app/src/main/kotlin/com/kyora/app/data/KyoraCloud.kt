@@ -1315,6 +1315,28 @@ class KyoraCloud {
         )
     }
 
+    /** QRIS pembayaran yang berlaku saat ini. Khusus Developer Utama. */
+    suspend fun qrisSetting(): Result<QrisSetting> = runCatching {
+        val o = call("GET", "/premium/qris-setting").optJSONObject("data") ?: JSONObject()
+        QrisSetting(
+            custom = o.optBoolean("custom", false),
+            payload = o.optString("payload"),
+            merchant = o.optString("merchant"),
+            city = o.optString("city"),
+        )
+    }
+
+    /** Simpan QRIS baru; [payload] kosong = kembali ke QRIS bawaan. Galat server (mis. CRC salah) dilempar. */
+    suspend fun simpanQris(payload: String): Result<QrisSetting> = runCatching {
+        val o = call("PUT", "/premium/qris-setting", JSONObject().put("payload", payload)).optJSONObject("data") ?: JSONObject()
+        QrisSetting(
+            custom = o.optBoolean("custom", false),
+            payload = payload.trim(),
+            merchant = o.optString("merchant"),
+            city = o.optString("city"),
+        )
+    }
+
     /** Kirim bukti bayar Premium — status menjadi Menunggu Verifikasi. */
     suspend fun premiumRequest(
         proofUrl: String,
@@ -1791,9 +1813,20 @@ data class PremiumPackage(
 )
 
 fun defaultPremiumPackages(): List<PremiumPackage> = listOf(
-    PremiumPackage("1m", "1 Bulan", 5000, 30, "1 Bulan"),
-    PremiumPackage("2m", "2 Bulan", 10000, 60, "2 Bulan"),
-    PremiumPackage("4m", "4 Bulan", 15000, 120, "4 Bulan"),
+    PremiumPackage("1w", "1 Minggu", 5000, 7, "1 Minggu"),
+    PremiumPackage("1m", "1 Bulan", 10000, 30, "1 Bulan"),
+    PremiumPackage("2m", "2 Bulan", 15000, 60, "2 Bulan"),
+    PremiumPackage("4m", "4 Bulan", 30000, 120, "4 Bulan"),
+    PremiumPackage("6m", "6 Bulan", 45000, 180, "6 Bulan"),
+    PremiumPackage("1y", "1 Tahun", 65000, 365, "1 Tahun"),
+)
+
+/** QRIS pembayaran yang sedang dipakai (diatur Developer Utama di Panel Transaksi). */
+data class QrisSetting(
+    val custom: Boolean,
+    val payload: String,
+    val merchant: String,
+    val city: String,
 )
 
 data class PremiumPendingRequest(

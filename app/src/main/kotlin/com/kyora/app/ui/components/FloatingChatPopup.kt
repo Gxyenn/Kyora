@@ -467,7 +467,10 @@ private fun PopupChatHost(
             .height(tinggi)
             .shadow(14.dp, bentuk, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(bentuk)
-            .background(LatarKyora)
+            // Permukaan yang sama dengan popup/sheet lain (kaca gelap bersemburat ungu), BUKAN
+            // latar aplikasi — jadi popup chat & feedback terlihat sebagai kartu terpisah.
+            .background(com.kyora.app.ui.theme.LatarAtas)
+            .background(Color.White.copy(alpha = 0.06f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), bentuk)
             .consumeWindowInsets(WindowInsets.systemBars),
     ) {

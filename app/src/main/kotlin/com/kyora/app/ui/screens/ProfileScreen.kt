@@ -561,13 +561,9 @@ private fun IdentityCard(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
 
-        // ── Peran & ID publik ───
+        // ── Peran & peringkat (maks. dua baris, rata tengah) ───
         Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             if (sebagaiDeveloper || com.kyora.app.ui.components.adalahTagPremium(tag) ||
                 (role == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
             ) {
@@ -584,6 +580,7 @@ private fun IdentityCard(
                     levelRank = levelRank,
                     donorRank = donorRank,
                     giveawayRank = giveawayRank,
+                    rataTengah = true,
                 )
             } else if (com.kyora.app.ui.components.daftarTagPeringkat(levelRank, giveawayRank).isNotEmpty()) {
                 // Member biasa yang memegang top 1–3 Leaderboard: tag peringkatnya tetap tampil.
@@ -600,8 +597,16 @@ private fun IdentityCard(
                     fontWeight = FontWeight.Medium,
                 )
             }
+        }
+
+        // ── ID publik + level (baris tersendiri agar badge di atasnya tidak berdesakan) ───
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (publicId.isNotBlank()) {
-                Text("·", color = KyoraMutedForeground.copy(alpha = 0.6f), fontSize = 11.sp)
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(6.dp))

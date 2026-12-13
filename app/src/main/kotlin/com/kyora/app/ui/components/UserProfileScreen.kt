@@ -913,6 +913,7 @@ private fun RoleChips(
             levelRank = levelRank,
             donorRank = donorRank,
             giveawayRank = giveawayRank,
+            rataTengah = true,
         )
         return
     }

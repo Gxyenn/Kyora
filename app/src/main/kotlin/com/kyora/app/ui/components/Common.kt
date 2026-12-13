@@ -498,6 +498,9 @@ val LatarKyora: Brush = Brush.verticalGradient(
  */
 @Composable
 fun Modifier.latarUtama(): Modifier {
+    // Di dalam popup chat mengambang, permukaan popup-lah yang jadi latar — jangan menimpanya
+    // dengan latar aplikasi.
+    if (LocalChatDalamPopup.current) return this
     val gaya = StyleStore.aktif.value
     val idLatar = if (com.kyora.app.KyoraApplication.repo.punyaAksesPremium()) gaya.idTemaLatar else "kyora"
     return this

@@ -203,8 +203,18 @@ fun GlobalChatScreen(
      * Salinan cache lama bisa lebih banyak dari itu (versi sebelumnya memuat 60), jadi semua
      * sumber (cache maupun server) dipotong ke batas ini sebelum dipasang ke daftar.
      */
-    fun batasi(daftar: List<GlobalMessage>): List<GlobalMessage> =
-        if (daftar.size <= 50) daftar else daftar.takeLast(50)
+    fun batasi(daftar: List<GlobalMessage>, pertahankanGift: Boolean = false): List<GlobalMessage> {
+        if (daftar.size <= 50) return daftar
+        val jendela = daftar.takeLast(50)
+        if (!pertahankanGift) return jendela
+        // Gift yang masih sisa dikirim server walau sudah lebih tua dari 50 pesan terbaru:
+        // tetap ditampilkan (di urutan aslinya) sampai habis diklaim atau kedaluwarsa.
+        val adaDiJendela = jendela.mapTo(HashSet()) { it.id }
+        val giftLama = daftar.dropLast(50).filter {
+            !it.deleted && com.kyora.app.data.idGift(it.body) != null && it.id !in adaDiJendela
+        }
+        return giftLama + jendela
+    }
 
     val lampiran = remember { mutableStateListOf<Lampiran>() }
     // Cocokkan lewat id asli, atau lewat slug selama id asli belum diketahui.
@@ -242,7 +252,7 @@ fun GlobalChatScreen(
                     cocok?.let { terpakai.add(it.id) }
                     cocok != null
                 }
-                pesan = batasi(daftar + tertunda.map { it.first }.filter { it.roomId == id })
+                pesan = batasi(daftar + tertunda.map { it.first }.filter { it.roomId == id }, pertahankanGift = true)
                 repo.cloud.simpanCachePesanGlobal(id, pesan)
             }
             .onFailure { galat = it.message }
@@ -448,7 +458,7 @@ fun GlobalChatScreen(
             )
             val item = lokal to pesan.map { it.id }.toSet()
             tertunda.add(item)
-            pesan = batasi(pesan + lokal)
+            pesan = batasi(pesan + lokal, pertahankanGift = true)
 
             repo.cloud.sendGlobalMessage(tujuan, isi, kutipan?.id)
                 .onSuccess {
