@@ -328,10 +328,16 @@ bash ../tools/backend-smoke-test.sh   # 12 uji: profil, komentar, izin, bookmark
 
 ### 3.7 Leaderboard Donatur (Saweria)
 
-Fitur ini menampilkan peringkat pendukung developer utama. Sumber datanya **webhook resmi
-Saweria** (`Saweria-Callback-Signature`), bukan polling API.
+Fitur ini menampilkan peringkat pendukung developer utama. Tautan donasi Saweria dan leaderboard
+donaturnya **tetap ada**, tetapi **webhook Saweria sudah DICABUT** (2026-12): rute
+`POST /webhook/saweria` beserta verifikasi tanda tangannya sudah dihapus dari Edge Function.
+Artinya donasi baru **tidak lagi tercatat otomatis**; yang tetap tampil adalah data historis
+yang sudah tersimpan.
 
-**a. Jalankan migrasi**
+Tabel `saweria_donations` dan seluruh isinya **tidak dihapus**, dan leaderboard tetap membacanya.
+Jangan menjalankan migrasi yang menjatuhkan tabel itu.
+
+**a. Jalankan migrasi (sekali saja, kalau belum)**
 
 Tempel isi kedua berkas migrasi berikut ke Supabase → **SQL Editor** → **Run** (keduanya aman
 dijalankan berulang), atau lewat CLI:
@@ -341,8 +347,7 @@ supabase db push
 ```
 
 - [`supabase/migrations/20261206_kyora_saweria_donations.sql`](../supabase/migrations/20261206_kyora_saweria_donations.sql)
-  — tabel `public.saweria_donations` (unik pada `external_id`, jadi webhook ganda tidak dihitung
-  dua kali) dan fungsi leaderboard versi pertama.
+  — tabel `public.saweria_donations` (unik pada `external_id`) dan fungsi leaderboard versi pertama.
 - [`supabase/migrations/20261206_kyora_donation_link.sql`](../supabase/migrations/20261206_kyora_donation_link.sql)
   — kolom penautan `user_id`, `link_status`, `link_source`, backfill donasi lama, dan **fungsi
   leaderboard baru** yang hanya menampilkan donasi tertaut.
@@ -360,26 +365,9 @@ Donasi hanya masuk leaderboard bila:
 2. **email** donatur di Saweria **sama** dengan email akun Kyora (case-insensitive, trim).
 
 Kalau hanya ID yang cocok tetapi email berbeda, donasi **tidak** ditautkan dan **tidak** tampil
-di leaderboard — ini mencegah orang memakai ID orang lain. Donasi tanpa ID / ID salah / email
-berbeda tetap disimpan di `saweria_donations` untuk moderasi, hanya tidak tampil publik.
+di leaderboard — ini mencegah orang memakai ID orang lain.
 
-**b. Isi secret Edge Function**
-
-| Variabel | Wajib | Guna |
-|---|---|---|
-| `SAWERIA_WEBHOOK_TOKEN` | ya | **stream key** Saweria. Dipakai memverifikasi `Saweria-Callback-Signature` (HMAC-SHA256) sekaligus bisa dipakai sebagai shared secret lewat header `x-saweria-token` atau `?token=` |
-
-`SAWERIA_STREAM_KEY` juga dibaca sebagai nama alternatif. Tidak ada kredensial yang
-ditanam di kode atau APK. Tanpa token ini, `POST /webhook/saweria` menjawab **503** (menolak
-mencatat donasi tanpa verifikasi).
-
-**c. Deploy ulang Edge Function**
-
-```bash
-supabase functions deploy kyora --no-verify-jwt
-```
-
-**d. Isi tautan Saweria di pengaturan**
+**b. Isi tautan Saweria di pengaturan**
 
 Tautan Saweria **tidak ditebak** oleh aplikasi. Isi lewat Panel (atau `PUT /settings`) dengan
 kunci `donation`:
@@ -391,30 +379,65 @@ kunci `donation`:
 Bila `saweria_url` kosong, tombol **Donate** tetap tampil tetapi dialog menampilkan
 "Donasi belum dibuka" dan tombol buka Saweria nonaktif. Jangan memakai URL cadangan karangan.
 
-**e. Pasang URL webhook di Saweria**
+**c. Deploy ulang Edge Function**
 
-Buka dashboard Saweria → **Overlays → Alert Settings → HTTP Webhook**, lalu isi:
-
-```
-https://<project-ref>.supabase.co/functions/v1/kyora/webhook/saweria
+```bash
+supabase functions deploy kyora --no-verify-jwt
 ```
 
-Kirim satu donasi uji. Balasan `200 { "data": { "ok": true, ... } }` berarti donasi tersimpan.
-Untuk menguji penautan, isi kolom nama dengan `ID <public_id>` dan email dengan email akun.
-Balasan juga memuat `linked: true` bila donasi berhasil ditautkan.
-
-**f. Endpoint yang tersedia**
+**d. Endpoint yang tersedia**
 
 | Route | Akses | Guna |
 |---|---|---|
 | `GET /leaderboard/donations?period=all\|month\|week` | publik | peringkat donatur tertaut (maks 100), di-cache 30 detik |
 | `GET /leaderboard/donations/pending?limit=50` | Developer/admin | daftar donasi belum tertaut (tanpa email) untuk moderasi |
-| `POST /webhook/saweria` | tanda tangan Saweria / token | menerima, menyimpan, dan menautkan donasi |
 | `POST /leaderboard/donations/hide` | Developer/admin | menyembunyikan donasi spam (`{ "id": "...", "hidden": true }`) |
 
-Payload resmi Saweria yang diparse: `version`, `created_at`, `id`, `amount_raw`, `cut`,
-`donator_name`, `donator_email`, `message`. Parser juga menerima variasi
-`donor_name`/`name`, `amount`/`total`, `pesan`, dan `transaction_id`.
+Catatan: `POST /webhook/saweria` sudah tidak ada. URL webhook lama di dashboard Saweria sebaiknya
+dimatikan supaya Saweria tidak terus mengirim permintaan ke rute yang sekarang menjawab 404.
+
+---
+
+### 3.8 Pembayaran Premium otomatis (QRIS + notifikasi DANA)
+
+Alurnya:
+
+1. Aplikasi memanggil `POST /premium/checkout` dengan `package_id`. Server membuat **QRIS dinamis**
+   dari QRIS yang diisi di Panel Transaksi: nominal paket ditambah 1–999 rupiah supaya **unik**
+   (mis. Rp5.347), lalu tag 54 dan CRC QRIS dihitung ulang. Nominal unik inilah yang dipakai untuk
+   mencocokkan pembayaran.
+2. Pembeli membayar QRIS itu. Aplikasi memantau `GET /premium` tiap 5 detik sampai transaksinya
+   `approved`.
+3. Aplikasi MacroDroid di HP penerima notifikasi mengirim isi notifikasi DANA ke
+   `POST /webhook/dana` dengan header `x-device-secret: <DANA_WEBHOOK_SECRET>`.
+4. Server mencocokkan nominal dengan checkout yang masih terbuka (15 menit), lalu menyetujui
+   transaksi lewat satu jalur (`setujuiTransaksi` → `putuskanPremium`) sehingga Premium dan bonus
+   Kyrstal diberikan **tepat sekali**.
+
+Aturan yang berlaku di webhook:
+
+| Aturan | Perilaku |
+|---|---|
+| `DANA_WEBHOOK_SECRET` kosong | webhook menjawab **503**, semua notifikasi ditolak |
+| Header `x-device-secret` salah | **401** (dibandingkan dengan waktu tetap, bukan `===`) |
+| Body kosong / tidak terbaca | **400**, bukan 500 |
+| Bukan notifikasi uang masuk ("pembayaran ke …", "transfer ke …") | diabaikan, tidak pernah approve |
+| Nominal tidak cocok dengan checkout mana pun | `status: "tidak-cocok"`, tidak approve |
+| Checkout lewat 15 menit | `status: "kedaluwarsa"`, tidak approve |
+| Notifikasi dikirim dua kali | yang kedua `tidak-cocok`; Premium tidak bertambah dua kali |
+
+Setiap notifikasi dicatat di tabel `premium_payment_log` (nominal, hasil, cuplikan teks). Untuk
+melihat kenapa sebuah pembayaran tidak masuk:
+
+```sql
+select created_at, nominal, hasil, teks
+  from public.premium_payment_log
+ order by created_at desc
+ limit 20;
+```
+
+Catatan: bila tabel itu kosong padahal notifikasi dikirim, berarti permintaan tidak sampai ke
+Edge Function (URL/secret/MacroDroid), bukan masalah pencocokan nominal.
 
 ---
 

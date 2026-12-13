@@ -36,7 +36,6 @@ Yang ditanyakan (sisanya otomatis):
 | Alamat publik VPS | `http://IP_VPS` atau `https://api.domain.com` |
 | `KYORA_CATALOG_KEY` | secret lama dari Supabase |
 | `DANA_WEBHOOK_SECRET` | **wajib** untuk pembayaran otomatis |
-| `SAWERIA_WEBHOOK_TOKEN` | untuk donasi |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | push notification |
 
 Yang **tidak** ditanyakan karena dibuat sendiri: password Postgres, password

@@ -32,7 +32,7 @@ dan minta konfirmasi. Rincian & pemecahan masalah: `vps/PANDUAN-PASANG.md`.
    - Postgres Supabase: `docker run --rm postgres:17-alpine pg_dump "<connection string session pooler>" --schema=public --no-owner --no-privileges -Fc > ~/backup/supabase_public.dump`
    - Turso: dilakukan otomatis oleh `./turso.sh pindah` (langkah 7).
 4. `./siapkan.sh http://IP_VPS` → membuat `.env` (password, JWT, token cron, token API dari `Social.kt`).
-5. `nano .env` → isi bagian **ISI SENDIRI** (secret lama dari Supabase: `KYORA_CATALOG_KEY`, Firebase, DANA, Saweria, dst).
+5. `nano .env` → isi bagian **ISI SENDIRI** (secret lama dari Supabase: `KYORA_CATALOG_KEY`, Firebase, DANA, dst).
 6. `docker compose up -d db sqld postgrest` lalu `./pulihkan.sh ~/backup/supabase_public.dump`.
 7. `./turso.sh pindah` (isi alamat + token Turso lama). Data lama disalin ke `backup/` **dan** dimasukkan ke sqld.
 8. `docker compose up -d --build` → cek `curl http://IP_VPS/health -H "x-kyora-token: <KYORA_API_TOKEN>"`.

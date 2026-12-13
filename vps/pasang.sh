@@ -319,7 +319,6 @@ wizard_rahasia() {
   local v
   [ -z "$(env_ambil KYORA_CATALOG_KEY)" ] && { tanya_rahasia v "KYORA_CATALOG_KEY"; env_paksa KYORA_CATALOG_KEY "$v"; }
   [ -z "$(env_ambil DANA_WEBHOOK_SECRET)" ] && { tanya_rahasia v "DANA_WEBHOOK_SECRET (untuk pembayaran otomatis)"; env_paksa DANA_WEBHOOK_SECRET "$v"; }
-  [ -z "$(env_ambil SAWERIA_WEBHOOK_TOKEN)" ] && { tanya_rahasia v "SAWERIA_WEBHOOK_TOKEN"; env_paksa SAWERIA_WEBHOOK_TOKEN "$v"; }
   [ -z "$(env_ambil FIREBASE_PROJECT_ID)" ] && { tanya v "FIREBASE_PROJECT_ID"; env_paksa FIREBASE_PROJECT_ID "$v"; }
   [ -z "$(env_ambil FIREBASE_CLIENT_EMAIL)" ] && { tanya v "FIREBASE_CLIENT_EMAIL"; env_paksa FIREBASE_CLIENT_EMAIL "$v"; }
   if [ -z "$(env_ambil FIREBASE_PRIVATE_KEY)" ]; then

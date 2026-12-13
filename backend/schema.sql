@@ -143,8 +143,8 @@ INSERT INTO public.app_settings (key, value) VALUES
     ('broadcast',   '{"enabled": false}'::jsonb),
     ('social',      '{}'::jsonb),
     ('update',      '{"version": "1.0", "versionCode": 1, "mandatory": false}'::jsonb),
-    -- Tautan halaman Saweria untuk tombol Donate. Stream key TIDAK di sini —
-    -- itu secret `SAWERIA_WEBHOOK_TOKEN` di Edge Functions.
+    -- Tautan halaman Saweria untuk tombol Donate. Webhook Saweria sudah dicabut (2026-12),
+    -- jadi tidak ada stream key/secret webhook yang perlu diisi di sini.
     ('donation',    '{"saweria_url": "https://saweria.co/Gxyenn"}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 

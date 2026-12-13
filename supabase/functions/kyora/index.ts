@@ -4108,18 +4108,6 @@ async function pelajariLompatan(slug: string, episode: string) {
 /* ---------------------------------------------------------- leaderboard donatur ---- */
 
 /**
- * Rahasia webhook Saweria.
- *
- * Saweria mengirim header `Saweria-Callback-Signature` berisi HMAC-SHA256 dari
- * `{version}{id}{amount_raw}{donator_name}{donator_email}` dengan **stream key** sebagai kunci.
- * Nilai `SAWERIA_WEBHOOK_TOKEN` dipakai sebagai kunci itu — isi dengan stream key Saweria.
- * Bila kosong, endpoint webhook menolak dengan 503 supaya tidak ada donasi yang tercatat tanpa
- * verifikasi.
- */
-const SAWERIA_WEBHOOK_TOKEN =
-  (Deno.env.get("SAWERIA_WEBHOOK_TOKEN") ?? Deno.env.get("SAWERIA_STREAM_KEY") ?? "").trim();
-
-/**
  * Bingkai & tag **peringkat Leaderboard**.
  *
  * Pemegang posisi top 1–3 di papan Level maupun papan Donatur otomatis memakai bingkai dan tag
@@ -4390,51 +4378,6 @@ function samaAman(a: string, b: string): boolean {
   return beda === 0;
 }
 
-/** Ambil nilai pertama yang ada dari beberapa kemungkinan nama field. */
-function ambilField(obj: Record<string, unknown> | null, ...kunci: string[]): unknown {
-  if (!obj) return undefined;
-  for (const k of kunci) {
-    const v = obj[k];
-    if (v !== undefined && v !== null && v !== "") return v;
-  }
-  return undefined;
-}
-
-function teksField(v: unknown): string {
-  if (v === undefined || v === null) return "";
-  return String(v).trim();
-}
-
-/** Nominal Rupiah: terima angka maupun string ("10.000", "Rp 10.000", "10000.0"). */
-function angkaDonasi(v: unknown): number {
-  if (typeof v === "number") return Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
-  const s = String(v ?? "").replace(/[^0-9]/g, "");
-  return s ? Math.max(0, Math.round(Number(s))) : 0;
-}
-
-/**
- * Ambil ID Kyora (public_id) dari kolom nama donatur Saweria.
- *
- * Bentuk yang diterima: `12`, `#12`, `ID 12`, atau `id12` — setelah `#`, kata "ID", dan spasi
- * dibuang, sisanya harus angka murni. Nama bebas seperti "Budi 12" tidak dianggap ID supaya
- * orang tidak bisa menautkan donasi ke akun lain hanya karena namanya memuat angka.
- */
-function publicIdDariNama(nama: string): string {
-  const bersih = nama
-    .replace(/#/g, "")
-    .trim()
-    .replace(/^id\s*/i, "")
-    .replace(/\s+/g, "");
-  return /^[0-9]{1,9}$/.test(bersih) ? bersih : "";
-}
-
-/** Waktu donasi: ISO dari Saweria, atau sekarang bila tidak bisa dibaca. */
-function tanggalDonasi(v: unknown): string {
-  const s = teksField(v);
-  const t = s ? Date.parse(s) : NaN;
-  return Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString();
-}
-
 Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
 
@@ -4459,8 +4402,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   // `/img` juga dikecualikan: gambar dipanggil langsung oleh pemuat gambar di aplikasi (Coil),
   // yang tidak mengirim header token apa pun. Tanpa pengecualian ini, avatar selalu gagal tampil.
   if (
-    API_TOKEN && path !== "/push/scan" && path !== "/img" && path !== "/webhook/saweria" &&
-    path !== "/webhook/dana" &&
+    API_TOKEN && path !== "/push/scan" && path !== "/img" && path !== "/webhook/dana" &&
     req.headers.get("x-kyora-token") !== API_TOKEN
   ) {
     return fail(401, "Token tidak valid");
@@ -6710,154 +6652,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
 
     /**
-     * Webhook donasi Saweria (HTTP Webhook / Advanced).
-     *
-     * Payload resmi (2022.01):
-     *   { version, created_at, id, type, amount_raw, cut,
-     *     donator_name, donator_email, donator_is_user, message }
-     *
-     * Verifikasi memakai `Saweria-Callback-Signature` (HMAC-SHA256 dengan stream key) sesuai
-     * dokumentasi Saweria. Sebagai cadangan, `x-saweria-token` / `?token=` juga diterima bila
-     * pengguna memasang URL webhook dengan token sendiri. Tanpa `SAWERIA_WEBHOOK_TOKEN` endpoint
-     * menolak 503 — lebih baik tidak mencatat daripada mencatat donasi palsu.
-     *
-     * Idempoten lewat `external_id` (ID transaksi Saweria). Pengiriman ulang tidak menambah total.
+     * Webhook donasi Saweria: **DICABUT** (2026-12). Pemilik repo menyatakan webhook Saweria
+     * tidak dipakai lagi, jadi rute `POST /webhook/saweria` beserta verifikasi tanda tangannya
+     * dihapus. Data historis di tabel `saweria_donations` TIDAK dihapus dan tetap dibaca
+     * leaderboard donatur; yang berhenti hanyalah penulisan baru lewat webhook. Donasi baru,
+     * bila nanti dibutuhkan lagi, harus lewat jalur/webhook baru yang diverifikasi.
      */
-    if (path === "/webhook/saweria" && method === "POST") {
-      await siapkanSkemaDonasi();
-      if (!SAWERIA_WEBHOOK_TOKEN) {
-        return fail(
-          503,
-          "Webhook Saweria belum diaktifkan: isi secret SAWERIA_WEBHOOK_TOKEN (stream key Saweria)",
-        );
-      }
-
-      const teks = await req.text();
-      let isi: unknown;
-      try {
-        isi = teks ? JSON.parse(teks) : {};
-      } catch {
-        return fail(400, "JSON webhook tidak valid");
-      }
-      const terbungkus = isi as Record<string, unknown>;
-      const badan = (terbungkus?.data && typeof terbungkus.data === "object"
-        ? terbungkus.data
-        : terbungkus) as Record<string, unknown>;
-
-      const nama = teksField(ambilField(
-        badan,
-        "donator_name",
-        "donor_name",
-        "name",
-        "donator",
-        "username",
-      ));
-      const email = teksField(ambilField(badan, "donator_email", "donor_email", "email"));
-      const jumlah = angkaDonasi(ambilField(badan, "amount_raw", "amount", "total", "nominal"));
-      const pesan = teksField(ambilField(badan, "message", "pesan", "note", "description"));
-      const idTransaksi = teksField(ambilField(
-        badan,
-        "id",
-        "transaction_id",
-        "trx_id",
-        "reference_id",
-        "invoice_id",
-      ));
-
-      // ── Verifikasi: signature Saweria lebih dulu, lalu shared secret eksplisit. ──
-      const tandaTangan = (req.headers.get("saweria-callback-signature") ?? "").trim().toLowerCase();
-      const versi = teksField(ambilField(badan, "version"));
-      const pesanTandaTangan = `${versi}${idTransaksi}${
-        teksField(ambilField(badan, "amount_raw", "amount", "total"))
-      }${nama}${email}`;
-      let sah = false;
-      if (tandaTangan) {
-        const dihitung = await hmacHex(SAWERIA_WEBHOOK_TOKEN, pesanTandaTangan);
-        sah = samaAman(dihitung, tandaTangan);
-      }
-      if (!sah) {
-        const dariHeader = (req.headers.get("x-saweria-token") ?? "").trim();
-        const dariQuery = String(q.get("token") ?? "").trim();
-        const dariBearer = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-        const dikirim = dariHeader || dariQuery || dariBearer;
-        sah = !!dikirim && samaAman(dikirim, SAWERIA_WEBHOOK_TOKEN);
-      }
-      if (!sah) return fail(401, "Tanda tangan webhook Saweria tidak sah");
-
-      if (!nama || jumlah <= 0) {
-        return fail(400, "Webhook tidak memuat nama donatur atau nominal donasi");
-      }
-
-      // Tanpa ID transaksi, bentuk sidik jari payload sebagai ID supaya pengiriman ulang tetap
-      // dianggap donasi yang sama (bukan donasi baru).
-      const externalId = idTransaksi || `auto-${await sha256Hex(JSON.stringify(badan))}`;
-
-      // ── Penautan ke akun Kyora ──
-      // Hanya bila kolom nama berisi ID Kyora DAN email donatur sama dengan email akun.
-      // Salah satu saja tidak cukup: mencegah orang memakai ID orang lain.
-      let userId: string | null = null;
-      let linkStatus = "none";
-      let linkSource = "";
-      const idKyora = publicIdDariNama(nama);
-      const emailDonatur = email.trim().toLowerCase();
-      if (idKyora && emailDonatur) {
-        const calon = await rows(
-          `users?select=id,email&public_id=eq.${enc(idKyora)}&limit=1`,
-        );
-        // deno-lint-ignore no-explicit-any
-        const akun = (calon as any[])[0];
-        if (akun && String(akun.email ?? "").trim().toLowerCase() === emailDonatur) {
-          userId = String(akun.id);
-          linkStatus = "verified";
-          linkSource = "webhook:name+email";
-        }
-      }
-
-      const masuk = await rows("saweria_donations?on_conflict=external_id", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Prefer": "resolution=ignore-duplicates,return=representation",
-        },
-        body: JSON.stringify({
-          id: externalId,
-          external_id: externalId,
-          donor_name: nama,
-          donor_email: email,
-          amount: jumlah,
-          message: pesan,
-          created_at: tanggalDonasi(ambilField(badan, "created_at", "createdAt", "timestamp", "time")),
-          verified: true,
-          hidden: false,
-          user_id: userId,
-          link_status: linkStatus,
-          link_source: linkSource,
-          raw: badan,
-          updated_at: new Date().toISOString(),
-        }),
-      });
-
-      // Webhook yang dikirim ulang diabaikan oleh `on_conflict`. Bila donasi lama belum tertaut
-      // sementara payload ini cocok, lengkapi tautannya tanpa mengubah nominal/pesan.
-      if (!masuk.length && linkStatus === "verified") {
-        await rows(
-          `saweria_donations?external_id=eq.${enc(externalId)}&link_status=eq.none`,
-          {
-            method: "PATCH",
-            headers: REPR,
-            body: JSON.stringify({
-              user_id: userId,
-              link_status: linkStatus,
-              link_source: linkSource,
-              updated_at: new Date().toISOString(),
-            }),
-          },
-        ).catch(() => []);
-      }
-
-      cacheDonasi.clear();
-      return ok({ ok: true, external_id: externalId, baru: masuk.length > 0, linked: linkStatus === "verified" });
-    }
 
     /**
      * Daftar donasi yang BELUM tertaut ke akun Kyora — alat moderasi Developer/admin.
