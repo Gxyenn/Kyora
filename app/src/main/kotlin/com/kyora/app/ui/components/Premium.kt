@@ -925,12 +925,15 @@ fun BannerPremium(
     val geser by kilau.animateFloat(
         initialValue = -1f,
         targetValue = 2f,
-        animationSpec = infiniteRepeatable(
-            tween(2800, easing = LinearEasing),
-        ),
+        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing)),
         label = "geser",
     )
-
+    val putar by kilau.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
+        label = "putarPremium",
+    )
     // Denyut pelan untuk cahaya ikon, kelip bintang, dan tombol.
     val denyut by kilau.animateFloat(
         initialValue = 0f,
@@ -939,100 +942,178 @@ fun BannerPremium(
         label = "denyut",
     )
 
-    val bentukBanner = RoundedCornerShape(18.dp)
-    Row(
+    // Palet pekat khusus banner ini: tiga warna Premium di atas sengaja transparan (untuk chip),
+    // sehingga banner terlihat pucat; di sini ungu kebiruan Kyora dipakai penuh.
+    val ungu = Color(0xFF6C74F0)
+    val unguGelap = Color(0xFF4A52C9)
+    val bentuk = RoundedCornerShape(24.dp)
+    Column(
         modifier
             .fillMaxWidth()
-            .clip(bentukBanner)
+            .clip(bentuk)
             .background(KyoraCard)
-            .background(Brush.linearGradient(listOf(UnguPremium.copy(alpha = 0.24f), UnguPremium.copy(alpha = 0.06f))))
+            .background(
+                Brush.linearGradient(
+                    listOf(ungu.copy(alpha = 0.62f), unguGelap.copy(alpha = 0.30f), KyoraCard.copy(alpha = 0.10f)),
+                ),
+            )
             .drawBehind {
+                // Pendar besar di pojok kiri atas, ikut berdenyut.
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(UnguPremiumTerang.copy(alpha = 0.16f + 0.14f * denyut), Color.Transparent),
+                        center = Offset(size.width * 0.12f, 0f),
+                        radius = size.width * 0.6f,
+                    ),
+                    radius = size.width * 0.6f,
+                    center = Offset(size.width * 0.12f, 0f),
+                )
                 // Bintang kecil yang berkelip bergantian.
-                listOf(0.20f to 0.22f, 0.47f to 0.80f, 0.64f to 0.18f, 0.73f to 0.66f, 0.95f to 0.20f)
-                    .forEachIndexed { i, (x, y) ->
-                        val t = if (i % 2 == 0) denyut else 1f - denyut
-                        val pusat = Offset(size.width * x, size.height * y)
-                        val r = (2f + 3f * t).dp.toPx()
-                        val warna = UnguPremiumTerang.copy(alpha = 0.15f + 0.65f * t)
-                        drawLine(warna, Offset(pusat.x - r, pusat.y), Offset(pusat.x + r, pusat.y), 1.dp.toPx())
-                        drawLine(warna, Offset(pusat.x, pusat.y - r), Offset(pusat.x, pusat.y + r), 1.dp.toPx())
-                    }
+                listOf(
+                    0.22f to 0.18f, 0.40f to 0.70f, 0.58f to 0.14f, 0.70f to 0.62f,
+                    0.84f to 0.24f, 0.95f to 0.78f, 0.30f to 0.40f,
+                ).forEachIndexed { i, (x, y) ->
+                    val t = if (i % 2 == 0) denyut else 1f - denyut
+                    val pusat = Offset(size.width * x, size.height * y)
+                    val r = (2f + 3.5f * t).dp.toPx()
+                    val warna = Color.White.copy(alpha = 0.12f + 0.62f * t)
+                    drawLine(warna, Offset(pusat.x - r, pusat.y), Offset(pusat.x + r, pusat.y), 1.1.dp.toPx())
+                    drawLine(warna, Offset(pusat.x, pusat.y - r), Offset(pusat.x, pusat.y + r), 1.1.dp.toPx())
+                }
                 // Pita kilap yang menyapu dari kiri ke kanan.
                 drawRect(
                     Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.20f), Color.Transparent),
                         start = Offset(geser * size.width, 0f),
-                        end = Offset(geser * size.width + size.width * 0.28f, size.height),
+                        end = Offset(geser * size.width + size.width * 0.30f, size.height),
                     ),
                 )
             }
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .graphicsLayer {
-                        scaleX = 0.88f + 0.2f * denyut
-                        scaleY = 0.88f + 0.2f * denyut
-                        alpha = 0.55f - 0.3f * denyut
-                    }
-                    .clip(CircleShape)
-                    .background(UnguPremium),
-            )
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    KyoraIcons.Verified,
-                    null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = -8f + 16f * denyut },
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Medali: cincin berputar + pendar berdenyut + ikon centang bergoyang.
+            Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(54.dp)
+                        .graphicsLayer {
+                            scaleX = 0.9f + 0.18f * denyut
+                            scaleY = 0.9f + 0.18f * denyut
+                            alpha = 0.50f - 0.28f * denyut
+                        }
+                        .clip(CircleShape)
+                        .background(UnguPremiumTerang),
+                )
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .graphicsLayer { rotationZ = putar * 360f }
+                        .drawBehind {
+                            drawCircle(
+                                Brush.sweepGradient(
+                                    listOf(
+                                        UnguPremiumTerang,
+                                        UnguPremiumTerang.copy(alpha = 0.10f),
+                                        Color.White,
+                                        UnguPremiumTerang.copy(alpha = 0.10f),
+                                        UnguPremiumTerang,
+                                    ),
+                                ),
+                                radius = size.minDimension / 2f - 1.5.dp.toPx(),
+                                style = Stroke(2.5.dp.toPx()),
+                            )
+                        },
+                )
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF8A92FF), unguGelap))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        KyoraIcons.Verified,
+                        null,
+                        tint = Color.White,
+                        modifier = Modifier.size(23.dp).graphicsLayer { rotationZ = -8f + 16f * denyut },
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                if (aktif) {
+                    Text(
+                        "Kamu sedang Premium",
+                        color = KyoraForeground,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    TeksKilau("Unlock Kyora Premium", fontSize = 15.sp)
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (sisa != null) "Sisa $sisa" else "Mulai Rp5.000 · semua fitur terbuka",
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                Modifier
+                    .graphicsLayer {
+                        scaleX = 1f + 0.06f * denyut
+                        scaleY = 1f + 0.06f * denyut
+                    }
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(Color.White, Color(0xFFD9DDFF))))
+                    .padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (aktif) "Tambah" else "Beli",
+                    color = unguGelap,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Icon(KyoraIcons.ChevronRight, null, tint = unguGelap, modifier = Modifier.size(16.dp))
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (aktif) "Kamu sedang Premium" else "Unlock Kyora Premium",
-                color = KyoraForeground,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                if (sisa != null) "Sisa $sisa" else "3× XP · Centang custom · Mulai Rp5.000",
-                color = UnguPremiumTerang,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .graphicsLayer {
-                    scaleX = 1f + 0.05f * denyut
-                    scaleY = 1f + 0.05f * denyut
+        if (!aktif) {
+            // Benefit utama sekilas, supaya alasan membelinya langsung terbaca.
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    KyoraIcons.Speed to "3× XP",
+                    KyoraIcons.CheckCircle to "Centang custom",
+                    KyoraIcons.Image to "Background & GIF",
+                    KyoraIcons.ChatBubble to "Popup chat",
+                    KyoraIcons.Comment to "15 komentar",
+                    KyoraIcons.Gift to "Bonus Kyrstal",
+                ).forEach { (ikon, label) ->
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.13f))
+                            .padding(start = 7.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(ikon, null, tint = UnguPremiumTerang, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(label, color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
-                .clip(RoundedCornerShape(50))
-                .background(Brush.linearGradient(listOf(UnguPremium, UnguPremiumPekat)))
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-        ) {
-            Text(
-                if (aktif) "Tambah" else "Beli",
-                color = Color.White,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
+            }
         }
     }
 }

@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
@@ -131,7 +134,7 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
         Column(
             Modifier
                 .padding(horizontal = 24.dp)
-                .widthIn(max = 300.dp)
+                .widthIn(max = 320.dp)
                 .fillMaxWidth()
                 .graphicsLayer {
                     val s = 0.82f + 0.18f * masuk.value
@@ -148,6 +151,7 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                 .kilauBanner(AKSEN)
                 // Menelan ketukan di kartu supaya tidak ikut menutup popup lewat latarnya.
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+                .verticalScroll(rememberScrollState())
                 .padding(top = 6.dp, bottom = 16.dp, start = 18.dp, end = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -217,10 +221,21 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    BarisKeuntungan("Badge & centang Premium di profilmu")
-                    BarisKeuntungan("Foto GIF dan background profil")
-                    BarisKeuntungan("15 komentar per episode")
+                Text(
+                    "YANG KINI TERBUKA",
+                    color = KyoraMutedForeground,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.4.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DAFTAR_KEUNTUNGAN.chunked(2).forEach { baris ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            baris.forEach { (ikon, label) -> SelKeuntungan(ikon, label, Modifier.weight(1f)) }
+                            if (baris.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -260,17 +275,30 @@ private fun ChipInfo(teks: String) {
     )
 }
 
+/** Keuntungan Premium yang terbuka, sama dengan daftar di tab Benefit halaman Premium. */
+private val DAFTAR_KEUNTUNGAN: List<Pair<ImageVector, String>> = listOf(
+    KyoraIcons.Speed to "3× XP per menit",
+    KyoraIcons.CheckCircle to "Centang custom",
+    KyoraIcons.Image to "Background profil",
+    KyoraIcons.Image to "Foto profil GIF",
+    KyoraIcons.ChatBubble to "Popup chat kecil",
+    KyoraIcons.Comment to "15 komentar/episode",
+    KyoraIcons.Star to "Tampil di Leaderboard",
+    KyoraIcons.Gift to "Bonus Kyrstal",
+)
+
 @Composable
-private fun BarisKeuntungan(teks: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(18.dp).clip(CircleShape).background(AKSEN.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(KyoraIcons.Verified, contentDescription = null, tint = AKSEN, modifier = Modifier.size(12.dp))
-        }
-        Spacer(Modifier.size(8.dp))
-        Text(teks, color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+private fun SelKeuntungan(ikon: ImageVector, teks: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(AKSEN.copy(alpha = 0.13f))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(ikon, contentDescription = null, tint = AKSEN_TERANG, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.size(6.dp))
+        Text(teks, color = KyoraForeground, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
