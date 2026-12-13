@@ -219,15 +219,22 @@ private class Pelukis(
 
     fun gambar() {
         aura()
+        if (gaya.tingkatEfek == 2) angin()
         if (!tanpaSayap) {
-            if (gaya.khususDev) sayapMegah() else sayap()
+            when {
+                gaya.tingkatEfek == 2 -> sayapAbadi()
+                gaya.khususDev || gaya.tingkatEfek == 1 -> sayapMegah()
+                else -> sayap()
+            }
         }
         cincinBelakang()
         cincinUtama()
         cincinDepan()
         atas()
-        if (gaya.khususDev) efekMewah()
+        if (gaya.khususDev || gaya.tingkatEfek > 0) efekMewah()
         partikel()
+        if (gaya.tingkatEfek > 0) petirOrbit()
+        if (gaya.tingkatEfek == 2) buluTerbang()
     }
 
     private fun aura() {
@@ -362,6 +369,84 @@ private class Pelukis(
             }
             // Kerlip di ujung sayap.
             kerlip(titik(sudut(-74f + kepak), 2.42f), r * 0.20f * (0.5f + 0.5f * ayun(4, if (sisi > 0f) 0f else 0.5f)), Color.White)
+        }
+    }
+
+    /**
+     * Sayap Imortal: lima lapis bulu yang benar-benar **mengepak**. Ujung bulu tertinggal sedikit
+     * dari pangkalnya, jadi kepakannya bergelombang seperti tertiup angin.
+     */
+    private fun sayapAbadi() {
+        listOf(1f, -1f).forEach { sisi ->
+            fun sudut(s: Float) = if (sisi > 0f) s else 180f - s
+            repeat(5) { lapis ->
+                val jumlah = 11 - lapis
+                val warna = when (lapis) {
+                    0 -> gaya.warna[2]
+                    1 -> b
+                    2 -> lerp(a, b, 0.5f)
+                    3 -> lerp(a, gaya.warna[3], 0.35f)
+                    else -> Color.White
+                }
+                repeat(jumlah) { i ->
+                    val kepak = ayun(5, -i * 0.035f - lapis * 0.02f) * 17f
+                    val s = -78f + i * 10f + kepak * (1f - i * 0.05f) + lapis * 3f
+                    val ujung = 2.75f - i * 0.11f - lapis * 0.27f + 0.08f * ayun(5, -i * 0.06f)
+                    val pangkal = titik(sudut(6f + i * 4f), 0.9f)
+                    val puncak = titik(sudut(s), ujung)
+                    kelopak(pangkal, puncak, r * (0.22f - lapis * 0.03f), warna.copy(alpha = 0.90f))
+                    d.drawLine(Color.White.copy(alpha = 0.45f), pangkal, puncak, r * 0.012f)
+                }
+            }
+            val ujungSayap = titik(sudut(-78f + ayun(5) * 17f), 2.75f)
+            kerlip(ujungSayap, r * (0.20f + 0.10f * ayun(8)), Color.White)
+        }
+    }
+
+    /** Pusaran angin: garis-garis lengkung yang berputar pada jarak berbeda. */
+    private fun angin() {
+        repeat(9) { i ->
+            val jari = r * (1.35f + (i % 5) * 0.27f)
+            val putar = fase(1 + i % 3, i * 0.113f) * 360f
+            repeat(3) { ekor ->
+                d.drawArc(
+                    color = (if (i % 2 == 0) Color.White else a).copy(alpha = 0.10f + ekor * 0.14f),
+                    startAngle = putar + ekor * 22f,
+                    sweepAngle = 24f,
+                    useCenter = false,
+                    topLeft = Offset(c.x - jari, c.y - jari * 0.82f),
+                    size = Size(jari * 2f, jari * 1.64f),
+                    style = Stroke(r * (0.015f + ekor * 0.014f), cap = StrokeCap.Round),
+                )
+            }
+        }
+    }
+
+    /** Kilat pendek yang menyambar bergantian di sekeliling cincin (Mythic & Imortal). */
+    private fun petirOrbit() {
+        repeat(6) { i ->
+            val p = fase(8, i * 0.167f)
+            if (p < 0.4f) {
+                val s = i * 60f + t * 360f
+                val titikKilat = listOf(titik(s, 1.12f), titik(s + 9f, 1.34f), titik(s + 3f, 1.42f), titik(s + 14f, 1.68f))
+                val pudar = 1f - p * 2.2f
+                titikKilat.zipWithNext().forEach { (x, y) ->
+                    d.drawLine(a.copy(alpha = pudar * 0.5f), x, y, r * 0.08f, StrokeCap.Round)
+                    d.drawLine(Color.White.copy(alpha = pudar), x, y, r * 0.025f, StrokeCap.Round)
+                }
+            }
+        }
+    }
+
+    /** Bulu lepas yang terbawa angin melintasi bingkai (Imortal). */
+    private fun buluTerbang() {
+        repeat(10) { i ->
+            val p = fase(1 + i % 2, i * 0.1f)
+            val pos = xy(-2.3f + 4.6f * p, -1.6f + (i % 5) * 0.8f + 0.28f * ayun(4, i * 0.13f))
+            val sudutBulu = (ayun(3, i * 0.21f) * 40f) * PI.toFloat() / 180f
+            val geser = Offset(r * 0.17f * cos(sudutBulu), r * 0.17f * sin(sudutBulu))
+            val pudar = sin(PI.toFloat() * p).coerceIn(0f, 1f)
+            kelopak(pos - geser, pos + geser, r * 0.06f, Color.White.copy(alpha = 0.85f * pudar))
         }
     }
 
@@ -665,7 +750,9 @@ fun BingkaiAvatar(
     Box(modifier.size(size * FAKTOR_BINGKAI), contentAlignment = Alignment.Center) {
         // Aura, sayap, dan cincin digambar dulu; foto di atasnya menutup pangkal ornamen.
         Canvas(Modifier.matchParentSize()) {
-            val rFoto = this.size.minDimension / 2f / FAKTOR_BINGKAI
+            // Radius diambil dari ukuran FOTO, bukan dari kotak kanvas: wadah yang lebih sempit
+            // (podium, peta Afinitas) dulu mengecilkan cincin sehingga foto menimpa bingkai.
+            val rFoto = minOf(size.toPx(), this.size.minDimension) / 2f
             Pelukis(this, gaya, rFoto, waktu.value, sayapDisembunyikan(frameStyle)).gambar()
         }
         Box(Modifier.size(size), contentAlignment = Alignment.Center) { content() }

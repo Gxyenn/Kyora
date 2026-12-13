@@ -514,7 +514,7 @@ const HARGA_TARIK = 100;
 const HARGA_TARIK_10 = 1000;
 const PITY_EPIC = 30; // tiap 30 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
 
-type RaritasBorder = "basic" | "langka" | "super" | "epik" | "legendaris";
+type RaritasBorder = "basic" | "langka" | "super" | "epik" | "legendaris" | "mythic" | "imortal";
 /**
  * Kolam gacha = **500 border baru** (id `gb001`, `gl001`, … — gayanya dibuat di aplikasi,
  * `KatalogBorderGacha`; jumlah dan urutan di sini harus sama dengan di sana).
@@ -526,6 +526,8 @@ const ISI_KOLAM: Record<RaritasBorder, [string, number]> = {
   super: ["gs", 90],
   epik: ["ge", 50],
   legendaris: ["gx", 20],
+  mythic: ["gm", 5],
+  imortal: ["gi", 1],
 };
 const KOLAM_BORDER = Object.fromEntries(
   (Object.keys(ISI_KOLAM) as RaritasBorder[]).map((r) => {
@@ -543,14 +545,18 @@ const BORDER_LAMA: Record<RaritasBorder, string[]> = {
   super: ["aurora", "petir", "orbit", "es", "perak"],
   epik: ["emas", "nyala", "malaikat", "iblis"],
   legendaris: ["naga", "kaisar", "void"],
+  mythic: [],
+  imortal: [],
 };
 /** Peluang per tarikan (jumlah = 1). Peluang satu border = peluang tingkat ÷ isi tingkat. */
 const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
-  ["basic", 0.868],
+  ["basic", 0.8674],
   ["langka", 0.06],
   ["super", 0.05],
   ["epik", 0.02],
   ["legendaris", 0.002],
+  ["mythic", 0.0005],
+  ["imortal", 0.0001],
 ];
 /** Kyrstal pengganti per border kembar, dan batas totalnya dalam sekali tarik x10. */
 const KEMBALI_DUPLIKAT_1 = 80;
@@ -6151,7 +6157,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         terpasang: String(u?.avatar_frame ?? ""),
         per_level: KYRSTAL_PER_1000_XP,
         premium_per_hari: KYRSTAL_PER_HARI_PREMIUM,
-        peluang: PELUANG_BORDER.map(([r, p]) => ({ raritas: r, persen: Math.round(p * 1000) / 10, kembali: KEMBALI_DUPLIKAT_1, kembali_10: KEMBALI_DUPLIKAT_10 })),
+        peluang: PELUANG_BORDER.map(([r, p]) => ({ raritas: r, persen: Math.round(p * 10000) / 100, kembali: KEMBALI_DUPLIKAT_1, kembali_10: KEMBALI_DUPLIKAT_10 })),
         kolam: (Object.keys(KOLAM_BORDER) as RaritasBorder[]).flatMap((r) => [
           ...KOLAM_BORDER[r].map((id) => ({ id, raritas: r, jumlah: jumlah.get(id) ?? 0 })),
           // Border lama: tidak ada di gacha, hanya ditampilkan bila sudah dimiliki.
@@ -6249,7 +6255,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         for (let i = 0; i < n; i++) {
           pity++;
           const raritas = tarikRaritas(pity >= PITY_EPIC);
-          if (raritas === "epik" || raritas === "legendaris") pity = 0;
+          if (["epik", "legendaris", "mythic", "imortal"].includes(raritas)) pity = 0;
           const daftar = KOLAM_BORDER[raritas];
           const id = daftar[Math.min(Math.floor(acak() * daftar.length), daftar.length - 1)];
           const baru = !punya.has(id);

@@ -6,7 +6,9 @@ enum class RaritasBorder(val kode: String, val label: String) {
     LANGKA("langka", "Langka"),
     SUPER_LANGKA("super", "Super Langka"),
     EPIK("epik", "Epik"),
-    LEGENDARIS("legendaris", "Legendaris");
+    LEGENDARIS("legendaris", "Legendaris"),
+    MYTHIC("mythic", "Mythic"),
+    IMORTAL("imortal", "Imortal");
 
     companion object {
         fun dari(kode: String): RaritasBorder =

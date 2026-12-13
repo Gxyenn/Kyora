@@ -23,7 +23,10 @@ class SuaraGacha(context: Context) {
     private val epik = pool.load(context, R.raw.gacha_epik, 1)
     private val legendaris = pool.load(context, R.raw.gacha_legendaris, 1)
 
+    private val angin = pool.load(context, R.raw.gacha_angin, 1)
+
     private var aliranIsi = 0
+    private var aliranAngin = 0
 
     private fun putar(id: Int): Int = pool.play(id, 1f, 1f, 1, 0, 1f)
 
@@ -33,5 +36,8 @@ class SuaraGacha(context: Context) {
     fun kartu() { putar(buka) }
     fun kartuEpik() { putar(epik) }
     fun kartuLegendaris() { putar(legendaris) }
+    /** Desir angin berulang untuk border Imortal; matikan dengan [hentikanAngin]. */
+    fun mulaiAngin() { hentikanAngin(); aliranAngin = pool.play(angin, 1f, 1f, 2, -1, 1f) }
+    fun hentikanAngin() { pool.stop(aliranAngin) }
     fun lepas() { pool.release() }
 }

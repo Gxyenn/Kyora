@@ -13,6 +13,8 @@ interface GayaBingkai {
     val partikel: Partikel
     val cincin: Cincin
     val khususDev: Boolean
+    /** 0 = biasa, 1 = Mythic, 2 = Imortal: menentukan efek tambahan saat digambar. */
+    val tingkatEfek: Int get() = 0
 }
 
 /** Satu border hasil gacha. Gayanya dibangun otomatis oleh [KatalogBorderGacha]. */
@@ -27,6 +29,12 @@ class BorderGacha(
     override val cincin: Cincin,
 ) : GayaBingkai {
     override val khususDev: Boolean get() = false
+    override val tingkatEfek: Int
+        get() = when (raritas) {
+            RaritasBorder.MYTHIC -> 1
+            RaritasBorder.IMORTAL -> 2
+            else -> 0
+        }
 }
 
 /** Nama bingkai untuk ditampilkan (bingkai lama, border gacha, atau id apa adanya). */
@@ -36,7 +44,7 @@ fun namaBingkai(id: String): String =
         ?: id
 
 /**
- * **Katalog 500 border gacha** — semuanya baru; bingkai lama ([GayaBingkaiAvatar]) tidak ada di sini.
+ * **Katalog 506 border gacha** — semuanya baru; bingkai lama ([GayaBingkaiAvatar]) tidak ada di sini.
  *
  * Id dan jumlah per tingkat HARUS sama dengan `ISI_KOLAM` di `supabase/functions/kyora/index.ts`:
  * Basic `gb001`–`gb200`, Langka `gl001`–`gl140`, Super Langka `gs001`–`gs090`,
@@ -138,6 +146,25 @@ object KatalogBorderGacha {
         p("Cakra", 0xFDBA74, 0xEF4444, 0x7C3AED, 0xFDE68A),
     )
 
+    /** Mythic (`gm001`–`gm005`) dan satu-satunya Imortal (`gi001`); jumlahnya sama dengan `ISI_KOLAM` server. */
+    private fun puncak(): List<BorderGacha> {
+        fun m(no: Int, nama: String, atas: Atas, cincin: Cincin, partikel: Partikel, vararg hex: Long) = BorderGacha(
+            "gm00$no", nama, RaritasBorder.MYTHIC, p(nama, *hex).warna, Sayap.BULU, atas, partikel, cincin,
+        )
+        return listOf(
+            m(1, "Ragnarok", Atas.TANDUK, Cincin.API, Partikel.BARA, 0xFFE08A, 0xFF3D2E, 0x7F1D1D, 0xFFB347),
+            m(2, "Valkyrie", Atas.MAHKOTA, Cincin.LAUREL, Partikel.KRISTAL, 0xFFFFFF, 0x93C5FD, 0x4F46E5, 0xFDE68A),
+            m(3, "Yggdrasil", Atas.HALO, Cincin.BUNGA, Partikel.DAUN, 0xECFCCB, 0x22C55E, 0x065F46, 0xFDE047),
+            m(4, "Nebula Ratu", Atas.MAHKOTA, Cincin.GANDA, Partikel.KOMET, 0xFBCFE8, 0xD946EF, 0x4C1D95, 0x67E8F9),
+            m(5, "Kronos", Atas.HALO, Cincin.DURI, Partikel.PETIR, 0xFEF9C3, 0x22D3EE, 0x0F172A, 0xFBBF24),
+            BorderGacha(
+                "gi001", "Dewa Angin Abadi", RaritasBorder.IMORTAL,
+                p("Abadi", 0xFFFFFF, 0x7DD3FC, 0xA78BFA, 0xFDE68A).warna,
+                Sayap.BULU, Atas.HALO, Partikel.KRISTAL, Cincin.GANDA,
+            ),
+        )
+    }
+
     private class Ciri(val sayap: Sayap, val atas: Atas, val cincin: Cincin, val partikel: Partikel)
 
     private fun kombinasi(
@@ -236,6 +263,7 @@ object KatalogBorderGacha {
         isiTingkat(RaritasBorder.SUPER_LANGKA, "gs", 90, PALET, KOMBO_SUPER, 19, 11)
         isiTingkat(RaritasBorder.EPIK, "ge", 50, PALET, KOMBO_EPIK, 31, 13)
         isiTingkat(RaritasBorder.LEGENDARIS, "gx", 20, PALET_LEGENDARIS, KOMBO_LEGENDARIS, 0, 7, namaPalet = true)
+        hasil.addAll(puncak())
         return hasil
     }
 }

@@ -73,15 +73,17 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private fun warnaRaritas(r: RaritasBorder): Color = when (r) {
+internal fun warnaRaritas(r: RaritasBorder): Color = when (r) {
     RaritasBorder.BASIC -> Color(0xFF9CA3C7)
     RaritasBorder.LANGKA -> Color(0xFF4ADE80)
     RaritasBorder.SUPER_LANGKA -> Color(0xFF5EA8FF)
     RaritasBorder.EPIK -> Color(0xFFB06BFF)
     RaritasBorder.LEGENDARIS -> Color(0xFFFFC53D)
+    RaritasBorder.MYTHIC -> Color(0xFFFF4D6D)
+    RaritasBorder.IMORTAL -> Color(0xFF7DF9FF)
 }
 
-private fun persen(x: Double): String =
+internal fun persen(x: Double): String =
     String.format(java.util.Locale("id", "ID"), "%.2f", x).trimEnd('0').trimEnd(',')
 
 private fun namaBorder(id: String): String = namaBingkai(id)
@@ -104,6 +106,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
     var mengisi by remember { mutableStateOf(false) }
     var meledak by remember { mutableStateOf(false) }
     var bukaInfo by remember { mutableStateOf(false) }
+    var bukaHadiah by remember { mutableStateOf(false) }
     var muatUlang by remember { mutableStateOf(0) }
     var warnaLedak by remember { mutableStateOf(Color(0xFFDAD6FF)) }
     val context = LocalContext.current
@@ -221,6 +224,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                 }
                 Row(Modifier.padding(top = 6.dp)) {
                     TautanKecil("Info peluang") { bukaInfo = true }
+                    TautanKecil("Lihat hadiah Border") { bukaHadiah = true }
                 }
                 pesan?.let {
                     Text(it, color = KyoraPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -248,6 +252,10 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                 IsiKoleksiBorder(muatUlang) { info = info?.copy(terpasang = it) }
             }
         }
+    }
+
+    if (bukaHadiah && data != null) {
+        DaftarHadiahBorder(data, suara) { bukaHadiah = false }
     }
 
     if (bukaInfo && data != null) {
@@ -285,13 +293,15 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             r.hasil.forEachIndexed { i, h ->
                 terbuka = i + 1
                 when (h.raritas) {
+                    RaritasBorder.IMORTAL -> { suara.mulaiAngin(); suara.kartuLegendaris(); delay(2_200) }
+                    RaritasBorder.MYTHIC -> { suara.kartuLegendaris(); delay(1_500) }
                     RaritasBorder.LEGENDARIS -> { suara.kartuLegendaris(); delay(1_100) }
                     RaritasBorder.EPIK -> { suara.kartuEpik(); delay(700) }
                     else -> { suara.kartu(); delay(260) }
                 }
             }
         }
-        PopupKristal(judul = "Hasil Summon", onTutup = { hasil = null }) {
+        PopupKristal(judul = "Hasil Summon", onTutup = { suara.hentikanAngin(); hasil = null }) {
             val kolom = if (r.hasil.size == 1) 1 else 3
             r.hasil.take(terbuka).chunked(kolom).forEach { baris ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -306,7 +316,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            TombolPopup("Oke") { hasil = null }
+            TombolPopup("Oke") { suara.hentikanAngin(); hasil = null }
         }
     }
 }

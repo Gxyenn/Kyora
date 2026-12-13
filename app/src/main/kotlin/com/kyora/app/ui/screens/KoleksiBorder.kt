@@ -113,4 +113,6 @@ private fun warnaTingkat(r: com.kyora.app.data.RaritasBorder): androidx.compose.
     com.kyora.app.data.RaritasBorder.SUPER_LANGKA -> androidx.compose.ui.graphics.Color(0xFF5EA8FF)
     com.kyora.app.data.RaritasBorder.EPIK -> androidx.compose.ui.graphics.Color(0xFFB06BFF)
     com.kyora.app.data.RaritasBorder.LEGENDARIS -> androidx.compose.ui.graphics.Color(0xFFFFC53D)
+    com.kyora.app.data.RaritasBorder.MYTHIC -> androidx.compose.ui.graphics.Color(0xFFFF4D6D)
+    com.kyora.app.data.RaritasBorder.IMORTAL -> androidx.compose.ui.graphics.Color(0xFF7DF9FF)
 }
