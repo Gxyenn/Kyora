@@ -1650,6 +1650,8 @@ fun PremiumScreen(onBack: () -> Unit) {
                                                         checkoutId = co.checkoutId,
                                                     )
                                                         .onSuccess {
+                                                            // Percepat pemantauan: popup "segel terbuka" muncul begitu disetujui.
+                                                            com.kyora.app.data.PremiumRayakan.menunggu = true
                                                             buktiUrl = null
                                                             checkout = null
                                                             langkah = LangkahBeliPremium.PILIH_PAKET

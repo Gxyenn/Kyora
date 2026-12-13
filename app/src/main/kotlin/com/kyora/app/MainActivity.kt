@@ -620,6 +620,27 @@ private fun KyoraApp() {
             )
         }
 
+        // Pantau persetujuan pembayaran Premium: tiap aplikasi dibuka / kembali ke depan, dan lebih
+        // sering selama masih ada transaksi yang menunggu verifikasi.
+        var picuPremium by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { picuPremium++ }
+        val idPenggunaPremium = repo.currentUser?.id
+        LaunchedEffect(gate, idPenggunaPremium, picuPremium) {
+            if (gate != EntryGate.App || idPenggunaPremium == null) return@LaunchedEffect
+            val rayakan = com.kyora.app.data.PremiumRayakan
+            var sisa = 0L
+            while (true) {
+                if (sisa <= 0L) {
+                    runCatching { rayakan.periksa(context, repo) }
+                    sisa = if (rayakan.menunggu) rayakan.JEDA_CEPAT_MS else rayakan.JEDA_SANTAI_MS
+                }
+                delay(2_000)
+                sisa -= 2_000
+                // Bukti bayar baru terkirim saat jeda santai sedang berjalan: percepat tanpa menunggu.
+                if (rayakan.menunggu && sisa > rayakan.JEDA_CEPAT_MS) sisa = rayakan.JEDA_CEPAT_MS
+            }
+        }
+
         // Penghitung XP level aplikasi: jalan selama video benar-benar diputar, di layar Tonton
         // maupun mini player.
         LaunchedEffect(Unit) {
@@ -639,6 +660,11 @@ private fun KyoraApp() {
         // Popup XP / naik level, muncul setelah keluar dari pemutar.
         com.kyora.app.data.XpStore.popup?.let { hasil ->
             com.kyora.app.ui.components.PopupXp(hasil, animasiNaik = repo.popupLevel) { com.kyora.app.data.XpStore.popup = null }
+        }
+
+        // Popup "segel Premium terbuka" saat pembayaran Premium disetujui (di dalam app maupun saat dibuka lagi).
+        com.kyora.app.data.PremiumRayakan.popup?.let { rayakan ->
+            com.kyora.app.ui.components.PopupPremiumTerbuka(rayakan) { com.kyora.app.data.PremiumRayakan.tutup() }
         }
 
         // Popup pengumuman di lapisan teratas, di atas layar mana pun.
