@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import com.kyora.app.ui.components.Icon
@@ -69,7 +70,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyora.app.ui.components.ChatIconButton
 import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.RuangBawah
 import com.kyora.app.ui.components.kyoraAmbientGlow
@@ -87,7 +87,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 fun ExploreScreen(
     onOpenLeaderboard: (Int) -> Unit = {},
     onOpenProfile: (String) -> Unit = {},
-    /** Membuka Toko (pojok kanan atas). */
+    /** Membuka Gacha / Toko Kyrstal (kartu menu Gacha). */
     onOpenShop: () -> Unit = {},
     affinityRequested: Boolean = false,
     affinityRefreshKey: Int = 0,
@@ -109,6 +109,17 @@ fun ExploreScreen(
         )
         return
     }
+    // Menu fitur dalam kisi dua kolom. Gacha (dulu tombol Toko di pojok kanan atas) kini ada di sini.
+    val konteks = androidx.compose.ui.platform.LocalContext.current
+    val menu = listOf(
+        MenuExplore("Afinitas", "Peta hubungan", PINK_MENU, { Icon(KyoraIcons.Favorite, null, tint = PINK_MENU, modifier = Modifier.size(34.dp)) }) {
+            showAffinity = true
+        },
+        MenuExplore("Clan", "Gabung squad", BIRU_MENU, { Icon(KyoraIcons.Groups, null, tint = BIRU_MENU, modifier = Modifier.size(34.dp)) }, badge = "SEGERA") {
+            android.widget.Toast.makeText(konteks, "Clan masih dalam pengembangan", android.widget.Toast.LENGTH_SHORT).show()
+        },
+        MenuExplore("Gacha", "Summon border", UNGU_MENU, { com.kyora.app.ui.components.IkonKyrstal(34.dp) }, onKlik = onOpenShop),
+    )
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -121,12 +132,84 @@ fun ExploreScreen(
                 title = "Explore",
                 modifier = Modifier.padding(horizontal = 16.dp),
                 ringkas = true,
-                actions = { ChatIconButton(KyoraIcons.Shop, "Toko", onOpenShop) },
             )
         }
+        // Banner Leaderboard tetap di paling atas seperti biasa.
         item { BannerLeaderboard(onOpenLeaderboard) }
-        item { BannerAfinitas(refreshKey = affinityRefreshKey, onBuka = { showAffinity = true }) }
-        item { BannerClan() }
+        item {
+            Text(
+                "Menu",
+                color = KyoraMutedForeground,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
+            )
+        }
+        items(menu.chunked(2)) { baris ->
+            Row(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                baris.forEach { m -> KartuMenuExplore(m, Modifier.weight(1f)) }
+                if (baris.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private val PINK_MENU = Color(0xFFFF6B9D)
+private val BIRU_MENU = Color(0xFF38BDF8)
+private val UNGU_MENU = Color(0xFF958CFF)
+
+/** Satu kartu menu di kisi Explore. */
+private class MenuExplore(
+    val judul: String,
+    val subjudul: String,
+    val aksen: Color,
+    val ikon: @Composable () -> Unit,
+    val badge: String? = null,
+    val onKlik: () -> Unit,
+)
+
+/** Kartu menu bergaya Kyora: bingkai berkilau, gradien aksen, ikon di tengah, judul + subjudul. */
+@Composable
+private fun KartuMenuExplore(m: MenuExplore, modifier: Modifier = Modifier) {
+    val bentuk = RoundedCornerShape(24.dp)
+    Box(
+        modifier
+            .height(140.dp)
+            .bingkaiMewah(aksen = m.aksen, bentuk = bentuk, tebal = 1.2.dp, bergerak = false, cahaya = 8.dp)
+            .clip(bentuk)
+            .background(Brush.verticalGradient(listOf(m.aksen.copy(alpha = 0.30f), m.aksen.copy(alpha = 0.07f), KyoraCard)))
+            .kyoraClickable(onClick = m.onKlik),
+    ) {
+        m.badge?.let {
+            Text(
+                it,
+                color = m.aksen,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(m.aksen.copy(alpha = 0.16f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+        }
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).background(m.aksen.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) { m.ikon() }
+            Spacer(Modifier.height(10.dp))
+            Text(m.judul, color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(m.subjudul, color = KyoraMutedForeground, fontSize = 11.5.sp, maxLines = 1)
+        }
     }
 }
 
