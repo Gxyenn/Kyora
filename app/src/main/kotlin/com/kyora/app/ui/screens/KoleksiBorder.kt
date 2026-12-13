@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.KyrstalInfo
 import com.kyora.app.ui.components.GayaBingkaiAvatar
+import com.kyora.app.ui.components.kilapAnime
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -60,6 +61,7 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
                     Column(
                         Modifier
                             .weight(1f)
+                            .then(if (dipakai) Modifier.kilapAnime(16.dp) else Modifier)
                             .background(if (dipakai) KyoraPrimary.copy(alpha = 0.22f) else KyoraSecondary, RoundedCornerShape(16.dp))
                             .clickable(enabled = !sibuk) {
                                 sibuk = true

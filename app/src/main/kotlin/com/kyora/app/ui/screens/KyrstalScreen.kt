@@ -19,7 +19,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,6 +64,7 @@ import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.SuaraGacha
 import com.kyora.app.ui.components.UserAvatar
 import com.kyora.app.ui.components.formatAngka
+import com.kyora.app.ui.components.kilapAnime
 import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -108,7 +108,6 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
     var warnaLedak by remember { mutableStateOf(Color(0xFFDAD6FF)) }
     val context = LocalContext.current
     val suara = remember { SuaraGacha(context) }
-    var senyap by remember { mutableStateOf(suara.senyap) }
     DisposableEffect(Unit) { onDispose { suara.lepas() } }
 
     BackHandler(onBack = onBack)
@@ -180,8 +179,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF24164F), Color(0xFF130F2C))), RoundedCornerShape(22.dp))
-                    .border(1.5.dp, Brush.horizontalGradient(listOf(Color(0xFF67E8F9), Color(0xFF8B5CF6), Color(0xFFE879F9))), RoundedCornerShape(22.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF231F45), Color(0xFF17152A))), RoundedCornerShape(22.dp))
                     .padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -202,7 +200,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
         // ── Banner gacha ────────────────────────────────────────────────────────────────────
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BannerGacha(mengisi = mengisi, meledak = meledak, onPukul = suara::pukul, warnaLedak = warnaLedak)
+                BannerGacha(mengisi = mengisi, meledak = meledak, warnaLedak = warnaLedak)
                 Spacer(Modifier.height(14.dp))
                 val bebas = data.takTerbatas
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -219,13 +217,11 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                             .padding(top = 12.dp)
                             .fillMaxWidth()
                             .background(Color(0xFF3A2A0E), RoundedCornerShape(50))
-                            .border(1.dp, Color(0xFFB7832F), RoundedCornerShape(50))
                             .padding(horizontal = 18.dp, vertical = 12.dp),
                     )
                 }
                 Row(Modifier.padding(top = 6.dp)) {
                     TautanKecil("Info peluang") { bukaInfo = true }
-                    TautanKecil(if (senyap) "Suara: mati" else "Suara: nyala") { senyap = !senyap; suara.senyap = senyap }
                 }
                 pesan?.let {
                     Text(it, color = KyoraPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -264,7 +260,6 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
                         .background(Brush.horizontalGradient(listOf(warna.copy(alpha = 0.32f), warna.copy(alpha = 0.06f))), RoundedCornerShape(14.dp))
-                        .border(1.dp, warna.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -328,8 +323,8 @@ private fun PopupKristal(judul: String, onTutup: () -> Unit, isi: @Composable ()
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = muncul.value; scaleY = muncul.value }
-                .background(Brush.verticalGradient(listOf(Color(0xFF35176B), Color(0xFF17113A), Color(0xFF0B0920))), RoundedCornerShape(28.dp))
-                .border(2.dp, Brush.linearGradient(listOf(Color(0xFFFFD166), Color(0xFF8B5CF6), Color(0xFF67E8F9))), RoundedCornerShape(28.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF282352), Color(0xFF191731), Color(0xFF131219))), RoundedCornerShape(28.dp))
+                .kilapAnime(28.dp)
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -337,7 +332,7 @@ private fun PopupKristal(judul: String, onTutup: () -> Unit, isi: @Composable ()
             Text(
                 judul.uppercase(),
                 style = TextStyle(
-                    brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFFFD166))),
+                    brush = Brush.verticalGradient(listOf(Color.White, Color(0xFF958CFF))),
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
@@ -357,7 +352,7 @@ private fun TombolPopup(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFFDB2777))), RoundedCornerShape(50))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF958CFF), Color(0xFF5B52E8))), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -374,7 +369,7 @@ private fun KartuHasil(h: HasilTarik, besar: Boolean, modifier: Modifier) {
         modifier
             .graphicsLayer { scaleX = muncul.value; scaleY = muncul.value; rotationY = (1f - muncul.value) * 90f }
             .background(Brush.verticalGradient(listOf(warna.copy(alpha = 0.45f), Color(0xFF120E2E))), RoundedCornerShape(16.dp))
-            .border(1.5.dp, warna, RoundedCornerShape(16.dp))
+            .kilapAnime(16.dp, warna)
             .padding(vertical = 10.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -386,7 +381,7 @@ private fun KartuHasil(h: HasilTarik, besar: Boolean, modifier: Modifier) {
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (h.baru) "BARU" else if (h.kembali > 0) "+${h.kembali}" else "Kembar",
-                color = if (h.baru) Color(0xFFFFD166) else Color(0xFFC9C4F0),
+                color = if (h.baru) Color.White else Color(0xFFC9C4F0),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Black,
             )
@@ -411,9 +406,9 @@ private fun TombolTarik(label: String, emas: Boolean, harga: Int, bebas: Boolean
     val kilap by rememberInfiniteTransition(label = "tombol").animateFloat(
         -1f, 2f, infiniteRepeatable(tween(2_600, easing = LinearEasing)), label = "kilap",
     )
-    val warna = if (emas) listOf(Color(0xFFFFE08A), Color(0xFFF59E0B), Color(0xFFD9480F))
-    else listOf(Color(0xFF8B7CFF), Color(0xFF6D28D9), Color(0xFF3B1583))
-    val teks = if (emas) Color(0xFF3A1600) else Color.White
+    val warna = if (emas) listOf(Color(0xFF958CFF), Color(0xFF5B52E8))
+    else listOf(Color(0xFF322D5E), Color(0xFF211E3F))
+    val teks = Color.White
     Column(
         modifier
             .alpha(if (aktif) 1f else 0.45f)
@@ -429,7 +424,6 @@ private fun TombolTarik(label: String, emas: Boolean, harga: Int, bebas: Boolean
                     ),
                 )
             }
-            .border(1.5.dp, if (emas) Color(0xFFFFF1C2) else Color(0xFFB9ADFF), RoundedCornerShape(18.dp))
             .clickable(enabled = aktif, onClick = onClick)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

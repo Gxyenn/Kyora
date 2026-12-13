@@ -2,7 +2,6 @@ package com.kyora.app.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -47,19 +46,19 @@ fun IkonKyrstal(ukuran: Dp = 20.dp, modifier: Modifier = Modifier) {
             drawPath(path, Brush.verticalGradient(listOf(Color(atas), Color(bawah))))
 
         drawCircle(
-            Brush.radialGradient(listOf(Color(0x99A855F7), Color.Transparent), p(0.5f, 0.55f), w * 0.62f),
+            Brush.radialGradient(listOf(Color(0x99958CFF), Color.Transparent), p(0.5f, 0.55f), w * 0.62f),
             w * 0.62f, p(0.5f, 0.55f),
         )
         // Serpihan kiri & kanan.
-        isi(jalur(0.14f, 0.40f, 0.34f, 0.58f, 0.34f, 0.88f, 0.10f, 0.68f), 0xFF67E8F9, 0xFF4338CA)
-        isi(jalur(0.88f, 0.46f, 0.68f, 0.60f, 0.66f, 0.88f, 0.92f, 0.70f), 0xFFF0ABFC, 0xFF7E22CE)
+        isi(jalur(0.14f, 0.40f, 0.34f, 0.58f, 0.34f, 0.88f, 0.10f, 0.68f), 0xFFB9B3FF, 0xFF3F37B8)
+        isi(jalur(0.88f, 0.46f, 0.68f, 0.60f, 0.66f, 0.88f, 0.92f, 0.70f), 0xFF958CFF, 0xFF3F37B8)
         // Prisma utama: tiga bidang.
-        isi(jalur(0.50f, 0.02f, 0.27f, 0.30f, 0.37f, 0.38f), 0xFFFFFFFF, 0xFFA5F3FC)
-        isi(jalur(0.50f, 0.02f, 0.37f, 0.38f, 0.63f, 0.38f), 0xFFF5F3FF, 0xFFC4B5FD)
-        isi(jalur(0.50f, 0.02f, 0.73f, 0.30f, 0.63f, 0.38f), 0xFFF5D0FE, 0xFFD946EF)
-        isi(jalur(0.27f, 0.30f, 0.37f, 0.38f, 0.37f, 0.80f, 0.27f, 0.70f), 0xFF38BDF8, 0xFF3730A3)
-        isi(jalur(0.37f, 0.38f, 0.63f, 0.38f, 0.63f, 0.80f, 0.50f, 0.98f, 0.37f, 0.80f), 0xFFA78BFA, 0xFF4C1D95)
-        isi(jalur(0.63f, 0.38f, 0.73f, 0.30f, 0.73f, 0.70f, 0.63f, 0.80f), 0xFFE879F9, 0xFF6B21A8)
+        isi(jalur(0.50f, 0.02f, 0.27f, 0.30f, 0.37f, 0.38f), 0xFFFFFFFF, 0xFFD9D5FF)
+        isi(jalur(0.50f, 0.02f, 0.37f, 0.38f, 0.63f, 0.38f), 0xFFF1F0FF, 0xFFB9B3FF)
+        isi(jalur(0.50f, 0.02f, 0.73f, 0.30f, 0.63f, 0.38f), 0xFFD9D5FF, 0xFF7D74F5)
+        isi(jalur(0.27f, 0.30f, 0.37f, 0.38f, 0.37f, 0.80f, 0.27f, 0.70f), 0xFFA8A1FF, 0xFF453CC4)
+        isi(jalur(0.37f, 0.38f, 0.63f, 0.38f, 0.63f, 0.80f, 0.50f, 0.98f, 0.37f, 0.80f), 0xFF958CFF, 0xFF362EA6)
+        isi(jalur(0.63f, 0.38f, 0.73f, 0.30f, 0.73f, 0.70f, 0.63f, 0.80f), 0xFF6D64EE, 0xFF2A2385)
         drawPath(
             jalur(0.50f, 0.02f, 0.73f, 0.30f, 0.73f, 0.70f, 0.50f, 0.98f, 0.27f, 0.70f, 0.27f, 0.30f),
             Color.White.copy(alpha = 0.7f),
@@ -88,9 +87,8 @@ fun IkonKyrstal(ukuran: Dp = 20.dp, modifier: Modifier = Modifier) {
 fun KapsulKyrstal(saldo: Long, modifier: Modifier = Modifier, takTerbatas: Boolean = false) {
     Row(
         modifier
-            .background(Brush.horizontalGradient(listOf(Color(0xFF3B1D7A), Color(0xFF1B1440))), RoundedCornerShape(50))
-            .border(1.dp, Brush.horizontalGradient(listOf(Color(0xFF67E8F9), Color(0xFFE879F9))), RoundedCornerShape(50))
-            .padding(start = 8.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+            .background(Brush.horizontalGradient(listOf(Color(0xFF2B2655), Color(0xFF1C1A33))), RoundedCornerShape(50))
+                .padding(start = 8.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IkonKyrstal(22.dp)
