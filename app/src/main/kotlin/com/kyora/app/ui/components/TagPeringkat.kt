@@ -126,6 +126,7 @@ fun warnaTagPeringkat(papan: PapanPeringkat, rank: Int): Color = when (papan) {
  * Tingkatnya di bawah Admin: tanpa sayap/kerlip, hanya gradasi halus, pantulan kaca tipis, dan
  * satu kilau pelan. Juara 1 sedikit lebih terang dan berkilau; juara 2–3 statis dan kalem.
  */
+@Composable
 fun TagPeringkat(
     papan: PapanPeringkat,
     rank: Int,
