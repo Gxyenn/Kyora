@@ -489,7 +489,7 @@ fun CommentsSection(
             )
 
             else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (tabAktif == 0 && daftarKomentar.size > 1) {
+                if (tabAktif == 0) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Terbaru" to false, "Populer" to true).forEach { (label, nilai) ->
                             val pilih = urutPopuler == nilai
