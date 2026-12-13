@@ -71,7 +71,7 @@ fun NotificationSheet(
     onDelete: (InboxItem) -> Unit,
 ) {
     // Setengah layar & bisa digulir, sama seperti popup lain (lihat KyoraSheet.tinggiMaks).
-    KyoraSheet(onDismiss = onDismiss, latarKyora = true, tinggiMaks = 0.5f) {
+    KyoraSheet(onDismiss = onDismiss, latarKyora = true, permukaanKaca = true, tinggiMaks = 0.5f) {
         SheetHeader(
             title = "Notifikasi",
             subtitle = when {

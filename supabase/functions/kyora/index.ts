@@ -793,10 +793,10 @@ const GIFT_MAKS_ORANG = 50;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
 const GIFT_BERLAKU_HARI = 7;
 /**
- * Batas klaim giveaway: akun yang sisa Premium-nya sudah 50 hari atau lebih tidak bisa klaim.
+ * Batas klaim giveaway: akun yang sisa Premium-nya sudah 150 hari atau lebih tidak bisa klaim.
  * Yang masih di bawah batas boleh klaim walau hasilnya melewati batas (49 hari + klaim 3 hari = 52 hari).
  */
-const GIFT_BATAS_KLAIM_HARI = 50;
+const GIFT_BATAS_KLAIM_HARI = 150;
 const POLA_GIFT = "#gift ";
 /** Apakah nilai `premium_until` (ISO/timestamp) masih di masa depan. Dikirim ke aplikasi sebagai `premium_aktif`. */
 function premiumAktifDari(v: unknown): boolean {
@@ -987,7 +987,7 @@ async function buatGift(
   return { id };
 }
 
-/** Sisa Premium akun sudah mencapai batas klaim giveaway (50 hari atau lebih). */
+/** Sisa Premium akun sudah mencapai batas klaim giveaway (150 hari atau lebih). */
 async function premiumPenuh(userId: string): Promise<boolean> {
   if (!userId) return false;
   const [u] = await rows(`users?select=premium_until&id=eq.${enc(userId)}&limit=1`);

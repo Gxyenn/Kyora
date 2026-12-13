@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,8 @@ fun KyoraSheet(
     onDismiss: () -> Unit,
     /** `true` = latar halaman Kyora (gelap berpartikel), bukan permukaan sheet polos. */
     latarKyora: Boolean = false,
+    /** `true` = permukaan kaca gelap bersemburat ungu (dipakai popup Notifikasi & Feedback). */
+    permukaanKaca: Boolean = false,
     /**
      * Bila > 0, isi sheet dibatasi setinggi sekian bagian layar (mis. `0.5f` = setengah) dan
      * bisa digulir — dipakai daftar panjang supaya sheet tidak membengkak jadi layar penuh.
@@ -74,7 +77,11 @@ fun KyoraSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = if (latarKyora) com.kyora.app.ui.theme.LatarAtas else KyoraSheetSurface,
+        containerColor = when {
+            permukaanKaca -> Color.White.copy(alpha = 0.06f).compositeOver(com.kyora.app.ui.theme.LatarAtas)
+            latarKyora -> com.kyora.app.ui.theme.LatarAtas
+            else -> KyoraSheetSurface
+        },
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         scrimColor = Color.Black.copy(alpha = 0.34f),
         dragHandle = { com.kyora.app.ui.components.KyoraDragHandle() },
@@ -83,7 +90,7 @@ fun KyoraSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .then(if (latarKyora) Modifier.kyoraAmbientGlow() else Modifier)
+                .then(if (latarKyora && !permukaanKaca) Modifier.kyoraAmbientGlow() else Modifier)
                 // Tanpa ini, kolom yang diketuk di dalam sheet (mis. pencarian akun) tertutup
                 // keyboard: yang terlihat hanya keyboard, teks yang sedang diketik tidak.
                 .imePadding()

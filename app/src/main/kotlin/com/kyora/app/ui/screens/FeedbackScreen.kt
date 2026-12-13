@@ -164,7 +164,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
     // Tinggi isi dibatasi `heightIn` — bukan `weight` — supaya sheet benar-benar setinggi
     // isinya, tidak memenuhi layar, dan tidak bergantung pada tinggi induk.
     // Rangka popup yang sama dengan sheet lain (KyoraSheet + SheetHeader).
-    com.kyora.app.ui.components.KyoraSheet(onDismiss = onBack, latarKyora = true) {
+    com.kyora.app.ui.components.KyoraSheet(onDismiss = onBack, latarKyora = true, permukaanKaca = true) {
         Column(Modifier.fillMaxWidth()) {
             com.kyora.app.ui.components.SheetHeader(
                 title = "Feedback User",
