@@ -1024,14 +1024,21 @@ const GIFT_MAKS_ORANG = 50;
 const GIFT_BERLAKU_HARI = 7;
 /**
  * Batas klaim HARIAN: satu akun maksimal menerima 30 hari Premium per jendela reset harian
- * ([GIFT_JENDELA_PRIBADI_JAM] jam) lewat klaim giveaway + gift langsung. Gift yang diterima ikut
+ * (mulai ulang tiap pukul 06.00 WIB) lewat klaim giveaway + gift langsung. Gift yang diterima ikut
  * dihitung: kalau jatahnya sudah terpakai, klaim berikutnya (termasuk dari pemberi yang sama)
  * ditolak sampai reset harian, tidak peduli berapa sisa Premium-nya.
  */
 const GIFT_BATAS_KLAIM_HARI = 30;
-/** Gift pribadi: maks kiriman ke user yang sama per jendela reset harian (jam). */
+/** Gift pribadi: maks kiriman ke user yang sama per jendela reset harian. */
 const GIFT_MAKS_PRIBADI_PER_USER = 3;
-const GIFT_JENDELA_PRIBADI_JAM = 24;
+/** Jam reset batas harian gift, waktu WIB (UTC+7). */
+const GIFT_JAM_RESET_WIB = 6;
+/** Awal jendela harian yang sedang berjalan: pukul 06.00 WIB terakhir. */
+function awalHariGift(sekarang = Date.now()): string {
+  const geser = (7 - GIFT_JAM_RESET_WIB) * 3_600_000;
+  const hari = 86_400_000;
+  return new Date(Math.floor((sekarang + geser) / hari) * hari - geser).toISOString();
+}
 const POLA_GIFT = "#gift ";
 /** Apakah nilai `premium_until` (ISO/timestamp) masih di masa depan. Dikirim ke aplikasi sebagai `premium_aktif`. */
 function premiumAktifDari(v: unknown): boolean {
@@ -1193,10 +1200,10 @@ async function buatGift(
   if (ke) {
     const [pakai] = await tursoWajib().sql([{
       sql: "SELECT COUNT(*) AS n FROM premium_gifts WHERE from_id = ? AND to_id = ? AND created_at >= ?",
-      args: [dari, ke, new Date(Date.now() - GIFT_JENDELA_PRIBADI_JAM * 3_600_000).toISOString()],
+      args: [dari, ke, awalHariGift()],
     }]);
     if (Number(pakai[0]?.n ?? 0) >= GIFT_MAKS_PRIBADI_PER_USER) {
-      return { galat: `Maksimal ${GIFT_MAKS_PRIBADI_PER_USER}x gift ke user yang sama. Tunggu reset harian!` };
+      return { galat: `Maksimal ${GIFT_MAKS_PRIBADI_PER_USER}x gift ke user yang sama. Tunggu reset jam 06.00 WIB!` };
     }
   }
   // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan (0,5 hari per 1 hari, dibulatkan ke atas).
@@ -1252,7 +1259,7 @@ async function buatGift(
  */
 async function hariDiterimaHariIni(userId: string): Promise<number> {
   if (!userId) return 0;
-  const sejak = new Date(Date.now() - GIFT_JENDELA_PRIBADI_JAM * 3_600_000).toISOString();
+  const sejak = awalHariGift();
   const [klaim, langsung] = await tursoWajib().sql([
     {
       sql: `SELECT COALESCE(SUM(g.days), 0) AS n
@@ -1292,7 +1299,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
   if (await batasHarianTercapai(userId, Number(g.days))) {
-    return { galat: `Batas klaim harian ${GIFT_BATAS_KLAIM_HARI} hari tercapai! Coba lagi setelah reset harian.` };
+    return { galat: `Batas klaim harian ${GIFT_BATAS_KLAIM_HARI} hari tercapai! Coba lagi setelah jam 06.00 WIB.` };
   }
 
   // 1) Catat klaim (kunci utama menolak klaim ganda), 2) ambil satu slot bila masih ada.
