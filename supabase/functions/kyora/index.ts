@@ -1275,9 +1275,9 @@ async function hariDiterimaHariIni(userId: string): Promise<number> {
   return Number(klaim[0]?.n ?? 0) + Number(langsung[0]?.n ?? 0);
 }
 
-/** Klaim [hari] lagi akan melewati batas harian. */
-async function batasHarianTercapai(userId: string, hari: number): Promise<boolean> {
-  return (await hariDiterimaHariIni(userId)) + hari > GIFT_BATAS_KLAIM_HARI;
+/** Sisa jatah klaim hari ini (hari Premium); penuh lagi tiap pukul 06.00 WIB. */
+async function sisaJatahHariIni(userId: string): Promise<number> {
+  return Math.max(0, GIFT_BATAS_KLAIM_HARI - await hariDiterimaHariIni(userId));
 }
 
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
@@ -1298,8 +1298,13 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   if (Number(g.claimed) >= Number(g.slots)) return { galat: "Kuota giveaway sudah habis" };
   if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
-  if (await batasHarianTercapai(userId, Number(g.days))) {
+  // Sisa Premium yang dimiliki tidak berpengaruh; yang dihitung hanya jatah harian.
+  const sisa = await sisaJatahHariIni(userId);
+  if (sisa <= 0) {
     return { galat: `Batas klaim harian ${GIFT_BATAS_KLAIM_HARI} hari tercapai! Coba lagi setelah jam 06.00 WIB.` };
+  }
+  if (Number(g.days) > sisa) {
+    return { galat: `Sisa jatah klaimmu ${sisa} hari, gift ini ${Number(g.days)} hari. Jatah penuh lagi jam 06.00 WIB.` };
   }
 
   // 1) Catat klaim (kunci utama menolak klaim ganda), 2) ambil satu slot bila masih ada.
@@ -8393,7 +8398,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           mine: Number(g.diklaim) === 1,
           own: g.from_id === aku,
           ended: Number(g.closed) === 1 || String(g.expires_at) < sekarang,
-          full: !!aku && diterima + Number(g.days) > GIFT_BATAS_KLAIM_HARI,
+          // "Kena limit" hanya bila jatah hari ini benar-benar habis, bukan karena gift ini lebih besar dari sisanya.
+          full: !!aku && diterima >= GIFT_BATAS_KLAIM_HARI,
           received_today: diterima,
           message: String(g.message ?? ""),
           // Sisa waktu (bukan jam server) supaya jam HP yang meleset tidak mengganggu timer.
