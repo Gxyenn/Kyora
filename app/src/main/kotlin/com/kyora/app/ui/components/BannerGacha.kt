@@ -63,9 +63,11 @@ private const val TAU = (2 * PI).toFloat()
 private fun DrawScope.titik(pusat: Offset, jari: Float, sudut: Float) =
     Offset(pusat.x + cos(sudut) * jari, pusat.y + sin(sudut) * jari)
 
-private fun poligon(vararg t: Offset) = Path().apply {
-    moveTo(t[0].x, t[0].y)
-    for (i in 1 until t.size) lineTo(t[i].x, t[i].y)
+private fun poligon(a: Offset, b: Offset, c: Offset, d: Offset? = null) = Path().apply {
+    moveTo(a.x, a.y)
+    lineTo(b.x, b.y)
+    lineTo(c.x, c.y)
+    d?.let { lineTo(it.x, it.y) }
     close()
 }
 
