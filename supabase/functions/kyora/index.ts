@@ -498,14 +498,15 @@ const KOLAM_BORDER: Record<RaritasBorder, string[]> = {
 };
 /** Peluang per tarikan (jumlah = 1). Peluang satu border = peluang tingkat ÷ isi tingkat. */
 const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
-  ["basic", 0.50],
-  ["langka", 0.28],
-  ["super", 0.14],
-  ["epik", 0.065],
-  ["legendaris", 0.015],
+  ["basic", 0.60],
+  ["langka", 0.22],
+  ["super", 0.12],
+  ["epik", 0.05],
+  ["legendaris", 0.01],
 ];
-/** Kyrstal yang dikembalikan bila border yang didapat sudah dimiliki. */
-const KEMBALI_DUPLIKAT: Record<RaritasBorder, number> = { basic: 30, langka: 60, super: 120, epik: 200, legendaris: 450 };
+/** Kyrstal pengganti per border kembar: tarik x1 dan tarik x10. */
+const KEMBALI_DUPLIKAT_1 = 50;
+const KEMBALI_DUPLIKAT_10 = 150;
 const SEMUA_BORDER_GACHA = new Set(Object.values(KOLAM_BORDER).flat());
 const raritasDari = (id: string): RaritasBorder | null =>
   (Object.keys(KOLAM_BORDER) as RaritasBorder[]).find((r) => KOLAM_BORDER[r].includes(id)) ?? null;
@@ -6038,7 +6039,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         terpasang: String(u?.avatar_frame ?? ""),
         per_level: KYRSTAL_PER_1000_XP,
         premium_per_hari: KYRSTAL_PER_HARI_PREMIUM,
-        peluang: PELUANG_BORDER.map(([r, p]) => ({ raritas: r, persen: Math.round(p * 1000) / 10, kembali: KEMBALI_DUPLIKAT[r] })),
+        peluang: PELUANG_BORDER.map(([r, p]) => ({ raritas: r, persen: Math.round(p * 1000) / 10, kembali: KEMBALI_DUPLIKAT_1, kembali_10: KEMBALI_DUPLIKAT_10 })),
         kolam: (Object.keys(KOLAM_BORDER) as RaritasBorder[]).flatMap((r) =>
           KOLAM_BORDER[r].map((id) => ({ id, raritas: r, jumlah: jumlah.get(id) ?? 0 }))
         ),
@@ -6069,7 +6070,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           const daftar = KOLAM_BORDER[raritas];
           const id = daftar[Math.min(Math.floor(acak() * daftar.length), daftar.length - 1)];
           const baru = !punya.has(id);
-          const kembali = baru ? 0 : KEMBALI_DUPLIKAT[raritas];
+          const kembali = baru ? 0 : n === 10 ? KEMBALI_DUPLIKAT_10 : KEMBALI_DUPLIKAT_1;
           punya.add(id);
           saldo += kembali;
           await tx`

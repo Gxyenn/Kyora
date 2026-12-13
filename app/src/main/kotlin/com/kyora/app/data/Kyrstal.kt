@@ -19,7 +19,7 @@ data class BorderKoleksi(val id: String, val raritas: RaritasBorder, val jumlah:
     val dimiliki: Boolean get() = jumlah > 0
 }
 
-data class PeluangBorder(val raritas: RaritasBorder, val persen: Double, val kembali: Int)
+data class PeluangBorder(val raritas: RaritasBorder, val persen: Double, val kembali: Int, val kembali10: Int)
 
 data class KyrstalInfo(
     val saldo: Long,

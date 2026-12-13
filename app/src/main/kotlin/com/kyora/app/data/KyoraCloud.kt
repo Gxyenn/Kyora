@@ -432,7 +432,7 @@ class KyoraCloud {
             premiumPerHari = o.optInt("premium_per_hari", 20),
             peluang = (0 until (peluang?.length() ?: 0)).mapNotNull { i ->
                 val p = peluang?.optJSONObject(i) ?: return@mapNotNull null
-                PeluangBorder(RaritasBorder.dari(p.optString("raritas")), p.optDouble("persen"), p.optInt("kembali"))
+                PeluangBorder(RaritasBorder.dari(p.optString("raritas")), p.optDouble("persen"), p.optInt("kembali"), p.optInt("kembali_10"))
             },
             kolam = (0 until (kolam?.length() ?: 0)).mapNotNull { i ->
                 val b = kolam?.optJSONObject(i) ?: return@mapNotNull null
