@@ -898,7 +898,7 @@ private fun RoleChips(
     donorRank: Int,
     giveawayRank: Int = 0,
 ) {
-    if (isOwner || isDeveloper || adalahTagPremium(tag) ||
+    if (isOwner || isDeveloper ||
         (isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
     ) {
         LencanaPeran(
@@ -921,7 +921,7 @@ private fun RoleChips(
     val tagRank = daftarTagPeringkat(levelRank, giveawayRank)
     if (tagRank.isNotEmpty()) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            tagRank.forEach { (papan, rank) -> TagPeringkat(papan = papan, rank = rank, fontSize = 9f) }
+            TagPeringkatSemua(levelRank = levelRank, giveawayRank = giveawayRank, fontSize = 9f)
         }
     } else {
         Chip(tag.ifBlank { "MEMBER" }, KyoraMutedForeground)

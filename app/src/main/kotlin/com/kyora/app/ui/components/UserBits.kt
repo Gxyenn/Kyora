@@ -334,14 +334,14 @@ fun LencanaPeran(
     // Admin hanya mendapat lencana bila memang punya label/gaya pita. Tag atau gaya yang kosong
     // tidak boleh menghasilkan badge apa pun (dulu selalu jatuh ke pita ADMIN bawaan).
     // Premium memakai pita & gaya seperti moderator (gaya di adminTagStyle), tanpa panel admin.
-    val admin = !hanyaPeringkat && (
-        ((catatan?.role ?: role) == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank())) ||
-            adalahTagPremium(tag)
-        )
+    // Premium TIDAK punya badge/pita lagi — hanya centang di samping nama ([warnaCentang]).
+    val admin = !hanyaPeringkat &&
+        ((catatan?.role ?: role) == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
+    val tagTampil = tag.isNotBlank() && !adalahTagPremium(tag)
     val peranTampil = !hanyaPeringkat && (developer || admin)
     // Developer/Admin/Moderator yang juga Premium aktif: tag-nya tetap peran, jadi badge PREMIUM
     // digambar TAMBAHAN di sebelahnya (dua badge sekaligus), bukan menggantikan.
-    val premiumTambahan = !hanyaPeringkat && catatan?.premium == true && !adalahTagPremium(tag)
+    val premiumTambahan = false
     // Level dan/atau Giveaway: pemegang top 3 di kedua papan menampilkan dua tag berdampingan.
     val tagPeringkatSemua = daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif)
     if (!peranTampil && !premiumTambahan && tagPeringkatSemua.isEmpty()) return
@@ -360,7 +360,7 @@ fun LencanaPeran(
         rataKanan -> Arrangement.spacedBy(4.dp, Alignment.End)
         else -> Arrangement.spacedBy(4.dp, Alignment.Start)
     }
-    val barisPeranAda = (!hanyaPeringkat && (peranTampil || tag.isNotBlank())) || premiumTambahan
+    val barisPeranAda = !hanyaPeringkat && (peranTampil || tagTampil)
     Column(
         modifier = Modifier.padding(start = jarakAwal),
         horizontalAlignment = susunan,
@@ -372,7 +372,7 @@ fun LencanaPeran(
                     if (developer) DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
                     else AdminBadge(size = (fontSize + 3f).dp)
                 }
-                if (!hanyaPeringkat && (peranTampil || tag.isNotBlank())) {
+                if (!hanyaPeringkat && (peranTampil || tagTampil)) {
                     val gaya = when {
                         developer -> devTagStyle.ifBlank { "amber.kapsul.none" }
                         admin -> adminTagStyle.ifBlank { "azure.kapsul.none" }
@@ -400,9 +400,8 @@ fun LencanaPeran(
         }
         if (tagPeringkatSemua.isNotEmpty()) {
             Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
-                tagPeringkatSemua.forEach { (papan, rank) ->
-                    TagPeringkat(papan = papan, rank = rank, fontSize = fontSize)
-                }
+                // Satu pita saja: top di dua papan → "TOP LV1/GV2".
+                TagPeringkatSemua(levelRank = levelRankEfektif, giveawayRank = giveawayRankEfektif, fontSize = fontSize)
             }
         }
     }

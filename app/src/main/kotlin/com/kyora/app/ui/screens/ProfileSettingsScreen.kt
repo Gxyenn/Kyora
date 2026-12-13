@@ -178,7 +178,10 @@ fun ProfileSettingsScreen(
     var tagDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalTag)) }
     // Developer/Admin yang juga membeli Premium: badge PREMIUM-nya punya gaya sendiri (terpisah dari
     // badge peran). Di kartu "Gaya Badge" keduanya dipilih lewat tombol panah di preview.
-    val punyaBadgePremium = bolehAturTag && premiumAktif
+    // Premium tidak punya badge lagi (hanya centang), jadi tidak ada halaman badge Premium.
+    val punyaBadgePremium = false
+    // Premium biasa (bukan Developer/Admin): hanya mengatur warna centang di samping nama.
+    val soloCentang = !bolehAturTag
     val kodeAwalPremium = user?.premiumTagStyle?.ifBlank { null } ?: "amber.kapsul.none"
     var premiumTersimpan by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalPremium).kode) }
     var premiumDipilih by remember(user?.id) { mutableStateOf(gayaTagDev(kodeAwalPremium)) }
@@ -887,8 +890,10 @@ fun ProfileSettingsScreen(
                 item {
                     KartuBagian(
                         KyoraIcons.Verified,
-                        "Gaya Badge",
-                        if (punyaBadgePremium) {
+                        if (soloCentang) "Centang Premium" else "Gaya Badge",
+                        if (soloCentang) {
+                            "Pilih warna centang di samping namamu. Cek preview, lalu tekan Simpan."
+                        } else if (punyaBadgePremium) {
                             "Atur badge peran dan badge Premium. Pakai tombol panah di preview untuk berpindah, lalu tekan Simpan."
                         } else {
                             "Atur warna, bentuk, dan centang. Cek preview, lalu tekan Simpan Badge."
@@ -945,7 +950,16 @@ fun ProfileSettingsScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        TagDevBanner(style = gayaAktif, teks = teksBadge, fontSize = 11f, megah = false)
+                                        if (soloCentang) {
+                                            Text(
+                                                user?.displayName ?: "Kamu",
+                                                color = KyoraForeground,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        } else {
+                                            TagDevBanner(style = gayaAktif, teks = teksBadge, fontSize = 11f, megah = false)
+                                        }
                                         if (warnaCek != null) {
                                             Spacer(Modifier.width(8.dp))
                                             Icon(KyoraIcons.Verified, contentDescription = null, tint = warnaCek, modifier = Modifier.size(20.dp))
@@ -993,36 +1007,39 @@ fun ProfileSettingsScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(14.dp))
-                        Text("Warna pita", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        com.kyora.app.ui.components.WARNA_TAG_DEV.chunked(7).forEach { baris ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                baris.forEach { w ->
-                                    PilihanWarna(w, terpilih = gayaAktif.warna.id == w.id) {
-                                        ubahGayaAktif(gayaAktif.copy(warna = w, tema = null))
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        Text("Bentuk pita", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        com.kyora.app.ui.components.BENTUK_TAG_DEV.chunked(4).forEach { baris ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                baris.forEach { b ->
-                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                        PilihanBentuk(b, gayaAktif.warna.warna, terpilih = gayaAktif.bentuk == b) {
-                                            ubahGayaAktif(gayaAktif.copy(bentuk = b))
+                        if (!soloCentang) {
+                            Spacer(Modifier.height(14.dp))
+                            Text("Warna pita", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            com.kyora.app.ui.components.WARNA_TAG_DEV.chunked(7).forEach { baris ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    baris.forEach { w ->
+                                        PilihanWarna(w, terpilih = gayaAktif.warna.id == w.id) {
+                                            ubahGayaAktif(gayaAktif.copy(warna = w, tema = null))
                                         }
                                     }
                                 }
-                                repeat(4 - baris.size) { Spacer(Modifier.weight(1f)) }
                             }
+
+                            Spacer(Modifier.height(12.dp))
+                            Text("Bentuk pita", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            com.kyora.app.ui.components.BENTUK_TAG_DEV.chunked(4).forEach { baris ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    baris.forEach { b ->
+                                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                            PilihanBentuk(b, gayaAktif.warna.warna, terpilih = gayaAktif.bentuk == b) {
+                                                ubahGayaAktif(gayaAktif.copy(bentuk = b))
+                                            }
+                                        }
+                                    }
+                                    repeat(4 - baris.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+
                         }
 
                         if (!untukPremium) {
@@ -1072,7 +1089,7 @@ fun ProfileSettingsScreen(
                                 },
                                 enabled = berubah,
                                 modifier = Modifier.weight(1f),
-                            ) { Text(if (untukPremium) "Simpan Badge Premium" else "Simpan Badge") }
+                            ) { Text(if (soloCentang) "Simpan Centang" else if (untukPremium) "Simpan Badge Premium" else "Simpan Badge") }
                         }
                     }
                 }

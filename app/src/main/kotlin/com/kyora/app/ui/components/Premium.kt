@@ -203,24 +203,17 @@ private val daftarBenefitData = listOf(
         detail = "Pengguna biasa dibatasi 5 komentar per episode; khusus Premium batasnya menjadi 15 komentar per episode, termasuk balasan.",
     ),
     BenefitPremiumItem(
-        id = "badge",
-        icon = KyoraIcons.Verified,
-        judul = "Badge PREMIUM custom",
-        ringkas = "Atur warna, bentuk, dan tema pita di Pengaturan Profil.",
-        detail = "Buka Pengaturan Profil setelah aktif untuk memilih tema warna, bentuk pita, dan gaya badge PREMIUM agar tampil beda sesuai seleramu.",
-    ),
-    BenefitPremiumItem(
         id = "centang",
         icon = KyoraIcons.CheckCircle,
         judul = "Centang custom",
-        ringkas = "Centang di samping nama dengan warna pilihanmu.",
+        ringkas = "Centang di samping nama, warnanya bisa kamu ganti.",
         detail = "Tambahkan ikon centang terverifikasi di samping username dengan palet warna khusus Premium yang bisa diganti kapan saja.",
     ),
     BenefitPremiumItem(
         id = "tampil",
         icon = KyoraIcons.Star,
         judul = "Tampil di semua tempat",
-        ringkas = "Badge & centang ikut tampil di chat, komentar, dan Leaderboard.",
+        ringkas = "Centang ikut tampil di chat, komentar, dan Leaderboard.",
         detail = "Identitas Premium-mu otomatis sinkron di Global Chat, kolom komentar episode, halaman profil publik, hingga papan peringkat Leaderboard.",
     ),
 )
@@ -771,7 +764,6 @@ private fun KartuPaket(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ChipBenefitMini("3× Lipat XP")
-                    ChipBenefitMini("Badge Custom")
                     ChipBenefitMini("Centang Custom")
                     ChipBenefitMini("Aktif ${pkg.durationDays} Hari")
                     ChipBenefitMini("+${com.kyora.app.data.formatAngka(com.kyora.app.data.bonusKyrstalPaket(pkg.durationDays).toLong())} Kyrstal")
@@ -1016,7 +1008,7 @@ fun BannerPremium(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (sisa != null) "Sisa $sisa" else "3× XP · Badge & centang · Mulai Rp5.000",
+                if (sisa != null) "Sisa $sisa" else "3× XP · Centang custom · Mulai Rp5.000",
                 color = UnguPremiumTerang,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2375,7 +2367,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
             title = { Text("Hapus Premium?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Premium ${sub.name} akan dihapus penuh: masa aktif, paket, badge PREMIUM, dan centang. Tindakan ini tidak bisa dibatalkan.",
+                    "Premium ${sub.name} akan dihapus penuh: masa aktif, paket, dan centang. Tindakan ini tidak bisa dibatalkan.",
                     color = KyoraMutedForeground,
                     fontSize = 13.sp,
                 )

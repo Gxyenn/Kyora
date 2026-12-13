@@ -27,8 +27,8 @@ import com.kyora.app.ui.theme.KyoraPrimary
  *   • gayanya mengikuti POSISI terbaru di papan — turun dari top 1 ke top 2 berarti warnanya
  *     berganti sendiri mengikuti versi top 2;
  *   • keluar dari top 3 → [rank] di luar 1..3 dan tag **tidak digambar sama sekali**;
- *   • hanya SATU tag yang dipakai (tidak bertumpuk): bila seseorang memegang peringkat di dua
- *     papan sekaligus, papan Donatur yang ditampilkan di umum;
+ *   • hanya SATU pita yang dipakai (tidak bertumpuk): bila seseorang memegang peringkat di dua
+ *     papan sekaligus, keduanya digabung jadi satu pita `TOP LV1/GV2` ([TagPeringkatSemua]);
  *   • tampilannya **efek minim**: gradasi halus + kilau tipis, tanpa sayap atau kerlip. Ini badge
  *     peringkat — tingkatnya di bawah pita Admin dan Developer.
  *
@@ -126,7 +126,6 @@ fun warnaTagPeringkat(papan: PapanPeringkat, rank: Int): Color = when (papan) {
  * Tingkatnya di bawah Admin: tanpa sayap/kerlip, hanya gradasi halus, pantulan kaca tipis, dan
  * satu kilau pelan. Juara 1 sedikit lebih terang dan berkilau; juara 2–3 statis dan kalem.
  */
-@Composable
 fun TagPeringkat(
     papan: PapanPeringkat,
     rank: Int,
@@ -135,9 +134,51 @@ fun TagPeringkat(
 ) {
     val teks = teksTagPapan(papan, rank)
     if (teks.isBlank()) return
-    val aksen = warnaTagPeringkat(papan, rank)
+    PitaTagPeringkat(teks, warnaTagPeringkat(papan, rank), rank == 1, modifier, fontSize)
+}
+
+/** Teks tag gabungan bila seseorang top 1–3 di Level DAN Giveaway, mis. `TOP LV1/GV2` (angka = peringkat). */
+fun teksTagGabungan(levelRank: Int, giveawayRank: Int): String = "TOP LV$levelRank/GV$giveawayRank"
+
+/**
+ * Tag peringkat untuk seorang pengguna: **satu** pita saja. Top 1–3 di satu papan → `TOP LEVEL n` atau
+ * `TOP GIVEAWAY n`; top 1–3 di KEDUA papan → satu pita gabungan `TOP LV1/GV2` (angka = peringkat di
+ * papan itu), bukan dua pita bertumpuk. Gayanya mengikuti peringkat terbaik dari keduanya.
+ */
+@Composable
+fun TagPeringkatSemua(
+    levelRank: Int,
+    giveawayRank: Int,
+    modifier: Modifier = Modifier,
+    fontSize: Float = 7.5f,
+) {
+    val l = levelRank in 1..3
+    val g = giveawayRank in 1..3
+    when {
+        l && g -> {
+            val terbaik = minOf(levelRank, giveawayRank)
+            PitaTagPeringkat(
+                teksTagGabungan(levelRank, giveawayRank),
+                warnaTagPeringkat(PapanPeringkat.LEVEL, terbaik),
+                terbaik == 1,
+                modifier,
+                fontSize,
+            )
+        }
+        l -> TagPeringkat(PapanPeringkat.LEVEL, levelRank, modifier, fontSize)
+        g -> TagPeringkat(PapanPeringkat.GIVEAWAY, giveawayRank, modifier, fontSize)
+    }
+}
+
+@Composable
+private fun PitaTagPeringkat(
+    teks: String,
+    aksen: Color,
+    juara: Boolean,
+    modifier: Modifier,
+    fontSize: Float,
+) {
     val kedua = lerp(aksen, Color(0xFFFFFFFF), 0.28f)
-    val juara = rank == 1
     val waktu = waktuLencana(animasi = juara)
     val bentuk = RoundedCornerShape(50)
     Box(
