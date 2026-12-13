@@ -435,6 +435,105 @@ NOTIFY pgrst, 'reload schema';
 
 let skemaXpSiap: Promise<void> | null = null;
 
+/* ---------------------------------------------------------------------- Kyrstal ---- */
+/**
+ * **Kyrstal** — mata uang Kyora (bentuk permata) untuk gacha Border (bingkai foto profil).
+ * Didapat dari: (1) menonton — 100 Kyrstal tiap 1 level (1.000 XP tontonan), Premium otomatis
+ * 3× karena XP-nya 3×; (2) membeli Premium — [KYRSTAL_PER_HARI_PREMIUM] per hari paket.
+ * XP dari gift/giveaway TIDAK menghasilkan Kyrstal.
+ */
+const SKEMA_KYRSTAL = `
+SELECT pg_advisory_xact_lock(20261214);
+CREATE TABLE IF NOT EXISTS public.user_kyrstal (
+  user_id       text PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+  saldo         bigint NOT NULL DEFAULT 0,
+  total_didapat bigint NOT NULL DEFAULT 0,
+  pity          integer NOT NULL DEFAULT 0,
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.user_borders (
+  user_id    text NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  border_id  text NOT NULL,
+  jumlah     integer NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, border_id)
+);
+ALTER TABLE public.user_kyrstal ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_borders ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.user_kyrstal FROM anon, authenticated;
+REVOKE ALL ON public.user_borders FROM anon, authenticated;
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaKyrstalSiap: Promise<void> | null = null;
+function siapkanSkemaKyrstal(): Promise<void> {
+  skemaKyrstalSiap ??= (async () => {
+    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_KYRSTAL);
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaKyrstalSiap = null;
+    throw e;
+  });
+  return skemaKyrstalSiap;
+}
+
+const KYRSTAL_PER_1000_XP = 100;
+const KYRSTAL_PER_HARI_PREMIUM = 20;
+const HARGA_TARIK = 300;
+const HARGA_TARIK_10 = 2700; // diskon 10%
+const PITY_EPIC = 10; // tiap 10 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
+
+type RaritasBorder = "biasa" | "langka" | "epik" | "legendaris";
+/** Kolam gacha = bingkai foto non-Developer di aplikasi (id sama dengan GayaBingkaiAvatar). */
+const KOLAM_BORDER: Record<RaritasBorder, string[]> = {
+  biasa: ["ring", "glow", "neon", "kilau", "gradien", "denyut", "daun", "samudra"],
+  langka: ["aurora", "sakura", "segmen", "kucing", "cinta", "petir", "orbit"],
+  epik: ["emas", "es", "perak", "nyala", "malaikat", "iblis"],
+  legendaris: ["naga", "kaisar", "void"],
+};
+const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
+  ["biasa", 0.55],
+  ["langka", 0.30],
+  ["epik", 0.12],
+  ["legendaris", 0.03],
+];
+/** Kyrstal yang dikembalikan bila border yang didapat sudah dimiliki. */
+const KEMBALI_DUPLIKAT: Record<RaritasBorder, number> = { biasa: 30, langka: 60, epik: 150, legendaris: 450 };
+const SEMUA_BORDER_GACHA = new Set(Object.values(KOLAM_BORDER).flat());
+const raritasDari = (id: string): RaritasBorder | null =>
+  (Object.keys(KOLAM_BORDER) as RaritasBorder[]).find((r) => KOLAM_BORDER[r].includes(id)) ?? null;
+
+const acak = (): number => crypto.getRandomValues(new Uint32Array(1))[0] / 4_294_967_296;
+
+function tarikRaritas(minimalEpik: boolean): RaritasBorder {
+  const kolam = minimalEpik ? PELUANG_BORDER.filter(([r]) => r === "epik" || r === "legendaris") : PELUANG_BORDER;
+  const total = kolam.reduce((a, [, p]) => a + p, 0);
+  let x = acak() * total;
+  for (const [r, p] of kolam) {
+    if ((x -= p) < 0) return r;
+  }
+  return kolam[kolam.length - 1][0];
+}
+
+/** Tambah saldo Kyrstal (upsert). Kegagalan tidak boleh menggagalkan XP/Premium: pemanggil menangkapnya. */
+async function tambahKyrstal(userId: string, jumlah: number): Promise<void> {
+  if (!userId || !(jumlah > 0)) return;
+  await siapkanSkemaKyrstal();
+  await dbGift((tx) =>
+    tx`
+      INSERT INTO public.user_kyrstal (user_id, saldo, total_didapat)
+      VALUES (${userId}, ${jumlah}, ${jumlah})
+      ON CONFLICT (user_id) DO UPDATE
+        SET saldo = public.user_kyrstal.saldo + EXCLUDED.saldo,
+            total_didapat = public.user_kyrstal.total_didapat + EXCLUDED.total_didapat,
+            updated_at = now()`
+  );
+}
+
 /* -------------------------------------------------------------------- skema polling ---- */
 const SKEMA_POLL = `
 SELECT pg_advisory_xact_lock(20261210);
@@ -716,6 +815,10 @@ async function putuskanPremium(
          RETURNING id`
     );
     if (!diubah.length) throw new Error("Akun pembeli tidak ditemukan");
+    // Bonus Kyrstal pembelian Premium (gagal tidak membatalkan aktivasi).
+    await tambahKyrstal(String(r.user_id), hari * KYRSTAL_PER_HARI_PREMIUM).catch((e) =>
+      console.error("[kyora] Kyrstal Premium gagal:", (e as Error).message)
+    );
   } catch (err) {
     await t.sql([{
       sql: `UPDATE premium_requests
@@ -2242,8 +2345,12 @@ const isDeveloperRow = (r: any): boolean =>
  * menyimpan `avatar_frame` setelah adminnya dicabut tidak ikut dikirim.
  */
 // deno-lint-ignore no-explicit-any
-const bingkaiSah = (u: any): string =>
-  resolveRole(u?.email, u?.role) === "admin" || isDeveloperRow(u) ? String(u?.avatar_frame ?? "") : "";
+const bingkaiSah = (u: any): string => {
+  if (resolveRole(u?.email, u?.role) === "admin" || isDeveloperRow(u)) return String(u?.avatar_frame ?? "");
+  // Pengguna biasa: hanya border hasil gacha Kyrstal (dipasang lewat /kyrstal/equip, yang cek kepemilikan).
+  const f = String(u?.avatar_frame ?? "").trim().toLowerCase();
+  return SEMUA_BORDER_GACHA.has(f) ? f : "";
+};
 
 /** Email yang berhak menjadi admin karena diatur di sisi server (bukan karena klaim klien). */
 const isPrivilegedEmail = (email: string | null | undefined): boolean => {
@@ -5905,6 +6012,96 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true });
     }
 
+    /* ------------------------------------------------------------------- Kyrstal ---- */
+    if (path === "/kyrstal" && method === "GET") {
+      await siapkanSkemaKyrstal();
+      const me = await identify(req);
+      if (!me) return fail(401, "Login Google diperlukan");
+      // deno-lint-ignore no-explicit-any
+      const [k] = await rows<any>(`user_kyrstal?select=saldo,pity,total_didapat&user_id=eq.${enc(me.sub)}&limit=1`);
+      // deno-lint-ignore no-explicit-any
+      const punya = await rows<any>(`user_borders?select=border_id,jumlah&user_id=eq.${enc(me.sub)}`);
+      // deno-lint-ignore no-explicit-any
+      const [u] = await rows<any>(`users?select=avatar_frame&id=eq.${enc(me.sub)}&limit=1`);
+      const jumlah = new Map<string, number>(punya.map((b) => [String(b.border_id), Number(b.jumlah) || 1]));
+      const pity = Number(k?.pity ?? 0);
+      return ok({
+        saldo: Number(k?.saldo ?? 0),
+        total_didapat: Number(k?.total_didapat ?? 0),
+        harga_tarik: HARGA_TARIK,
+        harga_tarik_10: HARGA_TARIK_10,
+        pity_maks: PITY_EPIC,
+        pity_sisa: Math.max(PITY_EPIC - pity, 0),
+        terpasang: String(u?.avatar_frame ?? ""),
+        per_level: KYRSTAL_PER_1000_XP,
+        premium_per_hari: KYRSTAL_PER_HARI_PREMIUM,
+        peluang: PELUANG_BORDER.map(([r, p]) => ({ raritas: r, persen: Math.round(p * 1000) / 10, kembali: KEMBALI_DUPLIKAT[r] })),
+        kolam: (Object.keys(KOLAM_BORDER) as RaritasBorder[]).flatMap((r) =>
+          KOLAM_BORDER[r].map((id) => ({ id, raritas: r, jumlah: jumlah.get(id) ?? 0 }))
+        ),
+      });
+    }
+
+    if (path === "/kyrstal/gacha" && method === "POST") {
+      await siapkanSkemaKyrstal();
+      const payload = await readBody();
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const n = Number(payload.jumlah) === 10 ? 10 : 1;
+      const biaya = n === 10 ? HARGA_TARIK_10 : HARGA_TARIK;
+      const hasil = await dbGift(async (tx) => {
+        await tx`INSERT INTO public.user_kyrstal (user_id) VALUES (${me.sub}) ON CONFLICT (user_id) DO NOTHING`;
+        const [k] = await tx`SELECT saldo, pity FROM public.user_kyrstal WHERE user_id = ${me.sub} FOR UPDATE`;
+        if (Number(k.saldo) < biaya) return { galat: "Kyrstal tidak cukup" };
+        let saldo = Number(k.saldo) - biaya;
+        let pity = Number(k.pity);
+        const punya = new Set<string>(
+          (await tx`SELECT border_id FROM public.user_borders WHERE user_id = ${me.sub}`).map((r) => String(r.border_id)),
+        );
+        const keluar: Array<{ id: string; raritas: RaritasBorder; baru: boolean; kembali: number }> = [];
+        for (let i = 0; i < n; i++) {
+          pity++;
+          const raritas = tarikRaritas(pity >= PITY_EPIC);
+          if (raritas === "epik" || raritas === "legendaris") pity = 0;
+          const daftar = KOLAM_BORDER[raritas];
+          const id = daftar[Math.min(Math.floor(acak() * daftar.length), daftar.length - 1)];
+          const baru = !punya.has(id);
+          const kembali = baru ? 0 : KEMBALI_DUPLIKAT[raritas];
+          punya.add(id);
+          saldo += kembali;
+          await tx`
+            INSERT INTO public.user_borders (user_id, border_id) VALUES (${me.sub}, ${id})
+            ON CONFLICT (user_id, border_id) DO UPDATE SET jumlah = public.user_borders.jumlah + 1`;
+          keluar.push({ id, raritas, baru, kembali });
+        }
+        await tx`UPDATE public.user_kyrstal SET saldo = ${saldo}, pity = ${pity}, updated_at = now() WHERE user_id = ${me.sub}`;
+        return { keluar, saldo, pity };
+      });
+      if ("galat" in hasil) return fail(400, hasil.galat as string);
+      return ok({ hasil: hasil.keluar, saldo: hasil.saldo, pity_sisa: Math.max(PITY_EPIC - hasil.pity, 0) });
+    }
+
+    /** Pasang (atau lepas, `id` kosong) border koleksi sebagai bingkai foto profil. */
+    if (path === "/kyrstal/equip" && method === "POST") {
+      await siapkanSkemaKyrstal();
+      const payload = await readBody();
+      const me = await identify(req, payload.sub);
+      if (!me) return fail(401, "Login Google diperlukan");
+      const id = String(payload.id ?? "").trim().toLowerCase();
+      if (id) {
+        if (!SEMUA_BORDER_GACHA.has(id)) return fail(400, "Border tidak dikenal");
+        const punya = await rows(`user_borders?select=border_id&user_id=eq.${enc(me.sub)}&border_id=eq.${enc(id)}&limit=1`);
+        if (!punya.length) return fail(403, "Kamu belum punya border ini");
+      }
+      const baris = await rows(`users?id=eq.${enc(me.sub)}`, {
+        method: "PATCH",
+        headers: REPR,
+        body: JSON.stringify({ avatar_frame: id }),
+      });
+      if (!baris.length) return fail(404, "Profil tidak ditemukan");
+      return ok({ ok: true, style: id });
+    }
+
     if (path === "/xp" && method === "GET") {
       await siapkanSkemaXp();
       const ids = (q.get("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50);
@@ -5952,7 +6149,18 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           }).then(() => { total += bonus; gained += bonus; }).catch(() => {});
         }
       }
-      return ok({ total, gained, premium_multiplier: gained > 0 ? 3 : 1 });
+      // Kyrstal: 100 per 1.000 XP tontonan (XP gift tidak ikut: hanya selisih di request ini).
+      let kyrstal = 0;
+      if (gained > 0) {
+        kyrstal = Math.floor(total * KYRSTAL_PER_1000_XP / 1000) - Math.floor((total - gained) * KYRSTAL_PER_1000_XP / 1000);
+        if (kyrstal > 0) {
+          await tambahKyrstal(me.sub, kyrstal).catch((e) => {
+            kyrstal = 0;
+            console.error("[kyora] Kyrstal tontonan gagal:", (e as Error).message);
+          });
+        }
+      }
+      return ok({ total, gained, kyrstal, premium_multiplier: gained > 0 ? 3 : 1 });
     }
 
     /* ----------------------------------------------------------- leaderboard donatur ---- */

@@ -176,6 +176,7 @@ private object Routes {
     const val OWNER = "owner"
     /** Halaman pembelian Kyora Premium (paket, QRIS dinamis, upload bukti). */
     const val PREMIUM = "premium"
+    const val KYRSTAL = "kyrstal"
     /** Panel Transaksi — khusus Developer Utama untuk verifikasi transaksi & monitoring Premium. */
     const val PANEL_TRX = "owner/panel-trx"
 
@@ -1026,6 +1027,7 @@ private fun KyoraShell(
                     },
                     onOpenDownloads = { nav.navigate(Routes.UNDUHAN) },
                     onOpenLeaderboard = { tab -> nav.navigate(Routes.leaderboard(tab)) },
+                    onOpenKyrstal = { nav.navigate(Routes.KYRSTAL) },
                     onOpenAffinity = { openAffinityRequested = true },
                     affinityRequested = openAffinityRequested,
                     affinityRefreshKey = affinityRefreshKey,
@@ -1043,6 +1045,13 @@ private fun KyoraShell(
                 OwnerPanelScreen(
                     onBack = { nav.popBackStack() },
                     onOpenUpdate = onForceUpdate,
+                )
+            }
+
+            composable(Routes.KYRSTAL) {
+                com.kyora.app.ui.screens.KyrstalScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                 )
             }
 
@@ -1466,6 +1475,8 @@ private fun MainPagerScreen(
     /** Buka Chat Global langsung (dari header chat global di beranda). */
     onOpenGlobalChat: () -> Unit,
     onOpenPremium: () -> Unit = {},
+    /** Membuka Toko Kyrstal (tombol Toko di Explore). */
+    onOpenKyrstal: () -> Unit = {},
 
     onOpenEpisodeFromNotif: (String, String?) -> Unit,
     onOpenDownloads: () -> Unit,
@@ -1510,7 +1521,7 @@ private fun MainPagerScreen(
             KyoraTab.BROWSE.ordinal -> ExploreScreen(
                 onOpenLeaderboard = onOpenLeaderboard,
                 onOpenProfile = onOpenProfile,
-                onOpenShop = onOpenPremium,
+                onOpenShop = onOpenKyrstal,
                 affinityRequested = affinityRequested,
                 affinityRefreshKey = affinityRefreshKey,
                 friendRefreshKey = friendRefreshKey,

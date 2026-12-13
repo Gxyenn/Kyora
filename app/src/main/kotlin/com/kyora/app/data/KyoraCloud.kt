@@ -414,6 +414,53 @@ class KyoraCloud {
         Unit
     }
 
+    /* ------------------------------------------------------------------ Kyrstal ---- */
+
+    /** Saldo Kyrstal, harga tarik, dan koleksi border milik sendiri. */
+    suspend fun kyrstalInfo(): Result<KyrstalInfo> = runCatching {
+        val o = call("GET", "/kyrstal").getJSONObject("data")
+        val peluang = o.optJSONArray("peluang")
+        val kolam = o.optJSONArray("kolam")
+        KyrstalInfo(
+            saldo = o.optLong("saldo"),
+            hargaTarik = o.optInt("harga_tarik", 300),
+            hargaTarik10 = o.optInt("harga_tarik_10", 2700),
+            pitySisa = o.optInt("pity_sisa"),
+            pityMaks = o.optInt("pity_maks", 10),
+            terpasang = o.optString("terpasang"),
+            perLevel = o.optInt("per_level", 100),
+            premiumPerHari = o.optInt("premium_per_hari", 20),
+            peluang = (0 until (peluang?.length() ?: 0)).mapNotNull { i ->
+                val p = peluang?.optJSONObject(i) ?: return@mapNotNull null
+                PeluangBorder(RaritasBorder.dari(p.optString("raritas")), p.optDouble("persen"), p.optInt("kembali"))
+            },
+            kolam = (0 until (kolam?.length() ?: 0)).mapNotNull { i ->
+                val b = kolam?.optJSONObject(i) ?: return@mapNotNull null
+                BorderKoleksi(b.optString("id"), RaritasBorder.dari(b.optString("raritas")), b.optInt("jumlah"))
+            },
+        )
+    }
+
+    /** Tarik gacha border: [jumlah] 1 atau 10. */
+    suspend fun kyrstalGacha(jumlah: Int): Result<HasilGacha> = runCatching {
+        val o = call("POST", "/kyrstal/gacha", JSONObject().put("jumlah", jumlah)).getJSONObject("data")
+        val arr = o.optJSONArray("hasil")
+        HasilGacha(
+            hasil = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                val h = arr?.optJSONObject(i) ?: return@mapNotNull null
+                HasilTarik(h.optString("id"), RaritasBorder.dari(h.optString("raritas")), h.optBoolean("baru"), h.optInt("kembali"))
+            },
+            saldo = o.optLong("saldo"),
+            pitySisa = o.optInt("pity_sisa"),
+        )
+    }
+
+    /** Pasang border koleksi sebagai bingkai foto; [id] kosong = lepas. */
+    suspend fun kyrstalPasang(id: String): Result<Unit> = runCatching {
+        call("POST", "/kyrstal/equip", JSONObject().put("id", id))
+        Unit
+    }
+
     /** Simpan daftar ikon profil pilihan — khusus pemilik/Developer. */
     suspend fun saveAvatarIcons(items: JSONArray): Result<Unit> = runCatching {
         call(

@@ -879,6 +879,12 @@ class KyoraRepo(context: Context) {
         }
     }
 
+    /** Pasang/lepas border koleksi Kyrstal sebagai bingkai foto (berlaku untuk semua pengguna). */
+    suspend fun pasangBorder(id: String): Result<Unit> {
+        val user = currentUser ?: return Result.failure(ApiException("Belum login"))
+        return cloud.kyrstalPasang(id).map { currentUser = user.copy(avatarFrame = id) }
+    }
+
     /* --------------------------------------------------------------- lewati intro ---- */
 
     /** Cache dalam memori: kunci `slug|episode`. */
