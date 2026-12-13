@@ -41,6 +41,10 @@ data class HasilKlaimGift(val jam: Int)
 const val XP_GIFT_PER_HARI = 5000
 const val LEVEL_GIFT_PER_HARI = 5
 
+/** Batas satu gift/giveaway: maks 30 hari per orang dan 100 orang. Sama dengan di server. */
+const val GIFT_MAKS_HARI = 30
+const val GIFT_MAKS_ORANG = 100
+
 /** "5.000" — pemisah ribuan titik. */
 fun formatAngka(n: Long): String = "%,d".format(java.util.Locale.US, n).replace(',', '.')
 

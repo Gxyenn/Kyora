@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyora.app.KyoraApplication
+import com.kyora.app.data.GIFT_MAKS_HARI
+import com.kyora.app.data.GIFT_MAKS_ORANG
 import com.kyora.app.data.HasilKlaimGift
 import com.kyora.app.data.StatusGift
 import com.kyora.app.data.XP_GIFT_PER_HARI
@@ -474,9 +476,8 @@ fun DialogGift(
     val potongan = potonganGiftHari(dibagikan)
     val total = dibagikan + potongan
     val cukup = total <= sisa
-    // Giveaway: tiap slot maks 30 hari (sama dengan batas klaim harian); gift langsung boleh sampai 365.
-    val maksHari = if (langsung) 365 else 30
-    val sah = h in 1..maksHari && n in 1..50 && cukup
+    // Gift maupun giveaway: maks 30 hari per orang (sama dengan batas klaim harian), maks 100 orang.
+    val sah = h in 1..GIFT_MAKS_HARI && n in 1..GIFT_MAKS_ORANG && cukup
     val namaPotongan = if (langsung) "Potongan gift" else "Potongan giveaway"
 
     Dialog(
@@ -547,7 +548,7 @@ fun DialogGift(
                     hari,
                     listOf(3, 7, 10, 15, 30),
                 ) { hari = it }
-                if (!langsung) IsianAngka("Jumlah orang", "Atau ketik jumlah orang", orang, listOf(5, 10)) { orang = it }
+                if (!langsung) IsianAngka("Jumlah orang", "Atau ketik jumlah orang", orang, listOf(5, 10, 25, 50, 100)) { orang = it }
 
                 if (!langsung) {
                     OutlinedTextField(

@@ -1018,8 +1018,8 @@ const POTONGAN_GIFT_PER_HARI = 0.5;
 const MENIT_PER_HARI = 1440;
 /** Potongan (hari penuh) untuk [totalHari] hari yang dibagikan. */
 const potonganGiftHari = (totalHari: number): number => Math.ceil(totalHari * POTONGAN_GIFT_PER_HARI);
-const GIFT_MAKS_HARI = 365;
-const GIFT_MAKS_ORANG = 50;
+const GIFT_MAKS_HARI = 30;
+const GIFT_MAKS_ORANG = 100;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
 const GIFT_BERLAKU_HARI = 7;
 /**
