@@ -483,8 +483,8 @@ function siapkanSkemaKyrstal(): Promise<void> {
 
 const KYRSTAL_PER_1000_XP = 100;
 const KYRSTAL_PER_HARI_PREMIUM = 20;
-const HARGA_TARIK = 300;
-const HARGA_TARIK_10 = 2700; // diskon 10%
+const HARGA_TARIK = 100;
+const HARGA_TARIK_10 = 1000;
 const PITY_EPIC = 10; // tiap 10 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
 
 type RaritasBorder = "basic" | "langka" | "super" | "epik" | "legendaris";
@@ -504,8 +504,9 @@ const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
   ["epik", 0.05],
   ["legendaris", 0.01],
 ];
-/** Kyrstal pengganti per border kembar: tarik x1 dan tarik x10. */
+/** Kyrstal pengganti per border kembar, dan batas totalnya dalam sekali tarik x10. */
 const KEMBALI_DUPLIKAT_1 = 50;
+// Harus jauh di bawah HARGA_TARIK_10, supaya koleksi penuh tidak bisa menghasilkan Kyrstal tanpa akhir.
 const KEMBALI_DUPLIKAT_10 = 150;
 const SEMUA_BORDER_GACHA = new Set(Object.values(KOLAM_BORDER).flat());
 const raritasDari = (id: string): RaritasBorder | null =>
@@ -6074,7 +6075,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           const daftar = KOLAM_BORDER[raritas];
           const id = daftar[Math.min(Math.floor(acak() * daftar.length), daftar.length - 1)];
           const baru = !punya.has(id);
-          const kembali = baru || takTerbatas ? 0 : n === 10 ? KEMBALI_DUPLIKAT_10 : KEMBALI_DUPLIKAT_1;
+          const sudahKembali = keluar.reduce((a, h) => a + h.kembali, 0);
+          const kembali = baru || takTerbatas
+            ? 0
+            : n === 10 ? Math.min(KEMBALI_DUPLIKAT_1, KEMBALI_DUPLIKAT_10 - sudahKembali) : KEMBALI_DUPLIKAT_1;
           punya.add(id);
           saldo += kembali;
           await tx`

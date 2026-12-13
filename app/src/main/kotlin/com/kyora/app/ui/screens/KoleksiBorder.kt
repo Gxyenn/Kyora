@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 
 /** Border hasil gacha milik sendiri; ketuk untuk memasang, ketuk lagi untuk melepas. */
 @Composable
-internal fun IsiKoleksiBorder(onDipasang: (String) -> Unit) {
+internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) {
     val repo = KyoraApplication.repo
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<KyrstalInfo?>(null) }
@@ -42,7 +42,7 @@ internal fun IsiKoleksiBorder(onDipasang: (String) -> Unit) {
     var pesan by remember { mutableStateOf<String?>("Memuat…") }
     var sibuk by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(muatUlang) {
         repo.cloud.kyrstalInfo()
             .onSuccess { info = it; terpasang = it.terpasang; pesan = null }
             .onFailure { pesan = it.message ?: "Tidak bisa memuat border" }
@@ -50,7 +50,7 @@ internal fun IsiKoleksiBorder(onDipasang: (String) -> Unit) {
 
     val punya = info?.kolam?.filter { it.dimiliki }.orEmpty()
     if (info != null && punya.isEmpty()) {
-        Text("Belum ada border. Tambang di Toko Kyrstal dulu.", color = KyoraMutedForeground, fontSize = 12.sp)
+        Text("Belum ada border. Summon untuk mengoleksi border.", color = KyoraMutedForeground, fontSize = 12.sp)
     }
     Column(Modifier.fillMaxWidth()) {
         punya.chunked(3).forEach { baris ->

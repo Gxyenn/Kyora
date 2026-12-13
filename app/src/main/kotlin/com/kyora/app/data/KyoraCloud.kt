@@ -424,8 +424,8 @@ class KyoraCloud {
         KyrstalInfo(
             saldo = o.optLong("saldo"),
             takTerbatas = o.optBoolean("tak_terbatas"),
-            hargaTarik = o.optInt("harga_tarik", 300),
-            hargaTarik10 = o.optInt("harga_tarik_10", 2700),
+            hargaTarik = o.optInt("harga_tarik", 100),
+            hargaTarik10 = o.optInt("harga_tarik_10", 1000),
             pitySisa = o.optInt("pity_sisa"),
             pityMaks = o.optInt("pity_maks", 10),
             terpasang = o.optString("terpasang"),

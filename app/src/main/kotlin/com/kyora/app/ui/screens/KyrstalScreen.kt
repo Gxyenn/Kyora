@@ -61,7 +61,6 @@ import com.kyora.app.data.RaritasBorder
 import com.kyora.app.ui.components.BannerGacha
 import com.kyora.app.ui.components.GayaBingkaiAvatar
 import com.kyora.app.ui.components.IkonKyrstal
-import com.kyora.app.ui.components.KapsulKyrstal
 import com.kyora.app.ui.components.KyoraPageTitle
 import com.kyora.app.ui.components.SuaraGacha
 import com.kyora.app.ui.components.UserAvatar
@@ -105,6 +104,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
     var mengisi by remember { mutableStateOf(false) }
     var meledak by remember { mutableStateOf(false) }
     var bukaInfo by remember { mutableStateOf(false) }
+    var muatUlang by remember { mutableStateOf(0) }
     var warnaLedak by remember { mutableStateOf(Color(0xFFDAD6FF)) }
     val context = LocalContext.current
     val suara = remember { SuaraGacha(context) }
@@ -113,7 +113,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
 
     BackHandler(onBack = onBack)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(muatUlang) {
         repo.cloud.kyrstalInfo()
             .onSuccess { info = it; galat = null }
             .onFailure { galat = it.message ?: "Tidak bisa memuat Kyrstal" }
@@ -139,6 +139,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                     delay(600)
                     hasil = r
                     info = info?.copy(saldo = r.saldo, pitySisa = r.pitySisa)
+                    muatUlang++
                 }
                 .onFailure { pesan = it.message ?: "Gagal menarik gacha" }
             mengisi = false
@@ -155,10 +156,9 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
     ) {
         item {
             KyoraPageTitle(
-                title = "Toko Kyrstal",
+                title = "Gacha Border",
                 ringkas = true,
                 onBack = onBack,
-                actions = { if (data != null) KapsulKyrstal(data.saldo, takTerbatas = data.takTerbatas) },
             )
         }
 
@@ -175,6 +175,30 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             return@LazyColumn
         }
 
+        // ── Saldo ───────────────────────────────────────────────────────────────────────────
+        item {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF24164F), Color(0xFF130F2C))), RoundedCornerShape(22.dp))
+                    .border(1.5.dp, Brush.horizontalGradient(listOf(Color(0xFF67E8F9), Color(0xFF8B5CF6), Color(0xFFE879F9))), RoundedCornerShape(22.dp))
+                    .padding(vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IkonKyrstal(38.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (data.takTerbatas) "∞" else formatAngka(data.saldo),
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Black,
+                    )
+                }
+                Text("Kyrstal by Kyora", color = Color(0xFFB9B2E8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
         // ── Banner gacha ────────────────────────────────────────────────────────────────────
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -182,8 +206,22 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                 Spacer(Modifier.height(14.dp))
                 val bebas = data.takTerbatas
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TombolTarik("Tarik x1", false, data.hargaTarik, bebas, (bebas || data.saldo >= data.hargaTarik) && !sibuk, Modifier.weight(1f)) { tarik(1) }
-                    TombolTarik("Tarik x10", true, data.hargaTarik10, bebas, (bebas || data.saldo >= data.hargaTarik10) && !sibuk, Modifier.weight(1f)) { tarik(10) }
+                    TombolTarik("Summon 1x", false, data.hargaTarik, bebas, (bebas || data.saldo >= data.hargaTarik) && !sibuk, Modifier.weight(1f)) { tarik(1) }
+                    TombolTarik("Summon 10x", true, data.hargaTarik10, bebas, (bebas || data.saldo >= data.hargaTarik10) && !sibuk, Modifier.weight(1f)) { tarik(10) }
+                }
+                if (!bebas && data.saldo < data.hargaTarik) {
+                    Text(
+                        "⚡ Kyrstal tidak cukup (butuh minimal ${data.hargaTarik}).",
+                        color = Color(0xFFFFD98A),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .fillMaxWidth()
+                            .background(Color(0xFF3A2A0E), RoundedCornerShape(50))
+                            .border(1.dp, Color(0xFFB7832F), RoundedCornerShape(50))
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                    )
                 }
                 Row(Modifier.padding(top = 6.dp)) {
                     TautanKecil("Info peluang") { bukaInfo = true }
@@ -192,6 +230,27 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                 pesan?.let {
                     Text(it, color = KyoraPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+
+        // ── Koleksi ─────────────────────────────────────────────────────────────────────────
+        item {
+            val jumlah = data.kolam.count { it.dimiliki }
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Koleksi Border", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "$jumlah",
+                        color = Color(0xFF67E8F9),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.background(Color(0x3367E8F9), RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 4.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TautanKecil("Refresh") { muatUlang++ }
+                }
+                IsiKoleksiBorder(muatUlang) { info = info?.copy(terpasang = it) }
             }
         }
     }
@@ -215,8 +274,8 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             }
             Text(
                 "Epik atau lebih dijamin tiap ${data.pityMaks} tarikan (sisa ${data.pitySisa}).\n" +
-                    "Border kembar diganti +${data.peluang.firstOrNull()?.kembali ?: 50} Kyrstal (x1) atau " +
-                    "+${data.peluang.firstOrNull()?.kembali10 ?: 150} per border (x10).\n" +
+                    "Border kembar diganti +${data.peluang.firstOrNull()?.kembali ?: 50} Kyrstal; " +
+                    "sekali summon 10x maksimal +${data.peluang.firstOrNull()?.kembali10 ?: 150}.\n" +
                     "Kyrstal didapat ${data.perLevel} tiap naik level, dan ${data.premiumPerHari} per hari paket Premium.",
                 color = Color(0xFFC9C4F0),
                 fontSize = 11.5.sp,
@@ -383,7 +442,7 @@ private fun TombolTarik(label: String, emas: Boolean, harga: Int, bebas: Boolean
         ) {
             IkonKyrstal(16.dp)
             Spacer(Modifier.width(4.dp))
-            Text(if (bebas) "Gratis" else formatAngka(harga.toLong()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (bebas) "Gratis" else if (harga >= 1000 && harga % 1000 == 0) "${harga / 1000}K" else formatAngka(harga.toLong()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
