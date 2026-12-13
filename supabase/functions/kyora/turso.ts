@@ -77,8 +77,14 @@ const TABEL: Record<string, Tabel> = {
       duration_days: "angka", amount: "angka", created_at: "waktu", decided_at: "waktu",
     },
     kunci: ["id"],
-    // Satu pengguna hanya boleh punya satu transaksi menunggu (menahan kiriman ganda bersamaan).
-    indeks: ["status, created_at DESC", "user_id, created_at DESC", "UNIQUE user_id WHERE status = 'pending'"],
+    // Satu pengguna hanya boleh punya satu transaksi menunggu (menahan kiriman ganda bersamaan),
+    // dan satu checkout hanya boleh menghasilkan satu transaksi (menahan approve ganda).
+    indeks: [
+      "status, created_at DESC",
+      "user_id, created_at DESC",
+      "UNIQUE user_id WHERE status = 'pending'",
+      "UNIQUE checkout_id WHERE checkout_id <> ''",
+    ],
   },
   premium_checkouts: {
     kolom: {
@@ -86,7 +92,16 @@ const TABEL: Record<string, Tabel> = {
       duration_days: "angka", amount: "angka", created_at: "waktu",
     },
     kunci: ["id"],
-    indeks: ["user_id, created_at DESC"],
+    // `amount` diindeks karena webhook DANA mencocokkan pembayaran lewat nominal.
+    indeks: ["user_id, created_at DESC", "amount, created_at DESC"],
+  },
+  premium_payment_log: {
+    kolom: {
+      ...teks("id", "hasil", "checkout_id", "teks"),
+      nominal: "angka", created_at: "waktu",
+    },
+    kunci: ["id"],
+    indeks: ["created_at DESC"],
   },
   premium_gifts: {
     kolom: {

@@ -800,28 +800,41 @@ function cariPaketPremium(id: string) {
 const QRIS_BAWAAN =
   "00020101021226570011ID.DANA.WWW011893600915002409595702090240959570303UMI51440014ID.CO.QRIS.WWW0215ID10265865494990303UMI520489995303360540450005802ID5906Gxyenn6015Kab. Pandeglang610542279621960150011ID.DANA.WWW63043B86";
 
+/**
+ * CRC16-CCITT (0x1021) untuk QRIS. Dihitung atas **byte UTF-8**, bukan karakter JavaScript:
+ * QRIS menyatakan panjang tiap tag dalam byte, jadi nama merchant berhuruf non-ASCII (é, ñ, dsb.)
+ * akan menghasilkan CRC dan panjang tag yang salah bila dihitung per karakter.
+ */
 function crc16Qris(teks: string): string {
+  const bytes = new TextEncoder().encode(teks);
   let crc = 0xffff;
-  for (let i = 0; i < teks.length; i++) {
-    crc ^= teks.charCodeAt(i) << 8;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
     for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
   }
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
 
-/** Pecah string EMV QR menjadi daftar [tag, nilai]; `null` bila formatnya rusak. */
+/**
+ * Pecah string EMV QR menjadi daftar [tag, nilai]; `null` bila formatnya rusak.
+ * Panjang tag dibaca sebagai jumlah **byte** (sesuai spec EMV QR), bukan jumlah karakter.
+ */
 function uraiTlvQris(teks: string): Array<[string, string]> | null {
+  const bytes = new TextEncoder().encode(teks);
+  const dekoder = new TextDecoder();
   const out: Array<[string, string]> = [];
   let i = 0;
-  while (i < teks.length) {
-    if (i + 4 > teks.length) return null;
-    const tag = teks.slice(i, i + 2);
-    const panjang = Number(teks.slice(i + 2, i + 4));
-    if (!/^\d{2}$/.test(tag) || !Number.isInteger(panjang) || teks.slice(i + 2, i + 4).length !== 2) return null;
-    const nilai = teks.slice(i + 4, i + 4 + panjang);
-    if (nilai.length !== panjang) return null;
-    out.push([tag, nilai]);
-    i += 4 + panjang;
+  while (i < bytes.length) {
+    if (i + 4 > bytes.length) return null;
+    const tag = dekoder.decode(bytes.subarray(i, i + 2));
+    const panjangTeks = dekoder.decode(bytes.subarray(i + 2, i + 4));
+    if (!/^\d{2}$/.test(tag) || !/^\d{2}$/.test(panjangTeks)) return null;
+    const panjang = Number(panjangTeks);
+    const mulai = i + 4;
+    const akhir = mulai + panjang;
+    if (akhir > bytes.length) return null;
+    out.push([tag, dekoder.decode(bytes.subarray(mulai, akhir))]);
+    i = akhir;
   }
   return out;
 }
@@ -839,18 +852,31 @@ function periksaQris(mentah: string): { ok: true; merchant: string; kota: string
   return { ok: true, merchant, kota: tlv.find(([t]) => t === "60")?.[1] ?? "" };
 }
 
-/** Ubah QRIS (statis atau dinamis) menjadi QRIS dinamis dengan nominal tertentu. */
+/**
+ * Ubah QRIS (statis atau dinamis) menjadi QRIS dinamis dengan nominal tertentu.
+ *
+ * Semua panjang tag dihitung ulang dalam byte, jadi tag 54 (nominal), 55–57 (petunjuk tip),
+ * dan 58 (kode negara) tetap sah walau panjang nilainya berubah. Tag nominal lama dibuang lebih
+ * dulu supaya tidak ada sisa nominal dari QRIS sebelumnya. Petunjuk tip (55/56/57) juga dibuang:
+ * nominal sudah pasti, dan kalau pembeli menambah tip, uang yang masuk tidak lagi sama dengan
+ * nominal transaksi sehingga pencocokan otomatis akan menolaknya.
+ */
 function qrisDenganNominal(dasar: string, nominal: number): string {
   const tlv = uraiTlvQris(dasar.trim());
   if (!tlv) throw new Error("QRIS dasar rusak");
   const jumlah = String(Math.max(1, Math.floor(nominal)));
+  const dibuang = new Set(["54", "55", "56", "57", "63"]);
   const bersih = tlv
-    .filter(([t]) => t !== "54" && t !== "63")
+    .filter(([t]) => !dibuang.has(t))
     .map(([t, v]): [string, string] => (t === "01" ? [t, "12"] : [t, v]));
   const posisi = bersih.findIndex(([t]) => t === "53");
   const sisip = posisi >= 0 ? posisi + 1 : bersih.findIndex(([t]) => Number(t) > 54);
   bersih.splice(sisip < 0 ? bersih.length : sisip, 0, ["54", jumlah]);
-  const badan = bersih.map(([t, v]) => `${t}${String(v.length).padStart(2, "0")}${v}`).join("") + "6304";
+  const badan = bersih.map(([t, v]) => {
+    const panjang = new TextEncoder().encode(v).length;
+    if (panjang > 99) throw new Error(`Nilai tag ${t} QRIS terlalu panjang (${panjang} byte, maksimal 99)`);
+    return `${t}${String(panjang).padStart(2, "0")}${v}`;
+  }).join("") + "6304";
   return badan + crc16Qris(badan);
 }
 
@@ -1149,35 +1175,117 @@ async function buatCheckoutUnik(userId: string, pkg: (typeof PREMIUM_PACKAGES)[n
   throw new Error("Nominal pembayaran sedang penuh, coba lagi sebentar");
 }
 
-/** Ambil nominal dari teks notifikasi; `null` bila bukan uang masuk atau nominalnya meragukan. */
-function nominalNotifDana(teks: string): number | null {
-  if (!/(menerima|diterima|masuk|pembayaran)/i.test(teks)) return null;
-  const semua = [...teks.matchAll(/Rp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)/gi)].map((m) => Number(m[1].replaceAll(".", "")));
-  const unik = [...new Set(semua)];
-  return unik.length === 1 ? unik[0] : null;
+/** Kata yang menandakan uang **masuk**. Notifikasi pembayaran keluar tidak boleh memicu Premium. */
+const DANA_MASUK = /(menerima|diterima|uang masuk|dana masuk|top\s?up|saldo masuk)/i;
+/** Kata yang menandakan uang **keluar** (pembayaran kita sendiri) — notifikasi seperti ini ditolak. */
+const DANA_KELUAR = /(membayar|dibayarkan|pembayaran ke|transfer ke|mengirim|dikirim ke|dana keluar|berhasil dibayar)/i;
+
+/**
+ * Ambil SEMUA nominal Rupiah dari teks notifikasi, urut kemunculan.
+ *
+ * Notifikasi DANA Bisnis biasanya memuat dua angka: nominal masuk dan sisa saldo. Karena itu
+ * fungsi ini mengembalikan daftar (bukan satu angka), lalu pemanggil mencocokkannya satu per satu
+ * dengan checkout yang masih terbuka — nominal checkout memang unik, jadi angka saldo tidak akan
+ * pernah cocok. Teks yang bukan uang masuk mengembalikan daftar kosong.
+ */
+function nominalNotifDana(teks: string): number[] {
+  const t = teks.trim();
+  if (!t || !DANA_MASUK.test(t) || DANA_KELUAR.test(t)) return [];
+  const hasil: number[] = [];
+  for (const m of t.matchAll(/Rp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)/gi)) {
+    const n = Number(m[1].replaceAll(".", ""));
+    if (Number.isFinite(n) && n > 0 && !hasil.includes(n)) hasil.push(n);
+  }
+  return hasil;
 }
 
-/** Cocokkan pembayaran dengan checkout, lalu aktifkan Premium lewat jalur approve yang sama. */
-async function lunasiOtomatis(amount: number): Promise<"aktif" | "tidak-cocok"> {
+/**
+ * Ambil teks notifikasi dari body webhook. Body boleh teks biasa (judul + isi notifikasi) atau
+ * JSON (mis. `{ title, text }` dari MacroDroid). Body yang tidak bisa dibaca TIDAK melempar galat
+ * 500 — teks mentahnya dipakai apa adanya, dan bila kosong pemanggil menjawab 400.
+ */
+function teksNotifDana(mentah: string): string {
+  const isi = mentah.trim();
+  if (!isi) return "";
+  if (isi.startsWith("{") || isi.startsWith("[")) {
+    try {
+      const obj = JSON.parse(isi) as Record<string, unknown>;
+      const kumpulan: string[] = [];
+      const tambah = (v: unknown) => {
+        if (typeof v === "string" && v.trim()) kumpulan.push(v.trim());
+        else if (v && typeof v === "object") {
+          for (const isiObj of Object.values(v as Record<string, unknown>)) tambah(isiObj);
+        }
+      };
+      for (const kunci of ["title", "text", "body", "message", "notification", "data"]) tambah(obj[kunci]);
+      if (kumpulan.length) return kumpulan.join(" \n ").slice(0, 1000);
+    } catch {
+      // Bukan JSON sah: pakai teks mentahnya.
+    }
+  }
+  return isi.slice(0, 1000);
+}
+
+type HasilLunasi = "aktif" | "tidak-cocok" | "kedaluwarsa";
+type Checkout = { id: string; user_id: string; package_id: string; package_name: string; duration_days: number };
+
+/**
+ * Catat notifikasi DANA ke `premium_payment_log` (audit). Kegagalan mencatat tidak boleh
+ * menggagalkan pembayaran, jadi semuanya ditangkap.
+ */
+async function catatNotifDana(
+  nominal: number[],
+  hasil: HasilLunasi,
+  checkoutId: string,
+  teks: string,
+): Promise<void> {
+  try {
+    await tursoWajib().sql([{
+      sql: `INSERT INTO premium_payment_log (id, nominal, hasil, checkout_id, teks, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)`,
+      args: [
+        crypto.randomUUID(),
+        nominal[0] ?? 0,
+        hasil,
+        checkoutId,
+        teks.slice(0, 300),
+        new Date().toISOString(),
+      ],
+    }]);
+  } catch (e) {
+    console.error("[kyora] gagal mencatat notifikasi DANA:", (e as Error).message);
+  }
+}
+
+/**
+ * Satu-satunya pintu approval transaksi Premium.
+ *
+ * Webhook DANA dan approve manual (bila nanti dipakai lagi) WAJIB lewat sini supaya keputusan
+ * "baru saja di-approve" hanya benar untuk satu pemanggil: `putuskanPremium` memakai satu
+ * pernyataan `UPDATE ... WHERE status = 'pending' RETURNING`, jadi pemanggil kedua mendapat
+ * `sudah` (bukan menambah masa aktif dua kali).
+ */
+async function setujuiTransaksi(requestId: string, oleh: string): Promise<"ok" | "sudah" | "tidak-ada"> {
+  return await putuskanPremium(requestId, true, "", oleh);
+}
+
+/** Buat transaksi dari checkout yang sudah diklaim, lalu setujui lewat [setujuiTransaksi]. */
+async function aktifkanDariCheckout(co: Checkout, amount: number): Promise<void> {
   const t = tursoWajib();
-  const batas = new Date(Date.now() - BAYAR_BERLAKU_MS).toISOString();
-  const [[co]] = await t.sql([{
-    sql: `UPDATE premium_checkouts SET status = 'paid'
-           WHERE amount = ? AND status = 'created' AND created_at >= ?
-       RETURNING id, user_id, package_id, package_name, duration_days`,
-    args: [amount, batas],
-  }]);
-  if (!co) return "tidak-cocok";
   const id = crypto.randomUUID();
   try {
     await t.sql([
       {
         // Status 'otomatis' sesaat agar tidak bentrok dengan indeks "satu pending per pengguna".
+        // `checkout_id` unik: satu checkout hanya bisa menghasilkan satu transaksi.
         sql: `INSERT INTO premium_requests
                 (id, user_id, proof_url, note, package_id, package_name, duration_days, amount,
                  status, rejection_reason, decided_by, checkout_id, created_at)
               VALUES (?, ?, '', 'Otomatis DANA', ?, ?, ?, ?, 'otomatis', '', '', ?, ?)`,
-        args: [id, co.user_id, co.package_id, co.package_name, co.duration_days, amount, co.id, new Date().toISOString()],
+        args: [
+          id, co.user_id, co.package_id, co.package_name, co.duration_days, amount, co.id,
+          new Date().toISOString(),
+        ],
       },
       // Sisa pengajuan manual dari versi lama ditutup.
       {
@@ -1187,15 +1295,64 @@ async function lunasiOtomatis(amount: number): Promise<"aktif" | "tidak-cocok"> 
       },
       { sql: "UPDATE premium_requests SET status = 'pending' WHERE id = ?", args: [id] },
     ]);
-    if ((await putuskanPremium(id, true, "", "auto-dana")) !== "ok") throw new Error("Gagal memutuskan transaksi");
+    if ((await setujuiTransaksi(id, "auto-dana")) !== "ok") throw new Error("Gagal memutuskan transaksi");
   } catch (e) {
+    // Hanya transaksi yang BELUM disetujui yang dibatalkan. Bila `putuskanPremium` sempat
+    // menyetujui (mis. pengguna sudah dapat Premium) lalu langkah berikutnya gagal, riwayat dan
+    // Premium-nya jangan dihapus — checkout tetap 'paid' supaya tidak diproses dua kali.
     await t.sql([
-      { sql: "DELETE FROM premium_requests WHERE id = ?", args: [id] },
-      { sql: "UPDATE premium_checkouts SET status = 'created' WHERE id = ?", args: [co.id] },
-    ]);
+      { sql: "DELETE FROM premium_requests WHERE id = ? AND status IN ('otomatis', 'pending')", args: [id] },
+      {
+        sql: `UPDATE premium_checkouts SET status = 'created'
+               WHERE id = ? AND NOT EXISTS (SELECT 1 FROM premium_requests WHERE checkout_id = ?)`,
+        args: [co.id, co.id],
+      },
+    ]).catch(() => {});
     throw e;
   }
-  return "aktif";
+}
+
+/**
+ * Cocokkan pembayaran dengan checkout, lalu aktifkan Premium.
+ *
+ * Urutan sengaja: klaim checkout dulu (UPDATE bersyarat `status = 'created'`, satu baris saja)
+ * supaya dua notifikasi bersamaan tidak pernah memberi Premium dua kali. Bila proses mati di
+ * tengah jalan, checkout tertinggal 'paid' tanpa transaksi; [lunasiOtomatis] menyelesaikannya
+ * saat notifikasi yang sama datang lagi (idempoten lewat `checkout_id` unik).
+ */
+async function lunasiOtomatis(amount: number): Promise<HasilLunasi> {
+  const t = tursoWajib();
+  const batas = new Date(Date.now() - BAYAR_BERLAKU_MS).toISOString();
+  const [[co]] = await t.sql([{
+    sql: `UPDATE premium_checkouts SET status = 'paid'
+           WHERE amount = ? AND status = 'created' AND created_at >= ?
+       RETURNING id, user_id, package_id, package_name, duration_days`,
+    args: [amount, batas],
+  }]);
+  if (co) {
+    await aktifkanDariCheckout(co as Checkout, amount);
+    return "aktif";
+  }
+  // Pemulihan: checkout sudah 'paid' tetapi transaksinya belum ada (proses mati di tengah).
+  const [tertunda] = await t.sql([{
+    sql: `SELECT c.id, c.user_id, c.package_id, c.package_name, c.duration_days
+            FROM premium_checkouts c
+           WHERE c.amount = ? AND c.status = 'paid' AND c.created_at >= ?
+             AND NOT EXISTS (SELECT 1 FROM premium_requests r WHERE r.checkout_id = c.id)
+           ORDER BY c.created_at DESC LIMIT 1`,
+    args: [amount, batas],
+  }]);
+  if (tertunda[0]) {
+    await aktifkanDariCheckout(tertunda[0] as unknown as Checkout, amount);
+    return "aktif";
+  }
+  // Nominal cocok dengan checkout yang sudah lewat batas waktu: jangan di-approve, cukup dilaporkan.
+  const [lewat] = await t.sql([{
+    sql: `SELECT id FROM premium_checkouts
+           WHERE amount = ? AND status = 'created' AND created_at < ? AND created_at >= ? LIMIT 1`,
+    args: [amount, batas, new Date(Date.now() - 24 * 3600 * 1000).toISOString()],
+  }]);
+  return lewat.length ? "kedaluwarsa" : "tidak-cocok";
 }
 
 /** Riwayat yang dihapus dari Panel Transaksi hanya disembunyikan: data bonus & peringkat tetap utuh. */
@@ -4359,22 +4516,18 @@ async function sha256Hex(teks: string): Promise<string> {
   return keHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(teks)));
 }
 
-async function hmacHex(kunci: string, teks: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(kunci),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return keHex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(teks)));
-}
-
-/** Perbandingan string dengan waktu tetap — cukup untuk rahasia berukuran pendek. */
-function samaAman(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+/**
+ * Perbandingan rahasia dengan waktu tetap.
+ *
+ * `crypto.subtle.timingSafeEqual` tidak tersedia di Deno, jadi dipakai XOR atas byte. Kedua
+ * nilai di-hash SHA-256 dulu supaya panjangnya SELALU sama (panjang rahasia tidak bocor lewat
+ * lama pembandingan) dan perulangan XOR berjalan atas jumlah byte yang tetap.
+ */
+async function samaAmanRahasia(a: string, b: string): Promise<boolean> {
+  if (!a || !b) return false;
+  const [ha, hb] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
   let beda = 0;
-  for (let i = 0; i < a.length; i++) beda |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < ha.length; i++) beda |= ha.charCodeAt(i) ^ hb.charCodeAt(i);
   return beda === 0;
 }
 
@@ -8443,22 +8596,55 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
     }
 
-    /** Buat sesi pembayaran QRIS dinamis sesuai paket yang dipilih. */
+    /**
+     * Webhook pembayaran otomatis DANA (notifikasi DANA Bisnis dari MacroDroid). Khusus server.
+     *
+     * Autentikasi: header `x-device-secret` harus sama dengan `DANA_WEBHOOK_SECRET`. Secret
+     * kosong berarti endpoint MENOLAK semua (503) — tidak pernah ada mode "izinkan semua".
+     * Pembandingan memakai XOR waktu tetap ([samaAmanRahasia]), bukan `===`.
+     * Body boleh teks biasa atau JSON; body yang tidak bisa dibaca dijawab 400, bukan 500.
+     *
+     * Idempoten: satu checkout hanya bisa dilunasi sekali (`UPDATE ... WHERE status = 'created'`
+     * + `checkout_id` unik di `premium_requests`). Notifikasi ganda tidak menambah Premium dua kali.
+     */
     if (path === "/webhook/dana" && method === "POST") {
       if (!DANA_WEBHOOK_SECRET) return fail(503, "Isi secret DANA_WEBHOOK_SECRET");
-      if (!samaAman(req.headers.get("x-device-secret") ?? "", DANA_WEBHOOK_SECRET)) {
+      const dikirim = (req.headers.get("x-device-secret") ?? "").trim();
+      if (!dikirim || !(await samaAmanRahasia(dikirim, DANA_WEBHOOK_SECRET))) {
         return fail(401, "Secret tidak sah");
       }
-      // Isi berupa teks biasa (judul + isi notifikasi), supaya tidak rusak oleh tanda kutip.
-      const teks = (await req.text()).slice(0, 1000);
-      const amount = nominalNotifDana(teks);
-      if (amount === null) {
-        console.warn("[kyora] notifikasi DANA diabaikan:", teks);
+      let teks = "";
+      try {
+        teks = teksNotifDana(await req.text());
+      } catch {
+        return fail(400, "Body webhook tidak bisa dibaca");
+      }
+      if (!teks) return fail(400, "Body webhook kosong");
+      const nominal = nominalNotifDana(teks);
+      if (!nominal.length) {
+        console.warn("[kyora] notifikasi DANA diabaikan (bukan uang masuk):", teks);
+        await catatNotifDana([], "tidak-cocok", "", teks);
         return ok({ status: "diabaikan" });
       }
       await siapkanSkemaPremium();
-      const status = await lunasiOtomatis(amount);
-      if (status === "tidak-cocok") console.warn("[kyora] pembayaran DANA tanpa checkout:", amount);
+      let status: HasilLunasi = "tidak-cocok";
+      let amount = nominal[0];
+      for (const n of nominal) {
+        const hasil = await lunasiOtomatis(n);
+        if (hasil === "aktif") {
+          status = "aktif";
+          amount = n;
+          break;
+        }
+        if (hasil === "kedaluwarsa" && status === "tidak-cocok") {
+          status = "kedaluwarsa";
+          amount = n;
+        }
+      }
+      await catatNotifDana(nominal, status, "", teks);
+      if (status !== "aktif") {
+        console.warn(`[kyora] pembayaran DANA ${status}:`, nominal.join(", "));
+      }
       return ok({ status, amount });
     }
 
