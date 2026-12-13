@@ -98,7 +98,7 @@ async function impor(berkas: string) {
     } else if (o.t === "baris") {
       if (o.tabel !== tabelAntrean) { await kosongkan(); tabelAntrean = o.tabel; }
       antrean.push({
-        sql: `INSERT OR REPLACE INTO ${q(o.tabel)} VALUES (${o.v.map(() => "?").join(",")})`,
+        sql: `INSERT OR IGNORE INTO ${q(o.tabel)} VALUES (${o.v.map(() => "?").join(",")})`,
         args: o.v,
       });
       if (antrean.length >= 200) await kosongkan();

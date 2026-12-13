@@ -25,6 +25,7 @@ case "${1:-}" in
     echo "1/2  Menyalin dari Turso lama ke VPS ($BACKUP_DIR/$F) ..."
     jalankan ekspor "$F"
     export DB_URL="http://sqld:8080" DB_TOKEN="lokal"
+    jalankan ekspor "sqld-sebelum-pindah-$(date +%Y%m%d-%H%M%S).jsonl"
     echo "2/2  Memasukkan ke sqld di VPS ..."
     jalankan impor "$F"
     ;;

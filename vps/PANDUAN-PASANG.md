@@ -98,6 +98,12 @@ tidak diduplikasi.
    menjadi `https://alamatmu/functions/v1/kyora`, lalu build ulang APK
 3. Punya domain + HTTPS? `./pasang.sh --domain https://api.domainkamu.com`
 
+## Database: aman, hanya menyalin
+
+- `./migrasi.sh` menerapkan skema dengan urutan benar; database berisi data dicadangkan dulu ke `~/backup`. Otomatis dipanggil `pasang.sh`.
+- `./pulihkan.sh <dump>` memulihkan ke database salinan. Database aktif baru diganti setelah kamu setuju; yang lama tetap disimpan sebagai `kyora_lama_<waktu>`.
+- Kembali ke database lama: `docker compose stop kyora postgrest cron`, lalu di `psql -d template1` ganti nama `postgres` menjadi nama lain dan `kyora_lama_<waktu>` menjadi `postgres`, lalu `docker compose up -d`.
+
 ## 7. Kalau gagal
 
 Script berhenti dengan pesan spesifik dan **tidak menghapus apa pun**. Yang paling sering:

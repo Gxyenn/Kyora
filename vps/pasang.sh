@@ -104,8 +104,8 @@ while [ $# -gt 0 ]; do
     --skip-restore)   LEWATI_PULIHKAN=1 ;;
     --skip-build)     LEWATI_BUILD=1 ;;
     --domain)         DOMAIN="${2:-}"; shift ;;
-    --dump)           DUMP="${2:-}"; shift ;;
-    --env-file)       ENV_FILE="${2:-}"; shift ;;
+    --dump)           DUMP="$(realpath -m -- "${2:-}")"; shift ;;
+    --env-file)       ENV_FILE="$(realpath -m -- "${2:-}")"; shift ;;
     *)                mati "Pilihan tidak dikenal: $1 (coba --help)" ;;
   esac
   shift
@@ -138,16 +138,17 @@ PY
     printf '%s=%s\n' "$k" "$v" >> "$ENV_FILE"
   fi
 }
-env_paksa() { # env_paksa KUNCI NILAI → selalu timpa
-  local k="$1" v="$2"
+env_paksa() { # env_paksa KUNCI NILAI → selalu timpa; nilai ditulis apa adanya (tanpa sed)
+  local k="$1" v="$2" tmp
   [ -z "$v" ] && return 0
-  if grep -qE "^# ?${k}=" "$ENV_FILE" 2>/dev/null; then
-    sed -i "s|^# \{0,1\}${k}=.*|${k}=${v}|" "$ENV_FILE"
-  elif grep -qE "^${k}=" "$ENV_FILE" 2>/dev/null; then
-    sed -i "s|^${k}=.*|${k}=${v}|" "$ENV_FILE"
-  else
-    printf '%s=%s\n' "$k" "$v" >> "$ENV_FILE"
-  fi
+  tmp=$(mktemp "$ENV_FILE.XXXXXX")
+  K="$k" V="$v" awk '
+    BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
+    index($0, k "=") == 1 || index($0, "# " k "=") == 1 { if (!ada) print k "=" v; ada = 1; next }
+    { print }
+    END { if (!ada) print k "=" v }
+  ' "$ENV_FILE" > "$tmp"
+  mv "$tmp" "$ENV_FILE"
 }
 
 # ---------------------------------------------------------------- docker pakai --
@@ -275,6 +276,16 @@ pasang_docker() {
 siapkan_env() {
   info "Menyiapkan berkas konfigurasi .env"
 
+  # docker compose & siapkan.sh selalu membaca vps/.env: salin, jangan timpa.
+  if [ "$ENV_FILE" != "$DIR_SCRIPT/.env" ]; then
+    [ -f "$ENV_FILE" ] || mati "Berkas env tidak ditemukan: $ENV_FILE"
+    if [ -f "$DIR_SCRIPT/.env" ] && ! cmp -s "$ENV_FILE" "$DIR_SCRIPT/.env"; then
+      mati "$DIR_SCRIPT/.env sudah ada dan isinya berbeda. Gabungkan manual dulu."
+    fi
+    cp "$ENV_FILE" "$DIR_SCRIPT/.env"
+    ENV_FILE="$DIR_SCRIPT/.env"
+  fi
+
   if [ ! -f "$ENV_FILE" ]; then
     if [ -f "$DIR_SCRIPT/.env.example" ]; then
       cp "$DIR_SCRIPT/.env.example" "$ENV_FILE"
@@ -324,9 +335,9 @@ wizard_rahasia() {
   if [ -z "$(env_ambil FIREBASE_PRIVATE_KEY)" ]; then
     tanya v "FIREBASE_PRIVATE_KEY (tempel satu baris, biarkan \\n apa adanya)" ""
     if [ -n "$v" ]; then
-      # Simpan dengan kutip tunggal supaya \n tidak diubah shell/compose.
-      sed -i "s|^# \{0,1\}FIREBASE_PRIVATE_KEY=.*|FIREBASE_PRIVATE_KEY='${v}'|" "$ENV_FILE" 2>/dev/null || \
-        printf "FIREBASE_PRIVATE_KEY='%s'\n" "$v" >> "$ENV_FILE"
+      # Kutip tunggal supaya \n tidak diubah shell/compose.
+      v="${v#[\"\']}"; v="${v%[\"\']}"
+      env_paksa FIREBASE_PRIVATE_KEY "'${v}'"
     fi
   fi
 
@@ -368,8 +379,13 @@ pulihkan_data() {
   tunggu_service db
 
   [ -f "$DIR_SCRIPT/pulihkan.sh" ] || mati "pulihkan.sh tidak ditemukan."
-  bash "$DIR_SCRIPT/pulihkan.sh" "$DUMP"
-  ok "Data lama dipulihkan"
+  local kode=0
+  YA="$JAWAB_SEMUA" bash "$DIR_SCRIPT/pulihkan.sh" "$DUMP" || kode=$?
+  case "$kode" in
+    0) ok "Data lama dipulihkan" ;;
+    3) ingat "Hasil pemulihan tidak diaktifkan; lanjut dengan database yang sekarang." ;;
+    *) mati "Pemulihan gagal. Database aktif tidak berubah." ;;
+  esac
 }
 
 # ================================================================ 5. jalan =====
@@ -395,6 +411,10 @@ nyalakan() {
   info "Menyalakan database dan lapisan data"
   dc up -d db
   tunggu_service db
+
+  info "Menerapkan skema database"
+  if [ -n "$DOCKER_SUDO" ]; then export PSQL="sudo docker compose exec -T db psql -U postgres" PG_DUMP="sudo docker compose exec -T db pg_dump -U postgres"; fi
+  bash "$DIR_SCRIPT/migrasi.sh" || mati "Skema gagal diterapkan. Baca pesan di atas; cadangan ada di ~/backup."
 
   local daftar
   daftar=$(dc config --services 2>/dev/null || true)
@@ -511,6 +531,7 @@ ringkasan() {
 # ===================================================================== utama ==
 utama() {
   banner
+  cd "$DIR_SCRIPT"   # docker compose harus dijalankan dari folder vps/
   cek_prasyarat
   pasang_docker
   siapkan_env

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Menerapkan skema database Kyora dengan urutan yang benar.
+#   ./migrasi.sh              → database utama (postgres)
+#   ./migrasi.sh nama_db      → database lain (dipakai pulihkan.sh untuk uji coba)
+# Berkas yang sudah diterapkan dicatat dan tidak dijalankan lagi. Setiap berkas = satu transaksi:
+# kalau gagal, berkas itu dibatalkan utuh. Database berisi data dicadangkan dulu.
+set -euo pipefail
+cd "$(dirname "$0")"
+DB="${1:-postgres}"
+# PSQL bisa ditimpa untuk pengujian tanpa Docker.
+PSQL="${PSQL:-docker compose exec -T db psql -U postgres}"
+q() { $PSQL -d "$DB" -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+# Urutan berdasarkan ketergantungan, BUKAN nama berkas. Migrasi baru wajib ditambahkan di sini.
+M=../supabase/migrations
+BERKAS=(../backend/schema.sql)
+for n in 20260926_kyora_v2 20260928_kyora_reply_push_pinned 20260929_kyora_avatar_owner \
+  20261007_kyora_public_id 20261203_kyora_profile_background 20261203_kyora_background_media \
+  20261203_kyora_background_transform 20261203_kyora_public_id_berurutan \
+  20261203_kyora_staff_requests 20261206_kyora_saweria_donations 20261206_kyora_donation_link \
+  20261206_kyora_user_xp 20261207_kyora_donation_setting 20261207_kyora_leader_rank \
+  20261208_kyora_affinity 20261208_kyora_edit_pesan 20261208_kyora_schema_sync \
+  20261006_kyora_skip_durasi 20261209_kyora_friendships 20261210_kyora_comment_likes \
+  20261210_kyora_poll_votes 20261211_kyora_premium_trx 20261211_kyora_profile_cooldown \
+  20261213_kyora_giveaway_rank 20261213_kyora_premium_tag_style 20261214_kyora_kyrstal \
+  20261215_kyora_premium_pembayaran; do BERKAS+=("$M/$n.sql"); done
+
+for f in "$M"/*.sql; do
+  printf '%s\n' "${BERKAS[@]}" | grep -qxF "$f" || { echo "Migrasi belum masuk daftar urutan: $f"; exit 1; }
+done
+
+q -c "CREATE SCHEMA IF NOT EXISTS kyora_infra;
+      CREATE TABLE IF NOT EXISTS kyora_infra.migrasi (nama text PRIMARY KEY, waktu timestamptz NOT NULL DEFAULT now());"
+
+sudah=$(q -Atc "SELECT nama FROM kyora_infra.migrasi")
+tertunda=()
+for f in "${BERKAS[@]}"; do
+  grep -qxF "$(basename "$f")" <<<"$sudah" || tertunda+=("$f")
+done
+[ ${#tertunda[@]} -gt 0 ] || { echo "Skema sudah terbaru."; exit 0; }
+
+# Data lama (mis. hasil pulihkan dump) sudah punya ID publik: jangan dinomori ulang.
+if [ -n "$(q -Atc "SELECT to_regprocedure('public.kyora_next_public_id()')")" ]; then
+  for n in 20261007_kyora_public_id.sql 20261203_kyora_public_id_berurutan.sql; do
+    q -c "INSERT INTO kyora_infra.migrasi(nama) VALUES ('$n') ON CONFLICT DO NOTHING"
+  done
+  sisa=()
+  for f in "${tertunda[@]}"; do case "$f" in *_public_id*) ;; *) sisa+=("$f") ;; esac; done
+  tertunda=("${sisa[@]}")
+fi
+
+if [ "$DB" = postgres ] && [ -n "$(q -Atc "SELECT to_regclass('public.users')")" ]; then
+  dir="${BACKUP_DIR:-$HOME/backup}"; mkdir -p "$dir"
+  cad="$dir/sebelum-migrasi-$(date +%Y%m%d-%H%M%S).dump"
+  ${PG_DUMP:-docker compose exec -T db pg_dump -U postgres} -d "$DB" -Fc > "$cad"
+  [ -s "$cad" ] || { echo "Cadangan gagal, migrasi dibatalkan."; exit 1; }
+  echo "Cadangan sebelum migrasi: $cad"
+fi
+
+for f in "${tertunda[@]}"; do
+  n=$(basename "$f")
+  echo "  menerapkan $n"
+  { cat "$f"; printf "\n;\nINSERT INTO kyora_infra.migrasi(nama) VALUES ('%s') ON CONFLICT DO NOTHING;\n" "$n"; } \
+    | q -1 -f - >/dev/null || { echo "GAGAL pada $n — berkas ini dibatalkan utuh."; exit 1; }
+done
+q -c "NOTIFY pgrst, 'reload schema'"
+echo "Skema siap."

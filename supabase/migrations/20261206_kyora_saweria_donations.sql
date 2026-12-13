@@ -43,6 +43,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.saweria_donations TO service_role
 --  mengurutkan total terbesar, memberi peringkat, dan membatasi 100 baris.
 --  Donatur dipetakan ke akun Kyora bila nama/username/email-nya cocok (opsional).
 -- --------------------------------------------------------------------------------------------
+-- Tipe kembalian berubah di migrasi berikutnya; hapus fungsi (bukan data) supaya bisa diulang.
+DROP FUNCTION IF EXISTS public.kyora_donation_leaderboard(text);
 CREATE OR REPLACE FUNCTION public.kyora_donation_leaderboard(p_period text DEFAULT 'all')
 RETURNS TABLE (
   rank             bigint,
