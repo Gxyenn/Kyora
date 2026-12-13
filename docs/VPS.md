@@ -8,7 +8,23 @@ APK ──► Caddy (:80/:443) ──► kyora (Deno) ──► PostgREST ──
                                    └────────► sqld (pengganti Turso)
 ```
 
-Semua berkas ada di folder `vps/`. Urutan kerja:
+Semua berkas ada di folder `vps/`.
+
+## Cara cepat (satu perintah)
+
+Semua langkah di bawah sudah otomatis lewat `vps/pasang.sh` — cek prasyarat, pasang Docker,
+buat `.env`, tanya secret, pulihkan dump, build & nyalakan, uji `/health`, pasang backup harian:
+
+```bash
+cd Kyora/vps
+chmod +x pasang.sh
+./pasang.sh --domain http://IP_VPS
+```
+
+Idempoten (aman diulang). Tanpa `--dump` database tetap kosong — script memberi peringatan
+dan minta konfirmasi. Rincian & pemecahan masalah: `vps/PANDUAN-PASANG.md`.
+
+## Urutan manual (bila ingin kendali per langkah)
 
 1. **Pasang Docker** di VPS: `curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker $USER` (logout-login lagi).
 2. **Clone** repo (branch `server-vps`) dan masuk ke `vps/`.
