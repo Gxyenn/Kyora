@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,11 +28,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +59,33 @@ private fun bentuk(titik: List<Offset>) = Path().apply {
 private fun DrawScope.kilau(c: Offset, r: Float, warna: Color) {
     drawLine(warna, Offset(c.x - r, c.y), Offset(c.x + r, c.y), r * 0.22f, StrokeCap.Round)
     drawLine(warna, Offset(c.x, c.y - r), Offset(c.x, c.y + r), r * 0.22f, StrokeCap.Round)
+}
+
+/** Latar gua: stalaktit di atas dan rumpun kristal menyala di kiri-kanan bawah. */
+private fun DrawScope.guaKristal(waktu: Float) {
+    val w = size.width
+    val h = size.height
+    for (i in 0 until 11) {
+        val x = w * i / 10f
+        val panjang = h * (0.05f + 0.09f * ((i * 0.618f) % 1f))
+        drawPath(bentuk(listOf(Offset(x - w * 0.07f, 0f), Offset(x + w * 0.07f, 0f), Offset(x, panjang))), Color(0xFF1D1745))
+    }
+    val warna = listOf(Color(0xFF67E8F9), Color(0xFFA78BFA), Color(0xFFE879F9))
+    for (sisi in listOf(0f, 1f)) {
+        val arahSisi = if (sisi == 0f) 1f else -1f
+        for (i in 0 until 4) {
+            val dasar = Offset(w * sisi + arahSisi * w * (0.02f + i * 0.055f), h * 1.02f)
+            val tinggi = h * (0.30f - i * 0.045f)
+            val ujung = dasar + Offset(arahSisi * w * (0.07f - i * 0.025f), -tinggi)
+            val nyala = 0.55f + 0.3f * sin(waktu * 2f + i * 1.7f + sisi * 3f)
+            val c = warna[(i + sisi.toInt()) % 3]
+            drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.3f * nyala), Color.Transparent), ujung, h * 0.13f), h * 0.13f, ujung)
+            drawPath(
+                bentuk(listOf(dasar + Offset(-w * 0.04f, 0f), ujung, dasar + Offset(w * 0.04f, 0f))),
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = nyala), c.copy(alpha = 0.75f), Color(0xFF2E1065)), ujung.y, dasar.y),
+            )
+        }
+    }
 }
 
 /** Bongkahan batu berisi Kyrstal; [retak] 0..1. */
@@ -104,7 +134,7 @@ private fun DrawScope.beliung(poros: Offset, h: Float, sudut: Float) {
  * tiap beliung menghantam selama mengisi, supaya suaranya pas dengan gerakan.
  */
 @Composable
-fun BannerGacha(mengisi: Boolean, meledak: Boolean, onPukul: () -> Unit, modifier: Modifier = Modifier) {
+fun BannerGacha(mengisi: Boolean, meledak: Boolean, onPukul: () -> Unit, warnaLedak: Color = Terang, modifier: Modifier = Modifier) {
     var waktu by remember { mutableStateOf(0f) }
     var ayun by remember { mutableStateOf(0.35f) }
     val sedangMengisi by rememberUpdatedState(mengisi)
@@ -130,7 +160,14 @@ fun BannerGacha(mengisi: Boolean, meledak: Boolean, onPukul: () -> Unit, modifie
         if (meledak) ledak.animateTo(1f, tween(650, easing = LinearEasing)) else ledak.snapTo(0f)
     }
 
-    Box(modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(24.dp)).background(Gelap)) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(360.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF07122F), Gelap, Color(0xFF3A1463))))
+            .border(2.dp, Brush.linearGradient(listOf(Emas, Color(0xFF8B5CF6), Color(0xFF67E8F9), Emas)), RoundedCornerShape(26.dp)),
+    ) {
         Canvas(Modifier.matchParentSize()) {
             val h = size.height
             val d = daya.value
@@ -144,6 +181,7 @@ fun BannerGacha(mengisi: Boolean, meledak: Boolean, onPukul: () -> Unit, modifie
                 val a = i * TAU / 14 + waktu * (0.15f + d * 1.6f)
                 drawPath(bentuk(listOf(c, c + arah(a, size.width), c + arah(a + 0.12f, size.width))), Ungu.copy(alpha = 0.07f + 0.1f * d))
             }
+            guaKristal(waktu)
             // Debu kristal naik.
             for (i in 0 until 22) {
                 val naik = (waktu * (0.06f + 0.02f * (i % 4)) + i * 0.137f) % 1f
@@ -191,18 +229,36 @@ fun BannerGacha(mengisi: Boolean, meledak: Boolean, onPukul: () -> Unit, modifie
                     val a = i * 2.4f
                     val pusat = c + arah(a, size.width * 0.7f * l * (0.5f + (i % 5) * 0.14f))
                     val s = h * 0.035f * (1f - l)
-                    drawPath(bentuk(listOf(pusat + arah(a, s * 1.8f), pusat + arah(a + 2.2f, s), pusat + arah(a - 2.2f, s))), Terang)
+                    drawPath(bentuk(listOf(pusat + arah(a, s * 1.8f), pusat + arah(a + 2.2f, s), pusat + arah(a - 2.2f, s))), if (i % 3 == 0) Color.White else warnaLedak)
                 }
                 for (k in 0..2) {
                     val maju = (l * 1.5f - k * 0.18f).coerceIn(0f, 1f)
-                    drawCircle(Terang.copy(alpha = 1f - maju), size.width * maju, c, style = Stroke(h * 0.05f * (1f - maju)))
+                    drawCircle(warnaLedak.copy(alpha = 1f - maju), size.width * maju, c, style = Stroke(h * 0.05f * (1f - maju)))
                 }
                 drawRect(Color.White.copy(alpha = (1f - l * 2.2f).coerceAtLeast(0f)))
             }
         }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("TAMBANG KYRSTAL", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Text("Gali bongkahannya, temukan bordermu", color = Terang.copy(alpha = 0.75f), fontSize = 11.sp)
+            Text(
+                "TAMBANG KYRSTAL",
+                style = TextStyle(
+                    brush = Brush.verticalGradient(listOf(Color.White, Emas, Color(0xFFFF9F43))),
+                    shadow = Shadow(Color(0xCC000000), Offset(0f, 5f), 8f),
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp,
+                ),
+            )
+            Text(
+                "Gali bongkahannya, temukan bordermu",
+                color = Terang,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .background(Color(0x66000000), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
         }
     }
 }
