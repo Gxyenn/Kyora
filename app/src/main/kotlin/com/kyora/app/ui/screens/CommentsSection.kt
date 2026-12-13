@@ -272,6 +272,13 @@ fun CommentsSection(
     // Tanpa kartu pembungkus besar: komentar tampil langsung di atas latar halaman, seperti daftar
     // pada umumnya. Pembungkus lebar itu dulu membuat seluruh kolom terasa seperti satu kotak
     // raksasa dan menyembunyikan batas antar komentar.
+    // Dua tab terpisah: "Komentar" (obrolan biasa) dan "Gift" (kartu giveaway Premium). Gift
+    // tetap tersimpan sebagai komentar di server, jadi dipisah di sini saat ditampilkan.
+    var tabAktif by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    val daftarGift = comments.filter { com.kyora.app.data.idGift(it.body) != null }
+    val daftarKomentar = comments.filter { com.kyora.app.data.idGift(it.body) == null }
+    val tampilList = if (tabAktif == 1) daftarGift else daftarKomentar
+
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -307,7 +314,7 @@ fun CommentsSection(
             Text(
                 when {
                     loading -> "memuat…"
-                    comments.isNotEmpty() -> "${countAll(comments)}"
+                    comments.isNotEmpty() -> "${countAll(daftarKomentar)}"
                     else -> "—"
                 },
                 color = KyoraPrimary,
@@ -317,10 +324,18 @@ fun CommentsSection(
         }
         Spacer(Modifier.height(12.dp))
 
+        TabKomentarGift(
+            aktif = tabAktif,
+            jumlahKomentar = countAll(daftarKomentar),
+            jumlahGift = daftarGift.size,
+            onPilih = { tabAktif = it },
+        )
+        Spacer(Modifier.height(12.dp))
+
         var buatGift by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf(false)
         }
-        if (me != null) {
+        if (me != null && tabAktif == 1) {
             com.kyora.app.ui.components.TombolGift("Giveaway Premium", Modifier.padding(bottom = 8.dp)) {
                 buatGift = true
             }
@@ -334,50 +349,52 @@ fun CommentsSection(
             )
         }
 
-        if (me == null) {
-            LoginPrompt(onClick = onRequireLogin)
-        } else if (batasTercapai) {
-            // Batas tercapai: kotak tulis diganti pengingat yang bisa diketuk menuju Premium.
-            BatasKomentarNotice(
-                pesan = repo.pesanBatasKomentar(),
-                premium = premiumAktif,
-                onOpenPremium = onOpenPremium,
-                modifier = Modifier.bringIntoViewRequester(gulirTulis),
-            )
-        } else {
-            Composer(
-                value = draft,
-                onValueChange = { draft = it },
-                hint = when {
-                    cooldown > 0 -> "Tunggu $cooldown detik sebelum berkomentar lagi…"
-                    replyTo != null -> "Tulis balasan untuk ${replyTo!!.author.name}…"
-                    else -> "Tulis komentar untuk episode ini…"
-                },
-                sending = sending,
-                cooldown = cooldown,
-                modifier = Modifier.bringIntoViewRequester(gulirTulis),
-                focusRequester = fokusTulis,
-                replyToName = replyTo?.author?.name,
-                onCancelReply = if (replyTo != null) ({ replyTo = null }) else null,
-                onSend = { kirim(draft, replyTo) { draft = ""; replyTo = null } },
-            )
-        }
+        if (tabAktif == 0) {
+            if (me == null) {
+                LoginPrompt(onClick = onRequireLogin)
+            } else if (batasTercapai) {
+                // Batas tercapai: kotak tulis diganti pengingat yang bisa diketuk menuju Premium.
+                BatasKomentarNotice(
+                    pesan = repo.pesanBatasKomentar(),
+                    premium = premiumAktif,
+                    onOpenPremium = onOpenPremium,
+                    modifier = Modifier.bringIntoViewRequester(gulirTulis),
+                )
+            } else {
+                Composer(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    hint = when {
+                        cooldown > 0 -> "Tunggu $cooldown detik sebelum berkomentar lagi…"
+                        replyTo != null -> "Tulis balasan untuk ${replyTo!!.author.name}…"
+                        else -> "Tulis komentar untuk episode ini…"
+                    },
+                    sending = sending,
+                    cooldown = cooldown,
+                    modifier = Modifier.bringIntoViewRequester(gulirTulis),
+                    focusRequester = fokusTulis,
+                    replyToName = replyTo?.author?.name,
+                    onCancelReply = if (replyTo != null) ({ replyTo = null }) else null,
+                    onSend = { kirim(draft, replyTo) { draft = ""; replyTo = null } },
+                )
+            }
 
-        // Footer: batas komentar per episode, selalu terlihat (juga untuk Premium).
-        if (me != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (premiumAktif) {
-                    "Premium: $jumlahKomentarku/$batasKomentar komentar di episode ini (batas 15 per episode)."
-                } else {
-                    "$jumlahKomentarku/$batasKomentar komentar di episode ini. Batas 5 per episode, " +
-                        "Premium 15 per episode."
-                },
-                color = KyoraMutedForeground,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
+            // Footer: batas komentar per episode, selalu terlihat (juga untuk Premium).
+            if (me != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (premiumAktif) {
+                        "Premium: $jumlahKomentarku/$batasKomentar komentar di episode ini (batas 15 per episode)."
+                    } else {
+                        "$jumlahKomentarku/$batasKomentar komentar di episode ini. Batas 5 per episode, " +
+                            "Premium 15 per episode."
+                    },
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -428,13 +445,16 @@ fun CommentsSection(
                 }
             }
 
-            comments.isEmpty() -> CommentNote(
+            tampilList.isEmpty() -> if (tabAktif == 1) CommentNote(
+                title = "Belum ada gift",
+                subtitle = "Giveaway Premium yang dibagikan di episode ini muncul di sini.",
+            ) else CommentNote(
                 title = "Belum ada komentar",
                 subtitle = "Jadi yang pertama membahas episode ini.",
             )
 
             else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                comments.forEach { comment ->
+                tampilList.forEach { comment ->
                     CommentThread(
                         onOpenProfile = onOpenProfile,
                         comment = comment,
@@ -505,6 +525,39 @@ fun CommentsSection(
                 }
             },
         )
+    }
+}
+
+/** Dua tab kecil di atas daftar: Komentar | Gift. */
+@Composable
+private fun TabKomentarGift(aktif: Int, jumlahKomentar: Int, jumlahGift: Int, onPilih: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf("Komentar" to jumlahKomentar, "Gift" to jumlahGift).forEachIndexed { i, (label, jumlah) ->
+            val pilih = aktif == i
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (pilih) KyoraPrimary.copy(alpha = 0.28f) else Color.Transparent)
+                    .clickable { onPilih(i) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (jumlah > 0) "$label · $jumlah" else label,
+                    color = if (pilih) KyoraForeground else KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    fontWeight = if (pilih) FontWeight.ExtraBold else FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 

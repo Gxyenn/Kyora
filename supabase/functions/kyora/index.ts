@@ -6894,7 +6894,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             const giftLama = await rows(
               `global_messages?room_id=eq.${enc(roomId)}` +
                 `&select=*,author:users(id,public_id,name,username,avatar_url,role,email,tag,is_developer,dev_tag_style,admin_tag_style,avatar_frame,leader_level_rank,leader_donor_rank,leader_giveaway_rank,premium_until,premium_tag_style,last_seen_at)` +
-                `&deleted_at=is.null&body=in.(${badanGift.map((b) => enc(`"${b}"`)).join(",")})` +
+                `&deleted_at=is.null&body=in.(${badanGift.map((b) => enc(b)).join(",")})` +
                 `&order=created_at.desc&limit=100`,
             );
             const tambahan = (giftLama as any[]).filter((r) => !sudahAda.has(String(r.id)));
