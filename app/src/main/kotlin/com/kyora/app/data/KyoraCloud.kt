@@ -1262,7 +1262,7 @@ class KyoraCloud {
                 own = o.optBoolean("own"),
                 ended = o.optBoolean("ended"),
                 full = o.optBoolean("full"),
-                batasHari = o.optInt("limit_days", 50),
+                batasHari = o.optInt("limit_days", 30),
                 xpPerHari = o.optInt("xp_per_day", XP_GIFT_PER_HARI),
                 pesan = o.optString("message"),
                 bukaPada = if (sisa > 0) System.currentTimeMillis() + sisa else 0L,

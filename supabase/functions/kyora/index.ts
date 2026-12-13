@@ -1023,10 +1023,12 @@ const GIFT_MAKS_ORANG = 50;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
 const GIFT_BERLAKU_HARI = 7;
 /**
- * Batas klaim giveaway: akun yang sisa Premium-nya sudah 60 hari atau lebih tidak bisa klaim.
- * Yang masih di bawah batas boleh klaim walau hasilnya melewati batas (49 hari + klaim 3 hari = 52 hari).
+ * Batas klaim HARIAN: satu akun maksimal menerima 30 hari Premium per jendela reset harian
+ * ([GIFT_JENDELA_PRIBADI_JAM] jam) lewat klaim giveaway + gift langsung. Gift yang diterima ikut
+ * dihitung: kalau jatahnya sudah terpakai, klaim berikutnya (termasuk dari pemberi yang sama)
+ * ditolak sampai reset harian, tidak peduli berapa sisa Premium-nya.
  */
-const GIFT_BATAS_KLAIM_HARI = 60;
+const GIFT_BATAS_KLAIM_HARI = 30;
 /** Gift pribadi: maks kiriman ke user yang sama per jendela reset harian (jam). */
 const GIFT_MAKS_PRIBADI_PER_USER = 3;
 const GIFT_JENDELA_PRIBADI_JAM = 24;
@@ -1198,6 +1200,10 @@ async function buatGift(
     }
   }
   // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan (0,5 hari per 1 hari, dibulatkan ke atas).
+  // Giveaway: satu slot tidak boleh melebihi batas klaim harian, kalau tidak tidak akan ada yang bisa mengklaimnya.
+  if (!ke && hari > GIFT_BATAS_KLAIM_HARI) {
+    return { galat: `Giveaway maksimal ${GIFT_BATAS_KLAIM_HARI} hari per orang (batas klaim harian).` };
+  }
   const dibagikan = hari * orang;
   const butuhHari = dibagikan + potonganGiftHari(dibagikan);
   const menit = butuhHari * MENIT_PER_HARI;
@@ -1239,12 +1245,32 @@ async function buatGift(
   return { id };
 }
 
-/** Sisa Premium akun sudah mencapai batas klaim giveaway (60 hari atau lebih). */
-async function premiumPenuh(userId: string): Promise<boolean> {
-  if (!userId) return false;
-  const [u] = await rows(`users?select=premium_until&id=eq.${enc(userId)}&limit=1`);
-  const sampai = Date.parse(String(u?.premium_until ?? ""));
-  return Number.isFinite(sampai) && sampai >= Date.now() + GIFT_BATAS_KLAIM_HARI * 86_400_000;
+/**
+ * Total hari Premium yang sudah diterima akun ini dalam jendela reset harian terakhir: klaim giveaway
+ * (`premium_gift_claims`) ditambah gift langsung (`to_id`). Klaim yang digagalkan dihapus barisnya,
+ * jadi tidak ikut terhitung.
+ */
+async function hariDiterimaHariIni(userId: string): Promise<number> {
+  if (!userId) return 0;
+  const sejak = new Date(Date.now() - GIFT_JENDELA_PRIBADI_JAM * 3_600_000).toISOString();
+  const [klaim, langsung] = await tursoWajib().sql([
+    {
+      sql: `SELECT COALESCE(SUM(g.days), 0) AS n
+              FROM premium_gift_claims c JOIN premium_gifts g ON g.id = c.gift_id
+             WHERE c.user_id = ? AND c.created_at >= ?`,
+      args: [userId, sejak],
+    },
+    {
+      sql: "SELECT COALESCE(SUM(days), 0) AS n FROM premium_gifts WHERE to_id = ? AND created_at >= ?",
+      args: [userId, sejak],
+    },
+  ]);
+  return Number(klaim[0]?.n ?? 0) + Number(langsung[0]?.n ?? 0);
+}
+
+/** Klaim [hari] lagi akan melewati batas harian. */
+async function batasHarianTercapai(userId: string, hari: number): Promise<boolean> {
+  return (await hariDiterimaHariIni(userId)) + hari > GIFT_BATAS_KLAIM_HARI;
 }
 
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
@@ -1265,8 +1291,8 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   if (Number(g.claimed) >= Number(g.slots)) return { galat: "Kuota giveaway sudah habis" };
   if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
-  if (await premiumPenuh(userId)) {
-    return { galat: `Batas maksimal harian ${GIFT_BATAS_KLAIM_HARI} tercapai!` };
+  if (await batasHarianTercapai(userId, Number(g.days))) {
+    return { galat: `Batas klaim harian ${GIFT_BATAS_KLAIM_HARI} hari tercapai! Coba lagi setelah reset harian.` };
   }
 
   // 1) Catat klaim (kunci utama menolak klaim ganda), 2) ambil satu slot bila masih ada.
@@ -8325,7 +8351,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
                WHERE g.to_id IS NULL AND g.id IN (${ids.map(() => "?").join(",")})`,
         args: [aku, ...ids],
       }]);
-      const penuh = await premiumPenuh(aku);
+      const diterima = await hariDiterimaHariIni(aku);
       const sekarang = sekarangIso();
       const hasil: Record<string, unknown> = {};
       for (const g of daftar) {
@@ -8336,7 +8362,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           mine: Number(g.diklaim) === 1,
           own: g.from_id === aku,
           ended: Number(g.closed) === 1 || String(g.expires_at) < sekarang,
-          full: penuh,
+          full: !!aku && diterima + Number(g.days) > GIFT_BATAS_KLAIM_HARI,
+          received_today: diterima,
           message: String(g.message ?? ""),
           // Sisa waktu (bukan jam server) supaya jam HP yang meleset tidak mengganggu timer.
           claim_in_ms: Math.max(0, (Date.parse(String(g.claim_at ?? "")) || 0) - Date.now()),

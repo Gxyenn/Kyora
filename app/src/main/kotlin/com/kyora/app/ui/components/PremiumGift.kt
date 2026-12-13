@@ -348,7 +348,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             s.own -> "Giveaway milikmu"
             s.claimed >= s.slots -> "Kuota habis"
             s.ended -> "Sudah berakhir"
-            s.full -> "Premium-mu sudah ${s.batasHari} hari atau lebih. Klaim lagi setelah sisanya di bawah ${s.batasHari} hari."
+            s.full -> "Batas klaim harian ${s.batasHari} hari tercapai. Coba lagi setelah reset harian."
             else -> null
         }
         if (keterangan != null) {
@@ -474,7 +474,9 @@ fun DialogGift(
     val potongan = potonganGiftHari(dibagikan)
     val total = dibagikan + potongan
     val cukup = total <= sisa
-    val sah = h in 1..365 && n in 1..50 && cukup
+    // Giveaway: tiap slot maks 30 hari (sama dengan batas klaim harian); gift langsung boleh sampai 365.
+    val maksHari = if (langsung) 365 else 30
+    val sah = h in 1..maksHari && n in 1..50 && cukup
     val namaPotongan = if (langsung) "Potongan gift" else "Potongan giveaway"
 
     Dialog(
