@@ -427,7 +427,7 @@ class KyoraCloud {
             hargaTarik = o.optInt("harga_tarik", 100),
             hargaTarik10 = o.optInt("harga_tarik_10", 1000),
             pitySisa = o.optInt("pity_sisa"),
-            pityMaks = o.optInt("pity_maks", 10),
+            pityMaks = o.optInt("pity_maks", 30),
             terpasang = o.optString("terpasang"),
             perLevel = o.optInt("per_level", 100),
             premiumPerHari = o.optInt("premium_per_hari", 20),

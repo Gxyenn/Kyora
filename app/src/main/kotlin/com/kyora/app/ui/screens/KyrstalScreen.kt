@@ -268,8 +268,7 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
             }
             Text(
                 "Epik atau lebih dijamin tiap ${data.pityMaks} tarikan (sisa ${data.pitySisa}).\n" +
-                    "Border kembar diganti +${data.peluang.firstOrNull()?.kembali ?: 50} Kyrstal; " +
-                    "sekali summon 10x maksimal +${data.peluang.firstOrNull()?.kembali10 ?: 150}.\n" +
+                    "Border kembar otomatis jadi +${data.peluang.firstOrNull()?.kembali ?: 80} Kyrstal per border.\n" +
                     "Kyrstal didapat ${data.perLevel} tiap naik level. Bonus beli Premium: 1 minggu 500, 1 bulan 1.000, 2 bulan 3.500, 4 bulan 6.500, 6 bulan 10.000, 1 tahun 20.000.",
                 color = Color(0xFFC9C4F0),
                 fontSize = 11.5.sp,

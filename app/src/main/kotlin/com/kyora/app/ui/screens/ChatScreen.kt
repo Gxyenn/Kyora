@@ -1,5 +1,8 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.scrollBy
 import com.kyora.app.ui.components.latarUtama
 import com.kyora.app.ui.components.latarGelembung
 import com.kyora.app.data.AccountConfig
@@ -510,11 +513,18 @@ fun ChatScreen(
             }
         }
 
+        // Tinggi kolom tulis yang mengambang; daftar pesan diberi ruang bawah sebesar ini.
+        var tinggiDok by remember { mutableIntStateOf(0) }
+        var geserDok by remember { mutableIntStateOf(0) }
+        val ruangDok = with(LocalDensity.current) { tinggiDok.toDp() }
+        // Keyboard/panel muncul: ikut geser supaya pesan terbawah tidak tertutup.
+        LaunchedEffect(geserDok) { if (geserDok > 0) { listState.scrollBy(geserDok.toFloat()); geserDok = 0 } }
+
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp + ruangDok),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (pesan.isEmpty()) {
@@ -595,29 +605,24 @@ fun ChatScreen(
                 visible = pesan.isNotEmpty() && !diBawah,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = 10.dp),
+                    .padding(end = 14.dp, bottom = ruangDok + 6.dp),
                 onClick = {
                     scope.launch {
                         if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
                     }
                 },
             )
-        }
-
-        error?.let {
-            Text(
-                it,
-                color = KyoraRose,
-                fontSize = 10.5.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-        }
 
         /* ------------------------------------------------------------ lampiran & kolom tulis ---- */
 
         Column(
             Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .onSizeChanged {
+                    geserDok = if (tinggiDok > 0) it.height - tinggiDok else 0
+                    tinggiDok = it.height
+                }
                 // SATU sumber inset untuk keyboard dan navbar. Sebelumnya dua padding dipasang
                 // sekaligus — `imePadding()` di kolom induk DAN `navigationBarsPadding()` di sini.
                 // Saat keyboard muncul, tinggi keyboard sudah mencakup navbar, jadi ruangnya
@@ -627,6 +632,18 @@ fun ChatScreen(
                 .ukurKolomTulis()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
+        error?.let {
+            Text(
+                it,
+                color = KyoraRose,
+                fontSize = 10.5.sp,
+                modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .background(Color(0xE6131219), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+
             com.kyora.app.ui.components.ChatDock {
             // Lampiran menunggu dikirim — berada DI ATAS kolom tulis, dan belum terkirim.
             if (adaLampiran) {
@@ -703,9 +720,13 @@ fun ChatScreen(
                     if (semuaTerunggah) "Foto siap dikirim" else "Tunggu sampai foto selesai diunggah",
                     color = KyoraMutedForeground,
                     fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 6.dp, start = 8.dp),
+                    modifier = Modifier
+                        .padding(top = 6.dp, start = 8.dp)
+                        .background(Color(0xE6131219), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
+        }
         }
     }
 

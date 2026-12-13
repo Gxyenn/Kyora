@@ -1,5 +1,8 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.scrollBy
 import com.kyora.app.ui.components.latarUtama
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.verticalScroll
@@ -509,73 +512,35 @@ fun GlobalChatScreen(
             // Latar percakapan: hitam pekat + animasi tema yang dipilih pengguna.
             .latarUtama(),
     ) {
-        run {
-            ChatTopBar(
-                judul = room?.name ?: "Chat Global",
-                subjudul = when {
-                    room == null -> "Memuat room…"
-                    room.isAnnouncement -> "Channel pengumuman"
-                    else -> "Obrolan bersama"
-                },
-                onBack = onBack,
-                bisaSembunyi = true,
-                avatar = {
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(gradienChat()),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (room?.isAnnouncement == true) KyoraIcons.Campaign else KyoraIcons.Groups,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                },
-                aksi = {
-                    if (akuOwner && room != null && pesan.any { !it.deleted }) {
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(KyoraRose.copy(alpha = 0.14f))
-                                .clickable { bersihkanRoom = true },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                KyoraIcons.DeleteSweep,
-                                contentDescription = "Hapus semua pesan room ini",
-                                tint = KyoraRose,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
-                },
-            )
-        }
-
-        // Pemilih room (kalau ada lebih dari satu).
-        if (rooms.size > 1) {
+        // Bagian atas hanya pilihan room (Pengumuman / Chat), tanpa judul dan avatar.
+        val dalamPopup = com.kyora.app.ui.components.LocalChatDalamPopup.current
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Jendela popup tidak punya tombol kembali sistem yang jelas.
+            if (dalamPopup) {
+                com.kyora.app.ui.components.ChatIconButton(KyoraIcons.ArrowBack, "Kembali", onBack, ukuran = 34.dp)
+            }
             Row(
                 Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(KyoraCard)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 rooms.forEach { r ->
                     val aktif = r.id == roomId
                     Row(
                         Modifier
+                            .weight(1f)
                             .clip(RoundedCornerShape(50))
-                            .then(
-                                if (aktif) Modifier.background(gradienChat())
-                                else Modifier.background(KyoraCard),
-                            )
+                            .then(if (aktif) Modifier.background(gradienChat()) else Modifier)
                             .clickable {
                                 if (r.id != roomId) {
                                     roomId = r.id
@@ -587,22 +552,17 @@ fun GlobalChatScreen(
                                     cooldown = 0
                                 }
                             }
-                            .padding(horizontal = 15.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            if (r.isAnnouncement) KyoraIcons.Campaign else KyoraIcons.ChatBubble,
-                            contentDescription = null,
-                            tint = if (aktif) Color.White else KyoraMutedForeground,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
                         Text(
                             r.name,
                             color = if (aktif) Color.White else KyoraMutedForeground,
                             fontSize = 12.sp,
                             fontWeight = if (aktif) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                         if (r.unread > 0) {
                             Spacer(Modifier.width(6.dp))
@@ -623,7 +583,12 @@ fun GlobalChatScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            // Khusus Developer Utama: bersihkan room.
+            if (akuOwner && room != null && pesan.any { !it.deleted }) {
+                com.kyora.app.ui.components.ChatIconButton(
+                    KyoraIcons.DeleteSweep, "Hapus semua pesan room ini", { bersihkanRoom = true }, ukuran = 34.dp,
+                )
+            }
         }
 
         val diBawah by remember(pesan.size) {
@@ -662,11 +627,18 @@ fun GlobalChatScreen(
             }
         }
 
+        // Tinggi kolom tulis yang mengambang; daftar pesan diberi ruang bawah sebesar ini.
+        var tinggiDok by remember { mutableIntStateOf(0) }
+        var geserDok by remember { mutableIntStateOf(0) }
+        val ruangDok = with(LocalDensity.current) { tinggiDok.toDp() }
+        // Keyboard/panel muncul: ikut geser supaya pesan terbawah tidak tertutup.
+        LaunchedEffect(geserDok) { if (geserDok > 0) { listState.scrollBy(geserDok.toFloat()); geserDok = 0 } }
+
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp + ruangDok),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (tampil.isEmpty()) {
@@ -793,33 +765,40 @@ fun GlobalChatScreen(
                 visible = pesan.isNotEmpty() && !diBawah,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = 10.dp),
+                    .padding(end = 14.dp, bottom = ruangDok + 6.dp),
                 onClick = {
                     scope.launch {
                         if (pesan.isNotEmpty()) listState.animateScrollToItem(pesan.lastIndex)
                     }
                 },
             )
-        }
-
-        galat?.let {
-            Text(
-                it,
-                color = KyoraRose,
-                fontSize = 10.5.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-        }
 
         /* -------------------------------------------------------------------- kolom tulis ---- */
 
         Column(
             Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .onSizeChanged {
+                    geserDok = if (tinggiDok > 0) it.height - tinggiDok else 0
+                    tinggiDok = it.height
+                }
                 .insetChatBawah(panelStiker.terbuka)
                 .ukurKolomTulis()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
+        galat?.let {
+            Text(
+                it,
+                color = KyoraRose,
+                fontSize = 10.5.sp,
+                modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .background(Color(0xE6131219), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+
             if (room?.isAnnouncement == true && !istimewa) {
                 Row(
                     Modifier
@@ -962,9 +941,13 @@ fun GlobalChatScreen(
                     keterangan,
                     color = KyoraMutedForeground,
                     fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 6.dp, start = 8.dp),
+                    modifier = Modifier
+                        .padding(top = 6.dp, start = 8.dp)
+                        .background(Color(0xE6131219), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
+        }
         }
     }
 

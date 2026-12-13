@@ -512,7 +512,7 @@ const HARGA_PREMIUM_KINI: Array<[number, number]> = [
 ];
 const HARGA_TARIK = 100;
 const HARGA_TARIK_10 = 1000;
-const PITY_EPIC = 10; // tiap 10 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
+const PITY_EPIC = 30; // tiap 30 tarikan tanpa Epic+ → tarikan berikutnya pasti Epic atau lebih
 
 type RaritasBorder = "basic" | "langka" | "super" | "epik" | "legendaris";
 /**
@@ -546,16 +546,16 @@ const BORDER_LAMA: Record<RaritasBorder, string[]> = {
 };
 /** Peluang per tarikan (jumlah = 1). Peluang satu border = peluang tingkat ÷ isi tingkat. */
 const PELUANG_BORDER: Array<[RaritasBorder, number]> = [
-  ["basic", 0.60],
-  ["langka", 0.22],
-  ["super", 0.12],
-  ["epik", 0.05],
-  ["legendaris", 0.01],
+  ["basic", 0.751],
+  ["langka", 0.15],
+  ["super", 0.07],
+  ["epik", 0.025],
+  ["legendaris", 0.004],
 ];
 /** Kyrstal pengganti per border kembar, dan batas totalnya dalam sekali tarik x10. */
-const KEMBALI_DUPLIKAT_1 = 50;
+const KEMBALI_DUPLIKAT_1 = 80;
 // Harus jauh di bawah HARGA_TARIK_10, supaya koleksi penuh tidak bisa menghasilkan Kyrstal tanpa akhir.
-const KEMBALI_DUPLIKAT_10 = 150;
+const KEMBALI_DUPLIKAT_10 = KEMBALI_DUPLIKAT_1 * 10; // tiap kembar dapat penuh
 /** Hanya border baru: inilah isi gacha. */
 const SEMUA_BORDER_GACHA = new Set(Object.values(KOLAM_BORDER).flat());
 /** Boleh dipasang sebagai bingkai: border baru + border lama yang sudah dimiliki. */

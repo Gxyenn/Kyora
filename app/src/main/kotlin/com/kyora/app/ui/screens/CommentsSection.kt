@@ -5,6 +5,16 @@
 
 package com.kyora.app.ui.screens
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOut
@@ -150,8 +160,9 @@ fun CommentsSection(
     val batasKomentar = repo.batasKomentarPerEpisode()
     val premiumAktif = repo.punyaAksesPremium()
 
-    suspend fun refresh() {
-        loading = true
+    /** [diam] = pembaruan latar: tanpa indikator muat, dan gagal tidak menghapus daftar. */
+    suspend fun refresh(diam: Boolean = false) {
+        if (!diam) loading = true
         error = null
         if (!configured) {
             error = "Komentar belum aktif untuk versi ini"
@@ -161,6 +172,7 @@ fun CommentsSection(
         repo.cloud.comments(episodeSlug, me?.id)
             .onSuccess { comments = it }
             .onFailure {
+                if (diam && comments.isNotEmpty()) return@onFailure
                 comments = emptyList()
                 error = "Komentar belum bisa dimuat. Coba lagi nanti."
             }
@@ -173,7 +185,7 @@ fun CommentsSection(
     LaunchedEffect(episodeSlug, me?.id) {
         while (true) {
             delay(10_000)
-            if (draft.isBlank() && !sending) refresh()
+            if (draft.isBlank() && !sending) refresh(diam = true)
         }
     }
 
@@ -206,7 +218,7 @@ fun CommentsSection(
                     // Cabang tujuan dibuka supaya balasan barunya terlihat, lalu tampilan bergulir
                     // ke komentar yang dibalas.
                     if (target != null) terbuka[target.id] = true
-                    refresh()
+                    refresh(diam = true)
                     if (target != null) bukaDanSorot(target.id)
                 }
                 .onFailure { error = it.message }
@@ -277,7 +289,34 @@ fun CommentsSection(
     var tabAktif by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     val daftarGift = comments.filter { com.kyora.app.data.idGift(it.body) != null }
     val daftarKomentar = comments.filter { com.kyora.app.data.idGift(it.body) == null }
-    val tampilList = if (tabAktif == 1) daftarGift else daftarKomentar
+    var urutPopuler by remember { mutableStateOf(false) }
+    // Populer = suka + balasan terbanyak. Gift selalu diurutkan populer; sematan tetap teratas.
+    val tampilList = when {
+        tabAktif == 1 -> daftarGift.sortedByDescending { skorPopuler(it) }
+        urutPopuler -> daftarKomentar.sortedWith(
+            compareByDescending<Comment> { it.pinned }.thenByDescending { skorPopuler(it) },
+        )
+        else -> daftarKomentar
+    }
+
+    // Gift yang masih tersisa dan sedang di luar layar → popup; ketuk untuk digulirkan ke sana.
+    val posisiGift = remember { mutableStateMapOf<String, Pair<Boolean, Boolean>>() } // terlihat, di atas
+    val giftSasaran = if (tabAktif != 1) null else tampilList.firstOrNull { c ->
+        val st = com.kyora.app.data.StatusGiftCache.peta[com.kyora.app.data.idGift(c.body)]
+        st != null && !st.selesai && !st.mine && posisiGift[c.id]?.first == false
+    }
+    giftSasaran?.let { c ->
+        val st = com.kyora.app.data.StatusGiftCache.peta[com.kyora.app.data.idGift(c.body)]!!
+        val jarak = with(LocalDensity.current) { 72.dp.roundToPx() }
+        Popup(popupPositionProvider = remember(jarak) { BawahLayar(jarak) }) {
+            com.kyora.app.ui.components.PopupGift(
+                pengirim = c.author.name,
+                status = st,
+                keAtas = posisiGift[c.id]?.second == true,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) { scope.launch { bukaDanSorot(c.id) } }
+        }
+    }
 
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -289,7 +328,7 @@ fun CommentsSection(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    KyoraIcons.ChatBubble,
+                    if (tabAktif == 1) KyoraIcons.Gift else KyoraIcons.ChatBubble,
                     contentDescription = null,
                     tint = KyoraPrimary,
                     modifier = Modifier.size(18.dp),
@@ -298,36 +337,32 @@ fun CommentsSection(
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(
-                    "Komentar",
+                    if (tabAktif == 1) "Gift" else "Komentar",
                     color = KyoraForeground,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.2).sp,
                 )
                 Text(
-                    "Bahas episode ini bersama yang lain",
+                    if (tabAktif == 1) "Giveaway Premium di episode ini" else "Bahas episode ini bersama yang lain",
                     color = KyoraMutedForeground,
                     fontSize = 9.5.sp,
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                when {
-                    loading -> "memuat…"
-                    comments.isNotEmpty() -> "${countAll(daftarKomentar)}"
-                    else -> "—"
-                },
-                color = KyoraPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
+            if (tabAktif == 0 && comments.isNotEmpty()) {
+                Text(
+                    "${countAll(daftarKomentar)}",
+                    color = KyoraPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
 
         TabKomentarGift(
             aktif = tabAktif,
-            jumlahKomentar = countAll(daftarKomentar),
-            jumlahGift = daftarGift.size,
             onPilih = { tabAktif = it },
         )
         Spacer(Modifier.height(12.dp))
@@ -345,7 +380,7 @@ fun CommentsSection(
                 onTutup = { buatGift = false },
                 episodeSlug = episodeSlug,
                 animeSlug = animeSlug.orEmpty(),
-                onTerkirim = { scope.launch { refresh() } },
+                onTerkirim = { scope.launch { refresh(diam = true) } },
             )
         }
 
@@ -454,7 +489,33 @@ fun CommentsSection(
             )
 
             else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (tabAktif == 0 && daftarKomentar.size > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Terbaru" to false, "Populer" to true).forEach { (label, nilai) ->
+                            val pilih = urutPopuler == nilai
+                            Text(
+                                label,
+                                color = if (pilih) KyoraForeground else KyoraMutedForeground,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (pilih) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (pilih) KyoraPrimary.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
+                                    .clickable { urutPopuler = nilai }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
                 tampilList.forEach { comment ->
+                    // key: urutan bisa berubah, keadaan tiap utas harus ikut komentarnya.
+                    androidx.compose.runtime.key(comment.id) {
+                    Box(
+                        if (tabAktif == 1) Modifier.onGloballyPositioned {
+                            val baru = (it.boundsInWindow().height > 0f) to (it.positionInWindow().y < 0f)
+                            if (posisiGift[comment.id] != baru) posisiGift[comment.id] = baru
+                        } else Modifier,
+                    ) {
                     CommentThread(
                         onOpenProfile = onOpenProfile,
                         comment = comment,
@@ -468,6 +529,8 @@ fun CommentsSection(
                         onJumpTo = { id -> scope.launch { bukaDanSorot(id) } },
                         onDelete = { c -> confirmDelete = c },
                     )
+                    }
+                    }
                 }
             }
         }
@@ -513,7 +576,7 @@ fun CommentsSection(
                     onClick = {
                         val id = target.id
                         confirmDelete = null
-                        scope.launch { repo.deleteComment(id).onSuccess { refresh() } }
+                        scope.launch { repo.deleteComment(id).onSuccess { refresh(diam = true) } }
                     },
                 ) {
                     Text("Hapus", color = Color.White, fontWeight = FontWeight.Bold)
@@ -530,7 +593,7 @@ fun CommentsSection(
 
 /** Dua tab kecil di atas daftar: Komentar | Gift. */
 @Composable
-private fun TabKomentarGift(aktif: Int, jumlahKomentar: Int, jumlahGift: Int, onPilih: (Int) -> Unit) {
+private fun TabKomentarGift(aktif: Int, onPilih: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -539,7 +602,7 @@ private fun TabKomentarGift(aktif: Int, jumlahKomentar: Int, jumlahGift: Int, on
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        listOf("Komentar" to jumlahKomentar, "Gift" to jumlahGift).forEachIndexed { i, (label, jumlah) ->
+        listOf("Komentar", "Gift").forEachIndexed { i, label ->
             val pilih = aktif == i
             Box(
                 Modifier
@@ -551,7 +614,7 @@ private fun TabKomentarGift(aktif: Int, jumlahKomentar: Int, jumlahGift: Int, on
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (jumlah > 0) "$label · $jumlah" else label,
+                    label,
                     color = if (pilih) KyoraForeground else KyoraMutedForeground,
                     fontSize = 12.sp,
                     fontWeight = if (pilih) FontWeight.ExtraBold else FontWeight.SemiBold,
@@ -1303,6 +1366,19 @@ private fun CommentNote(title: String, subtitle: String) {
 
 /** Jumlah seluruh balasan (termasuk balasan dari balasan) di bawah satu komentar. */
 private fun hitungBalasan(c: Comment): Int = c.replies.sumOf { 1 + hitungBalasan(it) }
+
+/** Skor untuk urutan Populer. */
+private fun skorPopuler(c: Comment): Int = c.likes + hitungBalasan(c)
+
+/** Menaruh popup di bawah layar, tidak ikut tergulir bersama daftar. */
+private class BawahLayar(private val jarak: Int) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ) = IntOffset((windowSize.width - popupContentSize.width) / 2, windowSize.height - popupContentSize.height - jarak)
+}
 
 /** Jumlah seluruh komentar termasuk balasan (sedalam apa pun). */
 private fun countAll(list: List<Comment>): Int = list.sumOf { 1 + hitungBalasan(it) }
