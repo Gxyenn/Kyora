@@ -613,6 +613,41 @@ async function beriBonusPremium(requestId: string, userId: string, jumlah: numbe
   });
 }
 
+/** Waktu fitur Kyrstal rilis; transaksi yang disetujui sebelumnya menyusul bonusnya. Bisa diganti lewat env. */
+const RILIS_KYRSTAL = Date.parse(Deno.env.get("KYORA_KYRSTAL_RILIS") ?? "2026-12-13T02:04:09Z");
+const susulanDicek = new Map<string, number>();
+
+/**
+ * Susulan otomatis untuk SATU pengguna: pembelian Premium yang disetujui sebelum Kyrstal rilis
+ * (harga lama 5k/10k/15k maupun harga sekarang) mendapat bonusnya sekali, lewat catatan
+ * `kyrstal_bonus_premium`. Dipanggil saat pengguna membuka Gacha atau halaman Premium; gagal
+ * tidak boleh mengganggu layar itu.
+ */
+async function susulanPremiumUntuk(userId: string): Promise<void> {
+  if (!userId || !Number.isFinite(RILIS_KYRSTAL)) return;
+  const terakhir = susulanDicek.get(userId) ?? 0;
+  if (Date.now() - terakhir < 60_000) return;
+  susulanDicek.set(userId, Date.now());
+  try {
+    // deno-lint-ignore no-explicit-any
+    const disetujui = await rows<any>(
+      `premium_requests?select=id,package_name,amount,duration_days,created_at,decided_at&user_id=eq.${enc(userId)}&status=eq.approved&order=created_at.asc&limit=200`,
+    );
+    for (const r of disetujui) {
+      const waktu = ms(r.decided_at ?? r.created_at);
+      if (!(waktu < RILIS_KYRSTAL)) continue;
+      const harga = Number(r.amount) || 0;
+      const hari = Number(r.duration_days) || 0;
+      const sah = [...HARGA_PREMIUM_LAMA, ...HARGA_PREMIUM_KINI].some(([a, d]) => a === harga && d === hari);
+      if (!sah) continue;
+      await beriBonusPremium(String(r.id), userId, bonusKyrstalPremium(hari), "susulan");
+    }
+  } catch (e) {
+    susulanDicek.delete(userId);
+    console.error("[kyora] susulan Kyrstal Premium gagal:", (e as Error).message);
+  }
+}
+
 /* -------------------------------------------------------------------- skema polling ---- */
 const SKEMA_POLL = `
 SELECT pg_advisory_xact_lock(20261210);
@@ -6096,6 +6131,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await siapkanSkemaKyrstal();
       const me = await identify(req);
       if (!me) return fail(401, "Login Google diperlukan");
+      await susulanPremiumUntuk(me.sub);
       // deno-lint-ignore no-explicit-any
       const [k] = await rows<any>(`user_kyrstal?select=saldo,pity,total_didapat&user_id=eq.${enc(me.sub)}&limit=1`);
       // deno-lint-ignore no-explicit-any
@@ -8171,6 +8207,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       await siapkanSkemaPremium();
       const who = await identify(req);
       if (!who) return fail(401, "Login Google diperlukan");
+      await susulanPremiumUntuk(who.sub);
       const prem = await sedangPremium(who.sub);
       // deno-lint-ignore no-explicit-any
       const userRow = (await rows<any>(

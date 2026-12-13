@@ -161,6 +161,13 @@ private data class BenefitPremiumItem(
 
 private val daftarBenefitData = listOf(
     BenefitPremiumItem(
+        id = "kyrstal",
+        icon = KyoraIcons.Gift,
+        judul = "Bonus Kyrstal",
+        ringkas = "Tiap pembelian paket memberi Kyrstal untuk gacha border.",
+        detail = "Bonus masuk otomatis saat pembayaranmu disetujui: 1 minggu 500, 1 bulan 1.000, 2 bulan 3.500, 4 bulan 6.500, 6 bulan 10.000, 1 tahun 20.000 Kyrstal. Premium dari gift atau giveaway tidak mendapat bonus ini. Kyrstal dipakai di Gacha Border (1× = 100, 10× = 1.000).",
+    ),
+    BenefitPremiumItem(
         id = "xp",
         icon = KyoraIcons.Speed,
         judul = "3× lipat XP per menit",
@@ -729,7 +736,7 @@ private fun KartuPaket(
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                Text("${pkg.durationDays} hari · 3× EXP · Ketuk untuk lihat benefit", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                Text("${pkg.durationDays} hari · 3× EXP · +${com.kyora.app.data.formatAngka(com.kyora.app.data.bonusKyrstalPaket(pkg.durationDays).toLong())} Kyrstal", color = KyoraMutedForeground, fontSize = 11.5.sp)
             }
             Text(
                 formatRupiah(pkg.price),
@@ -767,6 +774,7 @@ private fun KartuPaket(
                     ChipBenefitMini("Badge Custom")
                     ChipBenefitMini("Centang Custom")
                     ChipBenefitMini("Aktif ${pkg.durationDays} Hari")
+                    ChipBenefitMini("+${com.kyora.app.data.formatAngka(com.kyora.app.data.bonusKyrstalPaket(pkg.durationDays).toLong())} Kyrstal")
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(

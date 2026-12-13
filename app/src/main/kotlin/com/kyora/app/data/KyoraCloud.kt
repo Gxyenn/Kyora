@@ -1860,6 +1860,17 @@ data class PremiumPackage(
     val durationLabel: String,
 )
 
+/** Bonus Kyrstal membeli Premium menurut lama paket (hari); sama dengan tabel di server. */
+fun bonusKyrstalPaket(hari: Int): Int = when {
+    hari >= 365 -> 20_000
+    hari >= 180 -> 10_000
+    hari >= 120 -> 6_500
+    hari >= 60 -> 3_500
+    hari >= 30 -> 1_000
+    hari >= 7 -> 500
+    else -> 0
+}
+
 fun defaultPremiumPackages(): List<PremiumPackage> = listOf(
     PremiumPackage("1w", "1 Minggu", 5000, 7, "1 Minggu"),
     PremiumPackage("1m", "1 Bulan", 10000, 30, "1 Bulan"),
