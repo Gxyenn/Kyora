@@ -80,6 +80,8 @@ jobs:
           echo "Keystore Kyora berhasil disiapkan."
 
       - name: Kompilasi Debug + Release
+        env:
+          KYORA_BACKEND_URL: ${{ vars.KYORA_BACKEND_URL }}
         run: |
           chmod +x gradlew
           set -o pipefail

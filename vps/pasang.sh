@@ -260,8 +260,10 @@ pasang_docker() {
   fi
 
   if ! deteksi_sudo_docker; then
-    ingat "Docker belum bisa dipakai akun ini tanpa sudo."
+    mati "Docker tidak bisa dijalankan. Cek: sudo systemctl status docker"
   else
+    # migrasi.sh, pulihkan.sh, turso.sh, backup.sh memanggil `docker` langsung.
+    if [ -n "$DOCKER_SUDO" ]; then docker() { sudo docker "$@"; }; export -f docker; fi
     ok "Docker siap dipakai${DOCKER_SUDO:+ (lewat sudo)}"
   fi
 
@@ -302,7 +304,10 @@ siapkan_env() {
   if [ -x "$DIR_SCRIPT/siapkan.sh" ] || [ -f "$DIR_SCRIPT/siapkan.sh" ]; then
     local alamat="${DOMAIN:-$(env_ambil PUBLIC_URL)}"
     if [ -z "$alamat" ]; then
-      tanya alamat "Alamat publik VPS (mis. http://1.2.3.4 atau https://api.domain.com)" ""
+      local ip
+      ip=$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)
+      [[ "$ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || ip=""
+      tanya alamat "Alamat publik VPS (mis. http://1.2.3.4 atau https://api.domain.com)" "${ip:+http://$ip}"
     fi
     [ -n "$alamat" ] || mati "Alamat publik wajib diisi. Jalankan ulang dengan --domain http://IP_VPS"
     if ! bash "$DIR_SCRIPT/siapkan.sh" "$alamat"; then
@@ -352,19 +357,63 @@ wizard_rahasia() {
 }
 
 # ============================================================= 4. pemulihan ====
+salin_supabase() { # hanya MEMBACA Supabase; hasilnya berkas dump di ~/backup
+  local SUMBER="${SUPABASE_DB_URL_LAMA:-}"
+  if [ -z "$SUMBER" ]; then
+    printf '\n  Salin data lama dari Supabase? Ambil "Session pooler" di Supabase → Connect.\n'
+    tanya_rahasia SUMBER "Connection string Supabase (postgresql://...)"
+  fi
+  [ -n "$SUMBER" ] || return 0
+  local dir="$HOME/backup" f
+  mkdir -p "$dir"; chmod 700 "$dir"
+  f="$dir/supabase-$(date +%Y%m%d-%H%M%S).dump"
+  info "Menyalin data dari Supabase (baca saja)"
+  # Lewat variabel lingkungan supaya password tidak terlihat di daftar proses.
+  if ! (export SUMBER; [ -z "$DOCKER_SUDO" ] || { sudo --preserve-env=SUMBER docker run --rm -e SUMBER postgres:17-alpine \
+          sh -c 'pg_dump "$SUMBER" --schema=public --no-owner --no-privileges -Fc'; exit; }
+        docker run --rm -e SUMBER postgres:17-alpine \
+          sh -c 'pg_dump "$SUMBER" --schema=public --no-owner --no-privileges -Fc') > "$f"; then
+    rm -f "$f"
+    mati "Gagal menyalin dari Supabase. Cek connection string & password, lalu jalankan ulang."
+  fi
+  [ -s "$f" ] || mati "Hasil salinan kosong."
+  DUMP="$f"
+  ok "Tersalin → $f"
+}
+
+salin_turso() { # data sosial, gift, transaksi Premium
+  local tanda="$DIR_SCRIPT/.turso-tersalin" jawab=""
+  [ -f "$tanda" ] && { ok "Data Turso sudah pernah disalin."; return 0; }
+  { [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; } || return 0
+  tanya jawab "Salin data lama dari Turso sekarang? (y/N)" "N"
+  case "$jawab" in y|Y|ya|YA) ;; *) ingat "Bisa nanti: ./turso.sh pindah"; return 0 ;; esac
+  if bash "$DIR_SCRIPT/turso.sh" pindah; then touch "$tanda"; ok "Data Turso tersalin"
+  else ingat "Salin Turso gagal; data lama tidak diubah. Ulangi: ./turso.sh pindah"; fi
+}
+
 pulihkan_data() {
   if [ "$LEWATI_PULIHKAN" = "1" ]; then
     ingat "Pemulihan data dilewati (--skip-restore)."
     return 0
   fi
 
+  dc up -d db
+  tunggu_service db
+  local berisi=""
+  berisi=$(dc exec -T db psql -U postgres -d postgres -Atc \
+    "SELECT 1 FROM public.users LIMIT 1" 2>/dev/null || true)
+  if [ -z "$DUMP" ] && [ "$berisi" = "1" ]; then
+    ok "Database sudah berisi data — tidak disalin ulang."
+    return 0
+  fi
+  [ -n "$DUMP" ] || salin_supabase
+
   if [ -z "$DUMP" ]; then
     ingat "Tidak ada dump Postgres yang diberikan → database akan KOSONG."
     ingat "Kalau punya cadangan: ./pasang.sh --dump ~/backup/supabase_public.dump"
-    ingat "Untuk Turso: setelah backend menyala jalankan  ./turso.sh pindah"
     if [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; then
       local lanjut=""
-      tanya lanjut "Lanjut menyalakan backend dengan database kosong? (y/N)" "N"
+      tanya lanjut "Lanjut menyalakan backend dengan database kosong? (Y/n)" "Y"
       case "$lanjut" in y|Y|ya|YA) ;; *) mati "Dibatalkan oleh pengguna." ;; esac
     fi
     return 0
@@ -413,7 +462,6 @@ nyalakan() {
   tunggu_service db
 
   info "Menerapkan skema database"
-  if [ -n "$DOCKER_SUDO" ]; then export PSQL="sudo docker compose exec -T db psql -U postgres" PG_DUMP="sudo docker compose exec -T db pg_dump -U postgres"; fi
   bash "$DIR_SCRIPT/migrasi.sh" || mati "Skema gagal diterapkan. Baca pesan di atas; cadangan ada di ~/backup."
 
   local daftar
@@ -520,10 +568,10 @@ ringkasan() {
     printf '  %d. Isi DANA_WEBHOOK_SECRET di .env — tanpa ini pembayaran otomatis menolak notifikasi.\n' "$step"; step=$((step+1))
   fi
   printf '  %d. Arahkan webhook DANA ke: %s/functions/v1/kyora/webhook/dana\n' "$step" "$url"
-  printf '  %d. Ganti CLOUD_BASE_URL di app/src/main/kotlin/com/kyora/app/data/Social.kt\n' "$((step+1))"
-  printf '     menjadi %s/functions/v1/kyora, lalu build ulang APK.\n' "$url"
-  printf '  %d. Bila punya Turso lama: ./turso.sh pindah  (sebelum dipakai pengguna).\n' "$((step+2))"
-  printf '  %d. Bila punya domain + HTTPS: ./pasang.sh --domain https://api.domainkamu.com\n\n' "$((step+3))"
+  printf '  %d. Sambungkan APK: GitHub → Settings → Secrets and variables → Actions → Variables\n' "$((step+1))"
+  printf '     buat KYORA_BACKEND_URL = %s/functions/v1/kyora\n' "$url"
+  printf '     lalu Actions → Build App → Run workflow → pilih branch server-vps.\n'
+  printf '  %d. Bila punya domain + HTTPS: ./pasang.sh --domain https://api.domainkamu.com\n\n' "$((step+2))"
 
   ingat "Port 5432 (Postgres) dan 8080 (sqld) sengaja tidak dibuka ke internet."
 }
@@ -539,6 +587,7 @@ utama() {
   pulihkan_data
   nyalakan
   cek_sehat
+  salin_turso
   pasang_cron
   ringkasan
 }

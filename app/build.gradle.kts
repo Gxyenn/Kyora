@@ -81,6 +81,12 @@ android {
         //
         versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 28600
         versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.86.0"
+
+        // Alamat backend. Bawaan: Supabase. Untuk VPS isi variabel KYORA_BACKEND_URL (tanpa tanda kutip).
+        val backendUrl = (System.getenv("KYORA_BACKEND_URL")?.trim()?.trimEnd('/'))
+            ?.takeIf { it.matches(Regex("https?://[A-Za-z0-9._:/-]+")) }
+            ?: "https://exroacinloirouierqkj.supabase.co/functions/v1/kyora"
+        buildConfigField("String", "KYORA_BACKEND_URL", "\"$backendUrl\"")
     }
 
     signingConfigs {

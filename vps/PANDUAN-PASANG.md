@@ -42,6 +42,16 @@ Yang **tidak** ditanyakan karena dibuat sendiri: password Postgres, password
 authenticator, `JWT_SECRET`, `SERVICE_ROLE_KEY`, `KYORA_CRON_TOKEN`, dan
 `KYORA_API_TOKEN` (diambil dari `Social.kt` supaya APK tetap cocok).
 
+## Ringkasnya
+
+```bash
+git clone -b server-vps https://github.com/Gxyenn/Kyora.git && cd Kyora/vps && ./pasang.sh
+```
+`pasang.sh` menanyakan connection string Supabase (Session pooler) lalu menyalin datanya sendiri,
+dan menawarkan salin Turso. Setelah selesai, buat variabel repo `KYORA_BACKEND_URL` di GitHub
+(alamatnya dicetak installer) lalu jalankan workflow **Build App** di branch `server-vps`.
+Secret lama Supabase (Firebase, katalog, DANA) tidak bisa disalin otomatis: isi saat ditanya.
+
 ## 3. Kalau punya data lama
 
 ```bash

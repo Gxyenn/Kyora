@@ -481,8 +481,7 @@ object AccountConfig {
      * Kalau fungsi belum di-deploy, katalog tetap jalan (dipanggil langsung, lihat
      * [ApiConfig]) dan hanya komentar serta sinkronisasi akun yang belum aktif.
      */
-    const val CLOUD_BASE_URL: String =
-        "https://exroacinloirouierqkj.supabase.co/functions/v1/kyora"
+    const val CLOUD_BASE_URL: String = com.kyora.app.BuildConfig.KYORA_BACKEND_URL
 
     /**
      * Token bersama APK ↔ backend, dikirim sebagai header `x-kyora-token`.

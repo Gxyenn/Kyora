@@ -58,6 +58,8 @@ async function ekspor(berkas: string) {
   let total = 0;
   for (const nama of tabel) {
     let n = 0;
+    const [info] = await kirim([{ sql: `SELECT * FROM ${q(nama)} LIMIT 0` }]);
+    await tulis({ t: "kolom", tabel: nama, v: info.cols.map((c: Nilai) => c.name) });
     for (;;) {
       let hasil;
       try {
@@ -84,6 +86,7 @@ async function impor(berkas: string) {
   let antrean: Pernyataan[] = [];
   let tabelAntrean = "";
   let total = 0;
+  const kolom: Record<string, string[]> = {};
   const kosongkan = async () => {
     if (antrean.length) { await kirim(antrean); total += antrean.length; antrean = []; }
   };
@@ -95,10 +98,12 @@ async function impor(berkas: string) {
     if (o.t === "skema") {
       if (o.jenis === "table") { await kirim([{ sql: o.sql }]).catch(abaikan); }
       else akhir.push(o.sql);
+    } else if (o.t === "kolom") {
+      kolom[o.tabel] = o.v;
     } else if (o.t === "baris") {
       if (o.tabel !== tabelAntrean) { await kosongkan(); tabelAntrean = o.tabel; }
       antrean.push({
-        sql: `INSERT OR IGNORE INTO ${q(o.tabel)} VALUES (${o.v.map(() => "?").join(",")})`,
+        sql: `INSERT OR IGNORE INTO ${q(o.tabel)} ${kolom[o.tabel] ? `(${kolom[o.tabel].map(q).join(",")})` : ""} VALUES (${o.v.map(() => "?").join(",")})`,
         args: o.v,
       });
       if (antrean.length >= 200) await kosongkan();
