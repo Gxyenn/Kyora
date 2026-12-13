@@ -6145,9 +6145,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // deno-lint-ignore no-explicit-any
       const [u] = await rows<any>(`users?select=avatar_frame&id=eq.${enc(me.sub)}&limit=1`);
       const jumlah = new Map<string, number>(punya.map((b) => [String(b.border_id), Number(b.jumlah) || 1]));
+      const pemilik = actorIsOwner(await identify(req));
+      // Developer utama: SEMUA border gacha (baru + lama) terbuka. Hanya tampilan/pemasangan —
+      // tidak menulis baris `user_borders`, jadi koleksi aslinya tidak berubah.
+      if (pemilik) {
+        for (const id of SEMUA_BORDER_BISA_DIPASANG) jumlah.set(id, Math.max(jumlah.get(id) ?? 0, 1));
+      }
       const pity = Number(k?.pity ?? 0);
       return ok({
-        tak_terbatas: actorIsOwner(await identify(req)),
+        tak_terbatas: pemilik,
         saldo: Number(k?.saldo ?? 0),
         total_didapat: Number(k?.total_didapat ?? 0),
         harga_tarik: HARGA_TARIK,
@@ -6286,7 +6292,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const id = String(payload.id ?? "").trim().toLowerCase();
       if (id) {
         if (!SEMUA_BORDER_BISA_DIPASANG.has(id)) return fail(400, "Border tidak dikenal");
-        const punya = await rows(`user_borders?select=border_id&user_id=eq.${enc(me.sub)}&border_id=eq.${enc(id)}&limit=1`);
+        // Developer utama boleh memasang border mana pun (semua terbuka).
+        const pemilik = actorIsOwner(await identify(req));
+        const punya = pemilik
+          ? [1]
+          : await rows(`user_borders?select=border_id&user_id=eq.${enc(me.sub)}&border_id=eq.${enc(id)}&limit=1`);
         if (!punya.length) return fail(403, "Kamu belum punya border ini");
       }
       const baris = await rows(`users?id=eq.${enc(me.sub)}`, {
