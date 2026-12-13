@@ -69,3 +69,17 @@ for f in [523.3, 659.3, 784, 1046.5, 1568]:
 for k in range(24):
     nada(b, 0.6 + k * 0.06, random.uniform(2000, 4500), 0.3, 0.12, 14)
 simpan("gacha_legendaris", b)
+
+# Kepak sayap Imortal: desir udara yang menyapu naik-turun + dentum rendah. Diputar tiap kepakan.
+b = kosong(0.6); lp = 0.0; lp2 = 0.0
+for i in range(len(b)):
+    t = i / SR
+    # Selubung: naik cepat (sayap menyapu), lalu turun pelan.
+    env = min(t / 0.09, 1) * math.exp(-5.5 * max(t - 0.09, 0))
+    # Penyaring lolos-rendah yang terbuka lalu menutup: bunyi "fwoosh".
+    a = 0.06 + 0.5 * math.sin(math.pi * min(t / 0.45, 1)) ** 2
+    lp += a * (random.uniform(-1, 1) - lp)
+    lp2 += 0.35 * (lp - lp2)
+    thump = math.sin(2 * math.pi * (95 - 55 * min(t / 0.25, 1)) * t) * math.exp(-14 * t) * 0.9
+    b[i] = lp2 * env * 2.2 + thump
+simpan("gacha_kepak", b)

@@ -1,7 +1,21 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import com.kyora.app.ui.components.SuaraGacha
+import com.kyora.app.ui.components.hexWarna
+import com.kyora.app.ui.components.kodeImortal
+import com.kyora.app.ui.components.warnaKustomDari
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,10 +56,16 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
     var terpasang by remember { mutableStateOf("") }
     var pesan by remember { mutableStateOf<String?>("Memuat…") }
     var sibuk by remember { mutableStateOf(false) }
+    // Warna kustom Imortal (4 slot). Bawaan = warna katalog; terisi dari bingkai terpasang bila ada.
+    val bawaanImortal = remember { com.kyora.app.ui.components.KatalogBorderGacha.cari(ID_IMORTAL)?.warna.orEmpty() }
+    var warnaImortal by remember { mutableStateOf(bawaanImortal) }
 
     LaunchedEffect(muatUlang) {
         repo.cloud.kyrstalInfo()
-            .onSuccess { info = it; terpasang = it.terpasang; pesan = null }
+            .onSuccess {
+                info = it; terpasang = it.terpasang; pesan = null
+                warnaKustomDari(it.terpasang)?.let { w -> warnaImortal = w }
+            }
             .onFailure { pesan = it.message ?: "Tidak bisa memuat border" }
     }
 
@@ -60,7 +80,7 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
         punya.take(tampil).chunked(3).forEach { baris ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 baris.forEach { b ->
-                    val dipakai = terpasang == b.id
+                    val dipakai = terpasang.substringBefore(',') == b.id
                     Column(
                         Modifier
                             .weight(1f)
@@ -69,9 +89,12 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
                             .clickable(enabled = !sibuk) {
                                 sibuk = true
                                 val tujuan = if (dipakai) "" else b.id
+                                // Imortal dipasang bersama warna kustomnya (bila diubah dari bawaan).
+                                val hex = if (tujuan == ID_IMORTAL && warnaImortal != bawaanImortal) warnaImortal.map { hexWarna(it) } else null
+                                val kode = if (hex != null) "$tujuan,w=${hex.joinToString("-")}" else tujuan
                                 scope.launch {
-                                    repo.pasangBorder(tujuan)
-                                        .onSuccess { terpasang = tujuan; pesan = null; onDipasang(tujuan) }
+                                    repo.pasangBorder(tujuan, hex)
+                                        .onSuccess { terpasang = kode; pesan = null; onDipasang(kode) }
                                         .onFailure { pesan = it.message ?: "Gagal memasang border" }
                                     sibuk = false
                                 }
@@ -104,7 +127,101 @@ internal fun IsiKoleksiBorder(muatUlang: Int = 0, onDipasang: (String) -> Unit) 
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
+    if (punya.any { it.id == ID_IMORTAL }) {
+        EditorWarnaImortal(
+            warna = warnaImortal,
+            bawaan = bawaanImortal,
+            sibuk = sibuk,
+            onUbah = { warnaImortal = it },
+            onSimpan = { hex ->
+                sibuk = true
+                scope.launch {
+                    repo.pasangBorder(ID_IMORTAL, hex)
+                        .onSuccess {
+                            val kode = if (hex != null) "$ID_IMORTAL,w=${hex.joinToString("-")}" else ID_IMORTAL
+                            terpasang = kode; pesan = null; onDipasang(kode)
+                        }
+                        .onFailure { pesan = it.message ?: "Gagal menyimpan warna" }
+                    sibuk = false
+                }
+            },
+        )
+    }
     pesan?.let { Text(it, color = KyoraMutedForeground, fontSize = 12.sp) }
+}
+
+private const val ID_IMORTAL = "gi001"
+
+private val LABEL_WARNA = listOf("Inti cahaya", "Sayap tengah", "Sayap luar", "Kilau")
+private val PALET_WARNA: List<Color> = listOf(
+    0xFFFFFF, 0xFDE68A, 0xFBBF24, 0xFB923C, 0xF87171, 0xF472B6, 0xE879F9, 0xA78BFA,
+    0x818CF8, 0x60A5FA, 0x7DD3FC, 0x22D3EE, 0x34D399, 0x86EFAC, 0xA3E635, 0x94A3B8,
+).map { Color(0xFF000000L or it.toLong()) }
+
+/** Atur warna border Imortal: empat slot (inti, sayap tengah, sayap luar, kilau) + pratinjau berbunyi. */
+@Composable
+private fun EditorWarnaImortal(
+    warna: List<Color>,
+    bawaan: List<Color>,
+    sibuk: Boolean,
+    onUbah: (List<Color>) -> Unit,
+    onSimpan: (List<String>?) -> Unit,
+) {
+    val context = LocalContext.current
+    val suara = remember { SuaraGacha(context) }
+    DisposableEffect(Unit) { onDispose { suara.lepas() } }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .background(KyoraSecondary, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Warna Dewa Angin Abadi", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
+            PratinjauBorder(kodeImortal(ID_IMORTAL, warna), 64.dp, onKepak = { suara.kepak() })
+        }
+        warna.forEachIndexed { slot, terpilih ->
+            Text(LABEL_WARNA.getOrElse(slot) { "Warna ${slot + 1}" }, color = KyoraMutedForeground, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PALET_WARNA.forEach { c ->
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(c)
+                            .then(if (c == terpilih) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
+                            .clickable { onUbah(warna.toMutableList().also { it[slot] = c }) },
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Simpan & pasang",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .weight(1f)
+                    .background(KyoraPrimary, RoundedCornerShape(12.dp))
+                    .clickable(enabled = !sibuk) { onSimpan(if (warna == bawaan) null else warna.map { hexWarna(it) }) }
+                    .padding(vertical = 10.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Text(
+                "Setel ulang",
+                color = KyoraForeground,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .background(KyoraPrimary.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                    .clickable(enabled = !sibuk) { onUbah(bawaan) }
+                    .padding(vertical = 10.dp, horizontal = 14.dp),
+            )
+        }
+    }
 }
 
 private fun warnaTingkat(r: com.kyora.app.data.RaritasBorder): androidx.compose.ui.graphics.Color = when (r) {

@@ -9,15 +9,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -26,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import com.kyora.app.data.ProfilLencana
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -120,14 +124,42 @@ const val TANPA_SAYAP = "nowing"
 fun sayapDisembunyikan(kode: String?): Boolean =
     kode.orEmpty().lowercase().split(",").any { it.trim() == TANPA_SAYAP }
 
+/** Awalan token warna kustom border Imortal di kode bingkai: `gi001,w=RRGGBB-RRGGBB-RRGGBB-RRGGBB`. */
+const val TOKEN_WARNA = "w="
+
+/** Empat warna kustom (inti, sayap tengah, sayap luar, kilau) dari kode bingkai; `null` bila tidak ada/rusak. */
+fun warnaKustomDari(kode: String?): List<Color>? {
+    val token = (kode ?: "").lowercase().split(",").map { it.trim() }.firstOrNull { it.startsWith(TOKEN_WARNA) }
+        ?: return null
+    val hex = token.removePrefix(TOKEN_WARNA).split("-")
+    if (hex.size != 4 || hex.any { it.length != 6 }) return null
+    val warna = hex.map { h -> h.toLongOrNull(16)?.let { Color(0xFF000000L or it) } ?: return null }
+    return warna
+}
+
+/** Warna sebagai 6 digit heksadesimal huruf kecil (tanpa `#`), mis. `7dd3fc`. */
+fun hexWarna(c: Color): String = (c.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
+
+/** Kode bingkai Imortal dengan warna kustom ([warna] `null` = warna bawaan, tanpa token). */
+fun kodeImortal(id: String, warna: List<Color>?): String =
+    if (warna == null || warna.size != 4) id
+    else id + "," + TOKEN_WARNA + warna.joinToString("-") { hexWarna(it) }
+
+/** Gaya Imortal yang warnanya diganti pemakai; semua sifat lain mengikuti [dasar]. */
+private class GayaDenganWarna(dasar: GayaBingkai, override val warna: List<Color>) : GayaBingkai by dasar
+
 /** Bingkai yang aktif dari sebuah kode tersimpan (`""`/tidak dikenal → tidak ada). */
-fun bingkaiAvatarAktif(kode: String?): GayaBingkai? =
-    (kode ?: "").trim().lowercase()
+fun bingkaiAvatarAktif(kode: String?): GayaBingkai? {
+    val dasar = (kode ?: "").trim().lowercase()
         .split(",")
         .firstNotNullOfOrNull { id ->
             val k = id.trim()
             GayaBingkaiAvatar.entries.firstOrNull { it.id == k } ?: KatalogBorderGacha.cari(k)
-        }
+        } ?: return null
+    // Warna kustom hanya berlaku untuk border Imortal.
+    val kustom = if (dasar.tingkatEfek == 2) warnaKustomDari(kode) else null
+    return if (kustom != null) GayaDenganWarna(dasar, kustom) else dasar
+}
 
 /** Papan skor pemilik tag peringkat: Leaderboard **Level**, **Donatur**, atau **Giveaway**. */
 enum class PapanPeringkat { LEVEL, DONATUR, GIVEAWAY }
@@ -729,6 +761,8 @@ fun BingkaiAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     animasi: Boolean = true,
+    /** Dipanggil tiap sayap Imortal mengibas (5× per siklus), pas dengan gambarnya; untuk sound effect. */
+    onKepak: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val gaya = remember(frameStyle) { bingkaiAvatarAktif(frameStyle) }
@@ -746,6 +780,15 @@ fun BingkaiAvatar(
         )
     } else {
         rememberUpdatedState(0.06f)
+    }
+    if (onKepak != null && animasi && gaya.tingkatEfek == 2 && !sayapDisembunyikan(frameStyle)) {
+        val kepak = rememberUpdatedState(onKepak)
+        LaunchedEffect(Unit) {
+            // Sayap mengepak 5× per siklus (lihat ayun(5) di sayapAbadi): bunyikan tiap kepakan baru.
+            snapshotFlow { (waktu.value * 5f).toInt() }
+                .distinctUntilChanged()
+                .collect { kepak.value() }
+        }
     }
     Box(modifier.size(size * FAKTOR_BINGKAI), contentAlignment = Alignment.Center) {
         // Aura, sayap, dan cincin digambar dulu; foto di atasnya menutup pangkal ornamen.

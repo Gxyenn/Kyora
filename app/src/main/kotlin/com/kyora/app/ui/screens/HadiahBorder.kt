@@ -132,7 +132,10 @@ internal fun DaftarHadiahBorder(info: KyrstalInfo, suara: SuaraGacha, onTutup: (
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
-                    PratinjauBorder(b.id, 110.dp)
+                    PratinjauBorder(
+                        b.id, 110.dp,
+                        onKepak = if (b.raritas == RaritasBorder.IMORTAL) ({ suara.kepak() }) else null,
+                    )
                 }
                 Text(b.nama, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                 Text(b.raritas.label, color = warnaRaritas(b.raritas), fontSize = 13.sp, fontWeight = FontWeight.Bold)

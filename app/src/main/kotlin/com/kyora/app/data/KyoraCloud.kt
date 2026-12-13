@@ -457,8 +457,11 @@ class KyoraCloud {
     }
 
     /** Pasang border koleksi sebagai bingkai foto; [id] kosong = lepas. */
-    suspend fun kyrstalPasang(id: String): Result<Unit> = runCatching {
-        call("POST", "/kyrstal/equip", JSONObject().put("id", id))
+    suspend fun kyrstalPasang(id: String, warnaHex: List<String>? = null): Result<Unit> = runCatching {
+        val body = JSONObject().put("id", id)
+        // Warna kustom hanya dipakai server untuk border Imortal (4 warna heksadesimal).
+        if (warnaHex != null) body.put("warna", JSONArray(warnaHex))
+        call("POST", "/kyrstal/equip", body)
         Unit
     }
 

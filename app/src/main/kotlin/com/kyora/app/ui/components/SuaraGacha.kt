@@ -24,6 +24,7 @@ class SuaraGacha(context: Context) {
     private val legendaris = pool.load(context, R.raw.gacha_legendaris, 1)
 
     private val angin = pool.load(context, R.raw.gacha_angin, 1)
+    private val sampelKepak = pool.load(context, R.raw.gacha_kepak, 1)
 
     private var aliranIsi = 0
     private var aliranAngin = 0
@@ -39,5 +40,7 @@ class SuaraGacha(context: Context) {
     /** Desir angin berulang untuk border Imortal; matikan dengan [hentikanAngin]. */
     fun mulaiAngin() { hentikanAngin(); aliranAngin = pool.play(angin, 1f, 1f, 2, -1, 1f) }
     fun hentikanAngin() { pool.stop(aliranAngin) }
+    /** Satu kibasan sayap Imortal; dipanggil tiap sayap mengepak (lihat `onKepak` di BingkaiAvatar). */
+    fun kepak() { pool.play(sampelKepak, 0.9f, 0.9f, 1, 0, 1f) }
     fun lepas() { pool.release() }
 }
