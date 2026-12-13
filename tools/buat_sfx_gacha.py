@@ -70,16 +70,35 @@ for k in range(24):
     nada(b, 0.6 + k * 0.06, random.uniform(2000, 4500), 0.3, 0.12, 14)
 simpan("gacha_legendaris", b)
 
-# Kepak sayap Imortal: desir udara yang menyapu naik-turun + dentum rendah. Diputar tiap kepakan.
-b = kosong(0.6); lp = 0.0; lp2 = 0.0
-for i in range(len(b)):
+# Kepak sayap Imortal: desir udara pita-tengah/atas (500-4500 Hz) yang menyapu naik-turun, dengan
+# getar bulu tipis. Sengaja TANPA dentum bass: speaker HP nyaris tidak memutar di bawah ~300 Hz.
+def pita_desir(n, sapu, getar_hz, getar_dalam):
+    """Derau lolos-pita; frekuensi potong atasnya mengikuti sapu(p), p = 0..1 sepanjang berkas."""
+    out = []; lp = 0.0; lambat = 0.0
+    a_lambat = 1 - math.exp(-2 * math.pi * 450 / SR)
+    for i in range(n):
+        p = i / n; t = i / SR
+        a = 1 - math.exp(-2 * math.pi * sapu(p) / SR)
+        x = random.uniform(-1, 1)
+        lp += a * (x - lp)
+        lambat += a_lambat * (lp - lambat)
+        out.append((lp - lambat) * (1 - getar_dalam + getar_dalam * math.sin(2 * math.pi * getar_hz * t)))
+    return out
+
+n = int(SR * 0.6)
+desir = pita_desir(n, lambda p: 900 + 3600 * math.sin(math.pi * min(p / 0.7, 1)) ** 2, 38, 0.25)
+b = [0.0] * n
+for i in range(n):
     t = i / SR
-    # Selubung: naik cepat (sayap menyapu), lalu turun pelan.
-    env = min(t / 0.09, 1) * math.exp(-5.5 * max(t - 0.09, 0))
-    # Penyaring lolos-rendah yang terbuka lalu menutup: bunyi "fwoosh".
-    a = 0.06 + 0.5 * math.sin(math.pi * min(t / 0.45, 1)) ** 2
-    lp += a * (random.uniform(-1, 1) - lp)
-    lp2 += 0.35 * (lp - lp2)
-    thump = math.sin(2 * math.pi * (95 - 55 * min(t / 0.25, 1)) * t) * math.exp(-14 * t) * 0.9
-    b[i] = lp2 * env * 2.2 + thump
+    env = min(t / 0.08, 1) * math.exp(-4.5 * max(t - 0.08, 0))
+    b[i] = desir[i] * env
 simpan("gacha_kepak", b)
+
+# Desir angin Imortal (berulang): derau pita-tengah yang berdenyut pelan; 4 detik, mulus saat diulang.
+n = int(SR * 4.0)
+desir = pita_desir(n, lambda p: 1500 + 1500 * math.sin(2 * math.pi * p * 2), 0, 0)
+b = []
+for i in range(n):
+    t = i / SR
+    b.append(desir[i] * (0.65 + 0.35 * math.sin(2 * math.pi * t / 2.0)) * min(i / 600, 1, (n - i) / 600))
+simpan("gacha_angin", b)
