@@ -4,15 +4,11 @@
 #
 #  Jalankan dari folder vps/ (atau lewat ./pasang.sh panel):
 #
-#      chmod +x panel.sh
-#      ./panel.sh                    dashboard hidup, refresh tiap 3 detik
+#      ./panel.sh                    menu utama
 #
-#  Di dalam dashboard (tekan satu tombol):
-#      a  ganti alamat: IP ⇄ domain (HTTPS otomatis, dites, dikembalikan bila gagal)
-#      r  restart service          l  lihat log langsung
-#      b  cadangkan sekarang       d  masukkan berkas .db ke sqld
-#      e  edit .env                c  cek DNS domain
-#      q  keluar
+#  Di menu: panah ↑/↓ (atau j/k) untuk memilih, Enter untuk membuka, angka 1-9 untuk
+#  langsung memilih, q untuk kembali. Isinya: pengguna, Premium & gift, transaksi,
+#  blokir, admin, pengumuman & perawatan, server & domain, dashboard.
 #
 #  Tanpa dashboard:
 #      ./panel.sh --sekali                       cetak satu potret status lalu selesai
@@ -20,7 +16,7 @@
 #      ./panel.sh --alamat https://api.domain.com    ganti alamat langsung
 #      ./panel.sh --alamat ip                    kembali memakai IP VPS (http)
 #
-#  Hanya membaca status, kecuali kamu memilih aksi. Rahasia di .env tidak pernah ditampilkan.
+#  Dashboard hanya membaca status; aksi mengubah data selalu minta konfirmasi atau input.
 # =============================================================================
 set -o pipefail
 
@@ -245,7 +241,7 @@ susun() {
   t "$row"
   while IFS= read -r b; do [ -n "$b" ] && t "   ${C_REDUP}${b}${C_MATI}"; done <<<"${LOG_AKHIR:-}"
   garis
-  t " ${C_TEBAL}a${C_MATI} alamat  ${C_TEBAL}r${C_MATI} restart  ${C_TEBAL}l${C_MATI} log  ${C_TEBAL}b${C_MATI} backup  ${C_TEBAL}d${C_MATI} impor .db  ${C_TEBAL}e${C_MATI} .env  ${C_TEBAL}c${C_MATI} DNS  ${C_TEBAL}q${C_MATI} keluar"
+  t " ${C_TEBAL}q${C_MATI} menu   ${C_TEBAL}a${C_MATI} alamat  ${C_TEBAL}r${C_MATI} restart  ${C_TEBAL}l${C_MATI} log  ${C_TEBAL}b${C_MATI} backup  ${C_TEBAL}d${C_MATI} impor .db  ${C_TEBAL}e${C_MATI} .env  ${C_TEBAL}c${C_MATI} DNS"
 }
 
 gambar() {
@@ -411,6 +407,409 @@ aksi() { # aksi FUNGSI → keluar dari mode dashboard, jalankan, lalu kembali
   printf '\033[?25l\033[2J'
 }
 
+# ================================================================= menu ========
+PILIH=0
+pilih() { # pilih "Judul" item... → PILIH=indeks; return 1 bila kembali
+  local judul="$1"; shift
+  local -a item=("$@")
+  local n=${#item[@]} i=0 atas=0 tinggi k sisa j
+  [ "$n" -gt 0 ] || return 1
+  while true; do
+    tinggi=$(( $(tput lines 2>/dev/null || echo 24) - 6 )); [ "$tinggi" -ge 5 ] || tinggi=5
+    [ "$i" -ge "$atas" ] || atas=$i
+    [ "$i" -lt $((atas+tinggi)) ] || atas=$((i-tinggi+1))
+    hitung_lebar
+    printf '\033[?25l\033[2J\033[H %s%s%s\n\n' "$C_TEBAL" "$judul" "$C_MATI"
+    for ((j=atas; j<n && j<atas+tinggi; j++)); do
+      if [ "$j" -eq "$i" ]; then printf ' %s❯ %2d  %s%s\n' "$C_BIRU$C_TEBAL" $((j+1)) "${item[$j]:0:$((LEBAR-8))}" "$C_MATI"
+      else printf '   %2d  %s\n' $((j+1)) "${item[$j]:0:$((LEBAR-8))}"; fi
+    done
+    printf '\n %s↑/↓ pilih · Enter buka · q kembali · %d/%d%s\n' "$C_REDUP" $((i+1)) "$n" "$C_MATI"
+    IFS= read -rsn1 k || { printf '\033[?25h'; return 1; }
+    if [ "$k" = $'\033' ]; then
+      sisa=""; read -rsn2 -t 0.2 sisa || true
+      case "$sisa" in '[A'|OA) k=k ;; '[B'|OB) k=j ;; *) k=q ;; esac
+    fi
+    case "$k" in
+      k|K) i=$(( (i-1+n) % n )) ;;
+      j|J) i=$(( (i+1) % n )) ;;
+      [1-9]) if [ "$k" -le "$n" ]; then PILIH=$((k-1)); printf '\033[?25h\033[2J\033[H'; return 0; fi ;;
+      "") PILIH=$i; printf '\033[?25h\033[2J\033[H'; return 0 ;;
+      q|Q|0) printf '\033[?25h\033[2J\033[H'; return 1 ;;
+    esac
+  done
+}
+
+jeda() { printf '\n'; read -r -s -p "  Tekan Enter untuk lanjut... " _ || true; printf '\n'; }
+yakin() { local j=""; read -r -p "  $1 (y/N): " j || true; case "$j" in y|Y|ya|YA) return 0 ;; *) echo "  Dibatalkan."; return 1 ;; esac; }
+minta_angka() { # minta_angka VAR "pertanyaan" min maks
+  local _a=""
+  read -r -p "  $2 ($3-$4): " _a || true
+  if [[ "$_a" =~ ^[0-9]{1,13}$ ]] && [ "$_a" -ge "$3" ] && [ "$_a" -le "$4" ]; then printf -v "$1" '%s' "$((10#$_a))"; return 0; fi
+  echo "  Angka tidak valid."; return 1
+}
+
+# ================================================================== API ========
+# Permintaan dikirim dari container `cron` ke backend lewat jaringan internal Docker.
+# Token & isi dikirim lewat stdin, jadi tidak muncul di daftar proses.
+js() { # js kunci=teks kunci:=json → objek JSON
+  python3 -I -c 'import json,sys
+d={}
+for a in sys.argv[1:]:
+    k,v=a.split("=",1)
+    if k.endswith(":"): d[k[:-1]]=json.loads(v)
+    else: d[k]=v
+print(json.dumps(d))' "$@"
+}
+
+api() { # api METODE JALUR [json] → isi "data" di stdout; gagal → pesan di stderr
+  local out
+  out="$(METODE="$1" JALUR="$2" BADAN="${3:-}" TK="$(env_ambil KYORA_API_TOKEN)" PT="$(env_ambil KYORA_PANEL_TOKEN)" python3 -I -c 'import os
+e=os.environ
+def q(s): return "\"" + s.replace("\\","\\\\").replace("\"","\\\"") + "\""
+c=["url = "+q("http://kyora:8787"+e["JALUR"]),"request = "+q(e["METODE"]),
+   "header = "+q("x-kyora-token: "+e["TK"]),"header = "+q("x-kyora-panel: "+e["PT"])]
+if e["BADAN"]: c+=["header = "+q("content-type: application/json"),"data-raw = "+q(e["BADAN"])]
+print("\n".join(c))' | dc exec -T cron curl -sS -m 120 -K - 2>/dev/null)" || { echo "  Backend tidak bisa dihubungi. Cek menu Server." >&2; return 1; }
+  printf '%s' "$out" | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: sys.exit("  Jawaban backend tidak terbaca.")
+if "error" in d: sys.exit("  Gagal: "+str(d["error"]))
+print(json.dumps(d.get("data")))'
+}
+
+kirim() { # kirim "pesan sukses" METODE JALUR [json]
+  local psn="$1" r; shift
+  r="$(api "$@")" || return 1
+  if [[ "$r" == *'"pending": true'* ]]; then echo "  Masuk antrean persetujuan."; return 0; fi
+  printf '  %sok%s %s\n' "$C_HIJAU" "$C_MATI" "$psn"
+}
+
+# daftar JSON-array "label python" → ID[] & LABEL[]  (karakter kontrol dibuang)
+daftar() { # daftar "$json" 'ekspresi_id' 'ekspresi_label'
+  ID=(); LABEL=()
+  local i l
+  while IFS=$'\t' read -r i l; do ID+=("$i"); LABEL+=("$l"); done < <(
+    printf '%s' "$1" | EI="$2" EL="$3" python3 -I -c 'import json,sys,os,time
+def tgl(ms): return time.strftime("%d-%m-%Y %H:%M",time.localtime(ms/1000)) if ms else "-"
+def bersih(s): return "".join(c if c.isprintable() else " " for c in str(s))
+for x in json.load(sys.stdin) or []:
+    g={"x":x,"tgl":tgl}
+    print(bersih(eval(os.environ["EI"],g))+"\t"+bersih(eval(os.environ["EL"],g)))')
+}
+uri() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
+
+# ------------------------------------------------------------------ pengguna ---
+UID_=""; UNAMA=""; UEMAIL=""; UPUB=""
+cari_pengguna() { # pilih satu pengguna → UID_ UNAMA UEMAIL UPUB
+  local q="" r
+  printf '%sCari pengguna%s (nama / username / ID publik; kosong = terbaru)\n' "$C_TEBAL" "$C_MATI"
+  read -r -p "  Cari: " q || return 1
+  r="$(api GET "/users?q=$(uri "$q")")" || { jeda; return 1; }
+  daftar "$r" '"|".join(str(x.get(k) or "") for k in ("id","email","public_id","name"))' \
+    '"#%s  %s%s%s" % (x.get("public_id") or "-", x.get("name") or "-", "  ★premium" if x.get("premium_aktif") else "", "  ["+x["role"]+"]" if x.get("role")=="admin" else "")'
+  [ "${#ID[@]}" -gt 0 ] || { echo "  Tidak ada pengguna yang cocok."; jeda; return 1; }
+  pilih "Hasil pencarian" "${LABEL[@]}" || return 1
+  IFS='|' read -r UID_ UEMAIL UPUB UNAMA <<<"${ID[$PILIH]}"
+}
+
+beri_premium() { # ke UID_
+  local h
+  minta_angka h "Berapa hari Premium untuk $UNAMA" 1 3650 || return 1
+  kirim "$UNAMA mendapat $h hari Premium." POST /panel/premium "$(js "user_id=$UID_" "days:=$h")"
+}
+cabut_premium() { yakin "Hapus SEMUA Premium milik $UNAMA?" && kirim "Premium dihapus." POST /premium/revoke "$(js "user_id=$UID_")"; }
+beri_kyrstal() {
+  local n
+  [ -n "$UPUB" ] || { echo "  Pengguna ini belum punya ID publik."; return 1; }
+  minta_angka n "Jumlah Kyrstal untuk $UNAMA" 1 1000000000000 || return 1
+  kirim "$n Kyrstal terkirim ke $UNAMA." POST /kyrstal/gift "$(js "target=$UPUB" "jumlah:=$n")"
+}
+blokir() {
+  local alasan="" h
+  read -r -p "  Alasan blokir: " alasan || true
+  [ -n "$alasan" ] || { echo "  Alasan wajib diisi."; return 1; }
+  minta_angka h "Lama blokir dalam hari, 0 = permanen" 0 3650 || return 1
+  [ "$h" = 0 ] || h=$(( ($(date +%s) + h*86400) * 1000 ))
+  yakin "Blokir $UNAMA?" && kirim "$UNAMA diblokir." POST /bans "$(js "user_id=$UID_" "reason=$alasan" "until_ms:=$h")"
+}
+jadikan_admin() {
+  local tag=""
+  read -r -p "  Label jabatan (mis. Moderator, boleh kosong): " tag || true
+  yakin "Jadikan $UNAMA admin?" && kirim "$UNAMA sekarang admin." POST /admins "$(js "user_id=$UID_" "tag=$tag")"
+}
+
+menu_pengguna() {
+  while cari_pengguna; do
+    while pilih "$UNAMA  #${UPUB:--}  $UEMAIL" "Beri Premium (gift)" "Cabut Premium" "Kirim Kyrstal" \
+        "Blokir akun" "Buka blokir" "Jadikan admin" "Cabut admin"; do
+      case "$PILIH" in
+        0) beri_premium ;;
+        1) cabut_premium ;;
+        2) beri_kyrstal ;;
+        3) blokir ;;
+        4) yakin "Buka blokir $UNAMA?" && kirim "Blokir dibuka." DELETE /bans "$(js "user_id=$UID_")" ;;
+        5) jadikan_admin ;;
+        6) yakin "Cabut admin $UNAMA?" && kirim "Admin dicabut." DELETE /admins "$(js "email=$UEMAIL")" ;;
+      esac
+      jeda
+    done
+  done
+}
+
+# -------------------------------------------------------------- premium & gift ---
+gift_semua() {
+  local h
+  minta_angka h "Berapa hari Premium untuk SEMUA pengguna" 1 365 || return 1
+  yakin "Beri $h hari Premium ke SEMUA akun?" && kirim "Semua akun mendapat $h hari Premium." \
+    POST /panel/premium "$(js "semua:=true" "days:=$h")"
+}
+
+giveaway() { # kartu klaim di Chat Global; biayanya diisikan dulu ke akun pemilik
+  local r h n pesan="" saya total
+  r="$(api GET /global/rooms)" || return 1
+  r="$(printf '%s' "$r" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+d=d.get("rooms",[]) if isinstance(d,dict) else d
+print(json.dumps([x for x in d if x.get("kind")!="announcement"]))')"
+  daftar "$r" 'x["id"]' 'x.get("name") or x.get("title") or x["id"]'
+  [ "${#ID[@]}" -gt 0 ] || { echo "  Belum ada room Chat Global."; return 1; }
+  pilih "Giveaway di room mana?" "${LABEL[@]}" || return 1
+  local room="${ID[$PILIH]}"
+  minta_angka h "Hari Premium per orang" 1 30 || return 1
+  minta_angka n "Jumlah pemenang (yang paling cepat klaim)" 1 100 || return 1
+  read -r -p "  Pesan (boleh kosong): " pesan || true
+  yakin "Kirim giveaway $h hari untuk $n orang?" || return 1
+  saya="$(api GET /me)" || return 1
+  saya="$(printf '%s' "$saya" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin); print((d.get("user") or d).get("id",""))')"
+  [ -n "$saya" ] || { echo "  Akun pemilik tidak terbaca."; return 1; }
+  total=$(( h*n + (h*n+1)/2 ))   # sama dengan potongan gift di server
+  api POST /panel/premium "$(js "user_id=$saya" "days:=$total")" >/dev/null || return 1
+  if ! kirim "Giveaway terkirim." POST /premium/gift "$(js "room=$room" "days:=$h" "slots:=$n" "message=$pesan")"; then
+    echo "  Catatan: akun pemilik sudah diberi $total hari Premium untuk biaya giveaway."; return 1
+  fi
+}
+
+daftar_premium() {
+  local r
+  r="$(api GET /premium/subscribers)" || { jeda; return 1; }
+  daftar "$r" '"|".join([x["user_id"],"",x.get("public_id") or "",x.get("name") or "-"])' \
+    '"%s  %s  · %s" % (x.get("name"), "sisa %d hari" % x["remaining_days"] if x["active"] else "habis", tgl(x["until"]))'
+  [ "${#ID[@]}" -gt 0 ] || { echo "  Belum ada pengguna Premium."; jeda; return 0; }
+  pilih "Pelanggan Premium" "${LABEL[@]}" || return 0
+  IFS='|' read -r UID_ UEMAIL UPUB UNAMA <<<"${ID[$PILIH]}"
+  pilih "$UNAMA" "Tambah hari Premium" "Cabut Premium" || return 0
+  case "$PILIH" in 0) beri_premium ;; 1) cabut_premium ;; esac
+  jeda
+}
+
+transaksi() {
+  local r
+  while pilih "Transaksi Premium" "Menunggu" "Berhasil" "Ditolak" "Semua"; do
+    local st=(pending approved rejected all)
+    r="$(api GET "/premium/requests?status=${st[$PILIH]}")" || { jeda; continue; }
+    daftar "$r" 'x["id"]' '"%s  %s  Rp%s  %s  %s" % (tgl(x["created_at"]), x["name"], x["amount"], x["package_name"], x["status"])'
+    [ "${#ID[@]}" -gt 0 ] || { echo "  Kosong."; jeda; continue; }
+    pilih "Pilih untuk dihapus dari riwayat" "${LABEL[@]}" || continue
+    yakin "Hapus riwayat: ${LABEL[$PILIH]}?" && kirim "Riwayat dihapus." POST /premium/history/delete "$(js "ids:=[\"${ID[$PILIH]}\"]")"
+    jeda
+  done
+}
+
+qris() {
+  local r baru=""
+  r="$(api GET /premium/qris-setting)" || return 1
+  printf '%s' "$r" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin); print("  QRIS aktif: %s (%s) %s" % (d["merchant"], d["city"], "buatan sendiri" if d["custom"] else "bawaan"))'
+  read -r -p "  Tempel teks QRIS baru (kosong = batal, 'bawaan' = kembali ke bawaan): " baru || true
+  [ -n "$baru" ] || return 0
+  [ "$baru" != "bawaan" ] || baru=""
+  yakin "Ganti QRIS pembayaran?" && kirim "QRIS diperbarui." PUT /premium/qris-setting "$(js "payload=$baru")"
+}
+
+menu_premium() {
+  while pilih "Premium & Gift" "Gift Premium ke satu pengguna" "Gift Premium ke SEMUA pengguna" \
+      "Giveaway klaim di Chat Global" "Daftar pelanggan Premium" "Transaksi pembayaran" "Ganti QRIS"; do
+    case "$PILIH" in
+      0) cari_pengguna || continue; beri_premium; jeda ;;
+      1) gift_semua; jeda ;;
+      2) giveaway; jeda ;;
+      3) daftar_premium ;;
+      4) transaksi ;;
+      5) qris; jeda ;;
+    esac
+  done
+}
+
+# ------------------------------------------------------- blokir, admin, antrean ---
+menu_blokir() {
+  local r
+  while pilih "Blokir akun" "Cari pengguna untuk diblokir" "Daftar yang diblokir (buka blokir)"; do
+    if [ "$PILIH" = 0 ]; then cari_pengguna && { blokir; jeda; }; continue; fi
+    r="$(api GET /bans)" || { jeda; continue; }
+    daftar "$r" 'x["user_id"]' '"%s  · %s  · %s" % (x.get("name") or x.get("email"), x.get("reason"), "permanen" if not x.get("until_ms") else "sampai "+tgl(x["until_ms"]))'
+    [ "${#ID[@]}" -gt 0 ] || { echo "  Tidak ada akun yang diblokir."; jeda; continue; }
+    pilih "Pilih untuk dibuka blokirnya" "${LABEL[@]}" || continue
+    yakin "Buka blokir ${LABEL[$PILIH]}?" && kirim "Blokir dibuka." DELETE /bans "$(js "user_id=${ID[$PILIH]}")"
+    jeda
+  done
+}
+
+menu_admin() {
+  local r
+  while pilih "Admin" "Tambah admin" "Daftar admin (cabut)" "Permintaan menunggu persetujuan"; do
+    case "$PILIH" in
+      0) cari_pengguna && { jadikan_admin; jeda; } ;;
+      1) r="$(api GET /admins)" || { jeda; continue; }
+         daftar "$r" 'x.get("email")' '"%s  %s%s" % (x.get("name") or x.get("email"), x.get("tag"), "  (pemilik)" if x.get("isOwner") else "")'
+         [ "${#ID[@]}" -gt 0 ] || { echo "  Belum ada admin."; jeda; continue; }
+         pilih "Pilih admin untuk dicabut" "${LABEL[@]}" || continue
+         yakin "Cabut admin ${LABEL[$PILIH]}?" && kirim "Admin dicabut." DELETE /admins "$(js "email=${ID[$PILIH]}")"
+         jeda ;;
+      2) r="$(api GET "/staff-requests?status=pending")" || { jeda; continue; }
+         daftar "$r" 'x["id"]' '"%s → %s  (oleh %s) %s" % (x["kind"], x["target_name"], x["requested_by_name"], x["reason"])'
+         [ "${#ID[@]}" -gt 0 ] || { echo "  Tidak ada permintaan."; jeda; continue; }
+         pilih "Permintaan" "${LABEL[@]}" || continue
+         local rid="${ID[$PILIH]}"
+         pilih "Keputusan" "Setujui" "Tolak" || continue
+         local ya=true; [ "$PILIH" = 0 ] || ya=false
+         kirim "Keputusan disimpan." POST /staff-requests/decide "$(js "id=$rid" "approve:=$ya")"
+         jeda ;;
+    esac
+  done
+}
+
+# ------------------------------------------------- pengumuman, perawatan, dll ---
+setelan() { # setelan KUNCI kunci:=json... → gabung dengan nilai lama lalu simpan
+  local kunci="$1" lama baru tambah; shift
+  lama="$(api GET /settings)" || return 1
+  tambah="$(js "$@")" || return 1
+  baru="$(printf '%s' "$lama" | K="$kunci" T="$tambah" python3 -I -c 'import json,sys,os
+v=(json.load(sys.stdin) or {}).get(os.environ["K"]) or {}
+v.update(json.loads(os.environ["T"]))
+print(json.dumps({"key":os.environ["K"],"value":v}))')"
+  kirim "Pengaturan disimpan." PUT /settings "$baru"
+}
+
+perawatan() {
+  pilih "Mode perawatan" "Nyalakan" "Matikan" || return 0
+  if [ "$PILIH" = 1 ]; then setelan maintenance "enabled:=false"; return; fi
+  local pesan="" jam
+  read -r -p "  Pesan untuk pengguna (kosong = bawaan): " pesan || true
+  minta_angka jam "Selama berapa jam, 0 = sampai dimatikan" 0 720 || return 1
+  [ "$jam" = 0 ] || jam=$(( ($(date +%s) + jam*3600) * 1000 ))
+  yakin "Kunci aplikasi untuk semua pengguna?" && setelan maintenance "enabled:=true" "message=$pesan" "until_ms:=$jam"
+}
+
+popup_umum() {
+  pilih "Popup pengumuman" "Buat popup baru" "Matikan popup" || return 0
+  if [ "$PILIH" = 1 ]; then setelan broadcast "enabled:=false"; return; fi
+  local j="" p="" l=""
+  read -r -p "  Judul: " j || true
+  read -r -p "  Isi: " p || true
+  read -r -p "  Tautan (boleh kosong): " l || true
+  [ -n "$j$p" ] || { echo "  Kosong, dibatalkan."; return 1; }
+  setelan broadcast "enabled:=true" "id=panel-$(date +%s)" "title=$j" "message=$p" "link=$l"
+}
+
+push_semua() {
+  local j="" p=""
+  read -r -p "  Judul notifikasi: " j || true
+  read -r -p "  Isi: " p || true
+  [ -n "$j" ] && [ -n "$p" ] || { echo "  Judul dan isi wajib."; return 1; }
+  yakin "Kirim notifikasi ke semua perangkat?" && kirim "Notifikasi dikirim." POST /panel/push "$(js "title=$j" "body=$p")"
+}
+
+donasi() {
+  local u=""
+  read -r -p "  Tautan Saweria (kosong = hapus): " u || true
+  yakin "Simpan?" && setelan donation "saweria_url=$u"
+}
+
+masukan() {
+  local r
+  r="$(api GET /system/feedback)" || return 1
+  daftar "$r" 'x.get("id")' '(x.get("body") or "")[:300]'
+  [ "${#ID[@]}" -gt 0 ] || { echo "  Belum ada masukan."; return 0; }
+  pilih "Masukan pengguna (pilih untuk baca)" "${LABEL[@]}" || return 0
+  printf '%s\n' "${LABEL[$PILIH]}" | fold -s -w "$LEBAR"
+  api POST /system/feedback/read '{}' >/dev/null || true
+}
+
+menu_aplikasi() {
+  while pilih "Aplikasi" "Mode perawatan" "Popup pengumuman" "Notifikasi ke semua pengguna" \
+      "Tautan donasi" "Masukan pengguna"; do
+    case "$PILIH" in
+      0) perawatan ;;
+      1) popup_umum ;;
+      2) push_semua ;;
+      3) donasi ;;
+      4) masukan ;;
+    esac
+    jeda
+  done
+}
+
+# -------------------------------------------------------------- server & domain ---
+ubah_env() { # ubah_env KUNCI "keterangan"
+  local v=""
+  printf '  %s\n  Sekarang: %s\n' "$2" "$(env_ambil "$1")"
+  read -r -p "  Nilai baru (kosong = batal): " v || true
+  [ -n "$v" ] || { echo "  Dibatalkan."; return 0; }
+  env_paksa "$1" "$v" && dc up -d kyora >/dev/null 2>&1 && echo "  Disimpan, backend dinyalakan ulang."
+}
+
+menu_server() {
+  while pilih "Server & Domain" "Ganti domain / IP" "Cek DNS domain" "Restart service" "Lihat log" \
+      "Cadangkan sekarang" "Impor berkas .db" "Email Developer utama" "Email admin bawaan" \
+      "Edit .env" "Perbarui backend (git pull + build)"; do
+    case "$PILIH" in
+      0) ganti_alamat ;;
+      1) menu_cek_dns ;;
+      2) menu_restart ;;
+      3) menu_log ;;
+      4) menu_backup ;;
+      5) menu_impor_db ;;
+      6) ubah_env KYORA_OWNER_EMAILS "Email Developer utama (pisahkan dengan koma). Akunnya harus sudah pernah login." ;;
+      7) ubah_env KYORA_ADMIN_EMAILS "Email admin bawaan (pisahkan dengan koma)." ;;
+      8) menu_env ;;
+      9) git -C "$DIR/.." pull --ff-only && dc up -d --build kyora && dc restart caddy ;;
+    esac
+    jeda
+  done
+}
+
+siapkan_panel() { # pasang KYORA_PANEL_TOKEN sekali; backend perlu dibangun ulang
+  [ -n "$(env_ambil KYORA_PANEL_TOKEN)" ] && return 0
+  command -v python3 >/dev/null 2>&1 || { echo "python3 diperlukan: apt install -y python3" >&2; exit 1; }
+  echo "Menyiapkan akses panel (sekali saja, membangun ulang backend)..."
+  env_paksa KYORA_PANEL_TOKEN "$(openssl rand -hex 32)"
+  if ! { dc up -d --build kyora cron && dc up -d --force-recreate caddy; }; then
+    env_hapus KYORA_PANEL_TOKEN
+    echo "Gagal membangun backend. Perbaiki pesan di atas lalu jalankan lagi." >&2; exit 1
+  fi
+}
+env_hapus() { local t; t=$(mktemp "$ENV_FILE.XXXXXX") && grep -v "^$1=" "$ENV_FILE" > "$t"; chmod 600 "$t"; mv "$t" "$ENV_FILE"; }
+
+menu_utama() {
+  trap 'printf "\033[?25h\033[0m\n"' EXIT
+  trap ':' INT
+  siapkan_panel
+  while pilih "KYORA PANEL  ·  $(env_ambil PUBLIC_URL)" "Cari pengguna" "Premium & Gift" "Blokir akun" \
+      "Admin" "Aplikasi (perawatan, pengumuman, notifikasi)" "Server & Domain" "Dashboard real-time"; do
+    case "$PILIH" in
+      0) menu_pengguna ;;
+      1) menu_premium ;;
+      2) menu_blokir ;;
+      3) menu_admin ;;
+      4) menu_aplikasi ;;
+      5) menu_server ;;
+      6) dashboard; trap 'printf "\033[?25h\033[0m\n"' EXIT ;;
+    esac
+  done
+}
+
 # ================================================================== utama ======
 selesai() { printf '\033[?25h\033[0m\n'; }
 
@@ -476,4 +875,4 @@ if [ "$SEKALI" = "1" ] || [ ! -t 0 ] || [ ! -t 1 ]; then
   exit 0
 fi
 
-dashboard
+menu_utama

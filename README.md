@@ -203,11 +203,8 @@ app/src/main/kotlin/com/kyora/app/
     └── screens/               Splash/Auth, Home, List, Schedule, Search, Browse,
                                Detail, Watch, Downloads, Comments, Library, Profile
 
-backend/                       REST di depan Supabase (Node + pg)
-├── server.mjs                 endpoint profil, bookmark, riwayat, komentar
-├── schema.sql                 skema Supabase (jalankan di SQL Shell)
-├── package.json
-└── .env.example
+backend/schema.sql             skema Postgres dasar
+vps/                           backend di VPS sendiri (pasang.sh, panel.sh)
 
 docs/SETUP.md                  panduan Google + Supabase + signature, langkah demi langkah
 ```
@@ -310,7 +307,7 @@ Aplikasi **tidak** memanggil penyedia langsung. Semua lewat proxy backend Kyora
 VelyDocs sekarang **privat** — setiap permintaan wajib memakai API key.
 
 Kuncinya disimpan sebagai **secret server** `KYORA_CATALOG_KEY` (Supabase Edge Function) dan/atau
-env `KYORA_CATALOG_KEY` di backend Node. Kunci **tidak pernah** ada di APK, README, `.env.example`,
+env `KYORA_CATALOG_KEY` di backend VPS. Kunci **tidak pernah** ada di APK, README, `.env.example`,
 atau file repo mana pun. Dari aplikasi, key hanya dikirim server sebagai header `X-API-Key`.
 
 Parameter `source` **tidak dikirim lagi** — sejak API diprivatkan, `source` (nilai apa pun)
@@ -337,7 +334,7 @@ Beberapa endpoint sengaja tidak dipakai:
 - `batch` — kuramanime tidak menyediakan batch; API membalas pesan yang menjelaskan itu.
 
 **Kunci API katalog bersifat rahasia server.** Nilainya di-set sebagai secret Supabase
-`KYORA_CATALOG_KEY` (Edge Functions → Secrets) dan, bila backend Node dipakai, sebagai env
+`KYORA_CATALOG_KEY` (Edge Functions → Secrets) dan, bila backend VPS dipakai, sebagai env
 `KYORA_CATALOG_KEY` di hosting (`.env`, tidak di-commit). APK tidak memuat kunci apa pun:
 
 - `ApiConfig.CATALOG_BASE` = `AccountConfig.CLOUD_BASE_URL`, `CATALOG_PATH` = `/anime`
@@ -362,17 +359,11 @@ penanda yang belum pernah terlihat, maksimal 5 per pemindaian.
 Aplikasi **tidak** menyambung langsung ke Supabase — connection string adalah kredensial penuh
 dan tidak boleh ikut di APK.
 
-Ada **dua bentuk server dengan endpoint identik**; pilih salah satu:
-
-| Bentuk | Berkas | Kapan dipakai |
-|---|---|---|
-| **Edge Function** (default) | [`supabase/functions/kyora/index.ts`](supabase/functions/kyora/index.ts) | Berjalan **di dalam project Supabase** — tanpa akun hosting tambahan, tanpa server yang tidur. Kredensial DB disuntik otomatis oleh Supabase |
-| Node | [`backend/`](backend/) | Kalau memang ingin host sendiri (VPS/Railway/Fly), atau untuk menguji perubahan secara lokal |
+Server-nya adalah [`supabase/functions/kyora/index.ts`](supabase/functions/kyora/index.ts): bisa
+berjalan sebagai Edge Function Supabase, atau di VPS sendiri lewat folder [`vps/`](vps/).
 
 Backend hanya dibutuhkan untuk **komentar** dan **sinkronisasi akun** (bookmark & riwayat).
 Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi tanpanya.
-
-Keduanya memakai tabel dan aturan yang sama, jadi aplikasi tidak perlu tahu mana yang dipakai.
 
 | Endpoint | Dipakai untuk |
 |---|---|
@@ -386,37 +377,6 @@ Keduanya memakai tabel dan aturan yang sama, jadi aplikasi tidak perlu tahu mana
 Tabel Supabase: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
 [`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header
 `x-kyora-token`.
-
-### Turso (libSQL) untuk data sosial ringan — opsional
-
-Data sosial **ringan** (inbox/chat pribadi, permintaan pertemanan, hubungan Afinitas, dan
-kehadiran) dibaca-tulis jauh lebih sering daripada sisanya. Versi Node (`backend/`) bisa
-menyimpannya di **Turso** supaya pool koneksi Postgres tidak cepat penuh dan query berat tetap
-lancar:
-
-- Kalau `TURSO_DATABASE_URL` **kosong** → semua tetap di Postgres, persis seperti sebelumnya.
-- Kalau diisi → rute `/inbox*` dan `/feedback` membaca/menulis ke Turso. **Bentuk HTTP dan JSON
-  tidak berubah sama sekali**, jadi APK tidak perlu diperbarui.
-- Tabel berat/media (komentar, riwayat, bookmark, pengaturan, transaksi) **tidak** dipindah.
-
-Langkah singkat:
-
-```bash
-cd backend
-cp .env.example .env         # isi DATABASE_URL + TURSO_DATABASE_URL + TURSO_AUTH_TOKEN
-npm install
-node scripts/migrate-turso.mjs --dry-run   # lihat jumlah baris yang akan disalin
-node scripts/migrate-turso.mjs             # salin sungguhan (idempoten, aman diulang)
-node server.mjs
-```
-
-Skema Turso (tabel + indeks) dibuat otomatis saat server menyala
-([`backend/turso.mjs`](backend/turso.mjs)). Penyalinan awal ada di
-[`backend/scripts/migrate-turso.mjs`](backend/scripts/migrate-turso.mjs) — memakai
-`INSERT … ON CONFLICT` (upsert), punya opsi `--dry-run` dan `--bersih`.
-
-> Catatan: Edge Function (Deno) tetap memakai Postgres untuk semua rute — Turso khusus backend
-> Node. Keduanya konsisten karena bentuk datanya sama.
 
 Admin (`gxyenndev@gmail.com`) dinaikkan otomatis ke `role = 'admin'` oleh backend; hanya peran
 itu yang mendapat centang biru.

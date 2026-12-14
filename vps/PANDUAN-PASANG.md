@@ -115,16 +115,26 @@ Kalau backend sudah jalan dan sqld sempat terisi, jalankan `docker compose resta
 10. Pasang backup harian 03:15 ke crontab (idempoten, tidak dobel)
 11. Cetak ringkasan + perintah uji siap salin
 
-## 5. Dashboard real-time (`panel.sh`)
+## 5. Panel (`panel.sh`)
 
 ```bash
 cd vps && ./panel.sh            # atau: ./pasang.sh panel
 ```
 
-Satu layar, refresh tiap 3 detik: beban CPU/RAM/disk, status + CPU/memori tiap service,
-`/health` lokal dan publik (dengan latensi), ukuran Postgres, jumlah pengguna, dan jumlah
-error di log backend 5 menit terakhir. Tombol: `a` ganti alamat · `r` restart · `l` log langsung ·
-`b` backup · `d` impor `.db` · `e` edit `.env` · `c` cek DNS · `q` keluar.
+Menu pilihan: panah ↑/↓ atau angka, Enter untuk membuka, `q` kembali.
+
+| Menu | Isi |
+|---|---|
+| Cari pengguna | gift Premium, cabut Premium, kirim Kyrstal, blokir/buka, jadikan/cabut admin |
+| Premium & Gift | gift satu / semua pengguna, giveaway Chat Global, pelanggan, transaksi, QRIS |
+| Blokir akun | cari lalu blokir, daftar blokir |
+| Admin | tambah, cabut, setujui permintaan |
+| Aplikasi | mode perawatan, popup, notifikasi ke semua, tautan donasi, masukan |
+| Server & Domain | ganti domain/IP, cek DNS, restart, log, backup, impor `.db`, email pemilik/admin, `.env`, perbarui backend |
+| Dashboard real-time | CPU/RAM/disk, service, `/health`, database, log error |
+
+Saat pertama dibuka, panel membuat `KYORA_PANEL_TOKEN` dan membangun ulang backend sekali.
+Akun pemilik harus sudah pernah login di aplikasi.
 
 **Ganti IP ⇄ domain** (`a`): pilih IP / domain / ketik sendiri. Untuk domain, panel mengecek A record
 dulu, menerapkan ke `.env`, menyalakan ulang `kyora` + `caddy`, lalu menguji `/health`. Kalau

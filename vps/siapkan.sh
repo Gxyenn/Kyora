@@ -32,6 +32,7 @@ isi POSTGRES_PASSWORD "$(acak 16)"
 isi AUTHENTICATOR_PASSWORD "$(acak 16)"
 isi JWT_SECRET "$(acak 32)"
 isi KYORA_CRON_TOKEN "$(acak 24)"
+isi KYORA_PANEL_TOKEN "$(acak 32)"
 
 # Kunci service_role = JWT yang ditandatangani JWT_SECRET (dipakai backend untuk bicara ke PostgREST).
 if [ -z "$(ambil SERVICE_ROLE_KEY)" ]; then

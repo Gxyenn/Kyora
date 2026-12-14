@@ -180,14 +180,7 @@ const val GOOGLE_WEB_CLIENT_ID: String = "1234567890-abc....apps.googleuserconte
 
 Proyek Supabase `exroacinloirouierqkj` **sudah dipakai dan tabelnya sudah dibuat**:
 `public.users`, `public.bookmarks`, `public.history`, `public.episode_comments`.
-Jalankan ulang kapan pun dengan:
-
-```bash
-cd backend
-node scripts/migrate.mjs   # membaca DATABASE_URL dari backend/.env
-```
-
-Atau lewat **SQL Editor** di dashboard Supabase: tempel seluruh isi
+Jalankan ulang kapan pun lewat **SQL Editor** di dashboard Supabase: tempel seluruh isi
 [`backend/schema.sql`](../backend/schema.sql) → Run.
 
 ### 2.2 ⚠️ Wajib pakai connection POOLER (IPv4)
@@ -315,16 +308,9 @@ UPDATE public.users SET role = 'admin' WHERE email = 'gxyenndev@gmail.com';
 
 Admin terlihat dari **centang biru + label ADMIN**. Member biasa **tidak** punya tanda apa pun.
 
-### 3.6 Alternatif: backend Node (`backend/`)
+### 3.6 Alternatif: VPS sendiri
 
-Folder [`backend/`](../backend/) berisi versi Node dari server yang sama (endpoint identik).
-Pakai ini hanya kalau kamu memang ingin menyimpan backend di tempat lain (VPS sendiri, Railway,
-Fly.io). Jalankan lokal untuk menguji perubahan tanpa deploy:
-
-```bash
-cd backend && npm install && node --env-file=.env server.mjs
-bash ../tools/backend-smoke-test.sh   # 12 uji: profil, komentar, izin, bookmark, riwayat
-```
+Lihat [`vps/PANDUAN-PASANG.md`](../vps/PANDUAN-PASANG.md).
 
 ### 3.7 Leaderboard Donatur (Saweria)
 

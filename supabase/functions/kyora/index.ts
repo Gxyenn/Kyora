@@ -93,6 +93,12 @@ const REQUIRE_GOOGLE = (Deno.env.get("KYORA_REQUIRE_GOOGLE") ?? "1") !== "0";
  */
 const TEST_MODE = Deno.env.get("KYORA_TEST_MODE") === "1";
 
+/**
+ * Rahasia panel terminal VPS (`vps/panel.sh`). Kosong atau pendek = jalur panel mati. Header
+ * `x-kyora-panel` juga dibuang oleh Caddy, jadi hanya bisa dipakai dari jaringan internal Docker.
+ */
+const PANEL_TOKEN = Deno.env.get("KYORA_PANEL_TOKEN") ?? "";
+
 const ADMIN_EMAILS = new Set(
   (Deno.env.get("KYORA_ADMIN_EMAILS") ?? "gxyenndev@gmail.com")
     .split(",")
@@ -3257,6 +3263,9 @@ async function identify(
   legacyEmail?: string | null,
   legacyName?: string | null,
 ): Promise<Identity | null> {
+  // 0. Panel terminal VPS: bertindak sebagai Developer utama.
+  if (dariPanel(req)) return await identitasPanel();
+
   // 1. Token sesi Kyora — jalur utama, berlaku 30 hari dan tidak butuh Google sama sekali.
   const sesi = req.headers.get("x-kyora-session") ?? "";
   // Kegagalan saat *memeriksa* sesi (bukan "sesi tidak ditemukan") disimpan dulu: jalur Google
@@ -3295,6 +3304,19 @@ async function identify(
     return { sub: String(legacySub), email: String(legacyEmail ?? ""), name: String(legacyName ?? ""), avatar: "" };
   }
 
+  return null;
+}
+
+function dariPanel(req: Request): boolean {
+  return PANEL_TOKEN.length >= 32 && req.headers.get("x-kyora-panel") === PANEL_TOKEN;
+}
+
+/** Akun pemilik yang sudah pernah login; `null` bila belum ada. */
+async function identitasPanel(): Promise<Identity | null> {
+  for (const email of OWNER_EMAILS) {
+    const [u] = await rows(`users?select=id,email,name,avatar_url&email=eq.${enc(email)}&limit=1`);
+    if (u) return { sub: String(u.id), email: String(u.email), name: String(u.name ?? ""), avatar: String(u.avatar_url ?? "") };
+  }
   return null;
 }
 
@@ -4606,6 +4628,38 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     await siapkanSkemaSync().catch(() => {});
     await siapkanSkemaTeman().catch(() => {});
 
+
+    /* ------------------------------------------------------------------ panel VPS ---- */
+    /** Beri Premium tanpa memotong saldo siapa pun: `user_id`, atau `semua: true`. */
+    if (path === "/panel/premium" && method === "POST") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const payload = await readBody();
+      const hari = Number(payload.days);
+      if (!Number.isInteger(hari) || hari < 1 || hari > 3650) return fail(400, "Jumlah hari harus 1–3650");
+      await siapkanSkemaPremium();
+      const semua = payload.semua === true;
+      const userId = String(payload.user_id ?? "").trim();
+      if (!semua && !userId) return fail(400, "user_id wajib");
+      // deno-lint-ignore no-explicit-any
+      const daftar: any[] = semua
+        ? await dbGift((tx) => tx`SELECT id::text AS id FROM public.users`)
+        : [{ id: userId }];
+      await dbGift(async (tx) => {
+        for (const u of daftar) await tambahJamPremium(tx, String(u.id), hari * 24 * 60);
+      });
+      return ok({ ok: true, jumlah: daftar.length, days: hari });
+    }
+
+    /** Notifikasi push ke semua perangkat. */
+    if (path === "/panel/push" && method === "POST") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const payload = await readBody();
+      const judul = String(payload.title ?? "").trim().slice(0, 80);
+      const isi = String(payload.body ?? "").trim().slice(0, 240);
+      if (!judul || !isi) return fail(400, "Judul dan isi wajib");
+      await kirimKeSemua(judul, isi, { jenis: "panel" });
+      return ok({ ok: true });
+    }
 
     /* ------------------------------------------------------------------------ upload ---- */
     /**

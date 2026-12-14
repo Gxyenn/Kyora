@@ -1,7 +1,7 @@
 -- ============================================================================================
 --  Kyora · Skema Supabase (PostgreSQL)
 -- ============================================================================================
---  Jalankan sekali:  node backend/scripts/migrate.mjs
+--  Di VPS diterapkan otomatis oleh vps/migrasi.sh.
 --  Semua pernyataan idempoten, aman dijalankan ulang.
 --
 --  ────────────────────────────────────────────────────────────────────────────────────────────

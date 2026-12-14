@@ -894,6 +894,7 @@ nyalakan() {
   else
     dc up -d --build
   fi
+  dc restart caddy >/dev/null 2>&1 || true   # Caddyfile dibaca ulang
 
   for s in kyora postgrest sqld caddy; do
     if printf '%s\n' "$daftar" | grep -qx "$s"; then tunggu_service "$s" 180; fi
