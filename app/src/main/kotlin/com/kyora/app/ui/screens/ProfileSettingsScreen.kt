@@ -382,14 +382,15 @@ fun ProfileSettingsScreen(
         }
     }
 
-    // Setelah ceklis di layar atur foto: unggah hasil potongan ke Imgur, jadikan pratinjau avatar.
+    // Setelah ceklis di layar atur foto: unggah hasil potongan ke database Kyora (`POST /media`),
+    // lalu jadikan pratinjau avatar.
     fun unggahHasilPotong(file: java.io.File) {
         scope.launch {
             sibuk = true
             galat = false
             progres = 0f
             pesan = "Mengunggah foto…"
-            ImageUpload.uploadFile(file) { progres = it }
+            ImageUpload.uploadMediaBerkas(file, "avatar", repo.cloud) { progres = it }
                 .onSuccess { url ->
                     avatarDipilih = url
                     pesan = "Foto dipilih. Tekan Simpan untuk menerapkannya."
@@ -1365,7 +1366,7 @@ fun ProfileSettingsScreen(
                     galat = false
                     progres = 0f
                     pesan = "Mengunggah background…"
-                    ImageUpload.uploadFile(file) { progres = it }
+                    ImageUpload.uploadMediaBerkas(file, "background", repo.cloud) { progres = it }
                         .onSuccess { url ->
                             backgroundDipilih = url
                             tipeDipilih = "image"

@@ -1167,7 +1167,7 @@ fun PremiumScreen(onBack: () -> Unit) {
         }
         buktiLoading = true
         buktiError = null
-        val unggah = ImageUpload.upload(context, uri, repo.cloud)
+        val unggah = ImageUpload.uploadBukti(context, uri, repo.cloud)
         if (unggah.isFailure) {
             buktiError = unggah.exceptionOrNull()?.message ?: "Gagal mengunggah bukti bayar"
             buktiLoading = false

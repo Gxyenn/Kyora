@@ -249,6 +249,71 @@ class KyoraCloud {
         return url
     }
 
+    /**
+     * Unggah media ke **database Kyora sendiri** (`POST /media`) dan kembalikan URL-nya.
+     *
+     * Kontrak backend: badan biner mentah, `Content-Type` salah satu dari
+     * `image/jpeg|image/png|image/webp`, dan header `X-Jenis: avatar|background|bukti|lain`.
+     * Batas ukuran: avatar & background 2 MiB, bukti & lain 4 MiB.
+     *
+     * Berbeda dari [uploadGambar] (jalur base64 warisan), permintaan ini tidak memakai JSON.
+     * Identitas tetap dikirim dengan header yang sama supaya backend mengenali pemiliknya.
+     * Bila sesi kedaluwarsa, sesi disegarkan sekali lalu unggahan diulang — sama seperti [call].
+     */
+    suspend fun uploadMedia(bytes: ByteArray, mime: String, jenis: String): String {
+        check(configured) { "Backend belum dikonfigurasi" }
+        var sudahDicobaUlang = false
+        while (true) {
+            val idToken = runCatching { idTokenProvider?.invoke(false) }.getOrNull()
+            val builder = Request.Builder()
+                .url(url("/media"))
+                .header("Accept", "application/json")
+                .header("Content-Type", mime)
+                .header("X-Jenis", jenis)
+                .apply {
+                    if (AccountConfig.CLOUD_API_TOKEN.isNotBlank()) {
+                        header("x-kyora-token", AccountConfig.CLOUD_API_TOKEN)
+                    }
+                    if (!idToken.isNullOrBlank()) {
+                        header(AccountConfig.CLOUD_ID_TOKEN_HEADER, idToken)
+                    }
+                    if (!sessionToken.isNullOrBlank()) {
+                        header("x-kyora-session", sessionToken!!)
+                    }
+                }
+                .post(bytes.toRequestBody(mime.toMediaType()))
+
+            val panggilan = try {
+                client.newCall(builder.build()).execute()
+            } catch (e: java.io.IOException) {
+                throw ApiException(pesanKoneksiRamah(e))
+            }
+            panggilan.use { res ->
+                val text = res.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(text) }.getOrNull()
+                if (!res.isSuccessful) {
+                    val msg = obj?.optString("error").orEmpty()
+                    if (res.code == 401 && !sudahDicobaUlang) {
+                        sudahDicobaUlang = true
+                        val baru = runCatching { sessionRefresher?.invoke() }.getOrNull()
+                        if (baru.isNullOrBlank()) {
+                            runCatching { idTokenProvider?.invoke(true) }
+                        }
+                        return uploadMedia(bytes, mime, jenis)
+                    }
+                    throw ApiException(
+                        bersihkanPesanTeknis(msg).ifBlank { "Unggahan media ditolak (HTTP ${res.code})" },
+                    )
+                }
+                val hasil = obj ?: throw ApiException("Balasan backend tidak dikenali")
+                onSessionValid?.invoke()
+                val tautan = hasil.optString("url")
+                if (tautan.isBlank()) throw ApiException("Backend tidak mengembalikan tautan media")
+                return tautan
+            }
+        }
+    }
+
     /* --------------------------------------------------------------- lewati intro ---- */
 
     /**

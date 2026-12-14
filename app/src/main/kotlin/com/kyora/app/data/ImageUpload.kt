@@ -200,10 +200,9 @@ object ImageUpload {
     /**
      * Unggah gambar (setelah diperkecil) ke Imgur dan kembalikan URL publiknya.
      *
-     * Yang dikirim adalah hasil kompresi dari [compress] sebagai `multipart/form-data` dengan
-     * header `Client-ID`. Respons Imgur berisi `data.link` — itulah URL yang disimpan aplikasi
-     * (di pesan chat maupun foto profil). Parameter [cloud] tetap ada supaya pemanggil lama
-     * tidak perlu diubah, tetapi tidak lagi dipakai.
+     * **Warisan:** jalur ini masih dipakai lampiran chat, stiker, dan foto masukan. Foto profil,
+     * background profil, dan bukti bayar Premium **tidak** lagi lewat sini — ketiganya disimpan
+     * di database Kyora lewat [uploadFotoProfil], [uploadMediaBerkas], dan [uploadBukti].
      */
     /**
      * Unggah background **apa adanya** — dipakai untuk GIF dan MP4 supaya animasinya tidak
@@ -297,6 +296,137 @@ object ImageUpload {
                 }
             }
         }
+
+    /* ------------------------------------------------- media di database Kyora ---- */
+
+    /** Batas ukuran per jenis media — harus sama dengan `MEDIA_BATAS_BYTE` di backend. */
+    fun batasMedia(jenis: String): Long =
+        if (jenis == "avatar" || jenis == "background") 2L * 1024 * 1024 else 4L * 1024 * 1024
+
+    /** Jenis gambar menurut magic bytes (bukan ekstensi/nama berkas). */
+    private fun mimeDariMagic(b: ByteArray): String? {
+        if (b.size >= 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte()) {
+            return "image/jpeg"
+        }
+        if (b.size >= 8 && b[0] == 0x89.toByte() && b[1] == 0x50.toByte() && b[2] == 0x4E.toByte() &&
+            b[3] == 0x47.toByte() && b[4] == 0x0D.toByte() && b[5] == 0x0A.toByte() &&
+            b[6] == 0x1A.toByte() && b[7] == 0x0A.toByte()
+        ) {
+            return "image/png"
+        }
+        if (b.size >= 12 && b[0] == 0x52.toByte() && b[1] == 0x49.toByte() && b[2] == 0x46.toByte() &&
+            b[3] == 0x46.toByte() && b[8] == 0x57.toByte() && b[9] == 0x45.toByte() &&
+            b[10] == 0x42.toByte() && b[11] == 0x50.toByte()
+        ) {
+            return "image/webp"
+        }
+        return null
+    }
+
+    /** Kecilkan gambar sampai muat di [batas] byte, hasilnya JPEG. */
+    private fun jpegMuat(b: ByteArray, batas: Long): ByteArray {
+        val asli = BitmapFactory.decodeByteArray(b, 0, b.size) ?: error("Gambar tidak bisa dibaca")
+        var kerja = asli
+        var mutu = 85
+        try {
+            while (true) {
+                val keluar = java.io.ByteArrayOutputStream()
+                kerja.compress(Bitmap.CompressFormat.JPEG, mutu, keluar)
+                val hasil = keluar.toByteArray()
+                if (hasil.size.toLong() <= batas) return hasil
+                if (mutu > 60) {
+                    mutu -= 15
+                    continue
+                }
+                if (max(kerja.width, kerja.height) <= 480) {
+                    error("Gambar tetap terlalu besar setelah diperkecil. Pilih gambar lain.")
+                }
+                val baru = Bitmap.createScaledBitmap(
+                    kerja,
+                    (kerja.width * 0.7f).roundToInt().coerceAtLeast(1),
+                    (kerja.height * 0.7f).roundToInt().coerceAtLeast(1),
+                    true,
+                )
+                if (kerja !== asli) kerja.recycle()
+                kerja = baru
+                mutu = 80
+            }
+        } finally {
+            if (kerja !== asli) kerja.recycle()
+            asli.recycle()
+        }
+    }
+
+    /** Pastikan biner memakai MIME yang didukung dan muat di kuota jenisnya. */
+    private fun siapkanMedia(bytes: ByteArray, jenis: String): Pair<ByteArray, String> {
+        val mime = mimeDariMagic(bytes) ?: error("Berkas bukan gambar JPEG/PNG/WebP")
+        val batas = batasMedia(jenis)
+        return if (bytes.size.toLong() <= batas) bytes to mime else jpegMuat(bytes, batas) to "image/jpeg"
+    }
+
+    /**
+     * Unggah **foto profil** ke database Kyora (`POST /media`, jenis `avatar`).
+     *
+     * Foto diperkecil & dikompres dulu (≤ 1024 px, JPEG) sehingga jauh di bawah batas 2 MiB.
+     * Yang dikembalikan adalah URL internal `/media/<id>` — bukan lagi tautan Imgur/catbox.
+     */
+    suspend fun uploadFotoProfil(
+        context: Context,
+        uri: Uri,
+        cloud: KyoraCloud,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.05f)
+            val bytes = compress(context, uri).getOrThrow()
+            onProgress(0.5f)
+            val tautan = cloud.uploadMedia(bytes, "image/jpeg", "avatar")
+            onProgress(1f)
+            tautan
+        }
+    }
+
+    /**
+     * Unggah **bukti bayar Premium** ke database (`POST /media`, jenis `bukti`, batas 4 MiB).
+     * Tangkapan layar PNG dibiarkan apa adanya bila sudah muat supaya teksnya tetap tajam.
+     */
+    suspend fun uploadBukti(
+        context: Context,
+        uri: Uri,
+        cloud: KyoraCloud,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.05f)
+            val mentah = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: error("Berkas tidak bisa dibaca")
+            val (bytes, mime) = siapkanMedia(mentah, "bukti")
+            onProgress(0.5f)
+            val tautan = cloud.uploadMedia(bytes, mime, "bukti")
+            onProgress(1f)
+            tautan
+        }
+    }
+
+    /**
+     * Unggah **berkas media jadi** (hasil potong avatar/background) ke database.
+     * `jenis` = `avatar` atau `background` (batas 2 MiB); berkas yang kebesaran diperkecil dulu.
+     */
+    suspend fun uploadMediaBerkas(
+        file: File,
+        jenis: String,
+        cloud: KyoraCloud,
+        onProgress: (Float) -> Unit = {},
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(0.1f)
+            val (bytes, mime) = siapkanMedia(file.readBytes(), jenis)
+            onProgress(0.5f)
+            val tautan = cloud.uploadMedia(bytes, mime, jenis)
+            onProgress(1f)
+            tautan
+        }
+    }
 
     suspend fun upload(
         context: Context,
