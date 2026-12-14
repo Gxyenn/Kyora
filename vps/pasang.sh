@@ -12,46 +12,28 @@
 #
 #  Pilihan:
 #      ./pasang.sh --help
-#      ./pasang.sh --baru                            database baru, 0 data (Postgres + Turso)
-#      ./pasang.sh --import                          import data lama: Supabase dulu, lalu Turso
-#      ./pasang.sh --turso-lewati                    (mode import) Turso dibuat baru, 0 data
-#      ./pasang.sh --turso-db ~/kyora.db             isi Turso dari berkas .db (hasil "Export Database" di dasbor Turso)
-#      ./pasang.sh --ulang-pilihan                   tanya ulang pilihan database yang tersimpan
-#      ./pasang.sh --dump ~/backup/supabase.dump     pulihkan Postgres dari dump (otomatis mode import)
+#      ./pasang.sh --baru                            database baru, 0 data (skema basic dari sql/)
 #      ./pasang.sh --domain https://api.domain.com   alamat akhir, diterapkan SETELAH backend jalan
-#      ./pasang.sh --yes                             tanpa tanya-tanya (pakai .env + pilihan tersimpan)
+#      ./pasang.sh --yes                             tanpa tanya-tanya (pakai .env yang ada)
 #      ./pasang.sh --env-file /path/kyora.env        pakai berkas env lain
 #      ./pasang.sh --no-cron                         jangan pasang backup harian
-#      ./pasang.sh --skip-restore                    lewati langkah pemulihan
 #      ./pasang.sh --skip-build                      jangan build ulang image
 #
 #  Dashboard & alat kelola (real-time, ganti IP ⇄ domain, restart, log, backup):
 #      ./pasang.sh panel                             sama dengan ./panel.sh
 #
-#  Alat Turso (dulu turso.sh, kini menyatu di sini):
-#      ./pasang.sh turso pindah                      salin Turso lama → sqld di VPS
-#      ./pasang.sh turso db ~/kyora.db               masukkan berkas .db (SQLite) ke sqld di VPS
+#  Cadangan sqld (dipakai vps/backup.sh):
 #      ./pasang.sh turso cadangan                    cadangkan sqld di VPS ke backup/
 # =============================================================================
 set -Eeuo pipefail
 
 DIR_SCRIPT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$DIR_SCRIPT/.env"
-DUMP=""
 JAWAB_SEMUA=0
 PASANG_CRON=1
-LEWATI_PULIHKAN=0
 LEWATI_BUILD=0
 DOMAIN=""                       # alamat akhir yang diminta lewat --domain (diterapkan setelah backend jalan)
 BACKUP_DIR="${BACKUP_DIR:-$DIR_SCRIPT/backup}"
-FILE_PILIHAN="$DIR_SCRIPT/.pasang-pilihan"
-TANDA_TURSO="$DIR_SCRIPT/.turso-tersalin"
-PILIH_DB=""                     # baru | import
-PILIH_TURSO=""                  # baru | import | berkas   (baru = dilewati, mulai 0 data)
-RESET_PILIHAN=0
-TURSO_LAMA_URL="${TURSO_URL_LAMA:-}"
-TURSO_LAMA_TOKEN="${TURSO_TOKEN_LAMA:-}"
-TURSO_DB_BERKAS=""              # berkas .db (SQLite) yang diunggah ke VPS, untuk mengisi sqld
 SUBPERINTAH=""
 KODE_TERAKHIR="000"
 
@@ -106,33 +88,23 @@ di .env tidak akan ditimpa.
 
 Alur:
     1. Backend dinyalakan dulu memakai alamat otomatis (http://IP_VPS). Tidak ada tanya alamat di awal.
-    2. Pilih database: BARU (0 data) atau IMPORT.
-         IMPORT → langkah 1: Supabase (isi connection string)
-                  langkah 2: Turso — pilih: lewati (0 data) / Turso lama (alamat+token) / berkas .db
-       Pilihan disimpan di .pasang-pilihan, jadi menjalankan ulang tidak menanyakannya lagi.
+    2. Database selalu dimulai BARU (0 data). Skema + data dasar diterapkan oleh
+       sql/penuh-basic.sql. Impor dari database lain sudah dihapus.
     3. Setelah backend sehat, baru ditanya alamat http/https final (Enter = tetap pakai IP).
 
 Pilihan:
     ./pasang.sh --help
-    ./pasang.sh --baru                           database baru, 0 data (Postgres + Turso)
-    ./pasang.sh --import                         import data lama: Supabase dulu, lalu Turso
-    ./pasang.sh --turso-lewati                   (mode import) Turso dibuat baru, 0 data
-    ./pasang.sh --turso-db ~/kyora.db            isi Turso dari berkas .db (Export Database di dasbor Turso)
-    ./pasang.sh --ulang-pilihan                  tanya ulang pilihan database yang tersimpan
-    ./pasang.sh --dump ~/backup/supabase.dump    pulihkan Postgres dari dump (otomatis mode import)
+    ./pasang.sh --baru                           database baru, 0 data (skema basic dari sql/)
     ./pasang.sh --domain https://api.domain.com  alamat final, diterapkan setelah backend jalan
-    ./pasang.sh --yes                            tanpa tanya-tanya (pakai .env + pilihan tersimpan)
+    ./pasang.sh --yes                            tanpa tanya-tanya (pakai .env yang ada)
     ./pasang.sh --env-file /path/kyora.env       pakai berkas env lain
     ./pasang.sh --no-cron                        jangan pasang backup harian
-    ./pasang.sh --skip-restore                   lewati langkah pemulihan data
     ./pasang.sh --skip-build                     jangan build ulang image
 
 Dashboard & alat kelola:
     ./pasang.sh panel                            dashboard real-time (atau langsung ./panel.sh)
 
-Alat Turso (dulu turso.sh):
-    ./pasang.sh turso pindah                     salin Turso lama → sqld di VPS
-    ./pasang.sh turso db ~/kyora.db              masukkan berkas .db (SQLite) → sqld di VPS
+Cadangan sqld:
     ./pasang.sh turso cadangan                   cadangkan sqld di VPS ke backup/
 
 Berkas .env yang dibuat berisi kredensial; mode-nya 600 dan tidak ikut di-commit.
@@ -147,7 +119,7 @@ if [ "${1:-}" = "panel" ]; then      # ./pasang.sh panel [opsi panel.sh]
   exec bash "$DIR_SCRIPT/panel.sh" "$@"
 fi
 ARGS_TURSO=()
-if [ "${1:-}" = "turso" ]; then      # ./pasang.sh turso pindah|cadangan
+if [ "${1:-}" = "turso" ]; then      # ./pasang.sh turso cadangan
   SUBPERINTAH="turso"; shift
   ARGS_TURSO=("$@"); set --
 fi
@@ -156,15 +128,9 @@ while [ $# -gt 0 ]; do
     -h|--help)        bantuan ;;
     -y|--yes)         JAWAB_SEMUA=1 ;;
     --no-cron)        PASANG_CRON=0 ;;
-    --skip-restore)   LEWATI_PULIHKAN=1 ;;
     --skip-build)     LEWATI_BUILD=1 ;;
-    --baru)           PILIH_DB="baru" ;;
-    --import)         PILIH_DB="import" ;;
-    --turso-lewati|--skip-turso) PILIH_TURSO="baru" ;;
-    --turso-db)       TURSO_DB_BERKAS="$(realpath -m -- "${2:-}")"; PILIH_TURSO="berkas"; shift ;;
-    --ulang-pilihan)  RESET_PILIHAN=1 ;;
+    --baru)           : ;;    # dipertahankan supaya perintah lama tetap jalan
     --domain)         DOMAIN="${2:-}"; shift ;;
-    --dump)           DUMP="$(realpath -m -- "${2:-}")"; PILIH_DB="import"; shift ;;
     --env-file)       ENV_FILE="$(realpath -m -- "${2:-}")"; shift ;;
     *)                mati "Pilihan tidak dikenal: $1 (coba --help)" ;;
   esac
@@ -456,398 +422,41 @@ wizard_rahasia() {
   bash "$DIR_SCRIPT/cek.sh" --env || ingat "Masih ada yang kosong/salah. Instalasi dilanjutkan; jalankan ./pasang.sh lagi untuk mengisinya."
 }
 
-# ------------------------------------------------------- pilihan database (tersimpan) --
-muat_pilihan() { # nilai dari flag menang atas yang tersimpan
-  [ -f "$FILE_PILIHAN" ] || return 0
-  local v tersimpan_db=""
-  tersimpan_db="$(grep -E '^DB=' "$FILE_PILIHAN" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
-  if [ -z "$PILIH_DB" ]; then
-    case "$tersimpan_db" in baru|import) PILIH_DB="$tersimpan_db" ;; esac
-  elif [ "$PILIH_DB" != "$tersimpan_db" ]; then
-    return 0    # mode DB diganti lewat flag → pilihan Turso lama tidak relevan
-  fi
-  if [ -z "$PILIH_TURSO" ]; then
-    v="$(grep -E '^TURSO=' "$FILE_PILIHAN" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
-    case "$v" in baru|import|berkas) PILIH_TURSO="$v" ;; esac
-  fi
-  if [ "$PILIH_TURSO" = "berkas" ] && [ -z "$TURSO_DB_BERKAS" ]; then
-    TURSO_DB_BERKAS="$(grep -E '^TURSO_DB=' "$FILE_PILIHAN" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
-  fi
-}
-
-simpan_pilihan() {
-  { printf 'DB=%s\n' "$PILIH_DB"; printf 'TURSO=%s\n' "$PILIH_TURSO"; printf 'TURSO_DB=%s\n' "$TURSO_DB_BERKAS"; } > "$FILE_PILIHAN"
-  chmod 600 "$FILE_PILIHAN" 2>/dev/null || true
-}
-
-teks_pilihan() {
-  local d t
-  case "$PILIH_DB" in import) d="import dari Supabase" ;; *) d="baru (0 data)" ;; esac
-  case "$PILIH_TURSO" in
-    import) t="import dari Turso lama" ;;
-    berkas) t="import dari berkas .db" ;;
-    "")     [ "$PILIH_DB" = "import" ] && t="ditanya setelah Supabase (mau/lewati)" || t="baru (0 data)" ;;
-    *)      t="baru (0 data)" ;;
-  esac
-  printf 'Postgres: %s · Turso: %s' "$d" "$t"
-}
+# --------------------------------------------------------------- data awal --
+# Impor dari database lain sudah dihapus. Database selalu dimulai kosong; skema + data
+# dasar diterapkan dari sql/penuh-basic.sql (migrasi.sh untuk database lama).
+teks_pilihan() { printf 'Postgres: baru (0 data) · sqld: baru (0 data)'; }
 
 pilih_data() {
-  info "Pilihan database"
-  [ "$RESET_PILIHAN" = "1" ] && rm -f "$FILE_PILIHAN"
-  local dari_flag_turso="$PILIH_TURSO"
-  muat_pilihan
-
-  if [ -z "$PILIH_DB" ]; then
-    local jawab=""
-    if [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; then
-      printf '  Data Kyora di VPS ini mau dimulai dari mana?\n'
-      printf '    1) Baru     — database kosong (Postgres & Turso 0 data)\n'
-      printf '    2) Import   — salin data lama: Supabase dulu, lalu Turso (Turso boleh dilewati)\n'
-      tanya jawab "Pilih 1 atau 2" "1"
-      case "$jawab" in 2|import|Import|i|I) PILIH_DB="import" ;; *) PILIH_DB="baru" ;; esac
-    else
-      PILIH_DB="baru"      # tanpa tanya-tanya: kosong, kecuali --import / --dump
-    fi
-  fi
-
-  if [ "$PILIH_DB" = "baru" ]; then
-    # mode baru → Turso baru juga, kecuali berkas .db diberikan lewat --turso-db
-    [ "$PILIH_TURSO" = "berkas" ] || PILIH_TURSO="baru"
-  elif [ "$dari_flag_turso" = "baru" ]; then
-    PILIH_TURSO="baru"
-  fi
-  # PILIH_TURSO untuk mode import ditanya di langkah 2/2 (setelah Supabase).
-
-  simpan_pilihan
-  ok "Pilihan tersimpan → $(teks_pilihan)"
-  ok "Ubah kapan saja dengan: ./pasang.sh --ulang-pilihan"
-}
-
-# ============================================================= 4. pemulihan ====
-salin_supabase() { # hanya MEMBACA Supabase; hasilnya berkas dump di ~/backup
-  local SUMBER="${SUPABASE_DB_URL_LAMA:-}"
-  if [ -z "$SUMBER" ]; then
-    printf '\n  Ambil "Session pooler" di Supabase → Connect.\n'
-    tanya_rahasia SUMBER "Connection string Supabase (postgresql://...)"
-  fi
-  [ -n "$SUMBER" ] || return 0
-  SUMBER="${SUMBER#"${SUMBER%%[![:space:]\"\']*}"}"; SUMBER="${SUMBER%"${SUMBER##*[![:space:]\"\']}"}"
-  case "$SUMBER" in
-    postgres://*|postgresql://*) ;;
-    *) mati "Harus diawali postgresql:// (bukan token sbp_, anon key, atau alamat https://)." ;;
-  esac
-  case "$SUMBER" in
-    *YOUR-PASSWORD*) mati "Ganti [YOUR-PASSWORD] dengan password database kamu (tanpa kurung siku)." ;;
-    *@db.*.supabase.co*) mati "Itu 'Direct connection' (hanya IPv6). Pakai 'Session pooler' (...pooler.supabase.com:5432)." ;;
-  esac
-  local dir="$HOME/backup" f
-  mkdir -p "$dir"; chmod 700 "$dir"
-  f="$dir/supabase-$(date +%Y%m%d-%H%M%S).dump"
-  info "Menyalin data dari Supabase (baca saja)"
-  # Lewat variabel lingkungan supaya password tidak terlihat di daftar proses.
-  if ! (export SUMBER; [ -z "$DOCKER_SUDO" ] || { sudo --preserve-env=SUMBER docker run --rm -e SUMBER postgres:17-alpine \
-          sh -c 'pg_dump "$SUMBER" --schema=public --no-owner --no-privileges -Fc'; exit; }
-        docker run --rm -e SUMBER postgres:17-alpine \
-          sh -c 'pg_dump "$SUMBER" --schema=public --no-owner --no-privileges -Fc') > "$f"; then
-    rm -f "$f"
-    mati "Gagal menyalin dari Supabase. Lihat pesan pg_dump di atas. Umumnya: password salah (karakter @ # : / harus di-encode, atau reset jadi huruf+angka saja), atau bukan Session pooler."
-  fi
-  [ -s "$f" ] || mati "Hasil salinan kosong."
-  DUMP="$f"
-  ok "Tersalin → $f"
-}
-
-pulihkan_postgres() { # langkah 1/2 (mode import)
-  local berisi=""
-  berisi=$(dc exec -T db psql -U postgres -d postgres -Atc \
-    "SELECT 1 FROM public.users LIMIT 1" 2>/dev/null || true)
-  if [ -z "$DUMP" ] && [ "$berisi" = "1" ]; then
-    ok "Database sudah berisi data — tidak disalin ulang."
-    return 0
-  fi
-  [ -n "$DUMP" ] || salin_supabase
-
-  if [ -z "$DUMP" ]; then
-    ingat "Tidak ada dump Postgres yang diberikan → database akan KOSONG."
-    ingat "Kalau punya cadangan: ./pasang.sh --dump ~/backup/supabase_public.dump"
-    if [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; then
-      local lanjut=""
-      tanya lanjut "Lanjut menyalakan backend dengan database kosong? (Y/n)" "Y"
-      case "$lanjut" in y|Y|ya|YA) ;; *) mati "Dibatalkan oleh pengguna." ;; esac
-    fi
-    return 0
-  fi
-
-  [ -f "$DUMP" ] || mati "Berkas dump tidak ditemukan: $DUMP"
-  [ -s "$DUMP" ] || mati "Berkas dump kosong: $DUMP"
-
-  info "Memulihkan database dari $DUMP ($(du -h "$DUMP" | cut -f1))"
-  [ -f "$DIR_SCRIPT/pulihkan.sh" ] || mati "pulihkan.sh tidak ditemukan."
-  local kode=0
-  # Mode import: dump berasal dari Supabase. Data 10 tabel yang dilayani sqld sengaja TIDAK
-  # dipulihkan dari dump — Turso lebih baru dan impornya memakai INSERT OR IGNORE (lihat pulihkan.sh).
-  EXCLUDE_TURSO_DATA=1 YA="$JAWAB_SEMUA" bash "$DIR_SCRIPT/pulihkan.sh" "$DUMP" || kode=$?
-  case "$kode" in
-    0) ok "Data lama dipulihkan" ;;
-    3) ingat "Hasil pemulihan tidak diaktifkan; lanjut dengan database yang sekarang." ;;
-    *) mati "Pemulihan gagal. Database aktif tidak berubah." ;;
-  esac
-}
-
-minta_turso_lama() { # isi TURSO_LAMA_URL/TOKEN; gagal (return 1) bila dikosongkan
-  local coba=0
-  while [ "$coba" -lt 3 ]; do
-    coba=$((coba+1))
-    if [ -z "$TURSO_LAMA_URL" ]; then
-      tanya TURSO_LAMA_URL "Alamat Turso lama (libsql://..., kosongkan = lewati)" ""
-    fi
-    [ -n "$TURSO_LAMA_URL" ] || return 1
-    TURSO_LAMA_URL="${TURSO_LAMA_URL//[[:space:]\"\']/}"
-    case "$TURSO_LAMA_URL" in
-      libsql://*|https://*|http://*|wss://*) ;;
-      *) ingat "Alamat Turso harus diawali libsql:// atau https://"; TURSO_LAMA_URL=""; continue ;;
-    esac
-    if [ -z "$TURSO_LAMA_TOKEN" ]; then
-      tanya_rahasia TURSO_LAMA_TOKEN "Token Turso lama (tidak terlihat saat diketik)"
-    fi
-    TURSO_LAMA_TOKEN="${TURSO_LAMA_TOKEN//[[:space:]\"\']/}"
-    if [[ "$TURSO_LAMA_TOKEN" != eyJ* ]]; then
-      ingat "Token kosong atau salah: token Turso diawali 'eyJ'."
-      TURSO_LAMA_TOKEN=""; [ "$coba" -lt 3 ] || return 1; continue
-    fi
-    ok "Token diterima (${#TURSO_LAMA_TOKEN} karakter)"
-    return 0
-  done
-  return 1
-}
-
-minta_berkas_db() { # isi TURSO_DB_BERKAS; gagal (return 1) bila dikosongkan atau tidak valid
-  local coba=0 f
-  while [ "$coba" -lt 3 ]; do
-    coba=$((coba+1))
-    if [ -z "$TURSO_DB_BERKAS" ]; then
-      printf '  Unggah dulu berkas .db ke VPS, mis. dari laptop:  scp kyora.db USER@IP_VPS:~/kyora.db\n'
-      tanya TURSO_DB_BERKAS "Lokasi berkas .db di VPS (kosongkan = lewati)" ""
-    fi
-    [ -n "$TURSO_DB_BERKAS" ] || return 1
-    TURSO_DB_BERKAS="${TURSO_DB_BERKAS//\"/}"; TURSO_DB_BERKAS="${TURSO_DB_BERKAS//\'/}"
-    f="$(realpath -m -- "${TURSO_DB_BERKAS/#\~/$HOME}")"
-    if [ ! -f "$f" ]; then
-      ingat "Berkas tidak ditemukan: $f"; TURSO_DB_BERKAS=""; continue
-    fi
-    if [ "$(head -c 15 -- "$f" 2>/dev/null)" != "SQLite format 3" ]; then
-      ingat "Itu bukan berkas SQLite (.db) yang valid: $f"; TURSO_DB_BERKAS=""; continue
-    fi
-    if [ ! -s "$f" ]; then
-      ingat "Berkas kosong: $f"; TURSO_DB_BERKAS=""; continue
-    fi
-    TURSO_DB_BERKAS="$f"
-    ok "Berkas diterima: $f ($(du -h -- "$f" | cut -f1))"
-    return 0
-  done
-  return 1
-}
-
-langkah_turso() { # langkah 2/2 (mode import): mau atau lewati; hasilnya disimpan
-  [ "$PILIH_DB" = "import" ] || return 0
-  [ "$LEWATI_PULIHKAN" = "1" ] && return 0
-  [ -f "$TANDA_TURSO" ] && { ok "Turso: data lama sudah pernah disalin."; return 0; }
-
-  info "Langkah 2/2 — Turso"
-  if [ -z "$PILIH_TURSO" ]; then
-    if [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; then
-      local jawab=""
-      printf '  Isi Turso di VPS ini dari mana?\n'
-      printf '    1) Lewati         — Turso baru, 0 data\n'
-      printf '    2) Turso lama     — salin lewat alamat + token\n'
-      printf '    3) Berkas .db     — unggah hasil "Export Database → Download SQLite File" dari dasbor Turso\n'
-      tanya jawab "Pilih 1, 2 atau 3" "1"
-      case "$jawab" in
-        2|import|y|Y|ya|YA|mau|Mau) PILIH_TURSO="import" ;;
-        3|berkas|db|DB)              PILIH_TURSO="berkas" ;;
-        *)                           PILIH_TURSO="baru" ;;
-      esac
-    elif [ -n "$TURSO_DB_BERKAS" ]; then
-      PILIH_TURSO="berkas"
-    elif [ -n "$TURSO_LAMA_URL" ] && [ -n "$TURSO_LAMA_TOKEN" ]; then
-      PILIH_TURSO="import"
-    else
-      PILIH_TURSO="baru"
-    fi
-  fi
-
-  if [ "$PILIH_TURSO" = "import" ]; then
-    if ! minta_turso_lama; then
-      ingat "Alamat/token Turso tidak diisi → Turso dibuat baru (0 data)."
-      ingat "Bisa menyusul nanti: ./pasang.sh turso pindah"
-      PILIH_TURSO="baru"
-    fi
-  elif [ "$PILIH_TURSO" = "berkas" ]; then
-    if ! minta_berkas_db; then
-      ingat "Berkas .db tidak diisi → Turso dibuat baru (0 data)."
-      ingat "Bisa menyusul nanti: ./pasang.sh turso db ~/kyora.db"
-      PILIH_TURSO="baru"
-    fi
-  fi
-  simpan_pilihan
-  ok "Disimpan → $(teks_pilihan)"
+  info "Database baru (0 data)"
+  ok "Skema + data dasar akan diterapkan dari sql/penuh-basic.sql"
+  ok "Impor dari Supabase/Turso/dump sudah tidak didukung."
 }
 
 pulihkan_data() {
-  if [ "$LEWATI_PULIHKAN" = "1" ]; then
-    ingat "Pemulihan data dilewati (--skip-restore)."
-    return 0
-  fi
-
   dc up -d db
   tunggu_service db
-
-  if [ "$PILIH_DB" = "baru" ]; then
-    local ada=""
-    ada=$(dc exec -T db psql -U postgres -d postgres -Atc \
-      "SELECT 1 FROM public.users LIMIT 1" 2>/dev/null || true)
-    if [ "$ada" = "1" ]; then
-      ok "Mode baru, tetapi database sudah berisi data — dibiarkan apa adanya (tidak dihapus)."
-    else
-      ok "Database baru: mulai kosong (0 data). Skema diterapkan di langkah berikutnya."
-    fi
-    return 0
-  fi
-
-  info "Langkah 1/2 — Supabase (Postgres)"
-  pulihkan_postgres
-  langkah_turso
-}
-
-# Salin Turso lama → sqld. Dipanggil setelah sqld hidup tetapi SEBELUM backend pertama menyala.
-salin_turso() {
-  [ "$LEWATI_PULIHKAN" = "1" ] && return 0
-  if [ "$PILIH_TURSO" = "berkas" ]; then
-    [ -f "$TANDA_TURSO" ] && { ok "Data Turso sudah pernah dimasukkan."; return 0; }
-    if [ -z "$TURSO_DB_BERKAS" ] || [ ! -f "$TURSO_DB_BERKAS" ]; then
-      ingat "Berkas .db Turso tidak ditemukan (${TURSO_DB_BERKAS:-belum diisi})."
-      ingat "Masukkan nanti: ./pasang.sh turso db ~/kyora.db   (backend tetap jalan dengan Turso kosong)"
-      return 0
-    fi
-    info "Memasukkan berkas .db ke sqld"
-    if turso_dari_db "$TURSO_DB_BERKAS"; then
-      touch "$TANDA_TURSO"; ok "Data Turso dari berkas .db tersalin"
-    else
-      ingat "Memasukkan berkas .db gagal; berkas asli tidak diubah. Ulangi: ./pasang.sh turso db $TURSO_DB_BERKAS"
-    fi
-    return 0
-  fi
-  if [ "$PILIH_TURSO" != "import" ]; then
-    ok "Turso: baru, 0 data"
-    return 0
-  fi
-  [ -f "$TANDA_TURSO" ] && { ok "Data Turso sudah pernah disalin."; return 0; }
-  if [ -z "$TURSO_LAMA_URL" ] || [ -z "$TURSO_LAMA_TOKEN" ]; then
-    ingat "Alamat/token Turso lama belum ada di sesi ini (mungkin dijalankan dengan --yes)."
-    ingat "Salin nanti: ./pasang.sh turso pindah   (backend tetap jalan dengan Turso kosong)"
-    return 0
-  fi
-  info "Menyalin data Turso lama ke sqld"
-  if turso_pindah "$TURSO_LAMA_URL" "$TURSO_LAMA_TOKEN"; then
-    touch "$TANDA_TURSO"; ok "Data Turso tersalin"
+  local ada=""
+  ada=$(dc exec -T db psql -U postgres -d postgres -Atc \
+    "SELECT 1 FROM public.users LIMIT 1" 2>/dev/null || true)
+  if [ "$ada" = "1" ]; then
+    ok "Database sudah berisi data — dibiarkan apa adanya (tidak dihapus)."
   else
-    ingat "Salin Turso gagal; data lama tidak diubah. Ulangi: ./pasang.sh turso pindah"
+    ok "Database kosong: skema dasar akan diterapkan di langkah berikutnya."
   fi
-  TURSO_LAMA_TOKEN=""
 }
 
-# ================================================================ Alat Turso =====
-# (dulu turso.sh)
-DENO_IMG="denoland/deno:2.1.4"
-JALUR_BACKUP="/backup"
-
-turso_jalankan() { # turso_jalankan URL TOKEN <ekspor|impor> <nama-berkas>
-  local DB_URL="$1" DB_TOKEN="$2" aksi="$3" nama="$4"
-  export DB_URL DB_TOKEN
-  [ -f "$DIR_SCRIPT/turso-alat.ts" ] || { gagal "turso-alat.ts tidak ditemukan di $DIR_SCRIPT"; return 1; }
-  mkdir -p "$BACKUP_DIR"
-  local pre=(docker)
-  # sudo menghapus env; teruskan DB_URL/DB_TOKEN tanpa menaruhnya di daftar proses.
-  [ -z "$DOCKER_SUDO" ] || pre=(sudo --preserve-env=DB_URL,DB_TOKEN docker)
-  "${pre[@]}" run --rm --network kyora_default --user "$(id -u):$(id -g)" \
-    -e DENO_DIR=/tmp/deno -e DB_URL -e DB_TOKEN \
-    -v "$DIR_SCRIPT/turso-alat.ts:/w/turso-alat.ts:ro" -v "$BACKUP_DIR:$JALUR_BACKUP" \
-    "$DENO_IMG" run --allow-net --allow-env --allow-read --allow-write /w/turso-alat.ts "$aksi" "$JALUR_BACKUP/$nama"
-}
-
-tunggu_sqld() { # sqld belum punya healthcheck: tunggu sampai menjawab
-  local i=0
-  while [ "$i" -lt 30 ]; do
-    if dk run --rm --network kyora_default curlimages/curl:8.11.1 -s -o /dev/null -m 3 http://sqld:8080/health 2>/dev/null; then
-      return 0
-    fi
-    i=$((i+1)); sleep 2
-  done
-  ingat "sqld belum menjawab /health setelah 60 detik; mencoba lanjut."
-  return 0
-}
-
-turso_pindah() { # turso_pindah URL_LAMA TOKEN_LAMA
-  local url="$1" token="$2" f
-  f="turso-lama-$(date +%Y%m%d-%H%M).jsonl"
-  mkdir -p "$BACKUP_DIR"
-  info "Turso 1/2: menyalin dari Turso lama ke VPS ($BACKUP_DIR/$f)"
-  turso_jalankan "$url" "$token" ekspor "$f" || return 1
-  turso_jalankan "http://sqld:8080" "lokal" ekspor "sqld-sebelum-pindah-$(date +%Y%m%d-%H%M%S).jsonl" || return 1
-  info "Turso 2/2: memasukkan ke sqld di VPS"
-  turso_jalankan "http://sqld:8080" "lokal" impor "$f"
-}
-
-turso_dari_db() { # turso_dari_db BERKAS.db → ubah ke .jsonl lalu masukkan ke sqld (berkas asli tidak diubah)
-  local sumber="$1" f
-  [ -f "$sumber" ] || { gagal "Berkas tidak ditemukan: $sumber"; return 1; }
-  command -v python3 >/dev/null 2>&1 || { gagal "python3 diperlukan: apt install -y python3"; return 1; }
-  [ -f "$DIR_SCRIPT/db-ke-jsonl.py" ] || { gagal "db-ke-jsonl.py tidak ditemukan di $DIR_SCRIPT"; return 1; }
-  f="turso-berkas-$(date +%Y%m%d-%H%M%S).jsonl"
-  mkdir -p "$BACKUP_DIR"
-  info "Turso 1/3: membaca $sumber (baca saja, berkas asli tidak diubah)"
-  python3 "$DIR_SCRIPT/db-ke-jsonl.py" "$sumber" "$BACKUP_DIR/$f" || return 1
-  info "Turso 2/3: cadangan isi sqld sebelum ditimpa"
-  turso_jalankan "http://sqld:8080" "lokal" ekspor "sqld-sebelum-berkas-$(date +%Y%m%d-%H%M%S).jsonl" || return 1
-  info "Turso 3/3: memasukkan ke sqld di VPS"
-  turso_jalankan "http://sqld:8080" "lokal" impor "$f"
-}
-
-turso_perintah() { # ./pasang.sh turso pindah | db BERKAS | cadangan
+# ================================================================ Alat sqld ===
+# Hanya cadangan sqld yang tersisa. Pemulihan/import dari Turso atau berkas .db
+# sudah dihapus; gunakan sql/ untuk database baru.
+turso_perintah() {
   docker_ada || mati "Docker belum terpasang. Jalankan ./pasang.sh dulu."
   deteksi_sudo_docker || mati "Docker tidak bisa dijalankan. Cek: sudo systemctl status docker"
   case "${1:-}" in
-    pindah)
-      TURSO_LAMA_URL="${TURSO_URL_LAMA:-}"; TURSO_LAMA_TOKEN="${TURSO_TOKEN_LAMA:-}"
-      [ -t 0 ] || [ -n "$TURSO_LAMA_URL" ] || mati "Perlu terminal interaktif, atau isi TURSO_URL_LAMA dan TURSO_TOKEN_LAMA."
-      minta_turso_lama || mati "Alamat/token Turso lama tidak diisi. Dibatalkan."
-      dc up -d sqld
-      tunggu_sqld
-      if turso_pindah "$TURSO_LAMA_URL" "$TURSO_LAMA_TOKEN"; then
-        touch "$TANDA_TURSO"; ok "Data Turso tersalin ke sqld."
-        ingat "Jika backend sudah menyala: docker compose restart kyora"
-      else
-        mati "Salin Turso gagal. Data lama tidak diubah."
-      fi
-      ;;
-    db)
-      TURSO_DB_BERKAS="${2:-}"
-      [ -t 0 ] || [ -n "$TURSO_DB_BERKAS" ] || mati "Pakai: ./pasang.sh turso db /lokasi/kyora.db"
-      minta_berkas_db || mati "Berkas .db tidak diisi atau tidak valid. Dibatalkan."
-      dc up -d sqld
-      tunggu_sqld
-      if turso_dari_db "$TURSO_DB_BERKAS"; then
-        touch "$TANDA_TURSO"; ok "Data dari berkas .db masuk ke sqld."
-        ingat "Jika backend sudah menyala: docker compose restart kyora"
-      else
-        mati "Memasukkan berkas .db gagal. Berkas asli tidak diubah."
-      fi
-      ;;
     cadangan)
-      turso_jalankan "http://sqld:8080" "lokal" ekspor "sqld-$(date +%Y%m%d-%H%M).jsonl"
+      BACKUP_DIR="$BACKUP_DIR" bash "$DIR_SCRIPT/backup.sh" --sqld-saja
       ;;
-    *) echo "Pakai: ./pasang.sh turso pindah | db BERKAS.db | cadangan"; exit 1 ;;
+    *) mati "Pakai: ./pasang.sh turso cadangan" ;;
   esac
 }
 
@@ -876,19 +485,30 @@ nyalakan() {
   tunggu_service db
 
   info "Menerapkan skema database"
-  bash "$DIR_SCRIPT/migrasi.sh" || mati "Skema gagal diterapkan. Baca pesan di atas; cadangan ada di ~/backup."
+  local sudah_skema
+  sudah_skema=$(dc exec -T db psql -U postgres -d postgres -Atc "SELECT to_regclass('public.users')" 2>/dev/null || true)
+  if [ -z "$sudah_skema" ] && [ -f "$DIR_SCRIPT/../sql/penuh-basic.sql" ]; then
+    info "Database kosong: menerapkan sql/penuh-basic.sql (skema + data dasar)"
+    dc exec -T db psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -1 \
+      < "$DIR_SCRIPT/../sql/penuh-basic.sql" \
+      || mati "sql/penuh-basic.sql gagal diterapkan. Baca pesan di atas; tidak ada data yang dihapus."
+    ck=$(sha256sum "$DIR_SCRIPT/../sql/penuh-basic.sql" | awk '{print $1}')
+    dc exec -T db psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
+      -v nama=penuh-basic.sql -v ck="$ck" <<'SQL' >/dev/null
+INSERT INTO public.skema_terpasang (nama, checksum, keterangan)
+VALUES (:'nama', :'ck', 'diterapkan pasang.sh')
+ON CONFLICT (nama) DO UPDATE SET checksum = EXCLUDED.checksum, keterangan = EXCLUDED.keterangan, diterapkan_pada = now();
+SQL
+    ok "Skema basic siap"
+  else
+    bash "$DIR_SCRIPT/migrasi.sh" || mati "Skema gagal diterapkan. Baca pesan di atas; cadangan ada di ~/backup."
+  fi
 
   local daftar
   daftar=$(dc config --services 2>/dev/null || true)
   for s in sqld postgrest; do
     if printf '%s\n' "$daftar" | grep -qx "$s"; then dc up -d "$s"; fi
   done
-
-  # Impor Turso harus selesai SEBELUM backend pertama menyala (catatan salin_* ikut terbawa).
-  if printf '%s\n' "$daftar" | grep -qx sqld; then
-    tunggu_sqld
-    salin_turso
-  fi
 
   info "Membangun dan menyalakan backend Kyora"
   if [ "$LEWATI_BUILD" = "1" ]; then
@@ -1115,11 +735,11 @@ utama() {
   cd "$DIR_SCRIPT"   # docker compose harus dijalankan dari folder vps/
   cek_prasyarat
   pasang_docker
-  pilih_data         # 1) baru / import (tersimpan di .pasang-pilihan)
+  pilih_data         # database selalu baru (0 data), tanpa impor
   siapkan_env        # alamat otomatis (IP VPS) — tidak ditanya
   wizard_rahasia
-  pulihkan_data      # import: 1/2 Supabase, 2/2 Turso (mau/lewati)
-  nyalakan           # Turso disalin sebelum backend pertama menyala
+  pulihkan_data      # pastikan database kosong / tidak menghapus data lama
+  nyalakan           # terapkan skema dari sql/penuh-basic.sql lalu build backend
   cek_sehat
   atur_alamat        # baru di sini ditanya http/https final
   pasang_cron

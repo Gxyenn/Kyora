@@ -32,6 +32,8 @@ bentuk PUBLIC_URL '^https?://' "harus diawali http:// atau https://"
 bentuk FIREBASE_CLIENT_EMAIL '@.+\.gserviceaccount\.com$' "harus email service account"
 bentuk FIREBASE_PRIVATE_KEY 'BEGIN PRIVATE KEY.+END PRIVATE KEY' "tidak utuh (tempel seluruh private_key)"
 
+[ -s ../sql/penuh-basic.sql ] && echo "  ok     sql/penuh-basic.sql" || { echo "  KOSONG sql/penuh-basic.sql → impor basic tidak tersedia"; kurang=1; }
+
 if [ "${1:-}" = "--env" ]; then
   [ "$kurang" = 0 ] && echo "Env lengkap."
   exit "$kurang"

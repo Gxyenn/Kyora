@@ -5,7 +5,7 @@
 #      ./start.sh
 #
 #  • Belum terpasang → muncul formulir pemasangan (menu panah seperti panel):
-#    pilih data baru/import, alamat, isi .env, lalu pasang otomatis.
+#    pilih alamat, isi .env, lalu pasang otomatis (database selalu baru).
 #  • Sudah terpasang → langsung membuka panel kelola (pengguna, Premium, domain,
 #    restart, backup, SQL, setelan .env, dashboard).
 #
@@ -109,13 +109,9 @@ mask() { [ -n "$1" ] && printf '●●●● (terisi)' || printf '—'; }
 isi() { [ -n "$1" ] && printf '%s' "$1" || printf '—'; }
 
 # -------------------------------------------------------------- isian formulir --
-MODE="baru"            # baru | import
 DOMAIN=""              # kosong = pakai IP VPS (http)
 CAT=""; DANA=""; OWNER=""; ADMIN=""
 FB_ID=""; FB_EMAIL=""; FB_KEY=""
-SB_URL=""; SB_DUMP=""  # sumber Postgres lama (import)
-T_MODE="lewati"        # lewati | lama | berkas
-T_URL=""; T_TOKEN=""; T_DB=""
 
 muat_awal() { # isi formulir dari .env bila ada (pemasangan yang terputus bisa dilanjutkan)
   CAT="$(env_ambil KYORA_CATALOG_KEY)"; DANA="$(env_ambil DANA_WEBHOOK_SECRET)"
@@ -127,11 +123,6 @@ muat_awal() { # isi formulir dari .env bila ada (pemasangan yang terputus bisa d
 }
 
 ip_publik() { curl -4 -fsS --max-time 6 https://api.ipify.org 2>/dev/null || true; }
-
-atur_mode() {
-  pilih "Data server" "Server baru (database kosong)" "Import data lama dari Supabase & Turso" || return 0
-  case "$PILIH" in 0) MODE=baru ;; 1) MODE=import ;; esac
-}
 
 atur_alamat() {
   local d="" host_ip dns_ip
@@ -187,56 +178,6 @@ print(d["project_id"]); print(d["client_email"]); print(d["private_key"].replace
   esac
 }
 
-atur_supabase() {
-  local v=""
-  pilih "Sumber Postgres lama (Supabase)" "Connection string (Session pooler)" "Berkas dump .dump di VPS" "Lewati (database kosong)" || return 0
-  case "$PILIH" in
-    0) judul "Supabase"
-       printf '  Supabase → Connect → Session pooler (bukan Direct connection).\n\n'
-       read -r -s -p "  postgresql://... (tidak terlihat, kosong = batal): " v || true; printf '\n'
-       [ -n "$v" ] || return 0
-       v="${v//[[:space:]\"\']/}"
-       case "$v" in
-         *YOUR-PASSWORD*) ingat "Ganti [YOUR-PASSWORD] dengan password database."; jeda; return 0 ;;
-         *@db.*.supabase.co*) ingat "Itu Direct connection (hanya IPv6). Pakai Session pooler."; jeda; return 0 ;;
-         postgres://*|postgresql://*) SB_URL="$v"; SB_DUMP="" ;;
-         *) ingat "Harus diawali postgresql://"; jeda ;;
-       esac ;;
-    1) judul "Berkas dump"
-       read -r -p "  Lokasi berkas .dump (kosong = batal): " v || true
-       [ -n "$v" ] || return 0
-       v="${v/#\~/$HOME}"
-       [ -s "$v" ] || { ingat "Berkas tidak ditemukan atau kosong: $v"; jeda; return 0; }
-       SB_DUMP="$(realpath -m -- "$v")"; SB_URL="" ;;
-    2) SB_URL=""; SB_DUMP="" ;;
-  esac
-}
-
-atur_turso() {
-  local v=""
-  pilih "Sumber Turso lama" "Lewati (sqld baru, 0 data)" "Turso lama: alamat + token" "Berkas .db (Export Database dari Turso)" || return 0
-  case "$PILIH" in
-    0) T_MODE=lewati; T_URL=""; T_TOKEN=""; T_DB="" ;;
-    1) judul "Turso lama"
-       read -r -p "  Alamat (libsql://... atau https://..., kosong = batal): " v || true
-       [ -n "$v" ] || return 0
-       v="${v//[[:space:]\"\']/}"
-       case "$v" in libsql://*|https://*) ;; *) ingat "Harus diawali libsql:// atau https://"; jeda; return 0 ;; esac
-       T_URL="$v"
-       read -r -s -p "  Token (tidak terlihat): " v || true; printf '\n'
-       v="${v//[[:space:]\"\']/}"
-       [[ "$v" == eyJ* ]] || { ingat "Token Turso biasanya diawali eyJ. Dibatalkan."; jeda; T_URL=""; return 0; }
-       T_TOKEN="$v"; T_MODE=lama; T_DB="" ;;
-    2) judul "Berkas .db"
-       printf '  Unggah dulu ke VPS, mis.:  scp kyora.db USER@IP_VPS:~/kyora.db\n\n'
-       read -r -p "  Lokasi berkas .db (kosong = batal): " v || true
-       [ -n "$v" ] || return 0
-       v="${v/#\~/$HOME}"
-       [ -s "$v" ] || { ingat "Berkas tidak ditemukan atau kosong: $v"; jeda; return 0; }
-       T_DB="$(realpath -m -- "$v")"; T_MODE=berkas; T_URL=""; T_TOKEN="" ;;
-  esac
-}
-
 ubah_teks() { # ubah_teks VAR "label"
   local v=""
   read -r -p "  $2 [$(isi "${!1}")] (kosong = tidak diubah, - = hapus): " v || true
@@ -246,12 +187,8 @@ ubah_teks() { # ubah_teks VAR "label"
 # --------------------------------------------------------------------- pasang --
 ringkasan() {
   judul "Ringkasan — siap dipasang"
-  printf '  Data            : %s\n' "$([ "$MODE" = baru ] && echo 'server baru (kosong)' || echo 'import data lama')"
+  printf '  Data            : server baru (kosong, skema basic dari sql/)\n'
   printf '  Alamat          : %s\n' "$([ -n "$DOMAIN" ] && echo "https://$DOMAIN" || echo 'IP VPS (http)')"
-  if [ "$MODE" = import ]; then
-    printf '  Postgres lama   : %s\n' "$([ -n "$SB_URL" ] && echo 'connection string' || { [ -n "$SB_DUMP" ] && echo "$SB_DUMP" || echo 'dilewati (kosong)'; })"
-    printf '  Turso lama      : %s\n' "$(case "$T_MODE" in lama) echo "$T_URL";; berkas) echo "$T_DB";; *) echo 'dilewati (sqld baru)';; esac)"
-  fi
   printf '  KYORA_CATALOG_KEY : %s\n' "$([ -n "$CAT" ] && echo terisi || echo 'KOSONG → daftar anime tidak muncul')"
   printf '  Webhook DANA    : %s\n' "$([ -n "$DANA" ] && echo terisi || echo 'dibuat otomatis')"
   printf '  Firebase        : %s\n' "$([ -n "$FB_ID" ] && [ -n "$FB_EMAIL" ] && [ -n "$FB_KEY" ] && echo "$FB_ID" || echo 'tidak lengkap → push mati')"
@@ -270,23 +207,11 @@ jalankan_pasang() {
   env_paksa FIREBASE_CLIENT_EMAIL "$FB_EMAIL"
   env_paksa FIREBASE_PRIVATE_KEY "$FB_KEY"
 
-  if [ "$MODE" = baru ]; then
-    args+=(--baru)
-  else
-    args+=(--import)
-    [ -z "$SB_DUMP" ] || args+=(--dump "$SB_DUMP")
-    case "$T_MODE" in
-      berkas) args+=(--turso-db "$T_DB") ;;
-      lama)   ;;
-      *)      args+=(--turso-lewati) ;;
-    esac
-  fi
+  args+=(--baru)
   [ -z "$DOMAIN" ] || args+=(--domain "https://$DOMAIN")
 
   printf '\033[2J\033[H'
-  # Rahasia sumber lama hanya lewat variabel lingkungan proses ini.
-  SUPABASE_DB_URL_LAMA="$SB_URL" TURSO_URL_LAMA="$T_URL" TURSO_TOKEN_LAMA="$T_TOKEN" \
-    bash "$VPS/pasang.sh" "${args[@]}"
+  bash "$VPS/pasang.sh" "${args[@]}"
 }
 
 wizard() {
@@ -295,12 +220,7 @@ wizard() {
   add() { kode+=("$1"); item+=("$2"); }
   while true; do
     item=(); kode=()
-    add mode    "Data server        : $([ "$MODE" = baru ] && echo 'Server baru (kosong)' || echo 'Import data lama')"
     add alamat  "Alamat             : $([ -n "$DOMAIN" ] && echo "https://$DOMAIN" || echo 'IP VPS (http)')"
-    if [ "$MODE" = import ]; then
-      add sb    "Postgres lama      : $([ -n "$SB_URL" ] && echo 'connection string' || { [ -n "$SB_DUMP" ] && echo "berkas $(basename "$SB_DUMP")" || echo 'belum diisi'; })"
-      add turso "Turso lama         : $(case "$T_MODE" in lama) echo 'alamat + token';; berkas) echo "berkas $(basename "$T_DB")";; *) echo 'lewati (0 data)';; esac)"
-    fi
     add cat     "Katalog API key    : $(mask "$CAT")"
     add dana    "Webhook DANA       : $([ -n "$DANA" ] && mask "$DANA" || echo 'otomatis')"
     add fb      "Firebase (push)    : $([ -n "$FB_ID" ] && [ -n "$FB_EMAIL" ] && [ -n "$FB_KEY" ] && echo "$FB_ID" || echo 'belum lengkap')"
@@ -311,10 +231,7 @@ wizard() {
       printf '\n'; yakin "Keluar tanpa memasang?" && { printf '\033[?25h\n'; exit 0; }; continue; }
     aw=$PILIH
     case "${kode[$PILIH]}" in
-      mode)   atur_mode ;;
       alamat) atur_alamat ;;
-      sb)     atur_supabase ;;
-      turso)  atur_turso ;;
       cat)    judul "KYORA_CATALOG_KEY"; baca_rahasia CAT "API key katalog (VelyDocs)" ;;
       dana)   judul "Webhook DANA"; baca_rahasia DANA "DANA_WEBHOOK_SECRET (kosong = dibuat otomatis)" ;;
       fb)     atur_firebase ;;
@@ -322,13 +239,9 @@ wizard() {
       admin)  judul "Email admin bawaan"; printf '  Pisahkan dengan koma.\n\n'; ubah_teks ADMIN "Email admin" ;;
       mulai)
         ringkasan
-        if [ "$MODE" = import ] && [ -z "$SB_URL" ] && [ -z "$SB_DUMP" ]; then
-          ingat "Mode import tapi Postgres lama belum diisi: database akan KOSONG."
-        fi
         yakin "Mulai pasang sekarang?" || continue
         printf '\033[?25h'
         if jalankan_pasang; then
-          SB_URL=""; T_TOKEN=""
           printf '\n%sPemasangan selesai.%s\n' "$C_HIJAU$C_TEBAL" "$C_MATI"
           return 0
         fi

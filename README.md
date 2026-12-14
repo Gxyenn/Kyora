@@ -198,7 +198,8 @@ app/src/main/kotlin/com/kyora/app/
                                Detail, Watch, Downloads, Comments, Library, Profile
 
 backend/schema.sql             skema Postgres dasar
-vps/                           backend di VPS sendiri (pasang.sh, panel.sh)
+sql/penuh-basic.sql            skema penuh + data dasar (satu-satunya jalur impor)
+vps/                           backend di VPS sendiri (pasang.sh, panel.sh, sql-jalan.sh)
 
 docs/VPS.md                    panduan pasang server di VPS
 ```
@@ -353,8 +354,9 @@ penanda yang belum pernah terlihat, maksimal 5 per pemindaian.
 Aplikasi **tidak** menyambung langsung ke database — kredensial tidak boleh ikut di APK.
 
 Server-nya adalah [`backend/server/index.ts`](backend/server/index.ts) (Deno), dijalankan di VPS
-sendiri lewat folder [`vps/`](vps/) (Postgres + PostgREST + sqld + Caddy). Kelola server lewat
-`./panel.sh`.
+sendiri lewat folder [`vps/`](vps/) (Postgres + PostgREST + sqld + Caddy). Database baru
+dibuat dari [`sql/penuh-basic.sql`](sql/penuh-basic.sql); impor dari database lain tidak
+didukung. Kelola server lewat `./panel.sh`, dan terapkan SQL baru dengan `vps/sql-jalan.sh`.
 
 Backend hanya dibutuhkan untuk **komentar** dan **sinkronisasi akun** (bookmark & riwayat).
 Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi tanpanya.

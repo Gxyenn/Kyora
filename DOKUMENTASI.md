@@ -1,7 +1,8 @@
 # Dokumentasi Server Kyora (VPS)
 
-Branch `main` adalah server Kyora yang berjalan di VPS sendiri. Tidak ada Supabase atau Turso
-yang dipakai untuk menjalankannya. Keduanya hanya muncul di fitur **import data lama**.
+Branch `main` adalah server Kyora yang berjalan di VPS sendiri. Database dimulai dari skema
+standar di folder [`sql/`](sql/) (skema penuh + data dasar). **Impor dari database lain sudah
+dihapus**; satu-satunya jalur impor yang didukung adalah `sql/penuh-basic.sql`.
 
 ## Daftar isi
 1. [Isi server](#1-isi-server)
@@ -13,7 +14,8 @@ yang dipakai untuk menjalankannya. Keduanya hanya muncul di fitur **import data 
 7. [Ganti domain atau IP](#7-ganti-domain-atau-ip)
 8. [Update backend](#8-update-backend)
 9. [Build APK](#9-build-apk)
-10. [Pemecahan masalah](#10-pemecahan-masalah)
+10. [Catatan migrasi untuk pengguna lama](#10-catatan-migrasi-untuk-pengguna-lama)
+11. [Pemecahan masalah](#11-pemecahan-masalah)
 
 ---
 
@@ -36,7 +38,9 @@ Struktur penting:
 backend/server/      kode backend (Deno)
 backend/migrations/  migrasi SQL
 backend/schema.sql   skema dasar
-vps/                 pasang.sh, panel.sh, backup.sh, pulihkan.sh, migrasi.sh, docker-compose.yml, Caddyfile
+sql/penuh-basic.sql  skema penuh + data dasar (satu-satunya jalur impor)
+sql/README.md        aturan impor & berkas SQL baru
+vps/                 pasang.sh, panel.sh, backup.sh, pulihkan.sh, sql-jalan.sh, migrasi.sh, docker-compose.yml, Caddyfile
 app/                 aplikasi Android
 ```
 
@@ -60,8 +64,9 @@ chmod +x start.sh
 ```
 
 - **Belum terpasang:** muncul formulir pemasangan bergaya panel (pilih dengan panah atau angka, Enter untuk
-  membuka, `q` untuk keluar). Isi: data baru atau import, alamat (IP atau domain), sumber Supabase/Turso lama
-  bila import, `KYORA_CATALOG_KEY`, webhook DANA, Firebase (bisa dari berkas JSON), email Developer dan admin.
+  membuka, `q` untuk keluar). Isi: alamat (IP atau domain), `KYORA_CATALOG_KEY`, webhook DANA,
+  Firebase (bisa dari berkas JSON), email Developer dan admin. Database selalu dimulai kosong
+  dengan skema standar dari `sql/`.
   Lalu pilih **▶ MULAI PASANG**. `start.sh` membuat `.env` (semua password dan token dibuat otomatis) dan
   menjalankan `pasang.sh` untuk memasang Docker, membangun, menyalakan service, dan memasang backup harian.
 - **Sudah terpasang:** `./start.sh` langsung membuka panel kelola (bagian 5).
@@ -89,36 +94,34 @@ Lanjut dengan alamat akhir:
 ./pasang.sh --domain https://api.domainkamu.com
 ```
 
-### B. Pindahan dari Supabase dan Turso (import)
+### B. Impor lokal/basic (sql standar)
+
+Jalur impor yang didukung hanya `sql/penuh-basic.sql`. Berkas itu berisi seluruh skema
+(`backend/schema.sql` + semua migrasi) dan data dasar yang dipakai aplikasi.
 
 ```bash
-./pasang.sh --import
+# database kosong
+psql -v ON_ERROR_STOP=1 -1 -f sql/penuh-basic.sql
+
+# di VPS, cara yang disarankan (sekaligus migrasi + restart backend)
+cd vps && ./sql-jalan.sh
 ```
 
-Urutannya: **Supabase dulu** (dump Postgres), **lalu Turso**. Setiap langkah boleh dilewati.
+Aturan lengkap: [`sql/README.md`](sql/README.md). Impor dari Supabase, Turso, atau berkas
+`.db`/dump pihak ketiga **tidak lagi tersedia** di `pasang.sh` maupun panel.
 
-| Kebutuhan | Perintah |
-|---|---|
-| Pulihkan Postgres dari dump yang sudah ada | `./pasang.sh --dump ~/backup/supabase.dump` |
-| Salin Turso lama (butuh URL `libsql://...` dan token) | `./pasang.sh turso pindah` |
-| Turso dari berkas `.db` (Export Database di dasbor Turso) | `./pasang.sh turso db ~/kyora.db` |
-| Turso dibuat baru, tanpa data | `./pasang.sh --import --turso-lewati` |
-
-Catatan: lakukan impor Turso **sebelum** backend pertama kali menyala, supaya catatan penyalinan ikut
-terbawa. Berkas asli tidak diubah, dan isi sqld dicadangkan dulu sebelum ditimpa.
+### Opsi `pasang.sh` lainnya
 
 ### Opsi `pasang.sh` lainnya
 
 | Opsi | Arti |
 |---|---|
-| `--baru` | Database baru, 0 data |
-| `--import` | Mode import data lama |
-| `--yes` | Tanpa pertanyaan (pakai `.env` dan pilihan tersimpan) |
+| `--baru` | Database baru, 0 data (dipertahankan untuk kompatibilitas) |
+| `--yes` | Tanpa pertanyaan (pakai `.env` yang ada) |
 | `--env-file /path/kyora.env` | Pakai berkas env lain |
 | `--no-cron` | Jangan pasang backup harian |
-| `--skip-restore` | Lewati pemulihan |
 | `--skip-build` | Jangan build ulang image |
-| `--ulang-pilihan` | Tanya ulang pilihan database yang tersimpan |
+| `--domain https://...` | Alamat final setelah backend jalan |
 
 Setelah pasang, cek isi `.env`:
 
@@ -192,12 +195,12 @@ Navigasi: `↑/↓` atau `j/k` untuk memilih, `Enter` untuk membuka, angka `1-9`
 | Menu | Isi |
 |---|---|
 | Cari pengguna | Cari akun, beri Premium atau Kyrstal, cabut Premium, jadikan admin, blokir |
-| Premium & Gift | Gift ke semua, giveaway, daftar Premium, transaksi, QRIS |
+| Premium & Gift | Gift ke semua, giveaway, daftar Premium, pengajuan Premium (setujui/tolak + lihat bukti), riwayat, unggah QRIS |
 | Blokir akun | Blokir dan buka blokir |
 | Admin | Kelola admin |
 | Aplikasi | Perawatan, pengumuman, popup, notifikasi, donasi, masukan |
-| Server & Domain | Ganti domain/IP, cek DNS, restart, log, backup, impor `.db`, edit `.env`, update backend |
-| Database & Backup | Backup penuh, daftar, pulihkan, jalankan SQL (Postgres/sqld/berkas `.sql`), psql, ukuran tabel |
+| Server & Domain | Ganti domain/IP, cek DNS, restart, log, backup, Run SQL, edit `.env`, update backend |
+| Database & Backup | Backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel |
 | Setelan (.env) | Lihat, ubah, tambah, hapus variabel |
 | Dashboard real-time | Status service, health, CPU dan memori |
 
@@ -220,10 +223,14 @@ Isi satu backup:
 
 | Berkas | Isi |
 |---|---|
-| `postgres-<waktu>.dump` | Postgres schema `public` (untuk dipulihkan) |
+| `postgres-<waktu>.dump` | Postgres schema `public`, format custom (untuk dipulihkan) |
+| `postgres-sql-<waktu>.sql.gz` | SQL teks **skema + data**, siap dijalankan |
+| `postgres-data-<waktu>.sql.gz` | SQL teks **data saja** (untuk database yang sudah punya skema) |
 | `postgres-penuh-<waktu>.sql.gz` | `pg_dumpall`: semua database dan role |
 | `sqld-<waktu>.jsonl` | Seluruh isi sqld |
 | `env-<waktu>.bak` | Salinan `.env` (berisi rahasia, hanya bisa dibaca pemilik) |
+
+Rincian tiap berkas dan perintah pemulihannya: [`vps/BACKUP-README.md`](vps/BACKUP-README.md).
 
 Pulihkan Postgres:
 
@@ -234,7 +241,9 @@ Pulihkan Postgres:
 Dump dipulihkan ke database salinan dulu, lalu diganti hanya bila kamu setuju. Database lama
 tidak dihapus, hanya diganti nama menjadi `kyora_lama_<waktu>`.
 
-Pulihkan sqld: `./pasang.sh turso db <berkas.db>` untuk `.db`, atau gunakan menu Impor di panel.
+Pulihkan SQL teks: `./pulihkan.sh ~/backup/postgres-sql-YYYYMMDD-HHMM.sql.gz`.
+Pulihkan data saja: lihat `vps/BACKUP-README.md` (dijalankan ke database yang sudah punya skema).
+Pulihkan sqld: lihat bagian sqld di `vps/BACKUP-README.md`.
 
 Simpan salinan `~/backup` di tempat lain (unduh dengan `scp`). Backup yang hanya ada di VPS hilang
 bersama VPS.
@@ -260,6 +269,9 @@ Setara dengan:
 git pull --ff-only && sudo docker compose up -d --build kyora && sudo docker compose restart caddy
 ```
 
+Untuk menerapkan berkas SQL baru sekaligus (git pull → `sql/` baru → migrasi → restart):
+`./panel.sh` → **Database & Backup → Run SQL**, atau `cd vps && ./sql-jalan.sh`.
+
 ## 9. Build APK
 
 1. Di GitHub: Settings → Secrets and variables → Actions → Variables → tambah `KYORA_BACKEND_URL`.
@@ -267,7 +279,16 @@ git pull --ff-only && sudo docker compose up -d --build kyora && sudo docker com
    `KYORA_API_TOKEN` di `.env` server.
 3. Jalankan workflow `build-apk` (atau push ke branch).
 
-## 10. Pemecahan masalah
+## 10. Catatan migrasi untuk pengguna lama
+
+- Fitur impor dari Supabase/Turso (`./pasang.sh --import`, `--dump`, `turso pindah`,
+  `turso db`) sudah dihapus. Database yang sudah berjalan **tidak perlu** diimpor ulang.
+- Jalankan `cd vps && ./sql-jalan.sh --dry-run` untuk melihat rencana, lalu `./sql-jalan.sh`.
+  Pada database lama, baseline `sql/penuh-basic.sql` dilewati otomatis supaya `public_id`
+  pengguna tidak dinomori ulang; migrasi baru tetap diterapkan.
+- Backup lama tetap bisa dipulihkan dengan `vps/pulihkan.sh` (format `.dump` atau `.sql.gz`).
+
+## 11. Pemecahan masalah
 
 | Gejala | Cek |
 |---|---|
