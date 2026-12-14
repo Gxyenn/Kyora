@@ -19,12 +19,6 @@ keystore.properties
 *.jks
 *.keystore
 
-# Berkas env berisi rahasia — JANGAN pernah di-commit.
-# Contoh yang aman di-commit: .env.example (tanpa nilai).
-.env
-.env.*
-!*.env.example
-
 # Backend
 
 # OS
