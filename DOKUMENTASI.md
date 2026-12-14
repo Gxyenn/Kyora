@@ -50,6 +50,26 @@ app/                 aplikasi Android
 
 ## 3. Cara pasang
 
+### Cara tercepat: satu perintah
+
+```bash
+git clone -b server-vps https://github.com/Gxyenn/Kyora.git
+cd Kyora
+chmod +x start.sh
+./start.sh
+```
+
+- **Belum terpasang:** muncul formulir pemasangan bergaya panel (pilih dengan panah atau angka, Enter untuk
+  membuka, `q` untuk keluar). Isi: data baru atau import, alamat (IP atau domain), sumber Supabase/Turso lama
+  bila import, `KYORA_CATALOG_KEY`, webhook DANA, Firebase (bisa dari berkas JSON), email Developer dan admin.
+  Lalu pilih **▶ MULAI PASANG**. `start.sh` membuat `.env` (semua password dan token dibuat otomatis) dan
+  menjalankan `pasang.sh` untuk memasang Docker, membangun, menyalakan service, dan memasang backup harian.
+- **Sudah terpasang:** `./start.sh` langsung membuka panel kelola (bagian 5).
+- Pemasangan terputus? Jalankan `./start.sh` lagi. Isian di `.env` terbawa dan prosesnya aman diulang.
+- `./start.sh --pasang` memaksa formulir pemasangan tampil lagi.
+
+Bagian A dan B di bawah adalah cara manual lewat `pasang.sh`, untuk yang butuh kontrol penuh.
+
 ### A. Server baru (database kosong)
 
 ```bash
@@ -162,8 +182,8 @@ Atau ubah lewat `./panel.sh` → **Setelan (.env)**, yang menyalakan ulang backe
 ## 5. Mengelola server (panel.sh)
 
 ```bash
-cd Kyora/vps
-./panel.sh
+cd Kyora
+./start.sh        # atau: cd vps && ./panel.sh
 ```
 
 Navigasi: `↑/↓` atau `j/k` untuk memilih, `Enter` untuk membuka, angka `1-9` untuk langsung pilih,

@@ -12,7 +12,7 @@ Project ini sekarang **full Gradle** (Android Gradle Plugin + Kotlin + Compose).
 ## Yang perlu kamu isi sendiri
 
 Dua hal butuh akunmu: **OAuth Client ID Google** dan **keystore (signature)**. Server Kyora dipasang
-di VPS sendiri — lihat [`docs/VPS.md`](docs/VPS.md) dan [`vps/PANDUAN-PASANG.md`](vps/PANDUAN-PASANG.md).
+di VPS sendiri dengan satu perintah: `./start.sh`. Rincian di [`DOKUMENTASI.md`](DOKUMENTASI.md), [`docs/VPS.md`](docs/VPS.md) dan [`vps/PANDUAN-PASANG.md`](vps/PANDUAN-PASANG.md).
 
 ---|---|
 | Web Client ID Google | `data/Social.kt` → `AccountConfig.GOOGLE_WEB_CLIENT_ID` |
