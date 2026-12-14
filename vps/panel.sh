@@ -38,7 +38,7 @@ else
   C_HIJAU=""; C_KUNING=""; C_MERAH=""; C_BIRU=""; C_TEBAL=""; C_REDUP=""; C_MATI=""
 fi
 
-bantuan() { sed -n '2,/^# =====/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0; }
+bantuan() { sed -n '2,/^# =====/p' "$DIR/$(basename "${BASH_SOURCE[0]}")" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -166,6 +166,34 @@ ambil_data() { # lebih jarang (query ke database)
   LOG_AKHIR="$(dc logs --tail 4 --no-color kyora 2>&1 | sed 's/^[^|]*| *//' | cut -c1-$((LEBAR-6)) || true)"
 }
 
+ambil_ringkasan() {
+  local out qris skema b r
+  out="$(dc exec -T db psql -U postgres -d postgres -Atc \
+    "select coalesce((select value->>'payload' from public.app_settings where key = 'premium_qris'), '') || '|' || coalesce((select nama from (select nama from kyora_infra.migrasi union all select nama from public.skema_terpasang) s order by (nama ~ '^[0-9]') desc, nama desc limit 1), '-')" 2>/dev/null | head -n1 || true)"
+  if [[ "$out" == *"|"* ]]; then
+    qris="${out%%|*}"; skema="${out##*|}"
+    [ -n "$qris" ] && RING_QRIS="terpasang" || RING_QRIS="bawaan"
+    [ -n "$skema" ] && RING_SKEMA="$skema" || RING_SKEMA="-"
+  fi
+  b="$(ls -1t "$BK"/postgres-*.dump 2>/dev/null | head -n1 || true)"
+  [ -n "$b" ] && RING_BACKUP="$(basename "$b")" || RING_BACKUP="-"
+
+  RING_PENDING="-"; RING_PENDAPATAN="-"
+  [ -n "$(env_ambil KYORA_PANEL_TOKEN)" ] || return 0
+  r="$(api GET '/premium/requests?status=all' 2>/dev/null || true)"
+  [ -n "$r" ] || return 0
+  local hasil
+  hasil="$(printf '%s' "$r" | python3 -I -c 'import json,sys,time,datetime
+try: d=json.load(sys.stdin) or []
+except Exception: sys.exit(0)
+kini=datetime.datetime.now()
+awal=kini.replace(day=1,hour=0,minute=0,second=0,microsecond=0).timestamp()*1000
+p=sum(1 for x in d if x.get("status")=="pending")
+rev=sum(int(x.get("amount") or 0) for x in d if x.get("status")=="approved" and int(x.get("created_at") or 0) >= awal)
+print("%d|%s" % (p, format(rev, ",").replace(",", ".")))')"
+  [[ "$hasil" == *"|"* ]] && { RING_PENDING="${hasil%%|*}"; RING_PENDAPATAN="${hasil##*|}"; }
+}
+
 # ================================================================ tampilan =====
 bar() { # bar PERSEN LEBAR
   local p="${1:-0}" w="$2" n i out warna
@@ -190,7 +218,7 @@ garis() { local s="" i; for ((i=0;i<LEBAR;i++)); do s+="─"; done; t "${C_REDUP
 
 susun() {
   L=()
-  local pub dom mode row ket dot svc state health status stat cpu mem b
+  local pub dom mode row ket dot svc state health stat cpu mem b
   pub="$(env_ambil PUBLIC_URL)"; dom="$(env_ambil DOMAIN)"
   case "$pub" in https://*) mode="domain · HTTPS" ;; http://*) mode="IP · HTTP" ;; *) mode="belum diatur" ;; esac
 
@@ -213,7 +241,7 @@ susun() {
   else
     printf -v row '   %s%-10s %-11s %7s %11s%s' "$C_REDUP" "nama" "status" "cpu" "memori" "$C_MATI"; t "$row"
     for b in "${SVC[@]}"; do
-      IFS='|' read -r svc state health status <<<"$b"
+      IFS='|' read -r svc state health _status <<<"$b"
       if [ "$health" = "unhealthy" ]; then dot="${C_MERAH}●${C_MATI}"; ket="tidak sehat"
       elif [ "$state" = "running" ] && { [ -z "$health" ] || [ "$health" = "healthy" ]; }; then dot="${C_HIJAU}●${C_MATI}"; ket="jalan"
       elif [ "$state" = "running" ] && [ "$health" = "starting" ]; then dot="${C_KUNING}●${C_MATI}"; ket="memulai"
@@ -233,6 +261,8 @@ susun() {
 
   t "${C_TEBAL} DATA${C_MATI}"
   printf -v row ' Postgres %s   ·   pengguna terdaftar %s' "${PG_UKURAN:--}" "${PG_USER:--}"; t "$row"
+  printf -v row ' Premium  %s menunggu   ·   pendapatan bulan ini Rp%s' "$RING_PENDING" "$RING_PENDAPATAN"; t "$row"
+  printf -v row ' QRIS %s   ·   backup %s   ·   skema %s' "$RING_QRIS" "$RING_BACKUP" "$RING_SKEMA"; t "$row"
   if [ "${LOG_ERR:-0}" -gt 0 ]; then
     printf -v row ' Log backend: %s%s baris error%s dalam 5 menit terakhir' "$C_MERAH" "$LOG_ERR" "$C_MATI"
   else
@@ -241,7 +271,7 @@ susun() {
   t "$row"
   while IFS= read -r b; do [ -n "$b" ] && t "   ${C_REDUP}${b}${C_MATI}"; done <<<"${LOG_AKHIR:-}"
   garis
-  t " ${C_TEBAL}q${C_MATI} menu   ${C_TEBAL}a${C_MATI} alamat  ${C_TEBAL}r${C_MATI} restart  ${C_TEBAL}l${C_MATI} log  ${C_TEBAL}b${C_MATI} backup  ${C_TEBAL}d${C_MATI} impor .db  ${C_TEBAL}e${C_MATI} .env  ${C_TEBAL}c${C_MATI} DNS"
+  t " ${C_TEBAL}q${C_MATI} menu   ${C_TEBAL}a${C_MATI} alamat  ${C_TEBAL}r${C_MATI} restart  ${C_TEBAL}l${C_MATI} log  ${C_TEBAL}b${C_MATI} backup  ${C_TEBAL}s${C_MATI} run SQL  ${C_TEBAL}e${C_MATI} .env  ${C_TEBAL}c${C_MATI} DNS"
 }
 
 gambar() {
@@ -378,22 +408,17 @@ menu_backup() {
   bash "$DIR/backup.sh"
 }
 
-menu_impor_db() {
-  local f="" r=""
-  printf '%sMasukkan berkas .db ke sqld (Turso lokal)%s\n\n' "$C_TEBAL" "$C_MATI"
-  printf '  Berkas dari dasbor Turso: Export Database → Download SQLite File.\n'
-  printf '  Unggah ke VPS dulu, mis.:  scp kyora.db USER@IP_VPS:~/kyora.db\n\n'
-  tanya f "Lokasi berkas .db di VPS" ""
-  [ -n "$f" ] || { echo "  Dibatalkan."; return 0; }
-  bash "$DIR/pasang.sh" turso db "$f" || return 1
-  tanya r "Restart backend sekarang supaya membaca data baru? (Y/n)" "Y"
-  case "$r" in n|N|tidak) ;; *) dc restart kyora ;; esac
+sql_jalan() {
+  printf '%sRun SQL%s  (git pull → sql/ baru → migrasi → restart backend)\n\n' "$C_TEBAL" "$C_MATI"
+  printf '  Berkas SQL baru diletakkan di folder sql/ repo. Berkas yang sudah pernah\n'
+  printf '  diterapkan tidak dijalankan ulang (dicatat di public.skema_terpasang).\n\n'
+  bash "$DIR/sql-jalan.sh"
 }
 
 menu_env() {
   local ed r=""
   ed="${EDITOR:-}"
-  [ -n "$ed" ] || { command -v nano >/dev/null 2>&1 && ed=nano || ed=vi; }
+  [ -n "$ed" ] || { command -v nano >/dev/null 2>&1 && ed="nano" || ed="vi"; }
   "$ed" "$ENV_FILE"
   tanya r "Terapkan perubahan (nyalakan ulang backend)? (Y/n)" "Y"
   case "$r" in n|N|tidak) ;; *) dc up -d kyora ;; esac
@@ -604,9 +629,97 @@ daftar_premium() {
   jeda
 }
 
+json_ambil() { # json_ambil "$json" ID KUNCI → nilai medan untuk satu baris
+  printf '%s' "$1" | ID="$2" KEY="$3" python3 -I -c 'import json,sys,os
+for x in json.load(sys.stdin) or []:
+    if str(x.get("id")) == os.environ["ID"]:
+        v=x.get(os.environ["KEY"], "")
+        print("" if v is None else v); break'
+}
+
+lihat_bukti() { # lihat_bukti ID URL
+  local id="$1" url="$2" f="/tmp/kyora-bukti-$1.img"
+  [ -n "$url" ] || { echo "  Bukti bayar tidak tersedia."; return 0; }
+  case "$url" in /*) url="$(env_ambil PUBLIC_URL)${url}" ;; esac
+  printf '  Bukti: %s\n' "$url"
+  if ! curl -fsSL -m 60 "$url" -o "$f" 2>/dev/null; then
+    if ! dc exec -T cron curl -fsSL -m 60 "$url" > "$f" 2>/dev/null; then
+      echo "  Tidak bisa mengunduh bukti. Buka tautan di atas lewat browser."; return 0
+    fi
+  fi
+  [ -s "$f" ] || { echo "  Berkas bukti kosong."; return 0; }
+  if command -v chafa >/dev/null 2>&1; then
+    chafa --size 60x28 "$f" 2>/dev/null && return 0
+  elif command -v viu >/dev/null 2>&1; then
+    viu -w 60 "$f" 2>/dev/null && return 0
+  fi
+  printf '  Bukti diunduh ke %s (%s).\\n' "$f" "$(file -b "$f" 2>/dev/null || echo 'gambar')"
+  printf '  Buka dengan: scp USER@IP_VPS:%s .\\n' "$f"
+}
+
+baca_qris_gambar() { # baca_qris_gambar BERKAS → payload QRIS di stdout
+  local f="$1" isi=""
+  if command -v zbarimg >/dev/null 2>&1; then
+    isi="$(zbarimg --quiet --raw "$f" 2>/dev/null | grep -m1 '^000201' || true)"
+  fi
+  if [ -z "$isi" ] && python3 -c 'import cv2' >/dev/null 2>&1; then
+    isi="$(python3 -I -c 'import cv2,sys
+img=cv2.imread(sys.argv[1]); d=cv2.QRCodeDetector(); v,_,_=d.detectAndDecode(img); print(v or "")' "$f" 2>/dev/null || true)"
+  fi
+  if [ -z "$isi" ] && python3 -c 'from pyzbar.pyzbar import decode; from PIL import Image' >/dev/null 2>&1; then
+    isi="$(python3 -I -c 'from pyzbar.pyzbar import decode; from PIL import Image; import sys
+for x in decode(Image.open(sys.argv[1])):
+    v=x.data.decode("utf-8","ignore")
+    if v.startswith("000201"): print(v); break' "$f" 2>/dev/null || true)"
+  fi
+  # Buang hanya baris baru/tab dan spasi di tepi; spasi di dalam nama merchant adalah
+  # bagian payload QRIS dan ikut dihitung CRC.
+  isi="$(printf '%s' "$isi" | tr -d '\r\n\t')"
+  isi="${isi#"${isi%%[![:space:]]*}"}"
+  isi="${isi%"${isi##*[![:space:]]}"}"
+  [ -n "$isi" ] || return 1
+  printf '%s' "$isi"
+}
+
 transaksi() {
+  local r="" id="" alasan="" url=""
+  while true; do
+    r="$(api GET '/premium/requests?status=pending')" || { jeda; return 1; }
+    daftar "$r" 'x["id"]' '"%s  ·  %s  ·  %s  ·  Rp%s  ·  %s" % (tgl(x["created_at"]), x.get("name") or "-", x.get("package_name") or "-", x.get("amount") or 0, x.get("note") or "tanpa catatan")'
+    if [ "${#ID[@]}" -eq 0 ]; then
+      echo "  Tidak ada pengajuan yang menunggu."
+      return 0
+    fi
+    pilih "Pengajuan Premium menunggu" "${LABEL[@]}" || return 0
+    id="${ID[$PILIH]}"
+    url="$(json_ambil "$r" "$id" proof_url)"
+    printf '\n  %s\n' "${LABEL[$PILIH]}"
+    printf '  ID pengguna: %s\n' "$(json_ambil "$r" "$id" user_id)"
+    printf '  Durasi     : %s hari\n' "$(json_ambil "$r" "$id" duration_days)"
+    printf '  Catatan    : %s\n\n' "$(json_ambil "$r" "$id" note)"
+    pilih "Aksi" "Setujui (aktifkan Premium)" "Tolak (simpan alasan)" "Lihat bukti bayar" "Kembali" || continue
+    case "$PILIH" in
+      0)
+        yakin "Setujui pengajuan ini dan aktifkan Premium?" || continue
+        api POST /premium/requests/decide "$(js "id=$id" "approve:=true")" >/dev/null \
+          && printf '  %sok%s Pengajuan disetujui; Premium pengguna sudah aktif.\n' "$C_HIJAU" "$C_MATI"
+        jeda ;;
+      1)
+        read -r -p "  Alasan penolakan [Bukti pembayaran tidak valid]: " alasan || true
+        [ -n "$alasan" ] || alasan="Bukti pembayaran tidak valid"
+        yakin "Tolak pengajuan dengan alasan: $alasan?" || continue
+        api POST /premium/requests/decide "$(js "id=$id" "approve:=false" "reason=$alasan")" >/dev/null \
+          && printf '  %sok%s Pengajuan ditolak dan alasan disimpan.\n' "$C_HIJAU" "$C_MATI"
+        jeda ;;
+      2) lihat_bukti "$id" "$url"; jeda ;;
+      *) continue ;;
+    esac
+  done
+}
+
+riwayat_transaksi() {
   local r
-  while pilih "Transaksi Premium" "Menunggu" "Berhasil" "Ditolak" "Semua"; do
+  while pilih "Riwayat transaksi Premium" "Menunggu" "Berhasil" "Ditolak" "Semua"; do
     local st=(pending approved rejected all)
     r="$(api GET "/premium/requests?status=${st[$PILIH]}")" || { jeda; continue; }
     daftar "$r" 'x["id"]' '"%s  %s  Rp%s  %s  %s" % (tgl(x["created_at"]), x["name"], x["amount"], x["package_name"], x["status"])'
@@ -618,26 +731,68 @@ transaksi() {
 }
 
 qris() {
-  local r baru=""
+  local r masukan="" baru="" resp=""
   r="$(api GET /premium/qris-setting)" || return 1
   printf '%s' "$r" | python3 -I -c 'import json,sys
-d=json.load(sys.stdin); print("  QRIS aktif: %s (%s) %s" % (d["merchant"], d["city"], "buatan sendiri" if d["custom"] else "bawaan"))'
-  read -r -p "  Tempel teks QRIS baru (kosong = batal, 'bawaan' = kembali ke bawaan): " baru || true
-  [ -n "$baru" ] || return 0
-  [ "$baru" != "bawaan" ] || baru=""
-  yakin "Ganti QRIS pembayaran?" && kirim "QRIS diperbarui." PUT /premium/qris-setting "$(js "payload=$baru")"
+d=json.load(sys.stdin)
+print("  QRIS aktif : %s (%s) %s" % (d.get("merchant") or "-", d.get("city") or "-", "buatan sendiri" if d.get("custom") else "bawaan"))
+print("  Payload    : %s..." % (d.get("payload") or "")[:60])'
+  printf '\n  Tempel teks payload QRIS, atau tulis lokasi berkas gambar (PNG/JPG).\n'
+  printf '  Ketik "bawaan" untuk kembali ke QRIS bawaan, kosong = batal.\n\n'
+  read -r -p "  QRIS: " masukan || true
+  [ -n "$masukan" ] || { echo "  Dibatalkan."; return 0; }
+  if [ "$masukan" = "bawaan" ]; then
+    baru=""
+  elif [ -f "${masukan/#\~/$HOME}" ]; then
+    masukan="${masukan/#\~/$HOME}"
+    baru="$(baca_qris_gambar "$masukan" || true)"
+    if [ -z "$baru" ]; then
+      echo "  QR tidak bisa dibaca dari gambar (zbarimg/cv2/pyzbar tidak tersedia atau gambar kurang jelas)."
+      read -r -p "  Tempel teks payload QRIS sebagai gantinya (kosong = batal): " baru || true
+    fi
+  else
+    baru="$masukan"
+  fi
+  baru="$(printf '%s' "$baru" | tr -d '\r\n\t')"
+  baru="${baru#"${baru%%[![:space:]]*}"}"
+  baru="${baru%"${baru##*[![:space:]]}"}"
+  [ -n "$baru" ] || [ "$masukan" = "bawaan" ] || { echo "  Payload kosong. Dibatalkan."; return 0; }
+
+  yakin "Simpan QRIS ini? Server akan memvalidasi CRC16 dan awalan 000201." || return 0
+  # Validasi & simpan dilakukan backend (periksaQris + crc16Qris) supaya aturannya sama
+  # dengan aplikasi. Payload yang tidak sah ditolak sebelum app_settings diubah.
+  resp="$(api PUT /premium/qris-setting "$(js "payload=$baru")")" || { echo "  QRIS tidak disimpan."; return 1; }
+
+  printf '\n'
+  printf '%s' "$resp" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+print("  Merchant : %s" % (d.get("merchant") or "-"))
+print("  Kota     : %s" % (d.get("city") or "-"))
+print("  Status   : %s" % ("QRIS sendiri" if d.get("custom") else "QRIS bawaan"))'
+  printf '\n  %sPenting:%s QRIS statis hanya menyimpan identitas merchant. Nominal TIDAK disimpan\n' "$C_KUNING" "$C_MATI"
+  printf '  di QRIS ini; server membuat QRIS dinamis per paket (tag 01=12 + nominal tag 54 + CRC).\n'
+  printf '  Periksa nama merchant dan kota di atas sudah benar sebelum dipakai pembeli.\n\n'
+  printf '  Daftar paket tersimpan (public.packages):\n'
+  sql_pg "SELECT id, name, price, duration_days FROM public.packages ORDER BY sort_order" 2>/dev/null | sed 's/^/    /' || true
+  printf '\n  Pratinjau QRIS dinamis per paket (nominal + payload hasil konversi):\n'
+  printf '%s' "$resp" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+for p in d.get("packages", []):
+    print("    %-10s Rp%-7s %-10s %s..." % (p.get("id"), p.get("amount"), p.get("name"), (p.get("qris_payload") or "")[:48]))'
 }
 
 menu_premium() {
   while pilih "Premium & Gift" "Gift Premium ke satu pengguna" "Gift Premium ke SEMUA pengguna" \
-      "Giveaway klaim di Chat Global" "Daftar pelanggan Premium" "Transaksi pembayaran" "Ganti QRIS"; do
+      "Giveaway klaim di Chat Global" "Daftar pelanggan Premium" \
+      "Pengajuan Premium (setujui/tolak)" "Riwayat transaksi" "Ganti / unggah QRIS"; do
     case "$PILIH" in
       0) cari_pengguna || continue; beri_premium; jeda ;;
       1) gift_semua; jeda ;;
       2) giveaway; jeda ;;
       3) daftar_premium ;;
       4) transaksi ;;
-      5) qris; jeda ;;
+      5) riwayat_transaksi ;;
+      6) qris; jeda ;;
     esac
   done
 }
@@ -762,7 +917,7 @@ ubah_env() { # ubah_env KUNCI "keterangan"
 
 menu_server() {
   while pilih "Server & Domain" "Ganti domain / IP" "Cek DNS domain" "Restart service" "Lihat log" \
-      "Backup penuh" "Impor berkas .db" "Email Developer utama" "Email admin bawaan" \
+      "Backup penuh" "Run SQL (sql/ baru)" "Email Developer utama" "Email admin bawaan" \
       "Edit .env" "Perbarui backend (git pull + build)"; do
     case "$PILIH" in
       0) ganti_alamat ;;
@@ -770,7 +925,7 @@ menu_server() {
       2) menu_restart ;;
       3) menu_log ;;
       4) backup_penuh ;;
-      5) menu_impor_db ;;
+      5) sql_jalan ;;
       6) ubah_env KYORA_OWNER_EMAILS "Email Developer utama (pisahkan dengan koma). Akunnya harus sudah pernah login." ;;
       7) ubah_env KYORA_ADMIN_EMAILS "Email admin bawaan (pisahkan dengan koma)." ;;
       8) menu_env ;;
@@ -864,18 +1019,18 @@ jalankan_sql() {
 }
 
 jalankan_berkas_sql() {
-  local f=""
-  tanya f "Lokasi berkas .sql di VPS" ""
-  [ -f "$f" ] || { echo "  Berkas tidak ditemukan."; return 0; }
+  local berkas=""
+  tanya berkas "Lokasi berkas .sql di VPS" ""
+  [ -f "$berkas" ] || { echo "  Berkas tidak ditemukan."; return 0; }
   echo "  Berkas ini akan dijalankan di Postgres. Disarankan backup dulu."
-  yakin "Jalankan $f?" || return 0
-  dc exec -T db psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$f"
+  yakin "Jalankan $berkas?" || return 0
+  dc exec -T db psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$berkas"
 }
 
 menu_database() {
   while pilih "Database & Backup" "Backup penuh sekarang" "Daftar backup" "Pulihkan Postgres dari backup" \
       "Jalankan SQL (Postgres)" "Jalankan SQL (sqld: chat, gift, transaksi)" "Jalankan berkas .sql (Postgres)" \
-      "Buka psql interaktif" "Ukuran tabel Postgres" "Impor berkas .db (Turso lama)"; do
+      "Buka psql interaktif" "Ukuran tabel Postgres" "Run SQL (sql/ + migrasi + restart)"; do
     case "$PILIH" in
       0) backup_penuh ;;
       1) daftar_backup ;;
@@ -885,7 +1040,7 @@ menu_database() {
       5) jalankan_berkas_sql ;;
       6) dc exec db psql -U postgres -d postgres ;;
       7) sql_pg "SELECT relname AS tabel, n_live_tup AS perkiraan_baris, pg_size_pretty(pg_total_relation_size(relid)) AS ukuran FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 20" ;;
-      8) menu_impor_db ;;
+      8) sql_jalan ;;
     esac
     jeda
   done
@@ -893,7 +1048,7 @@ menu_database() {
 
 # ------------------------------------------------------------------ setelan env --
 menu_setelan() {
-  local -a baris=() kunci=(); local l k v tampil n
+  local -a baris=() kunci=(); local l k v n
   while true; do
     baris=(); kunci=()
     while IFS= read -r l; do
@@ -959,7 +1114,7 @@ kumpulkan() {
   ambil_service
   if [ "$SIKLUS" -eq 1 ] || [ $((SIKLUS % 2)) -eq 1 ]; then ambil_stat; fi
   ambil_health
-  if [ "$SIKLUS" -eq 1 ] || [ $(((SIKLUS-1) % 5)) -eq 0 ]; then ambil_data; fi
+  if [ "$SIKLUS" -eq 1 ] || [ $(((SIKLUS-1) % 5)) -eq 0 ]; then ambil_data; ambil_ringkasan; fi
 }
 
 dashboard() {
@@ -978,7 +1133,7 @@ dashboard() {
         r|R) aksi menu_restart ;;
         l|L) aksi menu_log ;;
         b|B) aksi menu_backup ;;
-        d|D) aksi menu_impor_db ;;
+        s|S) aksi sql_jalan ;;
         e|E) aksi menu_env ;;
         c|C) aksi menu_cek_dns ;;
       esac

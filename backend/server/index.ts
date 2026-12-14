@@ -8630,7 +8630,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) return fail(403, "Khusus Developer Utama");
-      const baru = String(payload.payload ?? "").replace(/\s+/g, "").trim();
+      // Hanya buang baris baru/tab di tepi. Spasi DI DALAM nilai tag (mis. nama merchant
+      // "Kab. Pandeglang") adalah bagian data QRIS; menghapusnya membuat CRC tidak cocok.
+      const baru = String(payload.payload ?? "").replace(/[\r\n\t]+/g, "").trim();
       if (baru) {
         const cek = periksaQris(baru);
         if (!cek.ok) return fail(400, cek.galat);
