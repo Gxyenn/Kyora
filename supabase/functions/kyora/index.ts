@@ -1178,7 +1178,9 @@ async function buatCheckoutUnik(userId: string, pkg: (typeof PREMIUM_PACKAGES)[n
 /** Kata yang menandakan uang **masuk**. Notifikasi pembayaran keluar tidak boleh memicu Premium. */
 const DANA_MASUK = /(menerima|diterima|uang masuk|dana masuk|top\s?up|saldo masuk)/i;
 /** Kata yang menandakan uang **keluar** (pembayaran kita sendiri) — notifikasi seperti ini ditolak. */
-const DANA_KELUAR = /(membayar|dibayarkan|pembayaran ke|transfer ke|mengirim|dikirim ke|dana keluar|berhasil dibayar)/i;
+// "mengirim" sendirian TIDAK dianggap keluar: uang masuk sering berbunyi "… dari X yang mengirim …".
+// Hanya kalimat yang subjeknya pemilik akun ("kamu mengirim", "berhasil mengirim") yang keluar.
+const DANA_KELUAR = /((kamu|anda)( telah| sudah| baru saja)?( berhasil)? (membayar|mengirim|kirim|transfer)|berhasil (membayar|mengirim)|dibayarkan|pembayaran ke|transfer ke|dikirim ke|dana keluar|berhasil dibayar)/i;
 
 /**
  * Ambil SEMUA nominal Rupiah dari teks notifikasi, urut kemunculan.
