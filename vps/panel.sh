@@ -638,13 +638,19 @@ for x in json.load(sys.stdin) or []:
 }
 
 lihat_bukti() { # lihat_bukti ID URL
-  local id="$1" url="$2" f="/tmp/kyora-bukti-$1.img"
+  local id="$1" url="$2" f="/tmp/kyora-bukti-$1.img" internal=""
   [ -n "$url" ] || { echo "  Bukti bayar tidak tersedia."; return 0; }
-  case "$url" in /*) url="$(env_ambil PUBLIC_URL)${url}" ;; esac
+  case "$url" in
+    /*) internal="http://kyora:8787${url}"; url="$(env_ambil PUBLIC_URL)${url}" ;;
+  esac
   printf '  Bukti: %s\n' "$url"
   if ! curl -fsSL -m 60 "$url" -o "$f" 2>/dev/null; then
-    if ! dc exec -T cron curl -fsSL -m 60 "$url" > "$f" 2>/dev/null; then
-      echo "  Tidak bisa mengunduh bukti. Buka tautan di atas lewat browser."; return 0
+    # Bukti media baru disajikan backend sendiri; jalur internal dipakai bila domain publik
+    # belum bisa dihubungi dari VPS (mis. DNS/HTTPS belum siap).
+    local coba="${internal:-$url}"
+    if ! dc exec -T cron curl -fsSL -m 60 "$coba" > "$f" 2>/dev/null; then
+      echo "  Tidak bisa mengunduh bukti. Buka tautan di atas lewat browser."
+      return 0
     fi
   fi
   [ -s "$f" ] || { echo "  Berkas bukti kosong."; return 0; }
@@ -1030,7 +1036,8 @@ jalankan_berkas_sql() {
 menu_database() {
   while pilih "Database & Backup" "Backup penuh sekarang" "Daftar backup" "Pulihkan Postgres dari backup" \
       "Jalankan SQL (Postgres)" "Jalankan SQL (sqld: chat, gift, transaksi)" "Jalankan berkas .sql (Postgres)" \
-      "Buka psql interaktif" "Ukuran tabel Postgres" "Run SQL (sql/ + migrasi + restart)"; do
+      "Buka psql interaktif" "Ukuran tabel Postgres" "Media (statistik & bersihkan yatim)" \
+      "Run SQL (sql/ + migrasi + restart)"; do
     case "$PILIH" in
       0) backup_penuh ;;
       1) daftar_backup ;;
@@ -1040,7 +1047,8 @@ menu_database() {
       5) jalankan_berkas_sql ;;
       6) dc exec db psql -U postgres -d postgres ;;
       7) sql_pg "SELECT relname AS tabel, n_live_tup AS perkiraan_baris, pg_size_pretty(pg_total_relation_size(relid)) AS ukuran FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 20" ;;
-      8) sql_jalan ;;
+      8) bash "$DIR/media.sh" ;;
+      9) sql_jalan ;;
     esac
     jeda
   done

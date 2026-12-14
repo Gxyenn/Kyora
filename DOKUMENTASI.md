@@ -10,6 +10,7 @@ dihapus**; satu-satunya jalur impor yang didukung adalah `sql/penuh-basic.sql`.
 3. [Cara pasang](#3-cara-pasang)
 4. [Env yang harus diisi](#4-env-yang-harus-diisi)
 5. [Mengelola server (panel.sh)](#5-mengelola-server-panelsh)
+5b. [Media di database sendiri](#5b-media-di-database-sendiri)
 6. [Backup dan pulihkan](#6-backup-dan-pulihkan)
 7. [Ganti domain atau IP](#7-ganti-domain-atau-ip)
 8. [Update backend](#8-update-backend)
@@ -195,12 +196,12 @@ Navigasi: `↑/↓` atau `j/k` untuk memilih, `Enter` untuk membuka, angka `1-9`
 | Menu | Isi |
 |---|---|
 | Cari pengguna | Cari akun, beri Premium atau Kyrstal, cabut Premium, jadikan admin, blokir |
-| Premium & Gift | Gift ke semua, giveaway, daftar Premium, pengajuan Premium (setujui/tolak + lihat bukti), riwayat, unggah QRIS |
+| Premium & Gift | Gift ke semua, giveaway, daftar Premium, pengajuan Premium (setujui/tolak + lihat bukti `/media/<id>`), riwayat, unggah QRIS |
 | Blokir akun | Blokir dan buka blokir |
 | Admin | Kelola admin |
 | Aplikasi | Perawatan, pengumuman, popup, notifikasi, donasi, masukan |
 | Server & Domain | Ganti domain/IP, cek DNS, restart, log, backup, Run SQL, edit `.env`, update backend |
-| Database & Backup | Backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel |
+| Database & Backup | Backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel, statistik & pembersihan media yatim |
 | Setelan (.env) | Lihat, ubah, tambah, hapus variabel |
 | Dashboard real-time | Status service, health, CPU dan memori |
 
@@ -213,6 +214,60 @@ Tanpa menu:
 ```
 
 Jika `docker` butuh sudo, jalankan `sudo ./panel.sh`.
+
+## 5b. Media di database sendiri
+
+Sejak migrasi `20261219_kyora_media.sql`, **foto profil, background profil, dan bukti bayar
+Premium disimpan di Postgres** (tabel `public.media`), bukan lagi di Imgur/catbox.moe. Database
+hanya menyimpan tautan internal `/media/<id>`; binernya ada di kolom `data` (bytea).
+
+| Hal | Aturan |
+|---|---|
+| Jenis (`X-Jenis`) | `avatar`, `background`, `bukti`, `lain` |
+| Format | `image/jpeg`, `image/png`, `image/webp` (dicek dari magic bytes) |
+| Batas ukuran | avatar & background **2 MiB**; bukti & lain **4 MiB** |
+| Kuota per akun | maksimal **60 berkas** dan **40 MiB** total |
+| Dedupe | biner sama (SHA-256) milik pengguna yang sama tidak disimpan dua kali |
+| Tautan | `/media/<id>` — id UUID acak, `GET` publik (dipakai `<img>`/Coil), `DELETE` hanya pemilik/Developer Utama |
+
+Unggah lewat curl (token aplikasi + sesi/ID token wajib):
+
+```bash
+curl -X POST "$PUBLIC_URL/functions/v1/kyora/media" \
+  -H "x-kyora-token: $KYORA_API_TOKEN" \
+  -H "x-kyora-session: $SESI" \
+  -H "Content-Type: image/jpeg" -H "X-Jenis: avatar" \
+  --data-binary @foto.jpg
+# → {"id":"…","url":"…/media/…","mime":"image/jpeg","ukuran":123456,"lebar":1024,"tinggi":1024}
+```
+
+**URL lama (catbox/imgur) tetap tampil** lewat proksi `/img?u=…`, tetapi tidak ada unggahan baru
+ke layanan luar. Untuk memindahkan foto lama ke database:
+
+```bash
+cd vps
+./media-impor.sh --dry-run   # lihat rencana
+./media-impor.sh             # unduh → simpan ke media → ganti nilainya dengan /media/<id>
+```
+
+Skrip itu idempotent: URL yang sudah `/media/...` dilewati, dan data lama tidak dihapus sebelum
+penggantian berhasil. Statistik dan pembersihan media yatim (tidak dirujuk lagi):
+
+```bash
+./media.sh statistik
+./media.sh daftar-yatim
+./media.sh bersihkan --dry-run
+./media.sh bersihkan                 # avatar/background/lain
+./media.sh bersihkan --termasuk-bukti  # ikut bukti (sqld harus hidup)
+```
+
+**Database akan tumbuh.** Perkiraan: satu avatar terkompresi ±150–300 KB, background ±300 KB–1 MB,
+bukti bayar ±200–800 KB. 100 pengguna dengan avatar + background ≈ 60–150 MB; kuota 40 MiB/akun
+membatasi pertumbuhan per pengguna. Pantau dengan `./media.sh statistik` atau panel
+(Database & Backup → Ukuran tabel Postgres).
+
+**Backup:** tabel `media` ikut di `pg_dump`, jadi `./backup.sh` / backup harian sudah menyertakan
+semua gambar. Tidak ada langkah tambahan. Memulihkan backup juga memulihkan medianya.
 
 ## 6. Backup dan pulihkan
 
@@ -287,6 +342,9 @@ Untuk menerapkan berkas SQL baru sekaligus (git pull → `sql/` baru → migrasi
   Pada database lama, baseline `sql/penuh-basic.sql` dilewati otomatis supaya `public_id`
   pengguna tidak dinomori ulang; migrasi baru tetap diterapkan.
 - Backup lama tetap bisa dipulihkan dengan `vps/pulihkan.sh` (format `.dump` atau `.sql.gz`).
+- **Media pengguna lama:** foto yang masih menunjuk catbox/imgur tetap tampil lewat proksi.
+  Pindahkan ke database dengan `cd vps && ./media-impor.sh` (dry-run dulu). Unggahan baru dari APK
+  versi terbaru langsung masuk `public.media`.
 
 ## 11. Pemecahan masalah
 

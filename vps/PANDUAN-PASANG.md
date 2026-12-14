@@ -97,12 +97,12 @@ Menu pilihan: panah ↑/↓ atau angka, Enter untuk membuka, `q` kembali.
 | Menu | Isi |
 |---|---|
 | Cari pengguna | gift Premium, cabut Premium, kirim Kyrstal, blokir/buka, jadikan/cabut admin |
-| Premium & Gift | gift satu / semua pengguna, giveaway Chat Global, pelanggan, pengajuan Premium (setujui/tolak + lihat bukti), riwayat, unggah QRIS |
+| Premium & Gift | gift satu / semua pengguna, giveaway Chat Global, pelanggan, pengajuan Premium (setujui/tolak + lihat bukti `/media/<id>`), riwayat, unggah QRIS |
 | Blokir akun | cari lalu blokir, daftar blokir |
 | Admin | tambah, cabut, setujui permintaan |
 | Aplikasi | mode perawatan, popup, notifikasi ke semua, tautan donasi, masukan |
 | Server & Domain | ganti domain/IP, cek DNS, restart, log, backup, Run SQL, email pemilik/admin, `.env`, perbarui backend |
-| Database & Backup | backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel |
+| Database & Backup | backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel, statistik & pembersihan media yatim |
 | Dashboard real-time | CPU/RAM/disk, service, `/health`, pengajuan pending, pendapatan bulan ini, QRIS, backup terakhir, skema |
 
 Saat pertama dibuka, panel membuat `KYORA_PANEL_TOKEN` dan membangun ulang backend sekali.
@@ -120,6 +120,23 @@ alamat baru tidak menjawab, otomatis **dikembalikan** ke alamat lama. Tanpa dash
 
 Setelah alamat berubah, perbarui juga `KYORA_BACKEND_URL` di GitHub Variables (lalu build ulang APK)
 dan alamat webhook DANA. Panel mengingatkan langkah ini.
+
+## 5b. Media di database
+
+Foto profil, background, dan bukti bayar Premium disimpan di Postgres (`public.media`), bukan di
+Imgur/catbox. Batas 2 MiB (avatar/background) dan 4 MiB (bukti/lain); kuota 60 berkas / 40 MiB per
+akun. Foto lama yang masih menunjuk catbox/imgur tetap tampil lewat proksi, dan bisa dipindahkan:
+
+```bash
+cd vps
+./media-impor.sh --dry-run   # laporan rencana
+./media-impor.sh             # simpan ke DB lalu ganti nilainya ke /media/<id>
+./media.sh statistik         # jumlah, ukuran, yatim
+./media.sh bersihkan --dry-run
+```
+
+Backup harian sudah menyertakan tabel `media`, jadi tidak ada langkah tambahan. Database akan
+tumbuh seiring jumlah gambar; pantau ukurannya dari panel (Database & Backup → Ukuran tabel).
 
 ## 6. Pilihan lain
 

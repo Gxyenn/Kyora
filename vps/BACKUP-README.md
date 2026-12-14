@@ -17,6 +17,9 @@ Semua perintah di bawah dijalankan dari folder `vps/`.
 | `sqld-<waktu>.jsonl` | Seluruh isi sqld (chat, komentar, transaksi Premium, gift). | Lihat bagian sqld di bawah. |
 | `env-<waktu>.bak` | Salinan `.env` (rahasia, mode 600). | Salin kembali ke `vps/.env`, lalu `docker compose up -d kyora`. |
 
+Tabel `public.media` (foto profil, background, bukti bayar Premium) berisi biner gambar dan
+**ikut** di semua dump Postgres di atas — tidak ada langkah backup terpisah untuk media.
+
 `postgres-*.dump` dan `postgres-sql-*.sql.gz` adalah pilihan utama untuk memulihkan seluruh
 database. `postgres-data-*.sql.gz` berguna bila ingin memindahkan data ke database baru yang
 sudah dibuatkan skema.

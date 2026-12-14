@@ -368,9 +368,16 @@ Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi ta
 | `GET/POST/DELETE /history` | riwayat tonton + posisi resume |
 | `GET/POST/DELETE /comments` | komentar per episode (sudah berbentuk pohon) |
 | `GET /anime/*` | **proksi katalog anime** — aplikasi tidak perlu tahu alamat/nama sumbernya |
+| `POST /media` | unggah avatar/background/bukti ke database sendiri (biner mentah, `X-Jenis`) |
+| `GET/DELETE /media/<id>` | sajikan/hapus media; tautan `/media/<id>` dipakai Coil |
 | `GET /health` | cek koneksi database |
 
-Tabel utama: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
+Media (foto profil, background, bukti bayar Premium) disimpan di tabel `media` (bytea), bukan
+di Imgur/catbox. Batas 2 MiB (avatar/background) dan 4 MiB (bukti/lain), kuota 60 berkas /
+40 MiB per akun. Semua ikut backup Postgres. Detail & cara impor URL lama: `DOKUMENTASI.md`
+bagian 5b dan `vps/media-impor.sh`.
+
+Tabel utama: `users`, `bookmarks`, `history`, `episode_comments`, `media` — semuanya di
 [`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header
 `x-kyora-token`.
 
