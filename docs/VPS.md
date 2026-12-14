@@ -36,6 +36,8 @@ atau **Import** (langkah 1 Supabase, langkah 2 Turso mau/lewati); pilihan tersim
 5. `nano .env` → isi bagian **ISI SENDIRI** (secret lama dari Supabase: `KYORA_CATALOG_KEY`, Firebase, DANA, dst).
 6. `docker compose up -d db sqld postgrest` lalu `./pulihkan.sh ~/backup/supabase_public.dump`.
 7. `./pasang.sh turso pindah` (isi alamat + token Turso lama). Data lama disalin ke `backup/` **dan** dimasukkan ke sqld.
+   Tanpa alamat + token (mis. akun diblokir)? Pakai berkas `.db` dari *Export Database* di dasbor Turso:
+   `./pasang.sh turso db ~/kyora.db` (atau `./pasang.sh --turso-db ~/kyora.db` saat memasang).
 8. `docker compose up -d --build` → cek `curl http://IP_VPS/health -H "x-kyora-token: <KYORA_API_TOKEN>"`.
 9. Ganti `CLOUD_BASE_URL` di `app/src/main/kotlin/com/kyora/app/data/Social.kt` ke `http://IP_VPS/functions/v1/kyora`, build APK baru.
 10. Jadwalkan cadangan harian: `crontab -e` → `15 3 * * * /home/USER/Kyora/vps/backup.sh >> /home/USER/backup/cron.log 2>&1`.

@@ -35,7 +35,7 @@ Yang ditanyakan (sisanya otomatis):
 |---|---|
 | Database: **Baru** atau **Import** | Baru = Postgres & Turso mulai kosong (0 data). Import = langkah 1 Supabase, langkah 2 Turso (mau / lewati). Pilihan **tersimpan** di `.pasang-pilihan` |
 | Connection string Supabase | hanya mode Import (Session pooler) |
-| Turso lama: alamat + token | hanya mode Import dan bila memilih "mau"; dilewati = Turso baru, 0 data |
+| Turso: lewati / Turso lama / **berkas .db** | hanya mode Import. 1 = lewati (Turso baru, 0 data) · 2 = Turso lama (alamat + token) · 3 = berkas `.db` hasil *Export Database → Download SQLite File* di dasbor Turso |
 | `KYORA_CATALOG_KEY` | secret lama dari Supabase |
 | `DANA_WEBHOOK_SECRET` | **wajib** untuk pembayaran otomatis |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | push notification |
@@ -82,6 +82,25 @@ cd vps && ./pasang.sh turso pindah      # (dulu ./turso.sh pindah)
 ./pasang.sh turso cadangan              # cadangan sqld ke vps/backup/
 ```
 
+### Turso dari berkas `.db` (tanpa alamat + token)
+
+Cocok bila akun Turso lama diblokir (kuota habis) tapi kamu masih bisa menekan
+**Export Database → Download SQLite File** di dasbor. Unggah berkasnya ke VPS, lalu:
+
+```bash
+scp kyora.db USER@IP_VPS:~/kyora.db          # dari laptop/HP (Termux)
+cd vps && ./pasang.sh turso db ~/kyora.db    # setelah ./pasang.sh pertama selesai
+# atau sekaligus saat memasang:
+./pasang.sh --turso-db ~/kyora.db
+```
+
+Yang dilakukan: berkas diperiksa (header SQLite + `integrity_check`), dibuka **read-only**
+(berkas asli tidak diubah), diubah ke `vps/backup/turso-berkas-*.jsonl`, isi sqld sekarang
+dicadangkan dulu ke `vps/backup/sqld-sebelum-berkas-*.jsonl`, lalu dimasukkan ke sqld.
+Impor memakai `INSERT OR IGNORE`: baris yang sudah ada di sqld **tidak ditimpa**. Karena itu
+paling bersih dilakukan **sebelum backend pertama menyala** (opsi `--turso-db` / menu 3).
+Kalau backend sudah jalan dan sqld sempat terisi, jalankan `docker compose restart kyora` setelahnya.
+
 ## 4. Urutan yang dijalankan script
 
 1. Cek OS, arsitektur, RAM, disk, CPU, port 80/443, koneksi ke Docker Hub
@@ -105,7 +124,8 @@ cd vps && ./pasang.sh turso pindah      # (dulu ./turso.sh pindah)
 ./pasang.sh --ulang-pilihan             # tanya ulang pilihan database tersimpan
 ./pasang.sh --domain https://api.x.com  # alamat final tanpa tanya (diterapkan setelah backend jalan)
 ./pasang.sh --dump ~/b.dump             # pulihkan dari dump (otomatis mode import)
-./pasang.sh turso pindah|cadangan       # alat Turso (gabungan turso.sh)
+./pasang.sh --turso-db ~/kyora.db      # isi Turso dari berkas .db (Export Database dasbor Turso)
+./pasang.sh turso pindah|db|cadangan    # alat Turso (gabungan turso.sh); `db BERKAS` = masukkan .db
 ./pasang.sh --yes                       # tanpa tanya (pakai .env yang ada)
 ./pasang.sh --env-file /path/kyora.env  # berkas env alternatif
 ./pasang.sh --skip-restore              # jangan sentuh data
