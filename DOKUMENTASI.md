@@ -201,7 +201,7 @@ Navigasi: `↑/↓` atau `j/k` untuk memilih, `Enter` untuk membuka, angka `1-9`
 | Admin | Kelola admin |
 | Aplikasi | Perawatan, pengumuman, popup, notifikasi, donasi, masukan |
 | Server & Domain | Ganti domain/IP, cek DNS, restart, log, backup, Run SQL, edit `.env`, update backend |
-| Database & Backup | Backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel, statistik & pembersihan media yatim |
+| Database & Backup | Backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel, media (database vs layanan luar, pindah & bersihkan) |
 | Setelan (.env) | Lihat, ubah, tambah, hapus variabel |
 | Dashboard real-time | Status service, health, CPU dan memori |
 
@@ -217,16 +217,26 @@ Jika `docker` butuh sudo, jalankan `sudo ./panel.sh`.
 
 ## 5b. Media di database sendiri
 
-Sejak migrasi `20261219_kyora_media.sql`, **foto profil, background profil, dan bukti bayar
-Premium disimpan di Postgres** (tabel `public.media`), bukan lagi di Imgur/catbox.moe. Database
-hanya menyimpan tautan internal `/media/<id>`; binernya ada di kolom `data` (bytea).
+**Kebijakan media hibrida** (migrasi `20261220_kyora_media_hibrida.sql`):
+
+| Tujuan | Jenis | Disimpan di |
+|---|---|---|
+| Database | `avatar` (foto profil), `bukti` (bukti transfer/TRX), `qris` (gambar QRIS statis) | `public.media`, tautan `/media/<id>` |
+| Layanan luar | chat global, gift, `background`, stiker, avatar GIF animasi, jenis tak terdaftar | Imgur → catbox.moe (cadangan) |
+
+Avatar GIF tetap di layanan luar karena `POST /media` hanya menerima JPEG/PNG/WebP statis dan
+tabel `media` tidak menyimpan animasi. Ini satu-satunya pengecualian untuk jenis `avatar`.
+
+Satu fungsi kebijakan (`tujuanMedia`) menjadi sumber kebenaran: backend menolak `POST /media`
+untuk jenis di luar `avatar|bukti|qris` dengan **400** dan pesan yang menyebut jalur yang benar.
+Jalur `/upload` (APK lama) tetap meneruskan ke layanan luar dengan urutan Imgur → catbox.
 
 | Hal | Aturan |
 |---|---|
-| Jenis (`X-Jenis`) | `avatar`, `background`, `bukti`, `lain` |
+| Jenis (`X-Jenis`) | `avatar`, `bukti`, `qris` |
 | Format | `image/jpeg`, `image/png`, `image/webp` (dicek dari magic bytes) |
-| Batas ukuran | avatar & background **2 MiB**; bukti & lain **4 MiB** |
-| Kuota per akun | maksimal **60 berkas** dan **40 MiB** total |
+| Batas ukuran | avatar **2 MiB**; bukti & qris **4 MiB** |
+| Kuota per akun | maksimal **30 berkas** dan **15 MiB** total (media `qris` tidak dihitung) |
 | Dedupe | biner sama (SHA-256) milik pengguna yang sama tidak disimpan dua kali |
 | Tautan | `/media/<id>` — id UUID acak, `GET` publik (dipakai `<img>`/Coil), `DELETE` hanya pemilik/Developer Utama |
 
@@ -241,8 +251,8 @@ curl -X POST "$PUBLIC_URL/functions/v1/kyora/media" \
 # → {"id":"…","url":"…/media/…","mime":"image/jpeg","ukuran":123456,"lebar":1024,"tinggi":1024}
 ```
 
-**URL lama (catbox/imgur) tetap tampil** lewat proksi `/img?u=…`, tetapi tidak ada unggahan baru
-ke layanan luar. Untuk memindahkan foto lama ke database:
+**URL lama (catbox/imgur) tetap tampil** lewat proksi `/img?u=…`. Foto profil lama boleh
+dipindahkan ke database (hanya avatar dan bukti):
 
 ```bash
 cd vps
@@ -250,21 +260,34 @@ cd vps
 ./media-impor.sh             # unduh → simpan ke media → ganti nilainya dengan /media/<id>
 ```
 
-Skrip itu idempotent: URL yang sudah `/media/...` dilewati, dan data lama tidak dihapus sebelum
-penggantian berhasil. Statistik dan pembersihan media yatim (tidak dirujuk lagi):
+Baris warisan hasil commit `4a0412f` yang terlanjur menyimpan **chat/gift/background** di
+database dipindahkan **keluar** (bukan diimpor):
+
+```bash
+./media-pindah.sh --dry-run   # lihat rencana, tidak mengubah apa pun
+./media-pindah.sh --terapkan  # unggah ke Imgur/catbox, ganti rujukan, hapus baris media
+```
+
+Skrip ini idempotent, meminta konfirmasi `YA`, dan tidak menghapus baris bila unggahan atau
+penggantian rujukan gagal. Statistik (database vs layanan luar) dan pembersihan media yatim:
 
 ```bash
 ./media.sh statistik
 ./media.sh daftar-yatim
 ./media.sh bersihkan --dry-run
-./media.sh bersihkan                 # avatar/background/lain
+./media.sh bersihkan                 # avatar/bukti/lain (qris tidak pernah dihapus otomatis)
 ./media.sh bersihkan --termasuk-bukti  # ikut bukti (sqld harus hidup)
 ```
 
-**Database akan tumbuh.** Perkiraan: satu avatar terkompresi ±150–300 KB, background ±300 KB–1 MB,
-bukti bayar ±200–800 KB. 100 pengguna dengan avatar + background ≈ 60–150 MB; kuota 40 MiB/akun
-membatasi pertumbuhan per pengguna. Pantau dengan `./media.sh statistik` atau panel
-(Database & Backup → Ukuran tabel Postgres).
+**QRIS:** Panel → Premium → Ganti/unggah QRIS menerima teks payload atau berkas gambar.
+Gambarnya disimpan ke `media.kind='qris'` lewat `POST /panel/qris`, payload teksnya tetap di
+`app_settings.premium_qris` (ditambah `media_id`). Panel tidak lagi bergantung pada berkas gambar
+di disk VPS; fallback lama (payload teks saja) tetap didukung.
+
+**Database akan tumbuh lebih lambat.** Perkiraan: avatar terkompresi ±150–300 KB, bukti bayar
+±200–800 KB, gambar QRIS ±100–500 KB (satu untuk semua paket). Background dan chat tidak lagi
+masuk Postgres. Pantau dengan `./media.sh statistik` atau panel (Database & Backup → Ukuran
+tabel Postgres).
 
 **Backup:** tabel `media` ikut di `pg_dump`, jadi `./backup.sh` / backup harian sudah menyertakan
 semua gambar. Tidak ada langkah tambahan. Memulihkan backup juga memulihkan medianya.
@@ -343,8 +366,9 @@ Untuk menerapkan berkas SQL baru sekaligus (git pull → `sql/` baru → migrasi
   pengguna tidak dinomori ulang; migrasi baru tetap diterapkan.
 - Backup lama tetap bisa dipulihkan dengan `vps/pulihkan.sh` (format `.dump` atau `.sql.gz`).
 - **Media pengguna lama:** foto yang masih menunjuk catbox/imgur tetap tampil lewat proksi.
-  Pindahkan ke database dengan `cd vps && ./media-impor.sh` (dry-run dulu). Unggahan baru dari APK
-  versi terbaru langsung masuk `public.media`.
+  Avatar/bukti lama boleh dipindah ke database dengan `cd vps && ./media-impor.sh` (dry-run dulu);
+  background/chat/gift tetap di layanan luar. Baris warisan di DB dipindahkan keluar dengan
+  `./media-pindah.sh`.
 
 ## 11. Pemecahan masalah
 

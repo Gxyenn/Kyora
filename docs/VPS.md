@@ -46,18 +46,27 @@ Catatan:
 - Port 5432 (Postgres) dan 8080 (sqld) **tidak** dibuka ke luar; hanya 80/443 lewat Caddy.
 - `/push/scan` (notifikasi episode baru) dipanggil otomatis tiap 5 menit oleh service `cron`.
 
-## Media (foto profil, background, bukti bayar)
+## Media (kebijakan hibrida)
 
-Media **tidak lagi** dikirim ke Imgur/catbox.moe. Semuanya disimpan di Postgres, tabel
-`public.media` (kolom `data` bytea), dan aplikasi memakai tautan internal `/media/<id>`.
+| Jenis | Disimpan di |
+|---|---|
+| Foto profil (`avatar`), bukti transfer/TRX (`bukti`), gambar QRIS (`qris`) | Postgres `public.media`, tautan `/media/<id>` |
+| Chat global, gift, background profil, stiker | Imgur → catbox.moe (cadangan) |
 
-- Batas: avatar & background 2 MiB, bukti & lain 4 MiB; format JPEG/PNG/WebP.
-- Kuota per akun: 60 berkas / 40 MiB. Dedupe memakai SHA-256 per pengguna.
+`POST /media` hanya menerima `avatar`, `bukti`, dan `qris`; jenis lain ditolak **400**. APK
+memilih tujuan otomatis (`ImageUpload.tujuanMedia`), dan jalur `/upload` warisan tetap ke
+layanan luar.
+
+- Batas DB: avatar 2 MiB, bukti & qris 4 MiB; format JPEG/PNG/WebP.
+- Kuota DB per akun: 30 berkas / 15 MiB. Dedupe memakai SHA-256 per pengguna.
 - `GET /media/<id>` publik (dipakai `<img>`/Coil) dengan `Cache-Control: immutable` + ETag;
   id UUID acak sehingga tidak bisa ditebak. `DELETE` hanya pemilik atau Developer Utama.
 - Foto lama yang masih menunjuk catbox/imgur tetap tampil lewat proksi `/img?u=…`.
+- QRIS: Panel mengunggah gambar lewat `POST /panel/qris` ke `media.kind='qris'`; payload teks
+  tetap di `app_settings.premium_qris` (`media_id` menunjuk gambarnya). Panel tidak bergantung
+  pada berkas gambar di disk VPS.
 
-Pindahkan data lama (idempotent, ada dry-run):
+Pindahkan avatar/bukti lama ke DB (idempotent, ada dry-run):
 
 ```bash
 cd vps
@@ -65,16 +74,25 @@ cd vps
 ./media-impor.sh
 ```
 
-Statistik & pembersihan yatim (manual, tidak otomatis saat unggah):
+Pindahkan baris **warisan** chat/gift/background yang terlanjur di DB (commit `4a0412f`) ke
+layanan luar:
+
+```bash
+./media-pindah.sh --dry-run    # rencana saja
+./media-pindah.sh --terapkan   # unggah → ganti rujukan → hapus baris (minta konfirmasi YA)
+```
+
+Statistik (database vs layanan luar) & pembersihan yatim (manual, tidak otomatis saat unggah):
 
 ```bash
 ./media.sh statistik
 ./media.sh daftar-yatim
 ./media.sh bersihkan --dry-run
-./media.sh bersihkan                  # avatar/background/lain
+./media.sh bersihkan                  # avatar/bukti/lain; qris tidak pernah dihapus otomatis
 ./media.sh bersihkan --termasuk-bukti # bukti premium; sqld harus hidup
 ```
 
-Backup tidak berubah: tabel `media` ikut `pg_dump` (`./backup.sh`, backup harian), jadi gambar
-ikut tersimpan dan ikut pulih. Database akan tumbuh sesuai jumlah dan ukuran media — pantau
-dengan `./media.sh statistik` atau panel **Database & Backup → Ukuran tabel Postgres**.
+Backup tidak berubah: tabel `media` ikut `pg_dump` (`./backup.sh`, backup harian), jadi media DB
+ikut tersimpan dan ikut pulih. Karena background/chat tidak lagi di DB, pertumbuhannya jauh
+lebih lambat — pantau dengan `./media.sh statistik` atau panel **Database & Backup → Ukuran
+tabel Postgres**.

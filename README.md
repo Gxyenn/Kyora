@@ -368,14 +368,20 @@ Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi ta
 | `GET/POST/DELETE /history` | riwayat tonton + posisi resume |
 | `GET/POST/DELETE /comments` | komentar per episode (sudah berbentuk pohon) |
 | `GET /anime/*` | **proksi katalog anime** — aplikasi tidak perlu tahu alamat/nama sumbernya |
-| `POST /media` | unggah avatar/background/bukti ke database sendiri (biner mentah, `X-Jenis`) |
+| `POST /media` | unggah **avatar, bukti, qris** ke database sendiri (biner mentah, `X-Jenis`); jenis lain ditolak 400 |
+| `POST /upload` | jalur warisan APK lama: teruskan gambar ke Imgur → catbox (chat/gift/background/stiker) |
+| `POST /panel/qris` | unggah gambar QRIS dari Panel VPS ke `media.kind='qris'` (khusus panel) |
 | `GET/DELETE /media/<id>` | sajikan/hapus media; tautan `/media/<id>` dipakai Coil |
 | `GET /health` | cek koneksi database |
 
-Media (foto profil, background, bukti bayar Premium) disimpan di tabel `media` (bytea), bukan
-di Imgur/catbox. Batas 2 MiB (avatar/background) dan 4 MiB (bukti/lain), kuota 60 berkas /
-40 MiB per akun. Semua ikut backup Postgres. Detail & cara impor URL lama: `DOKUMENTASI.md`
-bagian 5b dan `vps/media-impor.sh`.
+**Kebijakan media hibrida:** foto profil (`avatar`), bukti transfer/TRX (`bukti`), dan gambar
+QRIS statis (`qris`) disimpan di tabel `media` (bytea). Chat global, gift, background profil, dan
+stiker tetap di layanan luar (Imgur → catbox.moe). Satu fungsi `tujuanMedia` di backend dan di
+`ImageUpload.kt` memilih tujuan secara otomatis; `POST /media` menolak jenis selain ketiga itu
+dengan 400. Batas: avatar 2 MiB, bukti & qris 4 MiB, kuota 30 berkas / 15 MiB per akun untuk
+media DB. Pengecualian: **avatar GIF animasi** tetap di Imgur karena media DB hanya menerima
+JPEG/PNG/WebP statis. Semua media DB ikut backup Postgres. Detail: `DOKUMENTASI.md` bagian 5b;
+pemindahan baris warisan: `vps/media-pindah.sh` (dry-run dulu).
 
 Tabel utama: `users`, `bookmarks`, `history`, `episode_comments`, `media` — semuanya di
 [`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header

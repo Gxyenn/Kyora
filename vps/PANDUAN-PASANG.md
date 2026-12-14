@@ -102,7 +102,7 @@ Menu pilihan: panah ↑/↓ atau angka, Enter untuk membuka, `q` kembali.
 | Admin | tambah, cabut, setujui permintaan |
 | Aplikasi | mode perawatan, popup, notifikasi ke semua, tautan donasi, masukan |
 | Server & Domain | ganti domain/IP, cek DNS, restart, log, backup, Run SQL, email pemilik/admin, `.env`, perbarui backend |
-| Database & Backup | backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel, statistik & pembersihan media yatim |
+| Database & Backup | backup penuh, daftar, pulihkan, jalankan SQL, Run SQL (`sql/` + migrasi), psql, ukuran tabel, media (database vs layanan luar, pindah & bersihkan) |
 | Dashboard real-time | CPU/RAM/disk, service, `/health`, pengajuan pending, pendapatan bulan ini, QRIS, backup terakhir, skema |
 
 Saat pertama dibuka, panel membuat `KYORA_PANEL_TOKEN` dan membangun ulang backend sekali.
@@ -123,19 +123,23 @@ dan alamat webhook DANA. Panel mengingatkan langkah ini.
 
 ## 5b. Media di database
 
-Foto profil, background, dan bukti bayar Premium disimpan di Postgres (`public.media`), bukan di
-Imgur/catbox. Batas 2 MiB (avatar/background) dan 4 MiB (bukti/lain); kuota 60 berkas / 40 MiB per
-akun. Foto lama yang masih menunjuk catbox/imgur tetap tampil lewat proksi, dan bisa dipindahkan:
+**Kebijakan media hibrida:** foto profil (`avatar`), bukti bayar (`bukti`), dan gambar QRIS
+(`qris`) disimpan di Postgres (`public.media`); chat global, gift, background, dan stiker tetap di
+Imgur/catbox. Batas DB: avatar 2 MiB, bukti & qris 4 MiB; kuota 30 berkas / 15 MiB per akun.
+`POST /media` menolak jenis lain dengan 400. Foto lama yang masih menunjuk catbox/imgur tetap
+tampil lewat proksi. Avatar/bukti lama bisa dipindahkan:
 
 ```bash
 cd vps
-./media-impor.sh --dry-run   # laporan rencana
-./media-impor.sh             # simpan ke DB lalu ganti nilainya ke /media/<id>
-./media.sh statistik         # jumlah, ukuran, yatim
+./media-impor.sh --dry-run   # avatar & bukti lama → DB
+./media-impor.sh
+./media-pindah.sh --dry-run  # chat/gift/background warisan → layanan luar
+./media-pindah.sh --terapkan
+./media.sh statistik         # database vs layanan luar, jumlah, ukuran, yatim
 ./media.sh bersihkan --dry-run
 ```
 
-Backup harian sudah menyertakan tabel `media`, jadi tidak ada langkah tambahan. Database akan
+Backup harian sudah menyertakan tabel `media` (avatar/bukti/qris), jadi tidak ada langkah tambahan. Database akan
 tumbuh seiring jumlah gambar; pantau ukurannya dari panel (Database & Backup → Ukuran tabel).
 
 ## 6. Pilihan lain
