@@ -8,7 +8,7 @@
 #
 #  Di menu: panah ↑/↓ (atau j/k) untuk memilih, Enter untuk membuka, angka 1-9 untuk
 #  langsung memilih, q untuk kembali. Isinya: pengguna, Premium & gift, transaksi,
-#  blokir, admin, pengumuman & perawatan, server & domain, dashboard.
+#  blokir, admin, pengumuman & perawatan, server & domain, database & backup, setelan .env, dashboard.
 #
 #  Tanpa dashboard:
 #      ./panel.sh --sekali                       cetak satu potret status lalu selesai
@@ -762,14 +762,14 @@ ubah_env() { # ubah_env KUNCI "keterangan"
 
 menu_server() {
   while pilih "Server & Domain" "Ganti domain / IP" "Cek DNS domain" "Restart service" "Lihat log" \
-      "Cadangkan sekarang" "Impor berkas .db" "Email Developer utama" "Email admin bawaan" \
+      "Backup penuh" "Impor berkas .db" "Email Developer utama" "Email admin bawaan" \
       "Edit .env" "Perbarui backend (git pull + build)"; do
     case "$PILIH" in
       0) ganti_alamat ;;
       1) menu_cek_dns ;;
       2) menu_restart ;;
       3) menu_log ;;
-      4) menu_backup ;;
+      4) backup_penuh ;;
       5) menu_impor_db ;;
       6) ubah_env KYORA_OWNER_EMAILS "Email Developer utama (pisahkan dengan koma). Akunnya harus sudah pernah login." ;;
       7) ubah_env KYORA_ADMIN_EMAILS "Email admin bawaan (pisahkan dengan koma)." ;;
@@ -792,12 +792,142 @@ siapkan_panel() { # pasang KYORA_PANEL_TOKEN sekali; backend perlu dibangun ulan
 }
 env_hapus() { local t; t=$(mktemp "$ENV_FILE.XXXXXX") && grep -v "^$1=" "$ENV_FILE" > "$t"; chmod 600 "$t"; mv "$t" "$ENV_FILE"; }
 
+# ---------------------------------------------------------- database & backup --
+BK="${BACKUP_DIR:-$HOME/backup}"
+rahasia() { case "$1" in *SECRET*|*TOKEN*|*KEY*|*PASSWORD*|*JWT*|*PASS*) return 0 ;; *) return 1 ;; esac; }
+
+berbahaya() { printf '%s' "$1" | grep -Eiq '\b(drop|truncate|delete|update|alter|insert|grant|revoke)\b'; }
+
+sql_pg() { # sql_pg "SQL"  → jalankan di Postgres
+  dc exec -T db psql -U postgres -d postgres -X -P pager=off -c "$1"
+}
+
+sql_sqld() { # sql_sqld "SQL" → jalankan di sqld (libSQL) lewat HTTP internal
+  command -v python3 >/dev/null 2>&1 || { echo "  python3 diperlukan: apt install -y python3"; return 1; }
+  Q="$1" python3 -c 'import json,os;print(json.dumps({"requests":[{"type":"execute","stmt":{"sql":os.environ["Q"]}},{"type":"close"}]}))' \
+    | dk run --rm -i --network kyora_default curlimages/curl:8.11.1 -sS -m 60 \
+        -H 'Content-Type: application/json' --data-binary @- http://sqld:8080/v2/pipeline \
+    | python3 -c '
+import sys, json
+try:
+    d = json.load(sys.stdin)
+except Exception as e:
+    print("  Jawaban sqld tidak terbaca:", e); sys.exit(1)
+r = d["results"][0]
+if r["type"] != "ok":
+    print("  GAGAL:", r.get("error", {}).get("message", r)); sys.exit(1)
+res = r["response"]["result"]
+cols = [c["name"] for c in res["cols"]]
+if cols:
+    print(" | ".join(cols)); print("-" * 40)
+    for row in res["rows"]:
+        print(" | ".join("NULL" if c["type"] == "null" else str(c.get("value")) for c in row))
+    print("(%d baris)" % len(res["rows"]))
+else:
+    print("OK, %s baris berubah." % res.get("affected_row_count", 0))
+'
+}
+
+backup_penuh() {
+  printf '%sBackup penuh%s\n\n  Isi: Postgres (semua data + peran/role) · sqld · berkas .env\n  Tujuan: %s\n\n' "$C_TEBAL" "$C_MATI" "$BK"
+  mkdir -p "$BK" || return 1
+  bash "$DIR/backup.sh" && echo "  Selesai. Berkas terbaru:" && ls -1t "$BK" | head -6 | sed 's/^/    /'
+}
+
+daftar_backup() {
+  printf '%sBerkas backup di %s%s\n\n' "$C_TEBAL" "$BK" "$C_MATI"
+  ls -lhtr "$BK" 2>/dev/null | tail -n +2 | awk '{print "  " $6" "$7" "$8"  "$5"  "$9}' | tail -25
+  [ -d "$BK" ] || echo "  (folder belum ada)"
+}
+
+pulihkan_postgres() {
+  local -a f=(); local i=0
+  mapfile -t f < <(ls -1t "$BK"/postgres-*.dump 2>/dev/null | head -15)
+  [ "${#f[@]}" -gt 0 ] || { echo "  Belum ada berkas postgres-*.dump di $BK"; return 0; }
+  pilih "Pilih backup Postgres untuk dipulihkan" "${f[@]##*/}" || return 0
+  i=$PILIH
+  printf '\n  Dipulihkan ke database salinan dulu; database lama TIDAK dihapus (hanya diganti nama).\n'
+  yakin "Pulihkan ${f[$i]##*/}?" || return 0
+  bash "$DIR/pulihkan.sh" "${f[$i]}"
+}
+
+jalankan_sql() {
+  local target="$1" q=""
+  printf '%sJalankan SQL di %s%s\n\n  Ketik satu perintah SQL (kosong = batal).\n\n' "$C_TEBAL" "$target" "$C_MATI"
+  read -r -p "  SQL> " q || true
+  [ -n "$q" ] || { echo "  Dibatalkan."; return 0; }
+  if berbahaya "$q"; then
+    echo "  Perintah ini bisa MENGUBAH data. Disarankan backup dulu (menu Backup penuh)."
+    yakin "Tetap jalankan?" || return 0
+  fi
+  if [ "$target" = Postgres ]; then sql_pg "$q"; else sql_sqld "$q"; fi
+}
+
+jalankan_berkas_sql() {
+  local f=""
+  tanya f "Lokasi berkas .sql di VPS" ""
+  [ -f "$f" ] || { echo "  Berkas tidak ditemukan."; return 0; }
+  echo "  Berkas ini akan dijalankan di Postgres. Disarankan backup dulu."
+  yakin "Jalankan $f?" || return 0
+  dc exec -T db psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$f"
+}
+
+menu_database() {
+  while pilih "Database & Backup" "Backup penuh sekarang" "Daftar backup" "Pulihkan Postgres dari backup" \
+      "Jalankan SQL (Postgres)" "Jalankan SQL (sqld: chat, gift, transaksi)" "Jalankan berkas .sql (Postgres)" \
+      "Buka psql interaktif" "Ukuran tabel Postgres" "Impor berkas .db (Turso lama)"; do
+    case "$PILIH" in
+      0) backup_penuh ;;
+      1) daftar_backup ;;
+      2) pulihkan_postgres ;;
+      3) jalankan_sql Postgres ;;
+      4) jalankan_sql sqld ;;
+      5) jalankan_berkas_sql ;;
+      6) dc exec db psql -U postgres -d postgres ;;
+      7) sql_pg "SELECT relname AS tabel, n_live_tup AS perkiraan_baris, pg_size_pretty(pg_total_relation_size(relid)) AS ukuran FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 20" ;;
+      8) menu_impor_db ;;
+    esac
+    jeda
+  done
+}
+
+# ------------------------------------------------------------------ setelan env --
+menu_setelan() {
+  local -a baris=() kunci=(); local l k v tampil n
+  while true; do
+    baris=(); kunci=()
+    while IFS= read -r l; do
+      k="${l%%=*}"; v="${l#*=}"; v="${v//[\"\']/}"
+      rahasia "$k" && v="${v:0:4}***" 
+      kunci+=("$k"); baris+=("$k = ${v:0:60}")
+    done < <(grep -E '^[A-Z_][A-Z0-9_]*=' "$ENV_FILE" 2>/dev/null)
+    baris+=("＋ Tambah variabel baru" "－ Hapus variabel")
+    pilih "Setelan (.env)  ·  ubah → backend dinyalakan ulang otomatis" "${baris[@]}" || return 0
+    n=${#kunci[@]}
+    if [ "$PILIH" -lt "$n" ]; then
+      ubah_env "${kunci[$PILIH]}" "Ubah ${kunci[$PILIH]}"; jeda
+    elif [ "$PILIH" -eq "$n" ]; then
+      tanya k "Nama variabel (huruf besar, mis. KYORA_X)" ""
+      [[ "$k" =~ ^[A-Z_][A-Z0-9_]*$ ]] || { echo "  Nama tidak valid."; jeda; continue; }
+      ubah_env "$k" "Variabel baru $k"; jeda
+    else
+      tanya k "Nama variabel yang dihapus" ""
+      [[ "$k" =~ ^[A-Z_][A-Z0-9_]*$ ]] || { echo "  Nama tidak valid."; jeda; continue; }
+      case "$k" in POSTGRES_PASSWORD|JWT_SECRET|SERVICE_ROLE_KEY|AUTHENTICATOR_PASSWORD|PUBLIC_URL)
+        echo "  $k dipakai database/server, tidak boleh dihapus dari sini."; jeda; continue ;; esac
+      yakin "Hapus $k dari .env?" && { env_hapus "$k"; dc up -d kyora >/dev/null 2>&1; echo "  Dihapus."; }
+      jeda
+    fi
+  done
+}
+
 menu_utama() {
   trap 'printf "\033[?25h\033[0m\n"' EXIT
   trap ':' INT
   siapkan_panel
   while pilih "KYORA PANEL  ·  $(env_ambil PUBLIC_URL)" "Cari pengguna" "Premium & Gift" "Blokir akun" \
-      "Admin" "Aplikasi (perawatan, pengumuman, notifikasi)" "Server & Domain" "Dashboard real-time"; do
+      "Admin" "Aplikasi (perawatan, pengumuman, notifikasi)" "Server & Domain" "Database & Backup" "Setelan (.env)" \
+      "Dashboard real-time"; do
     case "$PILIH" in
       0) menu_pengguna ;;
       1) menu_premium ;;
@@ -805,7 +935,9 @@ menu_utama() {
       3) menu_admin ;;
       4) menu_aplikasi ;;
       5) menu_server ;;
-      6) dashboard; trap 'printf "\033[?25h\033[0m\n"' EXIT ;;
+      6) menu_database ;;
+      7) menu_setelan ;;
+      8) dashboard; trap 'printf "\033[?25h\033[0m\n"' EXIT ;;
     esac
   done
 }
