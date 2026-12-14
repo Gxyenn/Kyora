@@ -105,7 +105,10 @@ const TABEL: Record<string, Tabel> = {
   },
   premium_gifts: {
     kolom: {
-      ...teks("id", "from_id", "to_id"),
+      // `message` (ucapan pemberi) dan `claim_at` (timer klaim giveaway) dulu ditambahkan
+      // backend lewat ALTER TABLE setelah tabel dibuat. Karena sqld membuat skema dari peta ini,
+      // keduanya harus ada di sini juga — kalau tidak, kolomnya tidak pernah dibuat.
+      ...teks("id", "from_id", "to_id", "message", "claim_at"),
       days: "angka", slots: "angka", claimed: "angka", closed: "bool",
       created_at: "waktu", expires_at: "waktu",
     },
@@ -127,6 +130,13 @@ const TABEL: Record<string, Tabel> = {
     },
     kunci: ["user_id", "anime_slug"],
     indeks: ["user_id, created_at DESC"],
+  },
+  // Riwayat Panel Transaksi yang "dihapus" hanya disembunyikan di sini (datanya tetap utuh).
+  // Sebelumnya tabel ini hanya dibuat lewat SQL mentah di index.ts, jadi tidak ikut peta.
+  premium_hidden: {
+    kolom: { id: "teks" },
+    kunci: ["id"],
+    indeks: [],
   },
 };
 
