@@ -77,6 +77,14 @@ dan menanyakan konfirmasi sebelum lanjut.
 Turso (data sosial lama) ikut ditawarkan di langkah 2 mode Import. Impor dilakukan **sebelum**
 backend pertama menyala. Mau menyusul belakangan:
 
+> **10 tabel yang ada di dua sisi** (`global_messages`, `inbox`, `history`, `episode_comments`,
+> `global_reads`, `bookmarks`, `comment_likes`, `global_poll_votes`, `premium_requests`,
+> `premium_checkouts`) memakai data **Turso**, bukan Supabase — isi Turso lebih baru. Karena itu
+> `pulihkan.sh` (dipanggil `pasang.sh` mode import) memulihkan skema tabelnya tetapi **membuang
+> datanya** dari dump Supabase (`pg_restore --exclude-table-data`). Impor Turso memakai
+> `INSERT OR IGNORE`, jadi kalau data basi Supabase masuk lebih dulu, baris yang sudah dihapus
+> akan hidup lagi. Kalau salah satu tabel itu masih berisi baris, pemulihan dibatalkan.
+
 ```bash
 cd vps && ./pasang.sh turso pindah      # (dulu ./turso.sh pindah)
 ./pasang.sh turso cadangan              # cadangan sqld ke vps/backup/
