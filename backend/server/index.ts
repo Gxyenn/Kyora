@@ -451,6 +451,46 @@ function urlMediaInternal(url: string | null | undefined): boolean {
       u.startsWith(`${KYORA_PUBLIC_URL.replace(/\/+$/, "")}/media/`)));
 }
 
+/**
+ * Hapus foto profil **lama** yang tersimpan di database (`media.kind = 'avatar'`) setelah
+ * pengguna menekan Simpan dengan foto baru.
+ *
+ * Aturan:
+ *  • Hanya media internal `/media/<id>` yang dihapus. Foto lama di imgur/catbox/Google tidak
+ *    disentuh sama sekali (tidak ada migrasi diam-diam).
+ *  • Hanya baris milik pengguna itu sendiri dengan jenis `avatar`.
+ *  • Dilewati bila masih dirujuk tempat lain (pengguna lain, pengaturan seperti `avatar_icons`),
+ *    atau bila pengecekan rujukan gagal — lebih baik tersisa satu berkas daripada salah hapus.
+ *  • Kegagalan di sini tidak boleh menggagalkan penyimpanan profil.
+ */
+async function hapusAvatarMediaLama(
+  userId: string,
+  urlLama: string | null | undefined,
+  urlBaru: string | null | undefined,
+): Promise<void> {
+  try {
+    if (!urlMediaInternal(urlLama)) return;
+    const lama = normalisasiMediaUrl(urlLama);
+    if (lama === normalisasiMediaUrl(urlBaru)) return;
+    const id = lama.slice("/media/".length);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return;
+    await dbMedia(async (db) => {
+      const pakaiLain = await db`
+        SELECT 1 FROM public.users
+        WHERE id <> ${userId}
+          AND (avatar_url LIKE ${"%/media/" + id + "%"} OR background_url LIKE ${"%/media/" + id + "%"})
+        LIMIT 1`;
+      if (pakaiLain.length > 0) return;
+      const dalamPengaturan = await db`
+        SELECT 1 FROM public.app_settings WHERE value::text LIKE ${"%/media/" + id + "%"} LIMIT 1`;
+      if (dalamPengaturan.length > 0) return;
+      await db`DELETE FROM public.media WHERE id = ${id} AND user_id = ${userId} AND kind = 'avatar'`;
+    });
+  } catch (e) {
+    console.warn("hapusAvatarMediaLama gagal (diabaikan):", (e as Error).message);
+  }
+}
+
 /** Jenis gambar menurut magic bytes — bukan menurut header yang bisa dipalsukan. */
 function mimeDariMagic(b: Uint8Array): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
@@ -5323,6 +5363,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             : {}),
         })
         : me.row;
+      // Foto di database yang digantikan ikut dihapus saat Simpan (foto imgur/catbox lama dibiarkan).
+      if (saved && payload.avatar_set === true) {
+        await hapusAvatarMediaLama(me.id.sub, me.row?.avatar_url, saved.avatar_url);
+      }
       return ok(saved ? mapUser(saved) : null);
     }
 

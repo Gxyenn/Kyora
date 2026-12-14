@@ -1159,6 +1159,26 @@ fun PremiumScreen(onBack: () -> Unit) {
         }
     }
 
+    suspend fun muatInfo() {
+        loadingInfo = true
+        repo.cloud.premiumInfo()
+            .onSuccess { res ->
+                info = res
+                errorInfo = null
+                if (selectedPkg == null && res.packages.isNotEmpty()) {
+                    selectedPkg = res.packages.first()
+                }
+                val localUntil = repo.currentUser?.premiumUntil ?: 0L
+                if (res.until != localUntil) {
+                    runCatching { repo.sinkronkanIdentitas() }
+                }
+            }
+            .onFailure {
+                errorInfo = it.message ?: "Gagal memuat info Premium"
+            }
+        loadingInfo = false
+    }
+
     suspend fun kirimBukti(pkg: PremiumPackage) {
         val uri = buktiUri
         if (uri == null) {
@@ -1189,26 +1209,6 @@ fun PremiumScreen(onBack: () -> Unit) {
             buktiError = it.message ?: "Gagal mengirim bukti bayar"
         }
         buktiLoading = false
-    }
-
-    suspend fun muatInfo() {
-        loadingInfo = true
-        repo.cloud.premiumInfo()
-            .onSuccess { res ->
-                info = res
-                errorInfo = null
-                if (selectedPkg == null && res.packages.isNotEmpty()) {
-                    selectedPkg = res.packages.first()
-                }
-                val localUntil = repo.currentUser?.premiumUntil ?: 0L
-                if (res.until != localUntil) {
-                    runCatching { repo.sinkronkanIdentitas() }
-                }
-            }
-            .onFailure {
-                errorInfo = it.message ?: "Gagal memuat info Premium"
-            }
-        loadingInfo = false
     }
 
     suspend fun buatQrisDinamis(pkg: PremiumPackage) {
