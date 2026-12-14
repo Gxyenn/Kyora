@@ -1,6 +1,6 @@
 # Dokumentasi Server Kyora (VPS)
 
-Branch `server-vps` adalah server Kyora yang berjalan di VPS sendiri. Tidak ada Supabase atau Turso
+Branch `main` adalah server Kyora yang berjalan di VPS sendiri. Tidak ada Supabase atau Turso
 yang dipakai untuk menjalankannya. Keduanya hanya muncul di fitur **import data lama**.
 
 ## Daftar isi
@@ -53,7 +53,7 @@ app/                 aplikasi Android
 ### Cara tercepat: satu perintah
 
 ```bash
-git clone -b server-vps https://github.com/Gxyenn/Kyora.git
+git clone -b main https://github.com/Gxyenn/Kyora.git
 cd Kyora
 chmod +x start.sh
 ./start.sh
@@ -73,7 +73,7 @@ Bagian A dan B di bawah adalah cara manual lewat `pasang.sh`, untuk yang butuh k
 ### A. Server baru (database kosong)
 
 ```bash
-git clone -b server-vps https://github.com/Gxyenn/Kyora.git
+git clone -b main https://github.com/Gxyenn/Kyora.git
 cd Kyora/vps
 chmod +x *.sh
 ./pasang.sh --baru

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  Kyora — installer VPS satu perintah
-#  Letakkan berkas ini di dalam folder `vps/` repo Kyora (branch server-vps),
+#  Letakkan berkas ini di dalam folder `vps/` repo Kyora (branch main),
 #  lalu jalankan:
 #
 #      chmod +x pasang.sh
@@ -96,7 +96,7 @@ bantuan() {
   cat <<'TXT'
 Kyora — installer VPS satu perintah
 
-Letakkan berkas ini di dalam folder `vps/` repo Kyora (branch server-vps), lalu jalankan:
+Letakkan berkas ini di dalam folder `vps/` repo Kyora (branch main), lalu jalankan:
 
     chmod +x pasang.sh
     ./pasang.sh
@@ -383,7 +383,7 @@ siapkan_env() {
     fi
     ok "Password, JWT, dan token dibuat otomatis"
   else
-    mati "siapkan.sh tidak ditemukan di folder vps/. Pastikan kamu menjalankan versi branch server-vps yang lengkap."
+    mati "siapkan.sh tidak ditemukan di folder vps/. Pastikan kamu menjalankan versi branch main yang lengkap."
   fi
 
   # Token server harus sama dengan yang tertanam di APK; kalau beda, semua permintaan ditolak.
@@ -1100,7 +1100,7 @@ ringkasan() {
   printf '  %d. Arahkan webhook DANA ke: %s/functions/v1/kyora/webhook/dana\n' "$step" "$url"
   printf '  %d. Sambungkan APK: GitHub → Settings → Secrets and variables → Actions → Variables\n' "$((step+1))"
   printf '     buat KYORA_BACKEND_URL = %s/functions/v1/kyora\n' "$url"
-  printf '     lalu Actions → Build App → Run workflow → pilih branch server-vps.\n'
+  printf '     lalu Actions → Build App → Run workflow → pilih branch main.\n'
   case "$url" in
     https://*) printf '\n' ;;
     *) printf '  %d. Bila punya domain + HTTPS: ./pasang.sh --domain https://api.domainkamu.com\n\n' "$((step+2))" ;;

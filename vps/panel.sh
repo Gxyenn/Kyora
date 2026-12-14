@@ -306,7 +306,7 @@ terapkan_alamat() { # terapkan_alamat ALAMAT_BARU → 0 sukses; gagal = kembali 
     printf '  %sok Alamat baru menjawab 200: %s%s\n' "$C_HIJAU" "$baru" "$C_MATI"
     printf '\n  %sLangkah di sisi kamu (alamat berubah!):%s\n' "$C_TEBAL" "$C_MATI"
     printf '   1. GitHub → Settings → Variables: KYORA_BACKEND_URL = %s/functions/v1/kyora\n' "$baru"
-    printf '      lalu build ulang APK (Actions → Build App → branch server-vps).\n'
+    printf '      lalu build ulang APK (Actions → Build App → branch main).\n'
     printf '   2. Webhook DANA/MacroDroid → %s/functions/v1/kyora/webhook/dana\n' "$baru"
     return 0
   fi

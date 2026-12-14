@@ -29,7 +29,7 @@ Pantau & kelola setelah terpasang (real-time, ganti IP ⇄ domain, restart, log,
 ## Urutan manual (bila ingin kendali per langkah)
 
 1. **Pasang Docker** di VPS: `curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker $USER` (logout-login lagi).
-2. **Clone** repo (branch `server-vps`) dan masuk ke `vps/`.
+2. **Clone** repo (branch `main`) dan masuk ke `vps/`.
 3. **Cadangkan data lama** ke VPS:
    - Postgres Supabase: `docker run --rm postgres:17-alpine pg_dump "<connection string session pooler>" --schema=public --no-owner --no-privileges -Fc > ~/backup/supabase_public.dump`
    - Turso: dilakukan oleh `./pasang.sh turso pindah` (langkah 7).

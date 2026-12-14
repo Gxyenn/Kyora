@@ -1,6 +1,6 @@
 # PANDUAN — memasang backend Kyora di VPS
 
-Installer satu perintah untuk branch `server-vps`. Kamu clone sendiri, jalankan sendiri;
+Installer satu perintah untuk branch `main`. Kamu clone sendiri, jalankan sendiri;
 tidak ada token atau kredensial yang ikut di dalam berkas ini.
 
 ---
@@ -14,7 +14,7 @@ Script menolak jalan kalau `docker-compose.yml` tidak ada di sebelahnya.
 ```bash
 git clone https://github.com/Gxyenn/Kyora.git
 cd Kyora
-git checkout server-vps
+git checkout main
 
 # salin pasang.sh hasil unduhan ke sini
 cp /path/ke/pasang.sh vps/pasang.sh
@@ -51,11 +51,11 @@ authenticator, `JWT_SECRET`, `SERVICE_ROLE_KEY`, `KYORA_CRON_TOKEN`, dan
 ## Ringkasnya
 
 ```bash
-git clone -b server-vps https://github.com/Gxyenn/Kyora.git && cd Kyora/vps && ./pasang.sh
+git clone -b main https://github.com/Gxyenn/Kyora.git && cd Kyora/vps && ./pasang.sh
 ```
 `pasang.sh` menanyakan pilihan database (Baru / Import). Mode Import: connection string Supabase
 (Session pooler) disalin otomatis, lalu Turso ditawarkan (mau / lewati). Setelah selesai, buat variabel repo `KYORA_BACKEND_URL` di GitHub
-(alamatnya dicetak installer) lalu jalankan workflow **Build App** di branch `server-vps`.
+(alamatnya dicetak installer) lalu jalankan workflow **Build App** di branch `main`.
 Secret lama Supabase (Firebase, katalog, DANA) tidak bisa disalin otomatis: isi saat ditanya.
 
 ## 3. Kalau punya data lama

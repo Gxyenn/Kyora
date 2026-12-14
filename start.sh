@@ -20,7 +20,7 @@ set -o pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 VPS="$ROOT/vps"
 ENV_FILE="$VPS/.env"
-[ -d "$VPS" ] || { echo "Folder vps/ tidak ditemukan di $ROOT. Jalankan dari repo Kyora (branch server-vps)." >&2; exit 1; }
+[ -d "$VPS" ] || { echo "Folder vps/ tidak ditemukan di $ROOT. Jalankan dari repo Kyora (branch main)." >&2; exit 1; }
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   C_HIJAU=$'\033[32m'; C_KUNING=$'\033[33m'; C_MERAH=$'\033[31m'; C_BIRU=$'\033[36m'
