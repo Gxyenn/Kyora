@@ -142,6 +142,7 @@ private val GarisPremiumUngu = Color(0x4D9AA6FF)
 private enum class LangkahBeliPremium {
     PILIH_PAKET,
     PEMBAYARAN,
+    BUKTI,
 }
 
 private enum class TabPremium(val label: String, val icon: ImageVector) {
@@ -416,7 +417,7 @@ private fun TombolKaca(
 /** Indikator 3 langkah: Paket → Bayar → Bukti. Langkah aktif menyala lembut, yang selesai bercentang. */
 @Composable
 private fun IndikatorLangkah(langkah: LangkahBeliPremium) {
-    val judul = listOf("Paket", "Bayar")
+    val judul = listOf("Paket", "Bayar", "Bukti")
     val aktif = langkah.ordinal
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.Top) {
         judul.forEachIndexed { idx, label ->
@@ -1146,6 +1147,50 @@ fun PremiumScreen(onBack: () -> Unit) {
     var menyimpanQris by remember { mutableStateOf(false) }
     var qrisTersimpan by remember { mutableStateOf(false) }
 
+    // Unggah bukti bayar — transaksi menunggu keputusan Developer Utama.
+    var buktiUri by remember { mutableStateOf<Uri?>(null) }
+    var buktiCatatan by remember { mutableStateOf("") }
+    var buktiLoading by remember { mutableStateOf(false) }
+    var buktiError by remember { mutableStateOf<String?>(null) }
+    val pilihBukti = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            buktiUri = uri
+            buktiError = null
+        }
+    }
+
+    suspend fun kirimBukti(pkg: PremiumPackage) {
+        val uri = buktiUri
+        if (uri == null) {
+            buktiError = "Pilih gambar bukti bayar dulu"
+            return
+        }
+        buktiLoading = true
+        buktiError = null
+        val unggah = ImageUpload.upload(context, uri, repo.cloud)
+        if (unggah.isFailure) {
+            buktiError = unggah.exceptionOrNull()?.message ?: "Gagal mengunggah bukti bayar"
+            buktiLoading = false
+            return
+        }
+        repo.cloud.kirimBuktiPremium(
+            packageId = pkg.id,
+            proofUrl = unggah.getOrThrow(),
+            checkoutId = checkout?.checkoutId.orEmpty(),
+            note = buktiCatatan.trim(),
+        ).onSuccess {
+            buktiUri = null
+            buktiCatatan = ""
+            checkout = null
+            langkah = LangkahBeliPremium.PILIH_PAKET
+            Toast.makeText(context, "Bukti terkirim. Menunggu verifikasi Developer Utama.", Toast.LENGTH_LONG).show()
+            muatInfo()
+        }.onFailure {
+            buktiError = it.message ?: "Gagal mengirim bukti bayar"
+        }
+        buktiLoading = false
+    }
+
     suspend fun muatInfo() {
         loadingInfo = true
         repo.cloud.premiumInfo()
@@ -1211,6 +1256,10 @@ fun PremiumScreen(onBack: () -> Unit) {
     // Mundur satu langkah: Upload Bukti → Pembayaran → Pilih Paket → keluar.
     fun mundurSatuLangkah() {
         when (langkah) {
+            LangkahBeliPremium.BUKTI -> {
+                langkah = LangkahBeliPremium.PEMBAYARAN
+                buktiError = null
+            }
             LangkahBeliPremium.PEMBAYARAN -> {
                 langkah = LangkahBeliPremium.PILIH_PAKET
                 checkoutError = null
@@ -1229,6 +1278,7 @@ fun PremiumScreen(onBack: () -> Unit) {
             title = when (langkah) {
                 LangkahBeliPremium.PILIH_PAKET -> "Kyora Premium"
                 LangkahBeliPremium.PEMBAYARAN -> "Pembayaran QRIS"
+                LangkahBeliPremium.BUKTI -> "Kirim Bukti Bayar"
             },
             subtitle = if (langkah != LangkahBeliPremium.PILIH_PAKET) {
                 selectedPkg?.let { "Paket ${it.name} · ${formatRupiah(it.price)}" }
@@ -1306,7 +1356,145 @@ fun PremiumScreen(onBack: () -> Unit) {
                         }
                     }
 
-                    if (langkah == LangkahBeliPremium.PILIH_PAKET) {
+                    if (langkah == LangkahBeliPremium.BUKTI) {
+                        // LANGKAH 3: unggah bukti bayar — transaksi masuk antrean Developer Utama.
+                        val pkg = selectedPkg
+                        if (pkg == null) {
+                            langkah = LangkahBeliPremium.PILIH_PAKET
+                        } else {
+                            IndikatorLangkah(langkah)
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .panelAmbien(RoundedCornerShape(22.dp))
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("Kirim Bukti Pembayaran", color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    "Paket ${pkg.name} · ${formatRupiah(pkg.price)}. Unggah tangkapan layar/foto bukti transfer. " +
+                                        "Developer Utama akan menyetujui atau menolak beserta alasannya.",
+                                    color = KyoraMutedForeground,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                )
+
+                                val tampil = buktiUri
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(180.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .clickable { pilihBukti.launch("image/*") },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (tampil != null) {
+                                        AsyncImage(
+                                            model = tampil,
+                                            contentDescription = "Pratinjau bukti bayar",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize().padding(6.dp),
+                                        )
+                                    } else {
+                                        Text(
+                                            "Ketuk untuk memilih gambar bukti bayar",
+                                            color = KyoraMutedForeground,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+
+                                TombolKaca(
+                                    teks = if (tampil == null) "Pilih Gambar Bukti" else "Ganti Gambar Bukti",
+                                    ikon = KyoraIcons.Image,
+                                    onClick = { pilihBukti.launch("image/*") },
+                                )
+
+                                OutlinedTextField(
+                                    value = buktiCatatan,
+                                    onValueChange = { buktiCatatan = it.take(200) },
+                                    placeholder = { Text("Catatan (opsional): nama pengirim, jam transfer…", fontSize = 12.sp) },
+                                    singleLine = false,
+                                    maxLines = 3,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color.Transparent,
+                                        unfocusedBorderColor = Color.Transparent,
+                                        focusedContainerColor = Color(0x14FFFFFF),
+                                        unfocusedContainerColor = Color(0x14FFFFFF),
+                                        focusedTextColor = KyoraForeground,
+                                        unfocusedTextColor = KyoraForeground,
+                                    ),
+                                )
+
+                                buktiError?.let {
+                                    Text(it, color = Color(0xFFF87171), fontSize = 11.5.sp)
+                                }
+                            }
+
+                            TombolGlow(
+                                teks = if (buktiLoading) "Mengirim bukti…" else "Kirim Bukti Bayar",
+                                enabled = buktiUri != null && !buktiLoading,
+                                loading = buktiLoading,
+                                onClick = { scope.launch { kirimBukti(pkg) } },
+                            )
+                            Text(
+                                "Premium aktif setelah bukti disetujui Developer Utama.",
+                                color = KyoraMutedForeground,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else if (langkah == LangkahBeliPremium.PILIH_PAKET) {
+                        // Kartu status pengajuan manual (menunggu / ditolak terakhir).
+                        i.pendingRequest?.let { pr ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(UnguPremiumTerang.copy(alpha = 0.14f))
+                                    .padding(16.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(KyoraIcons.History, null, tint = UnguPremiumTerang, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Menunggu verifikasi Developer Utama", color = UnguPremiumTerang, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Paket ${pr.packageName} · ${formatRupiah(pr.amount)} — dikirim ${formatTanggal(pr.createdAt)}. " +
+                                        "Premium aktif setelah bukti bayar disetujui.",
+                                    color = KyoraForeground.copy(alpha = 0.85f),
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                        }
+                        if (!i.pending) {
+                            i.lastRejected?.let { rj ->
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Color(0xFFEF4444).copy(alpha = 0.12f))
+                                        .padding(16.dp),
+                                ) {
+                                    Text("Pengajuan terakhir ditolak", color = Color(0xFFF87171), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "Paket ${rj.packageName} · ${formatRupiah(rj.amount)}" +
+                                            (if (rj.rejectionReason.isNotBlank()) " — alasan: ${rj.rejectionReason}" else ""),
+                                        color = KyoraForeground.copy(alpha = 0.85f),
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
+                                    )
+                                }
+                            }
+                        }
                         val tabsTersedia = remember(i.history.size) {
                             if (i.history.isNotEmpty()) {
                                 listOf(TabPremium.PAKET, TabPremium.BENEFIT, TabPremium.RIWAYAT)
@@ -1344,9 +1532,12 @@ fun PremiumScreen(onBack: () -> Unit) {
                                 }
 
                                 TombolGlow(
-                                    teks = selectedPkg?.let { "Lanjut Bayar · ${formatRupiah(it.price)}" }
-                                        ?: "Pilih paket terlebih dahulu",
-                                    enabled = selectedPkg != null,
+                                    teks = when {
+                                        i.pending -> "Menunggu verifikasi Developer Utama"
+                                        selectedPkg != null -> "Lanjut Bayar · ${formatRupiah(selectedPkg!!.price)}"
+                                        else -> "Pilih paket terlebih dahulu"
+                                    },
+                                    enabled = selectedPkg != null && !i.pending,
                                     onClick = {
                                         val pkg = selectedPkg ?: return@TombolGlow
                                         langkah = LangkahBeliPremium.PEMBAYARAN
@@ -1494,9 +1685,19 @@ fun PremiumScreen(onBack: () -> Unit) {
                                             Text("Petunjuk Pembayaran:", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             Text("1. Buka aplikasi e-wallet atau mobile banking yang mendukung QRIS.", color = KyoraMutedForeground, fontSize = 11.sp)
                                             Text("2. Scan kode QR di atas (atau unggah QRIS dari galeri) — nominal ${formatRupiah(co.amount)} terisi otomatis.", color = KyoraMutedForeground, fontSize = 11.sp)
-                                            Text("3. Bayar persis sesuai nominal. Premium aktif otomatis setelah pembayaran terdeteksi.", color = KyoraMutedForeground, fontSize = 11.sp)
+                                            Text("3. Bayar persis sesuai nominal, lalu unggah bukti bayarnya di langkah berikut.", color = KyoraMutedForeground, fontSize = 11.sp)
                                         }
                                     }
+
+                                    Spacer(Modifier.height(10.dp))
+                                    TombolGlow(
+                                        teks = "Sudah Bayar · Unggah Bukti",
+                                        ikon = KyoraIcons.Image,
+                                        onClick = {
+                                            buktiError = null
+                                            langkah = LangkahBeliPremium.BUKTI
+                                        },
+                                    )
 
                                     if (sisaDetik > 0L) {
                                         Text(
@@ -1758,6 +1959,12 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     var confirmRevoke by remember { mutableStateOf<PremiumSubscriber?>(null) }
     var revokingId by remember { mutableStateOf<String?>(null) }
 
+    // Verifikasi transaksi manual (unggah bukti bayar)
+    var memutusId by remember { mutableStateOf<String?>(null) }
+    var tolakTarget by remember { mutableStateOf<PremiumRequest?>(null) }
+    var alasanTolak by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     suspend fun muatTransaksi() {
         repo.cloud.premiumRequests(status = filterStatus, query = searchTrx)
             .onSuccess { daftar ->
@@ -1772,6 +1979,24 @@ fun PanelTrxScreen(onBack: () -> Unit) {
         repo.cloud.premiumSubscribers(query = searchSub)
             .onSuccess { subList = it; subError = null }
             .onFailure { subError = it.message ?: "Gagal memuat monitoring Premium" }
+    }
+
+    /** Setujui / tolak satu pengajuan Premium, lalu muat ulang daftar. */
+    suspend fun putuskanTrx(r: PremiumRequest, setuju: Boolean, alasan: String = "") {
+        memutusId = r.id
+        repo.cloud.putuskanPremium(r.id, setuju, alasan)
+            .onSuccess {
+                Toast.makeText(
+                    context,
+                    if (setuju) "Premium ${r.name} diaktifkan" else "Transaksi ${r.name} ditolak",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                muatTransaksi()
+            }
+            .onFailure {
+                Toast.makeText(context, it.message ?: "Gagal memutuskan transaksi", Toast.LENGTH_LONG).show()
+            }
+        memutusId = null
     }
 
     LaunchedEffect(tabUtama, filterStatus) {
@@ -1940,6 +2165,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                 "approved" -> "Berhasil"
                                 "rejected" -> "Ditolak"
                                 "expired" -> "Kedaluwarsa"
+                                "pending" -> if (r.proofUrl.isNotBlank()) "Menunggu Verifikasi" else "Menunggu Bayar"
                                 else -> "Menunggu Bayar"
                             }
                             val statusColor = when (r.status) {
@@ -2028,6 +2254,65 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                         color = Color(0xFFF87171),
                                         fontSize = 11.sp,
                                     )
+                                }
+
+                                // Verifikasi manual: bukti bayar + keputusan Developer Utama.
+                                if (r.status == "pending") {
+                                    if (r.proofUrl.isNotBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        AsyncImage(
+                                            model = r.proofUrl,
+                                            contentDescription = "Bukti bayar ${r.name}",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(190.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Color.White.copy(alpha = 0.06f)),
+                                        )
+                                    }
+                                    if (r.note.isNotBlank()) {
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            "Catatan pembeli: ${r.note}",
+                                            color = KyoraMutedForeground,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { scope.launch { putuskanTrx(r, true) } },
+                                            enabled = memutusId == null,
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF22C55E).copy(alpha = 0.22f),
+                                                contentColor = Color(0xFF4ADE80),
+                                            ),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(
+                                                if (memutusId == r.id) "Memproses…" else "Setujui",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                tolakTarget = r
+                                                alasanTolak = ""
+                                            },
+                                            enabled = memutusId == null,
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFFEF4444).copy(alpha = 0.18f),
+                                                contentColor = Color(0xFFF87171),
+                                            ),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text("Tolak", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
 
                             }
@@ -2204,6 +2489,50 @@ fun PanelTrxScreen(onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { konfirmasiHapus = false }) { Text("Batal", color = KyoraMutedForeground) }
+            },
+        )
+    }
+
+    // Dialog penolakan — alasan wajib supaya pembeli tahu apa yang harus diperbaiki.
+    tolakTarget?.let { target ->
+        com.kyora.app.ui.components.KyoraAlertDialog(
+            onDismissRequest = { tolakTarget = null },
+            bahaya = true,
+            title = { Text("Tolak transaksi?", color = KyoraForeground, fontWeight = FontWeight.Bold) },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text(
+                        "Transaksi ${target.name} · ${target.packageName} · ${formatRupiah(target.amount)} akan ditolak. " +
+                            "Alasan ini dikirim ke pembeli.",
+                        color = KyoraMutedForeground,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = alasanTolak,
+                        onValueChange = { alasanTolak = it.take(200) },
+                        placeholder = { Text("Alasan penolakan…", fontSize = 12.sp) },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = alasanTolak.isNotBlank(),
+                    onClick = {
+                        val t = target
+                        val alasan = alasanTolak.trim()
+                        tolakTarget = null
+                        alasanTolak = ""
+                        scope.launch { putuskanTrx(t, false, alasan) }
+                    },
+                ) { Text("Tolak") }
+            },
+            dismissButton = {
+                TextButton(onClick = { tolakTarget = null }) { Text("Batal", color = KyoraMutedForeground) }
             },
         )
     }

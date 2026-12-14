@@ -8389,6 +8389,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const riwayat = await rows<any>(
         `premium_requests?select=id,package_name,amount,status,rejection_reason,created_at,decided_at&user_id=eq.${enc(who.sub)}&order=created_at.desc&limit=20`,
       );
+      // Pengajuan manual (unggah bukti bayar) yang masih menunggu keputusan Developer Utama,
+      // dan penolakan terakhir supaya pengguna tahu alasannya sebelum mengirim ulang.
+      // deno-lint-ignore no-explicit-any
+      const menunggu = (await rows<any>(
+        `premium_requests?select=id,package_id,package_name,amount,duration_days,proof_url,note,status,created_at&user_id=eq.${enc(who.sub)}&status=eq.pending&order=created_at.desc&limit=1`,
+      ))[0];
+      // deno-lint-ignore no-explicit-any
+      const ditolakTerakhir = !menunggu ? (await rows<any>(
+        `premium_requests?select=id,package_name,amount,rejection_reason,decided_at&user_id=eq.${enc(who.sub)}&status=eq.rejected&order=decided_at.desc&limit=1`,
+      ))[0] : null;
       return ok({
         history: riwayat.map((r) => ({
           id: r.id,
@@ -8407,6 +8417,26 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         until: prem.until,
         started_at: userRow.premium_started_at ? ms(userRow.premium_started_at) : 0,
         package_name: userRow.premium_package ?? "",
+        pending: !!menunggu,
+        pending_at: menunggu ? ms(menunggu.created_at) : 0,
+        pending_request: menunggu ? {
+          id: menunggu.id,
+          package_id: menunggu.package_id ?? "1m",
+          package_name: menunggu.package_name ?? "1 Bulan",
+          amount: Number(menunggu.amount) || HARGA_PREMIUM,
+          duration_days: Number(menunggu.duration_days) || 30,
+          proof_url: proxyAvatar(menunggu.proof_url),
+          note: menunggu.note ?? "",
+          status: menunggu.status,
+          created_at: ms(menunggu.created_at),
+        } : null,
+        last_rejected: ditolakTerakhir ? {
+          id: ditolakTerakhir.id,
+          package_name: ditolakTerakhir.package_name ?? "1 Bulan",
+          amount: Number(ditolakTerakhir.amount) || HARGA_PREMIUM,
+          rejection_reason: ditolakTerakhir.rejection_reason ?? "",
+          decided_at: ditolakTerakhir.decided_at ? ms(ditolakTerakhir.decided_at) : 0,
+        } : null,
       });
     }
 
@@ -8574,12 +8604,23 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const custom = !!tersimpan && periksaQris(tersimpan).ok;
       const aktif = custom ? tersimpan : QRIS_BAWAAN;
       const cek = periksaQris(aktif);
+      // Konversi otomatis: satu QRIS statis dipakai untuk semua paket — server membuat QRIS
+      // dinamis per nominal. Panel VPS menampilkan daftar ini sebagai pratinjau sebelum menyimpan.
+      const paketQris = await Promise.all(PREMIUM_PACKAGES.map(async (p) => ({
+        id: p.id,
+        name: p.name,
+        amount: p.price,
+        duration_days: p.duration_days,
+        duration_label: p.duration_label,
+        qris_payload: await qrisPaket(p.price),
+      })));
       return ok({
         custom,
         payload: aktif,
         merchant: cek.ok ? cek.merchant : "",
         city: cek.ok ? cek.kota : "",
         updated_at: custom ? ((f[0] as any)?.updated_at ?? null) : null,
+        packages: paketQris,
       });
     }
 
@@ -8600,11 +8641,20 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         body: JSON.stringify({ key: "premium_qris", value: baru ? { payload: baru } : {}, updated_at: new Date().toISOString() }),
       });
       const cek = periksaQris(baru || QRIS_BAWAAN);
+      const paketQris = await Promise.all(PREMIUM_PACKAGES.map(async (p) => ({
+        id: p.id,
+        name: p.name,
+        amount: p.price,
+        duration_days: p.duration_days,
+        duration_label: p.duration_label,
+        qris_payload: await qrisPaket(p.price),
+      })));
       return ok({
         ok: true,
         custom: !!baru,
         merchant: cek.ok ? cek.merchant : "",
         city: cek.ok ? cek.kota : "",
+        packages: paketQris,
       });
     }
 
@@ -8681,6 +8731,121 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       });
     }
 
+    /**
+     * Pengajuan Premium manual: pembeli mengunggah bukti bayar, transaksi masuk antrean
+     * `pending` dan menunggu keputusan Developer Utama di Panel Transaksi.
+     *
+     * Jalur ini berdampingan dengan pelunasan otomatis DANA. Bila `checkout_id` dikirim, sesi
+     * QRIS-nya ditandai `submitted` supaya webhook DANA (yang hanya mengklaim `status = 'created'`)
+     * tidak memproses pembayaran yang sama dua kali.
+     */
+    if (path === "/premium/request" && method === "POST") {
+      await siapkanSkemaPremium();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const bukti = String(payload.proof_url ?? "").trim().slice(0, 1000);
+      if (!/^https:\/\//.test(bukti)) return fail(400, "Bukti transaksi wajib diunggah");
+      const pkg = cariPaketPremium(String(payload.package_id ?? "1m"));
+      if (!pkg) return fail(400, "Paket Premium tidak valid");
+      const checkoutId = String(payload.checkout_id ?? "").trim().slice(0, 80);
+
+      // Satu transaksi menunggu per pengguna. Diperiksa eksplisit (bukan hanya mengandalkan
+      // indeks unik) supaya pengguna mendapat pesan yang jelas, bukan galat basis data.
+      const adaPending = await rows(
+        `premium_requests?select=id&user_id=eq.${enc(who.sub)}&status=eq.pending&limit=1`,
+      );
+      if (adaPending.length) return fail(409, "Permintaanmu masih menunggu verifikasi Developer Utama");
+
+      const duplikatBukti = await rows(
+        `premium_requests?select=id&proof_url=eq.${enc(bukti)}&limit=1`,
+      );
+      if (duplikatBukti.length) return fail(409, "Bukti transaksi ini sudah pernah dikirim");
+
+      if (checkoutId) {
+        // deno-lint-ignore no-explicit-any
+        const co = (await rows<any>(
+          `premium_checkouts?select=id,user_id,package_id,status&id=eq.${enc(checkoutId)}&limit=1`,
+        ))[0];
+        if (!co || String(co.user_id) !== who.sub) return fail(400, "Sesi pembayaran QRIS tidak valid");
+        if (co.status !== "created") return fail(409, "Sesi pembayaran QRIS ini sudah digunakan");
+        if (String(co.package_id) !== pkg.id) return fail(400, "Paket tidak sesuai dengan sesi QRIS");
+      }
+
+      const id = crypto.randomUUID();
+      try {
+        // deno-lint-ignore no-explicit-any
+        await rows<any>("premium_requests", {
+          method: "POST",
+          headers: REPR,
+          body: JSON.stringify({
+            id,
+            user_id: who.sub,
+            proof_url: bukti,
+            note: String(payload.note ?? "").trim().slice(0, 200),
+            package_id: pkg.id,
+            package_name: pkg.name,
+            duration_days: pkg.duration_days,
+            amount: pkg.price,
+            status: "pending",
+            rejection_reason: "",
+            decided_by: "",
+            checkout_id: checkoutId,
+            created_at: new Date().toISOString(),
+          }),
+        });
+      } catch (e) {
+        const pesan = (e as Error).message ?? "";
+        if (/UNIQUE|unique/i.test(pesan)) {
+          return fail(409, "Permintaanmu masih menunggu verifikasi Developer Utama");
+        }
+        throw e;
+      }
+      // Sesi QRIS ditandai terpakai hanya setelah pengajuan benar-benar tersimpan.
+      if (checkoutId) {
+        await rows(`premium_checkouts?id=eq.${enc(checkoutId)}`, {
+          method: "PATCH",
+          headers: REPR,
+          body: JSON.stringify({ status: "submitted" }),
+        }).catch(() => {});
+      }
+      void kabarkanPembelianPremium(who, "bukti", pkg.name, pkg.price, id);
+      return ok({ ok: true, id, status: "pending" });
+    }
+
+    /**
+     * Setujui / tolak pengajuan Premium — HANYA Developer Utama (Panel Transaksi & panel VPS).
+     * Penolakan wajib beralasan supaya pembeli tahu apa yang harus diperbaiki.
+     */
+    if (path === "/premium/requests/decide" && method === "POST") {
+      await siapkanSkemaPremium();
+      const payload = await readBody();
+      const who = await identify(req, payload.sub, payload.email);
+      if (!actorIsOwner(who)) return fail(403, "Hanya Developer Utama yang boleh memutuskan transaksi");
+      const id = String(payload.id ?? "").trim();
+      if (!id) return fail(400, "ID transaksi wajib diisi");
+      const setuju = payload.approve === true;
+      const alasan = setuju ? "" : (String(payload.reason ?? "").trim().slice(0, 200) || "Bukti pembayaran tidak valid");
+      const hasil = await putuskanPremium(id, setuju, alasan, who!.sub);
+      if (hasil === "tidak-ada") return fail(404, "Transaksi tidak ditemukan");
+      if (hasil === "sudah") return fail(409, "Transaksi ini sudah diputuskan sebelumnya");
+      // deno-lint-ignore no-explicit-any
+      const baris = (await rows<any>(
+        `premium_requests?select=user_id,package_name&id=eq.${enc(id)}&limit=1`,
+      ))[0];
+      if (baris?.user_id) {
+        const isi = setuju
+          ? `Pembayaran paket ${baris.package_name ?? "Premium"} disetujui. Premium-mu sudah aktif.`
+          : `Pembayaran paket ${baris.package_name ?? "Premium"} ditolak: ${alasan}`;
+        void pushKeUser(String(baris.user_id), setuju ? "Premium aktif" : "Pembayaran ditolak", isi, {
+          jenis: "premium_trx",
+          tahap: setuju ? "approved" : "rejected",
+          event_id: `premium:decide:${id}`,
+        }).catch(() => {});
+      }
+      return ok({ ok: true, status: setuju ? "approved" : "rejected" });
+    }
+
     /** Daftar pengajuan & riwayat transaksi Premium — HANYA Developer Utama (Panel Transaksi). */
     if (path === "/premium/requests" && method === "GET") {
       await siapkanSkemaPremium();
@@ -8694,7 +8859,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Gabungan transaksi berhasil dan sesi QRIS yang belum/tidak dibayar.
       const [, selesai, sesi, sembunyi] = await tursoWajib().sql([
         SKEMA_SEMBUNYI,
-        { sql: "SELECT * FROM premium_requests WHERE status IN ('approved', 'rejected') ORDER BY created_at DESC LIMIT 300" },
+        { sql: "SELECT * FROM premium_requests WHERE status IN ('pending', 'approved', 'rejected') ORDER BY created_at DESC LIMIT 300" },
         { sql: "SELECT * FROM premium_checkouts WHERE status = 'created' ORDER BY created_at DESC LIMIT 300" },
         { sql: "SELECT id FROM premium_hidden" },
       ]);

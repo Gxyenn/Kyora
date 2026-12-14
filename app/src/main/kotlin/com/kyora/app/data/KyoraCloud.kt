@@ -1374,6 +1374,35 @@ class KyoraCloud {
         )
     }
 
+    /** Kirim bukti bayar Premium — transaksi menunggu keputusan Developer Utama. */
+    suspend fun kirimBuktiPremium(
+        packageId: String,
+        proofUrl: String,
+        checkoutId: String = "",
+        note: String = "",
+    ): Result<String> = runCatching {
+        val body = JSONObject()
+            .put("package_id", packageId)
+            .put("proof_url", proofUrl)
+            .put("note", note)
+        if (checkoutId.isNotBlank()) body.put("checkout_id", checkoutId)
+        val o = call("POST", "/premium/request", body).optJSONObject("data") ?: JSONObject()
+        o.optString("id")
+    }
+
+    /** Setujui / tolak pengajuan Premium — HANYA Developer Utama (Panel Transaksi). */
+    suspend fun putuskanPremium(id: String, approve: Boolean, reason: String = ""): Result<Unit> = runCatching {
+        call(
+            "POST",
+            "/premium/requests/decide",
+            JSONObject()
+                .put("id", id)
+                .put("approve", approve)
+                .put("reason", reason),
+        )
+        Unit
+    }
+
     /** QRIS pembayaran yang berlaku saat ini. Khusus Developer Utama. */
     suspend fun qrisSetting(): Result<QrisSetting> = runCatching {
         val o = call("GET", "/premium/qris-setting").optJSONObject("data") ?: JSONObject()
