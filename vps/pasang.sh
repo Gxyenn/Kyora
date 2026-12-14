@@ -585,7 +585,9 @@ pulihkan_postgres() { # langkah 1/2 (mode import)
   info "Memulihkan database dari $DUMP ($(du -h "$DUMP" | cut -f1))"
   [ -f "$DIR_SCRIPT/pulihkan.sh" ] || mati "pulihkan.sh tidak ditemukan."
   local kode=0
-  YA="$JAWAB_SEMUA" bash "$DIR_SCRIPT/pulihkan.sh" "$DUMP" || kode=$?
+  # Mode import: dump berasal dari Supabase. Data 10 tabel yang dilayani sqld sengaja TIDAK
+  # dipulihkan dari dump — Turso lebih baru dan impornya memakai INSERT OR IGNORE (lihat pulihkan.sh).
+  EXCLUDE_TURSO_DATA=1 YA="$JAWAB_SEMUA" bash "$DIR_SCRIPT/pulihkan.sh" "$DUMP" || kode=$?
   case "$kode" in
     0) ok "Data lama dipulihkan" ;;
     3) ingat "Hasil pemulihan tidak diaktifkan; lanjut dengan database yang sekarang." ;;
