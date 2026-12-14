@@ -23,7 +23,7 @@ for n in 20260926_kyora_v2 20260928_kyora_reply_push_pinned 20260929_kyora_avata
   20261006_kyora_skip_durasi 20261209_kyora_friendships 20261210_kyora_comment_likes \
   20261210_kyora_poll_votes 20261211_kyora_premium_trx 20261211_kyora_profile_cooldown \
   20261213_kyora_giveaway_rank 20261213_kyora_premium_tag_style 20261214_kyora_kyrstal \
-  20261215_kyora_premium_pembayaran; do BERKAS+=("$M/$n.sql"); done
+  20261215_kyora_premium_pembayaran 20261216_kyora_selaras_vps; do BERKAS+=("$M/$n.sql"); done
 
 for f in "$M"/*.sql; do
   printf '%s\n' "${BERKAS[@]}" | grep -qxF "$f" || { echo "Migrasi belum masuk daftar urutan: $f"; exit 1; }
