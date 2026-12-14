@@ -6,6 +6,8 @@ on:
   push:
     branches:
       - main
+      - Kyora-tes
+      - tw-upadte
       - 'feat/**'
       - 'fix/**'
 
@@ -166,8 +168,8 @@ jobs:
           echo "Build gagal."
           echo "Membersihkan workflow run lama..."
 
-          # Hanya run milik workflow ini. Tanpa --workflow, riwayat workflow lain ikut
-          # terhapus sehingga hasilnya tidak pernah terlihat.
+          # Hanya run milik workflow ini. Tanpa --workflow, riwayat workflow lain (mis. Deploy
+          # Edge Function) ikut terhapus sehingga hasil deploy tidak pernah terlihat.
           gh run list \
             --repo "$REPOSITORY" \
             --workflow build-apk.yml \
