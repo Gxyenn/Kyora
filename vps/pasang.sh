@@ -12,13 +12,21 @@
 #
 #  Pilihan:
 #      ./pasang.sh --help
-#      ./pasang.sh --domain http://1.2.3.4          alamat publik VPS
-#      ./pasang.sh --dump ~/backup/supabase.dump    pulihkan Postgres dari dump
-#      ./pasang.sh --yes                             tanpa tanya-tanya (pakai .env)
+#      ./pasang.sh --baru                            database baru, 0 data (Postgres + Turso)
+#      ./pasang.sh --import                          import data lama: Supabase dulu, lalu Turso
+#      ./pasang.sh --turso-lewati                    (mode import) Turso dibuat baru, 0 data
+#      ./pasang.sh --ulang-pilihan                   tanya ulang pilihan database yang tersimpan
+#      ./pasang.sh --dump ~/backup/supabase.dump     pulihkan Postgres dari dump (otomatis mode import)
+#      ./pasang.sh --domain https://api.domain.com   alamat akhir, diterapkan SETELAH backend jalan
+#      ./pasang.sh --yes                             tanpa tanya-tanya (pakai .env + pilihan tersimpan)
 #      ./pasang.sh --env-file /path/kyora.env        pakai berkas env lain
 #      ./pasang.sh --no-cron                         jangan pasang backup harian
 #      ./pasang.sh --skip-restore                    lewati langkah pemulihan
 #      ./pasang.sh --skip-build                      jangan build ulang image
+#
+#  Alat Turso (dulu turso.sh, kini menyatu di sini):
+#      ./pasang.sh turso pindah                      salin Turso lama → sqld di VPS
+#      ./pasang.sh turso cadangan                    cadangkan sqld di VPS ke backup/
 # =============================================================================
 set -Eeuo pipefail
 
@@ -29,7 +37,17 @@ JAWAB_SEMUA=0
 PASANG_CRON=1
 LEWATI_PULIHKAN=0
 LEWATI_BUILD=0
-DOMAIN=""
+DOMAIN=""                       # alamat akhir yang diminta lewat --domain (diterapkan setelah backend jalan)
+BACKUP_DIR="${BACKUP_DIR:-$DIR_SCRIPT/backup}"
+FILE_PILIHAN="$DIR_SCRIPT/.pasang-pilihan"
+TANDA_TURSO="$DIR_SCRIPT/.turso-tersalin"
+PILIH_DB=""                     # baru | import
+PILIH_TURSO=""                  # baru | import   (baru = dilewati, mulai 0 data)
+RESET_PILIHAN=0
+TURSO_LAMA_URL="${TURSO_URL_LAMA:-}"
+TURSO_LAMA_TOKEN="${TURSO_TOKEN_LAMA:-}"
+SUBPERINTAH=""
+KODE_TERAKHIR="000"
 
 # ------------------------------------------------------------------ utilitas --
 if [ -t 1 ] && [ "${NO_COLOR:-}" = "" ]; then
@@ -45,27 +63,27 @@ ingat() { printf '%s  !! %s%s\n' "$C_KUNING" "$*" "$C_MATI"; }
 gagal() { printf '%s  xx %s%s\n' "$C_MERAH" "$*" "$C_MATI" >&2; }
 mati()  { gagal "$*"; printf '\nInstalasi dihentikan. Tidak ada data yang dihapus.\n' >&2; exit 1; }
 
-tanya() { # tanya VAR "pertanyaan" "bawaan"
-  local var="$1" tanya_teks="$2" bawaan="${3:-}" jawab=""
-  if [ "$JAWAB_SEMUA" = "1" ]; then printf -v "$var" '%s' "$bawaan"; return 0; fi
+tanya() { # tanya VAR "pertanyaan" "bawaan"   (nama lokal berawalan _ agar tidak bentrok dengan VAR)
+  local _var="$1" _teks="$2" _bawaan="${3:-}" _jawab=""
+  if [ "$JAWAB_SEMUA" = "1" ]; then printf -v "$_var" '%s' "$_bawaan"; return 0; fi
   if [ -t 0 ]; then
-    if [ -n "$bawaan" ]; then
-      read -r -p "$tanya_teks [$bawaan]: " jawab || true
+    if [ -n "$_bawaan" ]; then
+      read -r -p "$_teks [$_bawaan]: " _jawab || true
     else
-      read -r -p "$tanya_teks: " jawab || true
+      read -r -p "$_teks: " _jawab || true
     fi
-    printf -v "$var" '%s' "${jawab:-$bawaan}"
+    printf -v "$_var" '%s' "${_jawab:-$_bawaan}"
   else
-    printf -v "$var" '%s' "$bawaan"
+    printf -v "$_var" '%s' "$_bawaan"
   fi
 }
 
 tanya_rahasia() { # input tidak ditampilkan di layar
-  local var="$1" tanya_teks="$2" jawab=""
-  if [ "$JAWAB_SEMUA" = "1" ] || [ ! -t 0 ]; then printf -v "$var" '%s' ""; return 0; fi
-  read -r -s -p "$tanya_teks (kosongkan untuk lewati): " jawab || true
+  local _var="$1" _teks="$2" _jawab=""
+  if [ "$JAWAB_SEMUA" = "1" ] || [ ! -t 0 ]; then printf -v "$_var" '%s' ""; return 0; fi
+  read -r -s -p "$_teks (kosongkan untuk lewati): " _jawab || true
   echo
-  printf -v "$var" '%s' "$jawab"
+  printf -v "$_var" '%s' "$_jawab"
 }
 
 bantuan() {
@@ -80,15 +98,31 @@ Letakkan berkas ini di dalam folder `vps/` repo Kyora (branch server-vps), lalu 
 Script ini idempoten: aman dijalankan ulang kapan saja. Nilai rahasia yang sudah ada
 di .env tidak akan ditimpa.
 
+Alur:
+    1. Backend dinyalakan dulu memakai alamat otomatis (http://IP_VPS). Tidak ada tanya alamat di awal.
+    2. Pilih database: BARU (0 data) atau IMPORT.
+         IMPORT → langkah 1: Supabase (isi connection string)
+                  langkah 2: Turso, mau atau lewati (lewati = Turso baru, 0 data)
+       Pilihan disimpan di .pasang-pilihan, jadi menjalankan ulang tidak menanyakannya lagi.
+    3. Setelah backend sehat, baru ditanya alamat http/https final (Enter = tetap pakai IP).
+
 Pilihan:
     ./pasang.sh --help
-    ./pasang.sh --domain http://1.2.3.4          alamat publik VPS
-    ./pasang.sh --dump ~/backup/supabase.dump    pulihkan Postgres dari dump
-    ./pasang.sh --yes                            tanpa tanya-tanya (pakai .env)
+    ./pasang.sh --baru                           database baru, 0 data (Postgres + Turso)
+    ./pasang.sh --import                         import data lama: Supabase dulu, lalu Turso
+    ./pasang.sh --turso-lewati                   (mode import) Turso dibuat baru, 0 data
+    ./pasang.sh --ulang-pilihan                  tanya ulang pilihan database yang tersimpan
+    ./pasang.sh --dump ~/backup/supabase.dump    pulihkan Postgres dari dump (otomatis mode import)
+    ./pasang.sh --domain https://api.domain.com  alamat final, diterapkan setelah backend jalan
+    ./pasang.sh --yes                            tanpa tanya-tanya (pakai .env + pilihan tersimpan)
     ./pasang.sh --env-file /path/kyora.env       pakai berkas env lain
     ./pasang.sh --no-cron                        jangan pasang backup harian
     ./pasang.sh --skip-restore                   lewati langkah pemulihan data
     ./pasang.sh --skip-build                     jangan build ulang image
+
+Alat Turso (dulu turso.sh):
+    ./pasang.sh turso pindah                     salin Turso lama → sqld di VPS
+    ./pasang.sh turso cadangan                   cadangkan sqld di VPS ke backup/
 
 Berkas .env yang dibuat berisi kredensial; mode-nya 600 dan tidak ikut di-commit.
 TXT
@@ -96,6 +130,11 @@ TXT
 }
 
 # -------------------------------------------------------------------- argumen --
+ARGS_TURSO=()
+if [ "${1:-}" = "turso" ]; then      # ./pasang.sh turso pindah|cadangan
+  SUBPERINTAH="turso"; shift
+  ARGS_TURSO=("$@"); set --
+fi
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)        bantuan ;;
@@ -103,8 +142,12 @@ while [ $# -gt 0 ]; do
     --no-cron)        PASANG_CRON=0 ;;
     --skip-restore)   LEWATI_PULIHKAN=1 ;;
     --skip-build)     LEWATI_BUILD=1 ;;
+    --baru)           PILIH_DB="baru" ;;
+    --import)         PILIH_DB="import" ;;
+    --turso-lewati|--skip-turso) PILIH_TURSO="baru" ;;
+    --ulang-pilihan)  RESET_PILIHAN=1 ;;
     --domain)         DOMAIN="${2:-}"; shift ;;
-    --dump)           DUMP="$(realpath -m -- "${2:-}")"; shift ;;
+    --dump)           DUMP="$(realpath -m -- "${2:-}")"; PILIH_DB="import"; shift ;;
     --env-file)       ENV_FILE="$(realpath -m -- "${2:-}")"; shift ;;
     *)                mati "Pilihan tidak dikenal: $1 (coba --help)" ;;
   esac
@@ -262,7 +305,7 @@ pasang_docker() {
   if ! deteksi_sudo_docker; then
     mati "Docker tidak bisa dijalankan. Cek: sudo systemctl status docker"
   else
-    # migrasi.sh, pulihkan.sh, turso.sh, backup.sh memanggil `docker` langsung.
+    # migrasi.sh, pulihkan.sh, backup.sh memanggil `docker` langsung.
     if [ -n "$DOCKER_SUDO" ]; then docker() { sudo docker "$@"; }; export -f docker; fi
     ok "Docker siap dipakai${DOCKER_SUDO:+ (lewat sudo)}"
   fi
@@ -275,6 +318,14 @@ pasang_docker() {
 }
 
 # ================================================================ 3. .env =====
+alamat_otomatis() { # IP publik VPS; kalau gagal, IP lokal; terakhir localhost
+  local ip=""
+  ip=$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)
+  [[ "$ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || ip=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
+  [[ "$ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || ip="127.0.0.1"
+  printf 'http://%s' "$ip"
+}
+
 siapkan_env() {
   info "Menyiapkan berkas konfigurasi .env"
 
@@ -302,14 +353,14 @@ siapkan_env() {
 
   # Nilai yang bisa dibuat sendiri (password, JWT, token cron, token API APK).
   if [ -x "$DIR_SCRIPT/siapkan.sh" ] || [ -f "$DIR_SCRIPT/siapkan.sh" ]; then
-    local alamat="${DOMAIN:-$(env_ambil PUBLIC_URL)}"
+    # Alamat TIDAK ditanyakan di sini. Pakai yang sudah ada di .env; kalau belum ada, pakai
+    # IP VPS (otomatis). Alamat http/https final baru ditanya setelah backend berjalan.
+    local alamat
+    alamat="$(env_ambil PUBLIC_URL)"
     if [ -z "$alamat" ]; then
-      local ip
-      ip=$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)
-      [[ "$ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || ip=""
-      tanya alamat "Alamat publik VPS (mis. http://1.2.3.4 atau https://api.domain.com)" "${ip:+http://$ip}"
+      alamat="$(alamat_otomatis)"
+      ok "Alamat sementara: $alamat (bisa diganti setelah backend jalan)"
     fi
-    [ -n "$alamat" ] || mati "Alamat publik wajib diisi. Jalankan ulang dengan --domain http://IP_VPS"
     if ! bash "$DIR_SCRIPT/siapkan.sh" "$alamat"; then
       mati "siapkan.sh gagal. Baca pesan di atas; biasanya karena token API di Social.kt tidak ditemukan."
     fi
@@ -388,11 +439,74 @@ wizard_rahasia() {
   bash "$DIR_SCRIPT/cek.sh" --env || ingat "Masih ada yang kosong/salah. Instalasi dilanjutkan; jalankan ./pasang.sh lagi untuk mengisinya."
 }
 
+# ------------------------------------------------------- pilihan database (tersimpan) --
+muat_pilihan() { # nilai dari flag menang atas yang tersimpan
+  [ -f "$FILE_PILIHAN" ] || return 0
+  local v tersimpan_db=""
+  tersimpan_db="$(grep -E '^DB=' "$FILE_PILIHAN" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
+  if [ -z "$PILIH_DB" ]; then
+    case "$tersimpan_db" in baru|import) PILIH_DB="$tersimpan_db" ;; esac
+  elif [ "$PILIH_DB" != "$tersimpan_db" ]; then
+    return 0    # mode DB diganti lewat flag → pilihan Turso lama tidak relevan
+  fi
+  if [ -z "$PILIH_TURSO" ]; then
+    v="$(grep -E '^TURSO=' "$FILE_PILIHAN" 2>/dev/null | head -n1 | cut -d= -f2- || true)"
+    case "$v" in baru|import) PILIH_TURSO="$v" ;; esac
+  fi
+}
+
+simpan_pilihan() {
+  { printf 'DB=%s\n' "$PILIH_DB"; printf 'TURSO=%s\n' "$PILIH_TURSO"; } > "$FILE_PILIHAN"
+  chmod 600 "$FILE_PILIHAN" 2>/dev/null || true
+}
+
+teks_pilihan() {
+  local d t
+  case "$PILIH_DB" in import) d="import dari Supabase" ;; *) d="baru (0 data)" ;; esac
+  case "$PILIH_TURSO" in
+    import) t="import dari Turso lama" ;;
+    "")     [ "$PILIH_DB" = "import" ] && t="ditanya setelah Supabase (mau/lewati)" || t="baru (0 data)" ;;
+    *)      t="baru (0 data)" ;;
+  esac
+  printf 'Postgres: %s · Turso: %s' "$d" "$t"
+}
+
+pilih_data() {
+  info "Pilihan database"
+  [ "$RESET_PILIHAN" = "1" ] && rm -f "$FILE_PILIHAN"
+  local dari_flag_turso="$PILIH_TURSO"
+  muat_pilihan
+
+  if [ -z "$PILIH_DB" ]; then
+    local jawab=""
+    if [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; then
+      printf '  Data Kyora di VPS ini mau dimulai dari mana?\n'
+      printf '    1) Baru     — database kosong (Postgres & Turso 0 data)\n'
+      printf '    2) Import   — salin data lama: Supabase dulu, lalu Turso (Turso boleh dilewati)\n'
+      tanya jawab "Pilih 1 atau 2" "1"
+      case "$jawab" in 2|import|Import|i|I) PILIH_DB="import" ;; *) PILIH_DB="baru" ;; esac
+    else
+      PILIH_DB="baru"      # tanpa tanya-tanya: kosong, kecuali --import / --dump
+    fi
+  fi
+
+  if [ "$PILIH_DB" = "baru" ]; then
+    PILIH_TURSO="baru"     # mode baru → Turso pasti baru juga
+  elif [ "$dari_flag_turso" = "baru" ]; then
+    PILIH_TURSO="baru"
+  fi
+  # PILIH_TURSO untuk mode import ditanya di langkah 2/2 (setelah Supabase).
+
+  simpan_pilihan
+  ok "Pilihan tersimpan → $(teks_pilihan)"
+  ok "Ubah kapan saja dengan: ./pasang.sh --ulang-pilihan"
+}
+
 # ============================================================= 4. pemulihan ====
 salin_supabase() { # hanya MEMBACA Supabase; hasilnya berkas dump di ~/backup
   local SUMBER="${SUPABASE_DB_URL_LAMA:-}"
   if [ -z "$SUMBER" ]; then
-    printf '\n  Salin data lama dari Supabase? Ambil "Session pooler" di Supabase → Connect.\n'
+    printf '\n  Ambil "Session pooler" di Supabase → Connect.\n'
     tanya_rahasia SUMBER "Connection string Supabase (postgresql://...)"
   fi
   [ -n "$SUMBER" ] || return 0
@@ -422,24 +536,7 @@ salin_supabase() { # hanya MEMBACA Supabase; hasilnya berkas dump di ~/backup
   ok "Tersalin → $f"
 }
 
-salin_turso() { # data sosial, gift, transaksi Premium
-  local tanda="$DIR_SCRIPT/.turso-tersalin" jawab=""
-  [ -f "$tanda" ] && { ok "Data Turso sudah pernah disalin."; return 0; }
-  { [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; } || return 0
-  tanya jawab "Salin data lama dari Turso sekarang? (y/N)" "N"
-  case "$jawab" in y|Y|ya|YA) ;; *) ingat "Bisa nanti: ./turso.sh pindah"; return 0 ;; esac
-  if bash "$DIR_SCRIPT/turso.sh" pindah; then touch "$tanda"; ok "Data Turso tersalin"
-  else ingat "Salin Turso gagal; data lama tidak diubah. Ulangi: ./turso.sh pindah"; fi
-}
-
-pulihkan_data() {
-  if [ "$LEWATI_PULIHKAN" = "1" ]; then
-    ingat "Pemulihan data dilewati (--skip-restore)."
-    return 0
-  fi
-
-  dc up -d db
-  tunggu_service db
+pulihkan_postgres() { # langkah 1/2 (mode import)
   local berisi=""
   berisi=$(dc exec -T db psql -U postgres -d postgres -Atc \
     "SELECT 1 FROM public.users LIMIT 1" 2>/dev/null || true)
@@ -464,10 +561,6 @@ pulihkan_data() {
   [ -s "$DUMP" ] || mati "Berkas dump kosong: $DUMP"
 
   info "Memulihkan database dari $DUMP ($(du -h "$DUMP" | cut -f1))"
-  info "Menyalakan Postgres dulu"
-  dc up -d db
-  tunggu_service db
-
   [ -f "$DIR_SCRIPT/pulihkan.sh" ] || mati "pulihkan.sh tidak ditemukan."
   local kode=0
   YA="$JAWAB_SEMUA" bash "$DIR_SCRIPT/pulihkan.sh" "$DUMP" || kode=$?
@@ -475,6 +568,176 @@ pulihkan_data() {
     0) ok "Data lama dipulihkan" ;;
     3) ingat "Hasil pemulihan tidak diaktifkan; lanjut dengan database yang sekarang." ;;
     *) mati "Pemulihan gagal. Database aktif tidak berubah." ;;
+  esac
+}
+
+minta_turso_lama() { # isi TURSO_LAMA_URL/TOKEN; gagal (return 1) bila dikosongkan
+  local coba=0
+  while [ "$coba" -lt 3 ]; do
+    coba=$((coba+1))
+    if [ -z "$TURSO_LAMA_URL" ]; then
+      tanya TURSO_LAMA_URL "Alamat Turso lama (libsql://..., kosongkan = lewati)" ""
+    fi
+    [ -n "$TURSO_LAMA_URL" ] || return 1
+    TURSO_LAMA_URL="${TURSO_LAMA_URL//[[:space:]\"\']/}"
+    case "$TURSO_LAMA_URL" in
+      libsql://*|https://*|http://*|wss://*) ;;
+      *) ingat "Alamat Turso harus diawali libsql:// atau https://"; TURSO_LAMA_URL=""; continue ;;
+    esac
+    if [ -z "$TURSO_LAMA_TOKEN" ]; then
+      tanya_rahasia TURSO_LAMA_TOKEN "Token Turso lama (tidak terlihat saat diketik)"
+    fi
+    TURSO_LAMA_TOKEN="${TURSO_LAMA_TOKEN//[[:space:]\"\']/}"
+    if [[ "$TURSO_LAMA_TOKEN" != eyJ* ]]; then
+      ingat "Token kosong atau salah: token Turso diawali 'eyJ'."
+      TURSO_LAMA_TOKEN=""; [ "$coba" -lt 3 ] || return 1; continue
+    fi
+    ok "Token diterima (${#TURSO_LAMA_TOKEN} karakter)"
+    return 0
+  done
+  return 1
+}
+
+langkah_turso() { # langkah 2/2 (mode import): mau atau lewati; hasilnya disimpan
+  [ "$PILIH_DB" = "import" ] || return 0
+  [ "$LEWATI_PULIHKAN" = "1" ] && return 0
+  [ -f "$TANDA_TURSO" ] && { ok "Turso: data lama sudah pernah disalin."; return 0; }
+
+  info "Langkah 2/2 — Turso"
+  if [ -z "$PILIH_TURSO" ]; then
+    if [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; then
+      local jawab=""
+      tanya jawab "Salin data lama dari Turso juga? (mau = y, lewati = N → Turso baru, 0 data)" "N"
+      case "$jawab" in y|Y|ya|YA|mau|Mau) PILIH_TURSO="import" ;; *) PILIH_TURSO="baru" ;; esac
+    elif [ -n "$TURSO_LAMA_URL" ] && [ -n "$TURSO_LAMA_TOKEN" ]; then
+      PILIH_TURSO="import"
+    else
+      PILIH_TURSO="baru"
+    fi
+  fi
+
+  if [ "$PILIH_TURSO" = "import" ]; then
+    if ! minta_turso_lama; then
+      ingat "Alamat/token Turso tidak diisi → Turso dibuat baru (0 data)."
+      ingat "Bisa menyusul nanti: ./pasang.sh turso pindah"
+      PILIH_TURSO="baru"
+    fi
+  fi
+  simpan_pilihan
+  ok "Disimpan → $(teks_pilihan)"
+}
+
+pulihkan_data() {
+  if [ "$LEWATI_PULIHKAN" = "1" ]; then
+    ingat "Pemulihan data dilewati (--skip-restore)."
+    return 0
+  fi
+
+  dc up -d db
+  tunggu_service db
+
+  if [ "$PILIH_DB" = "baru" ]; then
+    local ada=""
+    ada=$(dc exec -T db psql -U postgres -d postgres -Atc \
+      "SELECT 1 FROM public.users LIMIT 1" 2>/dev/null || true)
+    if [ "$ada" = "1" ]; then
+      ok "Mode baru, tetapi database sudah berisi data — dibiarkan apa adanya (tidak dihapus)."
+    else
+      ok "Database baru: mulai kosong (0 data). Skema diterapkan di langkah berikutnya."
+    fi
+    return 0
+  fi
+
+  info "Langkah 1/2 — Supabase (Postgres)"
+  pulihkan_postgres
+  langkah_turso
+}
+
+# Salin Turso lama → sqld. Dipanggil setelah sqld hidup tetapi SEBELUM backend pertama menyala.
+salin_turso() {
+  [ "$LEWATI_PULIHKAN" = "1" ] && return 0
+  if [ "$PILIH_TURSO" != "import" ]; then
+    ok "Turso: baru, 0 data"
+    return 0
+  fi
+  [ -f "$TANDA_TURSO" ] && { ok "Data Turso sudah pernah disalin."; return 0; }
+  if [ -z "$TURSO_LAMA_URL" ] || [ -z "$TURSO_LAMA_TOKEN" ]; then
+    ingat "Alamat/token Turso lama belum ada di sesi ini (mungkin dijalankan dengan --yes)."
+    ingat "Salin nanti: ./pasang.sh turso pindah   (backend tetap jalan dengan Turso kosong)"
+    return 0
+  fi
+  info "Menyalin data Turso lama ke sqld"
+  if turso_pindah "$TURSO_LAMA_URL" "$TURSO_LAMA_TOKEN"; then
+    touch "$TANDA_TURSO"; ok "Data Turso tersalin"
+  else
+    ingat "Salin Turso gagal; data lama tidak diubah. Ulangi: ./pasang.sh turso pindah"
+  fi
+  TURSO_LAMA_TOKEN=""
+}
+
+# ================================================================ Alat Turso =====
+# (dulu turso.sh)
+DENO_IMG="denoland/deno:2.1.4"
+JALUR_BACKUP="/backup"
+
+turso_jalankan() { # turso_jalankan URL TOKEN <ekspor|impor> <nama-berkas>
+  local DB_URL="$1" DB_TOKEN="$2" aksi="$3" nama="$4"
+  export DB_URL DB_TOKEN
+  [ -f "$DIR_SCRIPT/turso-alat.ts" ] || { gagal "turso-alat.ts tidak ditemukan di $DIR_SCRIPT"; return 1; }
+  mkdir -p "$BACKUP_DIR"
+  local pre=(docker)
+  # sudo menghapus env; teruskan DB_URL/DB_TOKEN tanpa menaruhnya di daftar proses.
+  [ -z "$DOCKER_SUDO" ] || pre=(sudo --preserve-env=DB_URL,DB_TOKEN docker)
+  "${pre[@]}" run --rm --network kyora_default --user "$(id -u):$(id -g)" \
+    -e DENO_DIR=/tmp/deno -e DB_URL -e DB_TOKEN \
+    -v "$DIR_SCRIPT/turso-alat.ts:/w/turso-alat.ts:ro" -v "$BACKUP_DIR:$JALUR_BACKUP" \
+    "$DENO_IMG" run --allow-net --allow-env --allow-read --allow-write /w/turso-alat.ts "$aksi" "$JALUR_BACKUP/$nama"
+}
+
+tunggu_sqld() { # sqld belum punya healthcheck: tunggu sampai menjawab
+  local i=0
+  while [ "$i" -lt 30 ]; do
+    if dk run --rm --network kyora_default curlimages/curl:8.11.1 -s -o /dev/null -m 3 http://sqld:8080/health 2>/dev/null; then
+      return 0
+    fi
+    i=$((i+1)); sleep 2
+  done
+  ingat "sqld belum menjawab /health setelah 60 detik; mencoba lanjut."
+  return 0
+}
+
+turso_pindah() { # turso_pindah URL_LAMA TOKEN_LAMA
+  local url="$1" token="$2" f
+  f="turso-lama-$(date +%Y%m%d-%H%M).jsonl"
+  mkdir -p "$BACKUP_DIR"
+  info "Turso 1/2: menyalin dari Turso lama ke VPS ($BACKUP_DIR/$f)"
+  turso_jalankan "$url" "$token" ekspor "$f" || return 1
+  turso_jalankan "http://sqld:8080" "lokal" ekspor "sqld-sebelum-pindah-$(date +%Y%m%d-%H%M%S).jsonl" || return 1
+  info "Turso 2/2: memasukkan ke sqld di VPS"
+  turso_jalankan "http://sqld:8080" "lokal" impor "$f"
+}
+
+turso_perintah() { # ./pasang.sh turso pindah | cadangan
+  docker_ada || mati "Docker belum terpasang. Jalankan ./pasang.sh dulu."
+  deteksi_sudo_docker || mati "Docker tidak bisa dijalankan. Cek: sudo systemctl status docker"
+  case "${1:-}" in
+    pindah)
+      TURSO_LAMA_URL="${TURSO_URL_LAMA:-}"; TURSO_LAMA_TOKEN="${TURSO_TOKEN_LAMA:-}"
+      [ -t 0 ] || [ -n "$TURSO_LAMA_URL" ] || mati "Perlu terminal interaktif, atau isi TURSO_URL_LAMA dan TURSO_TOKEN_LAMA."
+      minta_turso_lama || mati "Alamat/token Turso lama tidak diisi. Dibatalkan."
+      dc up -d sqld
+      tunggu_sqld
+      if turso_pindah "$TURSO_LAMA_URL" "$TURSO_LAMA_TOKEN"; then
+        touch "$TANDA_TURSO"; ok "Data Turso tersalin ke sqld."
+        ingat "Jika backend sudah menyala: docker compose restart kyora"
+      else
+        mati "Salin Turso gagal. Data lama tidak diubah."
+      fi
+      ;;
+    cadangan)
+      turso_jalankan "http://sqld:8080" "lokal" ekspor "sqld-$(date +%Y%m%d-%H%M).jsonl"
+      ;;
+    *) echo "Pakai: ./pasang.sh turso pindah | cadangan"; exit 1 ;;
   esac
 }
 
@@ -511,6 +774,12 @@ nyalakan() {
     if printf '%s\n' "$daftar" | grep -qx "$s"; then dc up -d "$s"; fi
   done
 
+  # Impor Turso harus selesai SEBELUM backend pertama menyala (catatan salin_* ikut terbawa).
+  if printf '%s\n' "$daftar" | grep -qx sqld; then
+    tunggu_sqld
+    salin_turso
+  fi
+
   info "Membangun dan menyalakan backend Kyora"
   if [ "$LEWATI_BUILD" = "1" ]; then
     dc up -d
@@ -534,31 +803,126 @@ cek_katalog() { # daftar anime benar-benar bisa diambil?
   esac
 }
 
-cek_sehat() {
-  local url token kode
-  url="$(env_ambil PUBLIC_URL)"; url="${url%/}"
-  token="$(env_ambil KYORA_API_TOKEN)"
-  [ -n "$url" ] || mati "PUBLIC_URL kosong di .env"
-
-  info "Menguji endpoint kesehatan: $url/health"
-  local i=0
-  while [ "$i" -lt 60 ]; do
+tes_health() { # tes_health BASE_URL TOKEN DETIK → 0 bila /health menjawab 200
+  local base="${1%/}" token="$2" batas="${3:-60}" i=0 kode="000"
+  while [ "$i" -lt "$batas" ]; do
     kode=$(curl -s -o /tmp/kyora-health.$$ -w '%{http_code}' --max-time 8 \
-      -H "x-kyora-token: $token" "$url/health" 2>/dev/null || echo 000)
-    if [ "$kode" = "200" ]; then
-      ok "Backend menjawab 200"
-      cek_katalog "$url" "$token"
-      printf '    %s\n' "$(head -c 300 /tmp/kyora-health.$$ 2>/dev/null || true)"
-      rm -f /tmp/kyora-health.$$
-      return 0
-    fi
+      -H "x-kyora-token: $token" "$base/health" 2>/dev/null || echo 000)
+    if [ "$kode" = "200" ]; then return 0; fi
     i=$((i+5)); sleep 5; printf '.'
   done
   echo
+  KODE_TERAKHIR="$kode"
+  return 1
+}
+
+cek_sehat() { # dites lewat alamat lokal: tidak bergantung pada IP publik / DNS
+  local token kode="" lokal="http://127.0.0.1" pub
+  token="$(env_ambil KYORA_API_TOKEN)"
+  pub="$(env_ambil PUBLIC_URL)"
+  # Caddy dengan domain HTTPS tidak melayani Host 127.0.0.1 → tes lewat alamat domainnya.
+  case "$pub" in https://*) lokal="${pub%/}" ;; esac
+  info "Menguji endpoint kesehatan: $lokal/health"
+  if tes_health "$lokal" "$token" 60; then
+    ok "Backend menjawab 200"
+    cek_katalog "$lokal" "$token"
+    printf '    %s\n' "$(head -c 300 /tmp/kyora-health.$$ 2>/dev/null || true)"
+    rm -f /tmp/kyora-health.$$
+    return 0
+  fi
   rm -f /tmp/kyora-health.$$
+  kode="${KODE_TERAKHIR:-000}"
   gagal "Backend belum menjawab (kode terakhir: $kode)"
   dk compose logs --tail=40 kyora 2>&1 | sed 's/^/    /' || true
   mati "Cek log di atas. Sering karena secret Firebase/DANA belum diisi."
+}
+
+# ============================================================ 5b. alamat final ===
+normalisasi_alamat() { # "api.x.com" → https://api.x.com ; "1.2.3.4" → http://1.2.3.4
+  local a="${1//[[:space:]]/}"
+  a="${a%/}"
+  case "$a" in
+    http://*|https://*) printf '%s' "$a" ;;
+    "") printf '' ;;
+    *) if [[ "$a" =~ ^[0-9]+(\.[0-9]+){3}(:[0-9]+)?$ ]]; then printf 'http://%s' "$a"; else printf 'https://%s' "$a"; fi ;;
+  esac
+}
+
+terapkan_alamat() { # terapkan_alamat ALAMAT → tulis .env, nyalakan ulang kyora+caddy
+  local alamat="$1" dom
+  case "$alamat" in
+    https://*) dom="${alamat#https://}"; dom="${dom%%/*}" ;;
+    *)         dom=":80" ;;
+  esac
+  env_paksa PUBLIC_URL "$alamat"
+  env_paksa DOMAIN "$dom"
+  info "Menerapkan alamat baru (kyora + caddy dinyalakan ulang)"
+  dc up -d kyora caddy
+  tunggu_service kyora 120
+}
+
+atur_alamat() { # ditanya SETELAH backend jalan
+  local lama baru="" token
+  lama="$(env_ambil PUBLIC_URL)"; lama="${lama%/}"
+  token="$(env_ambil KYORA_API_TOKEN)"
+
+  if [ -n "$DOMAIN" ]; then
+    baru="$(normalisasi_alamat "$DOMAIN")"
+  elif [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ]; then
+    printf '\n  Backend sudah jalan di %s%s%s\n' "$C_TEBAL" "$lama" "$C_MATI"
+    printf '  Mau pakai alamat lain? Masukkan http:// atau https:// (mis. https://api.domainkamu.com).\n'
+    printf '  HTTPS otomatis dari Caddy bila memakai domain yang sudah mengarah ke VPS ini.\n'
+    tanya baru "Alamat baru (Enter = tetap $lama)" ""
+    baru="$(normalisasi_alamat "$baru")"
+  fi
+
+  if [ -z "$baru" ] || [ "$baru" = "$lama" ]; then
+    ok "Alamat tetap: $lama"
+    return 0
+  fi
+  case "$baru" in http://*|https://*) ;; *) ingat "Alamat tidak valid, dilewati: $baru"; return 0 ;; esac
+
+  # Peringatan DNS bila memakai domain HTTPS
+  case "$baru" in
+    https://*)
+      local host ip_vps ip_dns
+      host="${baru#https://}"; host="${host%%/*}"; host="${host%%:*}"
+      ip_vps="$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
+      ip_dns="$(getent ahostsv4 "$host" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+      if [ -z "$ip_dns" ]; then
+        ingat "Domain $host belum punya DNS A record. Sertifikat HTTPS akan gagal sampai DNS mengarah ke VPS ini."
+      elif [ -n "$ip_vps" ] && [ "$ip_dns" != "$ip_vps" ]; then
+        ingat "DNS $host → $ip_dns, sedangkan IP VPS ini $ip_vps. Sertifikat HTTPS bisa gagal."
+      elif [ -z "$ip_vps" ]; then
+        ingat "DNS $host → $ip_dns (IP publik VPS ini tidak bisa dicek; pastikan sama)."
+      else
+        ok "DNS $host sudah mengarah ke VPS ini ($ip_dns)"
+      fi
+      if [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ] && [ -z "$DOMAIN" ]; then
+        local lanjut=""
+        tanya lanjut "Tetap terapkan $baru? (Y/n)" "Y"
+        case "$lanjut" in n|N|tidak|Tidak) ok "Alamat tetap: $lama"; return 0 ;; esac
+      fi
+      ;;
+  esac
+
+  local dom_lama; dom_lama="$(env_ambil DOMAIN)"
+  terapkan_alamat "$baru"
+
+  info "Menguji alamat baru: $baru/health (HTTPS bisa butuh sampai 1-2 menit untuk sertifikat)"
+  local batas=30; case "$baru" in https://*) batas=120 ;; esac
+  if tes_health "$baru" "$token" "$batas"; then
+    rm -f /tmp/kyora-health.$$
+    ok "Alamat baru menjawab 200: $baru"
+    return 0
+  fi
+  rm -f /tmp/kyora-health.$$
+  gagal "Alamat baru belum menjawab (kode ${KODE_TERAKHIR:-000}). Mengembalikan ke alamat sebelumnya supaya backend tetap bisa dipakai."
+  env_paksa PUBLIC_URL "$lama"
+  env_paksa DOMAIN "${dom_lama:-:80}"
+  dc up -d kyora caddy
+  tunggu_service kyora 120
+  ingat "Alamat kembali ke $lama. Perbaiki DNS/port 80+443 lalu ulangi: ./pasang.sh --domain $baru"
 }
 
 # ================================================================ 6. backup ===
@@ -607,6 +971,7 @@ ringkasan() {
   printf '%sAlamat backend%s     : %s\n' "$C_TEBAL" "$C_MATI" "$url"
   printf '%sEndpoint APK%s       : %s/functions/v1/kyora\n' "$C_TEBAL" "$C_MATI" "$url"
   printf '%sBerkas rahasia%s     : %s  (mode 600)\n' "$C_TEBAL" "$C_MATI" "$ENV_FILE"
+  printf '%sDatabase%s           : %s\n' "$C_TEBAL" "$C_MATI" "$(teks_pilihan)"
   printf '%sService%s            : %s\n' "$C_TEBAL" "$C_MATI" "${service:-tidak terdeteksi}"
   printf '%sBackup harian%s      : %s/backup/cron.log\n\n' "$C_TEBAL" "$C_MATI" "$HOME"
 
@@ -624,7 +989,10 @@ ringkasan() {
   printf '  %d. Sambungkan APK: GitHub → Settings → Secrets and variables → Actions → Variables\n' "$((step+1))"
   printf '     buat KYORA_BACKEND_URL = %s/functions/v1/kyora\n' "$url"
   printf '     lalu Actions → Build App → Run workflow → pilih branch server-vps.\n'
-  printf '  %d. Bila punya domain + HTTPS: ./pasang.sh --domain https://api.domainkamu.com\n\n' "$((step+2))"
+  case "$url" in
+    https://*) printf '\n' ;;
+    *) printf '  %d. Bila punya domain + HTTPS: ./pasang.sh --domain https://api.domainkamu.com\n\n' "$((step+2))" ;;
+  esac
 
   ingat "Port 5432 (Postgres) dan 8080 (sqld) sengaja tidak dibuka ke internet."
 }
@@ -635,15 +1003,22 @@ utama() {
   cd "$DIR_SCRIPT"   # docker compose harus dijalankan dari folder vps/
   cek_prasyarat
   pasang_docker
-  siapkan_env
+  pilih_data         # 1) baru / import (tersimpan di .pasang-pilihan)
+  siapkan_env        # alamat otomatis (IP VPS) — tidak ditanya
   wizard_rahasia
-  pulihkan_data
-  nyalakan
+  pulihkan_data      # import: 1/2 Supabase, 2/2 Turso (mau/lewati)
+  nyalakan           # Turso disalin sebelum backend pertama menyala
   cek_sehat
-  salin_turso
+  atur_alamat        # baru di sini ditanya http/https final
   pasang_cron
   ringkasan
 }
 
 trap 'kode=$?; [ "$kode" -ne 0 ] && gagal "Gagal pada baris ${LINENO} (kode $kode)." || true' ERR
+
+if [ "$SUBPERINTAH" = "turso" ]; then
+  cd "$DIR_SCRIPT"
+  turso_perintah "${ARGS_TURSO[@]:-}"
+  exit 0
+fi
 utama "$@"

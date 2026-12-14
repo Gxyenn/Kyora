@@ -1,7 +1,7 @@
 // Alat ekspor/impor database Turso/libSQL lewat HTTP (/v2/pipeline) — dipakai untuk
 //   • memindahkan data dari Turso cloud ke sqld di VPS, dan
 //   • mencadangkan sqld secara berkala.
-// Format berkas: JSON per baris (.jsonl). Lihat turso.sh untuk cara pakainya.
+// Format berkas: JSON per baris (.jsonl). Cara pakai: lihat `./pasang.sh turso` (gabungan dari turso.sh lama).
 //
 //   deno run -A turso-alat.ts ekspor <berkas.jsonl>   (alamat & token dari env DB_URL, DB_TOKEN)
 //   deno run -A turso-alat.ts impor  <berkas.jsonl>

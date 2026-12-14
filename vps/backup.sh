@@ -10,6 +10,6 @@ T="$(date +%Y%m%d-%H%M)"
 docker compose exec -T db pg_dump -U postgres -d postgres --schema=public --no-owner --no-privileges -Fc \
   > "$BACKUP_DIR/postgres-$T.dump.part"
 mv "$BACKUP_DIR/postgres-$T.dump.part" "$BACKUP_DIR/postgres-$T.dump"
-./turso.sh cadangan
+./pasang.sh turso cadangan
 find "$BACKUP_DIR" -type f \( -name 'postgres-*.dump' -o -name 'sqld-*.jsonl' \) -mtime +14 -delete
 echo "[$T] cadangan selesai → $BACKUP_DIR"

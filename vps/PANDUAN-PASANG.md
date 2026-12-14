@@ -33,10 +33,16 @@ Yang ditanyakan (sisanya otomatis):
 
 | Ditanya | Keterangan |
 |---|---|
-| Alamat publik VPS | `http://IP_VPS` atau `https://api.domain.com` |
+| Database: **Baru** atau **Import** | Baru = Postgres & Turso mulai kosong (0 data). Import = langkah 1 Supabase, langkah 2 Turso (mau / lewati). Pilihan **tersimpan** di `.pasang-pilihan` |
+| Connection string Supabase | hanya mode Import (Session pooler) |
+| Turso lama: alamat + token | hanya mode Import dan bila memilih "mau"; dilewati = Turso baru, 0 data |
 | `KYORA_CATALOG_KEY` | secret lama dari Supabase |
 | `DANA_WEBHOOK_SECRET` | **wajib** untuk pembayaran otomatis |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | push notification |
+
+**Alamat backend tidak ditanya di awal.** Backend menyala dulu dengan IP VPS (`http://IP`, terdeteksi otomatis).
+Setelah `/health` menjawab 200, baru ditanya alamat final `http://` atau `https://` (Enter = tetap pakai IP).
+Bila memilih domain HTTPS dan ternyata gagal (DNS/port belum siap), alamat dikembalikan ke yang lama otomatis.
 
 Yang **tidak** ditanyakan karena dibuat sendiri: password Postgres, password
 authenticator, `JWT_SECRET`, `SERVICE_ROLE_KEY`, `KYORA_CRON_TOKEN`, dan
@@ -47,8 +53,8 @@ authenticator, `JWT_SECRET`, `SERVICE_ROLE_KEY`, `KYORA_CRON_TOKEN`, dan
 ```bash
 git clone -b server-vps https://github.com/Gxyenn/Kyora.git && cd Kyora/vps && ./pasang.sh
 ```
-`pasang.sh` menanyakan connection string Supabase (Session pooler) lalu menyalin datanya sendiri,
-dan menawarkan salin Turso. Setelah selesai, buat variabel repo `KYORA_BACKEND_URL` di GitHub
+`pasang.sh` menanyakan pilihan database (Baru / Import). Mode Import: connection string Supabase
+(Session pooler) disalin otomatis, lalu Turso ditawarkan (mau / lewati). Setelah selesai, buat variabel repo `KYORA_BACKEND_URL` di GitHub
 (alamatnya dicetak installer) lalu jalankan workflow **Build App** di branch `server-vps`.
 Secret lama Supabase (Firebase, katalog, DANA) tidak bisa disalin otomatis: isi saat ditanya.
 
@@ -68,29 +74,38 @@ cd vps && ./pasang.sh --dump ~/backup/supabase_public.dump
 Tanpa `--dump`, script tetap jalan tapi memberi peringatan tegas bahwa database kosong,
 dan menanyakan konfirmasi sebelum lanjut.
 
-Turso (data sosial lama) dipindahkan setelah backend menyala:
+Turso (data sosial lama) ikut ditawarkan di langkah 2 mode Import. Impor dilakukan **sebelum**
+backend pertama menyala. Mau menyusul belakangan:
 
 ```bash
-cd vps && ./turso.sh pindah
+cd vps && ./pasang.sh turso pindah      # (dulu ./turso.sh pindah)
+./pasang.sh turso cadangan              # cadangan sqld ke vps/backup/
 ```
 
 ## 4. Urutan yang dijalankan script
 
 1. Cek OS, arsitektur, RAM, disk, CPU, port 80/443, koneksi ke Docker Hub
 2. Pasang Docker + compose plugin bila belum ada, urus izin grup `docker`
-3. Siapkan `.env` lewat `siapkan.sh` (tidak menimpa nilai yang sudah ada)
-4. Wizard untuk secret yang hanya kamu tahu
-5. Pulihkan dump bila diberikan
-6. `docker compose up -d --build`
-7. Tunggu service sehat, uji `GET /health` dengan `x-kyora-token`
-8. Pasang backup harian 03:15 ke crontab (idempoten, tidak dobel)
-9. Cetak ringkasan + perintah uji siap salin
+3. Pilih database: Baru atau Import (tersimpan di `.pasang-pilihan`)
+4. Siapkan `.env` lewat `siapkan.sh` dengan alamat sementara = IP VPS (tidak menimpa nilai yang sudah ada)
+5. Wizard untuk secret yang hanya kamu tahu
+6. Mode Import: langkah 1/2 Supabase, langkah 2/2 Turso (mau / lewati)
+7. Nyalakan db, terapkan skema, nyalakan sqld + PostgREST, **salin Turso** (bila dipilih), baru build & nyalakan backend
+8. Tunggu service sehat, uji `GET /health` dengan `x-kyora-token`
+9. **Baru sekarang** tanya alamat final http/https (Enter = tetap IP); diuji dan di-rollback bila gagal
+10. Pasang backup harian 03:15 ke crontab (idempoten, tidak dobel)
+11. Cetak ringkasan + perintah uji siap salin
 
 ## 5. Pilihan lain
 
 ```bash
-./pasang.sh --domain http://1.2.3.4     # alamat publik tanpa tanya
-./pasang.sh --dump ~/b.dump             # pulihkan dari dump
+./pasang.sh --baru                      # database baru, 0 data (Postgres + Turso)
+./pasang.sh --import                    # import: Supabase, lalu Turso
+./pasang.sh --turso-lewati              # (import) Turso dibuat baru, 0 data
+./pasang.sh --ulang-pilihan             # tanya ulang pilihan database tersimpan
+./pasang.sh --domain https://api.x.com  # alamat final tanpa tanya (diterapkan setelah backend jalan)
+./pasang.sh --dump ~/b.dump             # pulihkan dari dump (otomatis mode import)
+./pasang.sh turso pindah|cadangan       # alat Turso (gabungan turso.sh)
 ./pasang.sh --yes                       # tanpa tanya (pakai .env yang ada)
 ./pasang.sh --env-file /path/kyora.env  # berkas env alternatif
 ./pasang.sh --skip-restore              # jangan sentuh data
@@ -106,7 +121,7 @@ tidak diduplikasi.
 1. Arahkan webhook DANA ke `https://alamatmu/functions/v1/kyora/webhook/dana` dengan header `x-device-secret: <DANA_WEBHOOK_SECRET>`
 2. Ubah `CLOUD_BASE_URL` di `app/src/main/kotlin/com/kyora/app/data/Social.kt`
    menjadi `https://alamatmu/functions/v1/kyora`, lalu build ulang APK
-3. Punya domain + HTTPS? `./pasang.sh --domain https://api.domainkamu.com`
+3. Belum ganti alamat? `./pasang.sh --domain https://api.domainkamu.com` (backend tidak dibangun ulang dari nol)
 
 ## Database: aman, hanya menyalin
 

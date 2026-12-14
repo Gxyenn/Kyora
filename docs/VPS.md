@@ -18,11 +18,12 @@ buat `.env`, tanya secret, pulihkan dump, build & nyalakan, uji `/health`, pasan
 ```bash
 cd Kyora/vps
 chmod +x pasang.sh
-./pasang.sh --domain http://IP_VPS
+./pasang.sh
 ```
 
-Idempoten (aman diulang). Tanpa `--dump` database tetap kosong — script memberi peringatan
-dan minta konfirmasi. Rincian & pemecahan masalah: `vps/PANDUAN-PASANG.md`.
+Idempoten (aman diulang). Alamat tidak ditanya di awal: backend menyala dulu dengan IP VPS, lalu
+setelah sehat baru ditanya alamat http/https final. Di awal kamu memilih database **Baru** (0 data)
+atau **Import** (langkah 1 Supabase, langkah 2 Turso mau/lewati); pilihan tersimpan di `vps/.pasang-pilihan`. Rincian & pemecahan masalah: `vps/PANDUAN-PASANG.md`.
 
 ## Urutan manual (bila ingin kendali per langkah)
 
@@ -30,11 +31,11 @@ dan minta konfirmasi. Rincian & pemecahan masalah: `vps/PANDUAN-PASANG.md`.
 2. **Clone** repo (branch `server-vps`) dan masuk ke `vps/`.
 3. **Cadangkan data lama** ke VPS:
    - Postgres Supabase: `docker run --rm postgres:17-alpine pg_dump "<connection string session pooler>" --schema=public --no-owner --no-privileges -Fc > ~/backup/supabase_public.dump`
-   - Turso: dilakukan otomatis oleh `./turso.sh pindah` (langkah 7).
+   - Turso: dilakukan oleh `./pasang.sh turso pindah` (langkah 7).
 4. `./siapkan.sh http://IP_VPS` → membuat `.env` (password, JWT, token cron, token API dari `Social.kt`).
 5. `nano .env` → isi bagian **ISI SENDIRI** (secret lama dari Supabase: `KYORA_CATALOG_KEY`, Firebase, DANA, dst).
 6. `docker compose up -d db sqld postgrest` lalu `./pulihkan.sh ~/backup/supabase_public.dump`.
-7. `./turso.sh pindah` (isi alamat + token Turso lama). Data lama disalin ke `backup/` **dan** dimasukkan ke sqld.
+7. `./pasang.sh turso pindah` (isi alamat + token Turso lama). Data lama disalin ke `backup/` **dan** dimasukkan ke sqld.
 8. `docker compose up -d --build` → cek `curl http://IP_VPS/health -H "x-kyora-token: <KYORA_API_TOKEN>"`.
 9. Ganti `CLOUD_BASE_URL` di `app/src/main/kotlin/com/kyora/app/data/Social.kt` ke `http://IP_VPS/functions/v1/kyora`, build APK baru.
 10. Jadwalkan cadangan harian: `crontab -e` → `15 3 * * * /home/USER/Kyora/vps/backup.sh >> /home/USER/backup/cron.log 2>&1`.
