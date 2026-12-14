@@ -20,6 +20,9 @@ case "${1:-}" in
   pindah)
     read -rp "Alamat Turso lama (libsql://...): " DB_URL
     read -rsp "Token Turso lama (tidak terlihat saat diketik): " DB_TOKEN; echo
+    DB_TOKEN="${DB_TOKEN//[[:space:]\"\']/}"
+    [[ "$DB_TOKEN" == eyJ* ]] || { echo "Token kosong atau salah: token Turso diawali 'eyJ'. Tempel lalu tekan Enter."; exit 1; }
+    echo "     Token diterima (${#DB_TOKEN} karakter)."
     export DB_URL DB_TOKEN
     F="turso-lama-$(date +%Y%m%d-%H%M).jsonl"
     echo "1/2  Menyalin dari Turso lama ke VPS ($BACKUP_DIR/$F) ..."
