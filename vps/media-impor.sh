@@ -5,10 +5,13 @@
 #  Memindahkan foto yang masih menunjuk layanan gambar publik (Imgur / catbox.moe)
 #  ke tabel `public.media`, lalu mengganti nilainya menjadi `/media/<id>`.
 #
-#  Yang dipindai:
+#  Yang dipindai (sesuai kebijakan media hibrida):
 #    • public.users.avatar_url        → jenis avatar
-#    • public.users.background_url    → jenis background
 #    • premium_requests.proof_url     → jenis bukti (Postgres DAN sqld)
+#
+#  `background_url` TIDAK lagi dipindah ke database: sejak kebijakan hibrida, background
+#  profil tetap di layanan luar (Imgur/catbox). Kalau baris `background` warisan masih ada
+#  di tabel media, pindahkan keluar dengan ./media-pindah.sh.
 #
 #  Sifat:
 #    • idempotent — URL yang sudah `/media/...` dilewati, aman dijalankan berulang.
@@ -223,16 +226,13 @@ main() {
   siapkan_docker
   info "Mode: $([ "$DRY" = 1 ] && echo 'dry-run (tidak mengubah apa pun)' || echo 'impor sungguhan')"
 
-  # ── Postgres: avatar & background ────────────────────────────────────────
-  info "Memindai public.users (avatar_url, background_url)"
+  # ── Postgres: avatar saja (background tetap di layanan luar) ─────────────
+  info "Memindai public.users.avatar_url"
   while IFS=$'\t' read -r uid jenis kolom url; do
     [ -n "${url:-}" ] || continue
     proses "$jenis" "$uid" "$url" ganti_users "$kolom" "$uid"
   done < <(psql_a -F $'\t' -c "SELECT id, 'avatar', 'avatar_url', avatar_url FROM public.users
-                               WHERE avatar_url ~* '$POLA_LAYANAN'
-                              UNION ALL
-                              SELECT id, 'background', 'background_url', background_url FROM public.users
-                               WHERE background_url ~* '$POLA_LAYANAN'")
+                               WHERE avatar_url ~* '$POLA_LAYANAN'")
 
   # ── Postgres: bukti premium (bila barisnya ada di sini) ─────────────────
   if [ "$(psql_a -c "SELECT to_regclass('public.premium_requests')")" != "" ]; then

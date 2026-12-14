@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Kyora · Media di database
+#  Kyora · Media: database vs layanan luar
 #
-#  Menampilkan statistik tabel `public.media` dan membersihkan media **yatim**
-#  (biner yang tidak lagi dirujuk users.avatar_url, users.background_url, atau
-#  premium_requests.proof_url).
+#  Kebijakan hibrida:
+#    • Database  → avatar, bukti transfer/TRX, gambar QRIS (kind avatar/bukti/qris)
+#    • Luar      → chat global, gift, background, stiker (Imgur/catbox)
+#
+#  Skrip ini menampilkan statistik keduanya dan membersihkan media **yatim** di database
+#  (biner yang tidak lagi dirujuk users.avatar_url, users.background_url,
+#  premium_requests.proof_url, atau app_settings.premium_qris.media_id). Media `qris`
+#  tidak pernah dihapus otomatis.
 #
 #  Pembersihan TIDAK berjalan otomatis saat ada permintaan unggah; hanya lewat
 #  perintah ini supaya tidak ada foto yang terhapus saat masih dipakai.
@@ -45,6 +50,9 @@ rujukan_pg() {
       SELECT substring(background_url from '/media/([0-9a-fA-F-]{36})') FROM public.users
       UNION ALL
       SELECT substring(proof_url from '/media/([0-9a-fA-F-]{36})') FROM public.premium_requests
+      UNION ALL
+      SELECT substring(value->>'media_id' from '/media/([0-9a-fA-F-]{36})') FROM public.app_settings
+       WHERE key = 'premium_qris'
     ) s WHERE x IS NOT NULL"
 }
 
@@ -82,9 +90,13 @@ hitung_yatim() {
       SELECT substring(background_url from '/media/([0-9a-fA-F-]{36})') FROM public.users
       UNION ALL
       SELECT substring(proof_url from '/media/([0-9a-fA-F-]{36})') FROM public.premium_requests
+      UNION ALL
+      SELECT substring(value->>'media_id' from '/media/([0-9a-fA-F-]{36})') FROM public.app_settings
+       WHERE key = 'premium_qris'
     )
     SELECT m.id::text, m.kind, m.ukuran FROM public.media m
-     WHERE NOT EXISTS (SELECT 1 FROM rujuk r WHERE r.x = m.id::text)
+     WHERE m.kind <> 'qris'
+       AND NOT EXISTS (SELECT 1 FROM rujuk r WHERE r.x = m.id::text)
      ORDER BY m.created_at")
   local id kind ukuran
   if [ "$termasuk_bukti" = "0" ]; then
@@ -108,8 +120,26 @@ hitung_yatim() {
   printf '%s\n' "${tetap[@]}"
 }
 
+statistik_luar() {
+  printf 'Media di layanan luar (URL Imgur/catbox)\n\n'
+  psql_a -F ' | ' -c "
+    SELECT 'avatar (users.avatar_url)' AS bagian, count(*) AS jumlah
+      FROM public.users WHERE avatar_url ILIKE '%imgur%' OR avatar_url ILIKE '%catbox%'
+    UNION ALL
+    SELECT 'background (users.background_url)', count(*)
+      FROM public.users WHERE background_url ILIKE '%imgur%' OR background_url ILIKE '%catbox%'
+    UNION ALL
+    SELECT 'bukti lama (premium_requests.proof_url)', count(*)
+      FROM public.premium_requests WHERE proof_url ILIKE '%imgur%' OR proof_url ILIKE '%catbox%'"
+  if rujukan_sqld >/dev/null 2>&1; then
+    printf '\n  Chat global (sqld): dihitung saat memindahkan media lewat ./media-pindah.sh.\n'
+  else
+    printf '\n  Chat global (sqld): tidak terbaca — cek container sqld bila perlu.\n'
+  fi
+}
+
 statistik() {
-  printf 'Statistik media (public.media)\n\n'
+  printf 'Media di database (public.media) — avatar, bukti, QRIS\n\n'
   psql_a -F ' | ' -c "
     SELECT kind AS jenis, count(*) AS jumlah,
            pg_size_pretty(COALESCE(sum(ukuran),0)::bigint) AS ukuran
@@ -126,6 +156,8 @@ statistik() {
   jumlah="$(hitung_yatim 1 "$sqld_ok" | grep -c . || true)"
   printf '\n  Yatim (tidak dirujuk): %s berkas\n' "$jumlah"
   [ "$sqld_ok" = "1" ] || printf '  Catatan: sqld tidak terbaca; bukti premium tidak diperiksa sebagai rujukan.\n'
+  printf '\n'
+  statistik_luar
 }
 
 daftar_yatim() {
@@ -189,13 +221,15 @@ siapkan_docker
 case "${1:-menu}" in
   menu)
     while true; do
-      printf '\nMedia Kyora\n  1) Statistik\n  2) Daftar yatim\n  3) Bersihkan yatim (dry-run)\n  4) Bersihkan yatim (termasuk bukti)\n  0) Keluar\n'
+      printf '\nMedia Kyora\n  1) Statistik (database vs layanan luar)\n  2) Daftar yatim\n  3) Bersihkan yatim (dry-run)\n  4) Bersihkan yatim (termasuk bukti)\n  5) Pindahkan media chat/gift/background ke luar (dry-run)\n  6) Pindahkan media chat/gift/background ke luar (TERAPKAN)\n  0) Keluar\n'
       read -r -p "Pilih: " p || exit 0
       case "$p" in
         1) statistik ;;
         2) daftar_yatim ;;
         3) bersihkan --dry-run ;;
         4) bersihkan --termasuk-bukti ;;
+        5) bash "$DIR/media-pindah.sh" --dry-run ;;
+        6) bash "$DIR/media-pindah.sh" --terapkan ;;
         0|"") exit 0 ;;
         *) echo "Pilihan tidak dikenal." ;;
       esac

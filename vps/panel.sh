@@ -477,6 +477,37 @@ minta_angka() { # minta_angka VAR "pertanyaan" min maks
 # ================================================================== API ========
 # Permintaan dikirim dari container `cron` ke backend lewat jaringan internal Docker.
 # Token & isi dikirim lewat stdin, jadi tidak muncul di daftar proses.
+api_berkas() { # api_berkas JALUR BERKAS MIME → isi "data" di stdout
+  local jalur="$1" berkas="$2" mime="$3" cfg out
+  [ -f "$berkas" ] || { echo "  Berkas tidak ditemukan: $berkas" >&2; return 1; }
+  cfg="$(mktemp)" || return 1
+  chmod 600 "$cfg"
+  TK="$(env_ambil KYORA_API_TOKEN)" PT="$(env_ambil KYORA_PANEL_TOKEN)" JALUR="$jalur" MIME="$mime" python3 -I -c 'import os
+e=os.environ
+def q(s): return "\"" + s.replace("\\","\\\\").replace("\"","\\\"") + "\""
+for baris in ["url = "+q("http://kyora:8787"+e["JALUR"]),
+              "request = "+q("POST"),
+              "header = "+q("x-kyora-token: "+e["TK"]),
+              "header = "+q("x-kyora-panel: "+e["PT"]),
+              "header = "+q("content-type: "+e["MIME"])]:
+    print(baris)' > "$cfg" || { rm -f "$cfg"; return 1; }
+
+  # Konfigurasi curl (berisi token) dikirim lewat stdin ke berkas sementara DI DALAM
+  # container, lalu berkas gambar dikirim sebagai stdin pada panggilan kedua. Dengan begitu
+  # token tidak pernah muncul di daftar proses host.
+  dc exec -T cron sh -c 'umask 077; cat > /tmp/kyora-unggah.cfg' < "$cfg" || { rm -f "$cfg"; return 1; }
+  rm -f "$cfg"
+  # shellcheck disable=SC2016  # $kode sengaja diekspansi di dalam container.
+  out="$(dc exec -T cron sh -c 'curl -sS -m 120 -K /tmp/kyora-unggah.cfg --data-binary @-; kode=$?; rm -f /tmp/kyora-unggah.cfg; exit $kode' < "$berkas" 2>/dev/null)" || {
+    echo "  Backend tidak bisa dihubungi. Cek menu Server." >&2; return 1;
+  }
+  printf '%s' "$out" | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: sys.exit("  Jawaban backend tidak terbaca.")
+if "error" in d: sys.exit("  Gagal: "+str(d["error"]))
+print(json.dumps(d.get("data")))'
+}
+
 js() { # js kunci=teks kunci:=json → objek JSON
   python3 -I -c 'import json,sys
 d={}
@@ -737,21 +768,39 @@ riwayat_transaksi() {
 }
 
 qris() {
-  local r masukan="" baru="" resp=""
+  local r masukan="" baru="" resp="" media_id="" media_baru="" berkas="" mime="" up=""
   r="$(api GET /premium/qris-setting)" || return 1
+  media_id="$(printf '%s' "$r" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin); print(d.get("media_id") or "")')"
   printf '%s' "$r" | python3 -I -c 'import json,sys
 d=json.load(sys.stdin)
 print("  QRIS aktif : %s (%s) %s" % (d.get("merchant") or "-", d.get("city") or "-", "buatan sendiri" if d.get("custom") else "bawaan"))
-print("  Payload    : %s..." % (d.get("payload") or "")[:60])'
-  printf '\n  Tempel teks payload QRIS, atau tulis lokasi berkas gambar (PNG/JPG).\n'
+print("  Payload    : %s..." % (d.get("payload") or "")[:60])
+print("  Gambar     : %s" % ((d.get("media_url") or "belum ada (hanya payload teks)")))'
+  printf '\n  Tempel teks payload QRIS, atau tulis lokasi berkas gambar (PNG/JPG/WebP).\n'
+  printf '  Gambar akan disimpan ke database (media kind=qris), jadi berkas di VPS boleh dihapus.\n'
   printf '  Ketik "bawaan" untuk kembali ke QRIS bawaan, kosong = batal.\n\n'
   read -r -p "  QRIS: " masukan || true
   [ -n "$masukan" ] || { echo "  Dibatalkan."; return 0; }
   if [ "$masukan" = "bawaan" ]; then
     baru=""
+    media_id=""
   elif [ -f "${masukan/#\~/$HOME}" ]; then
-    masukan="${masukan/#\~/$HOME}"
-    baru="$(baca_qris_gambar "$masukan" || true)"
+    berkas="${masukan/#\~/$HOME}"
+    mime="$(file --mime-type -b "$berkas" 2>/dev/null || true)"
+    # `file` tidak selalu terpasang di VPS minimal — tebak dari ekstensi sebagai cadangan.
+    if [ -z "$mime" ]; then
+      case "${berkas##*.}" in
+        png|PNG) mime="image/png" ;;
+        webp|WEBP) mime="image/webp" ;;
+        jpg|JPG|jpeg|JPEG) mime="image/jpeg" ;;
+      esac
+    fi
+    case "$mime" in
+      image/jpeg|image/png|image/webp) ;;
+      *) echo "  Berkas bukan JPEG/PNG/WebP: ${mime:-tidak dikenal}"; return 1 ;;
+    esac
+    baru="$(baca_qris_gambar "$berkas" || true)"
     if [ -z "$baru" ]; then
       echo "  QR tidak bisa dibaca dari gambar (zbarimg/cv2/pyzbar tidak tersedia atau gambar kurang jelas)."
       read -r -p "  Tempel teks payload QRIS sebagai gantinya (kosong = batal): " baru || true
@@ -765,15 +814,35 @@ print("  Payload    : %s..." % (d.get("payload") or "")[:60])'
   [ -n "$baru" ] || [ "$masukan" = "bawaan" ] || { echo "  Payload kosong. Dibatalkan."; return 0; }
 
   yakin "Simpan QRIS ini? Server akan memvalidasi CRC16 dan awalan 000201." || return 0
+
+  # Unggah gambar QRIS ke database lebih dulu (bila ada berkas). Kalau gagal, payload tetap
+  # disimpan dan gambar lama (bila ada) dipertahankan — Panel tidak bergantung pada berkas disk.
+  if [ -n "$berkas" ]; then
+    printf '  Mengunggah gambar QRIS ke database…\n'
+    if up="$(api_berkas /panel/qris "$berkas" "$mime")"; then
+      media_baru="$(printf '%s' "$up" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin); print(d.get("id") or "")')"
+      [ -n "$media_baru" ] && media_id="$media_baru"
+      printf '  %sok%s Gambar QRIS tersimpan di database (%s).\n' "$C_HIJAU" "$C_MATI" "$media_id"
+    else
+      printf '  %sPeringatan:%s gambar QRIS tidak tersimpan; payload tetap disimpan.\n' "$C_KUNING" "$C_MATI"
+    fi
+  fi
+
   # Validasi & simpan dilakukan backend (periksaQris + crc16Qris) supaya aturannya sama
   # dengan aplikasi. Payload yang tidak sah ditolak sebelum app_settings diubah.
-  resp="$(api PUT /premium/qris-setting "$(js "payload=$baru")")" || { echo "  QRIS tidak disimpan."; return 1; }
+  if [ -n "$media_id" ]; then
+    resp="$(api PUT /premium/qris-setting "$(js "payload=$baru" "media_id=$media_id")")" || { echo "  QRIS tidak disimpan."; return 1; }
+  else
+    resp="$(api PUT /premium/qris-setting "$(js "payload=$baru")")" || { echo "  QRIS tidak disimpan."; return 1; }
+  fi
 
   printf '\n'
   printf '%s' "$resp" | python3 -I -c 'import json,sys
 d=json.load(sys.stdin)
 print("  Merchant : %s" % (d.get("merchant") or "-"))
 print("  Kota     : %s" % (d.get("city") or "-"))
+print("  Gambar   : %s" % (d.get("media_url") or "payload teks saja"))
 print("  Status   : %s" % ("QRIS sendiri" if d.get("custom") else "QRIS bawaan"))'
   printf '\n  %sPenting:%s QRIS statis hanya menyimpan identitas merchant. Nominal TIDAK disimpan\n' "$C_KUNING" "$C_MATI"
   printf '  di QRIS ini; server membuat QRIS dinamis per paket (tag 01=12 + nominal tag 54 + CRC).\n'
@@ -1036,7 +1105,7 @@ jalankan_berkas_sql() {
 menu_database() {
   while pilih "Database & Backup" "Backup penuh sekarang" "Daftar backup" "Pulihkan Postgres dari backup" \
       "Jalankan SQL (Postgres)" "Jalankan SQL (sqld: chat, gift, transaksi)" "Jalankan berkas .sql (Postgres)" \
-      "Buka psql interaktif" "Ukuran tabel Postgres" "Media (statistik & bersihkan yatim)" \
+      "Buka psql interaktif" "Ukuran tabel Postgres" "Media (database vs layanan luar, pindah & bersihkan)" \
       "Run SQL (sql/ + migrasi + restart)"; do
     case "$PILIH" in
       0) backup_penuh ;;
