@@ -14,7 +14,7 @@ isi() { # isi KUNCI NILAI  → hanya bila KUNCI masih kosong
   [ -n "$(ambil "$k")" ] && return 0
   if grep -qE "^${k}=" .env; then sed -i "s|^${k}=.*|${k}=${v}|" .env; else echo "${k}=${v}" >> .env; fi
 }
-paksa() { local k="$1" v="$2"; sed -i "s|^${k}=.*|${k}=${v}|" .env; }
+paksa() { local k="$1" v="$2"; if grep -qE "^${k}=" .env; then sed -i "s|^${k}=.*|${k}=${v}|" .env; else printf '\n%s=%s\n' "$k" "$v" >> .env; fi; }
 acak() { openssl rand -hex "$1"; }
 b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 

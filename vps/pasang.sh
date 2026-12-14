@@ -318,6 +318,14 @@ siapkan_env() {
     mati "siapkan.sh tidak ditemukan di folder vps/. Pastikan kamu menjalankan versi branch server-vps yang lengkap."
   fi
 
+  # Token server harus sama dengan yang tertanam di APK; kalau beda, semua permintaan ditolak.
+  local token_app
+  token_app=$(grep -o 'CLOUD_API_TOKEN: String = "[^"]*"' "$DIR_SCRIPT/../app/src/main/kotlin/com/kyora/app/data/Social.kt" 2>/dev/null | cut -d'"' -f2 || true)
+  if [ -n "$token_app" ] && [ "$(env_ambil KYORA_API_TOKEN)" != "$token_app" ]; then
+    env_paksa KYORA_API_TOKEN "$token_app"
+    ingat "KYORA_API_TOKEN disamakan dengan token di aplikasi."
+  fi
+
   # Pastikan kunci wajib benar-benar terisi.
   local k
   for k in PUBLIC_URL POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD JWT_SECRET SERVICE_ROLE_KEY KYORA_API_TOKEN KYORA_CRON_TOKEN; do
@@ -328,10 +336,30 @@ siapkan_env() {
   ok "Kunci wajib sudah terisi"
 }
 
+firebase_dari_json() { # isi tiga nilai FIREBASE_* sekaligus dari berkas service account
+  [ "$JAWAB_SEMUA" != "1" ] && [ -t 0 ] && command -v python3 >/dev/null 2>&1 || return 0
+  [ -z "$(env_ambil FIREBASE_PROJECT_ID)" ] || [ -z "$(env_ambil FIREBASE_CLIENT_EMAIL)" ] || \
+    [ -z "$(env_ambil FIREBASE_PRIVATE_KEY)" ] || return 0
+  local berkas="" hasil pid email kunci
+  printf '  Firebase Console → Project settings → Service accounts → Generate new private key.\n'
+  tanya berkas "Lokasi berkas JSON itu di VPS (Enter = isi manual)" ""
+  [ -n "$berkas" ] || return 0
+  hasil=$(python3 -I -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+print(d["project_id"]); print(d["client_email"]); print(d["private_key"].replace("\n","\\n"))' "${berkas/#\~/$HOME}" 2>/dev/null) || {
+    ingat "Berkas tidak terbaca atau bukan service account JSON."; return 0; }
+  { read -r pid; read -r email; read -r kunci; } <<<"$hasil"
+  env_paksa FIREBASE_PROJECT_ID "$pid"
+  env_paksa FIREBASE_CLIENT_EMAIL "$email"
+  env_paksa FIREBASE_PRIVATE_KEY "'${kunci}'"
+  ok "Firebase diisi dari berkas JSON"
+}
+
 wizard_rahasia() {
   info "Rahasia dari layanan lama"
   printf '  Tekan Enter untuk melewati. Boleh diisi belakangan: nano %s lalu ./pasang.sh --skip-build\n\n' "$ENV_FILE"
 
+  firebase_dari_json
   local v
   [ -z "$(env_ambil KYORA_CATALOG_KEY)" ] && { tanya_rahasia v "KYORA_CATALOG_KEY"; env_paksa KYORA_CATALOG_KEY "$v"; }
   [ -z "$(env_ambil DANA_WEBHOOK_SECRET)" ] && { tanya_rahasia v "DANA_WEBHOOK_SECRET (untuk pembayaran otomatis)"; env_paksa DANA_WEBHOOK_SECRET "$v"; }
@@ -349,11 +377,15 @@ wizard_rahasia() {
   chmod 600 "$ENV_FILE"
 
   if [ -z "$(env_ambil DANA_WEBHOOK_SECRET)" ]; then
-    ingat "DANA_WEBHOOK_SECRET kosong → webhook pembayaran otomatis akan MENOLAK semua notifikasi."
-    ingat "Isi sebelum mengaktifkan pembayaran: nano $ENV_FILE"
+    env_paksa DANA_WEBHOOK_SECRET "$(openssl rand -hex 24)"
+    ingat "DANA_WEBHOOK_SECRET dibuat otomatis. Pasang di MacroDroid sebagai header x-device-secret:"
+    ingat "lihat dengan:  grep DANA_WEBHOOK_SECRET $ENV_FILE"
   else
     ok "Webhook DANA sudah punya secret"
   fi
+
+  info "Memeriksa kelengkapan .env"
+  bash "$DIR_SCRIPT/cek.sh" --env || ingat "Masih ada yang kosong/salah. Instalasi dilanjutkan; jalankan ./pasang.sh lagi untuk mengisinya."
 }
 
 # ============================================================= 4. pemulihan ====
@@ -491,6 +523,17 @@ nyalakan() {
   done
 }
 
+cek_katalog() { # daftar anime benar-benar bisa diambil?
+  local kode
+  kode=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -H "x-kyora-token: $2" "$1/anime/genres" 2>/dev/null || true)
+  case "$kode" in
+    200) ok "Katalog anime terbaca" ;;
+    503) ingat "Katalog mati: KYORA_CATALOG_KEY kosong." ;;
+    401|403) ingat "Katalog ditolak penyedia: KYORA_CATALOG_KEY salah. Perbaiki di $ENV_FILE." ;;
+    *) ingat "Katalog belum bisa dicek (kode ${kode:-000})." ;;
+  esac
+}
+
 cek_sehat() {
   local url token kode
   url="$(env_ambil PUBLIC_URL)"; url="${url%/}"
@@ -504,6 +547,7 @@ cek_sehat() {
       -H "x-kyora-token: $token" "$url/health" 2>/dev/null || echo 000)
     if [ "$kode" = "200" ]; then
       ok "Backend menjawab 200"
+      cek_katalog "$url" "$token"
       printf '    %s\n' "$(head -c 300 /tmp/kyora-health.$$ 2>/dev/null || true)"
       rm -f /tmp/kyora-health.$$
       return 0
