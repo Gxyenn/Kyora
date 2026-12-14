@@ -51,6 +51,30 @@ import java.util.concurrent.TimeUnit
 object ImageUpload {
 
     /**
+     * Tujuan penyimpanan menurut **kebijakan media hibrida** Kyora:
+     *
+     *  • [Tujuan.DATABASE] — avatar, bukti transfer/TRX, dan gambar QRIS (lewat `POST /media`).
+     *  • [Tujuan.LUAR] — chat global, gift, background profil, stiker, serta apa pun yang tidak
+     *    terdaftar. Media ini diunggah ke Imgur dengan catbox.moe sebagai cadangan.
+     *
+     * Satu fungsi [tujuanMedia] menjadi sumber kebenaran di sisi aplikasi; backend punya
+     * `tujuanMedia` sendiri di `backend/server/index.ts` dengan aturan yang sama.
+     */
+    enum class Tujuan { DATABASE, LUAR }
+
+    /**
+     * Kebijakan media terpusat untuk APK.
+     *
+     * `avatar-gif` sengaja **tidak** termasuk DB: `POST /media` hanya menerima JPEG/PNG/WebP
+     * statis, sedangkan avatar GIF harus tetap bergerak. GIF avatar karena itu tetap ke Imgur
+     * (pengecualian yang didokumentasikan di README).
+     */
+    fun tujuanMedia(jenis: String): Tujuan = when (jenis.trim().lowercase()) {
+        "avatar", "bukti", "qris" -> Tujuan.DATABASE
+        else -> Tujuan.LUAR
+    }
+
+    /**
      * Client-ID publik (anonim) milik aplikasi ini. Ini **bukan** rahasia — Imgur anonim hanya
      * memakainya sebagai penanda aplikasi, nilainya memang ikut terbaca di dalam APK.
      */
@@ -200,9 +224,9 @@ object ImageUpload {
     /**
      * Unggah gambar (setelah diperkecil) ke Imgur dan kembalikan URL publiknya.
      *
-     * **Warisan:** jalur ini masih dipakai lampiran chat, stiker, dan foto masukan. Foto profil,
-     * background profil, dan bukti bayar Premium **tidak** lagi lewat sini — ketiganya disimpan
-     * di database Kyora lewat [uploadFotoProfil], [uploadMediaBerkas], dan [uploadBukti].
+     * Jalur ini dipakai lampiran **chat global**, **stiker**, **gift**, **background**, dan foto
+     * masukan — semuanya bertujuan layanan luar. Foto profil dan bukti bayar Premium memakai
+     * database lewat [uploadFotoProfil], [uploadMediaBerkas], dan [uploadBukti].
      */
     /**
      * Unggah background **apa adanya** — dipakai untuk GIF dan MP4 supaya animasinya tidak
@@ -299,9 +323,15 @@ object ImageUpload {
 
     /* ------------------------------------------------- media di database Kyora ---- */
 
-    /** Batas ukuran per jenis media — harus sama dengan `MEDIA_BATAS_BYTE` di backend. */
-    fun batasMedia(jenis: String): Long =
-        if (jenis == "avatar" || jenis == "background") 2L * 1024 * 1024 else 4L * 1024 * 1024
+    /**
+     * Batas ukuran media DB — harus sama dengan `MEDIA_BATAS_BYTE` di backend.
+     * Background tidak lagi lewat sini: batas 10 MB lamanya tetap berlaku di jalur luar.
+     */
+    fun batasMedia(jenis: String): Long = when (jenis.trim().lowercase()) {
+        "avatar" -> 2L * 1024 * 1024
+        "bukti", "qris" -> 4L * 1024 * 1024
+        else -> 10L * 1024 * 1024
+    }
 
     /** Jenis gambar menurut magic bytes (bukan ekstensi/nama berkas). */
     private fun mimeDariMagic(b: ByteArray): String? {
@@ -409,8 +439,13 @@ object ImageUpload {
     }
 
     /**
-     * Unggah **berkas media jadi** (hasil potong avatar/background) ke database.
-     * `jenis` = `avatar` atau `background` (batas 2 MiB); berkas yang kebesaran diperkecil dulu.
+     * Unggah **berkas media jadi** (hasil potong layar atur foto/background).
+     *
+     * Tujuan dipilih otomatis lewat [tujuanMedia]:
+     *  • `avatar` → database (`POST /media`, batas 2 MiB, diperkecil bila perlu).
+     *  • `background` dan jenis lain → layanan luar (Imgur → catbox), memakai batas lama 10 MB.
+     *
+     * Pemanggil tidak perlu tahu bedanya; hasilnya tetap URL yang bisa langsung disimpan.
      */
     suspend fun uploadMediaBerkas(
         file: File,
@@ -419,6 +454,11 @@ object ImageUpload {
         onProgress: (Float) -> Unit = {},
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            if (tujuanMedia(jenis) == Tujuan.LUAR) {
+                // Hasil potong selalu JPEG siap kirim — tidak perlu kompresi ulang.
+                onProgress(0.1f)
+                return@runCatching uploadFile(file, onProgress).getOrThrow()
+            }
             onProgress(0.1f)
             val (bytes, mime) = siapkanMedia(file.readBytes(), jenis)
             onProgress(0.5f)

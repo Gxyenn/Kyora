@@ -253,8 +253,9 @@ class KyoraCloud {
      * Unggah media ke **database Kyora sendiri** (`POST /media`) dan kembalikan URL-nya.
      *
      * Kontrak backend: badan biner mentah, `Content-Type` salah satu dari
-     * `image/jpeg|image/png|image/webp`, dan header `X-Jenis: avatar|background|bukti|lain`.
-     * Batas ukuran: avatar & background 2 MiB, bukti & lain 4 MiB.
+     * `image/jpeg|image/png|image/webp`, dan header `X-Jenis: avatar|bukti|qris`.
+     * Batas ukuran: avatar 2 MiB, bukti & qris 4 MiB. Jenis lain ditolak backend dan harus
+     * memakai jalur layanan luar ([ImageUpload.uploadMedia] / [ImageUpload.upload]).
      *
      * Berbeda dari [uploadGambar] (jalur base64 warisan), permintaan ini tidak memakai JSON.
      * Identitas tetap dikirim dengan header yang sama supaya backend mengenali pemiliknya.
