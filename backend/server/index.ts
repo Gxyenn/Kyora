@@ -303,16 +303,39 @@ function tanpaProksiIkon(value: any): any {
 
 /* -------------------------------------------------------------------------------- media ---- */
 //
-// Sejak migrasi 20261219 semua media Kyora (foto profil, background, bukti bayar Premium)
-// disimpan **di database sendiri**, bukan di layanan gambar publik. Yang dipakai di seluruh
-// aplikasi hanyalah tautan internal `/media/<id>`; binernya ada di tabel `public.media`.
+// **Kebijakan media hibrida** (keputusan pemilik, 2026-12):
 //
-// URL lama (catbox/imgur) yang masih tersimpan di database tetap ditampilkan lewat proksi
-// `/img` — lihat komentar "warisan" di [proxyAvatar] dan [hostGambar]. Tidak ada unggahan baru
-// yang dikirim ke layanan luar.
+//   • Disimpan di database (`public.media`, tautan `/media/<id>`):
+//       avatar  — foto profil
+//       bukti   — bukti transfer / TRX Premium
+//       qris    — gambar QRIS statis yang diunggah lewat Panel VPS
+//   • Disimpan di layanan luar (Imgur → catbox.moe sebagai cadangan):
+//       background, chat, gift, stiker, dan jenis lain yang tidak terdaftar
+//
+// Satu fungsi kebijakan ([tujuanMedia]) menjadi sumber kebenaran untuk pembagian ini. Aplikasi
+// memakai `POST /media` hanya untuk jenis DB, dan jalur `/upload` (warisan) tetap meneruskan
+// ke layanan luar supaya APK lama tidak rusak.
+//
+// URL lama (catbox/imgur) yang masih tersimpan tetap ditampilkan lewat proksi `/img` — lihat
+// [proxyAvatar] dan [hostGambar].
 
-/** Jenis media yang diterima `POST /media`. */
-const MEDIA_JENIS = new Set(["avatar", "background", "bukti", "lain"]);
+/** Tujuan penyimpanan sebuah jenis media. */
+type TujuanMedia = "db" | "luar";
+
+/**
+ * Kebijakan media terpusat: **satu-satunya** tempat yang menentukan DB atau layanan luar.
+ *
+ * `background` dan `lain` (chat/gift/stiker) sengaja **tidak** ada di daftar DB. Nilai tak
+ * dikenal diperlakukan sebagai `luar` supaya tidak pernah ada data besar yang tanpa sengaja
+ * masuk ke Postgres.
+ */
+function tujuanMedia(kind: string): TujuanMedia {
+  const k = String(kind ?? "").trim().toLowerCase();
+  return k === "avatar" || k === "bukti" || k === "qris" ? "db" : "luar";
+}
+
+/** Jenis yang boleh masuk `POST /media` (hanya yang bertujuan DB). */
+const MEDIA_JENIS = new Set(["avatar", "bukti", "qris"]);
 
 /** MIME yang diterima beserta ekstensinya. Daftar ini sengaja sempit. */
 const MEDIA_MIME: Record<string, string> = {
@@ -321,17 +344,78 @@ const MEDIA_MIME: Record<string, string> = {
   "image/webp": "webp",
 };
 
-/** Batas ukuran per jenis (byte). */
+/** Batas ukuran per jenis (byte). Jenis `luar` memakai batas lamanya di sisi aplikasi. */
 const MEDIA_BATAS_BYTE: Record<string, number> = {
   avatar: 2 * 1024 * 1024,
-  background: 2 * 1024 * 1024,
   bukti: 4 * 1024 * 1024,
-  lain: 4 * 1024 * 1024,
+  qris: 4 * 1024 * 1024,
 };
 
-/** Kuota per pengguna: jumlah media aktif dan total byte. */
-const MEDIA_MAKS_JUMLAH = 60;
-const MEDIA_MAKS_TOTAL_BYTE = 40 * 1024 * 1024;
+/** Kuota per pengguna untuk media DB. Isinya kecil, jadi kuotanya juga kecil. */
+const MEDIA_MAKS_JUMLAH = 30;
+const MEDIA_MAKS_TOTAL_BYTE = 15 * 1024 * 1024;
+
+/* ------------------------------------------------------- unggah ke layanan luar ---- */
+//
+// Kode ini dipulihkan dari commit 40c3717 (induk 8ee2e05), saat jalur Imgur/catbox masih ada.
+// Urutannya tetap sama seperti dulu: **Imgur dulu**, lalu **catbox.moe** sebagai cadangan.
+
+const IMGUR_UPLOAD = "https://api.imgur.com/3/image";
+const CATBOX_UPLOAD = "https://catbox.moe/user/api.php";
+/** Client-ID publik Imgur — penanda aplikasi, bukan kredensial. */
+const IMGUR_CLIENT_ID = Deno.env.get("KYORA_IMGUR_CLIENT_ID") ?? "546c25a59c58ad7";
+
+/**
+ * Teruskan berkas ke layanan gambar publik dan kembalikan URL-nya.
+ *
+ * Berkas **tidak** disimpan di server ini. Balasan `null` bila kedua layanan gagal; pemanggil
+ * yang memutuskan status HTTP-nya.
+ */
+async function unggahKeLayananGambar(
+  bytes: Uint8Array,
+  nama: string,
+  contentType: string,
+): Promise<string | null> {
+  // ── Imgur (anonim) ──────────────────────────────────────────────────────────────────────
+  try {
+    const form = new FormData();
+    form.append("image", new Blob([bytes as unknown as BlobPart], { type: contentType }), nama);
+    const res = await fetch(IMGUR_UPLOAD, {
+      method: "POST",
+      headers: { authorization: `Client-ID ${IMGUR_CLIENT_ID}` },
+      body: form,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const link = String(json?.data?.link ?? "").trim();
+      if (link) return link;
+    }
+  } catch {
+    // Lanjut ke cadangan.
+  }
+
+  // ── catbox.moe (tanpa kunci API) ────────────────────────────────────────────────────────
+  try {
+    const form = new FormData();
+    form.append("reqtype", "fileupload");
+    form.append("fileToUpload", new Blob([bytes as unknown as BlobPart], { type: contentType }), nama);
+    const res = await fetch(CATBOX_UPLOAD, { method: "POST", body: form });
+    if (res.ok) {
+      const teks = (await res.text()).trim();
+      if (teks.startsWith("http")) return teks;
+    }
+  } catch {
+    // Keduanya gagal.
+  }
+
+  return null;
+}
+
+/** Nama berkas aman untuk layanan luar (tanpa data pribadi). */
+function namaBerkasLuar(sub: string, ekstensi: string): string {
+  const acak = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  return `kyora-${sub.replace(/[^a-zA-Z0-9]/g, "").slice(-8) || "user"}-${Date.now()}-${acak}.${ekstensi}`;
+}
 
 /** Tautan absolut bila backend punya alamat publik, selain itu path relatif. */
 function urlMedia(id: string): string {
@@ -508,9 +592,11 @@ async function simpanMedia(
           FROM public.media WHERE user_id = ${userId} AND sha256 = ${sha} LIMIT 1`;
       if (ada.length) return { row: ada[0] as MediaBaris, baru: false };
 
+      // Media `qris` adalah aset global (satu gambar untuk semua pengguna), jadi tidak
+      // dihitung ke kuota pribadi pemiliknya.
       const [k] = await tx`
         SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
-          FROM public.media WHERE user_id = ${userId}`;
+          FROM public.media WHERE user_id = ${userId} AND kind <> 'qris'`;
       const jumlah = Number(k?.jumlah ?? 0);
       const total = Number(k?.total ?? 0);
       if (jumlah >= MEDIA_MAKS_JUMLAH) {
@@ -4810,6 +4896,57 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true });
     }
 
+    /**
+     * Unggah **gambar QRIS statis** dari Panel VPS ke database (`media.kind = 'qris'`).
+     *
+     * Panel mengirim biner mentah (bukan JSON) supaya tidak ada base64 besar di baris perintah.
+     * Payload teks QRIS tetap disimpan terpisah di `app_settings.premium_qris`; rute ini hanya
+     * menyimpan gambarnya agar Panel tidak bergantung pada berkas di disk VPS.
+     *
+     * Balasan: `{ id, url, mime, ukuran, lebar, tinggi }` (bentuk sama dengan `POST /media`).
+     */
+    if (path === "/panel/qris" && method === "POST") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      const mime = String(req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      if (!MEDIA_MIME[mime]) {
+        return fail(415, "Gambar QRIS harus image/jpeg, image/png, atau image/webp");
+      }
+      const batas = MEDIA_BATAS_BYTE.qris;
+      const panjangHeader = Number(req.headers.get("content-length") ?? 0);
+      if (Number.isFinite(panjangHeader) && panjangHeader > batas) {
+        return fail(413, `Ukuran gambar QRIS melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB`);
+      }
+      const buf = new Uint8Array(await req.arrayBuffer());
+      if (buf.length === 0) return fail(400, "Berkas kosong");
+      if (buf.length > batas) {
+        return fail(413, `Ukuran gambar QRIS melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB`);
+      }
+      const terdeteksi = mimeDariMagic(buf);
+      if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP yang sah");
+      if (terdeteksi !== mime) return fail(400, "Isi berkas tidak cocok dengan Content-Type");
+
+      // Pemilik gambar QRIS = akun pemilik pertama yang ada di database. Tidak membuat akun
+      // baru: kalau belum ada, Panel harus login sekali dulu.
+      const pemilik = await dbMedia(async (db) => {
+        for (const email of OWNER_EMAILS) {
+          const r = await db`SELECT id::text AS id FROM public.users
+                             WHERE lower(email) = ${email} LIMIT 1`;
+          if (r.length) return String(r[0].id);
+        }
+        return "";
+      });
+      if (!pemilik) return fail(400, "Akun pemilik belum ada. Login ke aplikasi sekali dulu.");
+
+      const { lebar, tinggi } = dimensiGambar(buf, mime);
+      try {
+        const { row } = await simpanMedia(pemilik, "qris", buf, mime, lebar, tinggi);
+        return json(balasanMedia(row));
+      } catch (err) {
+        if (err instanceof GalatMedia) return fail(err.status, err.message);
+        throw err;
+      }
+    }
+
     /* ------------------------------------------------------------------------ media ---- */
     /**
      * Unggah media ke **database sendiri**.
@@ -4817,9 +4954,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * Kontrak:
      *  • `POST /media` — badan **biner mentah** (bukan JSON, bukan multipart).
      *    Header `Content-Type: image/jpeg|image/png|image/webp` dan
-     *    `X-Jenis: avatar|background|bukti|lain`.
+     *    `X-Jenis: avatar|bukti|qris`. Jenis lain **ditolak 400** dan harus lewat `/upload`
+     *    (Imgur → catbox).
      *    Wajib login (JWT/sesi yang sama dengan endpoint lain).
-     *    Batas: avatar & background 2 MiB, bukti & lain 4 MiB.
+     *    Batas: avatar 2 MiB, bukti & qris 4 MiB.
      *    Balasan: `{ id, url, mime, ukuran, lebar, tinggi }`.
      *
      * `GET /media/<id>` sengaja **publik** (tanpa token) karena dipanggil langsung oleh `<img>`
@@ -4831,8 +4969,14 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!who) return fail(401, "Login Google diperlukan");
 
       const jenis = String(req.headers.get("x-jenis") ?? "").trim().toLowerCase();
-      if (!MEDIA_JENIS.has(jenis)) {
-        return fail(400, "X-Jenis harus salah satu dari: avatar, background, bukti, lain");
+      if (tujuanMedia(jenis) !== "db" || !MEDIA_JENIS.has(jenis)) {
+        return fail(
+          400,
+          jenis
+            ? `Jenis "${jenis}" tidak disimpan di database. Hanya avatar, bukti, dan qris yang masuk DB; ` +
+              `background/chat/gift/stiker memakai POST /upload (Imgur/catbox).`
+            : "X-Jenis wajib: avatar, bukti, atau qris",
+        );
       }
       const mime = String(req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       if (!MEDIA_MIME[mime]) {
@@ -4917,40 +5061,52 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
     /* ------------------------------------------------------------------------ upload ---- */
     /**
-     * Jalur unggah **warisan** untuk APK lama (v2.48 ke bawah): body JSON base64, balasan `{ url }`.
+     * Jalur unggah **warisan untuk APK lama** (v2.48 ke bawah) — diteruskan ke layanan gambar
+     * publik, **bukan** disimpan di database.
      *
-     * Isinya sekarang disimpan ke tabel `media` (jenis `lain`), bukan diteruskan ke Imgur atau
-     * catbox. Bentuk permintaan/balasan dipertahankan supaya APK lama tidak rusak; APK baru
-     * memakai `POST /media`.
+     * Kebijakan hibrida: avatar, bukti, dan QRIS masuk DB lewat `POST /media`; semua media lain
+     * (chat, gift, background, stiker) tetap di Imgur dengan catbox.moe sebagai cadangan.
+     *
+     * Bentuk permintaan/balasan sengaja dipertahankan: body JSON `{ data: <base64>, name }`
+     * dan balasan `{ url }`, supaya APK lama tidak rusak. `X-Jenis` boleh dikirim sebagai
+     * penanda; jenis DB ditolak 400 agar tidak ada yang tanpa sengaja menyimpan biner besar di
+     * Postgres.
      */
     if (path === "/upload" && method === "POST") {
       const who = await identify(req);
       if (!who) return fail(401, "Login Google diperlukan");
+
+      const jenis = String(req.headers.get("x-jenis") ?? "lain").trim().toLowerCase();
+      if (tujuanMedia(jenis) === "db" && MEDIA_JENIS.has(jenis)) {
+        return fail(
+          400,
+          `Jenis "${jenis}" harus diunggah ke POST /media (database), bukan /upload.`,
+        );
+      }
+
       const payload = await readBody();
       const data = String(payload.data ?? "").replace(/^data:image\/\w+;base64,/, "");
       if (!data) return fail(400, "Data gambar wajib");
-      let buf: Uint8Array;
+      let bytes: Uint8Array;
       try {
         const biner = atob(data);
-        buf = new Uint8Array(biner.length);
-        for (let i = 0; i < biner.length; i++) buf[i] = biner.charCodeAt(i);
+        bytes = new Uint8Array(biner.length);
+        for (let i = 0; i < biner.length; i++) bytes[i] = biner.charCodeAt(i);
       } catch {
         return fail(400, "Data gambar tidak sah");
       }
-      const batas = MEDIA_BATAS_BYTE.lain;
-      if (buf.length > batas) {
-        return fail(413, `Ukuran berkas melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB`);
-      }
-      const mime = mimeDariMagic(buf);
-      if (!mime) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP yang sah");
-      const { lebar, tinggi } = dimensiGambar(buf, mime);
-      try {
-        const { row } = await simpanMedia(who.sub, "lain", buf, mime, lebar, tinggi);
-        return ok(balasanMedia(row));
-      } catch (err) {
-        if (err instanceof GalatMedia) return fail(err.status, err.message);
-        throw err;
-      }
+      // Batas lama dipertahankan: cukup longgar untuk background terkompresi.
+      if (bytes.length > 8 * 1024 * 1024) return fail(413, "Gambar terlalu besar (maks 8 MB)");
+
+      const ekstensi = (String(payload.name ?? "").split(".").pop() ?? "jpg")
+        .toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
+      const aman = ekstensi === "png" || ekstensi === "webp" || ekstensi === "gif" ? ekstensi : "jpg";
+      const contentType = aman === "png" ? "image/png" : aman === "webp" ? "image/webp"
+        : aman === "gif" ? "image/gif" : "image/jpeg";
+
+      const url = await unggahKeLayananGambar(bytes, namaBerkasLuar(who.sub, aman), contentType);
+      if (!url) return fail(502, "Layanan gambar sedang tidak bisa dipakai. Coba lagi sebentar.");
+      return ok({ url });
     }
 
     /* ------------------------------------------------------------------------ health ---- */
@@ -8888,7 +9044,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!OWNER_EMAILS.has(who.email.trim().toLowerCase())) return fail(403, "Khusus Developer Utama");
       const f = await rows("app_settings?select=value,updated_at&key=eq.premium_qris&limit=1");
       // deno-lint-ignore no-explicit-any
-      const tersimpan = String((f[0] as any)?.value?.payload ?? "").trim();
+      const nilai = (f[0] as any)?.value ?? {};
+      const tersimpan = String(nilai?.payload ?? "").trim();
+      const mediaId = String(nilai?.media_id ?? "").trim();
       const custom = !!tersimpan && periksaQris(tersimpan).ok;
       const aktif = custom ? tersimpan : QRIS_BAWAAN;
       const cek = periksaQris(aktif);
@@ -8908,6 +9066,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         merchant: cek.ok ? cek.merchant : "",
         city: cek.ok ? cek.kota : "",
         updated_at: custom ? ((f[0] as any)?.updated_at ?? null) : null,
+        // Gambar QRIS statis yang diunggah Panel (disimpan di media kind='qris').
+        media_id: mediaId,
+        media_url: mediaId ? urlMedia(mediaId) : "",
         packages: paketQris,
       });
     }
@@ -8925,10 +9086,24 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         const cek = periksaQris(baru);
         if (!cek.ok) return fail(400, cek.galat);
       }
+      // `media_id` opsional: gambar QRIS yang baru diunggah lewat `POST /panel/qris`.
+      // Hanya diterima bila barisnya memang kind='qris' dan milik akun pemilik.
+      let mediaId = String(payload.media_id ?? "").trim();
+      if (mediaId) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mediaId)) {
+          return fail(400, "media_id QRIS tidak sah");
+        }
+        const ada = await dbMedia(async (db) =>
+          await db`SELECT id::text AS id FROM public.media WHERE id = ${mediaId} AND kind = 'qris' LIMIT 1`);
+        if (!ada.length) return fail(400, "Gambar QRIS tidak ditemukan");
+      } else if (!baru) {
+        mediaId = "";
+      }
+      const value = baru ? { payload: baru, ...(mediaId ? { media_id: mediaId } : {}) } : {};
       await rows("app_settings?on_conflict=key", {
         method: "POST",
         headers: MERGE,
-        body: JSON.stringify({ key: "premium_qris", value: baru ? { payload: baru } : {}, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ key: "premium_qris", value, updated_at: new Date().toISOString() }),
       });
       const cek = periksaQris(baru || QRIS_BAWAAN);
       const paketQris = await Promise.all(PREMIUM_PACKAGES.map(async (p) => ({
@@ -8944,6 +9119,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         custom: !!baru,
         merchant: cek.ok ? cek.merchant : "",
         city: cek.ok ? cek.kota : "",
+        media_id: mediaId,
+        media_url: mediaId ? urlMedia(mediaId) : "",
         packages: paketQris,
       });
     }
