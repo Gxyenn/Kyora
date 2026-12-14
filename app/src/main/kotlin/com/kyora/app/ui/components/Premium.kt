@@ -3,6 +3,8 @@ package com.kyora.app.ui.components
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import com.kyora.app.ui.theme.KyoraCard
 import androidx.compose.ui.draw.drawBehind
 import android.graphics.Bitmap
@@ -2598,13 +2600,13 @@ private fun PratinjauBukti(url: String, onTutup: () -> Unit) {
                 .fillMaxSize()
                 .background(Color.Black)
                 .pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                    detectTransformGestures { _, pan, zoom, _ ->
                         skala = (skala * zoom).coerceIn(1f, 6f)
                         geser = if (skala <= 1f) androidx.compose.ui.geometry.Offset.Zero else geser + pan
                     }
                 }
                 .pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.detectTapGestures(
+                    detectTapGestures(
                         onDoubleTap = {
                             if (skala > 1f) { skala = 1f; geser = androidx.compose.ui.geometry.Offset.Zero } else skala = 2.5f
                         },
