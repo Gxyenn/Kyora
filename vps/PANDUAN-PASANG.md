@@ -115,7 +115,31 @@ Kalau backend sudah jalan dan sqld sempat terisi, jalankan `docker compose resta
 10. Pasang backup harian 03:15 ke crontab (idempoten, tidak dobel)
 11. Cetak ringkasan + perintah uji siap salin
 
-## 5. Pilihan lain
+## 5. Dashboard real-time (`panel.sh`)
+
+```bash
+cd vps && ./panel.sh            # atau: ./pasang.sh panel
+```
+
+Satu layar, refresh tiap 3 detik: beban CPU/RAM/disk, status + CPU/memori tiap service,
+`/health` lokal dan publik (dengan latensi), ukuran Postgres, jumlah pengguna, dan jumlah
+error di log backend 5 menit terakhir. Tombol: `a` ganti alamat · `r` restart · `l` log langsung ·
+`b` backup · `d` impor `.db` · `e` edit `.env` · `c` cek DNS · `q` keluar.
+
+**Ganti IP ⇄ domain** (`a`): pilih IP / domain / ketik sendiri. Untuk domain, panel mengecek A record
+dulu, menerapkan ke `.env`, menyalakan ulang `kyora` + `caddy`, lalu menguji `/health`. Kalau
+alamat baru tidak menjawab, otomatis **dikembalikan** ke alamat lama. Tanpa dashboard:
+
+```bash
+./panel.sh --alamat api.domainmu.com   # ganti ke domain (HTTPS otomatis)
+./panel.sh --alamat ip                 # kembali ke IP VPS (http)
+./panel.sh --sekali                    # satu potret status (aman untuk ssh/cron/log)
+```
+
+Setelah alamat berubah, perbarui juga `KYORA_BACKEND_URL` di GitHub Variables (lalu build ulang APK)
+dan alamat webhook DANA. Panel mengingatkan langkah ini.
+
+## 6. Pilihan lain
 
 ```bash
 ./pasang.sh --baru                      # database baru, 0 data (Postgres + Turso)
@@ -125,6 +149,7 @@ Kalau backend sudah jalan dan sqld sempat terisi, jalankan `docker compose resta
 ./pasang.sh --domain https://api.x.com  # alamat final tanpa tanya (diterapkan setelah backend jalan)
 ./pasang.sh --dump ~/b.dump             # pulihkan dari dump (otomatis mode import)
 ./pasang.sh --turso-db ~/kyora.db      # isi Turso dari berkas .db (Export Database dasbor Turso)
+./pasang.sh panel                       # dashboard real-time (= ./panel.sh)
 ./pasang.sh turso pindah|db|cadangan    # alat Turso (gabungan turso.sh); `db BERKAS` = masukkan .db
 ./pasang.sh --yes                       # tanpa tanya (pakai .env yang ada)
 ./pasang.sh --env-file /path/kyora.env  # berkas env alternatif
@@ -136,7 +161,7 @@ Kalau backend sudah jalan dan sqld sempat terisi, jalankan `docker compose resta
 Aman dijalankan berulang: nilai `.env` yang sudah terisi tidak ditimpa, entri crontab
 tidak diduplikasi.
 
-## 6. Setelah backend menyala
+## 7. Setelah backend menyala
 
 1. Arahkan webhook DANA ke `https://alamatmu/functions/v1/kyora/webhook/dana` dengan header `x-device-secret: <DANA_WEBHOOK_SECRET>`
 2. Ubah `CLOUD_BASE_URL` di `app/src/main/kotlin/com/kyora/app/data/Social.kt`
@@ -149,7 +174,7 @@ tidak diduplikasi.
 - `./pulihkan.sh <dump>` memulihkan ke database salinan. Database aktif baru diganti setelah kamu setuju; yang lama tetap disimpan sebagai `kyora_lama_<waktu>`.
 - Kembali ke database lama: `docker compose stop kyora postgrest cron`, lalu di `psql -d template1` ganti nama `postgres` menjadi nama lain dan `kyora_lama_<waktu>` menjadi `postgres`, lalu `docker compose up -d`.
 
-## 7. Kalau gagal
+## 8. Kalau gagal
 
 Script berhenti dengan pesan spesifik dan **tidak menghapus apa pun**. Yang paling sering:
 

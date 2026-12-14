@@ -25,6 +25,9 @@
 #      ./pasang.sh --skip-restore                    lewati langkah pemulihan
 #      ./pasang.sh --skip-build                      jangan build ulang image
 #
+#  Dashboard & alat kelola (real-time, ganti IP ⇄ domain, restart, log, backup):
+#      ./pasang.sh panel                             sama dengan ./panel.sh
+#
 #  Alat Turso (dulu turso.sh, kini menyatu di sini):
 #      ./pasang.sh turso pindah                      salin Turso lama → sqld di VPS
 #      ./pasang.sh turso db ~/kyora.db               masukkan berkas .db (SQLite) ke sqld di VPS
@@ -124,6 +127,9 @@ Pilihan:
     ./pasang.sh --skip-restore                   lewati langkah pemulihan data
     ./pasang.sh --skip-build                     jangan build ulang image
 
+Dashboard & alat kelola:
+    ./pasang.sh panel                            dashboard real-time (atau langsung ./panel.sh)
+
 Alat Turso (dulu turso.sh):
     ./pasang.sh turso pindah                     salin Turso lama → sqld di VPS
     ./pasang.sh turso db ~/kyora.db              masukkan berkas .db (SQLite) → sqld di VPS
@@ -135,6 +141,11 @@ TXT
 }
 
 # -------------------------------------------------------------------- argumen --
+if [ "${1:-}" = "panel" ]; then      # ./pasang.sh panel [opsi panel.sh]
+  shift
+  [ -f "$DIR_SCRIPT/panel.sh" ] || { echo "panel.sh tidak ditemukan di $DIR_SCRIPT" >&2; exit 1; }
+  exec bash "$DIR_SCRIPT/panel.sh" "$@"
+fi
 ARGS_TURSO=()
 if [ "${1:-}" = "turso" ]; then      # ./pasang.sh turso pindah|cadangan
   SUBPERINTAH="turso"; shift
@@ -1075,7 +1086,8 @@ ringkasan() {
   printf '%sUji cepat (salin apa adanya):%s\n' "$C_TEBAL" "$C_MATI"
   printf '  curl -i %s/health -H "x-kyora-token: %s"\n' "$url" "$token"
   printf '  cd %s && docker compose ps\n' "$DIR_SCRIPT"
-  printf '  cd %s && docker compose logs -f kyora\n\n' "$DIR_SCRIPT"
+  printf '  cd %s && docker compose logs -f kyora\n' "$DIR_SCRIPT"
+  printf '  cd %s && ./panel.sh        # dashboard real-time + ganti IP/domain\n\n' "$DIR_SCRIPT"
 
   printf '%sLangkah tersisa di sisi kamu:%s\n' "$C_TEBAL" "$C_MATI"
   step=1

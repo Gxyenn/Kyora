@@ -24,6 +24,7 @@ chmod +x pasang.sh
 Idempoten (aman diulang). Alamat tidak ditanya di awal: backend menyala dulu dengan IP VPS, lalu
 setelah sehat baru ditanya alamat http/https final. Di awal kamu memilih database **Baru** (0 data)
 atau **Import** (langkah 1 Supabase, langkah 2 Turso mau/lewati); pilihan tersimpan di `vps/.pasang-pilihan`. Rincian & pemecahan masalah: `vps/PANDUAN-PASANG.md`.
+Pantau & kelola setelah terpasang (real-time, ganti IP ⇄ domain, restart, log, backup): `cd vps && ./panel.sh`.
 
 ## Urutan manual (bila ingin kendali per langkah)
 
