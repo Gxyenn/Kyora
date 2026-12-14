@@ -2,6 +2,7 @@ package com.kyora.app.ui.components
 
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import com.kyora.app.ui.theme.KyoraCard
 import androidx.compose.ui.draw.drawBehind
 import android.graphics.Bitmap
@@ -1954,6 +1955,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     var subError by remember { mutableStateOf<String?>(null) }
 
     var terpilih by remember { mutableStateOf(setOf<String>()) }
+    var fotoBuktiPenuh by remember { mutableStateOf<String?>(null) }
     var konfirmasiHapus by remember { mutableStateOf(false) }
     var menghapus by remember { mutableStateOf(false) }
     var confirmRevoke by remember { mutableStateOf<PremiumSubscriber?>(null) }
@@ -2184,8 +2186,16 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                     .padding(12.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    BulatPilih(r.id in terpilih)
-                                    Spacer(Modifier.width(10.dp))
+                                    Box(
+                                        Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                terpilih = if (r.id in terpilih) terpilih - r.id else terpilih + r.id
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) { BulatPilih(r.id in terpilih) }
+                                    Spacer(Modifier.width(4.dp))
                                     AsyncImage(
                                         model = r.avatarUrl,
                                         contentDescription = null,
@@ -2268,7 +2278,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
                                                 .fillMaxWidth()
                                                 .height(190.dp)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(Color.White.copy(alpha = 0.06f)),
+                                                .background(Color.White.copy(alpha = 0.06f))
+                                                .clickable { fotoBuktiPenuh = r.proofUrl },
                                         )
                                     }
                                     if (r.note.isNotBlank()) {
@@ -2494,6 +2505,8 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     }
 
     // Dialog penolakan — alasan wajib supaya pembeli tahu apa yang harus diperbaiki.
+    fotoBuktiPenuh?.let { PratinjauBukti(it) { fotoBuktiPenuh = null } }
+
     tolakTarget?.let { target ->
         com.kyora.app.ui.components.KyoraAlertDialog(
             onDismissRequest = { tolakTarget = null },
@@ -2571,6 +2584,62 @@ fun PanelTrxScreen(onBack: () -> Unit) {
 }
 
 /** Penanda pilih berbentuk bulat, tanpa garis tepi. */
+/** Foto bukti bayar layar penuh: cubit untuk zoom, seret untuk menggeser, ketuk dua kali untuk reset. */
+@Composable
+private fun PratinjauBukti(url: String, onTutup: () -> Unit) {
+    var skala by remember { mutableStateOf(1f) }
+    var geser by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onTutup,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                        skala = (skala * zoom).coerceIn(1f, 6f)
+                        geser = if (skala <= 1f) androidx.compose.ui.geometry.Offset.Zero else geser + pan
+                    }
+                }
+                .pointerInput(Unit) {
+                    androidx.compose.foundation.gestures.detectTapGestures(
+                        onDoubleTap = {
+                            if (skala > 1f) { skala = 1f; geser = androidx.compose.ui.geometry.Offset.Zero } else skala = 2.5f
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = url,
+                contentDescription = "Bukti bayar",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = skala
+                        scaleY = skala
+                        translationX = geser.x
+                        translationY = geser.y
+                    },
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .clickable(onClick = onTutup),
+                contentAlignment = Alignment.Center,
+            ) { Text("✕", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
 @Composable
 private fun BulatPilih(aktif: Boolean) {
     Box(

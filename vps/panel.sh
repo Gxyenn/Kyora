@@ -856,10 +856,40 @@ for p in d.get("packages", []):
     print("    %-10s Rp%-7s %-10s %s..." % (p.get("id"), p.get("amount"), p.get("name"), (p.get("qris_payload") or "")[:48]))'
 }
 
+# ------------------------------------------------------ limit harian gift ---
+# Tiga angka disimpan di app_settings.gift_limits dan langsung berlaku (cache backend ≤15 dtk).
+# Reset jendela harian tetap pukul 06.00 WIB.
+limit_gift() {
+  local r v pu ph kh baru
+  while true; do
+    r="$(api GET /settings)" || return 1
+    v="$(printf '%s' "$r" | python3 -I -c 'import json,sys
+g=(json.load(sys.stdin) or {}).get("gift_limits") or {}
+print(g.get("pribadi_per_user",3),g.get("pribadi_hari",30),g.get("klaim_hari",30))')" || return 1
+    read -r pu ph kh <<< "$v"
+    printf '\n  Limit harian gift (reset tiap 06.00 WIB)\n'
+    printf '    1) Gift pribadi ke user yang sama : %sx per hari\n' "$pu"
+    printf '    2) Gift pribadi, maks per gift    : %s hari\n' "$ph"
+    printf '    3) Klaim gift/giveaway per akun   : %s hari per hari\n\n' "$kh"
+    pilih "Ubah limit" "Gift pribadi: kiriman ke user yang sama per hari (x)" \
+        "Gift pribadi: maks hari per gift" "Klaim gift/giveaway: maks hari diterima per hari" || return 0
+    case "$PILIH" in
+      0) minta_angka baru "Maks kiriman per user per hari" 1 100 || { jeda; continue; }
+         setelan gift_limits "pribadi_per_user:=$baru" ;;
+      1) minta_angka baru "Maks hari per gift pribadi" 1 365 || { jeda; continue; }
+         setelan gift_limits "pribadi_hari:=$baru" ;;
+      2) minta_angka baru "Maks hari klaim per akun per hari" 1 365 || { jeda; continue; }
+         setelan gift_limits "klaim_hari:=$baru" ;;
+    esac
+    jeda
+  done
+}
+
 menu_premium() {
   while pilih "Premium & Gift" "Gift Premium ke satu pengguna" "Gift Premium ke SEMUA pengguna" \
       "Giveaway klaim di Chat Global" "Daftar pelanggan Premium" \
-      "Pengajuan Premium (setujui/tolak)" "Riwayat transaksi" "Ganti / unggah QRIS"; do
+      "Pengajuan Premium (setujui/tolak)" "Riwayat transaksi" "Ganti / unggah QRIS" \
+      "Limit harian gift (pribadi & klaim)"; do
     case "$PILIH" in
       0) cari_pengguna || continue; beri_premium; jeda ;;
       1) gift_semua; jeda ;;
@@ -868,6 +898,7 @@ menu_premium() {
       4) transaksi ;;
       5) riwayat_transaksi ;;
       6) qris; jeda ;;
+      7) limit_gift ;;
     esac
   done
 }

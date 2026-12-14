@@ -1,6 +1,7 @@
 package com.kyora.app.ui.components
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -121,12 +122,21 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
         isi.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
         bisaTutup = true
     }
-    BackHandler(enabled = bisaTutup) { onTutup() }
-
+    // Dibuka sebagai jendela dialog (seperti popup lain) supaya halaman di belakangnya ikut
+    // diburamkan lewat EfekKaburPopup; popup sendiri tetap tajam.
+    Dialog(
+        onDismissRequest = { if (bisaTutup) onTutup() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+    EfekKaburPopup()
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f * masuk.value.coerceIn(0f, 1f)))
+            .background(Color.Black.copy(alpha = 0.18f * masuk.value.coerceIn(0f, 1f)))
             .clickable(enabled = bisaTutup, indication = null, interactionSource = sumberKetuk) { onTutup() },
         contentAlignment = Alignment.Center,
     ) {
@@ -143,6 +153,7 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                     alpha = masuk.value.coerceIn(0f, 1f)
                 }
                 .clip(bentuk)
+                .background(com.kyora.app.ui.theme.LatarAtas.copy(alpha = 0.84f))
                 .background(
                     Brush.verticalGradient(
                         listOf(AKSEN.copy(alpha = 0.24f), AKSEN.copy(alpha = 0.06f), KyoraCard),
@@ -257,6 +268,7 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 

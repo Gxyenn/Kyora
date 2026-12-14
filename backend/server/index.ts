@@ -93,7 +93,7 @@ const RELEASE_REPO = Deno.env.get("KYORA_RELEASE_REPO") ?? "Gxyenn/Kyora-app";
 const GITHUB_TOKEN = Deno.env.get("KYORA_GITHUB_TOKEN") ?? "";
 
 /** Kunci pengaturan yang boleh disimpan. Menolak kunci lain mencegah data sampah masuk. */
-const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter", "donation"]);
+const SETTING_KEYS = new Set(["maintenance", "broadcast", "social", "update", "avatar_icons", "chat_filter", "donation", "gift_limits"]);
 
 /** Kunci pengaturan yang hanya boleh diubah Developer (sensitif). */
 const SETTING_KEYS_DEV = new Set(["maintenance", "avatar_icons", "update"]);
@@ -1336,6 +1336,37 @@ const GIFT_BERLAKU_HARI = 7;
 const GIFT_BATAS_KLAIM_HARI = 30;
 /** Gift pribadi: maks kiriman ke user yang sama per jendela reset harian. */
 const GIFT_MAKS_PRIBADI_PER_USER = 3;
+/**
+ * Batas gift yang bisa diatur dari Panel (menu Premium & Gift → Limit harian gift), disimpan di
+ * `app_settings.gift_limits`. Bawaan = nilai lama: 3x, 30 hari, 30 hari.
+ *  • `pribadi_per_user`  — maks kiriman gift pribadi ke user yang SAMA per jendela reset harian.
+ *  • `pribadi_hari`      — maks hari Premium dalam SATU gift pribadi.
+ *  • `klaim_hari`        — maks hari Premium yang boleh diterima satu akun per jendela reset
+ *                          (klaim giveaway + gift langsung).
+ */
+interface BatasGift { pribadiPerUser: number; pribadiHari: number; klaimHari: number }
+let cacheBatasGift: { at: number; nilai: BatasGift } | null = null;
+function angkaBatas(v: unknown, bawaan: number, maks: number): number {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, maks) : bawaan;
+}
+async function batasGift(): Promise<BatasGift> {
+  if (cacheBatasGift && Date.now() - cacheBatasGift.at < 15_000) return cacheBatasGift.nilai;
+  let v: Record<string, unknown> = {};
+  try {
+    const r = await rows("app_settings?select=value&key=eq.gift_limits&limit=1");
+    v = (r[0]?.value && typeof r[0].value === "object" ? r[0].value : {}) as Record<string, unknown>;
+  } catch (e) {
+    console.warn("[kyora] gift_limits tidak terbaca, memakai bawaan:", (e as Error).message);
+  }
+  const nilai: BatasGift = {
+    pribadiPerUser: angkaBatas(v.pribadi_per_user, GIFT_MAKS_PRIBADI_PER_USER, 100),
+    pribadiHari: angkaBatas(v.pribadi_hari, GIFT_MAKS_HARI, 365),
+    klaimHari: angkaBatas(v.klaim_hari, GIFT_BATAS_KLAIM_HARI, 365),
+  };
+  cacheBatasGift = { at: Date.now(), nilai };
+  return nilai;
+}
 /** Jam reset batas harian gift, waktu WIB (UTC+7). */
 const GIFT_JAM_RESET_WIB = 6;
 /** Awal jendela harian yang sedang berjalan: pukul 06.00 WIB terakhir. */
@@ -1729,19 +1760,23 @@ async function buatGift(
   jedaDetik = 0,
 ): Promise<{ id: string } | { galat: string }> {
   // Gift pribadi: maks 3x ke user yang sama per reset harian (giveaway tidak kena batas ini).
+  const batas = await batasGift();
   if (ke) {
     const [pakai] = await tursoWajib().sql([{
       sql: "SELECT COUNT(*) AS n FROM premium_gifts WHERE from_id = ? AND to_id = ? AND created_at >= ?",
       args: [dari, ke, awalHariGift()],
     }]);
-    if (Number(pakai[0]?.n ?? 0) >= GIFT_MAKS_PRIBADI_PER_USER) {
-      return { galat: `Maksimal ${GIFT_MAKS_PRIBADI_PER_USER}x gift ke user yang sama. Tunggu reset jam 06.00 WIB!` };
+    if (Number(pakai[0]?.n ?? 0) >= batas.pribadiPerUser) {
+      return { galat: `Maksimal ${batas.pribadiPerUser}x gift ke user yang sama. Tunggu reset jam 06.00 WIB!` };
+    }
+    if (hari > batas.pribadiHari) {
+      return { galat: `Gift pribadi maksimal ${batas.pribadiHari} hari per gift.` };
     }
   }
   // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan (0,5 hari per 1 hari, dibulatkan ke atas).
   // Giveaway: satu slot tidak boleh melebihi batas klaim harian, kalau tidak tidak akan ada yang bisa mengklaimnya.
-  if (!ke && hari > GIFT_BATAS_KLAIM_HARI) {
-    return { galat: `Giveaway maksimal ${GIFT_BATAS_KLAIM_HARI} hari per orang (batas klaim harian).` };
+  if (!ke && hari > batas.klaimHari) {
+    return { galat: `Giveaway maksimal ${batas.klaimHari} hari per orang (batas klaim harian).` };
   }
   const dibagikan = hari * orang;
   const butuhHari = dibagikan + potonganGiftHari(dibagikan);
@@ -1809,7 +1844,7 @@ async function hariDiterimaHariIni(userId: string): Promise<number> {
 
 /** Sisa jatah klaim hari ini (hari Premium); penuh lagi tiap pukul 06.00 WIB. */
 async function sisaJatahHariIni(userId: string): Promise<number> {
-  return Math.max(0, GIFT_BATAS_KLAIM_HARI - await hariDiterimaHariIni(userId));
+  return Math.max(0, (await batasGift()).klaimHari - await hariDiterimaHariIni(userId));
 }
 
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
@@ -1833,7 +1868,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   // Sisa Premium yang dimiliki tidak berpengaruh; yang dihitung hanya jatah harian.
   const sisa = await sisaJatahHariIni(userId);
   if (sisa <= 0) {
-    return { galat: `Batas klaim harian ${GIFT_BATAS_KLAIM_HARI} hari tercapai! Coba lagi setelah jam 06.00 WIB.` };
+    return { galat: `Batas klaim harian ${(await batasGift()).klaimHari} hari tercapai! Coba lagi setelah jam 06.00 WIB.` };
   }
   if (Number(g.days) > sisa) {
     return { galat: `Sisa jatah klaimmu ${sisa} hari, gift ini ${Number(g.days)} hari. Jatah penuh lagi jam 06.00 WIB.` };
@@ -8509,6 +8544,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       // Filter Chat Global dibaca dengan cache 30 detik — setelah diubah, buang cache supaya
       // perubahan langsung berlaku tanpa menunggu.
       if (key === "chat_filter") lupakanCacheSaringan();
+      if (key === "gift_limits") cacheBatasGift = null;
       const saved = await rows(`app_settings?select=key,value&key=eq.${enc(key)}`);
       return ok(saved[0] ?? { key, value });
     }
@@ -8963,7 +8999,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           message: String(g.message ?? ""),
           // Sisa waktu (bukan jam server) supaya jam HP yang meleset tidak mengganggu timer.
           claim_in_ms: Math.max(0, (Date.parse(String(g.claim_at ?? "")) || 0) - Date.now()),
-          limit_days: GIFT_BATAS_KLAIM_HARI,
+          limit_days: (await batasGift()).klaimHari,
           fee_per_day: POTONGAN_GIFT_PER_HARI,
           xp_per_day: XP_GIFT_PER_HARI,
         };
@@ -8984,8 +9020,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const room = String(payload.room ?? "").trim();
       const episode = String(payload.episode_slug ?? "").trim();
       const orang = ke ? 1 : Number(payload.slots);
-      if (!Number.isInteger(hari) || hari < 1 || hari > GIFT_MAKS_HARI) {
-        return fail(400, `Jumlah hari harus 1–${GIFT_MAKS_HARI}`);
+      const maksHariGift = ke ? Math.max(GIFT_MAKS_HARI, (await batasGift()).pribadiHari) : GIFT_MAKS_HARI;
+      if (!Number.isInteger(hari) || hari < 1 || hari > maksHariGift) {
+        return fail(400, `Jumlah hari harus 1–${maksHariGift}`);
       }
       if (!Number.isInteger(orang) || orang < 1 || orang > GIFT_MAKS_ORANG) {
         return fail(400, `Jumlah orang harus 1–${GIFT_MAKS_ORANG}`);
