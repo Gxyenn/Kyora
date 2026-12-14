@@ -14,10 +14,13 @@ database Kyora berdiri.
 | `penuh-basic.sql` | Skema penuh (`backend/schema.sql` + semua `backend/migrations/*.sql` sesuai urutan) + data dasar (`app_settings`, room Chat Global, paket Premium). |
 | `README.md` | Aturan ini. |
 
-Sejak migrasi `20261219_kyora_media.sql`, tabel `public.media` (foto profil, background, bukti
-bayar Premium) ikut di baseline. Binernya ada di kolom `data` (bytea), jadi **database akan
-tumbuh** dan `penuh-basic.sql` ikut membawa struktur tabel itu — bukan isi gambarnya. Backup
-Postgres (`vps/backup.sh`) sudah menyertakan tabel ini.
+Sejak migrasi `20261219_kyora_media.sql`, tabel `public.media` ikut di baseline. Sejak
+`20261220_kyora_media_hibrida.sql`, isinya dibatasi pada **avatar, bukti transfer/TRX, dan gambar
+QRIS** (`kind` avatar/bukti/qris); chat global, gift, background, dan stiker tetap di Imgur/catbox.
+Kind `background`/`lain` hanya dipertahankan di CHECK untuk baris warisan yang dipindahkan dengan
+`vps/media-pindah.sh`. Binernya ada di kolom `data` (bytea), jadi database tetap tumbuh dan
+`penuh-basic.sql` ikut membawa struktur tabel itu — bukan isi gambarnya. Backup Postgres
+(`vps/backup.sh`) sudah menyertakan tabel ini.
 
 `penuh-basic.sql` adalah **berkas hasil gabungan**. Jangan mengeditnya tangan. Kalau skema
 berubah, buat migrasi baru di `backend/migrations/` lalu gabungkan ulang dengan urutan yang
