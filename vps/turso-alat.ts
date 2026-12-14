@@ -85,10 +85,21 @@ async function impor(berkas: string) {
   const akhir: string[] = [];
   let antrean: Pernyataan[] = [];
   let tabelAntrean = "";
+  let tabelTerakhir = "";
   let total = 0;
   const kolom: Record<string, string[]> = {};
   const kosongkan = async () => {
-    if (antrean.length) { await kirim(antrean); total += antrean.length; antrean = []; }
+    if (!antrean.length) return;
+    const n = antrean.length;
+    // Satu transaksi per kelompok: jauh lebih cepat daripada commit per baris (terutama di disk VPS yang lambat).
+    // Bila gagal di tengah, koneksi ditutup dan transaksi otomatis dibatalkan.
+    await kirim([{ sql: "BEGIN" }, ...antrean, { sql: "COMMIT" }]);
+    const sebelum = total;
+    total += n; antrean = [];
+    if (Math.floor(total / 1000) > Math.floor(sebelum / 1000) || tabelAntrean !== tabelTerakhir) {
+      console.log(`  ... ${total} baris masuk (${tabelAntrean})`);
+      tabelTerakhir = tabelAntrean;
+    }
   };
 
   const baca = createInterface({ input: createReadStream(berkas), crlfDelay: Infinity });
