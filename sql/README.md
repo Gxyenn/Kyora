@@ -14,6 +14,11 @@ database Kyora berdiri.
 | `penuh-basic.sql` | Skema penuh (`backend/schema.sql` + semua `backend/migrations/*.sql` sesuai urutan) + data dasar (`app_settings`, room Chat Global, paket Premium). |
 | `README.md` | Aturan ini. |
 
+Sejak migrasi `20261219_kyora_media.sql`, tabel `public.media` (foto profil, background, bukti
+bayar Premium) ikut di baseline. Binernya ada di kolom `data` (bytea), jadi **database akan
+tumbuh** dan `penuh-basic.sql` ikut membawa struktur tabel itu — bukan isi gambarnya. Backup
+Postgres (`vps/backup.sh`) sudah menyertakan tabel ini.
+
 `penuh-basic.sql` adalah **berkas hasil gabungan**. Jangan mengeditnya tangan. Kalau skema
 berubah, buat migrasi baru di `backend/migrations/` lalu gabungkan ulang dengan urutan yang
 benar (lihat `vps/migrasi.sh`).

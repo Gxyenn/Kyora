@@ -192,10 +192,12 @@ const resolveRole = (email: string | undefined, serverRole: string | undefined):
 
 /* --------------------------------------------------------------------------------- avatar ---- */
 //
-// Foto profil yang diunggah pengguna disimpan di layanan gambar publik (catbox.moe). URL
-// mentahnya **tidak pernah dikirim ke aplikasi**: yang dikirim adalah tautan proksi milik backend
-// sendiri (`/img?u=…`), sehingga alamat penyimpanannya tidak bocor dan bisa diganti di kemudian
-// hari tanpa mengubah data yang sudah tersimpan.
+// Foto profil, background, dan bukti bayar **baru** disimpan di tabel `public.media` dan
+// dipakai lewat tautan internal `/media/<id>` (lihat blok "media" di bawah).
+//
+// Warisan: alamat catbox.moe/imgur yang terlanjur tersimpan di database tetap ditampilkan
+// lewat proksi `/img?u=…` supaya foto lama tidak hilang. Tidak ada unggahan baru ke layanan
+// luar lagi; jalur ini hanya untuk **membaca** URL lama.
 
 const HOST_AVATAR = [
   "catbox.moe",
@@ -205,16 +207,7 @@ const HOST_AVATAR = [
   "i.imgur.com",
 ];
 
-/**
- * Layanan gambar yang dipakai untuk **meneruskan** unggahan (lihat `unggahKeLayananGambar`).
- *
- * Berkas gambar tidak pernah disimpan di server ini — hanya URL-nya yang dikembalikan dan
- * disimpan di database. Jadi kuota storage Kyora tidak tersentuh sama sekali.
- */
-const IMGUR_UPLOAD = "https://api.imgur.com/3/image";
-const CATBOX_UPLOAD = "https://catbox.moe/user/api.php";
-/** Client-ID publik Imgur — penanda aplikasi, bukan kredensial. */
-const IMGUR_CLIENT_ID = Deno.env.get("KYORA_IMGUR_CLIENT_ID") ?? "546c25a59c58ad7";
+/** Basis fungsi backend, dipakai menyusun tautan proksi/media absolut. */
 const BASE_FUNGSI = `${KYORA_PUBLIC_URL.replace(/\/+$/, "")}/functions/v1/${FUNCTION_SLUG}`;
 
 function base64urlEncode(teks: string): string {
@@ -229,16 +222,14 @@ function base64urlDecode(teks: string): string {
   return decodeURIComponent(escape(atob(teks.replace(/-/g, "+").replace(/_/g, "/") + pad)));
 }
 
-/** Benar bila URL menunjuk ke layanan gambar yang kita izinkan (catbox & imgur). */
-/** Imgur adalah tempat semua foto aplikasi diunggah (avatar, lampiran chat, foto masukan). */
+/** Imgur lama ikut diizinkan **hanya untuk membaca** foto yang sudah tersimpan. */
 const HOST_IMGUR = ["i.imgur.com", "imgur.com"];
 
 /**
- * Benar bila alamat gambar berasal dari layanan yang kita kelola.
+ * Benar bila alamat gambar berasal dari layanan gambar lama yang kita izinkan.
  *
- * Awalnya hanya catbox; sekarang Imgur ikut diizinkan karena seluruh unggahan baru menuju
- * Imgur. Tanpa ini, proksi `/img` menolak URL Imgur dan aplikasi terpaksa memakai tautan
- * aslinya — itulah sebabnya alamat Imgur terlihat oleh pengguna.
+ * Ini murni daftar baca untuk proksi `/img` — bukan tujuan unggahan baru. Media baru memakai
+ * tautan internal `/media/<id>` dan tidak pernah melewati fungsi ini.
  */
 function hostGambar(url: string): boolean {
   try {
@@ -249,65 +240,30 @@ function hostGambar(url: string): boolean {
   }
 }
 
-/** Ubah URL avatar tersimpan menjadi tautan proksi backend (untuk catbox & imgur). */
+/**
+ * Ubah URL avatar tersimpan menjadi tautan yang dipakai aplikasi.
+ *
+ *  • `/media/<id>` (media baru) dijadikan absolut supaya bisa langsung dimuat Coil;
+ *    tidak pernah diproksikan ke layanan luar.
+ *  • URL lama catbox/imgur (warisan) diproksikan lewat `/img?u=…`.
+ *  • URL lain (mis. foto Google) diteruskan apa adanya.
+ */
 function proxyAvatar(url: string | null | undefined): string {
   const u = String(url ?? "").trim();
-  if (!u || !/^https?:/i.test(u) || !hostGambar(u)) return u;
+  if (!u) return u;
+  // Media milik sendiri: path relatif dijadikan absolut supaya bisa langsung dimuat Coil.
+  if (u.startsWith("/media/")) return KYORA_PUBLIC_URL ? `${BASE_FUNGSI}${u}` : u;
+  if (urlMediaInternal(u)) return u;
+  if (!/^https?:/i.test(u) || !hostGambar(u)) return u;
+  // Warisan: foto lama yang masih menunjuk catbox/imgur.
   return `${BASE_FUNGSI}/img?u=${base64urlEncode(u)}`;
-}
-
-/**
- * Teruskan berkas gambar ke layanan gambar publik, lalu kembalikan URL-nya.
- *
- * Dipakai endpoint `/upload` — jalur yang masih dipakai aplikasi versi lama. Berkas **tidak
- * pernah disimpan di server ini**, jadi kuota storage Kyora tidak tersentuh.
- *
- * Urutan: **Imgur dulu** (permanen), lalu **catbox.moe** sebagai cadangan. Balasan `null` kalau
- * keduanya gagal — pemanggil yang memutuskan cara menanganinya.
- */
-async function unggahKeLayananGambar(
-  bytes: Uint8Array,
-  nama: string,
-  contentType: string,
-): Promise<string | null> {
-  // ── Imgur (anonim) ──────────────────────────────────────────────────────────────────────
-  try {
-    const form = new FormData();
-    form.append("image", new Blob([bytes], { type: contentType }), nama);
-    const res = await fetch(IMGUR_UPLOAD, {
-      method: "POST",
-      headers: { authorization: `Client-ID ${IMGUR_CLIENT_ID}` },
-      body: form,
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const link = String(json?.data?.link ?? "").trim();
-      if (link) return link;
-    }
-  } catch {
-    // Lanjut ke cadangan.
-  }
-
-  // ── catbox.moe (tanpa kunci API) ────────────────────────────────────────────────────────
-  try {
-    const form = new FormData();
-    form.append("reqtype", "fileupload");
-    form.append("fileToUpload", new Blob([bytes], { type: contentType }), nama);
-    const res = await fetch(CATBOX_UPLOAD, { method: "POST", body: form });
-    if (res.ok) {
-      const teks = (await res.text()).trim();
-      if (teks.startsWith("http")) return teks;
-    }
-  } catch {
-    // Keduanya gagal.
-  }
-
-  return null;
 }
 
 /** Kebalikan [proxyAvatar]: ambil URL asli bila yang datang adalah tautan proksi. */
 function unproxyAvatar(url: string | null | undefined): string {
   const u = String(url ?? "").trim();
+  // Media milik sendiri disimpan sebagai path agar domain bisa berganti.
+  if (urlMediaInternal(u)) return normalisasiMediaUrl(u);
   const marker = "/img?u=";
   const i = u.indexOf(marker);
   if (i < 0) return u;
@@ -343,6 +299,241 @@ function tanpaProksiIkon(value: any): any {
     // deno-lint-ignore no-explicit-any
     items: items.map((it: any) => ({ ...it, url: unproxyAvatar(String(it?.url ?? "")) })),
   };
+}
+
+/* -------------------------------------------------------------------------------- media ---- */
+//
+// Sejak migrasi 20261219 semua media Kyora (foto profil, background, bukti bayar Premium)
+// disimpan **di database sendiri**, bukan di layanan gambar publik. Yang dipakai di seluruh
+// aplikasi hanyalah tautan internal `/media/<id>`; binernya ada di tabel `public.media`.
+//
+// URL lama (catbox/imgur) yang masih tersimpan di database tetap ditampilkan lewat proksi
+// `/img` — lihat komentar "warisan" di [proxyAvatar] dan [hostGambar]. Tidak ada unggahan baru
+// yang dikirim ke layanan luar.
+
+/** Jenis media yang diterima `POST /media`. */
+const MEDIA_JENIS = new Set(["avatar", "background", "bukti", "lain"]);
+
+/** MIME yang diterima beserta ekstensinya. Daftar ini sengaja sempit. */
+const MEDIA_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+/** Batas ukuran per jenis (byte). */
+const MEDIA_BATAS_BYTE: Record<string, number> = {
+  avatar: 2 * 1024 * 1024,
+  background: 2 * 1024 * 1024,
+  bukti: 4 * 1024 * 1024,
+  lain: 4 * 1024 * 1024,
+};
+
+/** Kuota per pengguna: jumlah media aktif dan total byte. */
+const MEDIA_MAKS_JUMLAH = 60;
+const MEDIA_MAKS_TOTAL_BYTE = 40 * 1024 * 1024;
+
+/** Tautan absolut bila backend punya alamat publik, selain itu path relatif. */
+function urlMedia(id: string): string {
+  const path = `/media/${id}`;
+  return KYORA_PUBLIC_URL ? `${BASE_FUNGSI}${path}` : path;
+}
+
+/**
+ * Kembalikan tautan media milik backend sendiri ke bentuk path `/media/<id>`.
+ *
+ * Aplikasi boleh menyimpan tautan absolut (hasil `POST /media`); database lebih tahan lama
+ * bila yang tersimpan hanya path, karena domain bisa berganti tanpa memigrasikan data.
+ */
+function normalisasiMediaUrl(url: string | null | undefined): string {
+  const u = String(url ?? "").trim();
+  if (!u) return "";
+  const awalan = new Set<string>(["/media/"]);
+  if (KYORA_PUBLIC_URL) {
+    awalan.add(`${BASE_FUNGSI}/media/`);
+    awalan.add(`${KYORA_PUBLIC_URL.replace(/\/+$/, "")}/media/`);
+  }
+  for (const p of awalan) {
+    if (u.startsWith(p)) return `/media/${u.slice(p.length).split(/[?#]/)[0]}`;
+  }
+  return u;
+}
+
+/** Benar bila URL adalah tautan media internal (relatif maupun absolut). */
+function urlMediaInternal(url: string | null | undefined): boolean {
+  const u = String(url ?? "").trim();
+  return u.startsWith("/media/") ||
+    (!!KYORA_PUBLIC_URL && (u.startsWith(`${BASE_FUNGSI}/media/`) ||
+      u.startsWith(`${KYORA_PUBLIC_URL.replace(/\/+$/, "")}/media/`)));
+}
+
+/** Jenis gambar menurut magic bytes — bukan menurut header yang bisa dipalsukan. */
+function mimeDariMagic(b: Uint8Array): string | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (
+    b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 &&
+    b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a
+  ) return "image/png";
+  if (
+    b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+    b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50
+  ) return "image/webp";
+  return null;
+}
+
+/** Lebar × tinggi dari header gambar; `null` bila tidak bisa dibaca. */
+function dimensiGambar(b: Uint8Array, mime: string): { lebar: number | null; tinggi: number | null } {
+  const kosong = { lebar: null as number | null, tinggi: null as number | null };
+  try {
+    if (mime === "image/png" && b.length >= 24) {
+      const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      return { lebar: d.getUint32(16), tinggi: d.getUint32(20) };
+    }
+    if (mime === "image/webp" && b.length >= 30) {
+      const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const jenis = String.fromCharCode(b[12], b[13], b[14], b[15]);
+      if (jenis === "VP8X") {
+        return {
+          lebar: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)),
+          tinggi: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)),
+        };
+      }
+      if (jenis === "VP8 ") {
+        return { lebar: d.getUint16(26, true) & 0x3fff, tinggi: d.getUint16(28, true) & 0x3fff };
+      }
+      if (jenis === "VP8L") {
+        const w = 1 + (((b[22] & 0x3f) << 8) | b[21]);
+        const h = 1 + (((b[24] & 0x0f) << 10) | (b[23] << 2) | ((b[22] & 0xc0) >> 6));
+        return { lebar: w, tinggi: h };
+      }
+      return kosong;
+    }
+    if (mime === "image/jpeg") {
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 0xff) {
+          i++;
+          continue;
+        }
+        const marker = b[i + 1];
+        // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15 menyimpan dimensi.
+        if (
+          marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 &&
+          marker !== 0xcc
+        ) {
+          const tinggi = (b[i + 5] << 8) | b[i + 6];
+          const lebar = (b[i + 7] << 8) | b[i + 8];
+          return { lebar, tinggi };
+        }
+        const panjang = (b[i + 2] << 8) | b[i + 3];
+        if (panjang < 2) break;
+        i += 2 + panjang;
+      }
+    }
+  } catch {
+    // Header tidak lengkap/rusak — dimensi opsional, jadi biarkan kosong.
+  }
+  return kosong;
+}
+
+/** Koneksi langsung ke Postgres untuk operasi biner (PostgREST tidak cocok untuk bytea). */
+// deno-lint-ignore no-explicit-any
+async function dbMedia<T>(kerja: (db: any) => Promise<T>): Promise<T> {
+  const dbUrl = Deno.env.get("KYORA_DB_URL");
+  if (!dbUrl) throw new Error("KYORA_DB_URL belum diisi");
+  const db = postgres(dbUrl, { max: 1, prepare: false });
+  try {
+    return await kerja(db) as T;
+  } finally {
+    await db.end();
+  }
+}
+
+/** Baris media yang aman dikirim ke klien (tanpa biner). */
+interface MediaBaris {
+  id: string;
+  mime: string;
+  ukuran: number;
+  lebar: number | null;
+  tinggi: number | null;
+}
+
+/** Balasan seragam untuk media. */
+function balasanMedia(row: MediaBaris) {
+  return {
+    id: String(row.id),
+    url: urlMedia(String(row.id)),
+    mime: String(row.mime),
+    ukuran: Number(row.ukuran),
+    lebar: row.lebar === null || row.lebar === undefined ? null : Number(row.lebar),
+    tinggi: row.tinggi === null || row.tinggi === undefined ? null : Number(row.tinggi),
+  };
+}
+
+/** Galat media dengan status HTTP — dilempar helper, ditangkap rute. */
+class GalatMedia extends Error {
+  status: number;
+  constructor(status: number, pesan: string) {
+    super(pesan);
+    this.status = status;
+  }
+}
+
+/**
+ * Simpan biner media ke `public.media` dengan kuota + dedupe.
+ *
+ * Dedupe: gambar yang sama persis (sha256 sama) milik pengguna yang sama tidak disimpan dua
+ * kali — baris lama dikembalikan, jadi kuota tidak terpakai dua kali.
+ *
+ * Kuota diperiksa di dalam transaksi dengan kunci per pengguna supaya dua unggahan bersamaan
+ * tidak bisa melampaui batas.
+ */
+async function simpanMedia(
+  userId: string,
+  kind: string,
+  bytes: Uint8Array,
+  mime: string,
+  lebar: number | null,
+  tinggi: number | null,
+): Promise<{ row: MediaBaris; baru: boolean }> {
+  const sha = keHex(await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource));
+  return await dbMedia(async (db) =>
+    // deno-lint-ignore no-explicit-any
+    await db.begin(async (tx: any) => {
+      // Kunci per pengguna: serialkan pemeriksaan kuota + insert.
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+
+      const ada = await tx`
+        SELECT id::text AS id, mime, ukuran, lebar, tinggi
+          FROM public.media WHERE user_id = ${userId} AND sha256 = ${sha} LIMIT 1`;
+      if (ada.length) return { row: ada[0] as MediaBaris, baru: false };
+
+      const [k] = await tx`
+        SELECT count(*)::int AS jumlah, COALESCE(sum(ukuran), 0)::bigint AS total
+          FROM public.media WHERE user_id = ${userId}`;
+      const jumlah = Number(k?.jumlah ?? 0);
+      const total = Number(k?.total ?? 0);
+      if (jumlah >= MEDIA_MAKS_JUMLAH) {
+        throw new GalatMedia(
+          429,
+          `Kuota media penuh: maksimal ${MEDIA_MAKS_JUMLAH} berkas per akun. Hapus beberapa media lama lalu coba lagi.`,
+        );
+      }
+      if (total + bytes.length > MEDIA_MAKS_TOTAL_BYTE) {
+        const mb = (MEDIA_MAKS_TOTAL_BYTE / 1024 / 1024).toFixed(0);
+        throw new GalatMedia(
+          429,
+          `Kuota penyimpanan media penuh: maksimal ${mb} MB per akun. Hapus beberapa media lama lalu coba lagi.`,
+        );
+      }
+
+      const row = await tx`
+        INSERT INTO public.media (user_id, kind, mime, ukuran, sha256, data, lebar, tinggi)
+        VALUES (${userId}, ${kind}, ${mime}, ${bytes.length}, ${sha}, ${bytes}, ${lebar}, ${tinggi})
+        RETURNING id::text AS id, mime, ukuran, lebar, tinggi`;
+      return { row: row[0] as MediaBaris, baru: true };
+    })
+  );
 }
 
 /* --------------------------------------------------------------------------------- REST ----- */
@@ -4532,10 +4723,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
   // `/push/scan` dikecualikan: itu dipanggil penjadwal server, bukan aplikasi, dan sudah
   // dilindungi kunci rahasianya sendiri (`x-kyora-cron`).
-  // `/img` juga dikecualikan: gambar dipanggil langsung oleh pemuat gambar di aplikasi (Coil),
-  // yang tidak mengirim header token apa pun. Tanpa pengecualian ini, avatar selalu gagal tampil.
+  // `/img` dan `GET /media/<id>` juga dikecualikan: gambar dipanggil langsung oleh pemuat gambar
+  // di aplikasi (Coil), yang tidak mengirim header token apa pun. Tanpa pengecualian ini, avatar
+  // selalu gagal tampil. Keamanan `/media` bertumpu pada id UUID acak, bukan header.
   if (
     API_TOKEN && path !== "/push/scan" && path !== "/img" && path !== "/webhook/dana" &&
+    !((method === "GET" || method === "HEAD") && path.startsWith("/media/")) &&
     req.headers.get("x-kyora-token") !== API_TOKEN
   ) {
     return fail(401, "Token tidak valid");
@@ -4617,30 +4810,118 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       return ok({ ok: true });
     }
 
+    /* ------------------------------------------------------------------------ media ---- */
+    /**
+     * Unggah media ke **database sendiri**.
+     *
+     * Kontrak:
+     *  • `POST /media` — badan **biner mentah** (bukan JSON, bukan multipart).
+     *    Header `Content-Type: image/jpeg|image/png|image/webp` dan
+     *    `X-Jenis: avatar|background|bukti|lain`.
+     *    Wajib login (JWT/sesi yang sama dengan endpoint lain).
+     *    Batas: avatar & background 2 MiB, bukti & lain 4 MiB.
+     *    Balasan: `{ id, url, mime, ukuran, lebar, tinggi }`.
+     *
+     * `GET /media/<id>` sengaja **publik** (tanpa token) karena dipanggil langsung oleh `<img>`
+     * dan Coil. Keamanannya bertumpu pada id UUID acak yang tidak bisa ditebak, bukan pada
+     * header.
+     */
+    if (path === "/media" && method === "POST") {
+      const who = await identify(req);
+      if (!who) return fail(401, "Login Google diperlukan");
+
+      const jenis = String(req.headers.get("x-jenis") ?? "").trim().toLowerCase();
+      if (!MEDIA_JENIS.has(jenis)) {
+        return fail(400, "X-Jenis harus salah satu dari: avatar, background, bukti, lain");
+      }
+      const mime = String(req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      if (!MEDIA_MIME[mime]) {
+        return fail(415, "Tipe gambar harus image/jpeg, image/png, atau image/webp");
+      }
+      const batas = MEDIA_BATAS_BYTE[jenis];
+      const panjangHeader = Number(req.headers.get("content-length") ?? 0);
+      if (Number.isFinite(panjangHeader) && panjangHeader > batas) {
+        return fail(413, `Ukuran berkas melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB untuk ${jenis}`);
+      }
+
+      const buf = new Uint8Array(await req.arrayBuffer());
+      if (buf.length === 0) return fail(400, "Berkas kosong");
+      if (buf.length > batas) {
+        return fail(413, `Ukuran berkas melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB untuk ${jenis}`);
+      }
+      // Magic bytes: header Content-Type tidak boleh dipercaya begitu saja.
+      const terdeteksi = mimeDariMagic(buf);
+      if (!terdeteksi) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP yang sah");
+      if (terdeteksi !== mime) return fail(400, "Isi berkas tidak cocok dengan Content-Type");
+
+      const { lebar, tinggi } = dimensiGambar(buf, mime);
+      try {
+        const { row } = await simpanMedia(who.sub, jenis, buf, mime, lebar, tinggi);
+        return json(balasanMedia(row));
+      } catch (err) {
+        if (err instanceof GalatMedia) return fail(err.status, err.message);
+        throw err;
+      }
+    }
+
+    /** Sajikan biner media. Publik lewat id UUID acak; mendukung ETag + If-None-Match. */
+    if ((method === "GET" || method === "HEAD") && path.startsWith("/media/")) {
+      const id = path.slice("/media/".length);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return fail(404, "Media tidak ditemukan");
+      }
+      const found = await dbMedia(async (db) =>
+        await db`SELECT mime, sha256, data FROM public.media WHERE id = ${id} LIMIT 1`);
+      const row = found[0];
+      if (!row) return fail(404, "Media tidak ditemukan");
+
+      const etag = `"${row.sha256}"`;
+      const diminta = String(req.headers.get("if-none-match") ?? "");
+      if (diminta && diminta.split(",").map((s) => s.trim()).includes(etag)) {
+        return new Response(null, {
+          status: 304,
+          headers: { etag, "cache-control": "public, max-age=31536000, immutable" },
+        });
+      }
+      const data = row.data as Uint8Array;
+      return new Response(method === "HEAD" ? null : (data as unknown as BodyInit), {
+        status: 200,
+        headers: {
+          "content-type": String(row.mime),
+          "content-length": String(data.length),
+          "cache-control": "public, max-age=31536000, immutable",
+          etag,
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
+
+    /** Hapus media — hanya pemiliknya atau Developer Utama. */
+    if (method === "DELETE" && path.startsWith("/media/")) {
+      const who = await identify(req);
+      if (!who) return fail(401, "Login Google diperlukan");
+      const id = path.slice("/media/".length);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return fail(404, "Media tidak ditemukan");
+      }
+      const found = await dbMedia(async (db) =>
+        await db`SELECT user_id FROM public.media WHERE id = ${id} LIMIT 1`);
+      const row = found[0];
+      if (!row) return fail(404, "Media tidak ditemukan");
+      if (String(row.user_id) !== who.sub && !actorIsOwner(who)) {
+        return fail(403, "Hanya pemilik media atau Developer Utama yang boleh menghapus");
+      }
+      await dbMedia(async (db) => await db`DELETE FROM public.media WHERE id = ${id}`);
+      return ok({ ok: true, id });
+    }
+
     /* ------------------------------------------------------------------------ upload ---- */
     /**
-     * Unggah gambar — **diteruskan ke layanan gambar publik**, bukan disimpan di sini.
+     * Jalur unggah **warisan** untuk APK lama (v2.48 ke bawah): body JSON base64, balasan `{ url }`.
      *
-     * ## Kenapa tidak lagi menyimpan ke Postgres Storage
-     *
-     * Dulu endpoint ini menaruh berkas di bucket `media` milik sendiri. Itu boros: setiap
-     * foto eats kuota storage, dan kuota itu dipakai bersama dengan database — jadi foto
-     * men-upload bisa membuat aplikasi tidak bisa tumbuh.
-     *
-     * Sekarang berkas **tidak pernah menyentuh server ini**. Backend hanya meneruskannya ke
-     * layanan gambar publik (Imgur dulu, catbox.moe sebagai cadangan) dan mengembalikan
-     * **URL-nya saja**. Database pun menyimpan URL itu — tidak ada gambar, tidak ada base64.
-     *
-     * ## Kenapa endpoint ini masih ada
-     *
-     * Aplikasi versi lama (v2.48 dan sebelumnya) mengunggah lewat `POST /upload` dengan
-     * body base64. Kalau endpoint ini dihapus, unggahan foto di APK lama langsung rusak.
-     * Karena itu bentuk permintaannya (base64) dan bentuk balasannya (`{ url }`) sengaja
-     * dipertahankan — hanya tujuan akhirnya yang berubah: ke layanan gambar, bukan ke storage.
-     *
-     *  • Permintaan: `POST /upload` dengan body JSON `{ data: <base64>, name: "nama.jpg" }`.
-     *  • Balasan: `{ url }` — alamat gambar publik.
-     *  • Identitas tetap wajib: hanya akun yang sudah masuk boleh mengunggah.
+     * Isinya sekarang disimpan ke tabel `media` (jenis `lain`), bukan diteruskan ke Imgur atau
+     * catbox. Bentuk permintaan/balasan dipertahankan supaya APK lama tidak rusak; APK baru
+     * memakai `POST /media`.
      */
     if (path === "/upload" && method === "POST") {
       const who = await identify(req);
@@ -4648,21 +4929,28 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const data = String(payload.data ?? "").replace(/^data:image\/\w+;base64,/, "");
       if (!data) return fail(400, "Data gambar wajib");
-      // Batasi ukuran hasil dekode (~6 MB cukup longgar untuk foto terkompresi).
-      const bytes = atob(data);
-      if (bytes.length > 6 * 1024 * 1024) return fail(413, "Gambar terlalu besar");
-
-      const ekstensi = (String(payload.name ?? "").split(".").pop() ?? "jpg")
-        .toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
-      const aman = ekstensi === "png" || ekstensi === "webp" || ekstensi === "gif" ? ekstensi : "jpg";
-      const nama = `${who.sub.replace(/[^a-zA-Z0-9]/g, "").slice(-16)}-${Date.now()}-${Math
-        .random().toString(36).slice(2, 8)}.${aman}`;
-      const contentType = aman === "png" ? "image/png" : aman === "webp" ? "image/webp"
-        : aman === "gif" ? "image/gif" : "image/jpeg";
-
-      const url = await unggahKeLayananGambar(bytes, nama, contentType);
-      if (!url) return fail(502, "Layanan gambar sedang tidak bisa dipakai. Coba lagi sebentar.");
-      return ok({ url });
+      let buf: Uint8Array;
+      try {
+        const biner = atob(data);
+        buf = new Uint8Array(biner.length);
+        for (let i = 0; i < biner.length; i++) buf[i] = biner.charCodeAt(i);
+      } catch {
+        return fail(400, "Data gambar tidak sah");
+      }
+      const batas = MEDIA_BATAS_BYTE.lain;
+      if (buf.length > batas) {
+        return fail(413, `Ukuran berkas melebihi batas ${(batas / 1024 / 1024).toFixed(0)} MB`);
+      }
+      const mime = mimeDariMagic(buf);
+      if (!mime) return fail(400, "Berkas bukan gambar JPEG/PNG/WebP yang sah");
+      const { lebar, tinggi } = dimensiGambar(buf, mime);
+      try {
+        const { row } = await simpanMedia(who.sub, "lain", buf, mime, lebar, tinggi);
+        return ok(balasanMedia(row));
+      } catch (err) {
+        if (err instanceof GalatMedia) return fail(err.status, err.message);
+        throw err;
+      }
     }
 
     /* ------------------------------------------------------------------------ health ---- */
@@ -8746,8 +9034,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const payload = await readBody();
       const who = await identify(req, payload.sub, payload.email);
       if (!who) return fail(401, "Login Google diperlukan");
-      const bukti = String(payload.proof_url ?? "").trim().slice(0, 1000);
-      if (!/^https:\/\//.test(bukti)) return fail(400, "Bukti transaksi wajib diunggah");
+      const buktiMentah = String(payload.proof_url ?? "").trim().slice(0, 1000);
+      // Bukti baru berupa tautan internal `/media/<id>` (disimpan relatif). URL https lama
+      // tetap diterima supaya APK versi sebelumnya masih bisa mengirim bukti.
+      const bukti = urlMediaInternal(buktiMentah)
+        ? normalisasiMediaUrl(buktiMentah)
+        : buktiMentah;
+      if (!urlMediaInternal(bukti) && !/^https:\/\//.test(bukti)) {
+        return fail(400, "Bukti transaksi wajib diunggah");
+      }
       const pkg = cariPaketPremium(String(payload.package_id ?? "1m"));
       if (!pkg) return fail(400, "Paket Premium tidak valid");
       const checkoutId = String(payload.checkout_id ?? "").trim().slice(0, 80);
