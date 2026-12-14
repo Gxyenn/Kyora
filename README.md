@@ -11,16 +11,10 @@ Project ini sekarang **full Gradle** (Android Gradle Plugin + Kotlin + Compose).
 
 ## Yang perlu kamu isi sendiri
 
-Tiga hal butuh akunmu dan tidak bisa dibuat di dalam repo: **OAuth Client ID Google**,
-**cluster Supabase**, dan **keystore (signature)**. Panduan langkah demi langkah beserta
-nama berkas tempat menempel nilainya ada di:
+Dua hal butuh akunmu: **OAuth Client ID Google** dan **keystore (signature)**. Server Kyora dipasang
+di VPS sendiri — lihat [`docs/VPS.md`](docs/VPS.md) dan [`vps/PANDUAN-PASANG.md`](vps/PANDUAN-PASANG.md).
 
-➡️ **[`docs/SETUP.md`](docs/SETUP.md)**
-
-Ringkasnya:
-
-| Nilai | Ditempel di |
-|---|---|
+---|---|
 | Web Client ID Google | `data/Social.kt` → `AccountConfig.GOOGLE_WEB_CLIENT_ID` |
 | Alamat backend | `data/Social.kt` → `AccountConfig.CLOUD_BASE_URL` |
 | Token backend | `data/Social.kt` → `AccountConfig.CLOUD_API_TOKEN` |
@@ -101,7 +95,7 @@ Gradle secara terpisah.
 | Jelajah | Filter genre, tipe (TV/Movie/OVA/ONA/Special), dan alfabetis A–Z |
 | Detail | Hero poster dengan latar blur, **ikon tanda seru** di kanan atas → bottom sheet **Informasi**. Tabel info panjang di halaman **dihapus**. Sinopsis, chip, genre horizontal, daftar episode, lalu **Anime Terkait & Rekomendasi sebagai rail horizontal** |
 | Tonton | Pemutar ExoPlayer + panel pengaturan. Di bawah pemutar: satu baris **Download** (ikon + judul) yang membuka bottom sheet kualitas/server, daftar episode, dan **kolom Komentar per episode** |
-| Koleksi | Bookmark + riwayat tonton dengan progres & resume, disinkronkan ke Supabase |
+| Koleksi | Bookmark + riwayat tonton dengan progres & resume, disinkronkan ke server |
 | Profil | Foto profil, nama (bisa diubah), email, peran (**centang biru admin**), statistik, lalu seluruh pengaturan: kualitas default, autoplay, gestur, notifikasi komentar, bersihkan cache, sinkronkan ulang, Tentang Aplikasi, dan Keluar |
 
 **Navbar**
@@ -115,7 +109,7 @@ sudah dipindahkan ke dalam tab Profil.
 Satu tingkat balasan saja (induk + balasan menjorok dengan garis penghubung), balasan bisa
 disembunyikan ("Lihat 3 balasan"), penulis bisa membalas/hapus, admin bisa menghapus apa pun.
 Admin ditandai **centang biru + label ADMIN**; member biasa tidak punya tanda apa pun.
-Data tersimpan di tabel `episode_comments` Supabase.
+Data tersimpan di tabel `episode_comments`.
 
 **Logo & ikon aplikasi**
 
@@ -186,7 +180,7 @@ app/src/main/kotlin/com/kyora/app/
 │   ├── Models.kt              model + parser JSON defensif
 │   ├── VelyApi.kt             klien VelyDocs (OkHttp, cache memori + disk)
 │   ├── Social.kt              model user/komentar/peran + AccountConfig (nilai yang kamu isi)
-│   ├── KyoraCloud.kt          klien REST backend Supabase
+│   ├── KyoraCloud.kt          klien REST backend Kyora
 │   ├── Account.kt             login Google (Credential Manager / Account Picker)
 │   ├── DownloadStore.kt       catatan unduhan + berkas lokal (per akun)
 │   ├── KyoraDownloads.kt      mesin unduhan: antrean, fallback resolusi, lanjut-unduh
@@ -206,7 +200,7 @@ app/src/main/kotlin/com/kyora/app/
 backend/schema.sql             skema Postgres dasar
 vps/                           backend di VPS sendiri (pasang.sh, panel.sh)
 
-docs/SETUP.md                  panduan Google + Supabase + signature, langkah demi langkah
+docs/VPS.md                    panduan pasang server di VPS
 ```
 
 Warna tema dihitung langsung dari design token web Kyora (dark theme) sehingga paletnya
@@ -303,10 +297,10 @@ jadi membuangnya berarti membuang kuota dan tontonan offline yang sudah disiapka
 ## API yang dipakai
 
 Aplikasi **tidak** memanggil penyedia langsung. Semua lewat proxy backend Kyora
-(`https://exroacinloirouierqkj.supabase.co/functions/v1/kyora/anime/...`), karena API katalog
+(`https://domain-kamu.com/functions/v1/kyora/anime/...`), karena API katalog
 VelyDocs sekarang **privat** — setiap permintaan wajib memakai API key.
 
-Kuncinya disimpan sebagai **secret server** `KYORA_CATALOG_KEY` (Supabase Edge Function) dan/atau
+Kuncinya disimpan sebagai **secret server** `KYORA_CATALOG_KEY` (server Kyora) dan/atau
 env `KYORA_CATALOG_KEY` di backend VPS. Kunci **tidak pernah** ada di APK, README, `.env.example`,
 atau file repo mana pun. Dari aplikasi, key hanya dikirim server sebagai header `X-API-Key`.
 
@@ -333,7 +327,7 @@ Beberapa endpoint sengaja tidak dipakai:
   jadi pengacakan diambil dari katalog `popular`.
 - `batch` — kuramanime tidak menyediakan batch; API membalas pesan yang menjelaskan itu.
 
-**Kunci API katalog bersifat rahasia server.** Nilainya di-set sebagai secret Supabase
+**Kunci API katalog bersifat rahasia server.** Nilainya di-set sebagai secret server
 `KYORA_CATALOG_KEY` (Edge Functions → Secrets) dan, bila backend VPS dipakai, sebagai env
 `KYORA_CATALOG_KEY` di hosting (`.env`, tidak di-commit). APK tidak memuat kunci apa pun:
 
@@ -354,13 +348,13 @@ penanda yang belum pernah terlihat, maksimal 5 per pemindaian.
 
 ---
 
-## Backend Kyora (Supabase)
+## Backend Kyora (server VPS)
 
-Aplikasi **tidak** menyambung langsung ke Supabase — connection string adalah kredensial penuh
-dan tidak boleh ikut di APK.
+Aplikasi **tidak** menyambung langsung ke database — kredensial tidak boleh ikut di APK.
 
-Server-nya adalah [`supabase/functions/kyora/index.ts`](supabase/functions/kyora/index.ts): bisa
-berjalan sebagai Edge Function Supabase, atau di VPS sendiri lewat folder [`vps/`](vps/).
+Server-nya adalah [`backend/server/index.ts`](backend/server/index.ts) (Deno), dijalankan di VPS
+sendiri lewat folder [`vps/`](vps/) (Postgres + PostgREST + sqld + Caddy). Kelola server lewat
+`./panel.sh`.
 
 Backend hanya dibutuhkan untuk **komentar** dan **sinkronisasi akun** (bookmark & riwayat).
 Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi tanpanya.
@@ -374,28 +368,15 @@ Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi ta
 | `GET /anime/*` | **proksi katalog anime** — aplikasi tidak perlu tahu alamat/nama sumbernya |
 | `GET /health` | cek koneksi database |
 
-Tabel Supabase: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
+Tabel utama: `users`, `bookmarks`, `history`, `episode_comments` — semuanya di
 [`backend/schema.sql`](backend/schema.sql). Autentikasi antar aplikasi↔backend memakai header
 `x-kyora-token`.
 
 Admin (`gxyenndev@gmail.com`) dinaikkan otomatis ke `role = 'admin'` oleh backend; hanya peran
 itu yang mendapat centang biru.
 
-**Tiga hal yang mudah salah di Supabase:**
-
-0. **Edge Function: matikan *Enforce JWT Verification*.** Aplikasi tidak memakai JWT Supabase;
-kalau verifikasi JWT dibiarkan aktif, semua permintaan ditolak `401`. Deploy dengan
-`--no-verify-jwt` atau matikan di Settings fungsi.
-
-1. **Pakai connection pooler, bukan koneksi langsung.** `db.<project-ref>.supabase.co:5432`
-hanya punya record IPv6, sehingga backend di Render/Railway gagal dengan `ENETUNREACH`.
-Yang dipakai: `aws-0-<region>.pooler.supabase.com:5432` dengan user `postgres.<project-ref>`.
-2. **Tutup REST publiknya.** Supabase memaparkan semua tabel `public` lewat PostgREST untuk
-siapa pun yang memegang anon key. Karena itu skema mengaktifkan RLS di keempat tabel,
-tidak membuat policy (default menolak), dan mencabut hak `anon`/`authenticated`.
-
-Aplikasi **tidak pernah** menyimpan satu pun kredensial database — tidak ada connection string,
-password, maupun nama layanan di dalam APK, dan tidak ada di teks yang tampil ke pengguna.
+Aplikasi **tidak pernah** menyimpan kredensial database — tidak ada connection string atau
+password di dalam APK.
 
 ### Kenapa katalog sekarang lewat backend
 
@@ -405,7 +386,7 @@ kunci yang tertanam di APK bisa dibaca siapa pun yang membongkar APK.
 
 Karena itu katalog sekarang **wajib** lewat proxy `/anime/*` di backend Kyora, yang menyimpan
 kunci sebagai secret `KYORA_CATALOG_KEY` dan meneruskannya sebagai header `X-API-Key`. Imbasnya
-Edge Function harus sudah di-deploy (dan memang sudah). Parameter `source` tidak pernah
+server harus sudah menyala. Parameter `source` tidak pernah
 diteruskan, karena parameter itu kini membuat penyedia membalas 404.
 
 Backend tetap menjadi tempat satu-satunya untuk hal yang **benar-benar sensitif**: kunci katalog

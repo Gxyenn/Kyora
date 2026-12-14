@@ -1,5 +1,5 @@
 # ============================================================================================
-#  Kyora di VPS sendiri (pengganti Supabase Edge Function + Supabase Postgres + Turso)
+#  Kyora di VPS sendiri
 #
 #  Isi:  db (Postgres 17) · postgrest · sqld (pengganti Turso) · kyora (backend Deno)
 #        caddy (pintu masuk HTTP/HTTPS) · cron (pemindaian notifikasi episode baru)
@@ -54,12 +54,12 @@ services:
     env_file: .env
     environment:
       PORT: "8787"
-      SUPABASE_URL: ${PUBLIC_URL}
-      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      KYORA_PUBLIC_URL: ${PUBLIC_URL}
+      KYORA_SERVICE_KEY: ${SERVICE_ROLE_KEY}
       KYORA_REST_BASE: http://postgrest:3000
-      SUPABASE_DB_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
-      TURSO_DATABASE_URL: http://sqld:8080
-      TURSO_AUTH_TOKEN: lokal
+      KYORA_DB_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+      KYORA_SQLD_URL: http://sqld:8080
+      KYORA_SQLD_TOKEN: lokal
     depends_on:
       db:
         condition: service_healthy

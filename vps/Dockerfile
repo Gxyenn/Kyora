@@ -1,7 +1,7 @@
-# Backend Kyora (Deno) — kode yang sama persis dengan Supabase Edge Function.
+# Backend Kyora (Deno).
 FROM denoland/deno:2.1.4
 WORKDIR /app
-COPY supabase/functions/kyora/ ./
+COPY backend/server/ ./
 RUN deno cache index.ts
 USER deno
 EXPOSE 8787

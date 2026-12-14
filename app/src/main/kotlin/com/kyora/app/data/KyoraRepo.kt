@@ -40,10 +40,10 @@ data class HistoryEntry(
 /**
  * Repositori tunggal aplikasi.
  *
- * Membungkus [VelyApi] (katalog anime) + [KyoraCloud] (backend Supabase) + penyimpanan lokal.
+ * Membungkus [VelyApi] (katalog anime) + [KyoraCloud] (server Kyora) + penyimpanan lokal.
  *
  * **Pola penyimpanannya offline-first.** Bookmark dan riwayat selalu ditulis ke `SharedPreferences`
- * lebih dulu supaya UI instan dan tetap jalan tanpa internet, lalu **disalin ke Supabase** di
+ * lebih dulu supaya UI instan dan tetap jalan tanpa internet, lalu **disalin ke server** di
  * belakang (bila pengguna sudah login dan backend dikonfigurasi). Saat aplikasi dibuka, salinan
  * cloud ditarik dan menggabungkan yang lokal — jadi data tidak hilang walau aplikasi dipasang ulang.
  */
@@ -56,7 +56,7 @@ class KyoraRepo(context: Context) {
 
     val api = VelyApi(appContext)
 
-    /** Klien backend Supabase. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
+    /** Klien server Kyora. Tidak akan dipakai kalau [AccountConfig.CLOUD_BASE_URL] kosong. */
     val cloud = KyoraCloud()
 
     /** Scope khusus pekerjaan latar; tidak menahan UI dan tidak pernah melempar ke pemanggil. */
@@ -454,7 +454,7 @@ class KyoraRepo(context: Context) {
         }
     }
 
-    /** Login Google lewat Account Picker, lalu simpan sesi + dorong profil ke Supabase. */
+    /** Login Google lewat Account Picker, lalu simpan sesi + dorong profil ke server. */
     suspend fun signInWithGoogle(context: Context): GoogleSignInResult {
         val result = GoogleAuth.signIn(context)
         if (result is GoogleSignInResult.Success) {
@@ -1301,7 +1301,7 @@ class KyoraRepo(context: Context) {
 
     /**
      * Tandai/lepas bookmark. Penyimpanan lokal langsung berubah (UI responsif), lalu perubahan
-     * disalin ke Supabase di belakang.
+     * disalin ke server di belakang.
      */
     fun toggleFavourite(a: Anime): Boolean {
         val list = favourites().toMutableList()

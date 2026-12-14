@@ -79,13 +79,13 @@ android {
         // Skema ini harus SAMA dengan yang dipakai Edge Function saat membaca tag rilis
         // (`/update/check`). Kalau berbeda, aplikasi akan mengira ada pembaruan terus-menerus.
         //
-        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 28600
-        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.86.0"
+        versionCode = providers.gradleProperty("kyoraVersionCode").orNull?.toIntOrNull() ?: 28601
+        versionName = providers.gradleProperty("kyoraVersionName").orNull ?: "2.86.1"
 
-        // Alamat backend. Bawaan: Supabase. Untuk VPS isi variabel KYORA_BACKEND_URL (tanpa tanda kutip).
+        // Alamat server Kyora (VPS). Isi variabel KYORA_BACKEND_URL, contoh https://domain-kamu.com/functions/v1/kyora
         val backendUrl = (System.getenv("KYORA_BACKEND_URL")?.trim()?.trimEnd('/'))
             ?.takeIf { it.matches(Regex("https?://[A-Za-z0-9._:/-]+")) }
-            ?: "https://exroacinloirouierqkj.supabase.co/functions/v1/kyora"
+            ?: ""
         buildConfigField("String", "KYORA_BACKEND_URL", "\"$backendUrl\"")
     }
 

@@ -46,7 +46,7 @@ fun namaBingkai(id: String): String =
 /**
  * **Katalog 506 border gacha** — semuanya baru; bingkai lama ([GayaBingkaiAvatar]) tidak ada di sini.
  *
- * Id dan jumlah per tingkat HARUS sama dengan `ISI_KOLAM` di `supabase/functions/kyora/index.ts`:
+ * Id dan jumlah per tingkat HARUS sama dengan `ISI_KOLAM` di `backend/server/index.ts`:
  * Basic `gb001`–`gb200`, Langka `gl001`–`gl140`, Super Langka `gs001`–`gs090`,
  * Epik `ge001`–`ge050`, Legendaris `gx001`–`gx020`.
  *

@@ -1,70 +1,26 @@
 /**
- * ============================================================================================
- *  Kyora · Supabase Edge Function
- * ============================================================================================
+ *  Kyora · Server (Deno)
  *
- *  Ini pengganti backend Node di `backend/`. Fungsinya sama persis, tetapi berjalan **di dalam
- *  project Supabase kamu sendiri** — jadi tidak perlu akun hosting tambahan (Render/Railway),
- *  tidak ada server yang "tidur", dan kredensial database tidak perlu diisi manual: Supabase
- *  otomatis menyuntikkan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY`.
+ *  Berjalan di VPS sendiri lewat Docker (lihat vps/docker-compose.yml): Postgres + PostgREST
+ *  untuk data utama, sqld (libSQL) untuk chat, komentar, riwayat, bookmark, gift, dan transaksi.
  *
- *  Kenapa server ini tetap perlu ada (tidak bisa ditiadakan)?
- *    1. Password database tidak mungkin dirahasiakan di dalam APK.
- *    2. Keputusan yang tidak boleh dipercaya klien: siapa admin (dari email, bukan klaim klien),
- *       siapa yang boleh menghapus komentar, penggabungan riwayat, penyusunan pohon komentar.
- *    3. Proxy katalog: supaya alamat penyedia dan kunci API (sekarang wajib, API privat)
- *       tidak ikut ke APK.
- *
- *  Akses database lewat REST (PostgREST) memakai service role key — bukan koneksi TCP, sehingga
- *  tidak terpengaruh masalah IPv6 pada `db.<ref>.supabase.co`.
- *
- *  ── Cara deploy (pilih salah satu) ──────────────────────────────────────────────────────────
- *  A. Dashboard (tanpa akun/alat tambahan):
- *       Supabase → Edge Functions → Deploy a new function → nama: `kyora`
- *       → tempel seluruh berkas ini → Deploy
- *       → lalu MATIKAN "Enforce JWT Verification" pada fungsi itu
- *         (aplikasi tidak memakai JWT Supabase; ia memakai header `x-kyora-token` bila diisi).
- *
- *  B. CLI:
- *       supabase functions deploy kyora --no-verify-jwt
- *
- *  Setelah itu, isi `AccountConfig.CLOUD_BASE_URL` di aplikasi dengan:
- *       https://<project-ref>.supabase.co/functions/v1/kyora
- *
- *  Variabel lingkungan opsional (Edge Functions → Secrets):
- *       KYORA_API_TOKEN        token yang harus dikirim aplikasi (opsional)
- *       KYORA_ADMIN_EMAILS     daftar email admin, dipisah koma
- *       KYORA_CATALOG_*        BASE / PATH / KEY penyedia katalog
- *                              (KEY wajib: API katalog sekarang privat)
- *
- *  ── Menguji tanpa deploy ───────────────────────────────────────────────────────────────────
- *  Berkas ini bisa dijalankan lokal dengan Deno, asalkan ada PostgREST yang menghadap database
- *  Supabase (Supabase sendiri memakai PostgREST sebagai REST API-nya):
- *
- *       KYORA_REST_BASE=http://127.0.0.1:3000 \
- *       SUPABASE_URL=http://127.0.0.1:3000 \
- *       SUPABASE_SERVICE_ROLE_KEY=<jwt dengan role postgres> \
- *       deno run --allow-net --allow-env supabase/functions/kyora/index.ts
- *
- *  `KYORA_REST_BASE` ada khusus untuk keperluan ini; di Supabase nilai bawaannya sudah benar.
- *  Seluruh 12 uji di `tools/backend-smoke-test.sh` dipakai untuk memverifikasinya.
- * ============================================================================================
+ *  Env: KYORA_PUBLIC_URL, KYORA_SERVICE_KEY, KYORA_DB_URL, KYORA_SQLD_URL, KYORA_SQLD_TOKEN,
+ *  KYORA_REST_BASE (opsional).
  */
-
 import postgres from "npm:postgres@3.4.4";
-import { buatTurso } from "./turso.ts";
+import { buatsqld } from "./turso.ts";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const KYORA_PUBLIC_URL = Deno.env.get("KYORA_PUBLIC_URL") ?? "";
+const SERVICE_KEY = Deno.env.get("KYORA_SERVICE_KEY") ?? "";
 
 /**
  * Basis endpoint REST.
  *
- * Di Supabase selalu `<SUPABASE_URL>/rest/v1`. Bisa ditimpa lewat `KYORA_REST_BASE` supaya
- * berkas ini juga bisa diuji di luar Supabase (mis. terhadap PostgREST lokal) tanpa mengubah
+ * Di Postgres selalu `<KYORA_PUBLIC_URL>/rest/v1`. Bisa ditimpa lewat `KYORA_REST_BASE` supaya
+ * berkas ini juga bisa diuji di luar Postgres (mis. terhadap PostgREST lokal) tanpa mengubah
  * kodenya.
  */
-const REST_BASE = Deno.env.get("KYORA_REST_BASE") ?? `${SUPABASE_URL}/rest/v1`;
+const REST_BASE = Deno.env.get("KYORA_REST_BASE") ?? `${KYORA_PUBLIC_URL}/rest/v1`;
 
 /** Nama fungsi ini, dipakai untuk membuang prefiks `/functions/v1/<slug>` dari path. */
 const FUNCTION_SLUG = Deno.env.get("KYORA_FUNCTION_SLUG") ?? "kyora";
@@ -89,7 +45,7 @@ const REQUIRE_GOOGLE = (Deno.env.get("KYORA_REQUIRE_GOOGLE") ?? "1") !== "0";
 /**
  * HANYA untuk pengujian lokal (`tools/backend-smoke-test.sh`). Bila menyala, header
  * `x-kyora-test-actor: <sub>|<email>` diterima sebagai identitas tanpa ID token Google.
- * **Jangan pernah** disetel di Supabase.
+ * **Jangan pernah** disetel di Postgres.
  */
 const TEST_MODE = Deno.env.get("KYORA_TEST_MODE") === "1";
 
@@ -160,7 +116,7 @@ const CATALOG_PATH = Deno.env.get("KYORA_CATALOG_PATH") ?? "/gxyenn/api/anime";
 /**
  * Kunci API penyedia katalog (VelyDocs). **Wajib** — API katalog sekarang privat.
  *
- * Hanya hidup di sini (secret `KYORA_CATALOG_KEY` di project Supabase), tidak pernah dikirim ke
+ * Hanya hidup di sini (secret `KYORA_CATALOG_KEY` di project Postgres), tidak pernah dikirim ke
  * klien dan tidak pernah tertanam di APK. Kalau kosong, rute katalog membalas 503 alih-alih
  * memanggil penyedia tanpa kunci (yang pasti 401).
  *
@@ -259,7 +215,7 @@ const IMGUR_UPLOAD = "https://api.imgur.com/3/image";
 const CATBOX_UPLOAD = "https://catbox.moe/user/api.php";
 /** Client-ID publik Imgur — penanda aplikasi, bukan kredensial. */
 const IMGUR_CLIENT_ID = Deno.env.get("KYORA_IMGUR_CLIENT_ID") ?? "546c25a59c58ad7";
-const BASE_FUNGSI = `${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/${FUNCTION_SLUG}`;
+const BASE_FUNGSI = `${KYORA_PUBLIC_URL.replace(/\/+$/, "")}/functions/v1/${FUNCTION_SLUG}`;
 
 function base64urlEncode(teks: string): string {
   return btoa(unescape(encodeURIComponent(teks)))
@@ -485,7 +441,7 @@ NOTIFY pgrst, 'reload schema';
 let skemaKyrstalSiap: Promise<void> | null = null;
 function siapkanSkemaKyrstal(): Promise<void> {
   skemaKyrstalSiap ??= (async () => {
-    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    const db = postgres(Deno.env.get("KYORA_DB_URL")!, { max: 1, prepare: false });
     try {
       await db.unsafe(SKEMA_KYRSTAL);
     } finally {
@@ -685,7 +641,7 @@ NOTIFY pgrst, 'reload schema';
 let skemaPollSiap: Promise<void> | null = null;
 
 function siapkanSkemaPoll(): Promise<void> {
-  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  const dbUrl = Deno.env.get("KYORA_DB_URL");
   if (!dbUrl) return Promise.resolve();
   skemaPollSiap ??= (async () => {
     const db = postgres(dbUrl, { max: 1, prepare: false });
@@ -722,7 +678,7 @@ NOTIFY pgrst, 'reload schema';
 let skemaJedaProfilSiap: Promise<void> | null = null;
 
 function siapkanSkemaJedaProfil(): Promise<void> {
-  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  const dbUrl = Deno.env.get("KYORA_DB_URL");
   if (!dbUrl) return Promise.resolve();
   skemaJedaProfilSiap ??= (async () => {
     const db = postgres(dbUrl, { max: 1, prepare: false });
@@ -758,7 +714,7 @@ NOTIFY pgrst, 'reload schema';
 let skemaSukaSiap: Promise<void> | null = null;
 
 function siapkanSkemaSuka(): Promise<void> {
-  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  const dbUrl = Deno.env.get("KYORA_DB_URL");
   if (!dbUrl) return Promise.resolve();
   skemaSukaSiap ??= (async () => {
     const db = postgres(dbUrl, { max: 1, prepare: false });
@@ -911,8 +867,8 @@ NOTIFY pgrst, 'reload schema';
 let skemaPremiumSiap: Promise<void> | null = null;
 function siapkanSkemaPremium(): Promise<void> {
   skemaPremiumSiap ??= (async () => {
-    await tursoWajib().sql([]); // tabel transaksi Premium ada di Turso
-    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    await tursoWajib().sql([]); // tabel transaksi Premium ada di sqld
+    const db = postgres(Deno.env.get("KYORA_DB_URL")!, { max: 1, prepare: false });
     try {
       await db.unsafe(SKEMA_PREMIUM);
       await new Promise((r) => setTimeout(r, 1500));
@@ -927,9 +883,9 @@ function siapkanSkemaPremium(): Promise<void> {
 }
 
 /**
- * Approve/tolak. Status pengajuan ada di Turso: satu pernyataan bersyarat (`status = 'pending'`)
+ * Approve/tolak. Status pengajuan ada di sqld: satu pernyataan bersyarat (`status = 'pending'`)
  * memastikan tiap pengajuan diputuskan satu kali. Approve menambah durasi di atas sisa masa aktif
- * di Supabase; bila itu gagal, pengajuan dikembalikan ke pending.
+ * di Postgres; bila itu gagal, pengajuan dikembalikan ke pending.
  */
 async function putuskanPremium(
   id: string,
@@ -1083,7 +1039,7 @@ const XP_GIFT_PER_HARI = 5000;
 
 // deno-lint-ignore no-explicit-any
 async function dbGift<T>(kerja: (tx: any) => Promise<T>): Promise<T> {
-  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+  const db = postgres(Deno.env.get("KYORA_DB_URL")!, { max: 1, prepare: false });
   try {
     return await db.begin(kerja) as T;
   } finally {
@@ -1095,7 +1051,7 @@ let skemaGiftSiap: Promise<void> | null = null;
 function siapkanSkemaGift(): Promise<void> {
   skemaGiftSiap ??= (async () => {
     await siapkanSkemaPremium();
-    await tursoWajib().sql([]); // membuat tabel gift di Turso bila belum ada
+    await tursoWajib().sql([]); // membuat tabel gift di sqld bila belum ada
     // Kolom pesan dan timer klaim ditambahkan ke tabel yang sudah ada.
     for (const kolom of ["message", "claim_at"]) {
       await tursoWajib().sql([{ sql: `ALTER TABLE premium_gifts ADD COLUMN ${kolom} TEXT` }]).catch((e) => {
@@ -1134,10 +1090,10 @@ async function tambahJamPremium(tx: any, userId: string, menit: number): Promise
 }
 
 /**
- * Data gift & giveaway disimpan di Turso (tabel `premium_gifts` dan `premium_gift_claims`), bukan
- * Supabase. Saldo Premium tetap kolom `users.premium_until` di Supabase, jadi dua penyimpanan itu
- * tidak bisa satu transaksi: tiap langkah di Turso memakai pernyataan bersyarat (satu baris, satu
- * kali) dan kegagalan di sisi Supabase dibatalkan dengan langkah balik.
+ * Data gift & giveaway disimpan di sqld (tabel `premium_gifts` dan `premium_gift_claims`), bukan
+ * Postgres. Saldo Premium tetap kolom `users.premium_until` di Postgres, jadi dua penyimpanan itu
+ * tidak bisa satu transaksi: tiap langkah di sqld memakai pernyataan bersyarat (satu baris, satu
+ * kali) dan kegagalan di sisi Postgres dibatalkan dengan langkah balik.
  */
 /* ───────────── Pembayaran otomatis DANA Bisnis (notifikasi dari MacroDroid) ───────────── */
 
@@ -1367,7 +1323,7 @@ async function lunasiOtomatis(amount: number): Promise<HasilLunasi> {
 const SKEMA_SEMBUNYI = { sql: "CREATE TABLE IF NOT EXISTS premium_hidden (id TEXT PRIMARY KEY)" };
 
 function tursoWajib() {
-  if (!turso) throw new Error("Gift dan transaksi Premium disimpan di Turso: isi TURSO_DATABASE_URL dan TURSO_AUTH_TOKEN");
+  if (!turso) throw new Error("Gift dan transaksi Premium disimpan di sqld: isi KYORA_SQLD_URL dan KYORA_SQLD_TOKEN");
   return turso;
 }
 
@@ -1603,7 +1559,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
 
 /** Hapus Premium penuh dari satu user: masa aktif, paket, serta badge & centang PREMIUM. */
 async function hapusPremiumUser(userId: string): Promise<boolean> {
-  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+  const db = postgres(Deno.env.get("KYORA_DB_URL")!, { max: 1, prepare: false });
   try {
     const hasil = await db`
       UPDATE public.users
@@ -1634,7 +1590,7 @@ const XP_PEMILIK = (99999 - 1) * 1000;
 
 function siapkanSkemaXp(): Promise<void> {
   skemaXpSiap ??= (async () => {
-    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    const db = postgres(Deno.env.get("KYORA_DB_URL")!, { max: 1, prepare: false });
     try {
       // Satu kiriman multi-pernyataan = satu transaksi.
       await db.unsafe(SKEMA_XP);
@@ -1653,14 +1609,14 @@ function siapkanSkemaXp(): Promise<void> {
 /**
  * Skema donasi Saweria — dijalankan sendiri saat rute donasi pertama kali dipakai.
  *
- * Isinya sama dengan tiga migrasi di `supabase/migrations/`:
+ * Isinya sama dengan tiga migrasi di `backend/migrations/`:
  *   • 20261206_kyora_saweria_donations.sql (tabel + leaderboard versi awal)
  *   • 20261206_kyora_donation_link.sql    (kolom penautan + leaderboard versi baru)
  *   • 20261207_kyora_donation_setting.sql (isi `app_settings.donation.saweria_url`)
  * Semua pernyataan idempotent, jadi aman dijalankan berulang dan tidak menimpa data.
  *
  * Kenapa di sini: kalau hanya mengandalkan migrasi, rute donasi akan 500 (PGRST202)
- * sampai ada yang menjalankan `supabase db push`. Function ini menutup celah itu.
+ * sampai ada yang menjalankan `./migrasi.sh`. Function ini menutup celah itu.
  */
 const SKEMA_DONASI = `
 SELECT pg_advisory_xact_lock(202612061);
@@ -1774,7 +1730,7 @@ let skemaDonasiSiap: Promise<void> | null = null;
 /** Pastikan tabel & fungsi leaderboard donasi ada. Dipanggil rute donasi yang mana pun. */
 function siapkanSkemaDonasi(): Promise<void> {
   skemaDonasiSiap ??= (async () => {
-    const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+    const db = postgres(Deno.env.get("KYORA_DB_URL")!, { max: 1, prepare: false });
     try {
       await db.unsafe(SKEMA_DONASI);
       await new Promise((r) => setTimeout(r, 1500));
@@ -1921,7 +1877,7 @@ NOTIFY pgrst, 'reload schema';
 let skemaTemanSiap: Promise<void> | null = null;
 
 function siapkanSkemaTeman(): Promise<void> {
-  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  const dbUrl = Deno.env.get("KYORA_DB_URL");
   if (!dbUrl) return Promise.resolve();
   skemaTemanSiap ??= (async () => {
     const db = postgres(dbUrl, { max: 1, prepare: false });
@@ -2032,7 +1988,7 @@ NOTIFY pgrst, 'reload schema';
 let skemaSyncSiap: Promise<void> | null = null;
 
 function siapkanSkemaSync(): Promise<void> {
-  const dbUrl = Deno.env.get("SUPABASE_DB_URL");
+  const dbUrl = Deno.env.get("KYORA_DB_URL");
   if (!dbUrl) return Promise.resolve();
   skemaSyncSiap ??= (async () => {
     const db = postgres(dbUrl, { max: 1, prepare: false });
@@ -2073,24 +2029,24 @@ const REPR = { "Prefer": "return=representation", "Content-Type": "application/j
 const MERGE = { Prefer: "resolution=merge-duplicates,return=representation" };
 
 /**
- * Chat, komentar, riwayat, dan bookmark disimpan di Turso bila dua secret ini terisi; kalau
- * kosong, tetap di Supabase. Gangguan Turso sengaja tidak dialihkan ke Supabase supaya data
+ * Chat, komentar, riwayat, dan bookmark disimpan di sqld bila dua secret ini terisi; kalau
+ * kosong, tetap di Postgres. Gangguan sqld sengaja tidak dialihkan ke Postgres supaya data
  * tidak tercecer di dua tempat.
  */
-const TURSO_URL = Deno.env.get("TURSO_DATABASE_URL") ?? "";
-const TURSO_TOKEN = Deno.env.get("TURSO_AUTH_TOKEN") ?? "";
+const TURSO_URL = Deno.env.get("KYORA_SQLD_URL") ?? "";
+const TURSO_TOKEN = Deno.env.get("KYORA_SQLD_TOKEN") ?? "";
 const turso = TURSO_URL && TURSO_TOKEN
-  ? buatTurso({ url: TURSO_URL, token: TURSO_TOKEN, supabase: (path) => rowsSupabase(path) })
+  ? buatsqld({ url: TURSO_URL, token: TURSO_TOKEN, pg: (path) => rowsPostgrest(path) })
   : null;
 
 // deno-lint-ignore no-explicit-any
 async function rows<T = any>(path: string, init?: RequestInit): Promise<T[]> {
   if (turso?.mengurus(path)) return await turso.rows(path, init) as T[];
-  return await rowsSupabase<T>(path, init);
+  return await rowsPostgrest<T>(path, init);
 }
 
 // deno-lint-ignore no-explicit-any
-async function rowsSupabase<T = any>(path: string, init?: RequestInit): Promise<T[]> {
+async function rowsPostgrest<T = any>(path: string, init?: RequestInit): Promise<T[]> {
   const res = await rest(path, init);
   const text = await res.text();
   if (!res.ok) throw new Error(text || `HTTP ${res.status}`);
@@ -2252,7 +2208,7 @@ async function kirimKabarTeman(userId: string, actorId: string, relationId: stri
 /**
  * Notifikasi push lewat **Firebase Cloud Messaging HTTP v1**.
  *
- * Kredensial service account disimpan sebagai secret Supabase (tidak pernah ikut ke aplikasi):
+ * Kredensial service account disimpan sebagai secret Postgres (tidak pernah ikut ke aplikasi):
  *   FIREBASE_PROJECT_ID · FIREBASE_CLIENT_EMAIL · FIREBASE_PRIVATE_KEY
  *
  * Alur: buat JWT (RS256) → tukar jadi access token OAuth → kirim pesan ke FCM.
@@ -3844,7 +3800,7 @@ async function upsertUser(u: any) {
     const idLama = String((byEmail[0] as { id?: string }).id ?? "");
     if (turso && idLama && idLama !== id) {
       await turso.gantiIdAkun(idLama, id)
-        .catch((err) => console.error("[kyora] pindah id di Turso gagal:", (err as Error).message));
+        .catch((err) => console.error("[kyora] pindah id di sqld gagal:", (err as Error).message));
     }
   } else {
     await rows("users", {
@@ -3876,7 +3832,7 @@ function proksikanGambar(body: string): string {
     const url = u.trim();
     if (!/^https?:/i.test(url) || !hostGambar(url)) return url;
     if (url.includes("/kyora/img?")) return url;
-    return `${SUPABASE_URL}/functions/v1/kyora/img?u=${base64urlEncode(url)}`;
+    return `${KYORA_PUBLIC_URL}/functions/v1/kyora/img?u=${base64urlEncode(url)}`;
   };
 
   return body
@@ -4381,7 +4337,7 @@ function topTiga(entries: { rank: number; userId?: string; user_id?: string }[])
  * **Leaderboard Giveaway** — peringkat pemberi gift/giveaway Premium.
  *
  * Nilainya: total hari Premium yang BENAR-BENAR diterima orang lain, yaitu SUM(days × claimed)
- * per pemberi di `premium_gifts` (Turso). Gift langsung dihitung begitu terkirim; giveaway
+ * per pemberi di `premium_gifts` (sqld). Gift langsung dihitung begitu terkirim; giveaway
  * dihitung per klaim, jadi slot yang tidak diklaim dan dikembalikan tidak ikut. Aturan sisanya
  * sama dengan papan Level: Developer/pemilik tidak ikut, peringkat selalu unik (1,2,3).
  */
@@ -4451,7 +4407,7 @@ async function hitungEntriGiveaway(batas: number) {
 async function hitungTopTiga(): Promise<{
   level: PeringkatPapan[];
   donor: PeringkatPapan[];
-  /** `null` = papan Giveaway gagal dihitung (mis. Turso tidak tersedia): kolomnya tidak boleh disentuh. */
+  /** `null` = papan Giveaway gagal dihitung (mis. sqld tidak tersedia): kolomnya tidak boleh disentuh. */
   giveaway: PeringkatPapan[] | null;
 }> {
   await Promise.all([siapkanSkemaXp(), siapkanSkemaDonasi()]);
@@ -4561,7 +4517,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   // Rapikan path supaya sama seperti backend Node, sehingga aplikasi tidak perlu tahu bedanya.
   //
   // Bentuk path berbeda-beda tergantung runtime:
-  //   • di Supabase, `/functions/v1` SUDAH dibuang sebelum fungsi dipanggil → `/kyora/health`
+  //   • di Postgres, `/functions/v1` SUDAH dibuang sebelum fungsi dipanggil → `/kyora/health`
   //   • saat dijalankan lokal (Deno polos / di belakang proksi) → `/functions/v1/kyora/health`
   // Keduanya harus menghasilkan `/health`.
   const path = (() => {
@@ -4622,8 +4578,8 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   };
 
   try {
-    if (!SUPABASE_URL || !SERVICE_KEY) {
-      return fail(500, "SUPABASE_URL / SERVICE_ROLE_KEY tidak tersedia");
+    if (!KYORA_PUBLIC_URL || !SERVICE_KEY) {
+      return fail(500, "KYORA_PUBLIC_URL / SERVICE_ROLE_KEY tidak tersedia");
     }
     await siapkanSkemaSync().catch(() => {});
     await siapkanSkemaTeman().catch(() => {});
@@ -4665,7 +4621,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     /**
      * Unggah gambar — **diteruskan ke layanan gambar publik**, bukan disimpan di sini.
      *
-     * ## Kenapa tidak lagi menyimpan ke Supabase Storage
+     * ## Kenapa tidak lagi menyimpan ke Postgres Storage
      *
      * Dulu endpoint ini menaruh berkas di bucket `media` milik sendiri. Itu boros: setiap
      * foto eats kuota storage, dan kuota itu dipakai bersama dengan database — jadi foto

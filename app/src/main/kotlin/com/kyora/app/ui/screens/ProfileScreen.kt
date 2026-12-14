@@ -101,10 +101,8 @@ fun ProfileScreen(
     reloadKey: Int,
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
-    onOpenOwnerPanel: () -> Unit = {},
     onOpenPanelTransaksi: () -> Unit = {},
     /** Membuka Panel Admin — khusus admin (tanpa akses Developer), isinya pengguna saja. */
-    onOpenAdminPanel: () -> Unit = {},
     /** Membuka halaman Pengaturan. */
     onOpenProfileSettings: () -> Unit = {},
     /** Membuka halaman Unduhan (episode yang tersimpan di perangkat). */
@@ -242,7 +240,6 @@ fun ProfileScreen(
                 // SATU panel menu, bukan beberapa kelompok terpisah: semua pintasan duduk di
                 // dalam satu permukaan kaca dan dipisahkan garis tipis, jadi blok ini terbaca
                 // sebagai satu kesatuan — mulai dari unduhan sampai keluar.
-                val pemilikDev = com.kyora.app.data.AccountConfig.isOwner(user?.email) || user?.isDeveloper == true
                 val menu = buildList {
                     // Saat belum masuk tidak ada kartu identitas, jadi pintunya ada di sini.
                     if (user == null) {
@@ -275,24 +272,11 @@ fun ProfileScreen(
                         AksenMenu.Amber,
                         onClick = { repo.api.clearCache(); cacheCleared = true },
                     ))
-                    // Panel Transaksi: khusus Developer Utama, diletakkan tepat di ATAS Panel
-                    // developer. Verifikasi & monitoring Premium tidak lagi ada di Pengaturan.
+                    // Panel Transaksi: khusus Developer Utama. Verifikasi & monitoring Premium.
                     if (com.kyora.app.data.AccountConfig.isOwner(user?.email)) {
                         add(BentoTile(KyoraIcons.Verified, "Panel Transaksi",
                             "Verifikasi & monitoring Premium",
                             AksenMenu.Indigo, onClick = onOpenPanelTransaksi))
-                    }
-                    if (pemilikDev) {
-                        // Developer Utama memakai Panel Developer (filter kata Chat Global ada
-                        // di tab Ringkasan di sana) — TIDAK diberi baris Panel Admin juga,
-                        // supaya panelnya tidak ganda.
-                        add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel developer",
-                            "Admin, pengumuman, dan rilis",
-                            AksenMenu.Merah, onClick = onOpenOwnerPanel))
-                    } else if (user?.role == UserRole.ADMIN) {
-                        add(BentoTile(KyoraIcons.AdminPanelSettings, "Panel admin",
-                            "Pengguna, blokir, filter chat",
-                            AksenMenu.Merah, onClick = onOpenAdminPanel))
                     }
                     add(BentoTile(KyoraIcons.Send, "Kirim masukan",
                         "Lapor bug atau saran fitur",

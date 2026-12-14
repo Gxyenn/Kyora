@@ -6,7 +6,7 @@ package com.kyora.app.data
  * Sebelumnya daftar room hanya muncul setelah server menjawab `/global/rooms`, sehingga layar
  * sempat menampilkan "Memuat room…" dan — bila jaringan lambat — daftar kosong. Padahal kedua
  * room ini memang bagian tetap dari aplikasi: **Obrolan Global** dan **Pengumuman**. Server
- * (Supabase) tetap menjadi **sumber** isinya — pesan, jumlah belum dibaca, dan room tambahan —
+ * (server Kyora) tetap menjadi **sumber** isinya — pesan, jumlah belum dibaca, dan room tambahan —
  * tetapi keberadaan keduanya tidak lagi bergantung pada satu perjalanan ke database.
  *
  * Id di sini memakai **slug** sebagai penanda awal, karena id asli berupa UUID baru diketahui

@@ -11,10 +11,10 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Klien backend Kyora (REST di depan **Supabase**).
+ * Klien backend Kyora (REST di depan **server Kyora**).
  *
- * Aplikasi Android tidak pernah bicara langsung ke Supabase: kredensial SQL tidak boleh
- * ikut ter-distribusi di APK, dan Supabase memakai protokol Postgres (bukan HTTP). Karena itu
+ * Aplikasi Android tidak pernah bicara langsung ke server: kredensial SQL tidak boleh
+ * ikut ter-distribusi di APK, dan server Kyora memakai protokol Postgres (bukan HTTP). Karena itu
  * semua baca/tulis lewat satu backend kecil (Cloudflare Worker — lihat `backend/`) yang memegang
  * connection string dan menerjemahkannya jadi REST.
  *
@@ -179,7 +179,7 @@ class KyoraCloud {
             client.newCall(builder.build()).execute()
         } catch (e: java.io.IOException) {
             // Jangan pernah meneruskan pesan mentah OkHttp: isinya bisa memuat alamat project
-            // Supabase. Saat internet putus, pengguna hanya perlu tahu koneksinya bermasalah.
+            // server Kyora. Saat internet putus, pengguna hanya perlu tahu koneksinya bermasalah.
             throw ApiException(pesanKoneksiRamah(e))
         }
         panggilan.use { res ->

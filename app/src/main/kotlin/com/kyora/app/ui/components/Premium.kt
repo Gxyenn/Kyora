@@ -1793,7 +1793,7 @@ fun PanelTrxScreen(onBack: () -> Unit) {
     ) {
         KyoraTopBar(
             title = "Panel Transaksi",
-            subtitle = "Khusus Developer Utama · Transaksi & Monitoring Premium",
+            subtitle = "Transaksi, Monitoring Premium, dan QRIS",
             onBack = onBack,
         )
 

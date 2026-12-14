@@ -12,7 +12,7 @@ import org.json.JSONObject
  *    bukan centang kosong. Hanya nama biasa.
  *
  * Peran ditentukan dari email Google yang login. Daftar email admin ada di
- * [AccountConfig.ADMIN_EMAILS]; sisi server (Supabase) juga menyimpannya di kolom `role`
+ * [AccountConfig.ADMIN_EMAILS]; sisi server (server Kyora) juga menyimpannya di kolom `role`
  * supaya penandaan tetap benar walau email diperiksa dari klien.
  */
 enum class UserRole(val wire: String) {
@@ -117,7 +117,7 @@ data class FriendProfile(
     val isFriend: Boolean = false,
 )
 
-/** Profil pengguna Kyora — cerminan baris tabel `users` di Supabase. */
+/** Profil pengguna Kyora — cerminan baris tabel `users` di server. */
 data class KyoraUser(
     /** Google `sub` — id stabil, dipakai sebagai PRIMARY KEY. */
     val id: String,
@@ -255,7 +255,7 @@ data class Comment(
 }
 
 /* --------------------------------------------------------------------------------------------
- * Serialisasi — JSON ringkas yang sama dipakai untuk REST (Supabase lewat backend) dan
+ * Serialisasi — JSON ringkas yang sama dipakai untuk REST (server Kyora lewat backend) dan
  * cache lokal, jadi kedua jalur tidak pernah berbeda bentuk.
  * ------------------------------------------------------------------------------------------ */
 
@@ -418,7 +418,7 @@ internal fun parseCommentList(a: JSONArray?): List<Comment> =
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  *  SEMUA NILAI DI SINI DIISI MANUAL. Aplikasi tetap berjalan (mode lokal) kalau dikosongkan,
- *  jadi kamu bisa isi bertahap. Panduan langkah demi langkah ada di `docs/SETUP.md`.
+ *  jadi kamu bisa isi bertahap. Panduan langkah demi langkah ada di `README.md`.
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  */
 object AccountConfig {
@@ -427,7 +427,7 @@ object AccountConfig {
      * Email yang otomatis mendapat **centang biru admin**.
      *
      * Pemeriksaan ini hanya untuk tampilan; sumber kebenarannya tetap kolom `role` di tabel
-     * `users` Supabase yang di-set oleh backend (lihat `backend/schema.sql`).
+     * `users` server Kyora yang di-set oleh backend (lihat `backend/schema.sql`).
      */
     val ADMIN_EMAILS: Set<String> = setOf(
         "gxyenndev@gmail.com",
@@ -473,7 +473,7 @@ object AccountConfig {
     const val RELEASE_SHA1: String = "5F:AE:20:C7:0E:72:DD:51:C9:F2:C1:84:36:79:83:59:8C:4C:50:07"
 
     /**
-     * Alamat backend Kyora — Edge Function di project Supabase sendiri.
+     * Alamat backend Kyora — Edge Function di project server Kyora sendiri.
      *
      * Sudah diisi, jadi **tidak perlu build ulang** setelah fungsi di-deploy. Ini memang alamat
      * server, bukan kredensial: tidak ada password/kunci apa pun di sini.
@@ -485,7 +485,7 @@ object AccountConfig {
 
     /**
      * Token bersama APK ↔ backend, dikirim sebagai header `x-kyora-token`.
-     * Nilainya harus sama dengan secret `KYORA_API_TOKEN` di Supabase.
+     * Nilainya harus sama dengan secret `KYORA_API_TOKEN` di server.
      *
      * Ini **bukan** token akun dan **bukan** token Google. Gunanya hanya menyaring permintaan
      * yang datang dari luar aplikasi; identitas pengguna tetap dibuktikan dengan ID token Google

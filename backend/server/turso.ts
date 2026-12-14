@@ -1,12 +1,12 @@
 /**
- * Penyimpanan Turso untuk tabel yang berat: chat, komentar, riwayat, dan bookmark.
+ * Penyimpanan sqld untuk tabel yang berat: chat, komentar, riwayat, dan bookmark.
  *
  * `rows()` di index.ts berbicara dengan gaya PostgREST. Modul ini menerjemahkan bagian gaya itu
- * yang memang dipakai ke SQL Turso (HTTP `/v2/pipeline`), jadi rute-rutenya tidak perlu diubah.
+ * yang memang dipakai ke SQL sqld (HTTP `/v2/pipeline`), jadi rute-rutenya tidak perlu diubah.
  * Filter yang tidak dikenal sengaja dilempar sebagai error: lebih baik gagal terang-terangan
  * daripada diam-diam menghapus atau menampilkan baris yang salah.
  *
- * Skema dibuat otomatis, dan data lama disalin sekali dari Supabase (tidak dihapus di sana).
+ * Skema dibuat otomatis, dan data lama disalin sekali dari Postgres (tidak dihapus di sana).
  */
 
 // deno-lint-ignore-file no-explicit-any
@@ -130,7 +130,7 @@ const TABEL: Record<string, Tabel> = {
   },
 };
 
-/** Kolom yang boleh kosong; sisanya diberi nilai bawaan seperti di Supabase. */
+/** Kolom yang boleh kosong; sisanya diberi nilai bawaan seperti di Postgres. */
 const BOLEH_NULL = new Set(["user_id", "to_id", "decided_at", "parent_id", "reply_id", "updated_at", "edited_at", "deleted_at"]);
 /** Tabel yang dulu ikut pindah lewat `ON UPDATE CASCADE` saat id akun berganti. */
 const IKUT_ID_AKUN = ["global_messages", "episode_comments", "history", "bookmarks"];
@@ -207,7 +207,7 @@ function pecah(s: string): string[] {
 
 function satuSyarat(tabel: string, kolom: string, isi: string, args: unknown[]): string {
   const jenis = TABEL[tabel].kolom[kolom];
-  if (!jenis) throw new Error(`Turso: kolom tidak dikenal "${kolom}"`);
+  if (!jenis) throw new Error(`sqld: kolom tidak dikenal "${kolom}"`);
   const nama = `"${kolom}"`;
   if (isi === "is.null") return `${nama} IS NULL`;
   if (isi === "not.is.null") return `${nama} IS NOT NULL`;
@@ -226,7 +226,7 @@ function satuSyarat(tabel: string, kolom: string, isi: string, args: unknown[]):
     args.push(...daftar.map((x) => nilai(jenis, buka(x))));
     return daftar.length ? `${nama} IN (${daftar.map(() => "?").join(",")})` : "0";
   }
-  throw new Error(`Turso: filter tidak didukung "${kolom}=${isi}"`);
+  throw new Error(`sqld: filter tidak didukung "${kolom}=${isi}"`);
 }
 
 /** Isi `or=(...)` / `and(...)`. */
@@ -256,11 +256,11 @@ function uraikan(path: string) {
   return { tabel, params, di: syarat.length ? ` WHERE ${syarat.join(" AND ")}` : "", args };
 }
 
-export function buatTurso(opsi: {
+export function buatsqld(opsi: {
   url: string;
   token: string;
-  /** Pembaca Supabase asli — untuk menyalin data lama dan mengambil profil penulis. */
-  supabase: (path: string) => Promise<Baris[]>;
+  /** Pembaca Postgres asli — untuk menyalin data lama dan mengambil profil penulis. */
+  pg: (path: string) => Promise<Baris[]>;
 }) {
   const alamat = opsi.url.trim().replace(/^libsql:\/\//, "https://").replace(/\/+$/, "");
 
@@ -287,11 +287,11 @@ export function buatTurso(opsi: {
         ],
       }),
     });
-    if (!res.ok) throw new Error(`Turso HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) throw new Error(`sqld HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const data = await res.json();
     return daftar.map((_, i) => {
       const r = data.results?.[i];
-      if (r?.type !== "ok") throw new Error(`Turso: ${r?.error?.message ?? "jawaban tidak dikenal"}`);
+      if (r?.type !== "ok") throw new Error(`sqld: ${r?.error?.message ?? "jawaban tidak dikenal"}`);
       const hasil = r.response.result;
       return hasil.rows.map((baris: Baris[]) =>
         Object.fromEntries(
@@ -304,7 +304,7 @@ export function buatTurso(opsi: {
     });
   }
 
-  /** Kembalikan angka & boolean ke bentuk yang sama dengan jawaban Supabase. */
+  /** Kembalikan angka & boolean ke bentuk yang sama dengan jawaban Postgres. */
   function rapikan(tabel: string, daftar: Baris[]): Baris[] {
     for (const b of daftar) {
       for (const k of Object.keys(b)) {
@@ -328,7 +328,7 @@ export function buatTurso(opsi: {
   }
 
   /**
-   * Salin data lama dari Supabase, sekali per tabel. Aman diulang bila terputus di tengah:
+   * Salin data lama dari Postgres, sekali per tabel. Aman diulang bila terputus di tengah:
    * posisinya dicatat dan baris yang sudah ada dilewati.
    */
   async function salinDataLama() {
@@ -345,11 +345,11 @@ export function buatTurso(opsi: {
       for (;;) {
         let potong: Baris[];
         try {
-          potong = await opsi.supabase(
+          potong = await opsi.pg(
             `${tabel}?select=*&order=${t.kunci.map((k) => `${k}.asc`).join(",")}&limit=200&offset=${lewati}`,
           );
         } catch (err) {
-          // Tabel yang belum pernah dibuat di Supabase berarti tidak ada data lama.
+          // Tabel yang belum pernah dibuat di Postgres berarti tidak ada data lama.
           if (/PGRST205|42P01|does not exist|Could not find the table/i.test((err as Error).message)) break;
           throw err;
         }
@@ -374,7 +374,7 @@ export function buatTurso(opsi: {
       throw err;
     });
 
-  /** Profil penulis tetap di Supabase; disimpan sebentar supaya polling chat tidak membebaninya. */
+  /** Profil penulis tetap di Postgres; disimpan sebentar supaya polling chat tidak membebaninya. */
   const ingatan = new Map<string, { sampai: number; baris: Baris }>();
   async function tempelPenulis(daftar: Baris[], kolom: string) {
     const sekarang = Date.now();
@@ -383,7 +383,7 @@ export function buatTurso(opsi: {
     const kurang = ids.filter((id) => !((ingatan.get(`${id}|${kolom}`)?.sampai ?? 0) > sekarang));
     if (kurang.length) {
       const pilih = kolom.split(",").includes("id") ? kolom : `id,${kolom}`;
-      const users = await opsi.supabase(
+      const users = await opsi.pg(
         `users?select=${pilih}&id=in.(${kurang.map(encodeURIComponent).join(",")})`,
       );
       for (const u of users) ingatan.set(`${u.id}|${kolom}`, { sampai: sekarang + 30_000, baris: u });
@@ -398,7 +398,7 @@ export function buatTurso(opsi: {
     const metode = (init?.method ?? "GET").toUpperCase();
     const periksa = (nama: string[]) => {
       const asing = nama.find((k) => !t.kolom[k]);
-      if (asing) throw new Error(`Turso: kolom tidak dikenal "${asing}" di ${tabel}`);
+      if (asing) throw new Error(`sqld: kolom tidak dikenal "${asing}" di ${tabel}`);
     };
 
     if (metode === "GET") {
@@ -443,7 +443,7 @@ export function buatTurso(opsi: {
     }
 
     // Tanpa filter berarti seluruh tabel — tidak pernah dimaksudkan oleh rute mana pun.
-    if (!di) throw new Error(`Turso: ${metode} tanpa filter ditolak`);
+    if (!di) throw new Error(`sqld: ${metode} tanpa filter ditolak`);
 
     if (metode === "PATCH") {
       const ubah = Object.entries(JSON.parse(String(init?.body ?? "{}")));
@@ -466,7 +466,7 @@ export function buatTurso(opsi: {
       return rapikan(tabel, hasil);
     }
 
-    throw new Error(`Turso: metode tidak didukung ${metode}`);
+    throw new Error(`sqld: metode tidak didukung ${metode}`);
   }
 
   return {
@@ -477,7 +477,7 @@ export function buatTurso(opsi: {
       await siap();
       return daftar.length ? await jalankan(daftar) : [];
     },
-    /** Pengganti `ON DELETE CASCADE` saat room dihapus permanen di Supabase. */
+    /** Pengganti `ON DELETE CASCADE` saat room dihapus permanen di Postgres. */
     async hapusRoom(roomId: string) {
       await siap();
       await jalankan([

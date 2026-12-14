@@ -1,5 +1,5 @@
 -- ============================================================================================
---  Kyora · Skema Supabase (PostgreSQL)
+--  Kyora · Skema PostgreSQL
 -- ============================================================================================
 --  Di VPS diterapkan otomatis oleh vps/migrasi.sh.
 --  Semua pernyataan idempoten, aman dijalankan ulang.
@@ -7,7 +7,7 @@
 --  ────────────────────────────────────────────────────────────────────────────────────────────
 --  KENAPA ADA BAGIAN "KUNCI AKSES" DI BAWAH
 --  ────────────────────────────────────────────────────────────────────────────────────────────
---  Supabase otomatis memaparkan seluruh tabel di schema `public` lewat REST API (PostgREST)
+--  PostgREST memaparkan seluruh tabel di schema `public` lewat REST API (PostgREST)
 --  yang bisa diakses siapa pun yang memegang **anon key** — dan anon key itu memang dirancang
 --  untuk disebar ke klien. Artinya, tanpa pengaman, tabel Kyora bisa dibaca/ditulis orang lain
 --  langsung lewat REST, menembus backend.

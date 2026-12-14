@@ -1,11 +1,11 @@
 # Kyora di VPS sendiri
 
-Pengganti Supabase (Edge Function + Postgres) dan Turso. Kode backend **tidak diubah** —
-`supabase/functions/kyora/index.ts` dijalankan apa adanya lewat Deno di Docker.
+Server Kyora di VPS sendiri. Backend `backend/server/index.ts` dijalankan lewat Deno di Docker.
+Impor data lama dari Supabase/Turso bersifat opsional (lihat langkah di bawah).
 
 ```
 APK ──► Caddy (:80/:443) ──► kyora (Deno) ──► PostgREST ──► Postgres 17
-                                   └────────► sqld (pengganti Turso)
+                                   └────────► sqld (libSQL lokal)
 ```
 
 Semua berkas ada di folder `vps/`.

@@ -12,7 +12,7 @@ PSQL="${PSQL:-docker compose exec -T db psql -U postgres}"
 q() { $PSQL -d "$DB" -X -q -v ON_ERROR_STOP=1 "$@"; }
 
 # Urutan berdasarkan ketergantungan, BUKAN nama berkas. Migrasi baru wajib ditambahkan di sini.
-M=../supabase/migrations
+M=../backend/migrations
 BERKAS=(../backend/schema.sql)
 for n in 20260926_kyora_v2 20260928_kyora_reply_push_pinned 20260929_kyora_avatar_owner \
   20261007_kyora_public_id 20261203_kyora_profile_background 20261203_kyora_background_media \

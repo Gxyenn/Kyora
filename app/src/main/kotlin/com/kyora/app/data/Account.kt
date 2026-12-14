@@ -35,7 +35,7 @@ sealed interface GoogleSignInResult {
  *
  * Ini cara yang Google anjurkan sekarang: sheet akun asli milik sistem (bukan WebView, bukan
  * dialog buatan sendiri), plus dukungan passkey/One Tap. Yang dibutuhkan hanya **Web Client ID**
- * dari Google Cloud Console — lihat `docs/SETUP.md` bagian Google.
+ * dari Google Cloud Console — lihat `README.md` bagian Google.
  *
  * Token yang dikembalikan adalah **ID token (JWT)**. Payload-nya kita baca untuk mengambil
  * `sub`, `email`, `name`, dan `picture`. Untuk produksi, verifikasi tanda tangan token di
@@ -57,7 +57,7 @@ object GoogleAuth {
         val clientId = AccountConfig.GOOGLE_WEB_CLIENT_ID
         if (clientId.isBlank()) {
             return GoogleSignInResult.Unavailable(
-                "GOOGLE_WEB_CLIENT_ID belum diisi di data/Social.kt. Lihat docs/SETUP.md."
+                "GOOGLE_WEB_CLIENT_ID belum diisi di data/Social.kt. Lihat README.md."
             )
         }
 
@@ -75,7 +75,7 @@ object GoogleAuth {
         val clientId = AccountConfig.GOOGLE_WEB_CLIENT_ID
         if (clientId.isBlank()) {
             return GoogleSignInResult.Unavailable(
-                "GOOGLE_WEB_CLIENT_ID belum diisi di data/Social.kt. Lihat docs/SETUP.md."
+                "GOOGLE_WEB_CLIENT_ID belum diisi di data/Social.kt. Lihat README.md."
             )
         }
         return minta(context, clientId, hanyaAkunTerdaftar = true, pilihOtomatis = false)

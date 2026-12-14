@@ -3,7 +3,7 @@ package com.kyora.app.data
 import org.json.JSONObject
 
 /**
- * Konfigurasi yang dikirim pemilik aplikasi dari jauh (tabel `app_settings` di Supabase).
+ * Konfigurasi yang dikirim pemilik aplikasi dari jauh (tabel `app_settings` di server).
  *
  * Empat kunci yang dipakai — semuanya sudah didukung backend dan **hanya bisa diubah pemilik**:
  *

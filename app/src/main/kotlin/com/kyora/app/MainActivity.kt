@@ -93,8 +93,6 @@ import com.kyora.app.ui.screens.ListScreen
 import com.kyora.app.ui.screens.LoginScreen
 import com.kyora.app.ui.screens.MaintenanceScreen
 import com.kyora.app.ui.screens.OnboardingScreen
-import com.kyora.app.ui.screens.OwnerPanelScreen
-import com.kyora.app.ui.screens.PanelAdminScreen
 import com.kyora.app.ui.screens.PerluMasukUlangScreen
 import com.kyora.app.ui.screens.ProfileScreen
 import com.kyora.app.ui.screens.ProfileSettingsScreen
@@ -172,16 +170,11 @@ private object Routes {
     const val DETAIL = "detail/{slug}"
     const val WATCH = "watch/{slug}?comment={comment}"
     const val LOGIN = "login"
-    /** Panel pemilik — hanya bisa dibuka kalau email pengguna ada di `OWNER_EMAILS`. */
-    const val OWNER = "owner"
     /** Halaman pembelian Kyora Premium (paket, QRIS dinamis, upload bukti). */
     const val PREMIUM = "premium"
     const val KYRSTAL = "kyrstal"
     /** Panel Transaksi — khusus Developer Utama untuk verifikasi transaksi & monitoring Premium. */
     const val PANEL_TRX = "owner/panel-trx"
-
-    /** Panel admin (bukan Developer) — hanya berisi daftar pengguna. */
-    const val ADMIN_PANEL = "admin-panel"
     /** Pengaturan profil: ganti foto/ikon dan nama tampilan. */
     const val PROFILE_SETTINGS = "profile/settings"
     const val SETTINGS = "pengaturan"
@@ -841,7 +834,7 @@ private fun KyoraShell(
                 target.pesan.ifBlank { null },
             )
             PushRouter.JENIS_FEEDBACK -> nav.navigate(Routes.SYSTEM)
-            PushRouter.JENIS_PERMINTAAN -> nav.navigate(Routes.OWNER)
+            PushRouter.JENIS_PERMINTAAN -> Unit
             PushRouter.JENIS_PREMIUM -> nav.navigate(Routes.PANEL_TRX) { launchSingleTop = true }
         }
         PushRouter.kosongkan()
@@ -1043,9 +1036,7 @@ private fun KyoraShell(
                     onSearch = { nav.navigate(Routes.SEARCH) },
                     onRequireLogin = { nav.navigate(Routes.LOGIN) },
                     onSignedOut = onSignedOut,
-                    onOpenOwnerPanel = { nav.navigate(Routes.OWNER) },
                     onOpenPanelTransaksi = { nav.navigate(Routes.PANEL_TRX) },
-                    onOpenAdminPanel = { nav.navigate(Routes.ADMIN_PANEL) },
                     onOpenProfileSettings = { nav.navigate(Routes.SETTINGS) },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
                     onOpenPrivacy = { nav.navigate(Routes.PRIVACY) },
@@ -1064,17 +1055,6 @@ private fun KyoraShell(
                     friendRefreshKey = friendRefreshKey,
                     onOpenProfile = { id -> profileId = id },
                     terkunci = terkunci,
-                )
-            }
-
-            composable(Routes.ADMIN_PANEL) {
-                PanelAdminScreen(onBack = { nav.popBackStack() })
-            }
-
-            composable(Routes.OWNER) {
-                OwnerPanelScreen(
-                    onBack = { nav.popBackStack() },
-                    onOpenUpdate = onForceUpdate,
                 )
             }
 
@@ -1492,11 +1472,9 @@ private fun MainPagerScreen(
     onSearch: () -> Unit,
     onRequireLogin: () -> Unit,
     onSignedOut: () -> Unit,
-    onOpenOwnerPanel: () -> Unit,
     /** Membuka Panel Transaksi (khusus Developer Utama). */
     onOpenPanelTransaksi: () -> Unit,
     /** Membuka Panel Admin (khusus jenis akun admin; hanya berisi pengguna). */
-    onOpenAdminPanel: () -> Unit,
     onOpenProfileSettings: () -> Unit,
     /** Membuka formulir masukan — dipakai kartu "Kirim Masukan" di Profil. */
     onOpenFeedback: () -> Unit,
@@ -1573,9 +1551,7 @@ private fun MainPagerScreen(
                 reloadKey = libraryReload,
                 onRequireLogin = onRequireLogin,
                 onSignedOut = onSignedOut,
-                onOpenOwnerPanel = onOpenOwnerPanel,
                 onOpenPanelTransaksi = onOpenPanelTransaksi,
-                onOpenAdminPanel = onOpenAdminPanel,
                 onOpenProfileSettings = onOpenProfileSettings,
                 onOpenFeedback = onOpenFeedback,
                 onOpenPrivacy = onOpenPrivacy,
