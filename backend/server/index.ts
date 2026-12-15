@@ -1372,13 +1372,12 @@ const ENV_GIFT = {
   pribadiHari: angkaEnv("KYORA_GIFT_MAKS_HARI_PRIBADI", GIFT_MAKS_PRIBADI_HARI_BAWAAN, 1, 365),
   klaimHari: angkaEnv("KYORA_KLAIM_HARI", GIFT_BATAS_KLAIM_HARI, 1, 365),
   premiumMaksHari: angkaEnv("KYORA_PREMIUM_MAKS_HARI", PREMIUM_MAKS_HARI_BAWAAN, 0, 3650),
-  jendelaKlaimHari: angkaEnv("KYORA_JENDELA_KLAIM_HARI", GIFT_JENDELA_BAWAAN, 1, GIFT_JENDELA_MAKS),
 };
 /**
  * Batas gift yang bisa diatur dari Panel (menu Premium & Gift → Limit & Reset), disimpan di
  * `app_settings.gift_limits`. Semua kunci opsional; data lama tetap jalan dengan bawaan.
  *  (Gift pribadi tidak punya batas sendiri: yang dihitung batas harian PENERIMA, `klaim_hari`.)
- *  • `jendela_gift_hari`          — panjang jendela limit gift (pribadi + giveaway), 1–30 hari.
+ *  • `jendela_gift_hari`          — panjang jendela SEMUA limit (gift, giveaway, klaim), 1–30 hari.
  *  • `gift_maks_hari_chat_global` — total hari Premium giveaway per pemberi per jendela di Chat
  *                                   Global. Bawaan 30.
  *  • `gift_maks_hari_komentar`    — total hari Premium giveaway per pemberi per jendela di
@@ -1389,7 +1388,6 @@ const ENV_GIFT = {
  *  • `premium_maks_hari`           — klaim ditutup bila sisa Premium penerima sudah ≥ angka ini
  *                                   (HARI). 0 = nonaktif. Bawaan 60. Klaim hanya mengisi sampai angka ini.
  *  • `reset_jam`                  — jam reset SEMUA jendela limit, 0–23 WIB (UTC+7). Bawaan 6.
- *  • `jendela_klaim_hari`         — panjang jendela limit klaim, 1–30 hari. Bawaan 1.
  */
 interface BatasGift {
   giftMaksHariChatGlobal: number;
@@ -1438,13 +1436,14 @@ async function batasGift(): Promise<BatasGift> {
     // 0 sah dan berarti "tanpa batas sisa Premium".
     premiumMaksHari: angkaKisaran(v.premium_maks_hari, ENV_GIFT.premiumMaksHari, 0, 3650),
     resetJam: angkaKisaran(v.reset_jam, ENV_GIFT.resetJam, 0, 23),
-    jendelaKlaimHari: angkaKisaran(
-      v.jendela_klaim_hari,
-      ENV_GIFT.jendelaKlaimHari,
+    jendelaGiftHari: angkaKisaran(
+      v.jendela_gift_hari,
+      ENV_GIFT.jendelaGiftHari,
       1,
       GIFT_JENDELA_MAKS,
     ),
-    jendelaGiftHari: angkaKisaran(
+    // Satu hitungan ulang untuk gift DAN klaim (tidak ada setelan terpisah lagi).
+    jendelaKlaimHari: angkaKisaran(
       v.jendela_gift_hari,
       ENV_GIFT.jendelaGiftHari,
       1,

@@ -911,7 +911,7 @@ for p in d.get("packages", []):
 # Satu menu untuk SEMUA jendela: gift ke user yang sama, giveaway Chat Global, giveaway Komentar,
 # dan klaim. `reset_jam` (WIB) berlaku untuk semuanya.
 limit_gift() {
-  local r v jg ph gc kk kh jk rj km baru
+  local r v jg ph gc kk kh rj km baru
   while true; do
     r="$(api GET /settings)" || return 1
     v="$(printf '%s' "$r" | python3 -I -c 'import json,sys
@@ -923,21 +923,20 @@ def n(k,b,mn,mx):
 print(n("jendela_gift_hari",1,1,30),
       n("pribadi_hari",30,1,365),n("gift_maks_hari_chat_global",30,1,365),
       n("gift_maks_hari_komentar",30,1,365),n("klaim_hari",30,1,365),
-      n("jendela_klaim_hari",1,1,30),n("reset_jam",6,0,23),n("premium_maks_hari",60,0,3650))')" || return 1
-    read -r jg ph gc kk kh jk rj km <<< "$v"
+      n("reset_jam",6,0,23),n("premium_maks_hari",60,0,3650))')" || return 1
+    read -r jg ph gc kk kh rj km <<< "$v"
     local rjt; rjt="$(printf '%02d.00' "$rj")"
     pilih "$(printf 'Limit & Reset — batas gift & klaim\n  Angka di kanan = nilai sekarang · reset %02d.00 WIB' "$rj")" \
-        "Hitungan gift diulang tiap · ${jg} hari" \
+        "Hitungan limit diulang tiap · ${jg} hari" \
         "Maksimal per 1 kiriman · ${ph} hari" \
         "Batas gift di Chat Global · ${gc} hari" \
         "Batas gift di Komentar · ${kk} hari" \
         "Batas klaim per akun · ${kh} hari" \
-        "Hitungan klaim diulang tiap · ${jk} hari" \
         "Jam reset harian · ${rjt} WIB" \
         "Klaim ditutup bila Premium ≥ · $([ "$km" -eq 0 ] && echo nonaktif || echo "$km hari")" \
         "Lihat jam reset berikutnya" || return 0
     case "$PILIH" in
-      0) tanya_angka baru "Hitungan gift diulang tiap berapa hari" "1 = batas kembali penuh setiap hari. 7 = batas kembali penuh tiap 7 hari." 1 30 || { jeda; continue; }
+      0) tanya_angka baru "Hitungan limit diulang tiap berapa hari" "Berlaku untuk gift DAN klaim. 1 = batas kembali penuh setiap hari. 7 = tiap 7 hari." 1 30 || { jeda; continue; }
          setelan gift_limits "jendela_gift_hari:=$baru" ;;
       1) tanya_angka baru "Maksimal hari dalam SATU gift pribadi" "Batas per satu kiriman. Penerima juga dibatasi batas klaim harian (di bawah)." 1 365 || { jeda; continue; }
          setelan gift_limits "pribadi_hari:=$baru" ;;
@@ -947,14 +946,12 @@ print(n("jendela_gift_hari",1,1,30),
          setelan gift_limits "gift_maks_hari_komentar:=$baru" ;;
       4) tanya_angka baru "Batas klaim per akun" "Paling banyak hari Premium yang boleh diterima satu akun per hitungan." 1 365 || { jeda; continue; }
          setelan gift_limits "klaim_hari:=$baru" ;;
-      5) tanya_angka baru "Hitungan klaim diulang tiap berapa hari" "1 = jatah klaim kembali penuh setiap hari." 1 30 || { jeda; continue; }
-         setelan gift_limits "jendela_klaim_hari:=$baru" ;;
-      6) tanya_angka baru "Jam reset harian (WIB)" "Berlaku untuk semua batas di atas. 6 = pukul 06.00 WIB." 0 23 || { jeda; continue; }
+      5) tanya_angka baru "Jam reset harian (WIB)" "Berlaku untuk semua batas di atas. 6 = pukul 06.00 WIB." 0 23 || { jeda; continue; }
          setelan gift_limits "reset_jam:=$baru" ;;
-      7) tanya_angka baru "Klaim ditutup bila sisa Premium mencapai (hari)" "Misal 60: yang masih punya Premium 60 hari ke atas tidak bisa klaim; di bawah itu klaim hanya mengisi sampai 60 hari. 0 = tidak pernah ditutup." 0 3650 || { jeda; continue; }
+      6) tanya_angka baru "Klaim ditutup bila sisa Premium mencapai (hari)" "Misal 60: yang masih punya Premium 60 hari ke atas tidak bisa klaim; di bawah itu klaim hanya mengisi sampai 60 hari. 0 = tidak pernah ditutup." 0 3650 || { jeda; continue; }
          setelan gift_limits "premium_maks_hari:=$baru" ;;
-      8) python3 -I -c 'import sys,datetime as dt
-rj,jg,jk,gc,kk,kh,ph,km=map(int,sys.argv[1:9])
+      7) python3 -I -c 'import sys,datetime as dt
+rj,jg,gc,kk,kh,ph,km=map(int,sys.argv[1:8])
 tz=dt.timezone(dt.timedelta(hours=7))
 ms=int(dt.datetime.now(tz=tz).timestamp()*1000)
 def fmt(t): return dt.datetime.fromtimestamp(t/1000,tz).strftime("%d-%m-%Y jam %H.%M WIB")
@@ -963,13 +960,13 @@ print("    Gift pribadi    : penerima maks %d hari per hitungan klaim (batas kla
 print("    1 gift pribadi  : maks %d hari" % ph)
 print("    Chat Global     : maks %d hari, hitungan diulang tiap %d hari" % (gc, jg))
 print("    Komentar        : maks %d hari, hitungan diulang tiap %d hari" % (kk, jg))
-print("    Klaim           : maks %d hari, hitungan diulang tiap %d hari" % (kh, jk))
+print("    Klaim           : maks %d hari, hitungan diulang tiap %d hari" % (kh, jg))
 print("    Klaim ditutup   : %s" % ("tidak pernah" if km == 0 else "bila sisa Premium %d hari atau lebih" % km))
-for nama,n in (("Gift ",jg),("Klaim",jk)):
+for nama,n in (("Limit",jg),):
     blok=n*86400000
     geser=(7-rj)*3600000
     start=((ms+geser)//blok)*blok-geser
-    print("    %s: sekarang dihitung sejak %s, penuh lagi %s" % (nama,fmt(start),fmt(start+blok)))' "$rj" "$jg" "$jk" "$gc" "$kk" "$kh" "$ph" "$km" ;;
+    print("    %s: sekarang dihitung sejak %s, penuh lagi %s" % (nama,fmt(start),fmt(start+blok)))' "$rj" "$jg" "$gc" "$kk" "$kh" "$ph" "$km" ;;
     esac
     jeda
   done

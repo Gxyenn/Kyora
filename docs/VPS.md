@@ -107,12 +107,11 @@ bukan jumlah kiriman.
 
 | Setelan Panel (`app_settings.gift_limits`) | Env VPS | Bawaan | Arti |
 |---|---|---|---|
-| `jendela_gift_hari` | `KYORA_GIFT_JENDELA_HARI` | 1 | Panjang jendela limit gift (1–30 hari) |
+| `jendela_gift_hari` | `KYORA_GIFT_JENDELA_HARI` | 1 | Panjang hitungan ulang SEMUA limit: gift, giveaway, klaim (1–30 hari) |
 | `pribadi_hari` | `KYORA_GIFT_MAKS_HARI_PRIBADI` | 30 | Maks hari dalam **satu** gift pribadi |
 | `gift_maks_hari_chat_global` | `KYORA_GIFT_MAKS_HARI_CHAT_GLOBAL` | 30 | Total hari giveaway per pemberi per jendela di **Chat Global** |
 | `gift_maks_hari_komentar` | `KYORA_GIFT_MAKS_HARI_KOMENTAR` | 30 | Total hari giveaway per pemberi per jendela di **Komentar** |
 | `klaim_hari` | `KYORA_KLAIM_HARI` | 30 | Maks hari yang boleh **diterima** satu akun per jendela klaim |
-| `jendela_klaim_hari` | `KYORA_JENDELA_KLAIM_HARI` | 1 | Panjang jendela limit klaim (1–30 hari) |
 | `premium_maks_hari` | `KYORA_PREMIUM_MAKS_HARI` | 60 | Klaim ditutup bila sisa Premium penerima **≥ N hari**; `0` = nonaktif |
 | `reset_jam` | `KYORA_JAM_RESET` | 6 | Jam reset **semua** jendela, 0–23 WIB |
 
@@ -147,7 +146,7 @@ Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.en
 ```bash
 ./start.sh --jam-reset 6 --jendela-gift 1 \
            --gift-chat-global 30 --gift-komentar 30 \
-           --klaim-hari 30 --jendela-klaim 1 --premium-maks-hari 60
+           --klaim-hari 30 --premium-maks-hari 60
 ```
 
 Backend dinyalakan ulang otomatis bila server sudah terpasang. Migrasi database:
@@ -165,7 +164,7 @@ belum ada** — nilai dari Panel atau hasil edit manual tidak pernah ditimpa:
 
 Bawaannya: `reset_jam 6`, `jendela_gift_hari 1`, 
 `gift_maks_hari_chat_global 30`, `gift_maks_hari_komentar 30`, `pribadi_hari 30`,
-`klaim_hari 30`, `jendela_klaim_hari 1`, `premium_maks_hari 60`.
+`klaim_hari 30`, `premium_maks_hari 60`.
 
 ## Memperbarui server
 
