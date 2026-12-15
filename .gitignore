@@ -30,3 +30,6 @@ Thumbs.db
 # Sesi Kotlin/Gradle lokal
 .kotlin/
 build/
+
+# Log penjaga sqld (vps/sehat-sqld.sh)
+vps/sehat-sqld.log

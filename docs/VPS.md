@@ -162,14 +162,47 @@ Bawaannya: `reset_jam 6`, `jendela_gift_hari 1`, `gift_maks_hari_per_user 30`,
 ## Memperbarui server
 
 ```bash
-./start.sh --update      # git pull --ff-only, lalu bangun ulang backend
+./start.sh --update      # git pull --ff-only, bangun ulang backend, periksa sqld
 ```
 
 - `vps/.env` tidak di-commit, jadi setelan rahasia tidak tersentuh.
 - Bila ada perubahan lokal pada berkas yang juga berubah di GitHub, perubahan itu disimpan ke
   `git stash` lebih dulu (bisa dipulihkan dengan `git stash pop`) supaya pull tidak gagal.
-- Setelah update, jalankan sekali `cd vps && ./migrasi.sh` untuk migrasi database baru, lalu
-  nyalakan ulang backend. Kalau Chat Global atau gift error setelah pull, urutan ini yang benar:
-  `./start.sh --update` → `cd vps && ./migrasi.sh` → `cd .. && ./start.sh --update` (atau
-  `cd vps && sudo docker compose up -d --build kyora`) → cek log
-  `cd vps && sudo docker compose logs --tail=80 kyora`.
+- Setelah update, jalankan sekali `cd vps && ./migrasi.sh` untuk migrasi database baru.
+
+## sqld macet — chat/komentar/gift error 429
+
+Gejala di aplikasi: daftar Chat, Chat Global, komentar, atau gift menampilkan
+
+```
+sqld HTTP 429: {"error":"Timed out while opening database connection"}
+```
+
+Ini **bukan** masalah data atau kolom yang hilang, melainkan bug write-lock pada sqld 0.24.33
+(libsql issue #2286): beberapa penulis bersamaan + checkpoint otomatis bisa meninggalkan kunci
+tulis di koneksi yang sudah menutup stream. Sejak itu semua tulis membeku — baca dan `/health`
+tetap menjawab 200, jadi Docker tidak menyalakan ulang sendiri — lalu koneksi menumpuk sampai
+setiap permintaan dijawab 429. Membangun ulang backend tidak memperbaikinya.
+
+Penanganan (urutan):
+
+```bash
+cd vps && sudo docker compose restart sqld     # langsung pulih, data aman
+cd .. && ./start.sh --sehat-sqld               # periksa dengan tulis sungguhan
+```
+
+Penangkal yang sudah terpasang di repo:
+
+| Lapis | Yang dilakukan |
+|---|---|
+| `vps/docker-compose.yml` | Tag image **dikunci** `v0.24.33` (bukan `:latest`), `SQLD_CHECKPOINT_INTERVAL_S=60` mengganti checkpoint berbasis frame (pemicu bug) dengan berbasis waktu |
+| `backend/server/turso.ts` | Pipeline **tulis diserialkan** (satu penulis pada satu waktu) dan 429/5xx yang jelas belum commit dicoba ulang dengan jeda — aplikasi tidak lagi melihat error mentah |
+| `vps/sehat-sqld.sh` | Memeriksa dengan `BEGIN IMMEDIATE` + `ROLLBACK` (bukan `/health`), lalu restart sqld otomatis bila tulis macet; sekaligus `wal_checkpoint(TRUNCATE)` |
+
+Pasang pemeriksa berkala di crontab host (tiap 5 menit), supaya macet berikutnya pulih sendiri:
+
+```bash
+( crontab -l 2>/dev/null; echo '*/5 * * * * bash '"$PWD"'/vps/sehat-sqld.sh >/dev/null 2>&1' ) | crontab -
+```
+
+Log: `vps/sehat-sqld.log` (tidak di-commit).

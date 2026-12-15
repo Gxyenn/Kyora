@@ -39,10 +39,20 @@ services:
         condition: service_healthy
 
   sqld:
-    image: ghcr.io/tursodatabase/libsql-server:latest
+    # Versi DIKUNCI (bukan :latest) supaya `docker compose pull` tidak mengganti sqld diam-diam.
+    # sqld 0.24.33 punya bug write-lock yang membuat tulisan macet permanen lalu seluruh
+    # permintaan dijawab 429 "Timed out while opening database connection" (libsql issue #2286).
+    # Bila ingin menaikkan versi, ganti tag di sini dengan sengaja, lalu jalankan
+    # `bash sehat-sqld.sh` setelahnya. Jangan pakai :latest.
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.33
     restart: unless-stopped
     environment:
       SQLD_NODE: primary
+      # Checkpoint otomatis berbasis frame (bawaan SQLite) adalah PEMICU bug di atas: checkpoint
+      # ikut antre di antara penulis lalu meninggalkan kunci tulis di koneksi yang sudah menutup
+      # stream. Diganti checkpoint berbasis waktu: 60 detik sekali, bukan 1000 frame sekali.
+      # WAL tidak membengkak dan antrean tulis tidak diperebutkan tiap commit.
+      SQLD_CHECKPOINT_INTERVAL_S: "60"
     volumes:
       - sqldata:/var/lib/sqld
 

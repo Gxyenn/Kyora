@@ -275,31 +275,87 @@ export function buatsqld(opsi: {
 }) {
   const alamat = opsi.url.trim().replace(/^libsql:\/\//, "https://").replace(/\/+$/, "");
 
+  /**
+   * sqld 0.24.33 punya bug write-lock yang sudah dikenal (libsql issue #2286): bila beberapa
+   * penulis berjalan bersamaan dan sebuah checkpoint otomatis ikut mengantre, kunci tulis bisa
+   * tertinggal di koneksi yang sudah menyerah. Sejak itu SEMUA tulis membeku selamanya (baca
+   * masih jalan), sqld memutar CPU, dan akhirnya semua koneksi penuh sehingga setiap permintaan
+   * dijawab `429 Timed out while opening database connection`. Aplikasi hanya melihat 429 itu.
+   *
+   * Dua penangkal di sisi klien:
+   *  1. Satu pipeline TULIS dalam satu waktu (penulis diserialkan) — pemicu utamanya hilang.
+   *  2. Coba ulang dengan jeda untuk 429 / 5xx yang jelas belum commit.
+   * Penangkal di sisi server ada di `vps/docker-compose.yml` (+ `vps/sehat-sqld.sh`).
+   */
+  const BATAS_COBA = 4;
+  const POLA_TULIS = /^\s*(insert|update|delete|replace|alter|create|drop)\b/i;
+  const menulis = (daftar: Pernyataan[]) => daftar.some((p) => POLA_TULIS.test(p.sql));
+  const tidur = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  let antrean: Promise<unknown> = Promise.resolve();
+  function sendirian<T>(kerja: () => Promise<T>): Promise<T> {
+    const giliran = antrean.then(kerja, kerja);
+    antrean = giliran.catch(() => {}); // antrean tidak boleh putus karena satu kegagalan
+    return giliran;
+  }
+
+  /** Galat yang aman diulang: koneksi tidak pernah terbuka atau transaksi ditolak, jadi belum
+   *  ada yang commit dan pengulangan tidak menggandakan data. */
+  function bolehUlang(status: number, isi: string): boolean {
+    if (status === 429) return true;
+    return status >= 500 &&
+      /Timed out while opening|DbCreateTimeout|database is locked|SQLITE_BUSY|no transaction is active/i
+        .test(isi);
+  }
+
+  function pesanGalat(status: number, isi: string): string {
+    if (status === 429 || /Timed out while opening|DbCreateTimeout/i.test(isi)) {
+      return "sqld HTTP 429: database sedang sibuk. Coba lagi sesaat lagi " +
+        "(bila menetap: bash vps/sehat-sqld.sh)";
+    }
+    return `sqld HTTP ${status}: ${isi.slice(0, 300)}`;
+  }
+
   async function jalankan(daftar: Pernyataan[]): Promise<Baris[][]> {
-    const res = await fetch(`${alamat}/v2/pipeline`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${opsi.token.trim()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        requests: [
-          ...daftar.map((p) => ({
-            type: "execute",
-            stmt: {
-              sql: p.sql,
-              args: (p.args ?? []).map((a) =>
-                a === null
-                  ? { type: "null" }
-                  : typeof a === "number"
-                  ? { type: "integer", value: String(a) }
-                  : { type: "text", value: String(a) }
-              ),
-            },
-          })),
-          { type: "close" },
-        ],
-      }),
+    const body = JSON.stringify({
+      requests: [
+        ...daftar.map((p) => ({
+          type: "execute",
+          stmt: {
+            sql: p.sql,
+            args: (p.args ?? []).map((a) =>
+              a === null
+                ? { type: "null" }
+                : typeof a === "number"
+                ? { type: "integer", value: String(a) }
+                : { type: "text", value: String(a) }
+            ),
+          },
+        })),
+        { type: "close" },
+      ],
     });
-    if (!res.ok) throw new Error(`sqld HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    const data = await res.json();
+
+    const kirim = async () => {
+      for (let coba = 1;; coba++) {
+        const res = await fetch(`${alamat}/v2/pipeline`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${opsi.token.trim()}`,
+            "Content-Type": "application/json",
+          },
+          body,
+        });
+        if (res.ok) return await res.json();
+        const isi = (await res.text()).slice(0, 300);
+        if (coba >= BATAS_COBA || !bolehUlang(res.status, isi)) {
+          throw new Error(pesanGalat(res.status, isi));
+        }
+        await tidur(200 * 2 ** (coba - 1) + Math.floor(Math.random() * 150));
+      }
+    };
+
+    const data = menulis(daftar) ? await sendirian(kirim) : await kirim();
     return daftar.map((_, i) => {
       const r = data.results?.[i];
       if (r?.type !== "ok") throw new Error(`sqld: ${r?.error?.message ?? "jawaban tidak dikenal"}`);

@@ -27,6 +27,9 @@
 #  Memperbarui server dari GitHub (aman untuk .env yang tidak di-commit):
 #      ./start.sh --update      git pull --ff-only; bila ada perubahan lokal yang
 #                               bentrok, perubahan itu di-stash dulu lalu dilaporkan.
+#
+#  Kesehatan sqld (chat/komentar/gift error 429 "Timed out while opening database connection"):
+#      ./start.sh --sehat-sqld   periksa tulis ke sqld; nyalakan ulang bila macet
 # =============================================================================
 set -o pipefail
 
@@ -186,6 +189,8 @@ perbarui() {
     else
       echo "  Peringatan: build ulang gagal; cek: cd vps && sudo docker compose logs --tail=80 kyora" >&2
     fi
+    echo "  Memeriksa kesehatan sqld (chat/komentar/gift)…"
+    bash "$VPS/sehat-sqld.sh" || echo "  sqld belum sehat; lihat $VPS/sehat-sqld.log" >&2
     echo "  Sekali saja setelah update: cd vps && ./migrasi.sh (menerapkan migrasi database baru)."
   fi
   return 0
@@ -399,6 +404,8 @@ while [ $# -gt 0 ]; do
       exit 0 ;;
     --update|--perbarui)
       perbarui; exit $? ;;
+    --sehat-sqld)
+      bash "$VPS/sehat-sqld.sh" "${@}"; exit $? ;;
     --jam-reset|--jendela-gift|--gift-maks-hari|--gift-chat-global|--gift-komentar|\
     --klaim-maks-jam|--klaim-hari|--jendela-klaim|--gift-maks-hari-pribadi)
       [ $# -gt 0 ] || { echo "  $a butuh angka." >&2; exit 1; }
