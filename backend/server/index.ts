@@ -1328,27 +1328,58 @@ const GIFT_MAKS_ORANG = 100;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
 const GIFT_BERLAKU_HARI = 7;
 /**
- * Batas klaim HARIAN: satu akun maksimal menerima 30 hari Premium per jendela reset harian
- * (mulai ulang tiap pukul 06.00 WIB) lewat klaim giveaway + gift langsung. Gift yang diterima ikut
- * dihitung: kalau jatahnya sudah terpakai, klaim berikutnya (termasuk dari pemberi yang sama)
- * ditolak sampai reset harian, tidak peduli berapa sisa Premium-nya.
+ * Batas klaim: satu akun maksimal menerima 30 hari Premium per jendela klaim (bawaan 1 hari)
+ * lewat klaim giveaway + gift langsung. Gift yang diterima ikut dihitung: kalau jatahnya sudah
+ * terpakai, klaim berikutnya (termasuk dari pemberi yang sama) ditolak sampai jendela berikutnya,
+ * tidak peduli berapa sisa Premium-nya. Jam reset & panjang jendela diatur dari Panel.
  */
 const GIFT_BATAS_KLAIM_HARI = 30;
-/** Gift pribadi: maks kiriman ke user yang sama per jendela reset harian. */
+/** Gift pribadi: maks kiriman ke user yang sama per jendela gift pribadi (bawaan 1 hari). */
 const GIFT_MAKS_PRIBADI_PER_USER = 3;
+/** Jam reset bawaan (WIB) bila `reset_jam` belum diatur di Panel. */
+const GIFT_JAM_RESET_BAWAAN = 6;
+/** Panjang jendela bawaan (hari) bila `jendela_klaim_hari` / `jendela_pribadi_hari` kosong. */
+const GIFT_JENDELA_BAWAAN = 1;
+/** Panjang jendela maksimum yang masuk akal (hari). */
+const GIFT_JENDELA_MAKS = 30;
 /**
- * Batas gift yang bisa diatur dari Panel (menu Premium & Gift → Limit harian gift), disimpan di
- * `app_settings.gift_limits`. Bawaan = nilai lama: 3x, 30 hari, 30 hari.
- *  • `pribadi_per_user`  — maks kiriman gift pribadi ke user yang SAMA per jendela reset harian.
- *  • `pribadi_hari`      — maks hari Premium dalam SATU gift pribadi.
- *  • `klaim_hari`        — maks hari Premium yang boleh diterima satu akun per jendela reset
- *                          (klaim giveaway + gift langsung).
+ * Batas gift yang bisa diatur dari Panel (menu Premium & Gift → Limit gift), disimpan di
+ * `app_settings.gift_limits`. Semua kunci opsional; data lama tetap jalan dengan bawaan.
+ *  • `pribadi_per_user`    — maks kiriman gift pribadi ke user yang SAMA per jendela gift pribadi.
+ *  • `pribadi_hari`        — maks hari Premium dalam SATU gift pribadi.
+ *  • `klaim_hari`          — maks hari Premium yang boleh diterima satu akun per jendela klaim
+ *                            (klaim giveaway + gift langsung).
+ *  • `reset_jam`           — jam reset jendela, 0–23 WIB (UTC+7). Bawaan 6.
+ *  • `jendela_klaim_hari`  — panjang jendela limit klaim, 1–30 hari. Bawaan 1.
+ *  • `jendela_pribadi_hari`— panjang jendela limit gift pribadi, 1–30 hari. Bawaan 1.
  */
-interface BatasGift { pribadiPerUser: number; pribadiHari: number; klaimHari: number }
+interface BatasGift {
+  pribadiPerUser: number;
+  pribadiHari: number;
+  klaimHari: number;
+  resetJam: number;
+  jendelaKlaimHari: number;
+  jendelaPribadiHari: number;
+}
 let cacheBatasGift: { at: number; nilai: BatasGift } | null = null;
+/**
+ * Angka setelan yang aman: bukan angka / di luar `min`–`maks` jatuh ke `bawaan` (tidak pernah crash).
+ * Untuk limit jumlah, 0 TIDAK dianggap "tanpa batas" karena itu akan membuka penyalahgunaan —
+ * nilai 0 dianggap tidak sah dan memakai bawaan.
+ */
 function angkaBatas(v: unknown, bawaan: number, maks: number): number {
+  // Hanya angka / teks angka yang diterima; null, boolean, objek, dan teks kosong → bawaan.
+  if (typeof v !== "number" && typeof v !== "string") return bawaan;
+  if (typeof v === "string" && v.trim() === "") return bawaan;
   const n = Math.floor(Number(v));
   return Number.isFinite(n) && n >= 1 ? Math.min(n, maks) : bawaan;
+}
+/** Sama seperti `angkaBatas`, tetapi rentangnya tegas: di luar `min`–`maks` → `bawaan`. */
+function angkaKisaran(v: unknown, bawaan: number, min: number, maks: number): number {
+  if (typeof v !== "number" && typeof v !== "string") return bawaan;
+  if (typeof v === "string" && v.trim() === "") return bawaan;
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= min && n <= maks ? n : bawaan;
 }
 async function batasGift(): Promise<BatasGift> {
   if (cacheBatasGift && Date.now() - cacheBatasGift.at < 15_000) return cacheBatasGift.nilai;
@@ -1363,17 +1394,38 @@ async function batasGift(): Promise<BatasGift> {
     pribadiPerUser: angkaBatas(v.pribadi_per_user, GIFT_MAKS_PRIBADI_PER_USER, 100),
     pribadiHari: angkaBatas(v.pribadi_hari, GIFT_MAKS_HARI, 365),
     klaimHari: angkaBatas(v.klaim_hari, GIFT_BATAS_KLAIM_HARI, 365),
+    resetJam: angkaKisaran(v.reset_jam, GIFT_JAM_RESET_BAWAAN, 0, 23),
+    jendelaKlaimHari: angkaKisaran(v.jendela_klaim_hari, GIFT_JENDELA_BAWAAN, 1, GIFT_JENDELA_MAKS),
+    jendelaPribadiHari: angkaKisaran(v.jendela_pribadi_hari, GIFT_JENDELA_BAWAAN, 1, GIFT_JENDELA_MAKS),
   };
   cacheBatasGift = { at: Date.now(), nilai };
   return nilai;
 }
-/** Jam reset batas harian gift, waktu WIB (UTC+7). */
-const GIFT_JAM_RESET_WIB = 6;
-/** Awal jendela harian yang sedang berjalan: pukul 06.00 WIB terakhir. */
-function awalHariGift(sekarang = Date.now()): string {
-  const geser = (7 - GIFT_JAM_RESET_WIB) * 3_600_000;
-  const hari = 86_400_000;
-  return new Date(Math.floor((sekarang + geser) / hari) * hari - geser).toISOString();
+const HARI_MS = 86_400_000;
+/**
+ * Awal blok jendela `jendelaHari` hari yang sedang berjalan, dengan jam reset `resetJam` WIB
+ * (UTC+7). Jangkar blok dihitung dari epoch (bukan dari waktu pemanggilan) supaya jendela tidak
+ * bergeser tiap kali fungsi dipanggil. Untuk N=1 hasilnya sama persis dengan perilaku lama.
+ */
+function awalJendelaGift(jendelaHari: number, resetJam: number, sekarang = Date.now()): string {
+  const n = angkaKisaran(jendelaHari, GIFT_JENDELA_BAWAAN, 1, GIFT_JENDELA_MAKS);
+  const jam = angkaKisaran(resetJam, GIFT_JAM_RESET_BAWAAN, 0, 23);
+  const geser = (7 - jam) * 3_600_000;
+  const blok = n * HARI_MS;
+  return new Date(Math.floor((sekarang + geser) / blok) * blok - geser).toISOString();
+}
+/** Awal jendela limit klaim yang sedang berjalan (klaim giveaway + gift langsung). */
+function awalJendelaKlaim(batas: BatasGift, sekarang = Date.now()): string {
+  return awalJendelaGift(batas.jendelaKlaimHari, batas.resetJam, sekarang);
+}
+/** Awal jendela limit gift pribadi ke user yang sama. */
+function awalJendelaPribadi(batas: BatasGift, sekarang = Date.now()): string {
+  return awalJendelaGift(batas.jendelaPribadiHari, batas.resetJam, sekarang);
+}
+/** Teks reset untuk pesan pengguna: "jam 08.00 WIB" atau "setiap 3 hari pada 08.00 WIB". */
+function teksResetGift(batas: BatasGift, jendelaHari: number): string {
+  const jam = `${String(batas.resetJam).padStart(2, "0")}.00 WIB`;
+  return jendelaHari <= 1 ? `jam ${jam}` : `setiap ${jendelaHari} hari pada ${jam}`;
 }
 const POLA_GIFT = "#gift ";
 /** Apakah nilai `premium_until` (ISO/timestamp) masih di masa depan. Dikirim ke aplikasi sebagai `premium_aktif`. */
@@ -1759,24 +1811,27 @@ async function buatGift(
   pesan = "",
   jedaDetik = 0,
 ): Promise<{ id: string } | { galat: string }> {
-  // Gift pribadi: maks 3x ke user yang sama per reset harian (giveaway tidak kena batas ini).
+  // Gift pribadi: maks X kiriman ke user yang sama per jendela gift pribadi (giveaway tidak kena).
   const batas = await batasGift();
   if (ke) {
     const [pakai] = await tursoWajib().sql([{
       sql: "SELECT COUNT(*) AS n FROM premium_gifts WHERE from_id = ? AND to_id = ? AND created_at >= ?",
-      args: [dari, ke, awalHariGift()],
+      args: [dari, ke, awalJendelaPribadi(batas)],
     }]);
     if (Number(pakai[0]?.n ?? 0) >= batas.pribadiPerUser) {
-      return { galat: `Maksimal ${batas.pribadiPerUser}x gift ke user yang sama. Tunggu reset jam 06.00 WIB!` };
+      return {
+        galat: `Sabar ya — maksimal ${batas.pribadiPerUser}x gift ke user yang sama. ` +
+          `Jatah penuh lagi ${teksResetGift(batas, batas.jendelaPribadiHari)}.`,
+      };
     }
     if (hari > batas.pribadiHari) {
       return { galat: `Gift pribadi maksimal ${batas.pribadiHari} hari per gift.` };
     }
   }
   // Yang keluar dari saldo pemberi = hari yang dibagikan + potongan (0,5 hari per 1 hari, dibulatkan ke atas).
-  // Giveaway: satu slot tidak boleh melebihi batas klaim harian, kalau tidak tidak akan ada yang bisa mengklaimnya.
+  // Giveaway: satu slot tidak boleh melebihi batas klaim, kalau tidak tidak akan ada yang bisa mengklaimnya.
   if (!ke && hari > batas.klaimHari) {
-    return { galat: `Giveaway maksimal ${batas.klaimHari} hari per orang (batas klaim harian).` };
+    return { galat: `Giveaway maksimal ${batas.klaimHari} hari per orang (batas klaim).` };
   }
   const dibagikan = hari * orang;
   const butuhHari = dibagikan + potonganGiftHari(dibagikan);
@@ -1820,13 +1875,13 @@ async function buatGift(
 }
 
 /**
- * Total hari Premium yang sudah diterima akun ini dalam jendela reset harian terakhir: klaim giveaway
- * (`premium_gift_claims`) ditambah gift langsung (`to_id`). Klaim yang digagalkan dihapus barisnya,
- * jadi tidak ikut terhitung.
+ * Total hari Premium yang sudah diterima akun ini dalam jendela klaim yang sedang berjalan: klaim
+ * giveaway (`premium_gift_claims`) ditambah gift langsung (`to_id`). Klaim yang digagalkan dihapus
+ * barisnya, jadi tidak ikut terhitung.
  */
-async function hariDiterimaHariIni(userId: string): Promise<number> {
+async function hariDiterimaHariIni(userId: string, batas?: BatasGift): Promise<number> {
   if (!userId) return 0;
-  const sejak = awalHariGift();
+  const sejak = awalJendelaKlaim(batas ?? await batasGift());
   const [klaim, langsung] = await tursoWajib().sql([
     {
       sql: `SELECT COALESCE(SUM(g.days), 0) AS n
@@ -1842,9 +1897,10 @@ async function hariDiterimaHariIni(userId: string): Promise<number> {
   return Number(klaim[0]?.n ?? 0) + Number(langsung[0]?.n ?? 0);
 }
 
-/** Sisa jatah klaim hari ini (hari Premium); penuh lagi tiap pukul 06.00 WIB. */
-async function sisaJatahHariIni(userId: string): Promise<number> {
-  return Math.max(0, (await batasGift()).klaimHari - await hariDiterimaHariIni(userId));
+/** Sisa jatah klaim (hari Premium) pada jendela klaim yang berjalan; penuh lagi saat reset. */
+async function sisaJatahHariIni(userId: string, batas?: BatasGift): Promise<number> {
+  const b = batas ?? await batasGift();
+  return Math.max(0, b.klaimHari - await hariDiterimaHariIni(userId, b));
 }
 
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
@@ -1865,13 +1921,20 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   if (Number(g.claimed) >= Number(g.slots)) return { galat: "Kuota giveaway sudah habis" };
   if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
-  // Sisa Premium yang dimiliki tidak berpengaruh; yang dihitung hanya jatah harian.
-  const sisa = await sisaJatahHariIni(userId);
+  // Sisa Premium yang dimiliki tidak berpengaruh; yang dihitung hanya jatah pada jendela klaim.
+  const batas = await batasGift();
+  const sisa = await sisaJatahHariIni(userId, batas);
   if (sisa <= 0) {
-    return { galat: `Batas klaim harian ${(await batasGift()).klaimHari} hari tercapai! Coba lagi setelah jam 06.00 WIB.` };
+    return {
+      galat: `Sabar ya — batas klaim ${batas.klaimHari} hari Premium sudah tercapai. ` +
+        `Jatah penuh lagi ${teksResetGift(batas, batas.jendelaKlaimHari)}.`,
+    };
   }
   if (Number(g.days) > sisa) {
-    return { galat: `Sisa jatah klaimmu ${sisa} hari, gift ini ${Number(g.days)} hari. Jatah penuh lagi jam 06.00 WIB.` };
+    return {
+      galat: `Sisa jatah klaimmu ${sisa} hari, gift ini ${Number(g.days)} hari. ` +
+        `Jatah penuh lagi ${teksResetGift(batas, batas.jendelaKlaimHari)}.`,
+    };
   }
 
   // 1) Catat klaim (kunci utama menolak klaim ganda), 2) ambil satu slot bila masih ada.
