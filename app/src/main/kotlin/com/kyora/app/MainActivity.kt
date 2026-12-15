@@ -129,6 +129,36 @@ class MainActivity : ComponentActivity() {
                 KyoraApp()
             }
         }
+        pakaiRefreshRateTerbaik()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Mode layar bisa berubah (hemat daya, pindah layar lipat): pilih ulang yang terbaik.
+        pakaiRefreshRateTerbaik()
+    }
+
+    /**
+     * Minta refresh rate setinggi mungkin tetapi tidak lebih dari 90 Hz: 90 Hz bila layarnya
+     * mendukung, kalau tidak 60 Hz. Resolusi layar tidak diubah. Banyak HP (terutama Android
+     * 11 ke bawah dan beberapa ROM) tetap di 60 Hz kalau aplikasi tidak memintanya.
+     */
+    private fun pakaiRefreshRateTerbaik() {
+        runCatching {
+            @Suppress("DEPRECATION")
+            val layar = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+            layar ?: return
+            val sekarang = layar.mode
+            val terbaik = layar.supportedModes
+                .filter { it.physicalWidth == sekarang.physicalWidth && it.physicalHeight == sekarang.physicalHeight }
+                .filter { it.refreshRate <= 91f }
+                .maxByOrNull { it.refreshRate } ?: return
+            val atur = window.attributes
+            if (atur.preferredDisplayModeId != terbaik.modeId) {
+                atur.preferredDisplayModeId = terbaik.modeId
+                window.attributes = atur
+            }
+        }
     }
 
     /**

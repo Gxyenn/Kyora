@@ -276,7 +276,7 @@ internal fun FeaturedBrowseCard(
     ) {
         anime.poster?.let {
             AsyncImage(
-                model = it,
+                model = com.kyora.app.ui.components.rememberModelBuram(it),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 // Latar banner dibuat blur sedang (~30%): poster tajam di depan, latar lembut di belakang.

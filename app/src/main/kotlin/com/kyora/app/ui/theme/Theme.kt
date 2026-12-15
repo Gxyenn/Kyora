@@ -7,6 +7,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -180,7 +181,25 @@ fun KyoraTheme(
         // Provider sebelumnya sempat ditaruh di luar MaterialTheme, sehingga ditimpa kembali oleh
         // `typography.bodyLarge` — inilah sebab hurufnya tidak pernah terasa berubah.
         val gaya = LocalTextStyle.current.copy(fontFamily = KyoraFont)
-        CompositionLocalProvider(LocalTextStyle provides gaya) {
+        // Sabuk pengaman ukuran UI: `kunciUkuranUi` (MainActivity.attachBaseContext) sudah menyamakan
+        // lebar terkecil ke 360 dp, tetapi sebagian HP/ROM tetap menerapkan ulang DPI atau ukuran
+        // font pilihan pengguna (mis. saat jendela diubah, mode layar terbagi, atau setelan
+        // "ukuran tampilan"). Di sini kepadatan dikoreksi lagi dari ukuran jendela yang SEBENARNYA
+        // dan skala font dikunci 1, supaya tampilan sama di semua ponsel. Tablet (>= 600 dp)
+        // dibiarkan memakai ukuran bawaannya.
+        val kepadatan = androidx.compose.ui.platform.LocalDensity.current
+        val sisiPendekDp = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp
+        val kepadatanTetap = remember(kepadatan.density, kepadatan.fontScale, sisiPendekDp) {
+            val rasio = if (sisiPendekDp in 280..599) sisiPendekDp / 360f else 1f
+            androidx.compose.ui.unit.Density(
+                density = kepadatan.density * (if (kotlin.math.abs(rasio - 1f) > 0.015f) rasio else 1f),
+                fontScale = 1f,
+            )
+        }
+        CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides kepadatanTetap,
+            LocalTextStyle provides gaya,
+        ) {
             content()
         }
     }

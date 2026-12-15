@@ -67,7 +67,7 @@ fun EfekKaburPopup() {
         onDispose { KaburPopup.terbuka-- }
     }
     val tampilan = LocalView.current
-    SideEffect { (tampilan.parent as? DialogWindowProvider)?.window?.setDimAmount(0.32f) }
+    SideEffect { (tampilan.parent as? DialogWindowProvider)?.window?.setDimAmount(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.32f else 0.58f) }
 }
 
 /** Pasang di akar aplikasi. Blur GPU baru tersedia di Android 12+. */

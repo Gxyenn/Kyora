@@ -80,6 +80,20 @@ val supportsBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 fun Modifier.softBlur(radius: Dp): Modifier =
     if (supportsBlur) this.blur(radius) else this
 
+/**
+ * Model gambar untuk latar yang DIBURAMKAN. Android 12+ memburamkannya lewat GPU; di bawah itu
+ * `Modifier.blur` tidak berefek (latar tampil tajam, beda antar-HP), jadi diminta versi mungil
+ * yang membesar halus sehingga hasilnya mirip blur di semua perangkat.
+ */
+@Composable
+fun rememberModelBuram(model: Any?, lebar: Int = 48, tinggi: Int = 72): Any? {
+    if (supportsBlur || model == null) return model
+    val konteks = androidx.compose.ui.platform.LocalContext.current
+    return androidx.compose.runtime.remember(model, lebar, tinggi) {
+        coil.request.ImageRequest.Builder(konteks).data(model).size(lebar, tinggi).crossfade(true).build()
+    }
+}
+
 /** Panel kaca (glassmorphism) yang dipakai di navbar, sheet, dan kontrol player. */
 @Composable
 fun GlassPanel(

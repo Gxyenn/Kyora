@@ -123,8 +123,9 @@ fun ProfileBackdrop(
                 // BELAKANG pemutar, jadi terlihat sampai bingkai pertama video siap.
                 LatarVideo(url, Modifier.matchParentSize(), scale, shiftX, shiftY)
             } else {
+                val modelBuram = rememberModelBuram(url)
                 SubcomposeAsyncImage(
-                    model = url,
+                    model = if (blur) modelBuram else url,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -147,7 +148,7 @@ fun ProfileBackdrop(
             // bagian bawah (dimask), sehingga sampul "mencair" ke background alih-alih terpotong.
             if (pudarBawah > 0.dp && type != "video") {
                 SubcomposeAsyncImage(
-                    model = url,
+                    model = rememberModelBuram(url, 32, 48),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
