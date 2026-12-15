@@ -1345,7 +1345,7 @@ const GIFT_MAKS_HARI_PER_USER_BAWAAN = 30;
 const GIFT_MAKS_HARI_CHAT_GLOBAL_BAWAAN = 30;
 const GIFT_MAKS_HARI_KOMENTAR_BAWAAN = 30;
 const GIFT_MAKS_PRIBADI_HARI_BAWAAN = 30;
-const KLAIM_MAKS_JAM_BAWAAN = 60;
+const PREMIUM_MAKS_HARI_BAWAAN = 60;
 /**
  * Baca angka dari env VPS. Kosong / bukan angka / di luar rentang → `bawaan`, jadi env yang
  * salah tulis tidak pernah membuat server gagal jalan.
@@ -1373,7 +1373,7 @@ const ENV_GIFT = {
   maksHariKomentar: angkaEnv("KYORA_GIFT_MAKS_HARI_KOMENTAR", GIFT_MAKS_HARI_KOMENTAR_BAWAAN, 1, 365),
   pribadiHari: angkaEnv("KYORA_GIFT_MAKS_HARI_PRIBADI", GIFT_MAKS_PRIBADI_HARI_BAWAAN, 1, 365),
   klaimHari: angkaEnv("KYORA_KLAIM_HARI", GIFT_BATAS_KLAIM_HARI, 1, 365),
-  klaimMaksJam: angkaEnv("KYORA_KLAIM_MAKS_JAM", KLAIM_MAKS_JAM_BAWAAN, 0, 8760),
+  premiumMaksHari: angkaEnv("KYORA_PREMIUM_MAKS_HARI", PREMIUM_MAKS_HARI_BAWAAN, 0, 3650),
   jendelaKlaimHari: angkaEnv("KYORA_JENDELA_KLAIM_HARI", GIFT_JENDELA_BAWAAN, 1, GIFT_JENDELA_MAKS),
 };
 /**
@@ -1389,8 +1389,8 @@ const ENV_GIFT = {
  *  • `pribadi_hari`               — maks hari Premium dalam SATU gift pribadi. Bawaan 30.
  *  • `klaim_hari`                 — maks hari Premium yang boleh diterima satu akun per jendela
  *                                   klaim (klaim giveaway + gift langsung). Bawaan 30.
- *  • `klaim_maks_jam`             — klaim ditutup bila sisa Premium penerima sudah ≥ angka ini
- *                                   (jam). 0 = nonaktif. Bawaan 60. Klaim hanya mengisi sampai angka ini.
+ *  • `premium_maks_hari`           — klaim ditutup bila sisa Premium penerima sudah ≥ angka ini
+ *                                   (HARI). 0 = nonaktif. Bawaan 60. Klaim hanya mengisi sampai angka ini.
  *  • `reset_jam`                  — jam reset SEMUA jendela limit, 0–23 WIB (UTC+7). Bawaan 6.
  *  • `jendela_klaim_hari`         — panjang jendela limit klaim, 1–30 hari. Bawaan 1.
  */
@@ -1400,7 +1400,7 @@ interface BatasGift {
   giftMaksHariKomentar: number;
   pribadiHari: number;
   klaimHari: number;
-  klaimMaksJam: number;
+  premiumMaksHari: number;
   resetJam: number;
   jendelaKlaimHari: number;
   jendelaGiftHari: number;
@@ -1441,7 +1441,7 @@ async function batasGift(): Promise<BatasGift> {
     pribadiHari: angkaBatas(v.pribadi_hari, ENV_GIFT.pribadiHari, 365),
     klaimHari: angkaBatas(v.klaim_hari, ENV_GIFT.klaimHari, 365),
     // 0 sah dan berarti "tanpa batas sisa Premium".
-    klaimMaksJam: angkaKisaran(v.klaim_maks_jam, ENV_GIFT.klaimMaksJam, 0, 8760),
+    premiumMaksHari: angkaKisaran(v.premium_maks_hari, ENV_GIFT.premiumMaksHari, 0, 3650),
     resetJam: angkaKisaran(v.reset_jam, ENV_GIFT.resetJam, 0, 23),
     jendelaKlaimHari: angkaKisaran(
       v.jendela_klaim_hari,
@@ -2097,18 +2097,18 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
 
   // Klaim ditutup bila sisa Premium penerima sudah mencapai batas (bawaan 60 jam, 0 = nonaktif).
   const batas = await batasGift();
-  if (batas.klaimMaksJam > 0) {
+  if (batas.premiumMaksHari > 0) {
     const jamSisa = await jamPremiumTersisa(userId);
-    if (jamSisa >= batas.klaimMaksJam) {
+    if (jamSisa >= batas.premiumMaksHari * 24) {
       return {
-        galat: `Premium kamu sudah ${Math.floor(jamSisa)} jam, klaim ditutup sampai di bawah ` +
-          `${batas.klaimMaksJam} jam.`,
+        galat: `Premium kamu masih ${Math.floor(jamSisa / 24)} hari, klaim ditutup sampai sisanya di bawah ` +
+          `${batas.premiumMaksHari} hari.`,
       };
     }
   }
 
   // Sisa Premium yang dimiliki tidak berpengaruh pada jatah klaim; yang dihitung hanya jatah
-  // pada jendela klaim (kecuali batas `klaim_maks_jam` di atas).
+  // pada jendela klaim (kecuali batas `premium_maks_hari` di atas).
   const sisa = await sisaJatahHariIni(userId, batas);
   if (sisa <= 0) {
     return {
@@ -2139,7 +2139,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
     return { galat: "Kuota giveaway sudah habis atau giveaway sudah berakhir" };
   }
 
-  // Klaim hanya mengisi sampai `klaim_maks_jam`: hari di atas batas itu hangus.
+  // Klaim hanya mengisi sampai `premium_maks_hari`: hari di atas batas itu hangus.
   const batalkanKlaim = () =>
     t.sql([
       { sql: "DELETE FROM premium_gift_claims WHERE gift_id = ? AND user_id = ?", args: [id, userId] },
@@ -2147,7 +2147,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
     ]).catch(() => {});
   let menit = 0;
   try {
-    menit = await tambahPremiumKlaim(userId, Number(g.days) * MENIT_PER_HARI, batas.klaimMaksJam);
+    menit = await tambahPremiumKlaim(userId, Number(g.days) * MENIT_PER_HARI, batas.premiumMaksHari * 24);
   } catch (err) {
     // Saldo gagal bertambah: klaim dan slotnya dikembalikan supaya bisa dicoba lagi.
     await batalkanKlaim();
@@ -2155,7 +2155,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   }
   if (menit <= 0) {
     await batalkanKlaim();
-    return { galat: `Premium kamu sudah mencapai batas ${batas.klaimMaksJam} jam.` };
+    return { galat: `Premium kamu sudah mencapai batas ${batas.premiumMaksHari} hari.` };
   }
   const jam = Math.max(1, Math.round(menit / 60)); // dilaporkan ke aplikasi
   // Bonus XP untuk PEMBERI giveaway, tiap ada yang berhasil klaim: 1 hari = 5 level (5.000 XP).
@@ -9240,10 +9240,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const diterima = await hariDiterimaHariIni(aku);
       const batas = await batasGift();
       const jamPremium = aku ? await jamPremiumTersisa(aku) : 0;
-      const klaimTutup = batas.klaimMaksJam > 0 && jamPremium >= batas.klaimMaksJam;
+      const klaimTutup = batas.premiumMaksHari > 0 && jamPremium >= batas.premiumMaksHari * 24;
       const alasanTutup = klaimTutup
-        ? `Premium kamu sudah ${Math.floor(jamPremium)} jam, klaim ditutup sampai di bawah ` +
-          `${batas.klaimMaksJam} jam.`
+        ? `Premium kamu masih ${Math.floor(jamPremium / 24)} hari, klaim ditutup sampai sisanya di bawah ` +
+          `${batas.premiumMaksHari} hari.`
         : "";
       const sekarang = sekarangIso();
       const hasil: Record<string, unknown> = {};
@@ -9259,10 +9259,11 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           // bila true, dan teksnya tidak bisa diubah dari server. Batasnya tetap ditegakkan di `klaimGift`,
           // yang mengirim pesan yang benar saat tombol klaim diketuk.
           full: false,
-          // Klaim ditutup karena sisa Premium penerima sudah mencapai `klaim_maks_jam`.
+          // Klaim ditutup karena sisa Premium penerima sudah mencapai `premium_maks_hari`.
           claim_closed: klaimTutup,
           claim_closed_reason: alasanTutup,
-          claim_max_hours: batas.klaimMaksJam,
+          claim_max_hours: batas.premiumMaksHari * 24, // APK lama membaca jam
+          claim_max_days: batas.premiumMaksHari,
           premium_hours: Math.floor(jamPremium),
           received_today: diterima,
           message: String(g.message ?? ""),

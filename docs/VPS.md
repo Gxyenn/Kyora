@@ -114,7 +114,7 @@ bukan jumlah kiriman.
 | `gift_maks_hari_komentar` | `KYORA_GIFT_MAKS_HARI_KOMENTAR` | 30 | Total hari giveaway per pemberi per jendela di **Komentar** |
 | `klaim_hari` | `KYORA_KLAIM_HARI` | 30 | Maks hari yang boleh **diterima** satu akun per jendela klaim |
 | `jendela_klaim_hari` | `KYORA_JENDELA_KLAIM_HARI` | 1 | Panjang jendela limit klaim (1–30 hari) |
-| `klaim_maks_jam` | `KYORA_KLAIM_MAKS_JAM` | 60 | Klaim ditutup bila sisa Premium penerima **≥ N jam**; `0` = nonaktif |
+| `premium_maks_hari` | `KYORA_PREMIUM_MAKS_HARI` | 60 | Klaim ditutup bila sisa Premium penerima **≥ N hari**; `0` = nonaktif |
 | `reset_jam` | `KYORA_JAM_RESET` | 6 | Jam reset **semua** jendela, 0–23 WIB |
 
 Urutan prioritas: **Panel (`app_settings`) → env `.env` → bawaan kode**. Nilai Panel menang,
@@ -125,8 +125,8 @@ Catatan perilaku:
 - Sisa jatah yang lebih kecil dari permintaan **dipotong otomatis**, kiriman tetap jalan
   (mis. sisa 1 hari, minta 2 → terkirim 1 hari). Server mengembalikan `days`, `trimmed`,
   `remaining_days`, dan `reset_in_ms`.
-- Klaim giveaway hanya mengisi sampai `klaim_maks_jam`: sisa 50 jam + klaim 1 hari = jadi 60 jam
-  (masuk 10 jam, selebihnya hangus). Gift langsung ke satu user tidak dipotong.
+- Klaim giveaway hanya mengisi sampai `premium_maks_hari`: sisa 59 hari + klaim 3 hari = jadi 60 hari
+  (masuk 1 hari, selebihnya hangus). Gift langsung ke satu user tidak dipotong.
 - Aplikasi membaca `GET /premium/gift/quota?to=<id>&context=<chat_global|komentar|profil>` untuk
   membatasi pilihan hari dan menampilkan sisa jatah + waktu reset.
 - Klaim yang ditolak karena batas Premium memakai pesan:
@@ -146,7 +146,7 @@ Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.en
 ```bash
 ./start.sh --jam-reset 6 --jendela-gift 1 \
            --gift-maks-hari 30 --gift-chat-global 30 --gift-komentar 30 \
-           --klaim-hari 30 --jendela-klaim 1 --klaim-maks-jam 60
+           --klaim-hari 30 --jendela-klaim 1 --premium-maks-hari 60
 ```
 
 Backend dinyalakan ulang otomatis bila server sudah terpasang. Migrasi database:
@@ -164,7 +164,7 @@ belum ada** — nilai dari Panel atau hasil edit manual tidak pernah ditimpa:
 
 Bawaannya: `reset_jam 6`, `jendela_gift_hari 1`, `gift_maks_hari_per_user 30`,
 `gift_maks_hari_chat_global 30`, `gift_maks_hari_komentar 30`, `pribadi_hari 30`,
-`klaim_hari 30`, `jendela_klaim_hari 1`, `klaim_maks_jam 60`.
+`klaim_hari 30`, `jendela_klaim_hari 1`, `premium_maks_hari 60`.
 
 ## Memperbarui server
 

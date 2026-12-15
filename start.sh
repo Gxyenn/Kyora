@@ -18,7 +18,7 @@
 #  Limit gift & klaim bisa diatur langsung ke .env (ditulis aman, idempoten):
 #      ./start.sh --jam-reset 6 --jendela-gift 1 \
 #                 --gift-maks-hari 30 --gift-chat-global 30 --gift-komentar 30 \
-#                 --klaim-hari 30 --jendela-klaim 1 --klaim-maks-jam 60
+#                 --klaim-hari 30 --jendela-klaim 1 --premium-maks-hari 60
 #      ./start.sh --limit-bawaan      tulis SEMUA nilai bawaan yang belum ada di .env
 #  Nilai bawaan ditulis otomatis saat memasang dan saat ./start.sh dijalankan pada
 #  server yang sudah terpasang — jadi tidak perlu menyebut flag satu per satu.
@@ -87,7 +87,7 @@ dk() { if [ -n "$DOCKER_SUDO" ]; then sudo docker "$@"; else docker "$@"; fi; }
 # Angka limit disimpan sebagai variabel .env (KYORA_*). Panel (app_settings) tetap menang,
 # lalu env, lalu bawaan kode. env_paksa hanya mengubah baris kuncinya sendiri — baris lain utuh.
 LIM_JAM_RESET=""; LIM_JENDELA_GIFT=""; LIM_GIFT_MAKS_HARI=""
-LIM_GIFT_CHAT=""; LIM_GIFT_KOMENTAR=""; LIM_KLAIM_MAKS_JAM=""
+LIM_GIFT_CHAT=""; LIM_GIFT_KOMENTAR=""; LIM_PREMIUM_MAKS_HARI=""
 LIM_KLAIM_HARI=""; LIM_JENDELA_KLAIM=""; LIM_GIFT_PER_GIFT=""
 ADA_LIMIT=0
 
@@ -101,7 +101,7 @@ BAWAAN_GIFT_KOMENTAR=30       # total hari giveaway di Komentar per jendela
 BAWAAN_GIFT_PRIBADI=30        # maks hari dalam SATU gift pribadi
 BAWAAN_KLAIM_HARI=30          # maks hari diterima per jendela klaim
 BAWAAN_JENDELA_KLAIM=1        # panjang jendela limit klaim (hari)
-BAWAAN_KLAIM_MAKS_JAM=60      # klaim ditutup bila sisa Premium ≥ N jam (0 = nonaktif)
+BAWAAN_PREMIUM_MAKS_HARI=60   # klaim ditutup bila sisa Premium ≥ N hari (0 = nonaktif)
 
 cek_kisaran() { # cek_kisaran NAMA NILAI MIN MAKS  (kosong = tidak diubah)
   [ -z "$2" ] && return 0
@@ -117,7 +117,7 @@ simpan_limit() {
   cek_kisaran "--gift-maks-hari" "$LIM_GIFT_MAKS_HARI" 1 365 || return 1
   cek_kisaran "--gift-chat-global" "$LIM_GIFT_CHAT" 1 365 || return 1
   cek_kisaran "--gift-komentar" "$LIM_GIFT_KOMENTAR" 1 365 || return 1
-  cek_kisaran "--klaim-maks-jam" "$LIM_KLAIM_MAKS_JAM" 0 8760 || return 1
+  cek_kisaran "--premium-maks-hari" "$LIM_PREMIUM_MAKS_HARI" 0 3650 || return 1
   cek_kisaran "--klaim-hari" "$LIM_KLAIM_HARI" 1 365 || return 1
   cek_kisaran "--jendela-klaim" "$LIM_JENDELA_KLAIM" 1 30 || return 1
   cek_kisaran "--gift-maks-hari-pribadi" "$LIM_GIFT_PER_GIFT" 1 365 || return 1
@@ -126,12 +126,12 @@ simpan_limit() {
   env_paksa KYORA_GIFT_MAKS_HARI_PER_USER "$LIM_GIFT_MAKS_HARI"
   env_paksa KYORA_GIFT_MAKS_HARI_CHAT_GLOBAL "$LIM_GIFT_CHAT"
   env_paksa KYORA_GIFT_MAKS_HARI_KOMENTAR "$LIM_GIFT_KOMENTAR"
-  env_paksa KYORA_KLAIM_MAKS_JAM "$LIM_KLAIM_MAKS_JAM"
+  env_paksa KYORA_PREMIUM_MAKS_HARI "$LIM_PREMIUM_MAKS_HARI"
   env_paksa KYORA_KLAIM_HARI "$LIM_KLAIM_HARI"
   env_paksa KYORA_JENDELA_KLAIM_HARI "$LIM_JENDELA_KLAIM"
   env_paksa KYORA_GIFT_MAKS_HARI_PRIBADI "$LIM_GIFT_PER_GIFT"
   echo "  Tersimpan di $ENV_FILE:"
-  grep -E '^KYORA_(JAM_RESET|GIFT_JENDELA_HARI|GIFT_MAKS_HARI_PER_USER|GIFT_MAKS_HARI_CHAT_GLOBAL|GIFT_MAKS_HARI_KOMENTAR|KLAIM_MAKS_JAM|KLAIM_HARI|JENDELA_KLAIM_HARI|GIFT_MAKS_HARI_PRIBADI)=' "$ENV_FILE" | sed 's/^/    /'
+  grep -E '^KYORA_(JAM_RESET|GIFT_JENDELA_HARI|GIFT_MAKS_HARI_PER_USER|GIFT_MAKS_HARI_CHAT_GLOBAL|GIFT_MAKS_HARI_KOMENTAR|PREMIUM_MAKS_HARI|KLAIM_HARI|JENDELA_KLAIM_HARI|GIFT_MAKS_HARI_PRIBADI)=' "$ENV_FILE" | sed 's/^/    /'
   if terpasang; then
     echo "  Menyalakan ulang backend supaya nilai baru terbaca…"
     ( cd "$VPS" && dk compose up -d kyora >/dev/null 2>&1 ) && echo "  Backend dinyalakan ulang." \
@@ -160,7 +160,7 @@ tulis_limit_bawaan() {
   pasang_bawaan KYORA_GIFT_MAKS_HARI_PRIBADI    "$BAWAAN_GIFT_PRIBADI"
   pasang_bawaan KYORA_KLAIM_HARI                "$BAWAAN_KLAIM_HARI"
   pasang_bawaan KYORA_JENDELA_KLAIM_HARI        "$BAWAAN_JENDELA_KLAIM"
-  pasang_bawaan KYORA_KLAIM_MAKS_JAM            "$BAWAAN_KLAIM_MAKS_JAM"
+  pasang_bawaan KYORA_PREMIUM_MAKS_HARI            "$BAWAAN_PREMIUM_MAKS_HARI"
   if [ "$jumlah" -gt 0 ]; then
     echo "  Limit gift & klaim: $jumlah nilai bawaan ditulis ke $ENV_FILE."
     echo "  Ubah kapan saja: ./start.sh --jam-reset 6 --gift-maks-hari 30 (lihat --help)."
@@ -429,7 +429,7 @@ while [ $# -gt 0 ]; do
       [ -f "$ENV_FILE" ] || { echo "  $ENV_FILE belum ada; jalankan ./start.sh dulu untuk memasang." >&2; exit 1; }
       tulis_limit_bawaan
       echo "  Isi sekarang:"
-      grep -E '^KYORA_(JAM_RESET|GIFT_JENDELA_HARI|GIFT_MAKS_HARI_PER_USER|GIFT_MAKS_HARI_CHAT_GLOBAL|GIFT_MAKS_HARI_KOMENTAR|GIFT_MAKS_HARI_PRIBADI|KLAIM_MAKS_JAM|KLAIM_HARI|JENDELA_KLAIM_HARI)=' "$ENV_FILE" | sed 's/^/    /'
+      grep -E '^KYORA_(JAM_RESET|GIFT_JENDELA_HARI|GIFT_MAKS_HARI_PER_USER|GIFT_MAKS_HARI_CHAT_GLOBAL|GIFT_MAKS_HARI_KOMENTAR|GIFT_MAKS_HARI_PRIBADI|PREMIUM_MAKS_HARI|KLAIM_HARI|JENDELA_KLAIM_HARI)=' "$ENV_FILE" | sed 's/^/    /'
       exit 0 ;;
     --update|--perbarui)
       perbarui; exit $? ;;
@@ -446,7 +446,7 @@ while [ $# -gt 0 ]; do
     --sehat-sqld)
       bash "$VPS/sehat-sqld.sh" "${@}"; exit $? ;;
     --jam-reset|--jendela-gift|--gift-maks-hari|--gift-chat-global|--gift-komentar|\
-    --klaim-maks-jam|--klaim-hari|--jendela-klaim|--gift-maks-hari-pribadi)
+    --premium-maks-hari|--klaim-hari|--jendela-klaim|--gift-maks-hari-pribadi)
       [ $# -gt 0 ] || { echo "  $a butuh angka." >&2; exit 1; }
       nilai="$1"; shift
       case "$a" in
@@ -455,7 +455,7 @@ while [ $# -gt 0 ]; do
         --gift-maks-hari)         LIM_GIFT_MAKS_HARI="$nilai" ;;
         --gift-chat-global)       LIM_GIFT_CHAT="$nilai" ;;
         --gift-komentar)          LIM_GIFT_KOMENTAR="$nilai" ;;
-        --klaim-maks-jam)         LIM_KLAIM_MAKS_JAM="$nilai" ;;
+        --premium-maks-hari)         LIM_PREMIUM_MAKS_HARI="$nilai" ;;
         --klaim-hari)             LIM_KLAIM_HARI="$nilai" ;;
         --jendela-klaim)          LIM_JENDELA_KLAIM="$nilai" ;;
         --gift-maks-hari-pribadi) LIM_GIFT_PER_GIFT="$nilai" ;;
