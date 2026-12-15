@@ -51,7 +51,7 @@ uji "invite sama setelah expired boleh"    ok    "INSERT INTO public.clan_invite
 echo "Settings & role"
 uji "settings satu baris per clan"         galat "INSERT INTO public.clan_settings(clan_id) VALUES ('$C1'),('$C1');"
 uji "permission berformat salah ditolak"   galat "INSERT INTO public.clan_role_permissions(role,permission) VALUES ('member','KICK!');"
-uji "permission valid diterima"            ok    "INSERT INTO public.clan_role_permissions(role,permission) VALUES ('officer','invite_member');"
+uji "permission valid diterima"            ok    "INSERT INTO public.clan_role_permissions(role,permission) VALUES ('officer','custom_test_perm');"
 echo "Akses"
 for t in clans clan_roles clan_role_permissions clan_members clan_join_requests clan_invites clan_settings; do
   n=$($PSQL -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE table_name='$t' AND grantee IN ('anon','authenticated')")

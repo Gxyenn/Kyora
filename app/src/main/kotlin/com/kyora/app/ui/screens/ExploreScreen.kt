@@ -110,14 +110,22 @@ fun ExploreScreen(
         )
         return
     }
+    var showClan by remember { mutableStateOf(false) }
+    BackHandler(enabled = showClan) { showClan = false }
+    if (showClan) {
+        ClanHubScreen(
+            onBack = { showClan = false },
+            onOpenProfile = onOpenProfile,
+        )
+        return
+    }
     // Menu fitur dalam kisi dua kolom. Gacha (dulu tombol Toko di pojok kanan atas) kini ada di sini.
-    val konteks = androidx.compose.ui.platform.LocalContext.current
     val menu = listOf(
         MenuExplore("Afinitas", "Peta hubungan", PINK_MENU, { Icon(KyoraIcons.Favorite, null, tint = PINK_MENU, modifier = Modifier.size(34.dp)) }) {
             showAffinity = true
         },
-        MenuExplore("Clan", "Gabung squad", BIRU_MENU, { Icon(KyoraIcons.Groups, null, tint = BIRU_MENU, modifier = Modifier.size(34.dp)) }, badge = "SEGERA") {
-            android.widget.Toast.makeText(konteks, "Clan masih dalam pengembangan", android.widget.Toast.LENGTH_SHORT).show()
+        MenuExplore("Clan", "Gabung squad", BIRU_MENU, { Icon(com.kyora.app.ui.icons.ClanIcons.ClanCrestActive, null, tint = BIRU_MENU, modifier = Modifier.size(34.dp)) }) {
+            showClan = true
         },
         MenuExplore("Gacha", "Summon border", UNGU_MENU, { com.kyora.app.ui.components.IkonKyrstal(34.dp) }, onKlik = onOpenShop),
     )

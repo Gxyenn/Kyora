@@ -1,7 +1,316 @@
 /**
- *  Kyora · Clan · clan
- *
- *  Pembuatan, profil, dan pembubaran clan (tahap 2)
- *  Belum berisi logika: tahap 1 hanya menyiapkan kerangka. Jangan menumpuk logika modul lain di sini.
+ *  Kyora · Clan · modul profil, daftar, pembuatan, pengaturan, dan pembubaran clan
  */
-export {};
+import { dilarang, keBalasan, tidakDitemukan, tidakValid } from "./errors.ts";
+import { MATRIKS_IZIN, punyaIzin, roleSah, type RoleClan } from "./permission.ts";
+import type { KonteksClan, PenanganRute } from "./types.ts";
+import {
+  cekRpcOk,
+  decodeCursor,
+  encodeCursor,
+  enc,
+  parseLimit,
+  validasiDeskripsiClan,
+  validasiMaxMembers,
+  validasiNamaClan,
+  validasiTagClan,
+  validasiTipeKeanggotaan,
+  validasiUrlMedia,
+  wajibLogin,
+  wajibUuid,
+} from "./validation.ts";
+
+// deno-lint-ignore no-explicit-any
+async function hitungAnggotaMap(deps: KonteksClan["deps"], clanIds: string[]): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  if (!clanIds.length) return m;
+  const rows = await deps.rows(
+    `clan_members?select=clan_id&clan_id=in.(${clanIds.map(enc).join(",")})&limit=10000`,
+  );
+  // deno-lint-ignore no-explicit-any
+  for (const r of rows as any[]) {
+    const cid = String(r.clan_id);
+    m.set(cid, (m.get(cid) ?? 0) + 1);
+  }
+  return m;
+}
+
+// deno-lint-ignore no-explicit-any
+function bentukClan(c: any, memberCount: number) {
+  return {
+    id: String(c.id),
+    name: String(c.name),
+    tag: String(c.tag),
+    description: String(c.description ?? ""),
+    logo_url: String(c.logo_url ?? ""),
+    banner_url: String(c.banner_url ?? ""),
+    membership_type: String(c.membership_type),
+    max_members: Number(c.max_members),
+    member_count: memberCount,
+    status: String(c.status),
+    created_by: c.created_by ? String(c.created_by) : null,
+    created_at: String(c.created_at),
+    updated_at: String(c.updated_at),
+  };
+}
+
+export const penanganClan: PenanganRute = async (k: KonteksClan) => {
+  const { req, path, method, q, deps } = k;
+
+  try {
+    // GET /clan/list — daftar clan aktif dengan pencarian + paginasi cursor
+    if (path === "/clan/list" && method === "GET") {
+      const limit = parseLimit(q, 20, 50);
+      const cursor = decodeCursor(q.get("cursor"));
+      const tipe = (q.get("membership_type") ?? "").trim();
+      const search = (q.get("q") ?? "").trim();
+
+      let filter = `status=eq.active`;
+      if (tipe) {
+        validasiTipeKeanggotaan(tipe);
+        filter += `&membership_type=eq.${enc(tipe)}`;
+      }
+      if (search) {
+        const aman = search.replace(/[(),*]/g, "");
+        if (aman) {
+          filter += `&or=(name.ilike.*${enc(aman)}*,tag.ilike.*${enc(aman)}*)`;
+        }
+      }
+      if (cursor) {
+        filter += `&or=(created_at.lt.${enc(cursor.t)},and(created_at.eq.${enc(cursor.t)},id.lt.${enc(cursor.id)}))`;
+      }
+
+      const list = await deps.rows(
+        `clans?select=*&${filter}&order=created_at.desc,id.desc&limit=${limit + 1}`,
+      );
+      const hasMore = list.length > limit;
+      const slice = hasMore ? list.slice(0, limit) : list;
+      // deno-lint-ignore no-explicit-any
+      const counts = await hitungAnggotaMap(deps, slice.map((c: any) => String(c.id)));
+      // deno-lint-ignore no-explicit-any
+      const items = slice.map((c: any) => bentukClan(c, counts.get(String(c.id)) ?? 0));
+      const last = slice.at(-1);
+      const next_cursor = hasMore && last ? encodeCursor(String(last.created_at), String(last.id)) : null;
+
+      return deps.ok({ items, next_cursor });
+    }
+
+    // GET /clan/me — clan milik pengguna saat ini
+    if (path === "/clan/me" && method === "GET") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+
+      const mem = await deps.rows(
+        `clan_members?select=clan_id,role,joined_at&user_id=eq.${enc(me.sub)}&limit=1`,
+      );
+      if (!mem.length) {
+        return deps.ok({ clan: null, membership: null, permissions: [], settings: null });
+      }
+      const m = mem[0];
+      const clanId = String(m.clan_id);
+      const [clans, counts, settingsRows] = await Promise.all([
+        deps.rows(`clans?select=*&id=eq.${enc(clanId)}&status=eq.active&limit=1`),
+        hitungAnggotaMap(deps, [clanId]),
+        deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
+      ]);
+      if (!clans.length) {
+        return deps.ok({ clan: null, membership: null, permissions: [], settings: null });
+      }
+      const role: RoleClan = roleSah(m.role) ? m.role : "member";
+      const permissions = MATRIKS_IZIN[role];
+      return deps.ok({
+        clan: bentukClan(clans[0], counts.get(clanId) ?? 0),
+        membership: {
+          user_id: me.sub,
+          role,
+          joined_at: String(m.joined_at),
+        },
+        permissions,
+        settings: settingsRows[0] ?? null,
+      });
+    }
+
+    // POST /clan — buat clan baru
+    if (path === "/clan" && method === "POST") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const body = await deps.readBody();
+
+      const name = validasiNamaClan(body.name);
+      const tag = validasiTagClan(body.tag);
+      const description = validasiDeskripsiClan(body.description ?? "");
+      const logo_url = validasiUrlMedia(body.logo_url ?? "", "URL logo");
+      const banner_url = validasiUrlMedia(body.banner_url ?? "", "URL banner");
+      const membership_type = body.membership_type !== undefined
+        ? validasiTipeKeanggotaan(body.membership_type)
+        : "public";
+      const max_members = body.max_members !== undefined
+        ? validasiMaxMembers(body.max_members)
+        : 30;
+
+      const res = cekRpcOk(
+        await deps.rpcJson("kyora_clan_create", {
+          p_actor: me.sub,
+          p_name: name,
+          p_tag: tag,
+          p_description: description,
+          p_logo_url: logo_url,
+          p_banner_url: banner_url,
+          p_membership_type: membership_type,
+          p_max_members: max_members,
+        }),
+        "Gagal membuat clan.",
+      );
+      const clanId = String(res.clan_id);
+      const [clans, settingsRows] = await Promise.all([
+        deps.rows(`clans?select=*&id=eq.${enc(clanId)}&limit=1`),
+        deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
+      ]);
+      return deps.ok({
+        clan: bentukClan(clans[0], 1),
+        settings: settingsRows[0] ?? null,
+        role: "leader",
+      });
+    }
+
+    // Rute dengan /:id
+    const matchId = path.match(/^\/clan\/([^/]+)$/);
+    if (matchId && method === "GET") {
+      const idStr = matchId[1];
+      if (idStr === "list" || idStr === "me" || idStr === "invites" || idStr === "requests") {
+        return null;
+      }
+      const clanId = wajibUuid(idStr, "ID clan");
+      const clans = await deps.rows(`clans?select=*&id=eq.${enc(clanId)}&status=eq.active&limit=1`);
+      if (!clans.length) throw tidakDitemukan("Clan tidak ditemukan.");
+
+      const me = await deps.identify(req).catch(() => null);
+      const [counts, settingsRows, myMem, myReq, myInv] = await Promise.all([
+        hitungAnggotaMap(deps, [clanId]),
+        deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
+        me ? deps.rows(`clan_members?select=role,joined_at&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`) : Promise.resolve([]),
+        me ? deps.rows(`clan_join_requests?select=id,status&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&status=eq.pending&limit=1`) : Promise.resolve([]),
+        me ? deps.rows(`clan_invites?select=id,status,expires_at&clan_id=eq.${enc(clanId)}&invitee_id=eq.${enc(me.sub)}&status=eq.pending&limit=1`) : Promise.resolve([]),
+      ]);
+
+      const myRole: RoleClan | null = myMem.length && roleSah(myMem[0].role) ? myMem[0].role : null;
+      return deps.ok({
+        clan: bentukClan(clans[0], counts.get(clanId) ?? 0),
+        settings: myRole && punyaIzin(myRole, "edit_settings") ? (settingsRows[0] ?? null) : null,
+        viewer: {
+          is_member: Boolean(myRole),
+          role: myRole,
+          permissions: myRole ? MATRIKS_IZIN[myRole] : [],
+          pending_request_id: myReq[0]?.id ? String(myReq[0].id) : null,
+          pending_invite_id: myInv[0]?.id ? String(myInv[0].id) : null,
+        },
+      });
+    }
+
+    if (matchId && method === "PATCH") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchId[1], "ID clan");
+      const body = await deps.readBody();
+
+      const p_name = body.name !== undefined ? validasiNamaClan(body.name) : null;
+      const p_tag = body.tag !== undefined ? validasiTagClan(body.tag) : null;
+      const p_description = body.description !== undefined ? validasiDeskripsiClan(body.description) : null;
+      const p_logo_url = body.logo_url !== undefined ? validasiUrlMedia(body.logo_url, "URL logo") : null;
+      const p_banner_url = body.banner_url !== undefined ? validasiUrlMedia(body.banner_url, "URL banner") : null;
+      const p_membership_type = body.membership_type !== undefined ? validasiTipeKeanggotaan(body.membership_type) : null;
+      const p_max_members = body.max_members !== undefined ? validasiMaxMembers(body.max_members) : null;
+
+      if (
+        p_name === null && p_tag === null && p_description === null &&
+        p_logo_url === null && p_banner_url === null && p_membership_type === null &&
+        p_max_members === null
+      ) {
+        throw tidakValid("Tidak ada perubahan yang dikirim.");
+      }
+
+      cekRpcOk(
+        await deps.rpcJson("kyora_clan_update", {
+          p_actor: me.sub,
+          p_clan_id: clanId,
+          p_name,
+          p_tag,
+          p_description,
+          p_logo_url,
+          p_banner_url,
+          p_membership_type,
+          p_max_members,
+        }),
+        "Gagal memperbarui clan.",
+      );
+      const [clans, counts] = await Promise.all([
+        deps.rows(`clans?select=*&id=eq.${enc(clanId)}&limit=1`),
+        hitungAnggotaMap(deps, [clanId]),
+      ]);
+      return deps.ok({ clan: bentukClan(clans[0], counts.get(clanId) ?? 0) });
+    }
+
+    const matchSettings = path.match(/^\/clan\/([^/]+)\/settings$/);
+    if (matchSettings && method === "PATCH") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchSettings[1], "ID clan");
+      const body = await deps.readBody();
+
+      let p_invite_cooldown_seconds: number | null = null;
+      let p_max_active_invites: number | null = null;
+
+      if (body.invite_cooldown_seconds !== undefined) {
+        const n = Number(body.invite_cooldown_seconds);
+        if (!Number.isInteger(n) || n < 0 || n > 3600) {
+          throw tidakValid("Cooldown undangan harus 0–3600 detik.");
+        }
+        p_invite_cooldown_seconds = n;
+      }
+      if (body.max_active_invites !== undefined) {
+        const n = Number(body.max_active_invites);
+        if (!Number.isInteger(n) || n < 1 || n > 100) {
+          throw tidakValid("Batas undangan aktif harus 1–100.");
+        }
+        p_max_active_invites = n;
+      }
+
+      if (p_invite_cooldown_seconds === null && p_max_active_invites === null) {
+        throw tidakValid("Tidak ada pengaturan yang dikirim.");
+      }
+
+      cekRpcOk(
+        await deps.rpcJson("kyora_clan_update_settings", {
+          p_actor: me.sub,
+          p_clan_id: clanId,
+          p_invite_cooldown_seconds,
+          p_max_active_invites,
+        }),
+        "Gagal memperbarui pengaturan clan.",
+      );
+      const settingsRows = await deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`);
+      return deps.ok({ settings: settingsRows[0] ?? null });
+    }
+
+    const matchDisband = path.match(/^\/clan\/([^/]+)\/disband$/);
+    if (matchDisband && method === "POST") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const clanId = wajibUuid(matchDisband[1], "ID clan");
+      const res = cekRpcOk(
+        await deps.rpcJson("kyora_clan_disband", { p_actor: me.sub, p_clan_id: clanId }),
+        "Gagal membubarkan clan.",
+      );
+      return deps.ok({ clan_id: clanId, status: String(res.status ?? "disbanded") });
+    }
+
+    // Jika /clan/me atau /clan/:id dengan method tak dikenal
+    if (path === "/clan/me" || matchId || matchSettings || matchDisband) {
+      throw dilarang("Metode tidak didukung pada rute ini.");
+    }
+
+    return null;
+  } catch (err) {
+    return keBalasan(err, deps.fail);
+  }
+};

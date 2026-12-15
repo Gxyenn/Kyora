@@ -2481,6 +2481,2081 @@ NOTIFY pgrst, 'reload schema';
 --  Supaya vps/migrasi.sh tidak menjalankan ulang berkas lama di database yang baru dibuat
 --  dari berkas ini. Nama harus sama dengan basename berkas di backend/.
 -- ============================================================================================
+
+-- === 20261223_kyora_clan_tahap2.sql ===
+-- Kyora: Clan tahap 2 — matriks izin role & fungsi transaksi membership/clan.
+-- Aman dijalankan berulang (idempoten). Tidak ada DROP/TRUNCATE/DELETE data pengguna.
+SELECT pg_advisory_xact_lock(20261223);
+
+-- ---------------------------------------------------------- matriks permission ----
+INSERT INTO public.clan_role_permissions (role, permission) VALUES
+  -- leader
+  ('leader', 'edit_clan'),
+  ('leader', 'edit_settings'),
+  ('leader', 'disband_clan'),
+  ('leader', 'transfer_leader'),
+  ('leader', 'invite_member'),
+  ('leader', 'review_requests'),
+  ('leader', 'kick_member'),
+  ('leader', 'change_role'),
+  ('leader', 'post_announcement'),
+  ('leader', 'pin_announcement'),
+  ('leader', 'manage_wallet'),
+  ('leader', 'buy_cosmetic'),
+  ('leader', 'moderate_chat'),
+  -- vice
+  ('vice', 'edit_clan'),
+  ('vice', 'edit_settings'),
+  ('vice', 'invite_member'),
+  ('vice', 'review_requests'),
+  ('vice', 'kick_member'),
+  ('vice', 'change_role'),
+  ('vice', 'post_announcement'),
+  ('vice', 'pin_announcement'),
+  ('vice', 'manage_wallet'),
+  ('vice', 'buy_cosmetic'),
+  ('vice', 'moderate_chat'),
+  -- admiral
+  ('admiral', 'invite_member'),
+  ('admiral', 'review_requests'),
+  ('admiral', 'kick_member'),
+  ('admiral', 'change_role'),
+  ('admiral', 'post_announcement'),
+  ('admiral', 'pin_announcement'),
+  ('admiral', 'moderate_chat'),
+  -- officer
+  ('officer', 'invite_member'),
+  ('officer', 'review_requests'),
+  ('officer', 'kick_member'),
+  ('officer', 'post_announcement'),
+  ('officer', 'moderate_chat')
+ON CONFLICT (role, permission) DO NOTHING;
+
+-- -------------------------------------------------------- helper cek izin internal ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_has_perm(p_role TEXT, p_perm TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.clan_role_permissions
+    WHERE role = p_role AND permission = p_perm
+  );
+$$;
+
+-- ------------------------------------------------------------------- create clan ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_create(
+  p_actor TEXT,
+  p_name TEXT,
+  p_tag TEXT,
+  p_description TEXT DEFAULT '',
+  p_logo_url TEXT DEFAULT '',
+  p_banner_url TEXT DEFAULT '',
+  p_membership_type TEXT DEFAULT 'public',
+  p_max_members INTEGER DEFAULT 30
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clan_id UUID;
+  v_name TEXT := btrim(coalesce(p_name, ''));
+  v_tag TEXT := upper(btrim(coalesce(p_tag, '')));
+BEGIN
+  IF p_actor IS NULL OR btrim(p_actor) = '' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 401, 'error', 'Login Google diperlukan');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Akun pengguna tidak ditemukan.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clan_members WHERE user_id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Kamu sudah tergabung di sebuah clan.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clans WHERE status = 'active' AND lower(btrim(name)) = lower(v_name)) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Nama clan sudah dipakai.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clans WHERE status = 'active' AND upper(tag) = v_tag) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Tag clan sudah dipakai.');
+  END IF;
+
+  INSERT INTO public.clans (
+    name, tag, description, logo_url, banner_url, membership_type, max_members, created_by
+  ) VALUES (
+    v_name,
+    v_tag,
+    coalesce(p_description, ''),
+    coalesce(p_logo_url, ''),
+    coalesce(p_banner_url, ''),
+    coalesce(p_membership_type, 'public'),
+    coalesce(p_max_members, 30),
+    p_actor
+  )
+  RETURNING id INTO v_clan_id;
+
+  INSERT INTO public.clan_settings (clan_id) VALUES (v_clan_id);
+
+  INSERT INTO public.clan_members (clan_id, user_id, role)
+  VALUES (v_clan_id, p_actor, 'leader');
+
+  RETURN jsonb_build_object('ok', true, 'clan_id', v_clan_id);
+EXCEPTION
+  WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Nama, tag, atau keanggotaan clan bentrok.');
+  WHEN check_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Data clan tidak memenuhi batas validasi.');
+END;
+$$;
+
+-- ------------------------------------------------------------------- update clan ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_update(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_name TEXT DEFAULT NULL,
+  p_tag TEXT DEFAULT NULL,
+  p_description TEXT DEFAULT NULL,
+  p_logo_url TEXT DEFAULT NULL,
+  p_banner_url TEXT DEFAULT NULL,
+  p_membership_type TEXT DEFAULT NULL,
+  p_max_members INTEGER DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clan public.clans%ROWTYPE;
+  v_role TEXT;
+  v_count INTEGER;
+  v_name TEXT;
+  v_tag TEXT;
+BEGIN
+  SELECT * INTO v_clan FROM public.clans WHERE id = p_clan_id FOR UPDATE;
+  IF NOT FOUND OR v_clan.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'edit_clan') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin mengubah profil clan.');
+  END IF;
+
+  IF p_max_members IS NOT NULL THEN
+    SELECT count(*) INTO v_count FROM public.clan_members WHERE clan_id = p_clan_id;
+    IF p_max_members < v_count THEN
+      RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Kapasitas maksimal tidak boleh lebih kecil dari jumlah anggota saat ini.');
+    END IF;
+  END IF;
+
+  v_name := CASE WHEN p_name IS NOT NULL THEN btrim(p_name) ELSE v_clan.name END;
+  v_tag := CASE WHEN p_tag IS NOT NULL THEN upper(btrim(p_tag)) ELSE v_clan.tag END;
+
+  IF EXISTS (SELECT 1 FROM public.clans WHERE status = 'active' AND id <> p_clan_id AND lower(btrim(name)) = lower(v_name)) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Nama clan sudah dipakai.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clans WHERE status = 'active' AND id <> p_clan_id AND upper(tag) = v_tag) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Tag clan sudah dipakai.');
+  END IF;
+
+  UPDATE public.clans SET
+    name = v_name,
+    tag = v_tag,
+    description = coalesce(p_description, description),
+    logo_url = coalesce(p_logo_url, logo_url),
+    banner_url = coalesce(p_banner_url, banner_url),
+    membership_type = coalesce(p_membership_type, membership_type),
+    max_members = coalesce(p_max_members, max_members),
+    updated_at = now()
+  WHERE id = p_clan_id;
+
+  RETURN jsonb_build_object('ok', true, 'clan_id', p_clan_id);
+EXCEPTION
+  WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Nama atau tag clan sudah dipakai.');
+  WHEN check_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Data pembaruan clan tidak valid.');
+END;
+$$;
+
+-- --------------------------------------------------------------- update settings ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_update_settings(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_invite_cooldown_seconds INTEGER DEFAULT NULL,
+  p_max_active_invites INTEGER DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role TEXT;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.clans WHERE id = p_clan_id AND status = 'active') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'edit_settings') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin mengubah pengaturan clan.');
+  END IF;
+
+  INSERT INTO public.clan_settings (clan_id) VALUES (p_clan_id) ON CONFLICT DO NOTHING;
+
+  UPDATE public.clan_settings SET
+    invite_cooldown_seconds = coalesce(p_invite_cooldown_seconds, invite_cooldown_seconds),
+    max_active_invites = coalesce(p_max_active_invites, max_active_invites),
+    updated_at = now()
+  WHERE clan_id = p_clan_id;
+
+  RETURN jsonb_build_object('ok', true, 'clan_id', p_clan_id);
+EXCEPTION
+  WHEN check_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Nilai pengaturan clan di luar batas.');
+END;
+$$;
+
+-- ------------------------------------------------------------------- join public ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_join(
+  p_actor TEXT,
+  p_clan_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clan public.clans%ROWTYPE;
+  v_count INTEGER;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Akun pengguna tidak ditemukan.');
+  END IF;
+
+  SELECT * INTO v_clan FROM public.clans WHERE id = p_clan_id FOR UPDATE;
+  IF NOT FOUND OR v_clan.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  IF v_clan.membership_type <> 'public' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Clan ini tidak terbuka untuk gabung langsung.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clan_members WHERE user_id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Kamu sudah tergabung di sebuah clan.');
+  END IF;
+
+  SELECT count(*) INTO v_count FROM public.clan_members WHERE clan_id = p_clan_id;
+  IF v_count >= v_clan.max_members THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Clan sudah penuh.');
+  END IF;
+
+  INSERT INTO public.clan_members (clan_id, user_id, role) VALUES (p_clan_id, p_actor, 'member');
+
+  UPDATE public.clan_join_requests
+  SET status = 'cancelled', decided_at = now()
+  WHERE user_id = p_actor AND status = 'pending';
+
+  UPDATE public.clan_invites
+  SET status = 'cancelled', responded_at = now()
+  WHERE invitee_id = p_actor AND status = 'pending';
+
+  RETURN jsonb_build_object('ok', true, 'clan_id', p_clan_id, 'role', 'member');
+EXCEPTION
+  WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Kamu sudah tergabung di sebuah clan.');
+END;
+$$;
+
+-- ------------------------------------------------------------------ request join ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_request(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_message TEXT DEFAULT ''
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clan public.clans%ROWTYPE;
+  v_count INTEGER;
+  v_req_id UUID;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Akun pengguna tidak ditemukan.');
+  END IF;
+
+  SELECT * INTO v_clan FROM public.clans WHERE id = p_clan_id FOR UPDATE;
+  IF NOT FOUND OR v_clan.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  IF v_clan.membership_type <> 'approval' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Clan ini tidak menerima permintaan bergabung.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clan_members WHERE user_id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Kamu sudah tergabung di sebuah clan.');
+  END IF;
+
+  SELECT count(*) INTO v_count FROM public.clan_members WHERE clan_id = p_clan_id;
+  IF v_count >= v_clan.max_members THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Clan sudah penuh.');
+  END IF;
+
+  INSERT INTO public.clan_join_requests (clan_id, user_id, message)
+  VALUES (p_clan_id, p_actor, coalesce(p_message, ''))
+  RETURNING id INTO v_req_id;
+
+  RETURN jsonb_build_object('ok', true, 'request_id', v_req_id, 'status', 'pending');
+EXCEPTION
+  WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Permintaan bergabung ke clan ini masih menunggu persetujuan.');
+  WHEN check_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Pesan permintaan maksimal 200 karakter.');
+END;
+$$;
+
+-- ---------------------------------------------------------------- decide request ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_decide_request(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_request_id UUID,
+  p_approve BOOLEAN
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clan public.clans%ROWTYPE;
+  v_role TEXT;
+  v_req public.clan_join_requests%ROWTYPE;
+  v_count INTEGER;
+BEGIN
+  SELECT * INTO v_clan FROM public.clans WHERE id = p_clan_id FOR UPDATE;
+  IF NOT FOUND OR v_clan.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'review_requests') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin memproses permintaan bergabung.');
+  END IF;
+
+  SELECT * INTO v_req FROM public.clan_join_requests
+  WHERE id = p_request_id AND clan_id = p_clan_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Permintaan bergabung tidak ditemukan.');
+  END IF;
+
+  IF v_req.status <> 'pending' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Permintaan bergabung ini sudah diproses.');
+  END IF;
+
+  IF p_approve THEN
+    IF EXISTS (SELECT 1 FROM public.clan_members WHERE user_id = v_req.user_id) THEN
+      RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Pengguna tersebut sudah bergabung di clan lain.');
+    END IF;
+
+    SELECT count(*) INTO v_count FROM public.clan_members WHERE clan_id = p_clan_id;
+    IF v_count >= v_clan.max_members THEN
+      RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Clan sudah penuh.');
+    END IF;
+
+    INSERT INTO public.clan_members (clan_id, user_id, role) VALUES (p_clan_id, v_req.user_id, 'member');
+    UPDATE public.clan_join_requests
+    SET status = 'approved', decided_by = p_actor, decided_at = now()
+    WHERE id = p_request_id;
+
+    UPDATE public.clan_join_requests
+    SET status = 'cancelled', decided_at = now()
+    WHERE user_id = v_req.user_id AND id <> p_request_id AND status = 'pending';
+
+    UPDATE public.clan_invites
+    SET status = 'cancelled', responded_at = now()
+    WHERE invitee_id = v_req.user_id AND status = 'pending';
+
+    RETURN jsonb_build_object('ok', true, 'status', 'approved', 'user_id', v_req.user_id);
+  ELSE
+    UPDATE public.clan_join_requests
+    SET status = 'rejected', decided_by = p_actor, decided_at = now()
+    WHERE id = p_request_id;
+
+    RETURN jsonb_build_object('ok', true, 'status', 'rejected', 'user_id', v_req.user_id);
+  END IF;
+END;
+$$;
+
+-- ---------------------------------------------------------------- cancel request ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_cancel_request(
+  p_actor TEXT,
+  p_request_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_req public.clan_join_requests%ROWTYPE;
+BEGIN
+  SELECT * INTO v_req FROM public.clan_join_requests WHERE id = p_request_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Permintaan bergabung tidak ditemukan.');
+  END IF;
+
+  IF v_req.user_id <> p_actor THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin membatalkan permintaan ini.');
+  END IF;
+
+  IF v_req.status <> 'pending' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Permintaan ini sudah diproses.');
+  END IF;
+
+  UPDATE public.clan_join_requests
+  SET status = 'cancelled', decided_at = now()
+  WHERE id = p_request_id;
+
+  RETURN jsonb_build_object('ok', true, 'status', 'cancelled');
+END;
+$$;
+
+-- ----------------------------------------------------------------- invite member ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_invite(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_invitee_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clan public.clans%ROWTYPE;
+  v_settings public.clan_settings%ROWTYPE;
+  v_role TEXT;
+  v_count INTEGER;
+  v_active_invites INTEGER;
+  v_last_invite TIMESTAMPTZ;
+  v_sisa INTEGER;
+  v_invite_id UUID;
+BEGIN
+  IF p_actor = p_invitee_id THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Tidak bisa mengundang diri sendiri.');
+  END IF;
+
+  SELECT * INTO v_clan FROM public.clans WHERE id = p_clan_id FOR UPDATE;
+  IF NOT FOUND OR v_clan.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'invite_member') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin mengundang anggota.');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_invitee_id) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Pengguna yang diundang tidak ditemukan.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clan_members WHERE user_id = p_invitee_id) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Pengguna tersebut sudah tergabung di sebuah clan.');
+  END IF;
+
+  SELECT count(*) INTO v_count FROM public.clan_members WHERE clan_id = p_clan_id;
+  IF v_count >= v_clan.max_members THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Clan sudah penuh.');
+  END IF;
+
+  -- Kedaluwarsakan undangan lama lebih dulu.
+  UPDATE public.clan_invites
+  SET status = 'expired', responded_at = now()
+  WHERE clan_id = p_clan_id AND status = 'pending' AND expires_at <= now();
+
+  INSERT INTO public.clan_settings (clan_id) VALUES (p_clan_id) ON CONFLICT DO NOTHING;
+  SELECT * INTO v_settings FROM public.clan_settings WHERE clan_id = p_clan_id;
+
+  IF v_settings.invite_cooldown_seconds > 0 THEN
+    SELECT max(created_at) INTO v_last_invite FROM public.clan_invites WHERE inviter_id = p_actor;
+    IF v_last_invite IS NOT NULL AND v_last_invite + make_interval(secs => v_settings.invite_cooldown_seconds) > now() THEN
+      v_sisa := ceil(extract(epoch FROM (v_last_invite + make_interval(secs => v_settings.invite_cooldown_seconds) - now())))::INTEGER;
+      RETURN jsonb_build_object('ok', false, 'status', 429, 'error', format('Sabar ya — tunggu %s detik sebelum mengirim undangan lagi.', greatest(v_sisa, 1)));
+    END IF;
+  END IF;
+
+  SELECT count(*) INTO v_active_invites
+  FROM public.clan_invites
+  WHERE clan_id = p_clan_id AND status = 'pending';
+
+  IF v_active_invites >= v_settings.max_active_invites THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Batas undangan aktif clan sudah penuh.');
+  END IF;
+
+  INSERT INTO public.clan_invites (clan_id, inviter_id, invitee_id)
+  VALUES (p_clan_id, p_actor, p_invitee_id)
+  RETURNING id INTO v_invite_id;
+
+  RETURN jsonb_build_object('ok', true, 'invite_id', v_invite_id, 'status', 'pending');
+EXCEPTION
+  WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Undangan untuk pengguna ini masih aktif.');
+END;
+$$;
+
+-- ---------------------------------------------------------------- respond invite ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_respond_invite(
+  p_actor TEXT,
+  p_invite_id UUID,
+  p_accept BOOLEAN
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_inv public.clan_invites%ROWTYPE;
+  v_clan public.clans%ROWTYPE;
+  v_count INTEGER;
+BEGIN
+  SELECT * INTO v_inv FROM public.clan_invites WHERE id = p_invite_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Undangan tidak ditemukan.');
+  END IF;
+
+  IF v_inv.invitee_id <> p_actor THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Undangan ini bukan untuk kamu.');
+  END IF;
+
+  IF v_inv.status <> 'pending' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Undangan ini sudah tidak berlaku.');
+  END IF;
+
+  IF v_inv.expires_at <= now() THEN
+    UPDATE public.clan_invites SET status = 'expired', responded_at = now() WHERE id = p_invite_id;
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Undangan sudah kedaluwarsa.');
+  END IF;
+
+  IF NOT p_accept THEN
+    UPDATE public.clan_invites SET status = 'declined', responded_at = now() WHERE id = p_invite_id;
+    RETURN jsonb_build_object('ok', true, 'status', 'declined', 'clan_id', v_inv.clan_id);
+  END IF;
+
+  SELECT * INTO v_clan FROM public.clans WHERE id = v_inv.clan_id FOR UPDATE;
+  IF NOT FOUND OR v_clan.status <> 'active' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan sudah tidak aktif.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clan_members WHERE user_id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Kamu sudah tergabung di sebuah clan.');
+  END IF;
+
+  SELECT count(*) INTO v_count FROM public.clan_members WHERE clan_id = v_inv.clan_id;
+  IF v_count >= v_clan.max_members THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Clan sudah penuh.');
+  END IF;
+
+  INSERT INTO public.clan_members (clan_id, user_id, role) VALUES (v_inv.clan_id, p_actor, 'member');
+  UPDATE public.clan_invites SET status = 'accepted', responded_at = now() WHERE id = p_invite_id;
+
+  UPDATE public.clan_join_requests
+  SET status = 'cancelled', decided_at = now()
+  WHERE user_id = p_actor AND status = 'pending';
+
+  UPDATE public.clan_invites
+  SET status = 'cancelled', responded_at = now()
+  WHERE invitee_id = p_actor AND id <> p_invite_id AND status = 'pending';
+
+  RETURN jsonb_build_object('ok', true, 'status', 'accepted', 'clan_id', v_inv.clan_id);
+END;
+$$;
+
+-- ----------------------------------------------------------------- cancel invite ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_cancel_invite(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_invite_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role TEXT;
+  v_inv public.clan_invites%ROWTYPE;
+BEGIN
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'invite_member') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin membatalkan undangan.');
+  END IF;
+
+  SELECT * INTO v_inv FROM public.clan_invites WHERE id = p_invite_id AND clan_id = p_clan_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Undangan tidak ditemukan.');
+  END IF;
+
+  IF v_inv.status <> 'pending' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Undangan ini sudah tidak aktif.');
+  END IF;
+
+  UPDATE public.clan_invites SET status = 'cancelled', responded_at = now() WHERE id = p_invite_id;
+  RETURN jsonb_build_object('ok', true, 'status', 'cancelled');
+END;
+$$;
+
+-- -------------------------------------------------------------------- leave clan ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_leave(
+  p_actor TEXT,
+  p_clan_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role TEXT;
+BEGIN
+  PERFORM 1 FROM public.clans WHERE id = p_clan_id AND status = 'active' FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor FOR UPDATE;
+  IF v_role IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Kamu bukan anggota clan ini.');
+  END IF;
+
+  IF v_role = 'leader' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Leader tidak bisa keluar tanpa transfer kepemimpinan atau membubarkan clan.');
+  END IF;
+
+  DELETE FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  RETURN jsonb_build_object('ok', true, 'clan_id', p_clan_id);
+END;
+$$;
+
+-- ------------------------------------------------------------------- kick member ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_kick(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_target_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor_role TEXT;
+  v_target_role TEXT;
+  v_actor_rank INTEGER;
+  v_target_rank INTEGER;
+BEGIN
+  IF p_actor = p_target_id THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Tidak bisa mengeluarkan diri sendiri.');
+  END IF;
+
+  PERFORM 1 FROM public.clans WHERE id = p_clan_id AND status = 'active' FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT m.role, r.rank INTO v_actor_role, v_actor_rank
+  FROM public.clan_members m
+  JOIN public.clan_roles r ON r.role = m.role
+  WHERE m.clan_id = p_clan_id AND m.user_id = p_actor;
+
+  IF v_actor_role IS NULL OR NOT public.kyora_clan_has_perm(v_actor_role, 'kick_member') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin mengeluarkan anggota.');
+  END IF;
+
+  SELECT m.role, r.rank INTO v_target_role, v_target_rank
+  FROM public.clan_members m
+  JOIN public.clan_roles r ON r.role = m.role
+  WHERE m.clan_id = p_clan_id AND m.user_id = p_target_id FOR UPDATE;
+
+  IF v_target_role IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Anggota tidak ditemukan di clan ini.');
+  END IF;
+
+  IF v_actor_rank <= v_target_rank THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Tidak bisa mengeluarkan anggota dengan role setara atau lebih tinggi.');
+  END IF;
+
+  DELETE FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_target_id;
+  RETURN jsonb_build_object('ok', true, 'kicked_user_id', p_target_id);
+END;
+$$;
+
+-- ------------------------------------------------------------------- change role ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_change_role(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_target_id TEXT,
+  p_new_role TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor_role TEXT;
+  v_actor_rank INTEGER;
+  v_target_role TEXT;
+  v_target_rank INTEGER;
+  v_new_rank INTEGER;
+BEGIN
+  IF p_actor = p_target_id THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Tidak bisa mengubah role diri sendiri.');
+  END IF;
+
+  IF p_new_role = 'leader' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Gunakan fitur transfer kepemimpinan untuk menjadikan Leader.');
+  END IF;
+
+  SELECT rank INTO v_new_rank FROM public.clan_roles WHERE role = p_new_role;
+  IF v_new_rank IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Role tidak valid.');
+  END IF;
+
+  PERFORM 1 FROM public.clans WHERE id = p_clan_id AND status = 'active' FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT m.role, r.rank INTO v_actor_role, v_actor_rank
+  FROM public.clan_members m
+  JOIN public.clan_roles r ON r.role = m.role
+  WHERE m.clan_id = p_clan_id AND m.user_id = p_actor;
+
+  IF v_actor_role IS NULL OR NOT public.kyora_clan_has_perm(v_actor_role, 'change_role') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin mengubah role anggota.');
+  END IF;
+
+  SELECT m.role, r.rank INTO v_target_role, v_target_rank
+  FROM public.clan_members m
+  JOIN public.clan_roles r ON r.role = m.role
+  WHERE m.clan_id = p_clan_id AND m.user_id = p_target_id FOR UPDATE;
+
+  IF v_target_role IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Anggota tidak ditemukan di clan ini.');
+  END IF;
+
+  IF v_actor_rank <= v_target_rank THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Tidak bisa mengubah role anggota yang setara atau lebih tinggi.');
+  END IF;
+
+  IF v_new_rank >= v_actor_rank THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Tidak bisa menaikkan role menjadi setara atau di atas dirimu.');
+  END IF;
+
+  UPDATE public.clan_members SET role = p_new_role WHERE clan_id = p_clan_id AND user_id = p_target_id;
+  RETURN jsonb_build_object('ok', true, 'user_id', p_target_id, 'role', p_new_role);
+END;
+$$;
+
+-- --------------------------------------------------------------- transfer leader ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_transfer_leader(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_target_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor_role TEXT;
+BEGIN
+  IF p_actor = p_target_id THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Tidak bisa transfer kepemimpinan ke diri sendiri.');
+  END IF;
+
+  PERFORM 1 FROM public.clans WHERE id = p_clan_id AND status = 'active' FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_actor_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor FOR UPDATE;
+  IF v_actor_role <> 'leader' OR NOT public.kyora_clan_has_perm(v_actor_role, 'transfer_leader') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Hanya Leader yang bisa mentransfer kepemimpinan.');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_target_id FOR UPDATE) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Calon Leader bukan anggota clan ini.');
+  END IF;
+
+  -- Turunkan leader lama lebih dulu agar indeks unik satu leader tetap terpenuhi.
+  UPDATE public.clan_members SET role = 'vice' WHERE clan_id = p_clan_id AND user_id = p_actor;
+  UPDATE public.clan_members SET role = 'leader' WHERE clan_id = p_clan_id AND user_id = p_target_id;
+
+  RETURN jsonb_build_object('ok', true, 'new_leader_id', p_target_id, 'previous_leader_role', 'vice');
+END;
+$$;
+
+-- ------------------------------------------------------------------ disband clan ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_disband(
+  p_actor TEXT,
+  p_clan_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor_role TEXT;
+BEGIN
+  PERFORM 1 FROM public.clans WHERE id = p_clan_id AND status = 'active' FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_actor_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor FOR UPDATE;
+  IF v_actor_role <> 'leader' OR NOT public.kyora_clan_has_perm(v_actor_role, 'disband_clan') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Hanya Leader yang bisa membubarkan clan.');
+  END IF;
+
+  UPDATE public.clans SET status = 'disbanded', disbanded_at = now(), updated_at = now() WHERE id = p_clan_id;
+  UPDATE public.clan_join_requests SET status = 'cancelled', decided_at = now() WHERE clan_id = p_clan_id AND status = 'pending';
+  UPDATE public.clan_invites SET status = 'cancelled', responded_at = now() WHERE clan_id = p_clan_id AND status = 'pending';
+  DELETE FROM public.clan_members WHERE clan_id = p_clan_id;
+
+  RETURN jsonb_build_object('ok', true, 'clan_id', p_clan_id, 'status', 'disbanded');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.kyora_clan_has_perm(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_create(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_update(TEXT, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_update_settings(TEXT, UUID, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_join(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_request(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_decide_request(TEXT, UUID, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_cancel_request(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_invite(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_respond_invite(TEXT, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_cancel_invite(TEXT, UUID, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_leave(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_kick(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_change_role(TEXT, UUID, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_transfer_leader(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_disband(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.kyora_clan_has_perm(TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_create(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_update(TEXT, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_update_settings(TEXT, UUID, INTEGER, INTEGER) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_join(TEXT, UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_request(TEXT, UUID, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_decide_request(TEXT, UUID, UUID, BOOLEAN) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_cancel_request(TEXT, UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_invite(TEXT, UUID, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_respond_invite(TEXT, UUID, BOOLEAN) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_cancel_invite(TEXT, UUID, UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_leave(TEXT, UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_kick(TEXT, UUID, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_change_role(TEXT, UUID, TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_transfer_leader(TEXT, UUID, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_disband(TEXT, UUID) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+
+-- === 20261224_kyora_clan_tahap3.sql ===
+-- Kyora: Clan tahap 3 — ekonomi clan (XP, level, kontribusi, wallet, ledger, daily reward).
+-- Aman dijalankan berulang (idempoten). Tidak ada DROP/TRUNCATE/DELETE data pengguna.
+SELECT pg_advisory_xact_lock(20261224);
+
+-- ---------------------------------------------------------- progression & wallet ----
+CREATE TABLE IF NOT EXISTS public.clan_progression (
+  clan_id    UUID PRIMARY KEY REFERENCES public.clans(id) ON DELETE CASCADE,
+  xp         BIGINT NOT NULL DEFAULT 0 CHECK (xp >= 0),
+  level      INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 100),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.clan_wallets (
+  clan_id    UUID PRIMARY KEY REFERENCES public.clans(id) ON DELETE CASCADE,
+  balance    BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),
+  total_in   BIGINT NOT NULL DEFAULT 0 CHECK (total_in >= 0),
+  total_out  BIGINT NOT NULL DEFAULT 0 CHECK (total_out >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.clan_wallet_ledger (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  clan_id         UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  tx_type         TEXT NOT NULL CHECK (tx_type IN ('donation', 'spend', 'level_up_reward', 'season_reward', 'cosmetic_purchase')),
+  amount          BIGINT NOT NULL CHECK (amount > 0),
+  actor_id        TEXT REFERENCES public.users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  balance_before  BIGINT NOT NULL CHECK (balance_before >= 0),
+  balance_after   BIGINT NOT NULL CHECK (balance_after >= 0),
+  note            TEXT NOT NULL DEFAULT '' CHECK (char_length(note) <= 200),
+  idempotency_key TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS clan_wallet_ledger_idem_idx
+  ON public.clan_wallet_ledger (clan_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS clan_wallet_ledger_clan_idx
+  ON public.clan_wallet_ledger (clan_id, created_at DESC, id DESC);
+
+-- --------------------------------------------------------- kontribusi & klaim harian ----
+CREATE TABLE IF NOT EXISTS public.clan_member_contributions (
+  clan_id         UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  user_id         TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  total_xp        BIGINT NOT NULL DEFAULT 0 CHECK (total_xp >= 0),
+  daily_xp        BIGINT NOT NULL DEFAULT 0 CHECK (daily_xp >= 0),
+  total_donated   BIGINT NOT NULL DEFAULT 0 CHECK (total_donated >= 0),
+  daily_donated   BIGINT NOT NULL DEFAULT 0 CHECK (daily_donated >= 0),
+  last_daily_date DATE NOT NULL DEFAULT (now() AT TIME ZONE 'Asia/Jakarta')::date,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (clan_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS clan_contrib_clan_xp_idx
+  ON public.clan_member_contributions (clan_id, total_xp DESC, user_id);
+
+CREATE TABLE IF NOT EXISTS public.clan_daily_claims (
+  user_id        TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  claim_date     DATE NOT NULL,
+  clan_id        UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  reward_kyrstal BIGINT NOT NULL CHECK (reward_kyrstal >= 0),
+  reward_xp      BIGINT NOT NULL CHECK (reward_xp >= 0),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, claim_date)
+);
+
+CREATE TABLE IF NOT EXISTS public.clan_level_rewards (
+  clan_id        UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  level          INTEGER NOT NULL CHECK (level >= 2),
+  reward_kyrstal BIGINT NOT NULL CHECK (reward_kyrstal > 0),
+  granted_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (clan_id, level)
+);
+
+-- Backfill clan yang sudah ada sebelum migrasi tahap 3
+INSERT INTO public.clan_progression (clan_id)
+SELECT id FROM public.clans ON CONFLICT DO NOTHING;
+
+INSERT INTO public.clan_wallets (clan_id)
+SELECT id FROM public.clans ON CONFLICT DO NOTHING;
+
+-- Pastikan setiap clan baru otomatis punya baris progression & wallet
+CREATE OR REPLACE FUNCTION public.kyora_clan_init_ekonomi_trg()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.clan_progression (clan_id) VALUES (NEW.id) ON CONFLICT DO NOTHING;
+  INSERT INTO public.clan_wallets (clan_id) VALUES (NEW.id) ON CONFLICT DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_clan_init_ekonomi ON public.clans;
+CREATE TRIGGER trg_clan_init_ekonomi
+AFTER INSERT ON public.clans
+FOR EACH ROW EXECUTE FUNCTION public.kyora_clan_init_ekonomi_trg();
+
+-- --------------------------------------------------------------- kurva level clan ----
+-- Level L butuh kumulatif XP = 500 * (L - 1) * L:
+-- L1=0, L2=1000, L3=3000, L4=6000, L5=10000, ..., max L50.
+CREATE OR REPLACE FUNCTION public.kyora_clan_level_for_xp(p_xp BIGINT)
+RETURNS INTEGER
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  v_lvl INTEGER := 1;
+  v_xp BIGINT := greatest(coalesce(p_xp, 0), 0);
+BEGIN
+  WHILE v_lvl < 50 AND v_xp >= (500::BIGINT * v_lvl * (v_lvl + 1)) LOOP
+    v_lvl := v_lvl + 1;
+  END LOOP;
+  RETURN v_lvl;
+END;
+$$;
+
+-- ------------------------------------------------ internal add XP + level up reward ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_add_xp_internal(
+  p_clan_id UUID,
+  p_user_id TEXT,
+  p_xp BIGINT,
+  p_donated BIGINT DEFAULT 0
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_today DATE := (now() AT TIME ZONE 'Asia/Jakarta')::date;
+  v_prog public.clan_progression%ROWTYPE;
+  v_new_xp BIGINT;
+  v_old_level INTEGER;
+  v_new_level INTEGER;
+  v_lvl INTEGER;
+  v_lvl_reward BIGINT;
+  v_wallet public.clan_wallets%ROWTYPE;
+  v_reward_total BIGINT := 0;
+BEGIN
+  INSERT INTO public.clan_progression (clan_id) VALUES (p_clan_id) ON CONFLICT DO NOTHING;
+  INSERT INTO public.clan_wallets (clan_id) VALUES (p_clan_id) ON CONFLICT DO NOTHING;
+
+  SELECT * INTO v_prog FROM public.clan_progression WHERE clan_id = p_clan_id FOR UPDATE;
+  v_old_level := v_prog.level;
+  v_new_xp := v_prog.xp + greatest(coalesce(p_xp, 0), 0);
+  v_new_level := public.kyora_clan_level_for_xp(v_new_xp);
+
+  UPDATE public.clan_progression
+  SET xp = v_new_xp, level = v_new_level, updated_at = now()
+  WHERE clan_id = p_clan_id;
+
+  IF p_user_id IS NOT NULL THEN
+    INSERT INTO public.clan_member_contributions (
+      clan_id, user_id, total_xp, daily_xp, total_donated, daily_donated, last_daily_date
+    ) VALUES (
+      p_clan_id, p_user_id, greatest(p_xp, 0), greatest(p_xp, 0), greatest(p_donated, 0), greatest(p_donated, 0), v_today
+    )
+    ON CONFLICT (clan_id, user_id) DO UPDATE SET
+      total_xp = public.clan_member_contributions.total_xp + greatest(p_xp, 0),
+      daily_xp = CASE
+        WHEN public.clan_member_contributions.last_daily_date = v_today
+          THEN public.clan_member_contributions.daily_xp + greatest(p_xp, 0)
+        ELSE greatest(p_xp, 0)
+      END,
+      total_donated = public.clan_member_contributions.total_donated + greatest(p_donated, 0),
+      daily_donated = CASE
+        WHEN public.clan_member_contributions.last_daily_date = v_today
+          THEN public.clan_member_contributions.daily_donated + greatest(p_donated, 0)
+        ELSE greatest(p_donated, 0)
+      END,
+      last_daily_date = v_today,
+      updated_at = now();
+  END IF;
+
+  IF v_new_level > v_old_level THEN
+    SELECT * INTO v_wallet FROM public.clan_wallets WHERE clan_id = p_clan_id FOR UPDATE;
+    FOR v_lvl IN (v_old_level + 1)..v_new_level LOOP
+      v_lvl_reward := 50::BIGINT * v_lvl;
+      INSERT INTO public.clan_level_rewards (clan_id, level, reward_kyrstal)
+      VALUES (p_clan_id, v_lvl, v_lvl_reward)
+      ON CONFLICT (clan_id, level) DO NOTHING;
+
+      IF FOUND THEN
+        INSERT INTO public.clan_wallet_ledger (
+          clan_id, tx_type, amount, actor_id, balance_before, balance_after, note
+        ) VALUES (
+          p_clan_id, 'level_up_reward', v_lvl_reward, p_user_id,
+          v_wallet.balance, v_wallet.balance + v_lvl_reward,
+          format('Bonus naik ke Level %s', v_lvl)
+        );
+        v_wallet.balance := v_wallet.balance + v_lvl_reward;
+        v_wallet.total_in := v_wallet.total_in + v_lvl_reward;
+        v_reward_total := v_reward_total + v_lvl_reward;
+      END IF;
+    END LOOP;
+
+    IF v_reward_total > 0 THEN
+      UPDATE public.clan_wallets
+      SET balance = v_wallet.balance, total_in = v_wallet.total_in, updated_at = now()
+      WHERE clan_id = p_clan_id;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'xp', v_new_xp,
+    'old_level', v_old_level,
+    'new_level', v_new_level,
+    'leveled_up', v_new_level > v_old_level,
+    'level_up_reward', v_reward_total
+  );
+END;
+$$;
+
+-- ---------------------------------------------------------------------- donasi clan ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_donate(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_amount BIGINT,
+  p_idempotency_key TEXT DEFAULT NULL,
+  p_note TEXT DEFAULT ''
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_idem TEXT := nullif(btrim(coalesce(p_idempotency_key, '')), '');
+  v_existing public.clan_wallet_ledger%ROWTYPE;
+  v_user_bal BIGINT;
+  v_wallet public.clan_wallets%ROWTYPE;
+  v_xp_gain BIGINT;
+  v_prog_res JSONB;
+BEGIN
+  IF p_amount IS NULL OR p_amount < 1 OR p_amount > 100000 THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Jumlah donasi harus antara 1 hingga 100.000 Kyrstal.');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.clans WHERE id = p_clan_id AND status = 'active') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Hanya anggota clan yang bisa berdonasi ke clan ini.');
+  END IF;
+
+  IF v_idem IS NOT NULL THEN
+    SELECT * INTO v_existing FROM public.clan_wallet_ledger
+    WHERE clan_id = p_clan_id AND idempotency_key = v_idem;
+    IF FOUND THEN
+      RETURN jsonb_build_object(
+        'ok', true,
+        'idempotent', true,
+        'ledger_id', v_existing.id,
+        'amount', v_existing.amount,
+        'balance_after', v_existing.balance_after
+      );
+    END IF;
+  END IF;
+
+  -- Kunci baris saldo pengguna lebih dulu (urutan lock konsisten: user_kyrstal -> clan_wallets)
+  INSERT INTO public.user_kyrstal (user_id, saldo, total_didapat) VALUES (p_actor, 0, 0) ON CONFLICT DO NOTHING;
+  SELECT saldo INTO v_user_bal FROM public.user_kyrstal WHERE user_id = p_actor FOR UPDATE;
+  IF coalesce(v_user_bal, 0) < p_amount THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Saldo Kyrstal kamu tidak mencukupi.');
+  END IF;
+
+  INSERT INTO public.clan_wallets (clan_id) VALUES (p_clan_id) ON CONFLICT DO NOTHING;
+  SELECT * INTO v_wallet FROM public.clan_wallets WHERE clan_id = p_clan_id FOR UPDATE;
+
+  UPDATE public.user_kyrstal
+  SET saldo = saldo - p_amount, updated_at = now()
+  WHERE user_id = p_actor;
+
+  UPDATE public.clan_wallets
+  SET balance = v_wallet.balance + p_amount,
+      total_in = v_wallet.total_in + p_amount,
+      updated_at = now()
+  WHERE clan_id = p_clan_id;
+
+  INSERT INTO public.clan_wallet_ledger (
+    clan_id, tx_type, amount, actor_id, balance_before, balance_after, note, idempotency_key
+  ) VALUES (
+    p_clan_id, 'donation', p_amount, p_actor,
+    v_wallet.balance, v_wallet.balance + p_amount,
+    left(btrim(coalesce(p_note, '')), 200),
+    v_idem
+  );
+
+  v_xp_gain := p_amount * 10;
+  v_prog_res := public.kyora_clan_add_xp_internal(p_clan_id, p_actor, v_xp_gain, p_amount);
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'amount', p_amount,
+    'xp_gained', v_xp_gain,
+    'user_balance_after', v_user_bal - p_amount,
+    'wallet_balance_after', (SELECT balance FROM public.clan_wallets WHERE clan_id = p_clan_id),
+    'progression', v_prog_res
+  );
+EXCEPTION
+  WHEN unique_violation THEN
+    IF v_idem IS NOT NULL THEN
+      SELECT * INTO v_existing FROM public.clan_wallet_ledger
+      WHERE clan_id = p_clan_id AND idempotency_key = v_idem;
+      IF FOUND THEN
+        RETURN jsonb_build_object('ok', true, 'idempotent', true, 'ledger_id', v_existing.id, 'balance_after', v_existing.balance_after);
+      END IF;
+    END IF;
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Transaksi bentrok, silakan coba lagi.');
+END;
+$$;
+
+-- ------------------------------------------------------------------ wallet spend ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_wallet_spend(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_amount BIGINT,
+  p_note TEXT,
+  p_idempotency_key TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role TEXT;
+  v_idem TEXT := nullif(btrim(coalesce(p_idempotency_key, '')), '');
+  v_existing public.clan_wallet_ledger%ROWTYPE;
+  v_wallet public.clan_wallets%ROWTYPE;
+  v_note TEXT := left(btrim(coalesce(p_note, '')), 200);
+BEGIN
+  IF p_amount IS NULL OR p_amount < 1 OR p_amount > 1000000 THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Jumlah pengeluaran wallet tidak valid.');
+  END IF;
+
+  IF v_note = '' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Catatan pengeluaran wallet wajib diisi.');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.clans WHERE id = p_clan_id AND status = 'active') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'manage_wallet') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin menggunakan wallet clan.');
+  END IF;
+
+  IF v_idem IS NOT NULL THEN
+    SELECT * INTO v_existing FROM public.clan_wallet_ledger
+    WHERE clan_id = p_clan_id AND idempotency_key = v_idem;
+    IF FOUND THEN
+      RETURN jsonb_build_object('ok', true, 'idempotent', true, 'ledger_id', v_existing.id, 'balance_after', v_existing.balance_after);
+    END IF;
+  END IF;
+
+  SELECT * INTO v_wallet FROM public.clan_wallets WHERE clan_id = p_clan_id FOR UPDATE;
+  IF NOT FOUND OR v_wallet.balance < p_amount THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Saldo wallet clan tidak mencukupi.');
+  END IF;
+
+  UPDATE public.clan_wallets
+  SET balance = v_wallet.balance - p_amount,
+      total_out = v_wallet.total_out + p_amount,
+      updated_at = now()
+  WHERE clan_id = p_clan_id;
+
+  INSERT INTO public.clan_wallet_ledger (
+    clan_id, tx_type, amount, actor_id, balance_before, balance_after, note, idempotency_key
+  ) VALUES (
+    p_clan_id, 'spend', p_amount, p_actor,
+    v_wallet.balance, v_wallet.balance - p_amount,
+    v_note, v_idem
+  );
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'amount', p_amount,
+    'balance_before', v_wallet.balance,
+    'balance_after', v_wallet.balance - p_amount
+  );
+END;
+$$;
+
+-- ------------------------------------------------------------------ daily reward ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_claim_daily(
+  p_actor TEXT,
+  p_clan_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_today DATE := (now() AT TIME ZONE 'Asia/Jakarta')::date;
+  v_level INTEGER;
+  v_reward_kyrstal BIGINT;
+  v_reward_xp BIGINT;
+  v_prog_res JSONB;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.clans WHERE id = p_clan_id AND status = 'active') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu bukan anggota clan ini.');
+  END IF;
+
+  SELECT level INTO v_level FROM public.clan_progression WHERE clan_id = p_clan_id;
+  v_level := coalesce(v_level, 1);
+  v_reward_kyrstal := least(10 + (v_level - 1) * 5, 200);
+  v_reward_xp := 50 + (v_level - 1) * 10;
+
+  -- Unique PK (user_id, claim_date) menjamin mustahil klaim ganda paralel.
+  INSERT INTO public.clan_daily_claims (
+    user_id, claim_date, clan_id, reward_kyrstal, reward_xp
+  ) VALUES (
+    p_actor, v_today, p_clan_id, v_reward_kyrstal, v_reward_xp
+  );
+
+  INSERT INTO public.user_kyrstal (user_id, saldo, total_didapat)
+  VALUES (p_actor, v_reward_kyrstal, v_reward_kyrstal)
+  ON CONFLICT (user_id) DO UPDATE SET
+    saldo = public.user_kyrstal.saldo + v_reward_kyrstal,
+    total_didapat = public.user_kyrstal.total_didapat + v_reward_kyrstal,
+    updated_at = now();
+
+  v_prog_res := public.kyora_clan_add_xp_internal(p_clan_id, p_actor, v_reward_xp, 0);
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'claim_date', v_today,
+    'reward_kyrstal', v_reward_kyrstal,
+    'reward_xp', v_reward_xp,
+    'progression', v_prog_res
+  );
+EXCEPTION
+  WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Hadiah harian clan hari ini sudah diklaim.');
+END;
+$$;
+
+-- ------------------------------------------------------------------- RLS & grant ----
+ALTER TABLE public.clan_progression          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_wallets              ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_wallet_ledger        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_member_contributions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_daily_claims         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_level_rewards        ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.clan_progression          FROM anon, authenticated;
+REVOKE ALL ON public.clan_wallets              FROM anon, authenticated;
+REVOKE ALL ON public.clan_wallet_ledger        FROM anon, authenticated;
+REVOKE ALL ON public.clan_member_contributions FROM anon, authenticated;
+REVOKE ALL ON public.clan_daily_claims         FROM anon, authenticated;
+REVOKE ALL ON public.clan_level_rewards        FROM anon, authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_progression          TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_wallets              TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_wallet_ledger        TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_member_contributions TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_daily_claims         TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_level_rewards        TO service_role;
+
+REVOKE ALL ON FUNCTION public.kyora_clan_level_for_xp(BIGINT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_add_xp_internal(UUID, TEXT, BIGINT, BIGINT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_donate(TEXT, UUID, BIGINT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_wallet_spend(TEXT, UUID, BIGINT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_claim_daily(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.kyora_clan_level_for_xp(BIGINT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_add_xp_internal(UUID, TEXT, BIGINT, BIGINT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_donate(TEXT, UUID, BIGINT, TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_wallet_spend(TEXT, UUID, BIGINT, TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_claim_daily(TEXT, UUID) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+
+-- === 20261225_kyora_clan_tahap4.sql ===
+-- Kyora: Clan tahap 4 — leaderboard, season, dan kosmetik clan.
+-- Aman dijalankan berulang (idempoten). Tidak ada DROP/TRUNCATE/DELETE data pengguna.
+SELECT pg_advisory_xact_lock(20261225);
+
+-- ---------------------------------------------------------------------- seasons ----
+CREATE TABLE IF NOT EXISTS public.clan_seasons (
+  id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name                   TEXT NOT NULL,
+  starts_at              TIMESTAMPTZ NOT NULL,
+  ends_at                TIMESTAMPTZ NOT NULL,
+  status                 TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed')),
+  rewards_distributed_at TIMESTAMPTZ,
+  created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (ends_at > starts_at)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS clan_seasons_one_active_idx
+  ON public.clan_seasons (status) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS public.clan_season_standings (
+  season_id      UUID NOT NULL REFERENCES public.clan_seasons(id) ON DELETE CASCADE,
+  clan_id        UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  xp             BIGINT NOT NULL DEFAULT 0 CHECK (xp >= 0),
+  activity_score BIGINT NOT NULL DEFAULT 0 CHECK (activity_score >= 0),
+  rank           INTEGER,
+  reward_kyrstal BIGINT NOT NULL DEFAULT 0 CHECK (reward_kyrstal >= 0),
+  rewarded_at    TIMESTAMPTZ,
+  PRIMARY KEY (season_id, clan_id)
+);
+CREATE INDEX IF NOT EXISTS clan_season_standings_rank_idx
+  ON public.clan_season_standings (season_id, xp DESC, activity_score DESC, clan_id);
+
+-- Seed season perdana bila belum ada season sama sekali
+INSERT INTO public.clan_seasons (name, starts_at, ends_at, status)
+SELECT
+  'Season 1: Dawn of Aurora',
+  date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta',
+  (date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') + interval '1 month') AT TIME ZONE 'Asia/Jakarta',
+  'active'
+WHERE NOT EXISTS (SELECT 1 FROM public.clan_seasons);
+
+-- --------------------------------------------------------------------- cosmetics ----
+CREATE TABLE IF NOT EXISTS public.clan_cosmetics (
+  id             TEXT PRIMARY KEY,
+  kind           TEXT NOT NULL CHECK (kind IN ('badge', 'banner', 'logo')),
+  name           TEXT NOT NULL,
+  description    TEXT NOT NULL DEFAULT '',
+  asset_url      TEXT NOT NULL DEFAULT '',
+  unlock_type    TEXT NOT NULL CHECK (unlock_type IN ('level', 'season', 'wallet')),
+  required_level INTEGER NOT NULL DEFAULT 1 CHECK (required_level >= 1),
+  price_kyrstal  BIGINT NOT NULL DEFAULT 0 CHECK (price_kyrstal >= 0),
+  is_active      BOOLEAN NOT NULL DEFAULT true,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.clan_owned_cosmetics (
+  clan_id      UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  cosmetic_id  TEXT NOT NULL REFERENCES public.clan_cosmetics(id) ON DELETE CASCADE,
+  acquired_via TEXT NOT NULL CHECK (acquired_via IN ('wallet', 'level', 'season')),
+  acquired_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (clan_id, cosmetic_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.clan_equipped_cosmetics (
+  clan_id     UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('badge', 'banner', 'logo')),
+  cosmetic_id TEXT NOT NULL REFERENCES public.clan_cosmetics(id) ON DELETE CASCADE,
+  equipped_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (clan_id, kind)
+);
+
+-- Seed katalog kosmetik bawaan Kyora
+INSERT INTO public.clan_cosmetics (id, kind, name, description, asset_url, unlock_type, required_level, price_kyrstal) VALUES
+  ('badge_aurora_spark',   'badge',  'Aurora Spark',   'Lencana kristal fajar untuk clan aktif.', '', 'wallet', 1, 100),
+  ('badge_midnight_crest', 'badge',  'Midnight Crest', 'Lencana malam ungu bagi clan Level 3.',  '', 'level',  3, 0),
+  ('badge_season_victor',  'badge',  'Season Victor',  'Lencana eksklusif juara Season.',        '', 'season', 1, 0),
+  ('banner_cosmic_nebula', 'banner', 'Cosmic Nebula',  'Banner aurora kosmik untuk profil clan.', 'https://cdn.kyora.local/clan/banner-nebula.webp', 'wallet', 1, 250),
+  ('banner_eclipse_violet','banner', 'Eclipse Violet', 'Banner gerhana ungu eksklusif Level 5.',  'https://cdn.kyora.local/clan/banner-eclipse.webp', 'level', 5, 0),
+  ('logo_crystal_sigil',   'logo',   'Crystal Sigil',  'Logo segi-enam kristal khas Kyora.',     'https://cdn.kyora.local/clan/logo-sigil.webp',   'wallet', 1, 150)
+ON CONFLICT (id) DO NOTHING;
+
+-- ------------------------------------------------------- indeks bantu leaderboard ----
+CREATE INDEX IF NOT EXISTS clan_progression_xp_idx ON public.clan_progression (xp DESC, level DESC, clan_id);
+CREATE INDEX IF NOT EXISTS clan_progression_lvl_idx ON public.clan_progression (level DESC, xp DESC, clan_id);
+
+-- ---------------------------------------------------------------- leaderboard RPC ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_leaderboard(
+  p_metric TEXT DEFAULT 'xp',
+  p_period TEXT DEFAULT 'all',
+  p_limit INTEGER DEFAULT 20,
+  p_offset INTEGER DEFAULT 0
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_metric TEXT := CASE WHEN p_metric IN ('xp', 'level', 'activity') THEN p_metric ELSE 'xp' END;
+  v_period TEXT := CASE WHEN p_period IN ('weekly', 'monthly', 'all') THEN p_period ELSE 'all' END;
+  v_limit INTEGER := least(greatest(coalesce(p_limit, 20), 1), 50);
+  v_offset INTEGER := greatest(coalesce(p_offset, 0), 0);
+  v_since TIMESTAMPTZ := CASE
+    WHEN v_period = 'weekly'  THEN now() - interval '7 days'
+    WHEN v_period = 'monthly' THEN now() - interval '30 days'
+    ELSE '-infinity'::timestamptz
+  END;
+  v_items JSONB;
+  v_total INTEGER;
+BEGIN
+  SELECT count(*) INTO v_total FROM public.clans WHERE status = 'active';
+
+  WITH skor AS (
+    SELECT
+      c.id AS clan_id,
+      c.name,
+      c.tag,
+      c.logo_url,
+      c.membership_type,
+      coalesce(p.level, 1) AS level,
+      coalesce(p.xp, 0) AS total_xp,
+      (SELECT count(*) FROM public.clan_members m WHERE m.clan_id = c.id)::INTEGER AS member_count,
+      CASE
+        WHEN v_period = 'all' AND v_metric = 'xp' THEN coalesce(p.xp, 0)
+        WHEN v_period = 'all' AND v_metric = 'level' THEN coalesce(p.level, 1)
+        WHEN v_period = 'all' AND v_metric = 'activity' THEN
+          coalesce((SELECT sum(mc.total_xp) FROM public.clan_member_contributions mc WHERE mc.clan_id = c.id), 0)
+        WHEN v_metric = 'activity' THEN
+          coalesce((SELECT count(*) FROM public.clan_wallet_ledger l WHERE l.clan_id = c.id AND l.created_at >= v_since), 0)
+        ELSE
+          coalesce((SELECT sum(l.amount * 10) FROM public.clan_wallet_ledger l WHERE l.clan_id = c.id AND l.tx_type = 'donation' AND l.created_at >= v_since), 0)
+      END AS score
+    FROM public.clans c
+    LEFT JOIN public.clan_progression p ON p.clan_id = c.id
+    WHERE c.status = 'active'
+  ),
+  ranked AS (
+    SELECT
+      row_number() OVER (ORDER BY score DESC, level DESC, total_xp DESC, clan_id ASC)::INTEGER AS rank,
+      *
+    FROM skor
+  )
+  SELECT coalesce(jsonb_agg(row_to_json(r)), '[]'::jsonb) INTO v_items
+  FROM (
+    SELECT * FROM ranked ORDER BY rank ASC LIMIT v_limit OFFSET v_offset
+  ) r;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'metric', v_metric,
+    'period', v_period,
+    'total', v_total,
+    'limit', v_limit,
+    'offset', v_offset,
+    'items', v_items
+  );
+END;
+$$;
+
+-- ---------------------------------------------------------- tutup season & reward ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_close_season(
+  p_season_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_season public.clan_seasons%ROWTYPE;
+  v_rec RECORD;
+  v_rank INTEGER := 0;
+  v_reward BIGINT;
+  v_wallet public.clan_wallets%ROWTYPE;
+  v_distributed INTEGER := 0;
+BEGIN
+  SELECT * INTO v_season FROM public.clan_seasons WHERE id = p_season_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Season tidak ditemukan.');
+  END IF;
+
+  IF v_season.rewards_distributed_at IS NOT NULL THEN
+    RETURN jsonb_build_object('ok', true, 'already_distributed', true, 'season_id', p_season_id);
+  END IF;
+
+  FOR v_rec IN (
+    SELECT
+      c.id AS clan_id,
+      coalesce(p.xp, 0) AS xp,
+      coalesce((SELECT count(*) FROM public.clan_wallet_ledger l WHERE l.clan_id = c.id AND l.created_at >= v_season.starts_at AND l.created_at <= v_season.ends_at), 0) AS activity_score
+    FROM public.clans c
+    LEFT JOIN public.clan_progression p ON p.clan_id = c.id
+    WHERE c.status = 'active'
+    ORDER BY coalesce(p.xp, 0) DESC, activity_score DESC, c.id ASC
+  ) LOOP
+    v_rank := v_rank + 1;
+    v_reward := CASE
+      WHEN v_rank = 1 THEN 500
+      WHEN v_rank = 2 THEN 300
+      WHEN v_rank = 3 THEN 200
+      WHEN v_rank <= 10 THEN 50
+      ELSE 0
+    END;
+
+    INSERT INTO public.clan_season_standings (
+      season_id, clan_id, xp, activity_score, rank, reward_kyrstal, rewarded_at
+    ) VALUES (
+      p_season_id, v_rec.clan_id, v_rec.xp, v_rec.activity_score, v_rank, v_reward,
+      CASE WHEN v_reward > 0 THEN now() ELSE NULL END
+    )
+    ON CONFLICT (season_id, clan_id) DO NOTHING;
+
+    IF v_reward > 0 THEN
+      SELECT * INTO v_wallet FROM public.clan_wallets WHERE clan_id = v_rec.clan_id FOR UPDATE;
+      UPDATE public.clan_wallets
+      SET balance = v_wallet.balance + v_reward,
+          total_in = v_wallet.total_in + v_reward,
+          updated_at = now()
+      WHERE clan_id = v_rec.clan_id;
+
+      INSERT INTO public.clan_wallet_ledger (
+        clan_id, tx_type, amount, actor_id, balance_before, balance_after, note
+      ) VALUES (
+        v_rec.clan_id, 'season_reward', v_reward, NULL,
+        v_wallet.balance, v_wallet.balance + v_reward,
+        format('Hadiah %s peringkat #%s', v_season.name, v_rank)
+      );
+
+      IF v_rank <= 3 THEN
+        INSERT INTO public.clan_owned_cosmetics (clan_id, cosmetic_id, acquired_via)
+        VALUES (v_rec.clan_id, 'badge_season_victor', 'season')
+        ON CONFLICT DO NOTHING;
+      END IF;
+
+      v_distributed := v_distributed + 1;
+    END IF;
+  END LOOP;
+
+  UPDATE public.clan_seasons
+  SET status = 'closed', rewards_distributed_at = now()
+  WHERE id = p_season_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'season_id', p_season_id,
+    'ranked_clans', v_rank,
+    'rewarded_clans', v_distributed
+  );
+END;
+$$;
+
+-- ---------------------------------------------------------- beli & pakai kosmetik ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_buy_cosmetic(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_cosmetic_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role TEXT;
+  v_cos public.clan_cosmetics%ROWTYPE;
+  v_prog public.clan_progression%ROWTYPE;
+  v_wallet public.clan_wallets%ROWTYPE;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.clans WHERE id = p_clan_id AND status = 'active') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'buy_cosmetic') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin membeli kosmetik clan.');
+  END IF;
+
+  SELECT * INTO v_cos FROM public.clan_cosmetics WHERE id = p_cosmetic_id AND is_active = true;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Kosmetik tidak ditemukan.');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.clan_owned_cosmetics WHERE clan_id = p_clan_id AND cosmetic_id = p_cosmetic_id) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Kosmetik ini sudah dimiliki clan.');
+  END IF;
+
+  IF v_cos.unlock_type = 'season' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kosmetik ini hanya diperoleh dari hadiah Season.');
+  END IF;
+
+  SELECT * INTO v_prog FROM public.clan_progression WHERE clan_id = p_clan_id;
+  IF coalesce(v_prog.level, 1) < v_cos.required_level THEN
+    RETURN jsonb_build_object('ok', false, 'status', 409, 'error', format('Membutuhkan Clan Level %s.', v_cos.required_level));
+  END IF;
+
+  IF v_cos.unlock_type = 'wallet' AND v_cos.price_kyrstal > 0 THEN
+    SELECT * INTO v_wallet FROM public.clan_wallets WHERE clan_id = p_clan_id FOR UPDATE;
+    IF NOT FOUND OR v_wallet.balance < v_cos.price_kyrstal THEN
+      RETURN jsonb_build_object('ok', false, 'status', 409, 'error', 'Saldo wallet clan tidak mencukupi.');
+    END IF;
+
+    UPDATE public.clan_wallets
+    SET balance = v_wallet.balance - v_cos.price_kyrstal,
+        total_out = v_wallet.total_out + v_cos.price_kyrstal,
+        updated_at = now()
+    WHERE clan_id = p_clan_id;
+
+    INSERT INTO public.clan_wallet_ledger (
+      clan_id, tx_type, amount, actor_id, balance_before, balance_after, note
+    ) VALUES (
+      p_clan_id, 'cosmetic_purchase', v_cos.price_kyrstal, p_actor,
+      v_wallet.balance, v_wallet.balance - v_cos.price_kyrstal,
+      format('Beli kosmetik: %s', v_cos.name)
+    );
+  END IF;
+
+  INSERT INTO public.clan_owned_cosmetics (clan_id, cosmetic_id, acquired_via)
+  VALUES (p_clan_id, p_cosmetic_id, v_cos.unlock_type);
+
+  RETURN jsonb_build_object('ok', true, 'cosmetic_id', p_cosmetic_id, 'acquired_via', v_cos.unlock_type);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kyora_clan_equip_cosmetic(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_cosmetic_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role TEXT;
+  v_cos public.clan_cosmetics%ROWTYPE;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.clans WHERE id = p_clan_id AND status = 'active') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Clan tidak ditemukan.');
+  END IF;
+
+  SELECT role INTO v_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_role IS NULL OR NOT public.kyora_clan_has_perm(v_role, 'edit_clan') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin memasang kosmetik clan.');
+  END IF;
+
+  SELECT * INTO v_cos FROM public.clan_cosmetics WHERE id = p_cosmetic_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Kosmetik tidak ditemukan.');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.clan_owned_cosmetics WHERE clan_id = p_clan_id AND cosmetic_id = p_cosmetic_id) THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Clan belum memiliki kosmetik ini.');
+  END IF;
+
+  INSERT INTO public.clan_equipped_cosmetics (clan_id, kind, cosmetic_id, equipped_at)
+  VALUES (p_clan_id, v_cos.kind, p_cosmetic_id, now())
+  ON CONFLICT (clan_id, kind) DO UPDATE SET
+    cosmetic_id = EXCLUDED.cosmetic_id,
+    equipped_at = now();
+
+  IF v_cos.kind = 'banner' AND v_cos.asset_url <> '' THEN
+    UPDATE public.clans SET banner_url = v_cos.asset_url, updated_at = now() WHERE id = p_clan_id;
+  ELSIF v_cos.kind = 'logo' AND v_cos.asset_url <> '' THEN
+    UPDATE public.clans SET logo_url = v_cos.asset_url, updated_at = now() WHERE id = p_clan_id;
+  END IF;
+
+  RETURN jsonb_build_object('ok', true, 'kind', v_cos.kind, 'cosmetic_id', p_cosmetic_id);
+END;
+$$;
+
+-- ------------------------------------------------------------------- RLS & grant ----
+ALTER TABLE public.clan_seasons            ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_season_standings   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_cosmetics          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_owned_cosmetics    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_equipped_cosmetics ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.clan_seasons            FROM anon, authenticated;
+REVOKE ALL ON public.clan_season_standings   FROM anon, authenticated;
+REVOKE ALL ON public.clan_cosmetics          FROM anon, authenticated;
+REVOKE ALL ON public.clan_owned_cosmetics    FROM anon, authenticated;
+REVOKE ALL ON public.clan_equipped_cosmetics FROM anon, authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_seasons            TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_season_standings   TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_cosmetics          TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_owned_cosmetics    TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_equipped_cosmetics TO service_role;
+
+REVOKE ALL ON FUNCTION public.kyora_clan_leaderboard(TEXT, TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_close_season(UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_buy_cosmetic(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_equip_cosmetic(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.kyora_clan_leaderboard(TEXT, TEXT, INTEGER, INTEGER) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_close_season(UUID) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_buy_cosmetic(TEXT, UUID, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_equip_cosmetic(TEXT, UUID, TEXT) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+
+-- === 20261226_kyora_clan_tahap5.sql ===
+-- Kyora: Clan tahap 5 — chat, mute moderasi, announcement, dan activity log otomatis.
+-- Aman dijalankan berulang (idempoten). Tidak ada DROP/TRUNCATE/DELETE data pengguna.
+SELECT pg_advisory_xact_lock(20261226);
+
+-- ---------------------------------------------------------- chat & moderasi ----
+CREATE TABLE IF NOT EXISTS public.clan_chat_messages (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  clan_id    UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  user_id    TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  body       TEXT NOT NULL CHECK (char_length(btrim(body)) BETWEEN 1 AND 1000),
+  reply_id   UUID,
+  deleted_by TEXT REFERENCES public.users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  deleted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS clan_chat_messages_clan_idx
+  ON public.clan_chat_messages (clan_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS clan_chat_messages_user_idx
+  ON public.clan_chat_messages (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.clan_chat_mutes (
+  clan_id    UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  user_id    TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  muted_by   TEXT REFERENCES public.users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  reason     TEXT NOT NULL DEFAULT '' CHECK (char_length(reason) <= 200),
+  muted_until TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (clan_id, user_id)
+);
+
+-- --------------------------------------------------------------- announcements ----
+CREATE TABLE IF NOT EXISTS public.clan_announcements (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  clan_id    UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  author_id  TEXT REFERENCES public.users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  title      TEXT NOT NULL CHECK (char_length(btrim(title)) BETWEEN 2 AND 100),
+  body       TEXT NOT NULL CHECK (char_length(btrim(body)) BETWEEN 1 AND 2000),
+  pinned     BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS clan_announcements_clan_idx
+  ON public.clan_announcements (clan_id, pinned DESC, created_at DESC, id DESC);
+
+-- ------------------------------------------------------------------ activity log ----
+CREATE TABLE IF NOT EXISTS public.clan_activity (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  clan_id     UUID NOT NULL REFERENCES public.clans(id) ON DELETE CASCADE,
+  actor_id    TEXT REFERENCES public.users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  action_type TEXT NOT NULL CHECK (action_type ~ '^[a-z_]{3,40}$'),
+  target_id   TEXT,
+  summary     TEXT NOT NULL CHECK (char_length(summary) <= 300),
+  metadata    JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS clan_activity_clan_idx
+  ON public.clan_activity (clan_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS clan_activity_type_idx
+  ON public.clan_activity (clan_id, action_type, created_at DESC, id DESC);
+
+-- ------------------------------------------ trigger pencatatan activity otomatis ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_trg_activity_member()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.clan_activity (clan_id, actor_id, action_type, target_id, summary, metadata)
+    VALUES (
+      NEW.clan_id,
+      NEW.user_id,
+      CASE WHEN NEW.role = 'leader' THEN 'clan_created' ELSE 'member_joined' END,
+      NEW.user_id,
+      CASE WHEN NEW.role = 'leader' THEN 'Membuat clan baru.' ELSE 'Bergabung ke clan.' END,
+      jsonb_build_object('role', NEW.role)
+    );
+    RETURN NEW;
+  ELSIF TG_OP = 'UPDATE' AND NEW.role IS DISTINCT FROM OLD.role THEN
+    INSERT INTO public.clan_activity (clan_id, actor_id, action_type, target_id, summary, metadata)
+    VALUES (
+      NEW.clan_id,
+      NEW.user_id,
+      'role_changed',
+      NEW.user_id,
+      format('Peran berubah dari %s menjadi %s.', OLD.role, NEW.role),
+      jsonb_build_object('old_role', OLD.role, 'new_role', NEW.role)
+    );
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    IF EXISTS (SELECT 1 FROM public.clans WHERE id = OLD.clan_id AND status = 'active') AND EXISTS (SELECT 1 FROM public.users WHERE id = OLD.user_id) THEN
+      INSERT INTO public.clan_activity (clan_id, actor_id, action_type, target_id, summary, metadata)
+      VALUES (
+        OLD.clan_id,
+        OLD.user_id,
+        'member_left',
+        OLD.user_id,
+        'Keluar atau dikeluarkan dari clan.',
+        jsonb_build_object('role', OLD.role)
+      );
+    END IF;
+    RETURN OLD;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_clan_activity_member ON public.clan_members;
+CREATE TRIGGER trg_clan_activity_member
+AFTER INSERT OR UPDATE OR DELETE ON public.clan_members
+FOR EACH ROW EXECUTE FUNCTION public.kyora_clan_trg_activity_member();
+
+CREATE OR REPLACE FUNCTION public.kyora_clan_trg_activity_ledger()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.clan_activity (clan_id, actor_id, action_type, target_id, summary, metadata)
+  VALUES (
+    NEW.clan_id,
+    NEW.actor_id,
+    CASE
+      WHEN NEW.tx_type = 'donation' THEN 'wallet_donation'
+      WHEN NEW.tx_type = 'level_up_reward' THEN 'level_up'
+      WHEN NEW.tx_type = 'cosmetic_purchase' THEN 'cosmetic_bought'
+      WHEN NEW.tx_type = 'season_reward' THEN 'season_reward'
+      ELSE 'wallet_spend'
+    END,
+    NEW.id::text,
+    CASE
+      WHEN NEW.tx_type = 'donation' THEN format('Berdonasi %s Kyrstal ke clan.', NEW.amount)
+      WHEN NEW.tx_type = 'level_up_reward' THEN format('%s (+%s Kyrstal).', NEW.note, NEW.amount)
+      ELSE coalesce(nullif(NEW.note, ''), format('Transaksi wallet %s (%s Kyrstal).', NEW.tx_type, NEW.amount))
+    END,
+    jsonb_build_object('tx_type', NEW.tx_type, 'amount', NEW.amount)
+  );
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_clan_activity_ledger ON public.clan_wallet_ledger;
+CREATE TRIGGER trg_clan_activity_ledger
+AFTER INSERT ON public.clan_wallet_ledger
+FOR EACH ROW EXECUTE FUNCTION public.kyora_clan_trg_activity_ledger();
+
+CREATE OR REPLACE FUNCTION public.kyora_clan_trg_activity_announcement()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.clan_activity (clan_id, actor_id, action_type, target_id, summary, metadata)
+    VALUES (
+      NEW.clan_id, NEW.author_id, 'announcement_posted', NEW.id::text,
+      format('Membuat pengumuman: %s', NEW.title),
+      jsonb_build_object('title', NEW.title)
+    );
+  ELSIF TG_OP = 'UPDATE' AND NEW.pinned IS DISTINCT FROM OLD.pinned THEN
+    INSERT INTO public.clan_activity (clan_id, actor_id, action_type, target_id, summary, metadata)
+    VALUES (
+      NEW.clan_id, NEW.author_id,
+      CASE WHEN NEW.pinned THEN 'announcement_pinned' ELSE 'announcement_unpinned' END,
+      NEW.id::text,
+      CASE WHEN NEW.pinned THEN format('Menyematkan pengumuman: %s', NEW.title)
+           ELSE format('Melepas sematan pengumuman: %s', NEW.title) END,
+      jsonb_build_object('title', NEW.title)
+    );
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_clan_activity_announcement ON public.clan_announcements;
+CREATE TRIGGER trg_clan_activity_announcement
+AFTER INSERT OR UPDATE ON public.clan_announcements
+FOR EACH ROW EXECUTE FUNCTION public.kyora_clan_trg_activity_announcement();
+
+-- ------------------------------------------------------- RPC moderasi & pengumuman ----
+CREATE OR REPLACE FUNCTION public.kyora_clan_mute_member(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_target_id TEXT,
+  p_minutes INTEGER DEFAULT 30,
+  p_reason TEXT DEFAULT ''
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor_rank INTEGER;
+  v_actor_role TEXT;
+  v_target_rank INTEGER;
+  v_until TIMESTAMPTZ;
+BEGIN
+  IF p_actor = p_target_id THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Tidak bisa membisukan diri sendiri.');
+  END IF;
+
+  IF p_minutes IS NULL OR p_minutes < 1 OR p_minutes > 43200 THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'error', 'Durasi mute harus 1 menit hingga 30 hari.');
+  END IF;
+
+  SELECT m.role, r.rank INTO v_actor_role, v_actor_rank
+  FROM public.clan_members m JOIN public.clan_roles r ON r.role = m.role
+  WHERE m.clan_id = p_clan_id AND m.user_id = p_actor;
+
+  IF v_actor_role IS NULL OR NOT public.kyora_clan_has_perm(v_actor_role, 'moderate_chat') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin memoderasi chat clan.');
+  END IF;
+
+  SELECT r.rank INTO v_target_rank
+  FROM public.clan_members m JOIN public.clan_roles r ON r.role = m.role
+  WHERE m.clan_id = p_clan_id AND m.user_id = p_target_id;
+
+  IF v_target_rank IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'error', 'Anggota tidak ditemukan.');
+  END IF;
+
+  IF v_actor_rank <= v_target_rank THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Tidak bisa membisukan anggota dengan role setara atau lebih tinggi.');
+  END IF;
+
+  v_until := now() + make_interval(mins => p_minutes);
+  INSERT INTO public.clan_chat_mutes (clan_id, user_id, muted_by, reason, muted_until)
+  VALUES (p_clan_id, p_target_id, p_actor, left(btrim(coalesce(p_reason, '')), 200), v_until)
+  ON CONFLICT (clan_id, user_id) DO UPDATE SET
+    muted_by = EXCLUDED.muted_by,
+    reason = EXCLUDED.reason,
+    muted_until = EXCLUDED.muted_until,
+    created_at = now();
+
+  INSERT INTO public.clan_activity (clan_id, actor_id, action_type, target_id, summary, metadata)
+  VALUES (p_clan_id, p_actor, 'chat_muted', p_target_id, format('Membisukan anggota selama %s menit.', p_minutes), jsonb_build_object('minutes', p_minutes));
+
+  RETURN jsonb_build_object('ok', true, 'user_id', p_target_id, 'muted_until', v_until);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kyora_clan_unmute_member(
+  p_actor TEXT,
+  p_clan_id UUID,
+  p_target_id TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor_role TEXT;
+BEGIN
+  SELECT role INTO v_actor_role FROM public.clan_members WHERE clan_id = p_clan_id AND user_id = p_actor;
+  IF v_actor_role IS NULL OR NOT public.kyora_clan_has_perm(v_actor_role, 'moderate_chat') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'error', 'Kamu tidak punya izin membuka mute anggota.');
+  END IF;
+
+  DELETE FROM public.clan_chat_mutes WHERE clan_id = p_clan_id AND user_id = p_target_id;
+  RETURN jsonb_build_object('ok', true, 'user_id', p_target_id);
+END;
+$$;
+
+-- ------------------------------------------------------------------- RLS & grant ----
+ALTER TABLE public.clan_chat_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_chat_mutes    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_announcements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clan_activity      ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.clan_chat_messages FROM anon, authenticated;
+REVOKE ALL ON public.clan_chat_mutes    FROM anon, authenticated;
+REVOKE ALL ON public.clan_announcements FROM anon, authenticated;
+REVOKE ALL ON public.clan_activity      FROM anon, authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_chat_messages TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_chat_mutes    TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_announcements TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.clan_activity      TO service_role;
+
+REVOKE ALL ON FUNCTION public.kyora_clan_mute_member(TEXT, UUID, TEXT, INTEGER, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.kyora_clan_unmute_member(TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_mute_member(TEXT, UUID, TEXT, INTEGER, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.kyora_clan_unmute_member(TEXT, UUID, TEXT) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
 INSERT INTO kyora_infra.migrasi (nama) VALUES
     ('schema.sql'),
     ('20260926_kyora_v2.sql'),
@@ -2516,7 +4591,11 @@ INSERT INTO kyora_infra.migrasi (nama) VALUES
     ('20261219_kyora_media.sql'),
     ('20261220_kyora_media_hibrida.sql'),
     ('20261221_kyora_limit_gift.sql'),
-    ('20261222_kyora_clan_fondasi.sql')
+    ('20261222_kyora_clan_fondasi.sql'),
+    ('20261223_kyora_clan_tahap2.sql'),
+    ('20261224_kyora_clan_tahap3.sql'),
+    ('20261225_kyora_clan_tahap4.sql'),
+    ('20261226_kyora_clan_tahap5.sql')
 ON CONFLICT (nama) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';

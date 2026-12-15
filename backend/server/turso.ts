@@ -18,6 +18,14 @@ type Tabel = { kolom: Record<string, Jenis>; kunci: string[]; indeks: string[] }
 const teks = (...nama: string[]) => Object.fromEntries(nama.map((n) => [n, "teks" as Jenis]));
 
 const TABEL: Record<string, Tabel> = {
+  clan_chat_messages: {
+    kolom: {
+      ...teks("id", "clan_id", "user_id", "body", "reply_id", "deleted_by"),
+      created_at: "waktu", deleted_at: "waktu",
+    },
+    kunci: ["id"],
+    indeks: ["clan_id, created_at DESC", "user_id, created_at DESC"],
+  },
   global_messages: {
     kolom: {
       ...teks("id", "room_id", "user_id", "body", "reply_id", "deleted_by"),

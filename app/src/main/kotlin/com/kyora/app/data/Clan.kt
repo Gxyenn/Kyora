@@ -1,0 +1,626 @@
+package com.kyora.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+
+data class ClanSummary(
+    val id: String,
+    val name: String,
+    val tag: String,
+    val description: String,
+    val logoUrl: String,
+    val bannerUrl: String,
+    val membershipType: String,
+    val maxMembers: Int,
+    val memberCount: Int,
+    val status: String,
+)
+
+data class ClanSettings(
+    val inviteCooldownSeconds: Int,
+    val maxActiveInvites: Int,
+)
+
+data class ClanMeData(
+    val clan: ClanSummary?,
+    val role: String?,
+    val permissions: Set<String>,
+    val settings: ClanSettings?,
+)
+
+data class ClanProgression(
+    val xp: Long,
+    val level: Int,
+    val currentLevelXp: Long,
+    val nextLevelXp: Long,
+    val xpToNextLevel: Long,
+    val progress: Float,
+)
+
+data class ClanWalletSummary(
+    val balance: Long,
+    val totalIn: Long,
+    val totalOut: Long,
+)
+
+data class ClanContributor(
+    val userId: String,
+    val name: String,
+    val avatarUrl: String,
+    val totalXp: Long,
+    val dailyXp: Long,
+    val totalDonated: Long,
+    val dailyDonated: Long,
+)
+
+data class ClanProfileData(
+    val clan: ClanSummary,
+    val memberCount: Int,
+    val progression: ClanProgression,
+    val wallet: ClanWalletSummary,
+    val topContributors: List<ClanContributor>,
+)
+
+data class ClanMemberItem(
+    val userId: String,
+    val role: String,
+    val joinedAt: String,
+    val name: String,
+    val username: String?,
+    val avatarUrl: String,
+    val online: Boolean,
+)
+
+data class ClanJoinRequestItem(
+    val id: String,
+    val userId: String,
+    val name: String,
+    val avatarUrl: String,
+    val message: String,
+    val status: String,
+    val createdAt: String,
+)
+
+data class ClanInviteItem(
+    val id: String,
+    val clanId: String,
+    val clanName: String,
+    val clanTag: String,
+    val inviterName: String,
+    val status: String,
+    val createdAt: String,
+    val expiresAt: String,
+)
+
+data class ClanLedgerItem(
+    val id: String,
+    val txType: String,
+    val amount: Long,
+    val actorName: String?,
+    val balanceBefore: Long,
+    val balanceAfter: Long,
+    val note: String,
+    val createdAt: String,
+)
+
+data class ClanDailyRewardStatus(
+    val claimDate: String,
+    val claimed: Boolean,
+    val clanLevel: Int,
+    val rewardKyrstal: Long,
+    val rewardXp: Long,
+)
+
+data class ClanLeaderboardItem(
+    val rank: Int,
+    val clanId: String,
+    val name: String,
+    val tag: String,
+    val logoUrl: String,
+    val level: Int,
+    val totalXp: Long,
+    val memberCount: Int,
+    val score: Long,
+)
+
+data class ClanSeasonInfo(
+    val id: String,
+    val name: String,
+    val startsAt: String,
+    val endsAt: String,
+    val status: String,
+)
+
+data class ClanCosmeticItem(
+    val id: String,
+    val kind: String,
+    val name: String,
+    val description: String,
+    val assetUrl: String,
+    val unlockType: String,
+    val requiredLevel: Int,
+    val priceKyrstal: Long,
+    val owned: Boolean,
+    val equipped: Boolean,
+)
+
+data class ClanChatMsg(
+    val id: String,
+    val userId: String,
+    val role: String,
+    val name: String,
+    val avatarUrl: String,
+    val online: Boolean,
+    val body: String,
+    val createdAt: String,
+)
+
+data class ClanAnnouncementItem(
+    val id: String,
+    val title: String,
+    val body: String,
+    val pinned: Boolean,
+    val authorName: String,
+    val createdAt: String,
+)
+
+data class ClanActivityItem(
+    val id: String,
+    val actionType: String,
+    val actorName: String?,
+    val summary: String,
+    val createdAt: String,
+)
+
+data class PagedList<T>(val items: List<T>, val nextCursor: String?)
+
+/** Klien API Clan terhubung langsung ke backend `/clan/*` via [KyoraCloud.clanCall]. */
+class ClanApi(private val cloud: KyoraCloud) {
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun parseClan(o: JSONObject): ClanSummary = ClanSummary(
+        id = o.optString("id"),
+        name = o.optString("name"),
+        tag = o.optString("tag"),
+        description = o.optString("description"),
+        logoUrl = o.optString("logo_url"),
+        bannerUrl = o.optString("banner_url"),
+        membershipType = o.optString("membership_type", "public"),
+        maxMembers = o.optInt("max_members", 30),
+        memberCount = o.optInt("member_count", 0),
+        status = o.optString("status", "active"),
+    )
+
+    private fun JSONObject.optStringOrNull(k: String): String? =
+        if (has(k) && !isNull(k)) optString(k).takeIf { it.isNotBlank() } else null
+
+    suspend fun getMyClan(): Result<ClanMeData> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/me").getJSONObject("data")
+        val clanObj = data.optJSONObject("clan")
+        val memObj = data.optJSONObject("membership")
+        val setObj = data.optJSONObject("settings")
+        val permsArr = data.optJSONArray("permissions") ?: JSONArray()
+        val perms = buildSet {
+            for (i in 0 until permsArr.length()) add(permsArr.optString(i))
+        }
+        ClanMeData(
+            clan = clanObj?.let(::parseClan),
+            role = memObj?.optStringOrNull("role"),
+            permissions = perms,
+            settings = setObj?.let {
+                ClanSettings(
+                    inviteCooldownSeconds = it.optInt("invite_cooldown_seconds", 30),
+                    maxActiveInvites = it.optInt("max_active_invites", 20),
+                )
+            },
+        )
+    }
+
+    suspend fun listClans(query: String = "", membershipType: String = "", cursor: String? = null): Result<PagedList<ClanSummary>> = runCatching {
+        val qs = buildString {
+            append("limit=20")
+            if (query.isNotBlank()) append("&q=${enc(query)}")
+            if (membershipType.isNotBlank()) append("&membership_type=${enc(membershipType)}")
+            if (!cursor.isNullOrBlank()) append("&cursor=${enc(cursor)}")
+        }
+        val data = cloud.clanCall("GET", "/clan/list?$qs").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).map { parseClan(arr.getJSONObject(it)) }
+        PagedList(items, data.optStringOrNull("next_cursor"))
+    }
+
+    suspend fun createClan(
+        name: String,
+        tag: String,
+        description: String,
+        membershipType: String,
+        logoUrl: String = "",
+        bannerUrl: String = "",
+    ): Result<ClanSummary> = runCatching {
+        val body = JSONObject()
+            .put("name", name)
+            .put("tag", tag)
+            .put("description", description)
+            .put("membership_type", membershipType)
+            .put("logo_url", logoUrl)
+            .put("banner_url", bannerUrl)
+        val data = cloud.clanCall("POST", "/clan", body).getJSONObject("data")
+        parseClan(data.getJSONObject("clan"))
+    }
+
+    suspend fun updateClan(
+        clanId: String,
+        name: String? = null,
+        tag: String? = null,
+        description: String? = null,
+        membershipType: String? = null,
+        maxMembers: Int? = null,
+        logoUrl: String? = null,
+        bannerUrl: String? = null,
+    ): Result<ClanSummary> = runCatching {
+        val body = JSONObject().apply {
+            if (name != null) put("name", name)
+            if (tag != null) put("tag", tag)
+            if (description != null) put("description", description)
+            if (membershipType != null) put("membership_type", membershipType)
+            if (maxMembers != null) put("max_members", maxMembers)
+            if (logoUrl != null) put("logo_url", logoUrl)
+            if (bannerUrl != null) put("banner_url", bannerUrl)
+        }
+        val data = cloud.clanCall("PATCH", "/clan/$clanId", body).getJSONObject("data")
+        parseClan(data.getJSONObject("clan"))
+    }
+
+    suspend fun updateSettings(clanId: String, cooldown: Int, maxInvites: Int): Result<Unit> = runCatching {
+        val body = JSONObject()
+            .put("invite_cooldown_seconds", cooldown)
+            .put("max_active_invites", maxInvites)
+        cloud.clanCall("PATCH", "/clan/$clanId/settings", body)
+        Unit
+    }
+
+    suspend fun getClanProfile(clanId: String): Result<ClanProfileData> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/profile").getJSONObject("data")
+        val c = parseClan(data.getJSONObject("clan"))
+        val mc = data.optInt("member_count", c.memberCount)
+        val p = data.getJSONObject("progression")
+        val w = data.getJSONObject("wallet")
+        val topArr = data.optJSONArray("top_contributors") ?: JSONArray()
+        val tops = (0 until topArr.length()).map {
+            val o = topArr.getJSONObject(it)
+            ClanContributor(
+                userId = o.optString("user_id"),
+                name = o.optString("name", "Pengguna"),
+                avatarUrl = o.optString("avatar_url"),
+                totalXp = o.optLong("total_xp"),
+                dailyXp = o.optLong("daily_xp"),
+                totalDonated = o.optLong("total_donated"),
+                dailyDonated = o.optLong("daily_donated"),
+            )
+        }
+        ClanProfileData(
+            clan = c.copy(memberCount = mc),
+            memberCount = mc,
+            progression = ClanProgression(
+                xp = p.optLong("xp"),
+                level = p.optInt("level", 1),
+                currentLevelXp = p.optLong("current_level_xp"),
+                nextLevelXp = p.optLong("next_level_xp"),
+                xpToNextLevel = p.optLong("xp_to_next_level"),
+                progress = p.optDouble("progress", 0.0).toFloat(),
+            ),
+            wallet = ClanWalletSummary(
+                balance = w.optLong("balance"),
+                totalIn = w.optLong("total_in"),
+                totalOut = w.optLong("total_out"),
+            ),
+            topContributors = tops,
+        )
+    }
+
+    suspend fun joinClan(clanId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/join", JSONObject())
+        Unit
+    }
+
+    suspend fun requestJoin(clanId: String, message: String = ""): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/request", JSONObject().put("message", message))
+        Unit
+    }
+
+    suspend fun leaveClan(clanId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/leave", JSONObject())
+        Unit
+    }
+
+    suspend fun disbandClan(clanId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/disband", JSONObject())
+        Unit
+    }
+
+    suspend fun getMembers(clanId: String, cursor: String? = null): Result<PagedList<ClanMemberItem>> = runCatching {
+        val qs = if (!cursor.isNullOrBlank()) "?limit=30&cursor=${enc(cursor)}" else "?limit=30"
+        val data = cloud.clanCall("GET", "/clan/$clanId/members$qs").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanMemberItem(
+                userId = o.optString("user_id"),
+                role = o.optString("role", "member"),
+                joinedAt = o.optString("joined_at"),
+                name = o.optString("name", "Pengguna"),
+                username = o.optStringOrNull("username"),
+                avatarUrl = o.optString("avatar_url"),
+                online = o.optBoolean("online", false),
+            )
+        }
+        PagedList(items, data.optStringOrNull("next_cursor"))
+    }
+
+    suspend fun kickMember(clanId: String, userId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/kick", JSONObject().put("user_id", userId))
+        Unit
+    }
+
+    suspend fun changeRole(clanId: String, userId: String, role: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/members/${enc(userId)}/role", JSONObject().put("role", role))
+        Unit
+    }
+
+    suspend fun transferLeader(clanId: String, userId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/transfer", JSONObject().put("user_id", userId))
+        Unit
+    }
+
+    suspend fun getRequests(clanId: String): Result<List<ClanJoinRequestItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/requests?status=pending&limit=30").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanJoinRequestItem(
+                id = o.optString("id"),
+                userId = o.optString("user_id"),
+                name = o.optString("name", "Pengguna"),
+                avatarUrl = o.optString("avatar_url"),
+                message = o.optString("message"),
+                status = o.optString("status"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+    }
+
+    suspend fun decideRequest(clanId: String, requestId: String, approve: Boolean): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/requests/$requestId/decide", JSONObject().put("approve", approve))
+        Unit
+    }
+
+    suspend fun inviteMember(clanId: String, userId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/invite", JSONObject().put("user_id", userId))
+        Unit
+    }
+
+    suspend fun getMyInvites(): Result<List<ClanInviteItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/invites/me?limit=30").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            val c = o.optJSONObject("clan")
+            val inv = o.optJSONObject("inviter")
+            ClanInviteItem(
+                id = o.optString("id"),
+                clanId = o.optString("clan_id"),
+                clanName = c?.optString("name", "Clan") ?: "Clan",
+                clanTag = c?.optString("tag", "") ?: "",
+                inviterName = inv?.optString("name", "Pengurus") ?: "Pengurus",
+                status = o.optString("status"),
+                createdAt = o.optString("created_at"),
+                expiresAt = o.optString("expires_at"),
+            )
+        }
+    }
+
+    suspend fun respondInvite(inviteId: String, accept: Boolean): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/invites/$inviteId/respond", JSONObject().put("accept", accept))
+        Unit
+    }
+
+    suspend fun donate(clanId: String, amount: Long, note: String, idemKey: String): Result<Unit> = runCatching {
+        val body = JSONObject()
+            .put("amount", amount)
+            .put("note", note)
+            .put("idempotency_key", idemKey)
+        cloud.clanCall("POST", "/clan/$clanId/donate", body)
+        Unit
+    }
+
+    suspend fun getWallet(clanId: String): Result<Pair<ClanWalletSummary, List<ClanLedgerItem>>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/wallet?limit=30").getJSONObject("data")
+        val w = data.getJSONObject("wallet")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanLedgerItem(
+                id = o.optString("id"),
+                txType = o.optString("tx_type"),
+                amount = o.optLong("amount"),
+                actorName = o.optStringOrNull("actor_name"),
+                balanceBefore = o.optLong("balance_before"),
+                balanceAfter = o.optLong("balance_after"),
+                note = o.optString("note"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+        ClanWalletSummary(w.optLong("balance"), w.optLong("total_in"), w.optLong("total_out")) to items
+    }
+
+    suspend fun spendWallet(clanId: String, amount: Long, note: String, idemKey: String): Result<Unit> = runCatching {
+        val body = JSONObject()
+            .put("amount", amount)
+            .put("note", note)
+            .put("idempotency_key", idemKey)
+        cloud.clanCall("POST", "/clan/$clanId/wallet/spend", body)
+        Unit
+    }
+
+    suspend fun getDailyReward(clanId: String): Result<ClanDailyRewardStatus> = runCatching {
+        val d = cloud.clanCall("GET", "/clan/$clanId/daily-reward").getJSONObject("data")
+        ClanDailyRewardStatus(
+            claimDate = d.optString("claim_date"),
+            claimed = d.optBoolean("claimed", false),
+            clanLevel = d.optInt("clan_level", 1),
+            rewardKyrstal = d.optLong("reward_kyrstal", 10),
+            rewardXp = d.optLong("reward_xp", 50),
+        )
+    }
+
+    suspend fun claimDailyReward(clanId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/daily-reward/claim", JSONObject())
+        Unit
+    }
+
+    suspend fun getLeaderboard(metric: String, period: String, offset: Int = 0): Result<List<ClanLeaderboardItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/leaderboard?metric=${enc(metric)}&period=${enc(period)}&limit=30&offset=$offset")
+            .getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanLeaderboardItem(
+                rank = o.optInt("rank"),
+                clanId = o.optString("clan_id"),
+                name = o.optString("name"),
+                tag = o.optString("tag"),
+                logoUrl = o.optString("logo_url"),
+                level = o.optInt("level", 1),
+                totalXp = o.optLong("total_xp"),
+                memberCount = o.optInt("member_count"),
+                score = o.optLong("score"),
+            )
+        }
+    }
+
+    suspend fun getSeasons(): Result<ClanSeasonInfo?> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/seasons").getJSONObject("data")
+        data.optJSONObject("active")?.let {
+            ClanSeasonInfo(
+                id = it.optString("id"),
+                name = it.optString("name"),
+                startsAt = it.optString("starts_at"),
+                endsAt = it.optString("ends_at"),
+                status = it.optString("status"),
+            )
+        }
+    }
+
+    suspend fun getCosmetics(clanId: String): Result<List<ClanCosmeticItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/cosmetics").getJSONObject("data")
+        val arr = data.optJSONArray("catalog") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanCosmeticItem(
+                id = o.optString("id"),
+                kind = o.optString("kind"),
+                name = o.optString("name"),
+                description = o.optString("description"),
+                assetUrl = o.optString("asset_url"),
+                unlockType = o.optString("unlock_type"),
+                requiredLevel = o.optInt("required_level", 1),
+                priceKyrstal = o.optLong("price_kyrstal", 0),
+                owned = o.optBoolean("owned", false),
+                equipped = o.optBoolean("equipped", false),
+            )
+        }
+    }
+
+    suspend fun buyCosmetic(clanId: String, cosmeticId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/cosmetics/${enc(cosmeticId)}/buy", JSONObject())
+        Unit
+    }
+
+    suspend fun equipCosmetic(clanId: String, cosmeticId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/cosmetics/${enc(cosmeticId)}/equip", JSONObject())
+        Unit
+    }
+
+    suspend fun getChat(clanId: String): Result<Pair<Int, List<ClanChatMsg>>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/chat?limit=40").getJSONObject("data")
+        val onlineCount = data.optInt("online_count", 0)
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        val msgs = (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanChatMsg(
+                id = o.optString("id"),
+                userId = o.optString("user_id"),
+                role = o.optString("role", "member"),
+                name = o.optString("name", "Pengguna"),
+                avatarUrl = o.optString("avatar_url"),
+                online = o.optBoolean("online", false),
+                body = o.optString("body"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+        onlineCount to msgs
+    }
+
+    suspend fun sendChat(clanId: String, body: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/chat", JSONObject().put("body", body))
+        Unit
+    }
+
+    suspend fun deleteChat(clanId: String, msgId: String): Result<Unit> = runCatching {
+        cloud.clanCall("DELETE", "/clan/$clanId/chat/$msgId")
+        Unit
+    }
+
+    suspend fun muteMember(clanId: String, userId: String, minutes: Int): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/chat/mute", JSONObject().put("user_id", userId).put("minutes", minutes))
+        Unit
+    }
+
+    suspend fun getAnnouncements(clanId: String): Result<List<ClanAnnouncementItem>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/announcements?limit=20").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanAnnouncementItem(
+                id = o.optString("id"),
+                title = o.optString("title"),
+                body = o.optString("body"),
+                pinned = o.optBoolean("pinned", false),
+                authorName = o.optString("author_name", "Pengurus"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+    }
+
+    suspend fun postAnnouncement(clanId: String, title: String, body: String, pinned: Boolean): Result<Unit> = runCatching {
+        cloud.clanCall(
+            "POST",
+            "/clan/$clanId/announcements",
+            JSONObject().put("title", title).put("body", body).put("pinned", pinned),
+        )
+        Unit
+    }
+
+    suspend fun deleteAnnouncement(clanId: String, annId: String): Result<Unit> = runCatching {
+        cloud.clanCall("DELETE", "/clan/$clanId/announcements/$annId")
+        Unit
+    }
+
+    suspend fun getActivity(clanId: String, actionType: String = ""): Result<List<ClanActivityItem>> = runCatching {
+        val qs = if (actionType.isNotBlank()) "?limit=30&action_type=${enc(actionType)}" else "?limit=30"
+        val data = cloud.clanCall("GET", "/clan/$clanId/activity$qs").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanActivityItem(
+                id = o.optString("id"),
+                actionType = o.optString("action_type"),
+                actorName = o.optStringOrNull("actor_name"),
+                summary = o.optString("summary"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+    }
+}

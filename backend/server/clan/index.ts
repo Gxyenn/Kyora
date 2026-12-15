@@ -3,14 +3,30 @@
  *
  *  Dipanggil sekali dari `Deno.serve` di `../index.ts`, SETELAH pemeriksaan token aplikasi dan
  *  pemblokiran (jadi semua rute Clan otomatis ikut terlindungi). Awalan rute: `/clan`.
- *
- *  Tahap 1: belum ada rute, selalu mengembalikan `null` sehingga perilaku server tidak berubah.
- *  Tiap tahap berikutnya menambah penangannya ke [PENANGAN] tanpa menyentuh `../index.ts` lagi.
  */
+import { penanganActivity } from "./activity.ts";
+import { penanganChat } from "./chat.ts";
+import { penanganClan } from "./clan.ts";
+import { penanganKosmetik } from "./kosmetik.ts";
+import { penanganLeaderboard } from "./leaderboard.ts";
+import { penanganMembership } from "./membership.ts";
+import { penanganReward } from "./reward.ts";
 import type { KonteksClan, PenanganRute } from "./types.ts";
+import { penanganWallet } from "./wallet.ts";
+import { penanganXp } from "./xp.ts";
 
-/** Daftar penangan rute, dicoba berurutan. Diisi mulai tahap 2. */
-const PENANGAN: PenanganRute[] = [];
+/** Daftar penangan rute, dicoba berurutan. */
+const PENANGAN: PenanganRute[] = [
+  penanganMembership,
+  penanganXp,
+  penanganWallet,
+  penanganReward,
+  penanganLeaderboard,
+  penanganKosmetik,
+  penanganChat,
+  penanganActivity,
+  penanganClan,
+];
 
 export const awalanClan = "/clan";
 
@@ -21,5 +37,5 @@ export async function tanganiRuteClan(k: KonteksClan): Promise<Response | null> 
     const balasan = await penangan(k);
     if (balasan) return balasan;
   }
-  return null;
+  return k.deps.fail(404, "Rute Clan tidak ditemukan.");
 }

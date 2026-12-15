@@ -145,6 +145,14 @@ class KyoraCloud {
      */
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
+
+    /** Pintu akses API Clan (/clan/*) untuk modul Clan. */
+    internal suspend fun clanCall(
+        method: String,
+        path: String,
+        body: JSONObject? = null,
+    ): JSONObject = call(method, path, body)
+
     private suspend fun call(
         method: String,
         path: String,
@@ -173,6 +181,7 @@ class KyoraCloud {
             "GET" -> builder.get()
             "POST" -> builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
             "PUT" -> builder.put((body ?: JSONObject()).toString().toRequestBody(jsonType))
+            "PATCH" -> builder.patch((body ?: JSONObject()).toString().toRequestBody(jsonType))
             "DELETE" -> builder.delete((body ?: JSONObject()).toString().toRequestBody(jsonType))
         }
         val panggilan = try {

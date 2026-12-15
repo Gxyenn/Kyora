@@ -1,5 +1,4 @@
-// Uji kerangka Clan tahap 1:  deno test --allow-read backend/server/clan/
-// Tanpa impor eksternal: sandbox/CI tidak selalu bisa menjangkau jsr.io.
+// Uji modul Clan tahap 1–5: deno test --allow-read backend/server/clan/
 function assert(kondisi: unknown, pesan = "assert gagal"): asserts kondisi {
   if (!kondisi) throw new Error(pesan);
 }
@@ -8,12 +7,48 @@ function assertEquals(aktual: unknown, harap: unknown, pesan = ""): void {
   if (a !== h) throw new Error(`${pesan} harap ${h}, dapat ${a}`.trim());
 }
 import { tanganiRuteClan } from "./index.ts";
-import { PERINGKAT_ROLE, ROLE_CLAN, roleSah } from "./permission.ts";
+import {
+  bisaKelolaTarget,
+  bisaUbahKeRole,
+  MATRIKS_IZIN,
+  PERINGKAT_ROLE,
+  punyaIzin,
+  ROLE_CLAN,
+  roleSah,
+} from "./permission.ts";
 import { GalatClan, keBalasan } from "./errors.ts";
-import type { ClanDeps } from "./types.ts";
+import { infoProgresXp, levelDariXp, xpMinimalLevel } from "./xp.ts";
+import { hitungDailyReward } from "./reward.ts";
+import { sanitasiPesan } from "./chat.ts";
+import {
+  decodeCursor,
+  encodeCursor,
+  validasiNamaClan,
+  validasiTagClan,
+  validasiUrlMedia,
+} from "./validation.ts";
+import type { ClanDeps, Identitas } from "./types.ts";
 
-const deps = {} as ClanDeps;
-const konteks = (path: string, method = "GET") => ({
+function buatDeps(opsi?: {
+  user?: Identitas | null;
+  // deno-lint-ignore no-explicit-any
+  rowsFn?: (path: string, init?: RequestInit) => Promise<any[]>;
+  // deno-lint-ignore no-explicit-any
+  rpcFn?: (name: string, payload: Record<string, unknown>) => Promise<any>;
+  // deno-lint-ignore no-explicit-any
+  body?: any;
+}): ClanDeps {
+  return {
+    ok: (data) => new Response(JSON.stringify({ data }), { status: 200 }),
+    fail: (status, error) => new Response(JSON.stringify({ error }), { status }),
+    rows: opsi?.rowsFn ?? (() => Promise.resolve([])),
+    rpcJson: opsi?.rpcFn ?? (() => Promise.resolve({ ok: true })),
+    identify: () => Promise.resolve(opsi?.user ?? null),
+    readBody: () => Promise.resolve(opsi?.body ?? {}),
+  };
+}
+
+const konteks = (path: string, method = "GET", deps = buatDeps()) => ({
   req: new Request(`http://x${path}`, { method }),
   path,
   method,
@@ -21,16 +56,13 @@ const konteks = (path: string, method = "GET") => ({
   deps,
 });
 
-Deno.test("tahap 1: tidak ada rute /clan yang menjawab (perilaku server tidak berubah)", async () => {
-  for (const p of ["/clan", "/clan/me", "/clan/list", "/clan/abc/members"]) {
-    assertEquals(await tanganiRuteClan(konteks(p)), null, p);
-  }
-});
-
-Deno.test("rute non-clan tidak disentuh", async () => {
+Deno.test("rute non-clan tidak disentuh dan rute clan tak dikenal menjawab 404", async () => {
   for (const p of ["/health", "/friends", "/clanx", "/clans"]) {
     assertEquals(await tanganiRuteClan(konteks(p)), null, p);
   }
+  const r404 = await tanganiRuteClan(konteks("/clan/tidak-ada/rute-palsu"));
+  assert(r404 !== null);
+  assertEquals(r404.status, 404);
 });
 
 Deno.test("role & peringkat sama dengan seed clan_roles di migrasi", async () => {
@@ -41,11 +73,111 @@ Deno.test("role & peringkat sama dengan seed clan_roles di migrasi", async () =>
   for (const [role, rank] of seed) assertEquals(PERINGKAT_ROLE[role as keyof typeof PERINGKAT_ROLE], rank, String(role));
 });
 
-Deno.test("peringkat role berurutan tegas dan roleSah menolak nilai asing", () => {
+Deno.test("matriks izin TypeScript sama dengan seed clan_role_permissions di migrasi tahap 2", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20261223_kyora_clan_tahap2.sql", import.meta.url));
+  const blok = sql.match(/INSERT INTO public\.clan_role_permissions[\s\S]*?ON CONFLICT/)?.[0] ?? "";
+  const pairs = [...blok.matchAll(/\('(\w+)',\s*'([a-z_]+)'\)/g)].map((m) => `${m[1]}:${m[2]}`);
+  const tsPairs: string[] = [];
+  for (const r of ROLE_CLAN) {
+    for (const p of MATRIKS_IZIN[r]) tsPairs.push(`${r}:${p}`);
+  }
+  assertEquals(pairs.sort(), tsPairs.sort());
+});
+
+Deno.test("hierarki role dan permission bekerja tegas", () => {
   const n = ROLE_CLAN.map((r) => PERINGKAT_ROLE[r]);
   for (let i = 1; i < n.length; i++) assert(n[i - 1] > n[i]);
   assert(roleSah("leader"));
   for (const v of ["raja", "", null, undefined, 3, "__proto__", "toString"]) assertEquals(roleSah(v), false, String(v));
+
+  assert(punyaIzin("leader", "disband_clan"));
+  assertEquals(punyaIzin("vice", "disband_clan"), false);
+  assert(punyaIzin("vice", "manage_wallet"));
+  assertEquals(punyaIzin("officer", "manage_wallet"), false);
+  assertEquals(punyaIzin("member", "invite_member"), false);
+
+  assert(bisaKelolaTarget("vice", "admiral"));
+  assertEquals(bisaKelolaTarget("admiral", "vice"), false);
+  assertEquals(bisaKelolaTarget("vice", "vice"), false);
+  assert(bisaUbahKeRole("vice", "member", "officer"));
+  assertEquals(bisaUbahKeRole("vice", "member", "vice"), false);
+  assertEquals(bisaUbahKeRole("leader", "vice", "leader"), false);
+});
+
+Deno.test("validasi nama, tag, URL, kata terlarang, XSS, dan cursor", () => {
+  assertEquals(validasiNamaClan("  Nebula   Sky  "), "Nebula Sky");
+  assertEquals(validasiTagClan("neb1"), "NEB1");
+  assertEquals(validasiUrlMedia("https://example.com/a.png"), "https://example.com/a.png");
+  assertEquals(validasiUrlMedia(""), "");
+
+  let kena = false;
+  try { validasiNamaClan("Kyora Official"); } catch (e) { kena = e instanceof GalatClan && e.status === 400; }
+  assert(kena, "kata terlarang harus ditolak");
+
+  kena = false;
+  try { validasiUrlMedia("javascript:alert(1)"); } catch (e) { kena = e instanceof GalatClan && e.status === 400; }
+  assert(kena, "URL non-https harus ditolak");
+
+  assertEquals(sanitasiPesan("Halo <b>semua</b> <script>alert(1)</script>!"), "Halo semua alert(1)!");
+  const c = encodeCursor("2026-12-15T00:00:00Z", "id-1");
+  assertEquals(decodeCursor(c), { t: "2026-12-15T00:00:00Z", id: "id-1" });
+});
+
+Deno.test("kurva XP & daily reward sesuai spesifikasi", () => {
+  assertEquals(xpMinimalLevel(1), 0);
+  assertEquals(xpMinimalLevel(2), 1000);
+  assertEquals(xpMinimalLevel(3), 3000);
+  assertEquals(levelDariXp(0), 1);
+  assertEquals(levelDariXp(999), 1);
+  assertEquals(levelDariXp(1000), 2);
+  assertEquals(levelDariXp(2999), 2);
+  assertEquals(levelDariXp(3000), 3);
+
+  const p = infoProgresXp(2000);
+  assertEquals(p.level, 2);
+  assertEquals(p.progress, 0.5);
+
+  assertEquals(hitungDailyReward(1), { reward_kyrstal: 10, reward_xp: 50 });
+  assertEquals(hitungDailyReward(5), { reward_kyrstal: 30, reward_xp: 90 });
+});
+
+Deno.test("endpoint butuh login menjawab 401 dan endpoint terautentikasi memanggil RPC", async () => {
+  const unauth = await tanganiRuteClan(konteks("/clan/me"));
+  assert(unauth !== null);
+  assertEquals(unauth.status, 401);
+
+  const rCreate = await tanganiRuteClan(konteks("/clan", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { name: "Moonlight", tag: "MOON", membership_type: "public" },
+    rpcFn: (name) => {
+      assertEquals(name, "kyora_clan_create");
+      return Promise.resolve({ ok: true, clan_id: "00000000-0000-0000-0000-000000000001" });
+    },
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) {
+        return Promise.resolve([{
+          id: "00000000-0000-0000-0000-000000000001",
+          name: "Moonlight",
+          tag: "MOON",
+          description: "",
+          logo_url: "",
+          banner_url: "",
+          membership_type: "public",
+          max_members: 30,
+          status: "active",
+          created_by: "u1",
+          created_at: "2026-12-15T00:00:00Z",
+          updated_at: "2026-12-15T00:00:00Z",
+        }]);
+      }
+      return Promise.resolve([]);
+    },
+  })));
+  assert(rCreate !== null);
+  assertEquals(rCreate.status, 200);
+  const json = await rCreate.json();
+  assertEquals(json.data.clan.tag, "MOON");
+  assertEquals(json.data.role, "leader");
 });
 
 Deno.test("GalatClan menjadi balasan {error}; galat lain dilempar lagi", async () => {
