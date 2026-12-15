@@ -1129,7 +1129,12 @@ menu_server() {
       6) ubah_env KYORA_OWNER_EMAILS "Email Developer utama (pisahkan dengan koma). Akunnya harus sudah pernah login." ;;
       7) ubah_env KYORA_ADMIN_EMAILS "Email admin bawaan (pisahkan dengan koma)." ;;
       8) menu_env ;;
-      9) git -C "$DIR/.." pull --ff-only && dc up -d --build kyora && dc restart caddy ;;
+      9) if git -C "$DIR/.." pull --ff-only && dc up -d --build kyora && dc restart caddy; then
+           # Panel yang sedang jalan masih memakai kode lama: muat ulang supaya menu baru muncul.
+           printf '\n  Update selesai. Panel akan dibuka ulang.\n'
+           jeda
+           exec bash "$DIR/panel.sh"
+         fi ;;
     esac
     jeda
   done
