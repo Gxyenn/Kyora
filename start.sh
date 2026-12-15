@@ -30,6 +30,11 @@
 #
 #  Kesehatan sqld (chat/komentar/gift error 429 "Timed out while opening database connection"):
 #      ./start.sh --sehat-sqld   periksa tulis ke sqld; nyalakan ulang bila macet
+#
+#  Batas gift & klaim:
+#      ./start.sh --limit        langsung buka menu Limit & Reset (tanpa lewat menu utama)
+#
+#  Cek versi: ./start.sh --versi  (commit yang dipakai + berkas yang masih diubah lokal)
 # =============================================================================
 set -o pipefail
 
@@ -157,6 +162,26 @@ tulis_limit_bawaan() {
     echo "  Ubah kapan saja: ./start.sh --jam-reset 6 --gift-maks-hari 30 (lihat --help)."
   fi
   return 0
+}
+
+# Tampilkan versi checkout ini. Berguna saat perubahan tidak muncul setelah git pull:
+# berkas yang masih diubah lokal akan MENUTUPI berkas dari repo, jadi perubahannya tidak terlihat.
+versi() {
+  cd "$ROOT" || return 1
+  echo "  Folder  : $ROOT"
+  if ! command -v git >/dev/null 2>&1; then echo "  git tidak ditemukan."; return 1; fi
+  echo "  Commit  : $(git log -1 --format='%h %s' 2>/dev/null || echo '-') (branch $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '-'))"
+  local ubah
+  ubah="$(git status --porcelain --untracked-files=no 2>/dev/null)"
+  if [ -z "$ubah" ]; then
+    echo "  Berkas  : bersih (sama dengan commit di atas)"
+  else
+    echo "  Berkas  : ada perubahan lokal yang MENUTUPI versi repo:"
+    printf '%s\n' "$ubah" | sed 's/^/            /'
+    echo "  Perubahan di atas tidak akan hilang karena git pull, tapi juga membuat perbaikan"
+    echo "  dari repo tidak terlihat. Simpan dulu: git stash push -m cadangan"
+  fi
+  echo "  panel.sh: $( [ -f "$VPS/panel.sh" ] && { git diff --quiet HEAD -- vps/panel.sh 2>/dev/null && echo 'sama dengan repo' || echo 'BERBEDA dari repo (diubah lokal)'; } || echo 'tidak ada')"
 }
 
 # Perbarui repo dari GitHub. .env tidak di-commit, jadi tidak tersentuh; perubahan lokal pada
@@ -404,6 +429,12 @@ while [ $# -gt 0 ]; do
       exit 0 ;;
     --update|--perbarui)
       perbarui; exit $? ;;
+    --versi|--cek)
+      versi; exit $? ;;
+    --limit|--limit-reset)
+      [ -f "$VPS/panel.sh" ] || { echo "  vps/panel.sh tidak ditemukan di $ROOT." >&2; exit 1; }
+      [ -t 0 ] && [ -t 1 ] || { echo "  Menu perlu terminal interaktif (jalankan lewat ssh)." >&2; exit 1; }
+      exec bash "$VPS/panel.sh" --limit ;;
     --sehat-sqld)
       bash "$VPS/sehat-sqld.sh" "${@}"; exit $? ;;
     --jam-reset|--jendela-gift|--gift-maks-hari|--gift-chat-global|--gift-komentar|\

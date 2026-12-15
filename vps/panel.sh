@@ -1301,6 +1301,14 @@ dashboard() {
 
 siapkan_docker
 
+# Pintasan dari start.sh: ./start.sh --limit → langsung ke menu batas gift & klaim.
+case "${1:-}" in
+  --limit|--limit-gift|--limit-reset)
+    hitung_lebar
+    limit_gift
+    exit $? ;;
+esac
+
 if [ -n "$ALAMAT_CLI" ]; then
   baru="$(normalisasi_alamat "$ALAMAT_CLI")"
   case "$baru" in http://*|https://*) ;; *) echo "Alamat tidak valid: $ALAMAT_CLI" >&2; exit 1 ;; esac
