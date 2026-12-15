@@ -57,5 +57,5 @@ di tahap 1, sehingga balasan server tidak berubah. Titik sambung di `backend/ser
 
 - `deno check index.ts` memiliki 9 galat tipe yang sudah ada sebelum Clan (di `index.ts`, bukan di kode Clan). Tidak diperbaiki karena di luar cakupan; build Docker memakai `deno cache` sehingga tidak terpengaruh.
 - `/health` menjawab 500 pada uji lokal karena PostgREST tidak tersedia di lingkungan uji; sama persis sebelum dan sesudah perubahan, jadi bukan regresi. Uji lewat PostgREST sungguhan dan build APK ada di GitHub Actions / VPS.
-- Belum diuji: pemasangan di VPS produksi (`./sql-jalan.sh`). Jalankan di VPS untuk menerapkan migrasi.
+- Belum diuji: pemasangan di VPS produksi. Terapkan lewat alur `start.sh`: `./start.sh --update`, lalu `cd vps && ./migrasi.sh` (atau `./sql-jalan.sh`); pasang baru lewat `./start.sh --pasang`.
 - Keputusan yang menunggu pemilik: penyimpanan logo/banner Clan (R2 di `AUDIT.md`), sebelum tahap 2 membuat unggahan.
