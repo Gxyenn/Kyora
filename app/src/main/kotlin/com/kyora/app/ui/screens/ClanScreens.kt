@@ -99,7 +99,7 @@ fun ClanHubScreen(
     onOpenProfile: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val api = remember { ClanApi(KyoraApplication.get(ctx).repo.cloud) }
+    val api = remember { ClanApi(KyoraApplication.repo.cloud) }
     val scope = rememberCoroutineScope()
 
     var tab by remember { mutableStateOf(HubTab.BERANDA) }
