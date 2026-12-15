@@ -134,6 +134,8 @@ Catatan perilaku:
   APK lama tanpa field itu ditebak server: ke user = `profil`, room = `chat_global`, sisanya
   `komentar`.
 
+Membuka menu ini langsung (tanpa lewat menu utama): `./start.sh --limit`
+
 Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.env`):
 
 ```bash
@@ -206,3 +208,22 @@ Pasang pemeriksa berkala di crontab host (tiap 5 menit), supaya macet berikutnya
 ```
 
 Log: `vps/sehat-sqld.log` (tidak di-commit).
+
+## Perubahan tidak muncul setelah `git pull`
+
+Jalankan:
+
+```bash
+./start.sh --versi
+```
+
+Yang dilaporkan: commit yang sedang dipakai, branch, dan **berkas yang masih diubah lokal**.
+Berkas lokal selalu menutupi versi repo, jadi perbaikan dari `git pull` bisa tidak terlihat
+meskipun pull-nya berhasil. Simpan perubahan lokal dulu, lalu ambil versi repo:
+
+```bash
+git stash push -m cadangan     # perubahan lokal disimpan
+git pull                       # ambil versi repo
+```
+
+Tidak perlu restart untuk perubahan `panel.sh`/`start.sh` — keduanya dibaca setiap dijalankan.
