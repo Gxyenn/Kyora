@@ -1,0 +1,47 @@
+/**
+ *  Kyora · Clan · tipe bersama
+ *
+ *  Modul Clan tidak mengimpor `index.ts` (menghindari impor melingkar). Semua yang dibutuhkan dari
+ *  server utama — format balasan, akses data, identitas — diberikan lewat [ClanDeps], memakai
+ *  fungsi yang SAMA dengan rute lain (`ok`/`fail`, `rows`, `rpcJson`, `identify`).
+ */
+
+/** Identitas pengguna yang sudah terbukti (sama dengan `Identity` di index.ts). */
+export interface Identitas {
+  sub: string;
+  email: string;
+  name: string;
+  avatar: string;
+}
+
+/** Fungsi-fungsi server utama yang boleh dipakai modul Clan. */
+export interface ClanDeps {
+  /** Balasan sukses: `{ data }`. */
+  ok: (data: unknown) => Response;
+  /** Balasan gagal: `{ error }` dengan status HTTP. Pesan berbahasa Indonesia. */
+  fail: (status: number, message: string) => Response;
+  /** Baca baris lewat PostgREST (`tabel?select=...&kolom=eq.nilai`). */
+  // deno-lint-ignore no-explicit-any
+  rows: <T = any>(path: string, init?: RequestInit) => Promise<T[]>;
+  /** Panggil fungsi SQL (transaksi di sisi database) dan terima JSON `{ ok, ... }`. */
+  // deno-lint-ignore no-explicit-any
+  rpcJson: (name: string, payload: Record<string, unknown>) => Promise<any>;
+  /** Identitas pemanggil dari sesi/ID token; `null` bila belum login. */
+  identify: (req: Request) => Promise<Identitas | null>;
+  /** Isi JSON permintaan (melempar `JSON tidak valid` bila rusak). */
+  // deno-lint-ignore no-explicit-any
+  readBody: () => Promise<any>;
+}
+
+/** Konteks satu permintaan yang diserahkan `index.ts` ke modul Clan. */
+export interface KonteksClan {
+  req: Request;
+  /** Path yang sudah dirapikan (tanpa `/functions/v1/kyora`), mis. `/clan/me`. */
+  path: string;
+  method: string;
+  q: URLSearchParams;
+  deps: ClanDeps;
+}
+
+/** Penangan satu kelompok rute. `null` = bukan rute milik penangan ini. */
+export type PenanganRute = (k: KonteksClan) => Promise<Response | null>;

@@ -9,6 +9,7 @@
  */
 import postgres from "npm:postgres@3.4.4";
 import { buatsqld } from "./turso.ts";
+import { tanganiRuteClan } from "./clan/index.ts";
 
 const KYORA_PUBLIC_URL = Deno.env.get("KYORA_PUBLIC_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("KYORA_SERVICE_KEY") ?? "";
@@ -5180,6 +5181,17 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
     await siapkanSkemaSync().catch(() => {});
     await siapkanSkemaTeman().catch(() => {});
+
+    // Clan: modul sendiri di ./clan/. Mengembalikan null untuk rute yang bukan miliknya, jadi rute
+    // lain di bawah tidak terpengaruh.
+    const balasanClan = await tanganiRuteClan({
+      req,
+      path,
+      method,
+      q,
+      deps: { ok, fail, rows, rpcJson, identify: (r) => identify(r), readBody },
+    });
+    if (balasanClan) return balasanClan;
 
 
     /* ------------------------------------------------------------------ panel VPS ---- */
