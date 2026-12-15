@@ -107,7 +107,6 @@ bukan jumlah kiriman.
 
 | Setelan Panel (`app_settings.gift_limits`) | Env VPS | Bawaan | Arti |
 |---|---|---|---|
-| `gift_maks_hari_per_user` | `KYORA_GIFT_MAKS_HARI_PER_USER` | 30 | Total hari Premium yang boleh dikirim ke **user yang sama** per jendela |
 | `jendela_gift_hari` | `KYORA_GIFT_JENDELA_HARI` | 1 | Panjang jendela limit gift (1–30 hari) |
 | `pribadi_hari` | `KYORA_GIFT_MAKS_HARI_PRIBADI` | 30 | Maks hari dalam **satu** gift pribadi |
 | `gift_maks_hari_chat_global` | `KYORA_GIFT_MAKS_HARI_CHAT_GLOBAL` | 30 | Total hari giveaway per pemberi per jendela di **Chat Global** |
@@ -125,6 +124,8 @@ Catatan perilaku:
 - Sisa jatah yang lebih kecil dari permintaan **dipotong otomatis**, kiriman tetap jalan
   (mis. sisa 1 hari, minta 2 → terkirim 1 hari). Server mengembalikan `days`, `trimmed`,
   `remaining_days`, dan `reset_in_ms`.
+- Gift pribadi tidak punya batas sendiri: kalau PENERIMA sudah menerima `klaim_hari` hari pada hitungan
+  berjalan (gift + klaim), gift ke dia ditolak sampai reset harian; bila sisa jatahnya lebih kecil, hari dipotong.
 - Klaim giveaway hanya mengisi sampai `premium_maks_hari`: sisa 59 hari + klaim 3 hari = jadi 60 hari
   (masuk 1 hari, selebihnya hangus). Gift langsung ke satu user tidak dipotong.
 - Aplikasi membaca `GET /premium/gift/quota?to=<id>&context=<chat_global|komentar|profil>` untuk
@@ -145,7 +146,7 @@ Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.en
 
 ```bash
 ./start.sh --jam-reset 6 --jendela-gift 1 \
-           --gift-maks-hari 30 --gift-chat-global 30 --gift-komentar 30 \
+           --gift-chat-global 30 --gift-komentar 30 \
            --klaim-hari 30 --jendela-klaim 1 --premium-maks-hari 60
 ```
 
@@ -162,7 +163,7 @@ belum ada** — nilai dari Panel atau hasil edit manual tidak pernah ditimpa:
 ./start.sh --limit-bawaan    # tulis/lengkapi nilai bawaan sekarang, lalu tampilkan isinya
 ```
 
-Bawaannya: `reset_jam 6`, `jendela_gift_hari 1`, `gift_maks_hari_per_user 30`,
+Bawaannya: `reset_jam 6`, `jendela_gift_hari 1`, 
 `gift_maks_hari_chat_global 30`, `gift_maks_hari_komentar 30`, `pribadi_hari 30`,
 `klaim_hari 30`, `jendela_klaim_hari 1`, `premium_maks_hari 60`.
 
