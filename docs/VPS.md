@@ -144,3 +144,32 @@ Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.en
 
 Backend dinyalakan ulang otomatis bila server sudah terpasang. Migrasi database:
 `backend/migrations/20261221_kyora_limit_gift.sql` (idempoten; nilai lama tidak ditimpa).
+
+### Nilai bawaan ditulis otomatis
+
+Tidak perlu menyebut semua flag. Saat `./start.sh` dijalankan pada server yang sudah terpasang
+(dan selesai pemasangan), `start.sh` menulis nilai bawaan ke `vps/.env` **hanya untuk kunci yang
+belum ada** — nilai dari Panel atau hasil edit manual tidak pernah ditimpa:
+
+```bash
+./start.sh --limit-bawaan    # tulis/lengkapi nilai bawaan sekarang, lalu tampilkan isinya
+```
+
+Bawaannya: `reset_jam 6`, `jendela_gift_hari 1`, `gift_maks_hari_per_user 30`,
+`gift_maks_hari_chat_global 30`, `gift_maks_hari_komentar 30`, `pribadi_hari 30`,
+`klaim_hari 30`, `jendela_klaim_hari 1`, `klaim_maks_jam 60`.
+
+## Memperbarui server
+
+```bash
+./start.sh --update      # git pull --ff-only, lalu bangun ulang backend
+```
+
+- `vps/.env` tidak di-commit, jadi setelan rahasia tidak tersentuh.
+- Bila ada perubahan lokal pada berkas yang juga berubah di GitHub, perubahan itu disimpan ke
+  `git stash` lebih dulu (bisa dipulihkan dengan `git stash pop`) supaya pull tidak gagal.
+- Setelah update, jalankan sekali `cd vps && ./migrasi.sh` untuk migrasi database baru, lalu
+  nyalakan ulang backend. Kalau Chat Global atau gift error setelah pull, urutan ini yang benar:
+  `./start.sh --update` → `cd vps && ./migrasi.sh` → `cd .. && ./start.sh --update` (atau
+  `cd vps && sudo docker compose up -d --build kyora`) → cek log
+  `cd vps && sudo docker compose logs --tail=80 kyora`.

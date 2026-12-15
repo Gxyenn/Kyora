@@ -19,7 +19,14 @@
 #      ./start.sh --jam-reset 6 --jendela-gift 1 \
 #                 --gift-maks-hari 30 --gift-chat-global 30 --gift-komentar 30 \
 #                 --klaim-hari 30 --jendela-klaim 1 --klaim-maks-jam 60
+#      ./start.sh --limit-bawaan      tulis SEMUA nilai bawaan yang belum ada di .env
+#  Nilai bawaan ditulis otomatis saat memasang dan saat ./start.sh dijalankan pada
+#  server yang sudah terpasang — jadi tidak perlu menyebut flag satu per satu.
 #  Nilai Panel (app_settings) selalu menang atas .env; .env menang atas bawaan kode.
+#
+#  Memperbarui server dari GitHub (aman untuk .env yang tidak di-commit):
+#      ./start.sh --update      git pull --ff-only; bila ada perubahan lokal yang
+#                               bentrok, perubahan itu di-stash dulu lalu dilaporkan.
 # =============================================================================
 set -o pipefail
 
@@ -72,6 +79,18 @@ LIM_GIFT_CHAT=""; LIM_GIFT_KOMENTAR=""; LIM_KLAIM_MAKS_JAM=""
 LIM_KLAIM_HARI=""; LIM_JENDELA_KLAIM=""; LIM_GIFT_PER_GIFT=""
 ADA_LIMIT=0
 
+# Bawaan limit — sama dengan bawaan backend (backend/server/index.ts). Dipakai bila .env
+# belum punya kuncinya, supaya setelan limit benar-benar ada di start.sh / .env.
+BAWAAN_JAM_RESET=6            # jam reset semua jendela limit (0–23 WIB)
+BAWAAN_JENDELA_GIFT=1         # panjang jendela limit gift (hari)
+BAWAAN_GIFT_MAKS_HARI=30      # total hari gift ke user yang sama per jendela
+BAWAAN_GIFT_CHAT=30           # total hari giveaway di Chat Global per jendela
+BAWAAN_GIFT_KOMENTAR=30       # total hari giveaway di Komentar per jendela
+BAWAAN_GIFT_PRIBADI=30        # maks hari dalam SATU gift pribadi
+BAWAAN_KLAIM_HARI=30          # maks hari diterima per jendela klaim
+BAWAAN_JENDELA_KLAIM=1        # panjang jendela limit klaim (hari)
+BAWAAN_KLAIM_MAKS_JAM=60      # klaim ditutup bila sisa Premium ≥ N jam (0 = nonaktif)
+
 cek_kisaran() { # cek_kisaran NAMA NILAI MIN MAKS  (kosong = tidak diubah)
   [ -z "$2" ] && return 0
   case "$2" in *[!0-9]*) echo "  $1: '$2' bukan angka." >&2; return 1 ;; esac
@@ -109,6 +128,67 @@ simpan_limit() {
     echo "  Server belum terpasang; nilai dipakai saat ./start.sh memasang."
   fi
   echo "  Catatan: angka yang diubah dari Panel (Premium & Gift → Limit & Reset) menang atas .env."
+}
+
+# Tulis nilai bawaan limit ke .env hanya untuk kunci yang BELUM ada. Idempoten: nilai yang
+# sudah diisi (dari panel, dari flag, atau hasil edit manual) tidak pernah ditimpa.
+tulis_limit_bawaan() {
+  [ -f "$ENV_FILE" ] || return 0
+  local jumlah=0
+  pasang_bawaan() { # pasang_bawaan KUNCI BAWAAN
+    [ -z "$1" ] && return 0
+    [ -n "$(env_ambil "$1")" ] && return 0
+    env_paksa "$1" "$2" && jumlah=$((jumlah + 1))
+  }
+  pasang_bawaan KYORA_JAM_RESET                 "$BAWAAN_JAM_RESET"
+  pasang_bawaan KYORA_GIFT_JENDELA_HARI         "$BAWAAN_JENDELA_GIFT"
+  pasang_bawaan KYORA_GIFT_MAKS_HARI_PER_USER   "$BAWAAN_GIFT_MAKS_HARI"
+  pasang_bawaan KYORA_GIFT_MAKS_HARI_CHAT_GLOBAL "$BAWAAN_GIFT_CHAT"
+  pasang_bawaan KYORA_GIFT_MAKS_HARI_KOMENTAR   "$BAWAAN_GIFT_KOMENTAR"
+  pasang_bawaan KYORA_GIFT_MAKS_HARI_PRIBADI    "$BAWAAN_GIFT_PRIBADI"
+  pasang_bawaan KYORA_KLAIM_HARI                "$BAWAAN_KLAIM_HARI"
+  pasang_bawaan KYORA_JENDELA_KLAIM_HARI        "$BAWAAN_JENDELA_KLAIM"
+  pasang_bawaan KYORA_KLAIM_MAKS_JAM            "$BAWAAN_KLAIM_MAKS_JAM"
+  if [ "$jumlah" -gt 0 ]; then
+    echo "  Limit gift & klaim: $jumlah nilai bawaan ditulis ke $ENV_FILE."
+    echo "  Ubah kapan saja: ./start.sh --jam-reset 6 --gift-maks-hari 30 (lihat --help)."
+  fi
+  return 0
+}
+
+# Perbarui repo dari GitHub. .env tidak di-commit, jadi tidak tersentuh; perubahan lokal pada
+# berkas yang ikut berubah disimpan ke git stash lebih dulu supaya pull tidak gagal.
+perbarui() {
+  cd "$ROOT" || return 1
+  command -v git >/dev/null 2>&1 || { echo "  git tidak ditemukan." >&2; return 1; }
+  echo "  Mengambil versi terbaru dari GitHub…"
+  if ! git pull --ff-only --quiet 2>/tmp/kyora-pull.$$; then
+    if grep -qiE 'local changes|would be overwritten|not possible because you have unmerged' /tmp/kyora-pull.$$; then
+      echo "  Ada perubahan lokal yang bentrok — disimpan ke git stash dulu."
+      git stash push -m "start.sh: sebelum update $(date '+%F %H:%M')" --quiet || {
+        cat /tmp/kyora-pull.$$ >&2; rm -f /tmp/kyora-pull.$$; return 1; }
+      if ! git pull --ff-only --quiet; then
+        echo "  Pull tetap gagal. Perubahan lokal ada di: git stash list" >&2
+        rm -f /tmp/kyora-pull.$$; return 1
+      fi
+      echo "  Perubahan lokal tersimpan: git stash list (pulihkan: git stash pop)."
+    else
+      cat /tmp/kyora-pull.$$ >&2; rm -f /tmp/kyora-pull.$$; return 1
+    fi
+  fi
+  rm -f /tmp/kyora-pull.$$
+  echo "  Sekarang di: $(git log -1 --format='%h %s')"
+  tulis_limit_bawaan
+  if terpasang; then
+    echo "  Membangun ulang backend supaya kode baru dipakai…"
+    if ( cd "$VPS" && dk compose up -d --build kyora >/dev/null 2>&1 ); then
+      echo "  Backend dinyalakan ulang."
+    else
+      echo "  Peringatan: build ulang gagal; cek: cd vps && sudo docker compose logs --tail=80 kyora" >&2
+    fi
+    echo "  Sekali saja setelah update: cd vps && ./migrasi.sh (menerapkan migrasi database baru)."
+  fi
+  return 0
 }
 
 terpasang() { # .env lengkap DAN container kyora sudah ada
@@ -311,6 +391,14 @@ while [ $# -gt 0 ]; do
   case "$a" in
     -h|--help) bantuan ;;
     --pasang)  FORCE=1 ;;
+    --limit-bawaan)
+      [ -f "$ENV_FILE" ] || { echo "  $ENV_FILE belum ada; jalankan ./start.sh dulu untuk memasang." >&2; exit 1; }
+      tulis_limit_bawaan
+      echo "  Isi sekarang:"
+      grep -E '^KYORA_(JAM_RESET|GIFT_JENDELA_HARI|GIFT_MAKS_HARI_PER_USER|GIFT_MAKS_HARI_CHAT_GLOBAL|GIFT_MAKS_HARI_KOMENTAR|GIFT_MAKS_HARI_PRIBADI|KLAIM_MAKS_JAM|KLAIM_HARI|JENDELA_KLAIM_HARI)=' "$ENV_FILE" | sed 's/^/    /'
+      exit 0 ;;
+    --update|--perbarui)
+      perbarui; exit $? ;;
     --jam-reset|--jendela-gift|--gift-maks-hari|--gift-chat-global|--gift-komentar|\
     --klaim-maks-jam|--klaim-hari|--jendela-klaim|--gift-maks-hari-pribadi)
       [ $# -gt 0 ] || { echo "  $a butuh angka." >&2; exit 1; }
@@ -337,6 +425,7 @@ if [ "$ADA_LIMIT" = 1 ]; then
 fi
 
 if [ "$FORCE" = 0 ] && terpasang; then
+  tulis_limit_bawaan
   exec bash "$VPS/panel.sh" "${ARGS[@]}"
 fi
 
@@ -345,6 +434,7 @@ trap 'printf "\033[?25h\033[0m\n"' EXIT
 muat_awal
 wizard
 terpasang || { echo "Server belum terdeteksi berjalan. Cek: cd vps && sudo docker compose ps"; exit 1; }
+tulis_limit_bawaan
 printf '\n'
 jwb=""; read -r -p "  Buka panel kelola sekarang? (Y/n): " jwb || true
 case "$jwb" in n|N|tidak) ;; *) trap - EXIT; exec bash "$VPS/panel.sh" ;; esac
