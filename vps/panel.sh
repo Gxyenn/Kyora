@@ -26,6 +26,7 @@ ENV_FILE="$DIR/.env"
 INTERVAL=3
 SEKALI=0
 ALAMAT_CLI=""
+LANGSUNG_LIMIT=0
 SIKLUS=0
 STAT=""
 LEBAR=80
@@ -46,6 +47,7 @@ while [ $# -gt 0 ]; do
     --sekali|--once)  SEKALI=1 ;;
     --interval)       INTERVAL="${2:-3}"; shift ;;
     --alamat)         ALAMAT_CLI="${2:-}"; shift ;;
+    --limit|--limit-gift|--limit-reset) LANGSUNG_LIMIT=1 ;;
     *) echo "Pilihan tidak dikenal: $1 (coba --help)" >&2; exit 1 ;;
   esac
   shift
@@ -1302,12 +1304,12 @@ dashboard() {
 siapkan_docker
 
 # Pintasan dari start.sh: ./start.sh --limit → langsung ke menu batas gift & klaim.
-case "${1:-}" in
-  --limit|--limit-gift|--limit-reset)
-    hitung_lebar
-    limit_gift
-    exit $? ;;
-esac
+if [ "$LANGSUNG_LIMIT" = 1 ]; then
+  [ -t 0 ] && [ -t 1 ] || { echo "Menu perlu terminal interaktif (jalankan lewat ssh)." >&2; exit 1; }
+  hitung_lebar
+  limit_gift
+  exit $?
+fi
 
 if [ -n "$ALAMAT_CLI" ]; then
   baru="$(normalisasi_alamat "$ALAMAT_CLI")"
