@@ -175,7 +175,7 @@ data class ClanActivityItem(
 
 data class PagedList<T>(val items: List<T>, val nextCursor: String?)
 
-/** Klien API Clan terhubung langsung ke backend `/clan/*` via [KyoraCloud.clanCall]. */
+/** Klien API Clan terhubung langsung ke backend `/clan` via [KyoraCloud.clanCall]. */
 class ClanApi(private val cloud: KyoraCloud) {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

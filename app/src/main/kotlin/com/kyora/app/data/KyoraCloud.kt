@@ -146,7 +146,7 @@ class KyoraCloud {
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
 
-    /** Pintu akses API Clan (/clan/*) untuk modul Clan. */
+    /** Pintu akses API Clan (rute /clan) untuk modul Clan. */
     internal suspend fun clanCall(
         method: String,
         path: String,
