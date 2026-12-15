@@ -1390,7 +1390,7 @@ const ENV_GIFT = {
  *  • `klaim_hari`                 — maks hari Premium yang boleh diterima satu akun per jendela
  *                                   klaim (klaim giveaway + gift langsung). Bawaan 30.
  *  • `klaim_maks_jam`             — klaim ditutup bila sisa Premium penerima sudah ≥ angka ini
- *                                   (jam). 0 = nonaktif. Bawaan 60.
+ *                                   (jam). 0 = nonaktif. Bawaan 60. Klaim hanya mengisi sampai angka ini.
  *  • `reset_jam`                  — jam reset SEMUA jendela limit, 0–23 WIB (UTC+7). Bawaan 6.
  *  • `jendela_klaim_hari`         — panjang jendela limit klaim, 1–30 hari. Bawaan 1.
  */
@@ -1799,6 +1799,27 @@ async function tambahPremium(userId: string, menit: number): Promise<void> {
 }
 
 /**
+ * Premium dari klaim giveaway: paling banyak [menit], dan sisa Premium penerima tidak boleh
+ * melewati [maksJam] jam (0 = tanpa batas). Baris user dikunci supaya dua klaim yang bersamaan
+ * tidak sama-sama menghitung ruang yang sama. Mengembalikan menit yang benar-benar ditambahkan.
+ */
+async function tambahPremiumKlaim(userId: string, menit: number, maksJam: number): Promise<number> {
+  return await dbGift(async (tx) => {
+    let masuk = menit;
+    if (maksJam > 0) {
+      const [u] = await tx`
+        SELECT GREATEST(EXTRACT(EPOCH FROM (COALESCE(premium_until, now()) - now())), 0) AS detik
+          FROM public.users WHERE id::text = ${userId} FOR UPDATE`;
+      if (!u) throw new Error("Akun penerima tidak ditemukan");
+      masuk = Math.min(menit, Math.floor((maksJam * 3600 - Number(u.detik)) / 60));
+    }
+    if (masuk <= 0) return 0;
+    await tambahJamPremium(tx, userId, masuk);
+    return masuk;
+  });
+}
+
+/**
  * Beri bonus XP gift/giveaway ke akun PEMBERI: [hari] × 5.000 XP (= hari × 5 level), plus Kyrstal
  * [KYRSTAL_PER_LEVEL_GIFT] per level itu.
  * Penambahan atomik (INSERT … ON CONFLICT); `updated_at` sengaja tidak disentuh supaya
@@ -2118,17 +2139,25 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
     return { galat: "Kuota giveaway sudah habis atau giveaway sudah berakhir" };
   }
 
-  const jam = Number(g.days) * 24; // hari penuh; potongannya sudah diambil dari pemberi
-  try {
-    await tambahPremium(userId, jam * 60);
-  } catch (err) {
-    // Saldo gagal bertambah: klaim dan slotnya dikembalikan supaya bisa dicoba lagi.
-    await t.sql([
+  // Klaim hanya mengisi sampai `klaim_maks_jam`: hari di atas batas itu hangus.
+  const batalkanKlaim = () =>
+    t.sql([
       { sql: "DELETE FROM premium_gift_claims WHERE gift_id = ? AND user_id = ?", args: [id, userId] },
       { sql: "UPDATE premium_gifts SET claimed = claimed - 1 WHERE id = ? AND claimed > 0", args: [id] },
     ]).catch(() => {});
+  let menit = 0;
+  try {
+    menit = await tambahPremiumKlaim(userId, Number(g.days) * MENIT_PER_HARI, batas.klaimMaksJam);
+  } catch (err) {
+    // Saldo gagal bertambah: klaim dan slotnya dikembalikan supaya bisa dicoba lagi.
+    await batalkanKlaim();
     throw err;
   }
+  if (menit <= 0) {
+    await batalkanKlaim();
+    return { galat: `Premium kamu sudah mencapai batas ${batas.klaimMaksJam} jam.` };
+  }
+  const jam = Math.max(1, Math.round(menit / 60)); // dilaporkan ke aplikasi
   // Bonus XP untuk PEMBERI giveaway, tiap ada yang berhasil klaim: 1 hari = 5 level (5.000 XP).
   // Slot yang tidak diklaim (dikembalikan) tidak memberi XP. Kegagalan XP hanya dicatat.
   await tambahXpGift(String(g.from_id), Number(g.days)).catch((e) => {

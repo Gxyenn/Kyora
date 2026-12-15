@@ -125,6 +125,8 @@ Catatan perilaku:
 - Sisa jatah yang lebih kecil dari permintaan **dipotong otomatis**, kiriman tetap jalan
   (mis. sisa 1 hari, minta 2 → terkirim 1 hari). Server mengembalikan `days`, `trimmed`,
   `remaining_days`, dan `reset_in_ms`.
+- Klaim giveaway hanya mengisi sampai `klaim_maks_jam`: sisa 50 jam + klaim 1 hari = jadi 60 jam
+  (masuk 10 jam, selebihnya hangus). Gift langsung ke satu user tidak dipotong.
 - Aplikasi membaca `GET /premium/gift/quota?to=<id>&context=<chat_global|komentar|profil>` untuk
   membatasi pilihan hari dan menampilkan sisa jatah + waktu reset.
 - Klaim yang ditolak karena batas Premium memakai pesan:
