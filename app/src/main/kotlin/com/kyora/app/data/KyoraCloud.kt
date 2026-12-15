@@ -1307,15 +1307,42 @@ class KyoraCloud {
         animeSlug: String = "",
         pesan: String = "",
         jedaDetik: Int = 0,
-    ): Result<String> = runCatching {
-        call(
-            "POST",
-            "/premium/gift",
-            JSONObject().put("days", days).put("slots", slots).put("to", to).put("room", room)
-                .put("episode_slug", episodeSlug).put("anime_slug", animeSlug)
-                .put("message", pesan).put("delay_seconds", jedaDetik),
-        ).optJSONObject("data")?.optString("id").orEmpty()
+        konteks: String = "",
+    ): Result<HasilKirimGift> = runCatching {
+        val body = JSONObject().put("days", days).put("slots", slots).put("to", to).put("room", room)
+            .put("episode_slug", episodeSlug).put("anime_slug", animeSlug)
+            .put("message", pesan).put("delay_seconds", jedaDetik)
+        if (konteks.isNotBlank()) body.put("context", konteks)
+        val d = call("POST", "/premium/gift", body).optJSONObject("data") ?: JSONObject()
+        HasilKirimGift(
+            id = d.optString("id"),
+            // Versi server lama tidak mengirim `days`; pakai angka permintaan.
+            hari = d.optInt("days", days),
+            orang = d.optInt("slots", slots),
+            dipotong = d.optBoolean("trimmed", false),
+            sisaHari = d.optInt("remaining_days", 0),
+            resetDalamMs = d.optLong("reset_in_ms", 0L),
+        )
     }
+
+    /** Sisa jatah gift satu tujuan/konteks + kapan jendelanya reset. */
+    suspend fun jatahGift(to: String = "", konteks: String = "", room: String = ""): Result<JatahGift> =
+        runCatching {
+            val d = call(
+                "GET",
+                "/premium/gift/quota?to=${enc(to)}&context=${enc(konteks)}&room=${enc(room)}",
+            ).optJSONObject("data") ?: JSONObject()
+            JatahGift(
+                limitHari = d.optInt("limit_days", GIFT_MAKS_HARI),
+                terpakai = d.optInt("used_days", 0),
+                sisaHari = d.optInt("remaining_days", GIFT_MAKS_HARI),
+                maksPerGift = d.optInt("max_per_gift_days", GIFT_MAKS_HARI),
+                klaimHari = d.optInt("claim_days", GIFT_MAKS_HARI),
+                resetDalamMs = d.optLong("reset_in_ms", 0L),
+                jendelaHari = d.optInt("window_days", 1),
+                resetJam = d.optInt("reset_jam", 6),
+            )
+        }
 
     suspend fun statusGift(id: String): Result<StatusGift> = runCatching {
         statusGiftBanyak(listOf(id)).getOrThrow()[id] ?: throw ApiException("Giveaway tidak ditemukan")
@@ -1336,6 +1363,10 @@ class KyoraCloud {
                 ended = o.optBoolean("ended"),
                 full = o.optBoolean("full"),
                 batasHari = o.optInt("limit_days", 30),
+                klaimTutup = o.optBoolean("claim_closed"),
+                alasanKlaimTutup = o.optString("claim_closed_reason"),
+                premiumJam = o.optInt("premium_hours", 0),
+                klaimMaksJam = o.optInt("claim_max_hours", 60),
                 xpPerHari = o.optInt("xp_per_day", XP_GIFT_PER_HARI),
                 pesan = o.optString("message"),
                 bukaPada = if (sisa > 0) System.currentTimeMillis() + sisa else 0L,

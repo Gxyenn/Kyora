@@ -2125,7 +2125,12 @@ INSERT INTO public.app_settings (key, value) VALUES
     ('maintenance', '{"enabled": false}'::jsonb),
     ('broadcast',   '{"enabled": false}'::jsonb),
     ('social',      '{}'::jsonb),
-    ('update',      '{"version": "1.0", "versionCode": 1, "mandatory": false}'::jsonb)
+    ('update',      '{"version": "1.0", "versionCode": 1, "mandatory": false}'::jsonb),
+    -- Limit gift & klaim Premium (lihat migrasi 20261221). Semua kunci berbasis HARI Premium.
+    ('gift_limits', '{"gift_maks_hari_per_user": 30, "jendela_gift_hari": 1,
+                      "gift_maks_hari_chat_global": 30, "gift_maks_hari_komentar": 30,
+                      "pribadi_hari": 30, "klaim_hari": 30, "klaim_maks_jam": 60,
+                      "reset_jam": 6, "jendela_klaim_hari": 1}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO public.global_rooms (slug, name, description, kind, icon, sort_order, slow_seconds, created_by)
@@ -2252,6 +2257,71 @@ NOTIFY pgrst, 'reload schema';
 --    WHERE conrelid = 'public.media'::regclass AND contype = 'c';
 
 
+
+-- ============================================================================================
+--  MIGRASI 20261221 — limit gift & klaim Premium berbasis hari
+--  Disalin apa adanya dari backend/migrations/20261221_kyora_limit_gift.sql.
+-- ============================================================================================
+-- ============================================================================================
+--  Kyora — limit gift & klaim Premium berbasis HARI (bukan jumlah kiriman)
+-- ============================================================================================
+--  Perubahan aturan (diputuskan pemilik):
+--    • Gift ke user yang sama dibatasi TOTAL HARI Premium per jendela, bukan lagi pasangan
+--      "berapa hari × berapa kali kirim". Kunci lamanya (`pribadi_per_user`) dihapus.
+--    • Gift di Chat Global dan gift di Komentar punya setelan terpisah.
+--    • Klaim ditutup bila sisa Premium penerima sudah mencapai `klaim_maks_jam` (0 = nonaktif).
+--    • `reset_jam` dipakai untuk SEMUA jendela (gift, klaim); `jendela_pribadi_hari` diganti
+--      nama menjadi `jendela_gift_hari`.
+--
+--  Nilai yang sudah ada TIDAK ditimpa: bawaan digabung di bawah nilai lama
+--  (`bawaan || lama`), lalu kunci usang dibuang. Aman dijalankan berulang (idempoten).
+-- ============================================================================================
+
+SELECT pg_advisory_xact_lock(20261221);
+
+INSERT INTO public.app_settings (key, value, updated_at)
+VALUES (
+  'gift_limits',
+  '{
+    "gift_maks_hari_per_user": 30,
+    "jendela_gift_hari": 1,
+    "gift_maks_hari_chat_global": 30,
+    "gift_maks_hari_komentar": 30,
+    "pribadi_hari": 30,
+    "klaim_hari": 30,
+    "klaim_maks_jam": 60,
+    "reset_jam": 6,
+    "jendela_klaim_hari": 1
+  }'::jsonb,
+  now()
+)
+ON CONFLICT (key) DO UPDATE
+SET value = (
+      '{
+        "gift_maks_hari_per_user": 30,
+        "jendela_gift_hari": 1,
+        "gift_maks_hari_chat_global": 30,
+        "gift_maks_hari_komentar": 30,
+        "pribadi_hari": 30,
+        "klaim_hari": 30,
+        "klaim_maks_jam": 60,
+        "reset_jam": 6,
+        "jendela_klaim_hari": 1
+      }'::jsonb
+      || COALESCE(public.app_settings.value, '{}'::jsonb)
+    )
+    - 'pribadi_per_user'
+    - 'jendela_pribadi_hari',
+    updated_at = now();
+
+NOTIFY pgrst, 'reload schema';
+
+-- Verifikasi:
+--   SELECT key, value FROM public.app_settings WHERE key = 'gift_limits';
+--   -- gift_maks_hari_per_user, gift_maks_hari_chat_global, gift_maks_hari_komentar,
+--   -- klaim_maks_jam, jendela_gift_hari harus ada; pribadi_per_user harus tidak ada.
+
+
 -- ============================================================================================
 --  BAGIAN 4 — CATAT MIGRASI SUDAH TERPASANG
 -- ============================================================================================
@@ -2291,7 +2361,8 @@ INSERT INTO kyora_infra.migrasi (nama) VALUES
     ('20261217_kyora_premium_manual.sql'),
     ('20261218_kyora_paket.sql'),
     ('20261219_kyora_media.sql'),
-    ('20261220_kyora_media_hibrida.sql')
+    ('20261220_kyora_media_hibrida.sql'),
+    ('20261221_kyora_limit_gift.sql')
 ON CONFLICT (nama) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';

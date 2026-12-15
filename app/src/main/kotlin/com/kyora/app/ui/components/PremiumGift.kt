@@ -58,6 +58,10 @@ import com.kyora.app.KyoraApplication
 import com.kyora.app.data.GIFT_MAKS_HARI
 import com.kyora.app.data.GIFT_MAKS_ORANG
 import com.kyora.app.data.HasilKlaimGift
+import com.kyora.app.data.JatahGift
+import com.kyora.app.data.KONTEKS_GIFT_CHAT
+import com.kyora.app.data.KONTEKS_GIFT_KOMENTAR
+import com.kyora.app.data.KONTEKS_GIFT_PROFIL
 import com.kyora.app.data.StatusGift
 import com.kyora.app.data.XP_GIFT_PER_HARI
 import com.kyora.app.data.XpStore
@@ -350,7 +354,9 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             s.own -> "Giveaway milikmu"
             s.claimed >= s.slots -> "Kuota habis"
             s.ended -> "Sudah berakhir"
-            s.full -> "Batas klaim harian ${s.batasHari} hari tercapai. Coba lagi setelah reset harian."
+            s.klaimTutup -> s.alasanKlaimTutup.ifBlank {
+                "Premium kamu sudah ${s.premiumJam} jam, klaim ditutup sampai di bawah ${s.klaimMaksJam} jam."
+            }
             else -> null
         }
         if (keterangan != null) {
@@ -456,6 +462,8 @@ fun DialogGift(
     room: String = "",
     episodeSlug: String = "",
     animeSlug: String = "",
+    /** `profil` | `chat_global` | `komentar`; kosong = ditebak dari tujuan. */
+    konteks: String = "",
     onTerkirim: () -> Unit = {},
 ) {
     val repo = KyoraApplication.repo
@@ -466,9 +474,29 @@ fun DialogGift(
     var pesanGift by remember { mutableStateOf("") }
     var jeda by remember { mutableStateOf(0) }
     var galat by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
     val langsung = keUserId.isNotBlank()
+    // Konteks harus sama dengan yang dikenal server; tanpa konteks, tebak dari tujuan (sama seperti backend).
+    val konteksKirim = konteks.ifBlank {
+        when {
+            langsung -> KONTEKS_GIFT_PROFIL
+            room.isNotBlank() -> KONTEKS_GIFT_CHAT
+            else -> KONTEKS_GIFT_KOMENTAR
+        }
+    }
+    // Sisa jatah jendela dari server: dipakai membatasi pilihan hari & ditampilkan ke pengguna.
+    var jatah by remember(konteksKirim, keUserId, room) { mutableStateOf<JatahGift?>(null) }
+    LaunchedEffect(konteksKirim, keUserId, room) {
+        repo.cloud.jatahGift(keUserId, konteksKirim, room).onSuccess { jatah = it }
+    }
     val h = hari.toIntOrNull() ?: 0
     val n = if (langsung) 1 else orang.toIntOrNull() ?: 0
+    // Batas hari: batas per gift + sisa jatah (giveaway juga dibatasi batas klaim per orang).
+    val batasHari = listOfNotNull(
+        GIFT_MAKS_HARI,
+        jatah?.batasHari,
+        if (langsung) null else jatah?.klaimHari,
+    ).min().coerceAtLeast(1)
     val sisa = ((repo.currentUser?.premiumUntil ?: 0L) - System.currentTimeMillis())
         .coerceAtLeast(0L) / 86_400_000.0
     // Semua dalam hari penuh: potongan 0,5 hari per 1 hari, dibulatkan ke atas.
@@ -476,8 +504,8 @@ fun DialogGift(
     val potongan = potonganGiftHari(dibagikan)
     val total = dibagikan + potongan
     val cukup = total <= sisa
-    // Gift maupun giveaway: maks 30 hari per orang (sama dengan batas klaim harian), maks 100 orang.
-    val sah = h in 1..GIFT_MAKS_HARI && n in 1..GIFT_MAKS_ORANG && cukup
+    // Gift maupun giveaway: maks 30 hari per orang, dibatasi sisa jatah jendela dari server.
+    val sah = h in 1..batasHari && n in 1..GIFT_MAKS_ORANG && cukup && jatah?.adaJatah != false
     val namaPotongan = if (langsung) "Potongan gift" else "Potongan giveaway"
 
     Dialog(
@@ -546,9 +574,40 @@ fun DialogGift(
                     if (langsung) "Jumlah hari" else "Hari per orang",
                     "Atau ketik jumlah hari",
                     hari,
-                    listOf(3, 7, 10, 15, 30),
+                    listOf(3, 7, 10, 15, 30).filter { it <= batasHari }.ifEmpty { listOf(batasHari) },
                 ) { hari = it }
                 if (!langsung) IsianAngka("Jumlah orang", "Atau ketik jumlah orang", orang, listOf(5, 10, 25, 50, 100)) { orang = it }
+
+                // Sisa jatah per jendela: pengguna tahu kenapa pilihan harinya dibatasi.
+                jatah?.let { j ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0x12FFFFFF))
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Sisa jatah ${if (langsung) "ke pengguna ini" else "di " + if (konteksKirim == KONTEKS_GIFT_KOMENTAR) "komentar" else "Chat Global"}",
+                            color = KyoraMutedForeground,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${j.sisaHari} dari ${j.limitHari} hari",
+                            color = KyoraTagTeks,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    Text(
+                        "Jendela ${j.jendelaHari} hari · reset jam ${j.resetJam.toString().padStart(2, '0')}.00 WIB " +
+                            "(±${teksSisaJatah(j.resetDalamMs)}). Sisa jatah kecil dipotong otomatis.",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.sp,
+                    )
+                }
 
                 if (!langsung) {
                     OutlinedTextField(
@@ -614,6 +673,27 @@ fun DialogGift(
                             fontWeight = FontWeight.Bold,
                         )
                     }
+                    if (jatah?.adaJatah == false) {
+                        Text(
+                            "Jatah gift untuk jendela ini sudah habis. Tunggu reset berikutnya.",
+                            color = KyoraRose,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                info?.let {
+                    Text(
+                        it,
+                        color = KyoraSuccess,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(KyoraSuccess.copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
                 }
 
                 galat?.let {
@@ -642,23 +722,33 @@ fun DialogGift(
                 ) {
                     mengirim = true
                     galat = null
+                    info = null
                     scope.launch {
                         repo.cloud.kirimGift(
                             h, n, keUserId, room, episodeSlug, animeSlug,
                             pesan = if (langsung) "" else pesanGift.trim(),
                             jedaDetik = if (langsung) 0 else jeda,
+                            konteks = konteksKirim,
                         )
-                            .onSuccess { idBaru ->
+                            .onSuccess { hasil ->
                                 repo.pastikanSesi(paksa = true)
                                 if (langsung) {
-                                    // Gift langsung: bonus XP pemberi masuk seketika.
-                                    XpStore.catatBonusGift(h.toLong() * XP_GIFT_PER_HARI)
-                                } else if (idBaru.isNotBlank()) {
+                                    // Gift langsung: bonus XP pemberi masuk seketika (sesuai hari yang benar-benar dipakai).
+                                    XpStore.catatBonusGift(hasil.hari.toLong() * XP_GIFT_PER_HARI)
+                                } else if (hasil.id.isNotBlank()) {
                                     // Giveaway baru: klaim berikutnya yang dirayakan lewat popup.
-                                    repo.setGiftDirayakan(idBaru, 0)
+                                    repo.setGiftDirayakan(hasil.id, 0)
                                 }
                                 onTerkirim()
-                                onTutup()
+                                if (hasil.dipotong) {
+                                    // Server memotong jumlahnya agar tetap terkirim (bukan ditolak).
+                                    info = "Terkirim ${hasil.hari} hari — dipotong otomatis dari $h hari " +
+                                        "karena sisa jatah. Sisa jatah sekarang ${hasil.sisaHari} hari."
+                                    hari = "${hasil.hari}"
+                                    repo.cloud.jatahGift(keUserId, konteksKirim, room).onSuccess { jatah = it }
+                                } else {
+                                    onTutup()
+                                }
                             }
                             .onFailure { galat = it.message ?: "Gagal mengirim gift" }
                         mengirim = false
@@ -666,6 +756,17 @@ fun DialogGift(
                 }
             }
         }
+    }
+}
+
+/** Sisa waktu sampai jendela reset dalam bahasa sehari-hari: "25 menit", "3 jam", "2 hari". */
+private fun teksSisaJatah(ms: Long): String {
+    val menit = (ms / 60_000).coerceAtLeast(0)
+    return when {
+        menit < 1 -> "sebentar lagi"
+        menit < 60 -> "$menit menit lagi"
+        menit < 1440 -> "${menit / 60} jam lagi"
+        else -> "${menit / 1440} hari lagi"
     }
 }
 

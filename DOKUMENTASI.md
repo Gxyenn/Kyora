@@ -196,7 +196,7 @@ Navigasi: `↑/↓` atau `j/k` untuk memilih, `Enter` untuk membuka, angka `1-9`
 | Menu | Isi |
 |---|---|
 | Cari pengguna | Cari akun, beri Premium atau Kyrstal, cabut Premium, jadikan admin, blokir |
-| Premium & Gift | Gift ke semua, giveaway, daftar Premium, pengajuan Premium (setujui/tolak + lihat bukti `/media/<id>`), riwayat, unggah QRIS |
+| Premium & Gift | Gift ke semua, giveaway, daftar Premium, pengajuan Premium (setujui/tolak + lihat bukti `/media/<id>`), riwayat, unggah QRIS, **Limit & Reset** (limit gift per user / Chat Global / Komentar, batas klaim, batas Premium untuk klaim, jam reset) |
 | Blokir akun | Blokir dan buka blokir |
 | Admin | Kelola admin |
 | Aplikasi | Perawatan, pengumuman, popup, notifikasi, donasi, masukan |

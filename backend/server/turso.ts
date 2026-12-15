@@ -105,10 +105,11 @@ const TABEL: Record<string, Tabel> = {
   },
   premium_gifts: {
     kolom: {
-      // `message` (ucapan pemberi) dan `claim_at` (timer klaim giveaway) dulu ditambahkan
-      // backend lewat ALTER TABLE setelah tabel dibuat. Karena sqld membuat skema dari peta ini,
-      // keduanya harus ada di sini juga — kalau tidak, kolomnya tidak pernah dibuat.
-      ...teks("id", "from_id", "to_id", "message", "claim_at"),
+      // `message` (ucapan pemberi), `claim_at` (timer klaim giveaway), dan `context`
+      // (profil/chat_global/komentar — pemisah limit gift) dulu ditambahkan backend lewat
+      // ALTER TABLE setelah tabel dibuat. Karena sqld membuat skema dari peta ini, semuanya
+      // harus ada di sini juga — kalau tidak, kolomnya tidak pernah dibuat.
+      ...teks("id", "from_id", "to_id", "message", "claim_at", "context"),
       days: "angka", slots: "angka", claimed: "angka", closed: "bool",
       created_at: "waktu", expires_at: "waktu",
     },

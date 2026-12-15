@@ -365,6 +365,7 @@ private fun ProfilIsi(
                             onTutup = { buatGift = false },
                             keUserId = profile.id,
                             keNama = profile.displayName,
+                            konteks = com.kyora.app.data.KONTEKS_GIFT_PROFIL,
                         )
                     }
                     FriendProfileActions(

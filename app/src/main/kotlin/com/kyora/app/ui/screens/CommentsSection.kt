@@ -385,6 +385,8 @@ fun CommentsSection(
                 onTutup = { buatGift = false },
                 episodeSlug = episodeSlug,
                 animeSlug = animeSlug.orEmpty(),
+                // Gift di Komentar punya setelan limit sendiri di Panel.
+                konteks = com.kyora.app.data.KONTEKS_GIFT_KOMENTAR,
                 onTerkirim = { scope.launch { refresh(diam = true) } },
             )
         }

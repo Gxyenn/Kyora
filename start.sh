@@ -14,6 +14,12 @@
 #      ./start.sh --help
 #      ./start.sh --sekali      (terpasang) cetak status lalu selesai
 #  Pilihan lain diteruskan ke panel.sh.
+#
+#  Limit gift & klaim bisa diatur langsung ke .env (ditulis aman, idempoten):
+#      ./start.sh --jam-reset 6 --jendela-gift 1 \
+#                 --gift-maks-hari 30 --gift-chat-global 30 --gift-komentar 30 \
+#                 --klaim-hari 30 --jendela-klaim 1 --klaim-maks-jam 60
+#  Nilai Panel (app_settings) selalu menang atas .env; .env menang atas bawaan kode.
 # =============================================================================
 set -o pipefail
 
@@ -57,6 +63,53 @@ siapkan_docker() {
   else return 1; fi
 }
 dk() { if [ -n "$DOCKER_SUDO" ]; then sudo docker "$@"; else docker "$@"; fi; }
+
+# ------------------------------------------------------------- limit & reset ---
+# Angka limit disimpan sebagai variabel .env (KYORA_*). Panel (app_settings) tetap menang,
+# lalu env, lalu bawaan kode. env_paksa hanya mengubah baris kuncinya sendiri — baris lain utuh.
+LIM_JAM_RESET=""; LIM_JENDELA_GIFT=""; LIM_GIFT_MAKS_HARI=""
+LIM_GIFT_CHAT=""; LIM_GIFT_KOMENTAR=""; LIM_KLAIM_MAKS_JAM=""
+LIM_KLAIM_HARI=""; LIM_JENDELA_KLAIM=""; LIM_GIFT_PER_GIFT=""
+ADA_LIMIT=0
+
+cek_kisaran() { # cek_kisaran NAMA NILAI MIN MAKS  (kosong = tidak diubah)
+  [ -z "$2" ] && return 0
+  case "$2" in *[!0-9]*) echo "  $1: '$2' bukan angka." >&2; return 1 ;; esac
+  [ "$2" -ge "$3" ] && [ "$2" -le "$4" ] || {
+    echo "  $1: $2 di luar rentang $3–$4." >&2; return 1; }
+}
+
+simpan_limit() {
+  [ -f "$ENV_FILE" ] || { cp "$VPS/.env.example" "$ENV_FILE" && chmod 600 "$ENV_FILE"; } || return 1
+  cek_kisaran "--jam-reset" "$LIM_JAM_RESET" 0 23 || return 1
+  cek_kisaran "--jendela-gift" "$LIM_JENDELA_GIFT" 1 30 || return 1
+  cek_kisaran "--gift-maks-hari" "$LIM_GIFT_MAKS_HARI" 1 365 || return 1
+  cek_kisaran "--gift-chat-global" "$LIM_GIFT_CHAT" 1 365 || return 1
+  cek_kisaran "--gift-komentar" "$LIM_GIFT_KOMENTAR" 1 365 || return 1
+  cek_kisaran "--klaim-maks-jam" "$LIM_KLAIM_MAKS_JAM" 0 8760 || return 1
+  cek_kisaran "--klaim-hari" "$LIM_KLAIM_HARI" 1 365 || return 1
+  cek_kisaran "--jendela-klaim" "$LIM_JENDELA_KLAIM" 1 30 || return 1
+  cek_kisaran "--gift-maks-hari-pribadi" "$LIM_GIFT_PER_GIFT" 1 365 || return 1
+  env_paksa KYORA_JAM_RESET "$LIM_JAM_RESET"
+  env_paksa KYORA_GIFT_JENDELA_HARI "$LIM_JENDELA_GIFT"
+  env_paksa KYORA_GIFT_MAKS_HARI_PER_USER "$LIM_GIFT_MAKS_HARI"
+  env_paksa KYORA_GIFT_MAKS_HARI_CHAT_GLOBAL "$LIM_GIFT_CHAT"
+  env_paksa KYORA_GIFT_MAKS_HARI_KOMENTAR "$LIM_GIFT_KOMENTAR"
+  env_paksa KYORA_KLAIM_MAKS_JAM "$LIM_KLAIM_MAKS_JAM"
+  env_paksa KYORA_KLAIM_HARI "$LIM_KLAIM_HARI"
+  env_paksa KYORA_JENDELA_KLAIM_HARI "$LIM_JENDELA_KLAIM"
+  env_paksa KYORA_GIFT_MAKS_HARI_PRIBADI "$LIM_GIFT_PER_GIFT"
+  echo "  Tersimpan di $ENV_FILE:"
+  grep -E '^KYORA_(JAM_RESET|GIFT_JENDELA_HARI|GIFT_MAKS_HARI_PER_USER|GIFT_MAKS_HARI_CHAT_GLOBAL|GIFT_MAKS_HARI_KOMENTAR|KLAIM_MAKS_JAM|KLAIM_HARI|JENDELA_KLAIM_HARI|GIFT_MAKS_HARI_PRIBADI)=' "$ENV_FILE" | sed 's/^/    /'
+  if terpasang; then
+    echo "  Menyalakan ulang backend supaya nilai baru terbaca…"
+    ( cd "$VPS" && dk compose up -d kyora >/dev/null 2>&1 ) && echo "  Backend dinyalakan ulang." \
+      || echo "  Peringatan: backend gagal dinyalakan ulang; cek cd vps && sudo docker compose ps"
+  else
+    echo "  Server belum terpasang; nilai dipakai saat ./start.sh memasang."
+  fi
+  echo "  Catatan: angka yang diubah dari Panel (Premium & Gift → Limit & Reset) menang atas .env."
+}
 
 terpasang() { # .env lengkap DAN container kyora sudah ada
   [ -n "$(env_ambil PUBLIC_URL)" ] && [ -n "$(env_ambil POSTGRES_PASSWORD)" ] || return 1
@@ -253,13 +306,35 @@ wizard() {
 
 # ===================================================================== utama ==
 FORCE=0; ARGS=()
-for a in "$@"; do
+while [ $# -gt 0 ]; do
+  a="$1"; shift
   case "$a" in
     -h|--help) bantuan ;;
     --pasang)  FORCE=1 ;;
-    *)         ARGS+=("$a") ;;
+    --jam-reset|--jendela-gift|--gift-maks-hari|--gift-chat-global|--gift-komentar|\
+    --klaim-maks-jam|--klaim-hari|--jendela-klaim|--gift-maks-hari-pribadi)
+      [ $# -gt 0 ] || { echo "  $a butuh angka." >&2; exit 1; }
+      nilai="$1"; shift
+      case "$a" in
+        --jam-reset)              LIM_JAM_RESET="$nilai" ;;
+        --jendela-gift)           LIM_JENDELA_GIFT="$nilai" ;;
+        --gift-maks-hari)         LIM_GIFT_MAKS_HARI="$nilai" ;;
+        --gift-chat-global)       LIM_GIFT_CHAT="$nilai" ;;
+        --gift-komentar)          LIM_GIFT_KOMENTAR="$nilai" ;;
+        --klaim-maks-jam)         LIM_KLAIM_MAKS_JAM="$nilai" ;;
+        --klaim-hari)             LIM_KLAIM_HARI="$nilai" ;;
+        --jendela-klaim)          LIM_JENDELA_KLAIM="$nilai" ;;
+        --gift-maks-hari-pribadi) LIM_GIFT_PER_GIFT="$nilai" ;;
+      esac
+      ADA_LIMIT=1 ;;
+    *) ARGS+=("$a") ;;
   esac
 done
+
+if [ "$ADA_LIMIT" = 1 ]; then
+  simpan_limit
+  exit $?
+fi
 
 if [ "$FORCE" = 0 ] && terpasang; then
   exec bash "$VPS/panel.sh" "${ARGS[@]}"

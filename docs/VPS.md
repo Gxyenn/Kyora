@@ -96,3 +96,51 @@ Backup tidak berubah: tabel `media` ikut `pg_dump` (`./backup.sh`, backup harian
 ikut tersimpan dan ikut pulih. Karena background/chat tidak lagi di DB, pertumbuhannya jauh
 lebih lambat — pantau dengan `./media.sh statistik` atau panel **Database & Backup → Ukuran
 tabel Postgres**.
+
+---
+
+## Limit gift & klaim Premium (menu **Limit & Reset**)
+
+Semua jendela limit memakai **satu jam reset** (`reset_jam`, WIB) dan bisa diatur dari Panel
+(**Premium & Gift → Limit & Reset**) atau dari `.env`. Angka limit dihitung dalam **hari Premium**,
+bukan jumlah kiriman.
+
+| Setelan Panel (`app_settings.gift_limits`) | Env VPS | Bawaan | Arti |
+|---|---|---|---|
+| `gift_maks_hari_per_user` | `KYORA_GIFT_MAKS_HARI_PER_USER` | 30 | Total hari Premium yang boleh dikirim ke **user yang sama** per jendela |
+| `jendela_gift_hari` | `KYORA_GIFT_JENDELA_HARI` | 1 | Panjang jendela limit gift (1–30 hari) |
+| `pribadi_hari` | `KYORA_GIFT_MAKS_HARI_PRIBADI` | 30 | Maks hari dalam **satu** gift pribadi |
+| `gift_maks_hari_chat_global` | `KYORA_GIFT_MAKS_HARI_CHAT_GLOBAL` | 30 | Total hari giveaway per pemberi per jendela di **Chat Global** |
+| `gift_maks_hari_komentar` | `KYORA_GIFT_MAKS_HARI_KOMENTAR` | 30 | Total hari giveaway per pemberi per jendela di **Komentar** |
+| `klaim_hari` | `KYORA_KLAIM_HARI` | 30 | Maks hari yang boleh **diterima** satu akun per jendela klaim |
+| `jendela_klaim_hari` | `KYORA_JENDELA_KLAIM_HARI` | 1 | Panjang jendela limit klaim (1–30 hari) |
+| `klaim_maks_jam` | `KYORA_KLAIM_MAKS_JAM` | 60 | Klaim ditutup bila sisa Premium penerima **≥ N jam**; `0` = nonaktif |
+| `reset_jam` | `KYORA_JAM_RESET` | 6 | Jam reset **semua** jendela, 0–23 WIB |
+
+Urutan prioritas: **Panel (`app_settings`) → env `.env` → bawaan kode**. Nilai Panel menang,
+jadi mengubah env tidak akan berpengaruh selama kuncinya sudah diisi dari Panel.
+
+Catatan perilaku:
+
+- Sisa jatah yang lebih kecil dari permintaan **dipotong otomatis**, kiriman tetap jalan
+  (mis. sisa 1 hari, minta 2 → terkirim 1 hari). Server mengembalikan `days`, `trimmed`,
+  `remaining_days`, dan `reset_in_ms`.
+- Aplikasi membaca `GET /premium/gift/quota?to=<id>&context=<chat_global|komentar|profil>` untuk
+  membatasi pilihan hari dan menampilkan sisa jatah + waktu reset.
+- Klaim yang ditolak karena batas Premium memakai pesan:
+  `Premium kamu sudah X jam, klaim ditutup sampai di bawah 60 jam.` dan ditampilkan di kartu
+  klaim (bukan toast).
+- Konteks gift dikirim aplikasi lewat field `context` (`profil`, `chat_global`, `komentar`).
+  APK lama tanpa field itu ditebak server: ke user = `profil`, room = `chat_global`, sisanya
+  `komentar`.
+
+Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.env`):
+
+```bash
+./start.sh --jam-reset 6 --jendela-gift 1 \
+           --gift-maks-hari 30 --gift-chat-global 30 --gift-komentar 30 \
+           --klaim-hari 30 --jendela-klaim 1 --klaim-maks-jam 60
+```
+
+Backend dinyalakan ulang otomatis bila server sudah terpasang. Migrasi database:
+`backend/migrations/20261221_kyora_limit_gift.sql` (idempoten; nilai lama tidak ditimpa).

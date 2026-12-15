@@ -900,6 +900,8 @@ fun GlobalChatScreen(
                 com.kyora.app.ui.components.DialogGift(
                     onTutup = { buatGift = false },
                     room = idRoom,
+                    // Gift di Chat Global punya setelan limit sendiri di Panel.
+                    konteks = com.kyora.app.data.KONTEKS_GIFT_CHAT,
                     onTerkirim = { scope.launch { muatPesan(idRoom) } },
                 )
             }
