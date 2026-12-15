@@ -34,6 +34,10 @@
 #  Batas gift & klaim:
 #      ./start.sh --limit        langsung buka menu Limit & Reset (tanpa lewat menu utama)
 #
+#  Gift Kyrstal (server sudah terpasang):
+#      ./start.sh --kyrstal              buka menu gift Kyrstal
+#      ./start.sh --kyrstal 12345 500    kirim 500 Kyrstal ke ID publik 12345 (tetap konfirmasi)
+#
 #  Cek versi: ./start.sh --versi  (commit yang dipakai + berkas yang masih diubah lokal)
 # =============================================================================
 set -o pipefail
@@ -435,6 +439,10 @@ while [ $# -gt 0 ]; do
       [ -f "$VPS/panel.sh" ] || { echo "  vps/panel.sh tidak ditemukan di $ROOT." >&2; exit 1; }
       [ -t 0 ] && [ -t 1 ] || { echo "  Menu perlu terminal interaktif (jalankan lewat ssh)." >&2; exit 1; }
       exec bash "$VPS/panel.sh" --limit ;;
+    --kyrstal|--gift-kyrstal)
+      [ -f "$VPS/panel.sh" ] || { echo "  vps/panel.sh tidak ditemukan di $ROOT." >&2; exit 1; }
+      [ -t 0 ] && [ -t 1 ] || { echo "  Gift Kyrstal perlu terminal interaktif (jalankan lewat ssh)." >&2; exit 1; }
+      exec bash "$VPS/panel.sh" --kyrstal "$@" ;;
     --sehat-sqld)
       bash "$VPS/sehat-sqld.sh" "${@}"; exit $? ;;
     --jam-reset|--jendela-gift|--gift-maks-hari|--gift-chat-global|--gift-komentar|\

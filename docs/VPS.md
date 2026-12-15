@@ -136,6 +136,9 @@ Catatan perilaku:
 
 Membuka menu ini langsung (tanpa lewat menu utama): `./start.sh --limit`
 
+Gift Kyrstal: **Premium & Gift → Gift Kyrstal**, atau `./start.sh --kyrstal` (menu) dan
+`./start.sh --kyrstal <ID publik> <jumlah>` (langsung, tetap minta konfirmasi).
+
 Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.env`):
 
 ```bash

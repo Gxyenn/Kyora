@@ -15,6 +15,8 @@
 #      ./panel.sh --interval 5                   refresh tiap 5 detik
 #      ./panel.sh --alamat https://api.domain.com    ganti alamat langsung
 #      ./panel.sh --alamat ip                    kembali memakai IP VPS (http)
+#      ./panel.sh --kyrstal                      langsung ke menu gift Kyrstal
+#      ./panel.sh --kyrstal 12345 500            gift 500 Kyrstal ke ID publik 12345 (tetap konfirmasi)
 #
 #  Dashboard hanya membaca status; aksi mengubah data selalu minta konfirmasi atau input.
 # =============================================================================
@@ -27,6 +29,9 @@ INTERVAL=3
 SEKALI=0
 ALAMAT_CLI=""
 LANGSUNG_LIMIT=0
+LANGSUNG_KYRSTAL=0
+KYRSTAL_ID=""
+KYRSTAL_JUMLAH=""
 SIKLUS=0
 STAT=""
 LEBAR=80
@@ -48,6 +53,9 @@ while [ $# -gt 0 ]; do
     --interval)       INTERVAL="${2:-3}"; shift ;;
     --alamat)         ALAMAT_CLI="${2:-}"; shift ;;
     --limit|--limit-gift|--limit-reset) LANGSUNG_LIMIT=1 ;;
+    --kyrstal|--gift-kyrstal)
+      LANGSUNG_KYRSTAL=1
+      case "${2:-}" in ""|--*) ;; *) KYRSTAL_ID="${2#\#}"; KYRSTAL_JUMLAH="${3:-}"; shift; [ $# -le 1 ] || shift ;; esac ;;
     *) echo "Pilihan tidak dikenal: $1 (coba --help)" >&2; exit 1 ;;
   esac
   shift
@@ -582,12 +590,47 @@ beri_premium() { # ke UID_
   kirim "$UNAMA mendapat $h hari Premium." POST /panel/premium "$(js "user_id=$UID_" "days:=$h")"
 }
 cabut_premium() { yakin "Hapus SEMUA Premium milik $UNAMA?" && kirim "Premium dihapus." POST /premium/revoke "$(js "user_id=$UID_")"; }
-beri_kyrstal() {
+# ------------------------------------------------------------- gift Kyrstal ---
+KYRSTAL_MAKS=1000000000000   # sama dengan batas /kyrstal/gift di backend
+
+kirim_kyrstal() { # kirim_kyrstal ID_PUBLIK JUMLAH [nama] → konfirmasi, kirim, tampilkan saldo baru
+  local id="$1" n="$2" siapa="${3:-}" r
+  [[ "$id" =~ ^[0-9]{1,9}$ ]] || { echo "  ID publik harus angka (maks 9 digit)."; return 1; }
+  if ! [[ "$n" =~ ^[0-9]{1,13}$ ]] || [ "$((10#$n))" -lt 1 ] || [ "$((10#$n))" -gt "$KYRSTAL_MAKS" ]; then
+    echo "  Jumlah harus angka 1 sampai $KYRSTAL_MAKS."; return 1
+  fi
+  n=$((10#$n))
+  yakin "Kirim $n Kyrstal ke ${siapa:+$siapa }#$id?" || return 1
+  r="$(api POST /kyrstal/gift "$(js "target=$id" "jumlah:=$n")")" || return 1
+  printf '%s' "$r" | OK="$C_HIJAU" NO="$C_MATI" N="$n" ID="$id" python3 -I -c 'import json,sys,os
+d=json.load(sys.stdin) or {}; e=os.environ
+f=lambda x: format(int(x), ",").replace(",", ".")
+print("  %sok%s %s Kyrstal terkirim ke %s (#%s). Saldo sekarang: %s" % (e["OK"], e["NO"], f(e["N"]), d.get("nama") or "-", e["ID"], f(d.get("saldo") or 0)))'
+}
+
+beri_kyrstal() { # ke pengguna terpilih (UPUB)
   local n
   [ -n "$UPUB" ] || { echo "  Pengguna ini belum punya ID publik."; return 1; }
-  minta_angka n "Jumlah Kyrstal untuk $UNAMA" 1 1000000000000 || return 1
-  kirim "$n Kyrstal terkirim ke $UNAMA." POST /kyrstal/gift "$(js "target=$UPUB" "jumlah:=$n")"
+  minta_angka n "Jumlah Kyrstal untuk $UNAMA" 1 "$KYRSTAL_MAKS" || return 1
+  kirim_kyrstal "$UPUB" "$n" "$UNAMA"
 }
+
+gift_kyrstal() { # menu gift Kyrstal: cari pengguna atau ketik ID publik
+  local id="" n=""
+  while pilih "Gift Kyrstal" "Cari pengguna (nama / username)" "Ketik ID publik langsung"; do
+    if [ "$PILIH" = 0 ]; then
+      cari_pengguna || continue
+      beri_kyrstal
+    else
+      read -r -p "  ID publik tujuan (kosong = batal): " id || continue
+      id="${id//[[:space:]]/}"; id="${id#\#}"
+      [ -n "$id" ] || continue
+      minta_angka n "Jumlah Kyrstal untuk #$id" 1 "$KYRSTAL_MAKS" && kirim_kyrstal "$id" "$n"
+    fi
+    jeda
+  done
+}
+
 blokir() {
   local alasan="" h
   read -r -p "  Alasan blokir: " alasan || true
@@ -939,7 +982,7 @@ menu_premium() {
   while pilih "Premium & Gift" "Gift Premium ke satu pengguna" "Gift Premium ke SEMUA pengguna" \
       "Giveaway klaim di Chat Global" "Daftar pelanggan Premium" \
       "Pengajuan Premium (setujui/tolak)" "Riwayat transaksi" "Ganti / unggah QRIS" \
-      "Limit & Reset gift & klaim"; do
+      "Limit & Reset gift & klaim" "Gift Kyrstal"; do
     case "$PILIH" in
       0) cari_pengguna || continue; beri_premium; jeda ;;
       1) gift_semua; jeda ;;
@@ -949,6 +992,7 @@ menu_premium() {
       5) riwayat_transaksi ;;
       6) qris; jeda ;;
       7) limit_gift ;;
+      8) gift_kyrstal ;;
     esac
   done
 }
@@ -1308,6 +1352,15 @@ if [ "$LANGSUNG_LIMIT" = 1 ]; then
   [ -t 0 ] && [ -t 1 ] || { echo "Menu perlu terminal interaktif (jalankan lewat ssh)." >&2; exit 1; }
   hitung_lebar
   limit_gift
+  exit $?
+fi
+
+# Pintasan dari start.sh: ./start.sh --kyrstal [ID JUMLAH]
+if [ "$LANGSUNG_KYRSTAL" = 1 ]; then
+  [ -t 0 ] && [ -t 1 ] || { echo "Gift Kyrstal perlu terminal interaktif (jalankan lewat ssh)." >&2; exit 1; }
+  hitung_lebar
+  siapkan_panel
+  if [ -n "$KYRSTAL_ID" ]; then kirim_kyrstal "$KYRSTAL_ID" "$KYRSTAL_JUMLAH"; else gift_kyrstal; fi
   exit $?
 fi
 
