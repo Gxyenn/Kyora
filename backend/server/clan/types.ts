@@ -31,6 +31,8 @@ export interface ClanDeps {
   /** Isi JSON permintaan (melempar `JSON tidak valid` bila rusak). */
   // deno-lint-ignore no-explicit-any
   readBody: () => Promise<any>;
+  /** Kirim push ke satu pengguna (opsional; tidak wajib ada di tes). */
+  push?: (userId: string, judul: string, isi: string, data?: Record<string, string>) => Promise<void>;
 }
 
 /** Konteks satu permintaan yang diserahkan `index.ts` ke modul Clan. */

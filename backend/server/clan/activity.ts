@@ -75,6 +75,26 @@ export const penanganActivity: PenanganRute = async (k: KonteksClan) => {
       return deps.ok({ items, next_cursor });
     }
 
+    // GET /clan/notifications — notifikasi clan milik pengguna
+    if (path === "/clan/notifications" && method === "GET") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const limit = parseLimit(q, 20, 50);
+      const items = await deps.rows(
+        `clan_notifications?select=*&user_id=eq.${enc(me.sub)}&order=created_at.desc,id.desc&limit=${limit}`,
+      );
+      const unread = items.filter((n) => !n.read_at).length;
+      return deps.ok({ items, unread });
+    }
+
+    // POST /clan/notifications/read — tandai semua notifikasi dibaca
+    if (path === "/clan/notifications/read" && method === "POST") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const res = await deps.rpcJson("kyora_clan_mark_notifications_read", { p_actor: me.sub });
+      return deps.ok(res);
+    }
+
     return null;
   } catch (err) {
     return keBalasan(err, deps.fail);

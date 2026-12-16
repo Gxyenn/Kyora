@@ -189,3 +189,110 @@ Deno.test("GalatClan menjadi balasan {error}; galat lain dilempar lagi", async (
   try { keBalasan(new Error("db mati"), fail); } catch { dilempar = true; }
   assert(dilempar);
 });
+
+Deno.test("Fase 1: kandidat undang hanya teman yang belum punya clan", async () => {
+  const r = await tanganiRuteClan(konteks("/clan/invite-candidates", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("friendships?")) {
+        return Promise.resolve([
+          { requester_id: "u1", addressee_id: "u2" },
+          { requester_id: "u3", addressee_id: "u1" },
+        ]);
+      }
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ user_id: "u2" }]);
+      if (p.startsWith("users?")) {
+        return Promise.resolve([{ id: "u3", public_id: "3", name: "Tiga", username: "tiga", avatar_url: "", last_seen_at: null }]);
+      }
+      return Promise.resolve([]);
+    },
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  const json = await r.json();
+  assertEquals(json.data.items.length, 1);
+  assertEquals(json.data.items[0].user_id, "u3");
+});
+
+Deno.test("Fase 1: notifikasi clan dan tandai dibaca", async () => {
+  const r = await tanganiRuteClan(konteks("/clan/notifications", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: () => Promise.resolve([{ id: "n1", title: "Hai", body: "Isi", read_at: null, created_at: "2026-12-16T00:00:00Z" }]),
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  assertEquals((await r.json()).data.unread, 1);
+
+  let dipanggil = "";
+  const r2 = await tanganiRuteClan(konteks("/clan/notifications/read", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rpcFn: (name) => { dipanggil = name; return Promise.resolve({ ok: true, updated: 1 }); },
+  })));
+  assert(r2 !== null);
+  assertEquals(r2.status, 200);
+  assertEquals(dipanggil, "kyora_clan_mark_notifications_read");
+});
+
+Deno.test("Fase 1: batalkan permintaan dan transfer leader mengirim push", async () => {
+  let rpcName = "";
+  const r = await tanganiRuteClan(konteks("/clan/requests/00000000-0000-0000-0000-000000000002/cancel", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rpcFn: (name) => { rpcName = name; return Promise.resolve({ ok: true, status: "cancelled" }); },
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  assertEquals(rpcName, "kyora_clan_cancel_request");
+
+  let pushKe = "";
+  const deps = buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { user_id: "u2" },
+    rpcFn: () => Promise.resolve({ ok: true, new_leader_id: "u2", previous_leader_role: "vice" }),
+    rowsFn: (p) => p.startsWith("clans?") ? Promise.resolve([{ name: "Nebula" }]) : Promise.resolve([]),
+  });
+  deps.push = (uid) => { pushKe = uid; return Promise.resolve(); };
+  const r2 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/transfer", "POST", deps));
+  assert(r2 !== null);
+  assertEquals(r2.status, 200);
+  assertEquals(pushKe, "u2");
+});
+
+Deno.test("Fase 1: detail clan mengembalikan join_policy dan status permintaan", async () => {
+  const r = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) {
+        return Promise.resolve([{
+          id: "00000000-0000-0000-0000-000000000001", name: "Nebula", tag: "NEB",
+          description: "Deskripsi", logo_url: "", banner_url: "", membership_type: "approval",
+          join_policy: "approval", max_members: 30, min_level: 1, status: "active",
+          created_at: "2026-12-16T00:00:00Z", updated_at: "2026-12-16T00:00:00Z",
+        }]);
+      }
+      if (p.startsWith("clan_join_requests?")) return Promise.resolve([{ id: "req-1", status: "pending" }]);
+      return Promise.resolve([]);
+    },
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  const json = await r.json();
+  assertEquals(json.data.clan.join_policy, "approval");
+  assertEquals(json.data.clan.description, "Deskripsi");
+  assertEquals(json.data.viewer.pending_request_id, "req-1");
+});
+
+Deno.test("Fase 1: daftar clan mendukung section dan sort", async () => {
+  let pathDipakai = "";
+  const deps = buatDeps({ rowsFn: (p) => { pathDipakai = p; return Promise.resolve([]); } });
+  const r = await tanganiRuteClan({
+    req: new Request("http://x/clan/list?section=open&sort=name"),
+    path: "/clan/list",
+    method: "GET",
+    q: new URL("http://x/clan/list?section=open&sort=name").searchParams,
+    deps,
+  });
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  assert(pathDipakai.includes("membership_type=eq.public"), pathDipakai);
+  assert(pathDipakai.includes("order=name.asc,id.asc"), pathDipakai);
+});

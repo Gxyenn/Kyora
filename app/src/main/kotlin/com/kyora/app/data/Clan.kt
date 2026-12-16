@@ -17,6 +17,8 @@ data class ClanSummary(
     val status: String,
     /** Syarat masuk wajib: level pengguna minimal. Dicek server saat gabung/minta gabung. */
     val minLevel: Int = 1,
+    /** Kebijakan join: open / approval / invite (cerminan membership_type). */
+    val joinPolicy: String = "open",
 )
 
 data class ClanSettings(
@@ -29,6 +31,32 @@ data class ClanMeData(
     val role: String?,
     val permissions: Set<String>,
     val settings: ClanSettings?,
+    val pendingRequestsCount: Int = 0,
+)
+
+data class ClanDetailData(
+    val clan: ClanSummary,
+    val isMember: Boolean,
+    val role: String?,
+    val permissions: Set<String>,
+    val pendingRequestId: String?,
+    val pendingInviteId: String?,
+)
+
+data class ClanNotificationItem(
+    val id: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val readAt: String?,
+    val createdAt: String,
+)
+
+data class ClanInviteCandidate(
+    val userId: String,
+    val name: String,
+    val username: String?,
+    val avatarUrl: String,
 )
 
 data class ClanProgression(
@@ -72,6 +100,7 @@ data class ClanMemberItem(
     val username: String?,
     val avatarUrl: String,
     val online: Boolean,
+    val level: Int = 1,
 )
 
 data class ClanJoinRequestItem(
@@ -194,6 +223,11 @@ class ClanApi(private val cloud: KyoraCloud) {
         memberCount = o.optInt("member_count", 0),
         status = o.optString("status", "active"),
         minLevel = o.optInt("min_level", 1).coerceAtLeast(1),
+        joinPolicy = o.optString("join_policy", when (o.optString("membership_type", "public")) {
+            "approval" -> "approval"
+            "invite_only" -> "invite"
+            else -> "open"
+        }),
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? =
@@ -218,14 +252,38 @@ class ClanApi(private val cloud: KyoraCloud) {
                     maxActiveInvites = it.optInt("max_active_invites", 20),
                 )
             },
+            pendingRequestsCount = data.optInt("pending_requests_count", 0),
         )
     }
 
-    suspend fun listClans(query: String = "", membershipType: String = "", cursor: String? = null): Result<PagedList<ClanSummary>> = runCatching {
+    suspend fun getClanDetail(clanId: String): Result<ClanDetailData> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId").getJSONObject("data")
+        val v = data.optJSONObject("viewer") ?: JSONObject()
+        val permsArr = v.optJSONArray("permissions") ?: JSONArray()
+        val perms = buildSet { for (i in 0 until permsArr.length()) add(permsArr.optString(i)) }
+        ClanDetailData(
+            clan = parseClan(data.getJSONObject("clan")),
+            isMember = v.optBoolean("is_member", false),
+            role = v.optStringOrNull("role"),
+            permissions = perms,
+            pendingRequestId = v.optStringOrNull("pending_request_id"),
+            pendingInviteId = v.optStringOrNull("pending_invite_id"),
+        )
+    }
+
+    suspend fun listClans(
+        query: String = "",
+        membershipType: String = "",
+        cursor: String? = null,
+        section: String = "",
+        sort: String = "new",
+    ): Result<PagedList<ClanSummary>> = runCatching {
         val qs = buildString {
             append("limit=20")
             if (query.isNotBlank()) append("&q=${enc(query)}")
             if (membershipType.isNotBlank()) append("&membership_type=${enc(membershipType)}")
+            if (section.isNotBlank()) append("&section=${enc(section)}")
+            if (sort.isNotBlank()) append("&sort=${enc(sort)}")
             if (!cursor.isNullOrBlank()) append("&cursor=${enc(cursor)}")
         }
         val data = cloud.clanCall("GET", "/clan/list?$qs").getJSONObject("data")
@@ -337,6 +395,11 @@ class ClanApi(private val cloud: KyoraCloud) {
         Unit
     }
 
+    suspend fun cancelJoinRequest(requestId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/requests/$requestId/cancel", JSONObject())
+        Unit
+    }
+
     suspend fun leaveClan(clanId: String): Result<Unit> = runCatching {
         cloud.clanCall("POST", "/clan/$clanId/leave", JSONObject())
         Unit
@@ -361,6 +424,7 @@ class ClanApi(private val cloud: KyoraCloud) {
                 username = o.optStringOrNull("username"),
                 avatarUrl = o.optString("avatar_url"),
                 online = o.optBoolean("online", false),
+                level = o.optInt("level", 1).coerceAtLeast(1),
             )
         }
         PagedList(items, data.optStringOrNull("next_cursor"))
@@ -622,6 +686,42 @@ class ClanApi(private val cloud: KyoraCloud) {
 
     suspend fun deleteAnnouncement(clanId: String, annId: String): Result<Unit> = runCatching {
         cloud.clanCall("DELETE", "/clan/$clanId/announcements/$annId")
+        Unit
+    }
+
+    suspend fun getInviteCandidates(): Result<List<ClanInviteCandidate>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/invite-candidates").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanInviteCandidate(
+                userId = o.optString("user_id"),
+                name = o.optString("name", "Pengguna"),
+                username = o.optStringOrNull("username"),
+                avatarUrl = o.optString("avatar_url"),
+            )
+        }
+    }
+
+    suspend fun getNotifications(): Result<Pair<List<ClanNotificationItem>, Int>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/notifications?limit=30").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanNotificationItem(
+                id = o.optString("id"),
+                type = o.optString("type"),
+                title = o.optString("title"),
+                body = o.optString("body"),
+                readAt = o.optStringOrNull("read_at"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+        items to data.optInt("unread", 0)
+    }
+
+    suspend fun markNotificationsRead(): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/notifications/read", JSONObject())
         Unit
     }
 

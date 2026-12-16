@@ -20,6 +20,35 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
   const { req, path, method, q, deps } = k;
 
   try {
+    // GET /clan/invite-candidates — teman yang belum punya clan untuk diundang
+    if (path === "/clan/invite-candidates" && method === "GET") {
+      const me = await deps.identify(req);
+      wajibLogin(me);
+      const rel = await deps.rows(
+        `friendships?select=requester_id,addressee_id&status=eq.accepted&or=(requester_id.eq.${enc(me.sub)},addressee_id.eq.${enc(me.sub)})&limit=500`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const temanIds = rel.map((r: any) => String(r.requester_id) === me.sub ? String(r.addressee_id) : String(r.requester_id));
+      if (!temanIds.length) return deps.ok({ items: [] });
+      const anggota = await deps.rows(
+        `clan_members?select=user_id&user_id=in.(${temanIds.map(enc).join(",")})&limit=${temanIds.length}`,
+      );
+      // deno-lint-ignore no-explicit-any
+      const sudahPunyaClan = new Set(anggota.map((a: any) => String(a.user_id)));
+      const kandidat = temanIds.filter((id) => !sudahPunyaClan.has(id));
+      const usersMap = await petaPengguna(deps, kandidat);
+      const items = kandidat.map((id) => {
+        const u = usersMap.get(id);
+        return {
+          user_id: id,
+          name: u ? String(u.name ?? "Pengguna") : "Pengguna",
+          username: u?.username ? String(u.username) : null,
+          avatar_url: u ? String(u.avatar_url ?? "") : "",
+        };
+      });
+      return deps.ok({ items });
+    }
+
     // GET /clan/invites/me — daftar undangan masuk untuk user yang login
     if (path === "/clan/invites/me" && method === "GET") {
       const me = await deps.identify(req);
@@ -133,7 +162,13 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
       const hasMore = list.length > limit;
       const slice = hasMore ? list.slice(0, limit) : list;
       // deno-lint-ignore no-explicit-any
-      const usersMap = await petaPengguna(deps, slice.map((m: any) => String(m.user_id)));
+      const memberIds = slice.map((m: any) => String(m.user_id));
+      const usersMap = await petaPengguna(deps, memberIds);
+      const xpRows = memberIds.length
+        ? await deps.rows(`user_xp?select=user_id,xp&user_id=in.(${memberIds.map(enc).join(",")})&limit=${memberIds.length}`)
+        : [];
+      // deno-lint-ignore no-explicit-any
+      const levelMap = new Map((xpRows as any[]).map((x) => [String(x.user_id), 1 + Math.floor(Number(x.xp ?? 0) / 1000)]));
 
       // deno-lint-ignore no-explicit-any
       const items = slice.map((m: any) => {
@@ -147,6 +182,7 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
           public_id: u?.public_id ? String(u.public_id) : null,
           avatar_url: u ? String(u.avatar_url ?? "") : "",
           online: u ? hitungOnline(u.last_seen_at) : false,
+          level: levelMap.get(String(m.user_id)) ?? 1,
         };
       });
       const last = slice.at(-1);
@@ -244,8 +280,14 @@ export const penanganMembership: PenanganRute = async (k: KonteksClan) => {
         }),
         "Gagal mentransfer kepemimpinan.",
       );
+      const newLeaderId = String(res.new_leader_id);
+      try {
+        const clanRows = await deps.rows(`clans?select=name&id=eq.${enc(clanId)}&limit=1`);
+        const namaClan = clanRows.length ? String(clanRows[0].name ?? "clan") : "clan";
+        await deps.push?.(newLeaderId, "Kamu menjadi Leader clan", `Kamu sekarang menjadi Leader clan ${namaClan}.`, { type: "clan_leader_transfer", clan_id: clanId });
+      } catch { /* notifikasi tambahan tidak boleh menggagalkan transfer */ }
       return deps.ok({
-        new_leader_id: String(res.new_leader_id),
+        new_leader_id: newLeaderId,
         previous_leader_role: String(res.previous_leader_role),
       });
     }

@@ -273,7 +273,7 @@ internal fun ClanChatTab(
                                     }
                                 }
                                 Text(m.body, color = if (sendiri) Color.White else KyoraForeground, fontSize = 13.5.sp)
-                                if (canModerate) {
+                                if (canModerate || sendiri) {
                                     Text(
                                         "Hapus",
                                         color = if (sendiri) Color.White.copy(alpha = 0.7f) else KyoraDestructive,
@@ -519,35 +519,7 @@ internal fun ClanSettingsTab(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("Undang Anggota", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = inviteUserId,
-                            onValueChange = { inviteUserId = it },
-                            label = { Text("User ID Tujuan") },
-                            colors = clanFieldColors(),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "Kirim",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(KyoraAksiIsi)
-                                .kyoraClickable {
-                                    val target = inviteUserId.trim()
-                                    if (target.isEmpty()) return@kyoraClickable
-                                    scope.launch {
-                                        api.inviteMember(clan.id, target)
-                                            .onSuccess { inviteUserId = ""; Toast.makeText(ctx, "Undangan terkirim", Toast.LENGTH_SHORT).show() }
-                                            .onFailure { Toast.makeText(ctx, it.message ?: "Gagal mengundang", Toast.LENGTH_LONG).show() }
-                                    }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
-                    }
+                    Text("Buka menu Kelola Clan di Beranda untuk mengundang teman dari daftar teman Kyora.", color = KyoraMutedForeground, fontSize = 12.sp)
                 }
             }
         }

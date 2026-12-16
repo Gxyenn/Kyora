@@ -46,6 +46,7 @@ function bentukClan(c: any, memberCount: number) {
     logo_url: String(c.logo_url ?? ""),
     banner_url: String(c.banner_url ?? ""),
     membership_type: String(c.membership_type),
+    join_policy: String(c.join_policy ?? (c.membership_type === "approval" ? "approval" : c.membership_type === "invite_only" ? "invite" : "open")),
     max_members: Number(c.max_members),
     min_level: Number(c.min_level ?? 1),
     member_count: memberCount,
@@ -65,12 +66,19 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       const limit = parseLimit(q, 20, 50);
       const cursor = decodeCursor(q.get("cursor"));
       const tipe = (q.get("membership_type") ?? "").trim();
+      const section = (q.get("section") ?? "").trim();
+      const sort = (q.get("sort") ?? "new").trim();
       const search = (q.get("q") ?? "").trim();
 
       let filter = `status=eq.active`;
-      if (tipe) {
-        validasiTipeKeanggotaan(tipe);
-        filter += `&membership_type=eq.${enc(tipe)}`;
+      const tipeEfektif = tipe || (section === "open" ? "public" : "");
+      if (tipeEfektif) {
+        validasiTipeKeanggotaan(tipeEfektif);
+        filter += `&membership_type=eq.${enc(tipeEfektif)}`;
+      }
+      if (section === "new") {
+        const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
+        filter += `&created_at=gte.${enc(since)}`;
       }
       if (search) {
         const aman = search.replace(/[(),*]/g, "");
@@ -82,8 +90,9 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         filter += `&or=(created_at.lt.${enc(cursor.t)},and(created_at.eq.${enc(cursor.t)},id.lt.${enc(cursor.id)}))`;
       }
 
+      const urutan = sort === "name" ? "name.asc,id.asc" : "created_at.desc,id.desc";
       const list = await deps.rows(
-        `clans?select=*&${filter}&order=created_at.desc,id.desc&limit=${limit + 1}`,
+        `clans?select=*&${filter}&order=${urutan}&limit=${limit + 1}`,
       );
       const hasMore = list.length > limit;
       const slice = hasMore ? list.slice(0, limit) : list;
@@ -120,6 +129,9 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       }
       const role: RoleClan = roleSah(m.role) ? m.role : "member";
       const permissions = MATRIKS_IZIN[role];
+      const pendingRequests = permissions.includes("review_requests")
+        ? await deps.rows(`clan_join_requests?select=id&clan_id=eq.${enc(clanId)}&status=eq.pending&limit=100`)
+        : [];
       return deps.ok({
         clan: bentukClan(clans[0], counts.get(clanId) ?? 0),
         membership: {
@@ -129,6 +141,7 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         },
         permissions,
         settings: settingsRows[0] ?? null,
+        pending_requests_count: pendingRequests.length,
       });
     }
 

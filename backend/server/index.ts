@@ -5217,7 +5217,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       path,
       method,
       q,
-      deps: { ok, fail, rows, rpcJson, identify: (r) => identify(r), readBody },
+      deps: { ok, fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: (uid, judul, isi, data) => pushKeUser(uid, judul, isi, { data }) },
     });
     if (balasanClan) return balasanClan;
 

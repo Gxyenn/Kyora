@@ -55,3 +55,51 @@ Semua migrasi terdaftar di `vps/migrasi.sh` dan digabung ke `sql/penuh-basic.sql
 ### Sisa catatan
 
 - Build APK Android (`./gradlew assembleDebug`) tidak dijalankan di sandbox karena Android SDK tidak terpasang; kompilasi Kotlin diverifikasi lewat GitHub Actions (`.github/workflows/build-apk.yml`) saat push.
+
+---
+
+## Plan "Clan Kyora ≈ Clan Wibuku" — per fase
+
+Dikerjakan per fase, diuji di sandbox dengan PGlite (Postgres WASM) + Deno. Catatan penting:
+PGlite menyerialkan eksekusi, jadi uji balapan paralel nyata tidak bisa dijalankan di sandbox;
+proteksi transaksi dibuktikan lewat `FOR UPDATE`, constraint unik, dan uji berurutan.
+
+### Fase 1 — Kelola Clan & Member (SELESAI)
+
+**Database:** `backend/migrations/20261230_kyora_clan_kelola.sql` (terdaftar di `vps/migrasi.sh`,
+digabung ke `sql/penuh-basic.sql`; sekaligus melengkapi 20261227–20261229 yang belum masuk baseline).
+- Kolom `clans.join_policy` (`open/approval/invite`) + trigger sinkron dari `membership_type`.
+- RPC `kyora_clan_role_quota(level, role)` (vice 1, admiral 1+level/10, officer 2+level/5).
+- Validasi kuota di `kyora_clan_change_role` (409 bila penuh).
+- Tabel `clan_notifications` + notif otomatis saat `kyora_clan_transfer_leader` + RPC tandai dibaca.
+- Indeks pencarian clan/role.
+
+**API (`backend/server/clan/`):**
+- `GET /clan/list` mendukung `section=open|new|all` dan `sort`; bentuk clan memuat `join_policy`.
+- `GET /clan/me` memuat `pending_requests_count`.
+- `GET /clan/invite-candidates` (teman accepted yang belum punya clan).
+- `GET /clan/notifications`, `POST /clan/notifications/read`.
+- Transfer leader memicu push opsional lewat `ClanDeps.push`.
+- `GET /clan/:id/members` memuat `level` anggota.
+
+**UI (`app/`):**
+- Hub 4 tab: Beranda · Chat · Anggota · Peringkat.
+- Beranda: kartu Clan kamu, jumlah permintaan, notifikasi, Top Clan (Level/Anggota), jelajah
+  section Terbuka/Baru/Semua, badge status Terbuka/Persetujuan/Undangan/Penuh, onboarding
+  "Belum punya clan" 3 langkah, tombol Kelola Clan.
+- Detail clan: deskripsi penuh, tombol Gabung / Ajukan / Menunggu (batal) / terima-tolak undangan.
+- Timestamp relatif (`waktuRelatifIso`) dan label Indonesia `txType`/aktivitas.
+- Chat: pemilik pesan bisa menghapus pesannya sendiri.
+- Sheet Kelola Clan sesuai izin: logo/warna, kebijakan join, level minimal stepper 5, daftar
+  permintaan, role & kuota, undang teman (dari `friendState` server via kandidat), pindah leader
+  dengan konfirmasi + checkbox, tutorial, keluar, bubarkan.
+- Tab Anggota: cari, urutkan Role/Donasi/Gabung/Level, sheet aksi (profil, ganti role, tambah
+  teman, keluarkan).
+
+**Tes Fase 1:**
+| Tes | Hasil |
+|---|---|
+| PGlite SQL Fase 1 (`test_fase1.mjs`: kuota role, join_policy, transfer+notif, mark read) | 25/25 lulus |
+| `deno test --allow-read backend/server/clan/` | 13/13 lulus |
+| `deno check backend/server/clan/*.ts` | 0 galat |
+| `sql/penuh-basic.sql` pada PGlite DB kosong | Lulus |
