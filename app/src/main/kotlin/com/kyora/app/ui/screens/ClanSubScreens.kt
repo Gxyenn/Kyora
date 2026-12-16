@@ -157,33 +157,6 @@ internal fun ClanStateCard(
     }
 }
 
-/** Chat Clan layar penuh — dibuka dari halaman Chat. */
-@Composable
-internal fun ClanChatLayar(data: ClanMeData, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
-    val clan = data.clan ?: return
-    val api = remember { ClanApi(KyoraApplication.repo.cloud) }
-    BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().latarUtama()) {
-        com.kyora.app.ui.components.KyoraPageTitle(
-            title = clan.name,
-            subtitle = "Chat Clan",
-            onBack = onBack,
-            modifier = Modifier.padding(horizontal = 16.dp),
-            ringkas = true,
-        )
-        Box(Modifier.weight(1f)) {
-            ClanChatTab(
-                api = api,
-                clanId = clan.id,
-                isMember = true,
-                canModerate = data.permissions.contains("moderate_chat"),
-                onOpenProfile = onOpenProfile,
-            )
-        }
-        Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
-    }
-}
-
 /** Layar Clan Chat dengan polling 3,5 detik, status online, dan moderasi. */
 @Composable
 internal fun ClanChatTab(
@@ -395,6 +368,7 @@ internal fun ClanSettingsTab(
     var tag by remember(clan.id) { mutableStateOf(clan.tag) }
     var desc by remember(clan.id) { mutableStateOf(clan.description) }
     var memType by remember(clan.id) { mutableStateOf(clan.membershipType) }
+    var minLevel by remember(clan.id) { mutableStateOf(clan.minLevel.toString()) }
     var cooldown by remember(settings) { mutableStateOf((settings?.inviteCooldownSeconds ?: 30).toString()) }
     var maxInv by remember(settings) { mutableStateOf((settings?.maxActiveInvites ?: 20).toString()) }
     var inviteUserId by remember { mutableStateOf("") }
@@ -464,6 +438,7 @@ internal fun ClanSettingsTab(
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Clan") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = clanFieldColors(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("public" to "Publik", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
                             val sel = memType == k
@@ -492,7 +467,7 @@ internal fun ClanSettingsTab(
                             .background(KyoraAksiIsi)
                             .kyoraClickable {
                                 scope.launch {
-                                    api.updateClan(clan.id, name = name, tag = tag, description = desc, membershipType = memType)
+                                    api.updateClan(clan.id, name = name, tag = tag, description = desc, membershipType = memType, minLevel = (minLevel.toIntOrNull() ?: 1).coerceIn(1, 99999))
                                         .onSuccess { Toast.makeText(ctx, "Profil clan diperbarui", Toast.LENGTH_SHORT).show(); onUpdated() }
                                         .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menyimpan", Toast.LENGTH_LONG).show() }
                                 }

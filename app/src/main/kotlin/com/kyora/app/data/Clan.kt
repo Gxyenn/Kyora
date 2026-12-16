@@ -15,6 +15,8 @@ data class ClanSummary(
     val maxMembers: Int,
     val memberCount: Int,
     val status: String,
+    /** Syarat masuk wajib: level pengguna minimal. Dicek server saat gabung/minta gabung. */
+    val minLevel: Int = 1,
 )
 
 data class ClanSettings(
@@ -191,6 +193,7 @@ class ClanApi(private val cloud: KyoraCloud) {
         maxMembers = o.optInt("max_members", 30),
         memberCount = o.optInt("member_count", 0),
         status = o.optString("status", "active"),
+        minLevel = o.optInt("min_level", 1).coerceAtLeast(1),
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? =
@@ -238,8 +241,10 @@ class ClanApi(private val cloud: KyoraCloud) {
         membershipType: String,
         logoUrl: String = "",
         bannerUrl: String = "",
+        minLevel: Int = 1,
     ): Result<ClanSummary> = runCatching {
         val body = JSONObject()
+            .put("min_level", minLevel)
             .put("name", name)
             .put("tag", tag)
             .put("description", description)
@@ -259,8 +264,10 @@ class ClanApi(private val cloud: KyoraCloud) {
         maxMembers: Int? = null,
         logoUrl: String? = null,
         bannerUrl: String? = null,
+        minLevel: Int? = null,
     ): Result<ClanSummary> = runCatching {
         val body = JSONObject().apply {
+            if (minLevel != null) put("min_level", minLevel)
             if (name != null) put("name", name)
             if (tag != null) put("tag", tag)
             if (description != null) put("description", description)

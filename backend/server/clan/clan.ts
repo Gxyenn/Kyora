@@ -12,6 +12,7 @@ import {
   parseLimit,
   validasiDeskripsiClan,
   validasiMaxMembers,
+  validasiMinLevel,
   validasiNamaClan,
   validasiTagClan,
   validasiTipeKeanggotaan,
@@ -46,6 +47,7 @@ function bentukClan(c: any, memberCount: number) {
     banner_url: String(c.banner_url ?? ""),
     membership_type: String(c.membership_type),
     max_members: Number(c.max_members),
+    min_level: Number(c.min_level ?? 1),
     member_count: memberCount,
     status: String(c.status),
     created_by: c.created_by ? String(c.created_by) : null,
@@ -162,6 +164,14 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         "Gagal membuat clan.",
       );
       const clanId = String(res.clan_id);
+      if (body.min_level !== undefined) {
+        cekRpcOk(
+          await deps.rpcJson("kyora_clan_set_min_level", {
+            p_actor: me.sub, p_clan_id: clanId, p_min_level: validasiMinLevel(body.min_level),
+          }),
+          "Gagal menyimpan syarat masuk clan.",
+        );
+      }
       const [clans, settingsRows] = await Promise.all([
         deps.rows(`clans?select=*&id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_settings?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
@@ -220,16 +230,27 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       const p_banner_url = body.banner_url !== undefined ? validasiUrlMedia(body.banner_url, "URL banner") : null;
       const p_membership_type = body.membership_type !== undefined ? validasiTipeKeanggotaan(body.membership_type) : null;
       const p_max_members = body.max_members !== undefined ? validasiMaxMembers(body.max_members) : null;
+      const p_min_level = body.min_level !== undefined ? validasiMinLevel(body.min_level) : null;
 
       if (
         p_name === null && p_tag === null && p_description === null &&
         p_logo_url === null && p_banner_url === null && p_membership_type === null &&
-        p_max_members === null
+        p_max_members === null && p_min_level === null
       ) {
         throw tidakValid("Tidak ada perubahan yang dikirim.");
       }
 
-      cekRpcOk(
+      if (p_min_level !== null) {
+        cekRpcOk(
+          await deps.rpcJson("kyora_clan_set_min_level", {
+            p_actor: me.sub, p_clan_id: clanId, p_min_level,
+          }),
+          "Gagal menyimpan syarat masuk clan.",
+        );
+      }
+      const hanyaSyarat = p_name === null && p_tag === null && p_description === null &&
+        p_logo_url === null && p_banner_url === null && p_membership_type === null && p_max_members === null;
+      if (!hanyaSyarat) cekRpcOk(
         await deps.rpcJson("kyora_clan_update", {
           p_actor: me.sub,
           p_clan_id: clanId,

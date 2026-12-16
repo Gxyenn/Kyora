@@ -66,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -169,6 +170,13 @@ fun GlobalChatScreen(
     // Daftar room langsung dari salinan terakhir (atau room bawaan aplikasi) — tidak pernah
     // kosong dan tidak menampilkan "Memuat room…". Server menyegarkannya di belakang.
     var rooms by remember { mutableStateOf(repo.cloud.cacheDaftarRoom() ?: ChatDefaults.rooms) }
+    // Tab Clan di sebelah room Global: hanya ada bila pengguna sudah masuk clan.
+    var clanSaya by remember { mutableStateOf<com.kyora.app.data.ClanMeData?>(null) }
+    var tabClanDipilih by rememberSaveable { mutableStateOf(false) }
+    val tabClan = tabClanDipilih && clanSaya?.clan != null
+    LaunchedEffect(Unit) {
+        com.kyora.app.data.ClanApi(repo.cloud).getMyClan().onSuccess { clanSaya = it }
+    }
     var roomId by remember {
         mutableStateOf(
             initialRoomId?.takeIf { it.isNotBlank() }
@@ -535,13 +543,14 @@ fun GlobalChatScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 rooms.forEach { r ->
-                    val aktif = r.id == roomId
+                    val aktif = r.id == roomId && !tabClan
                     Row(
                         Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
                             .then(if (aktif) Modifier.background(gradienChat()) else Modifier)
                             .clickable {
+                                if (tabClanDipilih) tabClanDipilih = false
                                 if (r.id != roomId) {
                                     roomId = r.id
                                     balas = null
@@ -582,6 +591,35 @@ fun GlobalChatScreen(
                         }
                     }
                 }
+                clanSaya?.clan?.let {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .then(if (tabClan) Modifier.background(gradienChat()) else Modifier)
+                            .clickable {
+                                if (!tabClan) {
+                                    tabClanDipilih = true
+                                    balas = null
+                                    edit = null
+                                    draft = ""
+                                    panelStiker.tutup()
+                                    lampiran.clear()
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Clan",
+                            color = if (tabClan) Color.White else KyoraMutedForeground,
+                            fontSize = 12.sp,
+                            fontWeight = if (tabClan) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
             // Khusus Developer Utama: bersihkan room.
             if (akuOwner && room != null && pesan.any { !it.deleted }) {
@@ -589,6 +627,22 @@ fun GlobalChatScreen(
                     KyoraIcons.DeleteSweep, "Hapus semua pesan room ini", { bersihkanRoom = true }, ukuran = 34.dp,
                 )
             }
+        }
+
+        // Tab Clan: isi chat clan menggantikan percakapan room di bawah pilihan tab.
+        val dataClan = clanSaya
+        if (tabClan && dataClan?.clan != null) {
+            Box(Modifier.weight(1f)) {
+                ClanChatTab(
+                    api = remember { com.kyora.app.data.ClanApi(repo.cloud) },
+                    clanId = dataClan.clan.id,
+                    isMember = true,
+                    canModerate = dataClan.permissions.contains("moderate_chat"),
+                    onOpenProfile = { onOpenProfile(it) },
+                )
+            }
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
+            return@Column
         }
 
         val diBawah by remember(pesan.size) {

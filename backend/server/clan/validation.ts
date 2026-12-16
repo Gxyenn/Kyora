@@ -119,6 +119,14 @@ export function validasiMaxMembers(raw: unknown): number {
   return n;
 }
 
+export function validasiMinLevel(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 99999) {
+    throw tidakValid("Level minimal harus bilangan bulat 1–99999.");
+  }
+  return n;
+}
+
 export function parseLimit(q: URLSearchParams, def = 20, max = 50): number {
   const raw = q.get("limit");
   if (!raw) return def;

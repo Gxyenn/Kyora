@@ -260,9 +260,9 @@ fun ClanHubScreen(
     if (showCreateDialog) {
         CreateClanDialog(
             onDismiss = { showCreateDialog = false },
-            onSubmit = { name, tag, desc, type ->
+            onSubmit = { name, tag, desc, type, minLevel ->
                 scope.launch {
-                    api.createClan(name, tag, desc, type).onSuccess { created ->
+                    api.createClan(name, tag, desc, type, minLevel = minLevel).onSuccess { created ->
                         showCreateDialog = false
                         selectedClanId = created.id
                         tab = HubTab.CLAN_SAYA
@@ -472,7 +472,7 @@ private fun ClanBerandaTab(
                                 "public" -> "Publik"
                                 "approval" -> "Persetujuan"
                                 else -> "Undangan"
-                            },
+                            } + if (c.minLevel > 1) " · Min. Lv.${c.minLevel}" else "",
                             color = KyoraMutedForeground,
                             fontSize = 11.5.sp,
                         )
@@ -965,12 +965,13 @@ internal fun ClanDetailLayar(clanId: String, onBack: () -> Unit, onOpenProfile: 
 @Composable
 private fun CreateClanDialog(
     onDismiss: () -> Unit,
-    onSubmit: (name: String, tag: String, desc: String, type: String) -> Unit,
+    onSubmit: (name: String, tag: String, desc: String, type: String, minLevel: Int) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
     var tag by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("public") }
+    var minLevel by remember { mutableStateOf("1") }
     KyoraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Buat Clan Baru") },
@@ -979,6 +980,12 @@ private fun CreateClanDialog(
                 OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nama Clan (3–24)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5 huruf/angka)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp))
+                OutlinedTextField(
+                    value = minLevel,
+                    onValueChange = { minLevel = it.filter(Char::isDigit).take(5) },
+                    label = { Text("Syarat Level minimal (wajib, 1 = bebas)") },
+                    colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("public" to "Publik", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
                         val sel = type == k
@@ -998,7 +1005,7 @@ private fun CreateClanDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(name.trim(), tag.trim(), desc.trim(), type) }) {
+            TextButton(onClick = { onSubmit(name.trim(), tag.trim(), desc.trim(), type, (minLevel.toIntOrNull() ?: 1).coerceIn(1, 99999)) }) {
                 Text("Buat")
             }
         },
