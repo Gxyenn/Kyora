@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import android.provider.Settings
+import com.kyora.app.ui.components.warnaKolomPopup
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
@@ -89,16 +90,9 @@ internal fun isReduceMotion(): Boolean {
     }
 }
 
+/** Kolom isian clan memakai gaya popup Kyora yang sama (tanpa garis tepi, sudut 18dp). */
 @Composable
-internal fun clanFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = KyoraForeground,
-    unfocusedTextColor = KyoraForeground,
-    focusedBorderColor = KyoraPrimary,
-    unfocusedBorderColor = KyoraSecondary,
-    cursorColor = KyoraPrimary,
-    focusedLabelColor = KyoraPrimary,
-    unfocusedLabelColor = KyoraMutedForeground,
-)
+internal fun clanFieldColors() = warnaKolomPopup()
 
 @Composable
 internal fun ClanSkeletonList(rows: Int = 4) {
@@ -305,7 +299,7 @@ internal fun ClanChatTab(
                 onValueChange = { if (it.length <= 1000) draft = it },
                 placeholder = { Text("Tulis pesan clan...", color = KyoraMutedForeground, fontSize = 13.sp) },
                 singleLine = true,
-                colors = clanFieldColors(),
+                colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f),
             )
@@ -436,8 +430,8 @@ internal fun ClanSettingsTab(
                         }
                     }
                     Text("Ganti nama/tag clan lewat menu Kelola Clan > Ganti Nama & Tag (biaya dari kas + cooldown 30 hari).", color = KyoraMutedForeground, fontSize = 11.sp)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = clanFieldColors(), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("public" to "Publik", "approval" to "Persetujuan", "invite_only" to "Undangan").forEach { (k, l) ->
                             val sel = memType == k
@@ -485,8 +479,8 @@ internal fun ClanSettingsTab(
                 ) {
                     Text("Pengaturan Undangan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = cooldown, onValueChange = { cooldown = it.filter(Char::isDigit) }, label = { Text("Cooldown (dtk)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = maxInv, onValueChange = { maxInv = it.filter(Char::isDigit) }, label = { Text("Maks Aktif") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = cooldown, onValueChange = { cooldown = it.filter(Char::isDigit) }, label = { Text("Cooldown (dtk)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = maxInv, onValueChange = { maxInv = it.filter(Char::isDigit) }, label = { Text("Maks Aktif") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.weight(1f))
                     }
                     Text(
                         "Simpan Pengaturan",

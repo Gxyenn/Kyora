@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import android.widget.Toast
+import com.kyora.app.ui.components.warnaKolomPopup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -265,7 +266,7 @@ internal fun ClanHallScreen(
                         onValueChange = { if (it.length <= 300) draft = it },
                         placeholder = { Text("Tulis pesan Hall...", color = KyoraMutedForeground, fontSize = 12.sp) },
                         singleLine = true,
-                        colors = clanFieldColors(),
+                        colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier.weight(1f),
                     )

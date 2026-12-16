@@ -1,6 +1,7 @@
 package com.kyora.app.ui.screens
 
 import android.widget.Toast
+import com.kyora.app.ui.components.warnaKolomPopup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -275,12 +276,12 @@ private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> U
     val cooldownTag = sisaHari(clan.tagCooldownUntil)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Biaya dari kas clan: nama 500 Kyrstal, tag 300 Kyrstal. Cooldown 30 hari per kolom. Perubahan masuk antrian ditinjau admin.", color = KyoraMutedForeground, fontSize = 11.sp)
-        OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nama Clan (3–24)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nama Clan (3–24)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
         if (cooldownNama > 0) Text("Nama masih cooldown $cooldownNama hari lagi.", color = KyoraGold, fontSize = 11.sp)
         if (name.trim() != clan.name && cek != null) {
             Text(if (cek!!.nameAvailable) "Nama tersedia" else (cek!!.nameReason ?: "Nama tidak tersedia"), color = if (cek!!.nameAvailable) KyoraSuccess else KyoraDestructive, fontSize = 11.sp)
         }
-        OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
         if (cooldownTag > 0) Text("Tag masih cooldown $cooldownTag hari lagi.", color = KyoraGold, fontSize = 11.sp)
         if (tag.trim().uppercase() != clan.tag && cek != null) {
             Text(if (cek!!.tagAvailable) "Tag tersedia" else (cek!!.tagReason ?: "Tag tidak tersedia"), color = if (cek!!.tagAvailable) KyoraSuccess else KyoraDestructive, fontSize = 11.sp)
@@ -318,7 +319,7 @@ private fun KelolaBulletin(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
     var pinned by remember(clan.id, clan.bulletinPinned) { mutableStateOf(clan.bulletinPinned) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Satu teks pengumuman untuk seluruh clan. Officer ke atas bisa mengubahnya.", color = KyoraMutedForeground, fontSize = 11.5.sp)
-        OutlinedTextField(value = teks, onValueChange = { if (it.length <= 1000) teks = it }, label = { Text("Isi papan pengumuman (maks 1000)") }, colors = clanFieldColors(), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = teks, onValueChange = { if (it.length <= 1000) teks = it }, label = { Text("Isi papan pengumuman (maks 1000)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().kyoraClickable { pinned = !pinned }) {
             Checkbox(checked = pinned, onCheckedChange = { pinned = it })
             Text("Sematkan di Beranda", color = KyoraForeground, fontSize = 12.sp)
@@ -720,7 +721,7 @@ internal fun ClanAnggotaTab(
             onValueChange = { cari = it },
             placeholder = { Text("Cari anggota...", color = KyoraMutedForeground, fontSize = 13.sp) },
             singleLine = true,
-            colors = clanFieldColors(),
+            colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
@@ -864,7 +865,7 @@ internal fun ActivityLogPanel(api: ClanApi, clanId: String) {
             onValueChange = { query = it },
             placeholder = { Text("Cari pelaku atau target...", color = KyoraMutedForeground, fontSize = 12.sp) },
             singleLine = true,
-            colors = clanFieldColors(),
+            colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth(),
         )

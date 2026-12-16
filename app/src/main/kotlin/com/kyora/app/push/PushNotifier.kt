@@ -308,6 +308,10 @@ object PushNotifier {
             .setStyle(gayaRingkasan)
             .setGroup(GRUP_KABAR)
             .setGroupSummary(true)
+            // Ringkasan hanya pembungkus: yang berbunyi cukup notifikasi anaknya.
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setColor(ContextCompat.getColor(context, R.color.kyora_primary))
             .setAutoCancel(true)
             .setContentIntent(pendingKyora)
