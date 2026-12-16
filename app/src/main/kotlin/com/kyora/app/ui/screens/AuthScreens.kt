@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -190,10 +193,13 @@ private fun Modifier.introSurface(): Modifier {
     // Latar dari tema chat hanya untuk Premium/admin/Developer — akun tanpa hak memakai bawaan.
     val idLatar = if (com.kyora.app.KyoraApplication.repo.punyaAksesPremium()) gaya.idTemaLatar else "kyora"
     val tema = remember(idLatar) { temaChat(idLatar) }
+    // Selalu mulai dari latar pekat: layar ini juga dibuka sebagai rute di atas layar lain
+    // (mis. login dari komentar). Tanpa latar pekat, layar di bawahnya ikut tembus.
+    val dasar = this.background(com.kyora.app.ui.components.LatarKyora)
     return if (idLatar != "kyora") {
-        this.latarTema(tema, aktif = tema.beranimasi())
+        dasar.latarTema(tema, aktif = tema.beranimasi())
     } else {
-        this
+        dasar
     }
 }
 
@@ -358,6 +364,7 @@ private val INTRO_STEPS = listOf(
  * Hanya isi teksnya yang berganti dengan silang-pudar lembut. Tiga halaman yang masing-masing
  * menata ulang seluruh layar terasa gelisah; versi ini terasa tenang dan konsisten.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(onAccepted: () -> Unit) {
     val repo = KyoraApplication.repo
@@ -446,10 +453,26 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
             //
             // `heightIn(min = tinggi layar)` membuat isi tetap terpusat seperti semula ketika
             // pendek, lalu bergulir begitu lebih panjang dari layar.
+            Spacer(Modifier.height(6.dp))
             BoxWithConstraints(
                 Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .clipToBounds()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val f = 18.dp.toPx()
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                (f / size.height) to Color.Black,
+                                (1f - f / size.height) to Color.Black,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                    },
             ) {
                 val tinggiIsi = maxHeight
                 Column(
@@ -460,7 +483,8 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = tinggiIsi),
+                            .heightIn(min = tinggiIsi)
+                            .padding(vertical = 18.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
                         // ── maskot: tidak ikut berganti, jadi tidak ada lompatan tata letak ──
@@ -538,7 +562,10 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
                     )
                     if (s.poin.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             s.poin.forEachIndexed { n, (ikon, teks) ->
                                 // Chip masuk berurutan (60 ms) dengan naik-tipis + memudar —
                                 // cukup untuk terasa hidup, tanpa membal seperti versi lama.
@@ -578,7 +605,7 @@ fun OnboardingScreen(onAccepted: () -> Unit) {
             // ── syarat: hanya di langkah terakhir, muncul dengan lembut ─────────────────────
             AnimatedVisibility(
                 visible = isLast,
-                enter = fadeIn(tween(300)) + slideInHorizontally(tween(300, easing = EaseOutCubic)) { it / 10 },
+                enter = fadeIn(tween(300)) + slideInVertically(tween(300, easing = EaseOutCubic)) { it / 12 },
                 exit = fadeOut(tween(180)),
             ) {
                 Column {
@@ -688,7 +715,8 @@ private fun TermsCard(accepted: Boolean, onToggle: () -> Unit, onOpenPrivacy: ()
     Column(
         Modifier
             .fillMaxWidth()
-            .kacaCair(shape, elevasi = 14.dp)
+            .clip(shape)
+            .background(com.kyora.app.ui.theme.LatarAtas.copy(alpha = 0.92f), shape)
             .border(1.dp, com.kyora.app.ui.theme.KyoraGarisForm, shape)
             .padding(16.dp),
     ) {
