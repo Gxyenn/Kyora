@@ -134,3 +134,36 @@ filter Belum donasi/Belum target); menu Target Donasi Harian di Kelola Clan (Lea
 
 Catatan penyimpangan kecil: rasio XP donasi tetap 10 XP per Kyrstal (perilaku lama yang sudah
 teruji di tahap 3), bukan 1 XP; pratinjau di UI menampilkan angka aktual 10 XP per Kyrstal.
+
+### Fase 3 — Gacha Emblem/Warna + Badge (SELESAI)
+
+**Database:** `backend/migrations/20270101_kyora_clan_gacha.sql` (terdaftar di `vps/migrasi.sh`,
+digabung ke `sql/penuh-basic.sql`).
+- Tabel `clan_gacha_items` (24 item: 6 C, 6 R, 6 E, 4 L, 2 M untuk emblem & warna),
+  `clan_gacha_inventory`, `clan_gacha_equipped`, `clan_gacha_pity`, `clan_gacha_history`.
+- `kyora_clan_gacha_cost` (1x=100, 10x=900), `kyora_clan_gacha_refund` (C10/R25/E60/L150/M400),
+  `kyora_clan_gacha_rarity` (C60/R25/E10/L4/M1 + pity L ke-50, M ke-100),
+  `kyora_clan_gacha_guarantee` (10x minimal Rare+).
+- `kyora_clan_gacha_pull` (RNG server, khusus Leader/Vice, potong kas, refund duplikat ke kas,
+  catat ledger `gacha_pull`/`gacha_refund`), `kyora_clan_gacha_equip`.
+- `kyora_clan_badge_tier` (1 bulat / 10 perisai / 20 bintang / 35 kristal / 50 mahkota).
+- Tabel kosmetik lama tetap utuh; item lama yang sudah dibeli tetap dimiliki.
+
+**API:** modul `backend/server/clan/gacha.ts`: `GET /clan/gacha/catalog`,
+`GET /clan/:id/gacha`, `POST /clan/:id/gacha/pull`, `POST /clan/:id/gacha/equip`,
+`GET /clan/:id/gacha/history`. Profil clan memuat `badge_tier` & `next_badge_level`.
+
+**UI:** menu "Gacha" menggantikan toko kosmetik lama (sheet Gacha: pity, rate, tombol 1x/10x,
+hasil pull, editor Emblem/Warna dengan filter rarity hanya item dimiliki + tombol Acak, riwayat);
+kartu progres tier + sheet "Bentuk Badge Clan" di Beranda; ikon vektor bentuk badge ditambahkan.
+
+**Tes Fase 3:**
+| Tes | Hasil |
+|---|---|
+| PGlite SQL Fase 3 (`test_fase3.mjs`: rate, jaminan 10x, harga, refund, pity 50/100, duplikat refund, potongan kas, izin, equip, tier badge) | 46/46 lulus |
+| `deno test --allow-read backend/server/clan/` | 17/17 lulus |
+| `sql/penuh-basic.sql` pada PGlite DB kosong | Lulus |
+
+Catatan: hasil gacha acak memakai `random()` Postgres; determinisme rate/pity diuji lewat fungsi
+murni `kyora_clan_gacha_rarity` dan `kyora_clan_gacha_guarantee`, sedangkan alur pull diuji dengan
+mengatur counter pity di data uji.

@@ -379,6 +379,7 @@ private fun ClanBerandaTab(
     var dailySaya by remember { mutableStateOf<ClanDailyRewardStatus?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var tutorialPage by remember { mutableIntStateOf(0) }
+    var showBadgeSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(myData?.clan?.id, reload) {
         val id = myData?.clan?.id ?: return@LaunchedEffect
@@ -496,6 +497,37 @@ private fun ClanBerandaTab(
                                 fontSize = 11.sp,
                             )
                         }
+                    }
+                }
+            }
+            progresSaya?.let { pr ->
+                item {
+                    val tier = pr.badgeTier
+                    val nextLvl = pr.nextBadgeLevel
+                    Row(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(KyoraCard)
+                            .kyoraClickable { showBadgeSheet = true }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BentukBadgeClan(tier, KyoraPrimary, 48.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Bentuk Badge Clan: ${labelTier(tier)}", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            if (nextLvl != null) {
+                                Text("Level ${pr.progression.level} → ${labelTier(
+                                    when (nextLvl) { 10 -> "perisai"; 20 -> "bintang"; 35 -> "kristal"; else -> "mahkota" }
+                                )} di Level $nextLvl", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                                val prev = when (tier) { "perisai" -> 10; "bintang" -> 20; "kristal" -> 35; else -> 1 }
+                                val frac = ((pr.progression.level - prev).toFloat() / (nextLvl - prev).toFloat()).coerceIn(0f, 1f)
+                                Spacer(Modifier.height(6.dp))
+                                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))) {
+                                    Box(Modifier.fillMaxWidth(frac).height(6.dp).background(KyoraPrimary))
+                                }
+                            } else {
+                                Text("Tier tertinggi tercapai.", color = KyoraGold, fontSize = 11.5.sp)
+                            }
+                        }
+                        Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -646,6 +678,9 @@ private fun ClanBerandaTab(
                 )
             }
         }
+    }
+    if (showBadgeSheet) {
+        progresSaya?.let { pr -> BentukBadgeSheet(level = pr.progression.level, tier = pr.badgeTier) { showBadgeSheet = false } }
     }
 }
 
@@ -876,7 +911,7 @@ internal fun ClanDetailView(
                     add(Triple(PanelClan.INFO, "Info", ClanIcons.AnnouncementMegaphone))
                     if (isMyClan) {
                         add(Triple(PanelClan.WALLET, "Wallet", ClanIcons.WalletHex))
-                        add(Triple(PanelClan.ITEM, "Item", ClanIcons.CosmeticBadge))
+                        add(Triple(PanelClan.ITEM, "Gacha", ClanIcons.CosmeticBadge))
                     }
                     if (perms.any { it == "edit_clan" || it == "review_requests" || it == "invite_member" }) {
                         add(Triple(PanelClan.PENGATURAN, "Atur", ClanIcons.LevelOrbit))
@@ -1010,24 +1045,14 @@ internal fun ClanDetailView(
                                     }
                                 }
                                 PanelClan.ITEM -> {
-                                    SheetHeader("Item Clan", icon = ClanIcons.CosmeticBadge)
-                                    if (cosmetics.isEmpty()) KosongPanel("Belum ada item.")
-                                    cosmetics.forEach { cos ->
-                                        BarisPanel {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(cos.name, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                                Text(cos.description, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            when {
-                                                cos.equipped -> Text("Dipakai", color = KyoraSuccess, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                                cos.owned && perms.contains("edit_clan") -> TombolKecil("Pasang") { aksi("Item dipasang") { api.equipCosmetic(clanId, cos.id) } }
-                                                !cos.owned && perms.contains("buy_cosmetic") && cos.unlockType != "season" ->
-                                                    TombolKecil(if (cos.priceKyrstal > 0) "${cos.priceKyrstal} K" else "Klaim") {
-                                                        konfirmasi = "Ambil item ${cos.name}?" to { aksi("Item didapat") { api.buyCosmetic(clanId, cos.id) } }
-                                                    }
-                                            }
-                                        }
-                                    }
+                                    SheetHeader("Gacha Emblem & Warna", "Saldo kas ${p.wallet.balance} Kyrstal", ClanIcons.CosmeticBadge)
+                                    GachaClanContent(
+                                        api = api,
+                                        clanId = clanId,
+                                        canManage = myData?.role == "leader" || myData?.role == "vice",
+                                        walletBalance = p.wallet.balance,
+                                        onChanged = { reloadKey++; onChanged() },
+                                    )
                                 }
                                 PanelClan.PENGATURAN -> Unit
                             }

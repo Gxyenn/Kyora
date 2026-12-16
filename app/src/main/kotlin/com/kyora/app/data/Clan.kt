@@ -92,6 +92,58 @@ data class ClanProfileData(
     val progression: ClanProgression,
     val wallet: ClanWalletSummary,
     val topContributors: List<ClanContributor>,
+    val badgeTier: String = "bulat",
+    val nextBadgeLevel: Int? = null,
+)
+
+data class ClanGachaItem(
+    val id: String,
+    val kind: String,
+    val name: String,
+    val description: String,
+    val rarity: String,
+    val colorHex: String,
+    val symbol: String,
+    val owned: Boolean,
+    val equipped: Boolean,
+)
+
+data class ClanGachaPity(
+    val pullsSinceLegendary: Int,
+    val pullsSinceMythic: Int,
+    val totalPulls: Long,
+)
+
+data class ClanGachaHistoryItem(
+    val id: String,
+    val itemId: String,
+    val rarity: String,
+    val isDuplicate: Boolean,
+    val refundKyrstal: Long,
+    val createdAt: String,
+)
+
+data class ClanGachaInfo(
+    val items: List<ClanGachaItem>,
+    val pity: ClanGachaPity,
+    val history: List<ClanGachaHistoryItem>,
+)
+
+data class ClanGachaResultItem(
+    val itemId: String,
+    val name: String,
+    val kind: String,
+    val rarity: String,
+    val colorHex: String,
+    val isDuplicate: Boolean,
+    val refundKyrstal: Long,
+)
+
+data class ClanGachaPullResult(
+    val cost: Long,
+    val refundTotal: Long,
+    val balanceAfter: Long,
+    val results: List<ClanGachaResultItem>,
 )
 
 data class ClanMemberItem(
@@ -415,6 +467,8 @@ class ClanApi(private val cloud: KyoraCloud) {
                 totalOut = w.optLong("total_out"),
             ),
             topContributors = tops,
+            badgeTier = data.optString("badge_tier", "bulat"),
+            nextBadgeLevel = if (data.has("next_badge_level") && !data.isNull("next_badge_level")) data.optInt("next_badge_level") else null,
         )
     }
 
@@ -794,6 +848,75 @@ class ClanApi(private val cloud: KyoraCloud) {
 
     suspend fun markNotificationsRead(): Result<Unit> = runCatching {
         cloud.clanCall("POST", "/clan/notifications/read", JSONObject())
+        Unit
+    }
+
+    suspend fun getGacha(clanId: String): Result<ClanGachaInfo> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/gacha").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanGachaItem(
+                id = o.optString("id"),
+                kind = o.optString("kind"),
+                name = o.optString("name"),
+                description = o.optString("description"),
+                rarity = o.optString("rarity", "C"),
+                colorHex = o.optString("color_hex", "#8B5CF6"),
+                symbol = o.optString("symbol"),
+                owned = o.optBoolean("owned", false),
+                equipped = o.optBoolean("equipped", false),
+            )
+        }
+        val p = data.optJSONObject("pity") ?: JSONObject()
+        val hArr = data.optJSONArray("history") ?: JSONArray()
+        val history = (0 until hArr.length()).map {
+            val o = hArr.getJSONObject(it)
+            ClanGachaHistoryItem(
+                id = o.optString("id"),
+                itemId = o.optString("item_id"),
+                rarity = o.optString("rarity", "C"),
+                isDuplicate = o.optBoolean("is_duplicate", false),
+                refundKyrstal = o.optLong("refund_kyrstal", 0),
+                createdAt = o.optString("created_at"),
+            )
+        }
+        ClanGachaInfo(
+            items = items,
+            pity = ClanGachaPity(
+                pullsSinceLegendary = p.optInt("pulls_since_legendary", 0),
+                pullsSinceMythic = p.optInt("pulls_since_mythic", 0),
+                totalPulls = p.optLong("total_pulls", 0),
+            ),
+            history = history,
+        )
+    }
+
+    suspend fun pullGacha(clanId: String, count: Int): Result<ClanGachaPullResult> = runCatching {
+        val data = cloud.clanCall("POST", "/clan/$clanId/gacha/pull", JSONObject().put("count", count)).getJSONObject("data")
+        val arr = data.optJSONArray("results") ?: JSONArray()
+        val results = (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanGachaResultItem(
+                itemId = o.optString("item_id"),
+                name = o.optString("name"),
+                kind = o.optString("kind"),
+                rarity = o.optString("rarity", "C"),
+                colorHex = o.optString("color_hex", "#8B5CF6"),
+                isDuplicate = o.optBoolean("is_duplicate", false),
+                refundKyrstal = o.optLong("refund_kyrstal", 0),
+            )
+        }
+        ClanGachaPullResult(
+            cost = data.optLong("cost", 0),
+            refundTotal = data.optLong("refund_total", 0),
+            balanceAfter = data.optLong("balance_after", 0),
+            results = results,
+        )
+    }
+
+    suspend fun equipGachaItem(clanId: String, itemId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/gacha/equip", JSONObject().put("item_id", itemId))
         Unit
     }
 

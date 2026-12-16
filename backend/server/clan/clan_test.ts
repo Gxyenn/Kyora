@@ -17,7 +17,7 @@ import {
   roleSah,
 } from "./permission.ts";
 import { GalatClan, keBalasan } from "./errors.ts";
-import { infoProgresXp, levelDariXp, xpMinimalLevel } from "./xp.ts";
+import { badgeTier, infoProgresXp, levelDariXp, nextBadgeLevel, xpMinimalLevel } from "./xp.ts";
 import { hitungDailyReward } from "./reward.ts";
 import { sanitasiPesan } from "./chat.ts";
 import {
@@ -362,4 +362,74 @@ Deno.test("Fase 2: laporan donasi mendukung filter belum donasi & belum target",
   const json = await r.json();
   assertEquals(json.data.items.length, 1);
   assertEquals(json.data.items[0].user_id, "a");
+});
+
+Deno.test("Fase 3: gacha pull tervalidasi dan memanggil RPC server", async () => {
+  const r400 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha/pull", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { count: 3 },
+  })));
+  assert(r400 !== null);
+  assertEquals(r400.status, 400);
+
+  let payload: Record<string, unknown> = {};
+  const r200 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha/pull", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { count: 10 },
+    rpcFn: (name, p) => {
+      assertEquals(name, "kyora_clan_gacha_pull");
+      payload = p;
+      return Promise.resolve({ ok: true, cost: 900, refund_total: 0, balance_after: 100, results: [] });
+    },
+  })));
+  assert(r200 !== null);
+  assertEquals(r200.status, 200);
+  assertEquals(payload.p_count, 10);
+
+  const r403 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha/pull", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { count: 1 },
+    rpcFn: () => Promise.resolve({ ok: false, status: 403, error: "Hanya Leader atau Vice yang bisa membuka gacha clan." }),
+  })));
+  assert(r403 !== null);
+  assertEquals(r403.status, 403);
+});
+
+Deno.test("Fase 3: katalog gacha publik, info gacha butuh anggota, dan tier badge", async () => {
+  const rCat = await tanganiRuteClan(konteks("/clan/gacha/catalog", "GET", buatDeps({
+    rowsFn: () => Promise.resolve([{ id: "emblem_c_1", kind: "emblem", rarity: "C" }]),
+  })));
+  assert(rCat !== null);
+  assertEquals(rCat.status, 200);
+  assertEquals((await rCat.json()).data.items.length, 1);
+
+  const rInfo = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]);
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ role: "member" }]);
+      return Promise.resolve([]);
+    },
+  })));
+  assert(rInfo !== null);
+  assertEquals(rInfo.status, 200);
+  const info = await rInfo.json();
+  assertEquals(info.data.rates.M, 1);
+  assertEquals(info.data.costs.ten, 900);
+  assertEquals(info.data.refunds.M, 400);
+
+  const rDenied = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => p.startsWith("clans?") ? Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]) : Promise.resolve([]),
+  })));
+  assert(rDenied !== null);
+  assertEquals(rDenied.status, 403);
+
+  assertEquals(badgeTier(1), "bulat");
+  assertEquals(badgeTier(10), "perisai");
+  assertEquals(badgeTier(20), "bintang");
+  assertEquals(badgeTier(35), "kristal");
+  assertEquals(badgeTier(50), "mahkota");
+  assertEquals(nextBadgeLevel(1), 10);
+  assertEquals(nextBadgeLevel(50), null);
 });

@@ -17,6 +17,23 @@ import {
 
 export const LEVEL_MAKS = 50;
 
+/** Tier bentuk badge clan sesuai level: bulat/perisai/bintang/kristal/mahkota. */
+export function badgeTier(level: number): string {
+  if (level >= 50) return "mahkota";
+  if (level >= 35) return "kristal";
+  if (level >= 20) return "bintang";
+  if (level >= 10) return "perisai";
+  return "bulat";
+}
+
+export function nextBadgeLevel(level: number): number | null {
+  if (level < 10) return 10;
+  if (level < 20) return 20;
+  if (level < 35) return 35;
+  if (level < 50) return 50;
+  return null;
+}
+
 export function xpMinimalLevel(level: number): number {
   const l = Math.max(1, Math.min(level, LEVEL_MAKS));
   return 500 * (l - 1) * l;
@@ -70,10 +87,13 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
       // deno-lint-ignore no-explicit-any
       const usersMap = await petaPengguna(deps, topContrib.map((c: any) => String(c.user_id)));
 
+      const infoProg = infoProgresXp(Number(prog.xp ?? 0));
       return deps.ok({
         clan: clans[0],
         member_count: membersRows.length,
-        progression: infoProgresXp(Number(prog.xp ?? 0)),
+        progression: infoProg,
+        badge_tier: badgeTier(infoProg.level),
+        next_badge_level: nextBadgeLevel(infoProg.level),
         wallet: {
           balance: Number(wallet.balance ?? 0),
           total_in: Number(wallet.total_in ?? 0),

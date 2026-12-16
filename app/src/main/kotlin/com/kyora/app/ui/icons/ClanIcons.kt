@@ -303,6 +303,20 @@ object ClanIcons {
         )
     }
 
+    /** Bentuk badge clan: perisai, bintang, kristal, dan mahkota per tier level. */
+    val BadgePerisai: ImageVector by lazy {
+        strokeIcon("BadgePerisai", listOf("M12 2.5 L19 5.8 V11.5 C19 16.3 16 20 12 21.5 C8 20 5 16.3 5 11.5 V5.8 Z"))
+    }
+    val BadgeBintang: ImageVector by lazy {
+        strokeIcon("BadgeBintang", listOf("M12 3 L14.7 9.2 L21.5 9.8 L16.3 14.2 L17.9 20.8 L12 17.2 L6.1 20.8 L7.7 14.2 L2.5 9.8 L9.3 9.2 Z"))
+    }
+    val BadgeKristal: ImageVector by lazy {
+        strokeIcon("BadgeKristal", listOf("M12 2.5 L19 9 L12 21.5 L5 9 Z", "M5 9 H19", "M12 2.5 L9 9 L12 21.5 L15 9 Z"))
+    }
+    val BadgeMahkota: ImageVector by lazy {
+        strokeIcon("BadgeMahkota", listOf("M3.5 17.5 L5 8.5 L9.5 12.5 L12 6 L14.5 12.5 L19 8.5 L20.5 17.5 Z", "M5 20 H19"))
+    }
+
     fun semuaUntukPreview(): List<Pair<String, ImageVector>> = listOf(
         "Clan Crest" to ClanCrest,
         "Clan Crest Active" to ClanCrestActive,
@@ -326,6 +340,10 @@ object ClanIcons {
         "Activity Pulse" to ActivityPulse,
         "Activity Active" to ActivityPulseActive,
         "Cosmetic" to CosmeticBadge,
+        "Badge Perisai" to BadgePerisai,
+        "Badge Bintang" to BadgeBintang,
+        "Badge Kristal" to BadgeKristal,
+        "Badge Mahkota" to BadgeMahkota,
     )
 }
 
