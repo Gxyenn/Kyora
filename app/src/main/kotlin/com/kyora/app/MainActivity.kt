@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.kyora.app.ui.components.latarUtama
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -1088,26 +1089,26 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.KYRSTAL) {
+            layarPekat(Routes.KYRSTAL) {
                 com.kyora.app.ui.screens.KyrstalScreen(
                     onBack = { nav.popBackStack() },
                     onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                 )
             }
 
-            composable(Routes.PREMIUM) {
+            layarPekat(Routes.PREMIUM) {
                 com.kyora.app.ui.components.PremiumScreen(
                     onBack = { nav.popBackStack() },
                 )
             }
 
-            composable(Routes.PANEL_TRX) {
+            layarPekat(Routes.PANEL_TRX) {
                 com.kyora.app.ui.components.PanelTrxScreen(
                     onBack = { nav.popBackStack() },
                 )
             }
 
-            composable(
+            layarPekat(
                 route = Routes.CHAT,
                 arguments = listOf(
                     navArgument("peer") { type = NavType.StringType },
@@ -1138,7 +1139,7 @@ private fun KyoraShell(
             }
 
             // Chat Manager — terbuka untuk SEMUA pengguna, bukan hanya Developer.
-            composable(Routes.CHAT_MANAGER) {
+            layarPekat(Routes.CHAT_MANAGER) {
                 ChatManagerScreen(
                     onBack = { nav.popBackStack() },
                     onOpenChat = { peer, name, avatar ->
@@ -1152,11 +1153,11 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.SYSTEM) {
+            layarPekat(Routes.SYSTEM) {
                 SystemScreen(onBack = { nav.popBackStack() })
             }
 
-            composable(
+            layarPekat(
                 route = Routes.GLOBAL_CHAT,
                 arguments = listOf(
                     navArgument("room") {
@@ -1180,7 +1181,7 @@ private fun KyoraShell(
                 )
             }
 
-            composable(
+            layarPekat(
                 route = Routes.LIST,
                 arguments = listOf(navArgument("action") { type = NavType.StringType }),
             ) { entry ->
@@ -1191,14 +1192,14 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.SEARCH) {
+            layarPekat(Routes.SEARCH) {
                 SearchScreen(
                     onOpen = { nav.navigate(Routes.detail(it.slug)) },
                     onBack = { nav.popBackStack() },
                 )
             }
 
-            composable(
+            layarPekat(
                 route = Routes.BROWSE_GENRE,
                 arguments = listOf(
                     navArgument("slug") {
@@ -1215,21 +1216,21 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.BROWSE_TYPE) {
+            layarPekat(Routes.BROWSE_TYPE) {
                 TypeBrowseScreen(
                     onOpen = { nav.navigate(Routes.detail(it.slug)) },
                     onBack = { nav.popBackStack() },
                 )
             }
 
-            composable(Routes.BROWSE_AZ) {
+            layarPekat(Routes.BROWSE_AZ) {
                 AzBrowseScreen(
                     onOpen = { nav.navigate(Routes.detail(it.slug)) },
                     onBack = { nav.popBackStack() },
                 )
             }
 
-            composable(
+            layarPekat(
                 route = Routes.DETAIL,
                 arguments = listOf(navArgument("slug") { type = NavType.StringType }),
             ) { entry ->
@@ -1243,7 +1244,7 @@ private fun KyoraShell(
                 )
             }
 
-            composable(
+            layarPekat(
                 route = Routes.WATCH,
                 arguments = listOf(
                     navArgument("slug") { type = NavType.StringType },
@@ -1285,11 +1286,11 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.LOGIN) {
+            layarPekat(Routes.LOGIN) {
                 LoginScreen(onSignedIn = { nav.popBackStack() })
             }
 
-            composable(Routes.SETTINGS) {
+            layarPekat(Routes.SETTINGS) {
                 com.kyora.app.ui.screens.SettingsScreen(
                     onBack = { nav.popBackStack() },
                     onEditProfile = { nav.navigate(Routes.PROFILE_SETTINGS) },
@@ -1297,7 +1298,7 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.PROFILE_SETTINGS) {
+            layarPekat(Routes.PROFILE_SETTINGS) {
                 ProfileSettingsScreen(
                     onBack = { nav.popBackStack() },
                     onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
@@ -1306,17 +1307,17 @@ private fun KyoraShell(
                 )
             }
 
-            composable(Routes.FEEDBACK) {
+            layarPekat(Routes.FEEDBACK) {
                 FeedbackScreen(onBack = { nav.popBackStack() })
             }
 
-            composable(Routes.PRIVACY) {
+            layarPekat(Routes.PRIVACY) {
                 PrivacyPolicyScreen(onBack = { nav.popBackStack() })
             }
 
             // Halaman Unduhan: semua episode yang ada di perangkat. Saat tanpa internet halaman
             // ini sekaligus menjadi tempat yang terisolasi — lihat [terkunci].
-            composable(Routes.UNDUHAN) {
+            layarPekat(Routes.UNDUHAN) {
                 DownloadsScreen(
                     offline = offline,
                     terkunci = terkunci,
@@ -1325,7 +1326,7 @@ private fun KyoraShell(
                 )
             }
 
-            composable(
+            layarPekat(
                 Routes.LEADERBOARD_POLA,
                 arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
             ) { entri ->
@@ -1599,5 +1600,24 @@ private fun NavHostController.navigateToTab(tab: KyoraTab) {
         popUpTo(KyoraTab.HOME.route) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+}
+
+
+/**
+ * Sama dengan `composable`, tetapi isi rute selalu digambar di atas latar pekat ([latarUtama]).
+ * Tanpa ini, layar yang tidak memasang latar sendiri tampil tembus dan layar di bawahnya
+ * (mis. komentar di belakang Login) ikut terlihat — terutama saat/selepas animasi pindah layar.
+ */
+private fun androidx.navigation.NavGraphBuilder.layarPekat(
+    route: String,
+    arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
+    content: @Composable androidx.compose.animation.AnimatedContentScope.(androidx.navigation.NavBackStackEntry) -> Unit,
+) {
+    composable(route = route, arguments = arguments) { entry ->
+        val lingkup = this
+        Box(Modifier.fillMaxSize().latarUtama()) {
+            lingkup.content(entry)
+        }
     }
 }
