@@ -534,3 +534,86 @@ Deno.test("Fase 4: log aktivitas mendukung kategori dan pencarian pelaku/target"
   assert(rBad !== null);
   assertEquals(rBad.status, 400);
 });
+
+Deno.test("Fase 5: Clan Hall — GET state, update host tervalidasi, heartbeat, chat", async () => {
+  const depsHall = buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]);
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ role: "leader" }]);
+      if (p.startsWith("clan_hall_rooms?")) return Promise.resolve([{
+        clan_id: "00000000-0000-0000-0000-000000000001", anime_slug: "a", anime_title: "A",
+        episode_slug: "e", episode_title: "E", position_seconds: 12, is_playing: true,
+        host_id: "u1", updated_by: "u1", updated_at: new Date().toISOString(),
+      }]);
+      if (p.startsWith("clan_hall_viewers?")) return Promise.resolve([{ user_id: "u1", last_seen_at: new Date().toISOString() }]);
+      if (p.startsWith("clan_hall_messages?")) return Promise.resolve([{ id: "m1", user_id: "u1", body: "Halo", created_at: new Date().toISOString() }]);
+      if (p.startsWith("users?")) return Promise.resolve([{ id: "u1", public_id: "1", name: "U1", username: "u1", avatar_url: "", last_seen_at: null }]);
+      return Promise.resolve([]);
+    },
+  });
+  const rGet = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/hall", "GET", depsHall));
+  assert(rGet !== null);
+  assertEquals(rGet.status, 200);
+  const g = await rGet.json();
+  assertEquals(g.data.room.anime_slug, "a");
+  assertEquals(g.data.viewers.length, 1);
+  assertEquals(g.data.messages.length, 1);
+  assert(typeof g.data.server_time === "string");
+
+  const rBadPos = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/hall/update", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { position_seconds: -1 },
+  })));
+  assert(rBadPos !== null);
+  assertEquals(rBadPos.status, 400);
+
+  let rpcName = "";
+  const rUpdate = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/hall/update", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { anime_slug: "a", anime_title: "A", episode_slug: "e", episode_title: "E", position_seconds: 30, is_playing: true },
+    rpcFn: (name, p) => {
+      rpcName = name;
+      assertEquals(p.p_position_seconds, 30);
+      return Promise.resolve({ ok: true, room: { position_seconds: 30 } });
+    },
+  })));
+  assert(rUpdate !== null);
+  assertEquals(rUpdate.status, 200);
+  assertEquals(rpcName, "kyora_clan_hall_update");
+
+  const rBeat = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/hall/heartbeat", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rpcFn: (name) => { rpcName = name; return Promise.resolve({ ok: true }); },
+  })));
+  assert(rBeat !== null);
+  assertEquals(rBeat.status, 200);
+  assertEquals(rpcName, "kyora_clan_hall_heartbeat");
+
+  const rChatBad = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/hall/chat", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { body: "" },
+  })));
+  assert(rChatBad !== null);
+  assertEquals(rChatBad.status, 400);
+
+  const rChat = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/hall/chat", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { body: "Halo <b>semua</b>" },
+    rpcFn: (name, p) => {
+      rpcName = name;
+      assertEquals(p.p_body, "Halo semua");
+      return Promise.resolve({ ok: true, id: "m1", body: "Halo semua" });
+    },
+  })));
+  assert(rChat !== null);
+  assertEquals(rChat.status, 200);
+  assertEquals(rpcName, "kyora_clan_hall_chat_send");
+
+  const rDenied = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/hall", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => p.startsWith("clans?") ? Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]) : Promise.resolve([]),
+  })));
+  assert(rDenied !== null);
+  assertEquals(rDenied.status, 403);
+});

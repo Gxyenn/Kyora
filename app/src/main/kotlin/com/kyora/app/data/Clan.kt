@@ -315,6 +315,39 @@ data class ClanActivityItem(
     val category: String = "umum",
 )
 
+data class ClanHallRoom(
+    val animeSlug: String,
+    val animeTitle: String,
+    val episodeSlug: String,
+    val episodeTitle: String,
+    val positionSeconds: Double,
+    val isPlaying: Boolean,
+    val hostId: String?,
+    val updatedAt: String,
+)
+
+data class ClanHallViewer(
+    val userId: String,
+    val name: String,
+    val avatarUrl: String,
+)
+
+data class ClanHallMessage(
+    val id: String,
+    val userId: String,
+    val name: String,
+    val avatarUrl: String,
+    val body: String,
+    val createdAt: String,
+)
+
+data class ClanHallData(
+    val room: ClanHallRoom,
+    val serverTime: String,
+    val viewers: List<ClanHallViewer>,
+    val messages: List<ClanHallMessage>,
+)
+
 data class PagedList<T>(val items: List<T>, val nextCursor: String?)
 
 /** Klien API Clan terhubung langsung ke backend `/clan` via [KyoraCloud.clanCall]. */
@@ -953,6 +986,71 @@ class ClanApi(private val cloud: KyoraCloud) {
 
     suspend fun equipGachaItem(clanId: String, itemId: String): Result<Unit> = runCatching {
         cloud.clanCall("POST", "/clan/$clanId/gacha/equip", JSONObject().put("item_id", itemId))
+        Unit
+    }
+
+    suspend fun getHall(clanId: String): Result<ClanHallData> = runCatching {
+        val d = cloud.clanCall("GET", "/clan/$clanId/hall").getJSONObject("data")
+        val r = d.optJSONObject("room") ?: JSONObject()
+        val vArr = d.optJSONArray("viewers") ?: JSONArray()
+        val mArr = d.optJSONArray("messages") ?: JSONArray()
+        ClanHallData(
+            room = ClanHallRoom(
+                animeSlug = r.optString("anime_slug"),
+                animeTitle = r.optString("anime_title"),
+                episodeSlug = r.optString("episode_slug"),
+                episodeTitle = r.optString("episode_title"),
+                positionSeconds = r.optDouble("position_seconds", 0.0),
+                isPlaying = r.optBoolean("is_playing", false),
+                hostId = r.optStringOrNull("host_id"),
+                updatedAt = r.optString("updated_at"),
+            ),
+            serverTime = d.optString("server_time"),
+            viewers = (0 until vArr.length()).map {
+                val o = vArr.getJSONObject(it)
+                ClanHallViewer(o.optString("user_id"), o.optString("name", "Pengguna"), o.optString("avatar_url"))
+            },
+            messages = (0 until mArr.length()).map {
+                val o = mArr.getJSONObject(it)
+                ClanHallMessage(
+                    id = o.optString("id"),
+                    userId = o.optString("user_id"),
+                    name = o.optString("name", "Pengguna"),
+                    avatarUrl = o.optString("avatar_url"),
+                    body = o.optString("body"),
+                    createdAt = o.optString("created_at"),
+                )
+            },
+        )
+    }
+
+    suspend fun updateHall(
+        clanId: String,
+        animeSlug: String,
+        animeTitle: String,
+        episodeSlug: String,
+        episodeTitle: String,
+        positionSeconds: Double,
+        isPlaying: Boolean,
+    ): Result<Unit> = runCatching {
+        val body = JSONObject()
+            .put("anime_slug", animeSlug)
+            .put("anime_title", animeTitle)
+            .put("episode_slug", episodeSlug)
+            .put("episode_title", episodeTitle)
+            .put("position_seconds", positionSeconds)
+            .put("is_playing", isPlaying)
+        cloud.clanCall("POST", "/clan/$clanId/hall/update", body)
+        Unit
+    }
+
+    suspend fun heartbeatHall(clanId: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/hall/heartbeat", JSONObject())
+        Unit
+    }
+
+    suspend fun sendHallChat(clanId: String, body: String): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/hall/chat", JSONObject().put("body", body))
         Unit
     }
 

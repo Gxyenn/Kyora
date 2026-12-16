@@ -198,3 +198,61 @@ onboarding "Belum punya clan" (fitur, 3 langkah, pager); seksi TOP CLAN 3 terata
 | PGlite SQL Fase 4 (`test_fase4.mjs`: ketersediaan, biaya+cooldown 30 hari, review admin, bulletin, kategori log & trigger request/kick) | 25/25 lulus |
 | `deno test --allow-read backend/server/clan/` | 19/19 lulus |
 | `sql/penuh-basic.sql` pada PGlite DB kosong | Lulus |
+
+### Fase 5 — Clan Hall / Nobar (SELESAI dengan catatan teknis)
+
+**Audit infrastruktur pemutaran/realtime sebelum mulai:**
+- Backend Kyora **tidak memiliki WebSocket/SSE**; pola realtime yang ada adalah polling
+  (`GlobalChatScreen`, `ClanChatTab` 3,5 detik). Karena itu Clan Hall memakai polling state room
+  tiap 2 detik + heartbeat penonton tiap 5 detik, dengan `server_time` dan `updated_at` dari
+  server untuk memproyeksikan posisi pemutaran.
+- Katalog tontonan berasal dari API katalog Kyora yang sudah ada (`VelyApi.list` / `detail`,
+  diteruskan backend lewat `/anime/*`), bukan tabel katalog lokal. Picker memakai API nyata itu;
+  bila katalog belum dikonfigurasi (`KYORA_CATALOG_KEY` kosong), picker menampilkan pesan error,
+  bukan data palsu.
+- Pemutar video tidak ditanam ulang di dalam Hall; Hall mengelola **state room tersinkron**
+  (judul, episode, posisi, play/pause, host, penonton, chat ringkas). Membuka stream video tetap
+  memakai layar pemutar Kyora yang sudah ada. Tidak ada implementasi dummy.
+
+**Database:** `backend/migrations/20270103_kyora_clan_hall.sql` (terdaftar di `vps/migrasi.sh`,
+digabung ke `sql/penuh-basic.sql`).
+- Tabel `clan_hall_rooms`, `clan_hall_viewers`, `clan_hall_messages`.
+- RPC `kyora_clan_hall_update` (host hanya Leader/Vice, validasi posisi/judul),
+  `kyora_clan_hall_heartbeat`, `kyora_clan_hall_chat_send` (validasi 1–300 karakter + rate limit
+  1 detik).
+
+**API:** modul `backend/server/clan/hall.ts`: `GET /clan/:id/hall`,
+`POST /clan/:id/hall/update`, `POST /clan/:id/hall/heartbeat`, `POST /clan/:id/hall/chat`.
+
+**UI:** `ClanHall.kt` + tombol "Clan Hall" di Beranda: daftar penonton aktif, picker katalog
+(daftar ongoing → daftar episode), state tontonan + posisi tersinkron, kontrol host (play/pause,
+±10 detik, ganti tontonan, tutup room), chat ringkas. Semua state loading/kosong/error/tanpa izin.
+
+**Tes Fase 5:**
+| Tes | Hasil |
+|---|---|
+| PGlite SQL Fase 5 (`test_fase5.mjs`: izin host, update/jeda/posisi/tutup room, heartbeat, chat + rate limit, RLS 3 tabel baru) | 15/15 lulus |
+| `deno test --allow-read backend/server/clan/` | 20/20 lulus |
+| `sql/penuh-basic.sql` pada PGlite DB kosong | Lulus |
+
+**Sisa catatan/risiko Fase 5:**
+- Sinkronisasi berbasis polling (bukan SSE/WebSocket) sehingga latensi posisi ±2 detik dan beban
+  request lebih tinggi; cukup untuk skala clan saat ini, tetapi bisa ditingkatkan bila backend
+  kelak punya kanal realtime.
+- Hall belum menyematkan video player sendiri (state room + kontrol sinkron saja); pemutaran
+  aktual tetap melalui layar pemutar yang sudah ada.
+- Build APK tetap diverifikasi lewat GitHub Actions saat push; tidak ada Android SDK di sandbox.
+
+### Ringkasan seluruh fase (Plan Clan Kyora ≈ Clan Wibuku)
+
+| Fase | Migrasi | Tes SQL PGlite | Status |
+|---|---|---|---|
+| 1 Kelola Clan & Member | `20261230_kyora_clan_kelola.sql` | 25/25 | Selesai, push |
+| 2 Grade + Donasi | `20261231_kyora_clan_grade.sql` | 35/35 | Selesai, push |
+| 3 Gacha + Badge | `20270101_kyora_clan_gacha.sql` | 46/46 | Selesai, push |
+| 4 Identitas + Log + Pengumuman + Onboarding | `20270102_kyora_clan_identitas.sql` | 25/25 | Selesai, push |
+| 5 Clan Hall (nobar) | `20270103_kyora_clan_hall.sql` | 15/15 | Selesai, push |
+
+Total tes SQL PGlite: 146/146 lulus. `deno test` modul Clan: 20/20 lulus. `deno check`: 0 galat.
+`sql/penuh-basic.sql` berhasil diterapkan pada PGlite database kosong. Harness uji sementara berada
+di `/home/user/work/uji-clan/` (di luar repo, tidak di-commit).

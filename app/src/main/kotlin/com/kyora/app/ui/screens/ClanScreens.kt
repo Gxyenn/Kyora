@@ -157,6 +157,7 @@ fun ClanHubScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showIconPreview by remember { mutableStateOf(false) }
     var showKelola by remember { mutableStateOf(false) }
+    var showHall by remember { mutableStateOf(false) }
 
     var myData by remember { mutableStateOf<ClanMeData?>(null) }
     var myLoading by remember { mutableStateOf(true) }
@@ -178,6 +179,15 @@ fun ClanHubScreen(
     if (showIconPreview) {
         BackHandler { showIconPreview = false }
         ClanIconPreviewScreen(onBack = { showIconPreview = false })
+        return
+    }
+    if (showHall && myData?.clan != null) {
+        ClanHallScreen(
+            api = api,
+            clanId = myData.clan.id,
+            isHost = myData.role == "leader" || myData.role == "vice",
+            onBack = { showHall = false },
+        )
         return
     }
 
@@ -266,6 +276,7 @@ fun ClanHubScreen(
                         onOpenClan = { cid -> detailClanId = cid },
                         onJoinedOrChanged = { refreshKey++ },
                         onOpenKelola = { showKelola = true },
+                        onOpenHall = { showHall = true },
                         onOpenCreate = { showCreateDialog = true },
                     )
                     HubTab.CHAT -> {
@@ -361,6 +372,7 @@ private fun ClanBerandaTab(
     onOpenClan: (String) -> Unit,
     onJoinedOrChanged: () -> Unit,
     onOpenKelola: () -> Unit,
+    onOpenHall: () -> Unit,
     onOpenCreate: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -439,6 +451,12 @@ private fun ClanBerandaTab(
                             latar = KyoraAksiIsi,
                             modifier = Modifier.weight(1f),
                             onClick = onOpenKelola,
+                        )
+                        TombolKecil(
+                            label = "Clan Hall",
+                            latar = KyoraSecondary,
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenHall,
                         )
                         if (myData.pendingRequestsCount > 0) {
                             Text(
