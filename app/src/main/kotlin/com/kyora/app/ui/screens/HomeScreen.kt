@@ -205,6 +205,15 @@ fun HomeScreen(
     // Header chat global: pesan terbaru dari room "Obrolan Global" muncul berganti di header.
     // Disegarkan tiap 15 detik — chat baru langsung terlihat di beranda tanpa membuka chat.
     var chatGlobal by remember { mutableStateOf<List<com.kyora.app.data.GlobalMessage>>(emptyList()) }
+    var topClans by remember { mutableStateOf<List<com.kyora.app.data.ClanLeaderboardItem>>(emptyList()) }
+    LaunchedEffect(repo.currentUser?.id) {
+        while (true) {
+            runCatching {
+                com.kyora.app.data.ClanApi(repo.cloud).getLeaderboard("level", "all").getOrDefault(emptyList()).take(3)
+            }.onSuccess { topClans = it }
+            delay(60_000)
+        }
+    }
     LaunchedEffect(repo.currentUser?.id) {
         while (true) {
             runCatching {
@@ -319,6 +328,31 @@ fun HomeScreen(
                     Column {
                         KyoraSearchBar(onClick = onSearch)
                         Spacer(Modifier.height(16.dp))
+                    }
+                }
+            }
+
+            if (topClans.isNotEmpty()) {
+                item {
+                    Reveal("top-clan", delayMs = 45) {
+                        Column(Modifier.padding(bottom = 12.dp)) {
+                            SectionHeader(title = "TOP CLAN")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                topClans.forEachIndexed { idx, c ->
+                                    Row(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(KyoraCard).padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("#${idx + 1}", color = KyoraPrimary, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                        Spacer(Modifier.width(6.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(c.name, color = KyoraForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("Lv.${c.level} · ${c.memberCount} anggota", color = KyoraMutedForeground, fontSize = 9.5.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

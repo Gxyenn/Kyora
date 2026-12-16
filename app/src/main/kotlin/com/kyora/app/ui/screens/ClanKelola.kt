@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.KyoraApplication
 import com.kyora.app.data.ClanApi
+import com.kyora.app.data.ClanActivityItem
+import com.kyora.app.data.ClanIdentityCheck
+import com.kyora.app.data.ClanIdentityReview
 import com.kyora.app.data.ClanInviteCandidate
 import com.kyora.app.data.ClanJoinRequestItem
 import com.kyora.app.data.ClanMeData
@@ -68,9 +71,10 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
 import com.kyora.app.ui.theme.KyoraSuccess
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class SubKelola { TAMPILAN, KEBIJAKAN, MIN_LEVEL, TARGET, PERMINTAAN, ROLE, UNDANG, TRANSFER, TUTORIAL }
+private enum class SubKelola { TAMPILAN, IDENTITAS, BULLETIN, KEBIJAKAN, MIN_LEVEL, TARGET, PERMINTAAN, ROLE, UNDANG, TRANSFER, TUTORIAL }
 
 @Composable
 internal fun KelolaClanSheet(
@@ -95,6 +99,8 @@ internal fun KelolaClanSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Tampilan", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 if (perms.contains("edit_clan")) MenuKelola("Logo & Warna", ClanIcons.CosmeticBadge, "Ganti logo clan") { sub = SubKelola.TAMPILAN }
+                if (perms.contains("edit_clan")) MenuKelola("Ganti Nama & Tag", ClanIcons.RoleMember, "Nama 500 · Tag 300 Kyrstal · cooldown 30 hari") { sub = SubKelola.IDENTITAS }
+                if (perms.contains("post_announcement")) MenuKelola("Papan Pengumuman", ClanIcons.AnnouncementMegaphone, "Satu teks, bisa disematkan di Beranda") { sub = SubKelola.BULLETIN }
                 Text("Keanggotaan", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 if (perms.contains("edit_clan")) MenuKelola("Kebijakan Join", ClanIcons.JoinGate, "Terbuka / Persetujuan / Undangan") { sub = SubKelola.KEBIJAKAN }
                 if (perms.contains("edit_clan")) MenuKelola("Level Minimal", ClanIcons.LevelOrbit, "Syarat level masuk clan") { sub = SubKelola.MIN_LEVEL }
@@ -132,6 +138,8 @@ internal fun KelolaClanSheet(
                 Text(
                     when (sub) {
                         SubKelola.TAMPILAN -> "Logo & Warna"
+                        SubKelola.IDENTITAS -> "Ganti Nama & Tag"
+                        SubKelola.BULLETIN -> "Papan Pengumuman"
                         SubKelola.KEBIJAKAN -> "Kebijakan Join"
                         SubKelola.MIN_LEVEL -> "Level Minimal"
                         SubKelola.TARGET -> "Target Donasi Harian"
@@ -148,6 +156,8 @@ internal fun KelolaClanSheet(
             Spacer(Modifier.height(12.dp))
             when (sub) {
                 SubKelola.TAMPILAN -> KelolaTampilan(api, myData, onChanged)
+                SubKelola.IDENTITAS -> KelolaIdentitas(api, myData, onChanged)
+                SubKelola.BULLETIN -> KelolaBulletin(api, myData, onChanged)
                 SubKelola.KEBIJAKAN -> KelolaKebijakan(api, myData, onChanged)
                 SubKelola.MIN_LEVEL -> KelolaMinLevel(api, myData, onChanged)
                 SubKelola.TARGET -> KelolaTarget(api, myData, onChanged)
@@ -227,6 +237,99 @@ private fun KelolaTampilan(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
             if (!mengunggah) pilihLogo.launch("image/*")
         }
         Text("Banner clan dan identitas lengkap dapat diatur lewat ganti nama/tag di menu identitas.", color = KyoraMutedForeground, fontSize = 11.sp)
+    }
+}
+
+private fun sisaHari(iso: String?): Int {
+    if (iso.isNullOrBlank()) return 0
+    val ms = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull() ?: return 0
+    val diff = ms - System.currentTimeMillis()
+    return if (diff <= 0) 0 else Math.ceil(diff / 86400000.0).toInt()
+}
+
+@Composable
+private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clan = myData.clan ?: return
+    var name by remember(clan.id) { mutableStateOf(clan.name) }
+    var tag by remember(clan.id) { mutableStateOf(clan.tag) }
+    var cek by remember { mutableStateOf<ClanIdentityCheck?>(null) }
+    var memeriksa by remember { mutableStateOf(false) }
+    var reviews by remember { mutableStateOf<List<ClanIdentityReview>>(emptyList()) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(clan.id, reload) {
+        api.getIdentityReviews(clan.id).onSuccess { reviews = it }
+    }
+    LaunchedEffect(name, tag) {
+        val ubahNama = name.trim() != clan.name
+        val ubahTag = tag.trim().uppercase() != clan.tag
+        if (!ubahNama && !ubahTag) { cek = null; return@LaunchedEffect }
+        delay(450)
+        memeriksa = true
+        api.checkIdentity(clan.id, if (ubahNama) name.trim() else "", if (ubahTag) tag.trim() else "")
+            .onSuccess { cek = it }
+        memeriksa = false
+    }
+    val cooldownNama = sisaHari(clan.nameCooldownUntil)
+    val cooldownTag = sisaHari(clan.tagCooldownUntil)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Biaya dari kas clan: nama 500 Kyrstal, tag 300 Kyrstal. Cooldown 30 hari per kolom. Perubahan masuk antrian ditinjau admin.", color = KyoraMutedForeground, fontSize = 11.sp)
+        OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nama Clan (3–24)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (cooldownNama > 0) Text("Nama masih cooldown $cooldownNama hari lagi.", color = KyoraGold, fontSize = 11.sp)
+        if (name.trim() != clan.name && cek != null) {
+            Text(if (cek!!.nameAvailable) "Nama tersedia" else (cek!!.nameReason ?: "Nama tidak tersedia"), color = if (cek!!.nameAvailable) KyoraSuccess else KyoraDestructive, fontSize = 11.sp)
+        }
+        OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (cooldownTag > 0) Text("Tag masih cooldown $cooldownTag hari lagi.", color = KyoraGold, fontSize = 11.sp)
+        if (tag.trim().uppercase() != clan.tag && cek != null) {
+            Text(if (cek!!.tagAvailable) "Tag tersedia" else (cek!!.tagReason ?: "Tag tidak tersedia"), color = if (cek!!.tagAvailable) KyoraSuccess else KyoraDestructive, fontSize = 11.sp)
+        }
+        Text("Status review: nama ${clan.nameReviewStatus}, tag ${clan.tagReviewStatus}", color = KyoraMutedForeground, fontSize = 11.sp)
+        if (memeriksa) Text("Memeriksa ketersediaan...", color = KyoraMutedForeground, fontSize = 10.5.sp)
+        TombolKecil("Simpan Identitas", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+            val namaBaru = name.trim().takeIf { it != clan.name }
+            val tagBaru = tag.trim().uppercase().takeIf { it != clan.tag }
+            if (namaBaru == null && tagBaru == null) return@TombolKecil
+            scope.launch {
+                api.changeIdentity(clan.id, namaBaru, tagBaru)
+                    .onSuccess { Toast.makeText(ctx, "Identitas clan diperbarui & masuk review", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
+                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+            }
+        }
+        if (reviews.isNotEmpty()) {
+            Text("Antrian Review", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            reviews.take(5).forEach { r ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard).padding(10.dp)) {
+                    Text("${if (r.kind == "name") "Nama" else "Tag"}: ${r.oldValue} → ${r.newValue}", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${r.status} · ${r.costKyrstal} Kyrstal · ${waktuRelatifIso(r.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KelolaBulletin(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clan = myData.clan ?: return
+    var teks by remember(clan.id, clan.bulletinText) { mutableStateOf(clan.bulletinText) }
+    var pinned by remember(clan.id, clan.bulletinPinned) { mutableStateOf(clan.bulletinPinned) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Satu teks pengumuman untuk seluruh clan. Officer ke atas bisa mengubahnya.", color = KyoraMutedForeground, fontSize = 11.5.sp)
+        OutlinedTextField(value = teks, onValueChange = { if (it.length <= 1000) teks = it }, label = { Text("Isi papan pengumuman (maks 1000)") }, colors = clanFieldColors(), modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().kyoraClickable { pinned = !pinned }) {
+            Checkbox(checked = pinned, onCheckedChange = { pinned = it })
+            Text("Sematkan di Beranda", color = KyoraForeground, fontSize = 12.sp)
+        }
+        TombolKecil("Simpan Papan Pengumuman", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+            scope.launch {
+                api.setBulletin(clan.id, teks.trim(), pinned)
+                    .onSuccess { Toast.makeText(ctx, "Papan pengumuman disimpan", Toast.LENGTH_SHORT).show(); onChanged() }
+                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 }
 
@@ -731,5 +834,50 @@ internal fun ClanAnggotaTab(
             dismissButton = { TextButton(onClick = { konfirmasi = null }) { Text("Batal") } },
             bahaya = true,
         )
+    }
+}
+
+
+@Composable
+internal fun ActivityLogPanel(api: ClanApi, clanId: String) {
+    var category by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var items by remember { mutableStateOf<List<ClanActivityItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(clanId, category, query, reload) {
+        loading = true
+        error = null
+        api.getActivity(clanId, "", category, query.trim())
+            .onSuccess { items = it; loading = false }
+            .onFailure { error = it.message ?: "Gagal memuat log."; loading = false }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("" to "Semua", "ekonomi" to "Ekonomi", "member" to "Member", "pengaturan" to "Pengaturan").forEach { (k, label) ->
+                ChipPilih(label, category == k) { category = k }
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Cari pelaku atau target...", color = KyoraMutedForeground, fontSize = 12.sp) },
+            singleLine = true,
+            colors = clanFieldColors(),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        when {
+            loading -> Text("Memuat log...", color = KyoraMutedForeground, fontSize = 12.sp)
+            error != null -> Text(error ?: "Gagal", color = KyoraDestructive, fontSize = 12.sp)
+            items.isEmpty() -> Text("Belum ada aktivitas yang cocok.", color = KyoraMutedForeground, fontSize = 12.sp)
+            else -> items.forEach { a ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard).padding(10.dp)) {
+                    Text("${labelAktivitas(a.actionType)} · ${a.summary}", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${a.actorName ?: "Sistem"} · ${waktuRelatifIso(a.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                }
+            }
+        }
     }
 }

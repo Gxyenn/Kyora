@@ -55,6 +55,16 @@ function bentukClan(c: any, memberCount: number) {
     created_by: c.created_by ? String(c.created_by) : null,
     created_at: String(c.created_at),
     updated_at: String(c.updated_at),
+    name_review_status: String(c.name_review_status ?? "none"),
+    tag_review_status: String(c.tag_review_status ?? "none"),
+    name_changed_at: c.name_changed_at ? String(c.name_changed_at) : null,
+    tag_changed_at: c.tag_changed_at ? String(c.tag_changed_at) : null,
+    name_cooldown_until: c.name_changed_at ? new Date(Date.parse(String(c.name_changed_at)) + 30 * 86400_000).toISOString() : null,
+    tag_cooldown_until: c.tag_changed_at ? new Date(Date.parse(String(c.tag_changed_at)) + 30 * 86400_000).toISOString() : null,
+    bulletin_text: String(c.bulletin_text ?? ""),
+    bulletin_pinned: c.bulletin_pinned === true,
+    bulletin_updated_by: c.bulletin_updated_by ? String(c.bulletin_updated_by) : null,
+    bulletin_updated_at: c.bulletin_updated_at ? String(c.bulletin_updated_at) : null,
   };
 }
 

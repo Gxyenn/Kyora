@@ -21,6 +21,32 @@ data class ClanSummary(
     val joinPolicy: String = "open",
     /** Target donasi harian leader dalam persen klaim harian (0–100). */
     val dailyTargetPct: Int = 0,
+    val nameReviewStatus: String = "none",
+    val tagReviewStatus: String = "none",
+    val nameChangedAt: String? = null,
+    val tagChangedAt: String? = null,
+    val nameCooldownUntil: String? = null,
+    val tagCooldownUntil: String? = null,
+    val bulletinText: String = "",
+    val bulletinPinned: Boolean = false,
+    val bulletinUpdatedAt: String? = null,
+)
+
+data class ClanIdentityCheck(
+    val nameAvailable: Boolean,
+    val tagAvailable: Boolean,
+    val nameReason: String?,
+    val tagReason: String?,
+)
+
+data class ClanIdentityReview(
+    val id: String,
+    val kind: String,
+    val oldValue: String,
+    val newValue: String,
+    val status: String,
+    val costKyrstal: Long,
+    val createdAt: String,
 )
 
 data class ClanSettings(
@@ -286,6 +312,7 @@ data class ClanActivityItem(
     val actorName: String?,
     val summary: String,
     val createdAt: String,
+    val category: String = "umum",
 )
 
 data class PagedList<T>(val items: List<T>, val nextCursor: String?)
@@ -313,6 +340,15 @@ class ClanApi(private val cloud: KyoraCloud) {
             else -> "open"
         }),
         dailyTargetPct = o.optInt("daily_target_pct", 0),
+        nameReviewStatus = o.optString("name_review_status", "none"),
+        tagReviewStatus = o.optString("tag_review_status", "none"),
+        nameChangedAt = o.optStringOrNull("name_changed_at"),
+        tagChangedAt = o.optStringOrNull("tag_changed_at"),
+        nameCooldownUntil = o.optStringOrNull("name_cooldown_until"),
+        tagCooldownUntil = o.optStringOrNull("tag_cooldown_until"),
+        bulletinText = o.optString("bulletin_text", ""),
+        bulletinPinned = o.optBoolean("bulletin_pinned", false),
+        bulletinUpdatedAt = o.optStringOrNull("bulletin_updated_at"),
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? =
@@ -920,8 +956,18 @@ class ClanApi(private val cloud: KyoraCloud) {
         Unit
     }
 
-    suspend fun getActivity(clanId: String, actionType: String = ""): Result<List<ClanActivityItem>> = runCatching {
-        val qs = if (actionType.isNotBlank()) "?limit=30&action_type=${enc(actionType)}" else "?limit=30"
+    suspend fun getActivity(
+        clanId: String,
+        actionType: String = "",
+        category: String = "",
+        query: String = "",
+    ): Result<List<ClanActivityItem>> = runCatching {
+        val qs = buildString {
+            append("?limit=30")
+            if (actionType.isNotBlank()) append("&action_type=${enc(actionType)}")
+            if (category.isNotBlank()) append("&category=${enc(category)}")
+            if (query.isNotBlank()) append("&q=${enc(query)}")
+        }
         val data = cloud.clanCall("GET", "/clan/$clanId/activity$qs").getJSONObject("data")
         val arr = data.optJSONArray("items") ?: JSONArray()
         (0 until arr.length()).map {
@@ -932,7 +978,53 @@ class ClanApi(private val cloud: KyoraCloud) {
                 actorName = o.optStringOrNull("actor_name"),
                 summary = o.optString("summary"),
                 createdAt = o.optString("created_at"),
+                category = o.optString("category", "umum"),
             )
         }
+    }
+
+    suspend fun checkIdentity(clanId: String?, name: String, tag: String): Result<ClanIdentityCheck> = runCatching {
+        val qs = buildString {
+            append("?name=${enc(name)}&tag=${enc(tag)}")
+            if (!clanId.isNullOrBlank()) append("&clan_id=${enc(clanId)}")
+        }
+        val d = cloud.clanCall("GET", "/clan/identity/check$qs").getJSONObject("data")
+        ClanIdentityCheck(
+            nameAvailable = d.optBoolean("name_available", true),
+            tagAvailable = d.optBoolean("tag_available", true),
+            nameReason = d.optStringOrNull("name_reason"),
+            tagReason = d.optStringOrNull("tag_reason"),
+        )
+    }
+
+    suspend fun changeIdentity(clanId: String, name: String? = null, tag: String? = null): Result<ClanSummary> = runCatching {
+        val body = JSONObject()
+        if (name != null) body.put("name", name)
+        if (tag != null) body.put("tag", tag)
+        cloud.clanCall("POST", "/clan/$clanId/identity", body)
+        val data = cloud.clanCall("GET", "/clan/$clanId").getJSONObject("data")
+        parseClan(data.getJSONObject("clan"))
+    }
+
+    suspend fun getIdentityReviews(clanId: String): Result<List<ClanIdentityReview>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/identity/reviews").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanIdentityReview(
+                id = o.optString("id"),
+                kind = o.optString("kind"),
+                oldValue = o.optString("old_value"),
+                newValue = o.optString("new_value"),
+                status = o.optString("status"),
+                costKyrstal = o.optLong("cost_kyrstal"),
+                createdAt = o.optString("created_at"),
+            )
+        }
+    }
+
+    suspend fun setBulletin(clanId: String, text: String, pinned: Boolean): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/bulletin", JSONObject().put("text", text).put("pinned", pinned))
+        Unit
     }
 }

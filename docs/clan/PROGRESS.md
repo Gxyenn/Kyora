@@ -167,3 +167,34 @@ kartu progres tier + sheet "Bentuk Badge Clan" di Beranda; ikon vektor bentuk ba
 Catatan: hasil gacha acak memakai `random()` Postgres; determinisme rate/pity diuji lewat fungsi
 murni `kyora_clan_gacha_rarity` dan `kyora_clan_gacha_guarantee`, sedangkan alur pull diuji dengan
 mengatur counter pity di data uji.
+
+### Fase 4 — Identitas + Log + Pengumuman + Onboarding (SELESAI)
+
+**Database:** `backend/migrations/20270102_kyora_clan_identitas.sql` (terdaftar di `vps/migrasi.sh`,
+digabung ke `sql/penuh-basic.sql`).
+- Kolom identitas: `name_changed_at`, `tag_changed_at`, `name_review_status`,
+  `tag_review_status`, `bulletin_text`, `bulletin_pinned`, `bulletin_updated_by/at`.
+- Tabel `clan_identity_reviews` (antrian review flag).
+- Kolom `clan_activity.category` (`umum/ekonomi/member/pengaturan`) + backfill + trigger
+  request (`request_created/approved/rejected`) dan log `member_kicked`.
+- RPC `kyora_clan_identity_check` (ketersediaan live), `kyora_clan_change_identity` (nama 500,
+  tag 300 dari kas, cooldown 30 hari per kolom, cek unik, review pending, ledger
+  `identity_change`), `kyora_clan_review_identity` (khusus admin/developer),
+  `kyora_clan_set_bulletin` (officer+).
+
+**API:** modul `backend/server/clan/identity.ts`: `GET /clan/identity/check`,
+`POST /clan/:id/identity`, `GET /clan/:id/identity/reviews`,
+`POST /clan/identity/reviews/:id/review`, `POST /clan/:id/bulletin`. `GET /clan/:id/activity`
+mendukung `category` dan `q` (cari pelaku/target).
+
+**UI:** menu Kelola Clan "Ganti Nama & Tag" (cek ketersediaan live, biaya, cooldown, status
+review) dan "Papan Pengumuman" (teks + pin); kartu papan pengumuman di Beranda; panel Log
+Aktivitas dengan kategori Semua/Ekonomi/Member/Pengaturan + pencarian + label Indonesia;
+onboarding "Belum punya clan" (fitur, 3 langkah, pager); seksi TOP CLAN 3 teratas di Home utama.
+
+**Tes Fase 4:**
+| Tes | Hasil |
+|---|---|
+| PGlite SQL Fase 4 (`test_fase4.mjs`: ketersediaan, biaya+cooldown 30 hari, review admin, bulletin, kategori log & trigger request/kick) | 25/25 lulus |
+| `deno test --allow-read backend/server/clan/` | 19/19 lulus |
+| `sql/penuh-basic.sql` pada PGlite DB kosong | Lulus |

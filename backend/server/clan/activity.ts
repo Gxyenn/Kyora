@@ -35,11 +35,34 @@ export const penanganActivity: PenanganRute = async (k: KonteksClan) => {
       const limit = parseLimit(q, 20, 50);
       const cursor = decodeCursor(q.get("cursor"));
       const actionType = (q.get("action_type") ?? "").trim();
+      const category = (q.get("category") ?? "").trim();
+      const search = (q.get("q") ?? "").trim();
 
       let filter = `clan_id=eq.${enc(clanId)}`;
       if (actionType) {
         if (!ACTION_TYPE_RE.test(actionType)) throw tidakValid("Filter action_type tidak valid.");
         filter += `&action_type=eq.${enc(actionType)}`;
+      }
+      if (category) {
+        if (!["umum", "ekonomi", "member", "pengaturan"].includes(category)) {
+          throw tidakValid("Kategori aktivitas tidak valid.");
+        }
+        filter += `&category=eq.${enc(category)}`;
+      }
+      if (search) {
+        const aman = search.replace(/[(),*]/g, "").slice(0, 60);
+        if (aman) {
+          const users = await deps.rows(
+            `users?select=id&or=(name.ilike.*${enc(aman)}*,username.ilike.*${enc(aman)}*)&limit=50`,
+          );
+          // deno-lint-ignore no-explicit-any
+          const ids = users.map((u: any) => String(u.id)).filter(Boolean);
+          if (ids.length) {
+            filter += `&or=(summary.ilike.*${enc(aman)}*,actor_id.in.(${ids.map(enc).join(",")}),target_id.in.(${ids.map(enc).join(",")}))`;
+          } else {
+            filter += `&summary=ilike.*${enc(aman)}*`;
+          }
+        }
       }
       if (cursor) {
         filter += `&or=(created_at.lt.${enc(cursor.t)},and(created_at.eq.${enc(cursor.t)},id.lt.${enc(cursor.id)}))`;
@@ -60,6 +83,7 @@ export const penanganActivity: PenanganRute = async (k: KonteksClan) => {
         return {
           id: String(a.id),
           action_type: String(a.action_type),
+          category: String(a.category ?? "umum"),
           actor_id: a.actor_id ? String(a.actor_id) : null,
           actor_name: u ? String(u.name ?? "") : null,
           actor_avatar: u ? String(u.avatar_url ?? "") : "",

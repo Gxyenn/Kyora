@@ -435,8 +435,7 @@ internal fun ClanSettingsTab(
                             )
                         }
                     }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Clan") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Ganti nama/tag clan lewat menu Kelola Clan > Ganti Nama & Tag (biaya dari kas + cooldown 30 hari).", color = KyoraMutedForeground, fontSize = 11.sp)
                     OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = clanFieldColors(), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = minLevel, onValueChange = { minLevel = it.filter(Char::isDigit).take(5) }, label = { Text("Syarat Level minimal (wajib, 1 = bebas)") }, colors = clanFieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -467,7 +466,7 @@ internal fun ClanSettingsTab(
                             .background(KyoraAksiIsi)
                             .kyoraClickable {
                                 scope.launch {
-                                    api.updateClan(clan.id, name = name, tag = tag, description = desc, membershipType = memType, minLevel = (minLevel.toIntOrNull() ?: 1).coerceIn(1, 99999))
+                                    api.updateClan(clan.id, description = desc, membershipType = memType, minLevel = (minLevel.toIntOrNull() ?: 1).coerceIn(1, 99999))
                                         .onSuccess { Toast.makeText(ctx, "Profil clan diperbarui", Toast.LENGTH_SHORT).show(); onUpdated() }
                                         .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menyimpan", Toast.LENGTH_LONG).show() }
                                 }

@@ -531,6 +531,23 @@ private fun ClanBerandaTab(
                     }
                 }
             }
+            if (myData?.clan?.bulletinText?.isNotBlank() == true) {
+                val b = myData.clan
+                item {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                            .background(if (b.bulletinPinned) KyoraPrimary.copy(alpha = 0.14f) else KyoraCard).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(ClanIcons.AnnouncementMegaphone, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (b.bulletinPinned) "Pengumuman Disematkan" else "Papan Pengumuman", color = KyoraPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(b.bulletinText, color = KyoraForeground, fontSize = 12.5.sp)
+                    }
+                }
+            }
             if (notifs.isNotEmpty()) {
                 item {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -912,6 +929,7 @@ internal fun ClanDetailView(
                     if (isMyClan) {
                         add(Triple(PanelClan.WALLET, "Wallet", ClanIcons.WalletHex))
                         add(Triple(PanelClan.ITEM, "Gacha", ClanIcons.CosmeticBadge))
+                        add(Triple(PanelClan.LOG, "Log", ClanIcons.ActivityPulse))
                     }
                     if (perms.any { it == "edit_clan" || it == "review_requests" || it == "invite_member" }) {
                         add(Triple(PanelClan.PENGATURAN, "Atur", ClanIcons.LevelOrbit))
@@ -1053,6 +1071,10 @@ internal fun ClanDetailView(
                                         walletBalance = p.wallet.balance,
                                         onChanged = { reloadKey++; onChanged() },
                                     )
+                                }
+                                PanelClan.LOG -> {
+                                    SheetHeader("Log Aktivitas", icon = ClanIcons.ActivityPulse)
+                                    ActivityLogPanel(api, clanId)
                                 }
                                 PanelClan.PENGATURAN -> Unit
                             }
@@ -1254,7 +1276,7 @@ private fun CreateClanDialog(
 }
 
 /** Panel detail yang dibuka dari tombol menu di halaman detail clan. */
-private enum class PanelClan { ANGGOTA, INFO, WALLET, ITEM, PENGATURAN }
+private enum class PanelClan { ANGGOTA, INFO, WALLET, ITEM, LOG, PENGATURAN }
 
 
 /** Angka Romawi untuk label Grade I..XXX. */

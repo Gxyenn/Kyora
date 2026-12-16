@@ -433,3 +433,104 @@ Deno.test("Fase 3: katalog gacha publik, info gacha butuh anggota, dan tier badg
   assertEquals(nextBadgeLevel(1), 10);
   assertEquals(nextBadgeLevel(50), null);
 });
+
+Deno.test("Fase 4: identitas check, ganti nama/tag, dan bulletin", async () => {
+  const rCheck = await tanganiRuteClan({
+    req: new Request("http://x/clan/identity/check?name=Baru&tag=BR"),
+    path: "/clan/identity/check",
+    method: "GET",
+    q: new URL("http://x/clan/identity/check?name=Baru&tag=BR").searchParams,
+    deps: buatDeps({
+      rpcFn: (name, p) => {
+        assertEquals(name, "kyora_clan_identity_check");
+        assertEquals(p.p_name, "Baru");
+        assertEquals(p.p_tag, "BR");
+        return Promise.resolve({ ok: true, name_available: true, tag_available: false, tag_reason: "Tag clan sudah dipakai." });
+      },
+    }),
+  });
+  assert(rCheck !== null);
+  assertEquals(rCheck.status, 200);
+  const c = await rCheck.json();
+  assertEquals(c.data.name_available, true);
+  assertEquals(c.data.tag_available, false);
+
+  const rBad = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/identity", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { name: "AB" },
+  })));
+  assert(rBad !== null);
+  assertEquals(rBad.status, 400);
+
+  let payload: Record<string, unknown> = {};
+  const rChange = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/identity", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { name: "Nama Baru", tag: "NB1" },
+    rpcFn: (name, p) => {
+      assertEquals(name, "kyora_clan_change_identity");
+      payload = p;
+      return Promise.resolve({ ok: true, name: "Nama Baru", tag: "NB1", cost_total: 800, balance_after: 200 });
+    },
+  })));
+  assert(rChange !== null);
+  assertEquals(rChange.status, 200);
+  assertEquals(payload.p_name, "Nama Baru");
+  assertEquals(payload.p_tag, "NB1");
+
+  let bulletinPayload: Record<string, unknown> = {};
+  const rBul = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/bulletin", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { text: "Halo <b>semua</b>", pinned: true },
+    rpcFn: (name, p) => {
+      assertEquals(name, "kyora_clan_set_bulletin");
+      bulletinPayload = p;
+      return Promise.resolve({ ok: true, bulletin_text: "Halo semua", bulletin_pinned: true });
+    },
+  })));
+  assert(rBul !== null);
+  assertEquals(rBul.status, 200);
+  assertEquals(bulletinPayload.p_text, "Halo semua");
+  assertEquals(bulletinPayload.p_pinned, true);
+});
+
+Deno.test("Fase 4: log aktivitas mendukung kategori dan pencarian pelaku/target", async () => {
+  const pathDipakai: string[] = [];
+  const deps = buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      pathDipakai.push(p);
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]);
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ role: "member" }]);
+      if (p.startsWith("users?")) return Promise.resolve([{ id: "u2" }]);
+      if (p.startsWith("clan_activity?")) return Promise.resolve([{
+        id: "a1", action_type: "wallet_donation", category: "ekonomi", actor_id: "u2",
+        target_id: "x", summary: "Berdonasi", metadata: {}, created_at: "2026-12-16T00:00:00Z",
+      }]);
+      return Promise.resolve([]);
+    },
+  });
+  const r = await tanganiRuteClan({
+    req: new Request("http://x/clan/00000000-0000-0000-0000-000000000001/activity?category=ekonomi&q=u2"),
+    path: "/clan/00000000-0000-0000-0000-000000000001/activity",
+    method: "GET",
+    q: new URL("http://x/clan/00000000-0000-0000-0000-000000000001/activity?category=ekonomi&q=u2").searchParams,
+    deps,
+  });
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  const json = await r.json();
+  assertEquals(json.data.items[0].category, "ekonomi");
+  const actPath = pathDipakai.find((p) => p.startsWith("clan_activity?")) ?? "";
+  assert(actPath.includes("category=eq.ekonomi"), actPath);
+  assert(actPath.includes("actor_id.in.(u2)"), actPath);
+
+  const rBad = await tanganiRuteClan({
+    req: new Request("http://x/clan/00000000-0000-0000-0000-000000000001/activity?category=ngawur"),
+    path: "/clan/00000000-0000-0000-0000-000000000001/activity",
+    method: "GET",
+    q: new URL("http://x/clan/00000000-0000-0000-0000-000000000001/activity?category=ngawur").searchParams,
+    deps,
+  });
+  assert(rBad !== null);
+  assertEquals(rBad.status, 400);
+});

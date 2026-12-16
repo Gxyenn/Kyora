@@ -8,6 +8,7 @@ import { penanganActivity } from "./activity.ts";
 import { penanganChat } from "./chat.ts";
 import { penanganClan } from "./clan.ts";
 import { penanganGacha } from "./gacha.ts";
+import { penanganIdentitas } from "./identity.ts";
 import { penanganKosmetik } from "./kosmetik.ts";
 import { penanganLeaderboard } from "./leaderboard.ts";
 import { penanganMembership } from "./membership.ts";
@@ -25,6 +26,7 @@ const PENANGAN: PenanganRute[] = [
   penanganLeaderboard,
   penanganKosmetik,
   penanganGacha,
+  penanganIdentitas,
   penanganChat,
   penanganActivity,
   penanganClan,
