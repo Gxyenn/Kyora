@@ -980,6 +980,11 @@ private fun CreateClanDialog(
                 OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nama Clan (3–24)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 OutlinedTextField(value = tag, onValueChange = { tag = it.uppercase().take(5) }, label = { Text("Tag (2–5 huruf/angka)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true)
                 OutlinedTextField(value = desc, onValueChange = { desc = it.take(300) }, label = { Text("Deskripsi") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp))
+                Text(
+                    "Syarat membuat clan: Level 20 dan 1.000 Kyrstal (dipotong saat clan dibuat). Setelah keluar atau di-kick, ada jeda 24 jam sebelum bisa bergabung lagi.",
+                    color = KyoraMutedForeground,
+                    fontSize = 11.sp,
+                )
                 OutlinedTextField(
                     value = minLevel,
                     onValueChange = { minLevel = it.filter(Char::isDigit).take(5) },

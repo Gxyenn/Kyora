@@ -935,7 +935,7 @@ private fun CommentItem(
                         .clickable { onOpenProfile() },
                 ) {
                     UserNameWithRole(
-                        name = comment.author.displayName,
+                        name = comment.author.namaDenganClan,
                         role = comment.author.role,
                         // Label kustom apa adanya; lencana DEVELOPER khusus pemilik asli.
                         tag = comment.author.tag,

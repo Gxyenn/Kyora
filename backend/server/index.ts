@@ -4452,6 +4452,32 @@ function proksikanGambar(body: string): string {
 
 /* ------------------------------------------------------------------------------ komentar ---- */
 
+/* ------------------------------------------------------------------------ tag clan ---- */
+// Peta user_id -> [TAG] clan, disegarkan paling sering sekali per 60 detik (dua query kecil),
+// supaya pembentuk author komentar & chat global tetap sinkron dan tidak perlu join per baris.
+let tagClanPeta = new Map<string, string>();
+let tagClanKadaluarsa = 0;
+async function segarkanTagClan(): Promise<void> {
+  if (Date.now() < tagClanKadaluarsa) return;
+  tagClanKadaluarsa = Date.now() + 60_000;
+  try {
+    const [anggota, clans] = await Promise.all([
+      rows("clan_members?select=user_id,clan_id&limit=20000"),
+      rows("clans?select=id,tag&status=eq.active&limit=5000"),
+    ]);
+    const tagClan = new Map<string, string>(clans.map((c: any) => [String(c.id), String(c.tag ?? "")]));
+    const peta = new Map<string, string>();
+    for (const m of anggota as any[]) {
+      const t = tagClan.get(String(m.clan_id));
+      if (t) peta.set(String(m.user_id), t);
+    }
+    tagClanPeta = peta;
+  } catch {
+    tagClanKadaluarsa = Date.now() + 10_000; // gagal: coba lagi sebentar lagi, pakai peta lama
+  }
+}
+const tagClanDari = (userId: unknown): string => tagClanPeta.get(String(userId ?? "")) ?? "";
+
 // deno-lint-ignore no-explicit-any
 const mapComment = (r: any) => ({
   id: r.id,
@@ -4480,6 +4506,7 @@ const mapComment = (r: any) => ({
     leader_level_rank: Number(r.author?.leader_level_rank) || 0, premium_aktif: premiumAktifDari(r.author?.premium_until), premium_tag_style: r.author?.premium_tag_style ?? "",
     leader_donor_rank: Number(r.author?.leader_donor_rank) || 0, leader_giveaway_rank: Number(r.author?.leader_giveaway_rank) || 0,
     is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
+    clan_tag: tagClanDari(r.author?.id),
   },
   likes: 0,
   liked: false,
@@ -5181,6 +5208,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
     await siapkanSkemaSync().catch(() => {});
     await siapkanSkemaTeman().catch(() => {});
+    if (method === "GET") await segarkanTagClan();
 
     // Clan: modul sendiri di ./clan/. Mengembalikan null untuk rute yang bukan miliknya, jadi rute
     // lain di bawah tidak terpengaruh.
@@ -8094,6 +8122,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           leader_donor_rank: Number(r.author?.leader_donor_rank) || 0, leader_giveaway_rank: Number(r.author?.leader_giveaway_rank) || 0,
           online: sedangOnline(r.author?.last_seen_at),
           is_owner: OWNER_EMAILS.has(String(r.author?.email ?? "").trim().toLowerCase()),
+          clan_tag: tagClanDari(r.author?.id ?? r.user_id),
         },
       };
     };

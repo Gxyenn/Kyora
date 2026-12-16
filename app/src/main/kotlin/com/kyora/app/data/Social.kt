@@ -214,9 +214,14 @@ data class CommentAuthor(
     val donorRank: Int = 0,
     /** Peringkat Leaderboard Giveaway (1..3, 0 = bukan top 3). */
     val giveawayRank: Int = 0,
+    /** [TAG] clan penulis (kosong bila belum punya clan). */
+    val clanTag: String = "",
 ) {
     /** Nama tampilan: username menang atas nama Google. */
     val displayName: String get() = username.takeIf { it.isNotBlank() } ?: name.ifBlank { "Pengguna" }
+
+    /** Nama untuk ruang publik (komentar, chat global): `[TAG] nama` bila punya clan. */
+    val namaDenganClan: String get() = if (clanTag.isNotBlank()) "[$clanTag] $displayName" else displayName
 }
 
 /**
@@ -386,6 +391,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         levelRank = o.optInt("leader_level_rank", 0),
         donorRank = o.optInt("leader_donor_rank", 0),
         giveawayRank = o.optInt("leader_giveaway_rank", 0),
+        clanTag = o.optString("clan_tag"),
     )
 }
 
