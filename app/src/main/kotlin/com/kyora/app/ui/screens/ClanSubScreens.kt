@@ -2,6 +2,15 @@ package com.kyora.app.ui.screens
 
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.kyora.app.KyoraApplication
+import com.kyora.app.data.ClanMeData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -53,6 +62,7 @@ import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.RuangBawah
 import com.kyora.app.ui.components.ShimmerBox
 import com.kyora.app.ui.components.UserAvatar
+import com.kyora.app.ui.components.latarUtama
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
@@ -147,6 +157,33 @@ internal fun ClanStateCard(
     }
 }
 
+/** Chat Clan layar penuh — dibuka dari halaman Chat. */
+@Composable
+internal fun ClanChatLayar(data: ClanMeData, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
+    val clan = data.clan ?: return
+    val api = remember { ClanApi(KyoraApplication.repo.cloud) }
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().latarUtama()) {
+        com.kyora.app.ui.components.KyoraPageTitle(
+            title = clan.name,
+            subtitle = "Chat Clan",
+            onBack = onBack,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            ringkas = true,
+        )
+        Box(Modifier.weight(1f)) {
+            ClanChatTab(
+                api = api,
+                clanId = clan.id,
+                isMember = true,
+                canModerate = data.permissions.contains("moderate_chat"),
+                onOpenProfile = onOpenProfile,
+            )
+        }
+        Spacer(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)))
+    }
+}
+
 /** Layar Clan Chat dengan polling 3,5 detik, status online, dan moderasi. */
 @Composable
 internal fun ClanChatTab(
@@ -235,31 +272,39 @@ internal fun ClanChatTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(messages, key = { it.id }) { m ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(KyoraCard)
-                                .padding(12.dp),
+                        val sendiri = m.userId == KyoraApplication.repo.currentUser?.id
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (sendiri) Arrangement.End else Arrangement.Start,
+                            verticalAlignment = Alignment.Bottom,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!sendiri) {
                                 Box(Modifier.kyoraClickable { onOpenProfile(m.userId) }) {
-                                    UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 28.dp)
+                                    UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 30.dp)
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Text(m.name, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(6.dp))
-                                RoleBadgeChip(m.role)
-                                if (m.online) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(Modifier.size(7.dp).clip(CircleShape).background(KyoraSuccess))
+                            }
+                            Column(
+                                Modifier
+                                    .widthIn(max = 280.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (sendiri) KyoraAksiIsi else KyoraCard)
+                                    .padding(horizontal = 13.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (!sendiri) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(m.name, color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Spacer(Modifier.width(6.dp))
+                                        RoleBadgeChip(m.role)
+                                    }
                                 }
-                                Spacer(Modifier.weight(1f))
+                                Text(m.body, color = if (sendiri) Color.White else KyoraForeground, fontSize = 13.5.sp)
                                 if (canModerate) {
                                     Text(
                                         "Hapus",
-                                        color = KyoraDestructive,
-                                        fontSize = 11.sp,
+                                        color = if (sendiri) Color.White.copy(alpha = 0.7f) else KyoraDestructive,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.kyoraClickable {
                                             scope.launch {
@@ -270,8 +315,6 @@ internal fun ClanChatTab(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(m.body, color = KyoraForeground.copy(alpha = 0.92f), fontSize = 13.5.sp)
                         }
                     }
                 }

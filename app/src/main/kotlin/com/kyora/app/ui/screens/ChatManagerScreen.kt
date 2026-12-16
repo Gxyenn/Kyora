@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,6 +147,12 @@ fun ChatManagerScreen(
     var sibuk by remember { mutableStateOf(threads.isEmpty()) }
     var galat by remember { mutableStateOf<String?>(null) }
     var tampilPengaturan by remember { mutableStateOf(false) }
+    // Chat Clan muncul otomatis di bawah Chat Global bila pengguna sudah bergabung ke clan.
+    var clanSaya by remember { mutableStateOf<com.kyora.app.data.ClanMeData?>(null) }
+    var bukaChatClan by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(aku?.id) {
+        if (aku != null) com.kyora.app.data.ClanApi(repo.cloud).getMyClan().onSuccess { clanSaya = it }
+    }
     // Kontak Developer selalu ada di paling atas, meski percakapannya belum pernah dimulai.
     var developer by remember { mutableStateOf(repo.cloud.cacheKontakDeveloper) }
     // Developer/admin melihat semua masukan di percakapan System, bukan sebagai DM.
@@ -244,6 +251,12 @@ fun ChatManagerScreen(
     fun cariSekarang() {
         kueriCari = query.trim()
         papanKetik?.hide()
+    }
+
+    val dataClan = clanSaya
+    if (bukaChatClan && dataClan?.clan != null) {
+        ClanChatLayar(data = dataClan, onBack = { bukaChatClan = false }, onOpenProfile = { onOpenProfile?.invoke(it) })
+        return
     }
 
     Column(
@@ -538,6 +551,9 @@ fun ChatManagerScreen(
                 items(rooms, key = { it.id }) { room ->
                     BarisRoom(room = room, onClick = { onOpenGlobal(room.id) })
                 }
+                clanSaya?.clan?.let { clan ->
+                    item(key = "chat-clan") { BarisChatClan(clan) { bukaChatClan = true } }
+                }
 
                 item { Spacer(Modifier.height(14.dp)) }
 
@@ -731,6 +747,28 @@ private fun SectionLabel(text: String) {
 
 /** Satu baris orang: avatar, nama (dengan centang admin), label, dan cuplikan pesan terakhir. */
 /** Baris tetap **System** di Chat Manager — pintu masuk daftar masukan pengguna. */
+@Composable
+private fun BarisChatClan(clan: com.kyora.app.data.ClanSummary, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(KyoraCard)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EmblemClan(clan.logoUrl, clan.tag, warnaClan(clan.id), 50.dp)
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(clan.name, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("Chat Clan · ${clan.memberCount} anggota", color = KyoraMutedForeground, fontSize = 10.5.sp)
+        }
+        Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(15.dp))
+    }
+}
+
 @Composable
 private fun BarisSystem(unread: Int, onClick: () -> Unit) {
     Row(
