@@ -1186,6 +1186,7 @@ class KyoraCloud {
         token: String,
         enabled: Boolean,
         replyPush: Boolean = true,
+        deviceId: String = "",
     ): Result<Unit> = runCatching {
         call(
             "POST",
@@ -1194,7 +1195,8 @@ class KyoraCloud {
                 .put("token", token)
                 .put("enabled", enabled)
                 .put("reply", replyPush)
-                .put("platform", "android"),
+                .put("platform", "android")
+                .put("device_id", deviceId),
         )
         Unit
     }

@@ -619,10 +619,31 @@ class KyoraRepo(context: Context) {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    /** Id fisik perangkat, dipakai server untuk mengganti token lama saat FCM merotasi token. */
+    private fun idPerangkat(): String = runCatching {
+        android.provider.Settings.Secure.getString(
+            appContext.contentResolver,
+            android.provider.Settings.Secure.ANDROID_ID,
+        ).orEmpty()
+    }.getOrDefault("")
+
+    /**
+     * Daftarkan token aktif dan lepaskan token lama perangkat ini bila pernah berubah.
+     * Mencegah server mengirim event yang sama dua kali ke token lama + token baru.
+     */
+    private suspend fun daftarkanTokenAman(token: String, aktif: Boolean) {
+        val lama = prefs.getString(KEY_PUSH_TOKEN, "").orEmpty()
+        if (lama.isNotBlank() && lama != token) {
+            runCatching { cloud.unregisterDevice(lama) }
+        }
+        runCatching { cloud.registerDevice(token, aktif, aktif, idPerangkat()) }
+        prefs.edit().putString(KEY_PUSH_TOKEN, token).apply()
+    }
+
     /** Daftarkan token perangkat ini (dipakai juga saat Firebase merotasi token). */
     suspend fun daftarkanTokenPerangkat(token: String) {
         if (!isSignedIn || token.isBlank()) return
-        runCatching { cloud.registerDevice(token, notif, notif) }
+        daftarkanTokenAman(token, notif)
     }
 
     /**
@@ -640,7 +661,7 @@ class KyoraRepo(context: Context) {
             return
         }
         // Satu nilai untuk semua kabar (episode + balasan).
-        runCatching { cloud.registerDevice(token, notif, notif) }
+        daftarkanTokenAman(token, notif)
     }
 
     /** Kirim notifikasi uji ke perangkat ini. `null` = gagal menghubungi server. */
@@ -655,7 +676,7 @@ class KyoraRepo(context: Context) {
         notif = aktif
         if (!isSignedIn) return
         val token = PushTokens.ambil()
-        if (token != null) runCatching { cloud.registerDevice(token, aktif, aktif) }
+        if (token != null) daftarkanTokenAman(token, aktif)
         else runCatching { cloud.setPushEnabled(aktif) }
     }
 
@@ -1956,6 +1977,8 @@ class KyoraRepo(context: Context) {
         const val KEY_SESSION = "account_session"
         /** Satu sakelar untuk semua notifikasi Kyora (episode/rilis + balasan). */
         const val KEY_NOTIF = "notif_gabungan"
+        /** Token FCM terakhir yang didaftarkan perangkat ini (untuk melepas token lama). */
+        const val KEY_PUSH_TOKEN = "push_token_terdaftar"
         const val KEY_ID_TOKEN_AT = "account_id_token_at"
         const val KEY_TERMS = "terms_accepted"
         const val KEY_SPLASH_SEEN = "splash_seen"

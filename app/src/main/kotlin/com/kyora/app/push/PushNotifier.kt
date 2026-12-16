@@ -404,7 +404,7 @@ object PushNotifier {
         return NotificationCompat.Action.Builder(R.drawable.ic_stat_kyora, if (terima) "Terima" else "Tolak", pending).build()
     }
 
-    /** Id notifikasi stabil per percakapan/komentar, supaya tidak menumpuk. */
+    /** Id notifikasi stabil per event/percakapan, supaya duplikat menimpa bukan menumpuk. */
     private fun notifId(jenis: String, data: Map<String, String>): Int {
         // Permintaan teman/afinitas: satu notifikasi per permintaan (push & cadangan berbagi id).
         if ((jenis == PushRouter.JENIS_AFINITAS || jenis == PushRouter.JENIS_TEMAN) &&
@@ -412,9 +412,24 @@ object PushNotifier {
         ) {
             return ("$jenis|req|" + data["relasi"]).hashCode()
         }
-        val kunci = jenis + "|" + (data["event_id"].orEmpty().ifBlank { data["room"].orEmpty() }.ifBlank { data["dari"].orEmpty() }.ifBlank {
-            data["episode"].orEmpty().ifBlank { data["komentar"].orEmpty() }
-        })
-        return if (kunci == "|") System.currentTimeMillis().toInt() else kunci.hashCode()
+        val inti = when (jenis) {
+            // Chat & balasan Chat Global tetap satu notifikasi per percakapan/room.
+            PushRouter.JENIS_CHAT -> data["dari"].orEmpty()
+            PushRouter.JENIS_BALASAN_GLOBAL -> data["room"].orEmpty()
+            else -> data["event_id"].orEmpty()
+                .ifBlank { data["komentar"].orEmpty() }
+                .ifBlank {
+                    val slug = data["slug"].orEmpty()
+                    val eps = data["episode"].orEmpty()
+                    if (slug.isNotBlank() || eps.isNotBlank()) "$slug#$eps" else ""
+                }
+                .ifBlank { data["pesan"].orEmpty() }
+                .ifBlank { data["relasi"].orEmpty() }
+                .ifBlank { data["versi"].orEmpty() }
+                .ifBlank { data["room"].orEmpty() }
+                .ifBlank { data["dari"].orEmpty() }
+        }
+        if (inti.isBlank()) return System.currentTimeMillis().toInt()
+        return "$jenis|$inti".hashCode()
     }
 }

@@ -70,12 +70,22 @@ class KyoraApplication : Application(), ImageLoaderFactory {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(a: Activity, b: Bundle?) { activityAktif = a }
             override fun onActivityStarted(a: Activity) {}
-            override fun onActivityResumed(a: Activity) { activityAktif = a }
-            override fun onActivityPaused(a: Activity) {}
-            override fun onActivityStopped(a: Activity) {}
+            override fun onActivityResumed(a: Activity) {
+                activityAktif = a
+                aplikasiDiDepan = true
+            }
+            override fun onActivityPaused(a: Activity) {
+                if (activityAktif === a) aplikasiDiDepan = false
+            }
+            override fun onActivityStopped(a: Activity) {
+                if (activityAktif === a) aplikasiDiDepan = false
+            }
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) {
-                if (activityAktif === a) activityAktif = null
+                if (activityAktif === a) {
+                    activityAktif = null
+                    aplikasiDiDepan = false
+                }
             }
         })
     }
@@ -84,6 +94,11 @@ class KyoraApplication : Application(), ImageLoaderFactory {
         /** Activity yang sedang hidup, atau `null` saat aplikasi hanya berjalan di latar. */
         @Volatile
         var activityAktif: Activity? = null
+            private set
+
+        /** Benar hanya saat ada Activity di depan (resumed), bukan sekadar masih hidup di latar. */
+        @Volatile
+        var aplikasiDiDepan: Boolean = false
             private set
 
         lateinit var instance: KyoraApplication

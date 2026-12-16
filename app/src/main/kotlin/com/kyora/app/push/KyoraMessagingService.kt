@@ -1,11 +1,14 @@
 package com.kyora.app.push
 
+import android.app.ActivityManager
+import android.content.Context
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.kyora.app.KyoraApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 
 /**
  * Penerima notifikasi Firebase Cloud Messaging.
@@ -25,7 +28,40 @@ import kotlinx.coroutines.launch
  */
 class KyoraMessagingService : FirebaseMessagingService() {
 
+    /**
+     * FCM bisa mengirim ulang pesan yang sama (at-least-once). Catat messageId yang sudah
+     * diproses supaya satu push tidak menampilkan notifikasi / mencatat lonceng dua kali.
+     */
+    private fun pesanSudahDiproses(id: String): Boolean {
+        if (id.isBlank()) return false
+        val prefs = getSharedPreferences("kyora_push_dedup", Context.MODE_PRIVATE)
+        val arr = runCatching { JSONArray(prefs.getString("ids", "[]")) }.getOrDefault(JSONArray())
+        val daftar = (0 until arr.length())
+            .mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+            .toMutableList()
+        if (id in daftar) return true
+        daftar.add(id)
+        while (daftar.size > 100) daftar.removeAt(0)
+        val baru = JSONArray()
+        daftar.forEach { baru.put(it) }
+        prefs.edit().putString("ids", baru.toString()).apply()
+        return false
+    }
+
+    /** Apakah aplikasi sedang di depan (foreground) saat pesan diterima. */
+    private fun aplikasiDiDepan(): Boolean {
+        if (KyoraApplication.aplikasiDiDepan) return true
+        return runCatching {
+            val am = getSystemService(ActivityManager::class.java) ?: return false
+            am.runningAppProcesses?.any {
+                it.pid == android.os.Process.myPid() &&
+                    it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            } == true
+        }.getOrDefault(false)
+    }
+
     override fun onMessageReceived(pesan: RemoteMessage) {
+        if (pesanSudahDiproses(pesan.messageId.orEmpty())) return
         val data = pesan.data
 
         val judul = pesan.notification?.title
@@ -104,6 +140,12 @@ class KyoraMessagingService : FirebaseMessagingService() {
                 )
             }
         }
+
+        // Pesan ber-notifikasi (mis. episode baru) saat aplikasi di latar sudah digambar
+        // sendiri oleh sistem dari bagian `notification`. Jangan tampilkan lagi di sini —
+        // cukup satu penampil untuk satu event. Saat foreground, sistem tidak menggambar,
+        // jadi PushNotifier yang menampilkannya.
+        if (pesan.notification != null && !aplikasiDiDepan()) return
 
         // `data` membawa tujuan notifikasi (jenis, episode/komentar, atau id pengirim chat).
         // Diteruskan apa adanya supaya mengetuk notifikasi membuka layar yang benar.

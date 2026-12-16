@@ -2659,6 +2659,55 @@ function siapkanSkemaSync(): Promise<void> {
 
 
 /**
+ * Skema push: kolom `device_id` pada device_tokens dan tabel log idempotensi per-event
+ * (`push_event_log`) supaya satu event tidak pernah dikirim dua kali walau cron/endpoint
+ * dipanggil ulang atau berjalan bersamaan.
+ */
+const SKEMA_PUSH = `
+SELECT pg_advisory_xact_lock(20270105);
+ALTER TABLE IF EXISTS public.device_tokens ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS public.push_event_log (
+  event_key  text PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_event_log_created_idx ON public.push_event_log(created_at);
+ALTER TABLE public.push_event_log ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS kyora_public_all ON public.push_event_log;
+REVOKE ALL ON public.push_event_log FROM anon, authenticated;
+CREATE OR REPLACE FUNCTION public.kyora_claim_push_event(p_key TEXT)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO public.push_event_log(event_key) VALUES (p_key) ON CONFLICT (event_key) DO NOTHING;
+  IF FOUND THEN RETURN jsonb_build_object('claimed', true); END IF;
+  RETURN jsonb_build_object('claimed', false);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.kyora_claim_push_event(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.kyora_claim_push_event(TEXT) TO service_role;
+NOTIFY pgrst, 'reload schema';
+`;
+
+let skemaPushSiap: Promise<void> | null = null;
+
+function siapkanSkemaPush(): Promise<void> {
+  const dbUrl = Deno.env.get("KYORA_DB_URL");
+  if (!dbUrl) return Promise.resolve();
+  skemaPushSiap ??= (async () => {
+    const db = postgres(dbUrl, { max: 1, prepare: false });
+    try {
+      await db.unsafe(SKEMA_PUSH);
+      await new Promise((r) => setTimeout(r, 1500));
+    } finally {
+      await db.end();
+    }
+  })().catch((e) => {
+    skemaPushSiap = null;
+    throw e;
+  });
+  return skemaPushSiap;
+}
+
+/**
  * Panggil PostgREST memakai service role key.
  *
  * Service role melewati Row Level Security, sama seperti role `postgres` yang dipakai backend
@@ -2811,7 +2860,7 @@ async function kirimKabarAfinitas(userId: string, actorId: string, relationId: s
       kind,
       relasi: relationId,
       dari: actorId,
-      event_id: `${relationId}:${action}:${Date.now()}`,
+      event_id: `afinitas:${relationId}:${action}`,
       nama: name,
       avatar: proxyAvatar(actor.avatar_url),
       peran: resolveRole(actor.email, actor.role),
@@ -2842,7 +2891,7 @@ async function kirimKabarTeman(userId: string, actorId: string, relationId: stri
       aksi: action,
       relasi: relationId,
       dari: actorId,
-      event_id: `friend:${relationId}:${action}:${Date.now()}`,
+      event_id: `friend:${relationId}:${action}`,
       nama: name,
       avatar: proxyAvatar(actor.avatar_url),
       peran: resolveRole(actor.email, actor.role),
@@ -3000,8 +3049,33 @@ async function kirimFcm(
 }
 
 /**
+ * Klaim idempotensi per-event. Mengembalikan `true` bila event belum pernah dikirim.
+ * Bila tabel/DB bermasalah, notifikasi tetap diizinkan (fail-open) supaya tidak mati.
+ */
+async function klaimEventPush(eventKey: string): Promise<boolean> {
+  if (!eventKey) return true;
+  try {
+    await siapkanSkemaPush();
+    const hasil = await rpcJson("kyora_claim_push_event", { p_key: eventKey });
+    return hasil?.claimed === true;
+  } catch (err) {
+    console.error("[kyora] klaim event push gagal:", (err as Error).message);
+    return true;
+  }
+}
+
+/** Lepas klaim event supaya pengiriman yang gagal total bisa dicoba lagi pada scan berikutnya. */
+async function lepasEventPush(eventKey: string): Promise<void> {
+  if (!eventKey) return;
+  try {
+    await rows(`push_event_log?event_key=eq.${enc(eventKey)}`, { method: "DELETE" });
+  } catch { /* abaikan */ }
+}
+
+/**
  * Kirim ke semua perangkat yang mengaktifkan notifikasi. Token mati ikut dibersihkan.
- * [image] dipakai untuk menampilkan poster anime pada kabar episode baru.
+ * Token unik (dideduplikasi) supaya satu perangkat tidak menerima pesan yang sama dua kali.
+ * Bila `data.event_id` diisi, event diklaim dulu di `push_event_log` agar idempoten.
  */
 async function kirimKeSemua(
   judul: string,
@@ -3009,19 +3083,37 @@ async function kirimKeSemua(
   data: Record<string, string> = {},
   image = "",
   dataOnly = false,
-) {
-  const daftar = await rows("device_tokens?select=token&enabled=is.true&limit=2000");
-  let terkirim = 0;
-  let dibersihkan = 0;
-  for (const r of daftar) {
-    const hasil = await kirimFcm(String(r.token), judul, isi, data, { image, dataOnly });
-    if (hasil === "ok") terkirim++;
-    if (hasil === "stale") {
-      await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
-      dibersihkan++;
-    }
+): Promise<{ perangkat: number; terkirim: number; dibersihkan: number; dilewati?: boolean }> {
+  const eventKey = String(data?.event_id ?? "").trim();
+  if (eventKey && !(await klaimEventPush(eventKey))) {
+    return { perangkat: 0, terkirim: 0, dibersihkan: 0, dilewati: true };
   }
-  return { perangkat: daftar.length, terkirim, dibersihkan };
+  try {
+    const daftar = await rows("device_tokens?select=token&enabled=is.true&limit=2000");
+    // Dedup token: baris ganda / token sama tidak boleh menghasilkan dua notifikasi.
+    const tokenUnik = new Set<string>();
+    for (const r of daftar) {
+      const token = String(r?.token ?? "").trim();
+      if (token) tokenUnik.add(token);
+    }
+    let terkirim = 0;
+    let dibersihkan = 0;
+    for (const token of tokenUnik) {
+      const hasil = await kirimFcm(token, judul, isi, data, { image, dataOnly });
+      if (hasil === "ok") terkirim++;
+      if (hasil === "stale") {
+        await rows(`device_tokens?token=eq.${enc(token)}`, { method: "DELETE" });
+        dibersihkan++;
+      }
+    }
+    if (eventKey && terkirim === 0 && tokenUnik.size > 0 && dibersihkan < tokenUnik.size) {
+      await lepasEventPush(eventKey);
+    }
+    return { perangkat: tokenUnik.size, terkirim, dibersihkan };
+  } catch (err) {
+    if (eventKey) await lepasEventPush(eventKey);
+    throw err;
+  }
 }
 
 /**
@@ -3031,7 +3123,7 @@ async function kirimKeSemua(
  * pribadi (**bukan** Chat Global). Token yang sudah tidak berlaku ikut dibersihkan.
  *
  * Sejak notifikasi disatukan, kolom `enabled` adalah **sakelar induk** untuk SEMUA kabar Kyora
- * (episode/rilis DAN balasan). Jadi penyaring di sini memakai `enabled` \u2014 bukan `reply_push`
+ * (episode/rilis DAN balasan). Jadi penyaring di sini memakai `enabled` — bukan `reply_push`
  * yang kini hanya cerminan dari `enabled` (dijaga demi kompatibilitas aplikasi lama).
  *
  * Sengaja tidak pernah melempar: notifikasi bersifat tambahan, tidak boleh menggagalkan aksi
@@ -3042,22 +3134,41 @@ async function pushKeUser(
   judul: string,
   isi: string,
   data: Record<string, string> = {},
-): Promise<void> {
-  if (!FCM_SIAP || !userId) return;
+): Promise<{ perangkat: number; terkirim: number; dibersihkan: number; dilewati?: boolean }> {
+  if (!FCM_SIAP || !userId) return { perangkat: 0, terkirim: 0, dibersihkan: 0 };
+  const eventKey = String(data?.event_id ?? "").trim();
+  if (eventKey && !(await klaimEventPush(eventKey))) {
+    return { perangkat: 0, terkirim: 0, dibersihkan: 0, dilewati: true };
+  }
   try {
     const daftar = await rows(
       `device_tokens?select=token&enabled=is.true&user_id=eq.${enc(userId)}&limit=50`,
     );
+    const tokenUnik = new Set<string>();
     for (const r of daftar) {
+      const token = String(r?.token ?? "").trim();
+      if (token) tokenUnik.add(token);
+    }
+    let terkirim = 0;
+    let dibersihkan = 0;
+    for (const token of tokenUnik) {
       // `dataOnly`: aplikasi yang menggambar notifikasi ini, supaya ikonnya sesuai
       // (balasan/chat) dan notifikasi chat bisa memuat tombol Balas.
-      const hasil = await kirimFcm(String(r.token), judul, isi, data, { dataOnly: true });
+      const hasil = await kirimFcm(token, judul, isi, data, { dataOnly: true });
+      if (hasil === "ok") terkirim++;
       if (hasil === "stale") {
-        await rows(`device_tokens?token=eq.${enc(String(r.token))}`, { method: "DELETE" });
+        await rows(`device_tokens?token=eq.${enc(token)}`, { method: "DELETE" });
+        dibersihkan++;
       }
     }
+    if (eventKey && terkirim === 0 && tokenUnik.size > 0 && dibersihkan < tokenUnik.size) {
+      await lepasEventPush(eventKey);
+    }
+    return { perangkat: tokenUnik.size, terkirim, dibersihkan };
   } catch (err) {
+    if (eventKey) await lepasEventPush(eventKey);
     console.error("[kyora] push ke pengguna gagal:", (err as Error).message);
+    return { perangkat: 0, terkirim: 0, dibersihkan: 0 };
   }
 }
 
@@ -3123,7 +3234,7 @@ async function kabarkanPembelianPremium(
       jenis: "premium_trx",
       tahap,
       dari: who.sub,
-      event_id: `premium:${tahap}:${idTransaksi || who.sub}:${Date.now()}`,
+      event_id: `premium:${tahap}:${idTransaksi || who.sub}`,
       ...(baris ? dataPengirim(baris, "") : {}),
     });
   } catch (err) {
@@ -3204,6 +3315,7 @@ function dataPengirim(row: any, peran: string): Record<string, string> {
  */
 async function pushScan() {
   if (!FCM_SIAP) return { error: "fcm_belum_dikonfigurasi" };
+  await siapkanSkemaPush().catch(() => {});
 
   const stateRows = await rows("app_settings?select=value&key=eq.push_state");
   const state: any = stateRows[0]?.value ?? {};
@@ -3271,20 +3383,23 @@ async function pushScan() {
         ? `${String(item.episode)} sudah bisa ditonton di Kyora`
         : "Episode terbaru sudah bisa ditonton di Kyora";
       const poster = String(item?.poster ?? "");
-      await kirimKeSemua(
+      const p = penanda(item);
+      const hasil = await kirimKeSemua(
         judul,
         isi,
         {
           jenis: "anime",
           slug: String(item?.slug ?? ""),
           episode: String(item?.episode ?? ""),
+          // Kunci stabil per episode: dipakai untuk idempotensi kirim & id notifikasi app.
+          event_id: `anime:${p}`,
           // Poster ikut di data supaya notifikasi yang digambar aplikasi (saat app di depan)
           // juga menampilkan poster yang sama.
           image: poster,
         },
         poster,
       );
-      animeBaru++;
+      if (!hasil.dilewati) animeBaru++;
     }
   }
 
@@ -3299,17 +3414,18 @@ async function pushScan() {
   let rilisBaru = false;
   const versiLama = String(state.last_version ?? "");
   if (versiTerbaru && versiLama && versiTerbaru !== versiLama) {
-    await kirimKeSemua(
+    const hasil = await kirimKeSemua(
       `Kyora ${versiTerbaru} sudah tersedia`,
       "Buka Kyora untuk memasang pembaruannya.",
-      { jenis: "app", versi: versiTerbaru },
+      { jenis: "app", versi: versiTerbaru, event_id: `app:${versiTerbaru}` },
     );
-    rilisBaru = true;
+    if (!hasil.dilewati) rilisBaru = true;
   }
 
   const stateBaru = {
-    // Simpan maksimal 500 penanda terakhir supaya baris app_settings tidak terus membesar.
-    last_episodes: ids.slice(0, 500),
+    // Simpan maksimal 500 penanda terakhir (gabungan state lama + halaman sekarang) supaya
+    // item yang sempat keluar dari halaman 1 tidak dianggap baru lagi saat muncul kembali.
+    last_episodes: [...new Set([...ids, ...sebelumnya])].slice(0, 500),
     last_version: versiTerbaru || versiLama,
     updated_at: new Date().toISOString(),
   };
@@ -3320,6 +3436,14 @@ async function pushScan() {
   });
 
   return { id_dilihat: ids.length, anime_baru: animeBaru, rilis_baru: rilisBaru, versi: versiTerbaru };
+}
+
+/** Cegah dua pemindaian berjalan bersamaan di instance yang sama (klaim event tetap menjaga lintas instance). */
+let pushScanAktif: Promise<unknown> | null = null;
+function pushScanSekali(): Promise<unknown> {
+  if (pushScanAktif) return pushScanAktif;
+  pushScanAktif = pushScan().finally(() => { pushScanAktif = null; });
+  return pushScanAktif;
 }
 
 /* ------------------------------------------------------------------------------ pemeran ---- */
@@ -5263,6 +5387,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     }
     await siapkanSkemaSync().catch(() => {});
     await siapkanSkemaTeman().catch(() => {});
+    await siapkanSkemaPush().catch(() => {});
     if (method === "GET") await segarkanTagClan();
 
     // Clan: modul sendiri di ./clan/. Mengembalikan null untuk rute yang bukan miliknya, jadi rute
@@ -5272,7 +5397,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       path,
       method,
       q,
-      deps: { ok, fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: (uid, judul, isi, data) => pushKeUser(uid, judul, isi, { data }) },
+      deps: { ok, fail, rows, rpcJson, identify: (r) => identify(r), readBody, push: async (uid, judul, isi, data) => { await pushKeUser(uid, judul, isi, { ...(data ?? {}) }); } },
     });
     if (balasanClan) return balasanClan;
 
@@ -6095,6 +6220,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
                 jenis: "komentar",
                 episode: String(payload.episode_slug ?? ""),
                 komentar: String(inserted[0]?.id ?? ""),
+                event_id: `komentar:${String(inserted[0]?.id ?? "")}`,
                 // Id pengirim balasan. Dipakai aplikasi untuk mengenali siapa yang membalas
                 // (mis. membuka kartu profilnya dari panel notifikasi).
                 dari: me.id.sub,
@@ -7928,6 +8054,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         {
           jenis: "chat",
           dari: me.id.sub,
+          event_id: `chat:${String(masuk[0]?.id ?? "")}`,
           // Sama seperti balasan di Chat Global: mengetuk notifikasi membuka percakapan **dan**
           // melompat ke pesan yang dibalas dengan sorotan singkat.
           pesan: String(masuk[0]?.id ?? ""),
@@ -8037,7 +8164,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (device) jejak.push(`Perangkat: ${device}`);
       if (jejak.length) isi = `${isi}\n\n— ${jejak.join(" · ")}`;
 
-      await rows("inbox", {
+      const masukMasukan = await rows("inbox", {
         method: "POST",
         headers: REPR,
         body: JSON.stringify({
@@ -8064,6 +8191,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         {
           jenis: "feedback",
           dari: me.id.sub,
+          event_id: `feedback:${String(masukMasukan[0]?.id ?? "")}`,
           ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
         },
       );
@@ -8509,6 +8637,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
             jenis: "pengumuman",
             room: roomId,
             dari: me.id.sub,
+            event_id: `pengumuman:${String((inserted[0] as any)?.id ?? "")}`,
             ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
           },
           "",
@@ -9427,7 +9556,12 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           ke,
           `${namaTampil(me.row)} memberimu Premium`,
           `${gift.hari} hari Premium sudah aktif di akunmu.`,
-          { jenis: "gift", dari: me.id.sub, ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)) },
+          {
+            jenis: "gift",
+            dari: me.id.sub,
+            event_id: `gift:${gift.id}`,
+            ...dataPengirim(me.row, resolveRole(me.id.email, me.row?.role)),
+          },
         ).catch(() => {});
       } else {
         let pesanGift: unknown[] = [];
@@ -10192,7 +10326,16 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const body = await req.json().catch(() => ({}));
       const perangkat = String(body?.token ?? "").trim();
       if (!perangkat) return fail(400, "Token perangkat kosong");
+      const deviceId = String(body?.device_id ?? "").trim().slice(0, 128);
       const aktif = body?.enabled === undefined ? true : !!body.enabled;
+      // Satu perangkat fisik hanya boleh punya satu token aktif untuk user yang sama.
+      // Saat token FCM berotasi, token lama dihapus supaya tidak mengirim notifikasi ganda.
+      if (deviceId) {
+        await rows(
+          `device_tokens?user_id=eq.${enc(id.sub)}&device_id=eq.${enc(deviceId)}&token=neq.${enc(perangkat)}`,
+          { method: "DELETE" },
+        ).catch(() => {});
+      }
       // SATU sakelar untuk semua kabar Kyora (episode/rilis + balasan). `enabled` adalah
       // sakelar induknya; `reply_push` hanya cerminannya supaya aplikasi versi lama tetap
       // konsisten. Karena itu `body.reply` tidak lagi dibaca terpisah.
@@ -10204,6 +10347,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           user_id: id.sub,
           email: (id.email ?? "").toLowerCase(),
           platform: String(body?.platform ?? "android"),
+          device_id: deviceId,
           enabled: aktif,
           reply_push: aktif,
           updated_at: new Date().toISOString(),
@@ -10290,7 +10434,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     if (path === "/push/scan" && (method === "POST" || method === "GET")) {
       const kunci = req.headers.get("x-kyora-cron") ?? "";
       if (!CRON_TOKEN || kunci !== CRON_TOKEN) return fail(401, "Tidak diizinkan");
-      return ok(await pushScan());
+      return ok(await pushScanSekali());
     }
 
     /* ----------------------------------------------------------------------- katalog ---- */

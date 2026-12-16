@@ -38,7 +38,7 @@ for n in 20260926_kyora_v2 20260928_kyora_reply_push_pinned 20260929_kyora_avata
   20261223_kyora_clan_tahap2 20261224_kyora_clan_tahap3 \
   20261225_kyora_clan_tahap4 20261226_kyora_clan_tahap5 \
   20261227_kyora_clan_peringkat 20261228_kyora_clan_min_level \
-  20261229_kyora_clan_syarat_buat_cooldown 20261230_kyora_clan_kelola 20261231_kyora_clan_grade 20270101_kyora_clan_gacha 20270102_kyora_clan_identitas 20270103_kyora_clan_hall; do BERKAS+=("$M/$n.sql"); done
+  20261229_kyora_clan_syarat_buat_cooldown 20261230_kyora_clan_kelola 20261231_kyora_clan_grade 20270101_kyora_clan_gacha 20270102_kyora_clan_identitas 20270103_kyora_clan_hall 20270104_kyora_premium_wibuku 20270105_kyora_push_event_log; do BERKAS+=("$M/$n.sql"); done
 
 for f in "$M"/*.sql; do
   printf '%s\n' "${BERKAS[@]}" | grep -qxF "$f" || { echo "Migrasi belum masuk daftar urutan: $f"; exit 1; }
