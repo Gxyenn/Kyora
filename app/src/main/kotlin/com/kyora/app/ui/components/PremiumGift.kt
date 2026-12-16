@@ -355,7 +355,7 @@ fun KartuGiveaway(id: String, modifier: Modifier = Modifier) {
             s.claimed >= s.slots -> "Kuota habis"
             s.ended -> "Sudah berakhir"
             s.klaimTutup -> s.alasanKlaimTutup.ifBlank {
-                "Premium kamu sudah ${s.premiumJam} jam, klaim ditutup sampai di bawah ${s.klaimMaksJam} jam."
+                "Premium kamu sudah ${s.premiumJam / 24} hari, klaim ditutup sampai di bawah ${s.klaimMaksHari} hari."
             }
             else -> null
         }

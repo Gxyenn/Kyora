@@ -783,7 +783,11 @@ const BONUS_KYRSTAL_PREMIUM: Array<[number, number]> = [
   [60, 3500],
   [120, 6500],
   [180, 10000],
-  [365, 20000],
+  [360, 20000],
+  [1800, 100000],
+  [3600, 200000],
+  [7200, 400000],
+  [10800, 600000],
 ];
 const bonusKyrstalPremium = (hari: number): number =>
   BONUS_KYRSTAL_PREMIUM.filter(([h]) => hari >= h).pop()?.[1] ?? 0;
@@ -792,6 +796,8 @@ const bonusKyrstalPremium = (hari: number): number =>
 const HARGA_PREMIUM_LAMA: Array<[number, number]> = [[5000, 30], [10000, 60], [15000, 120]];
 const HARGA_PREMIUM_KINI: Array<[number, number]> = [
   [5000, 7], [10000, 30], [15000, 60], [16000, 60], [30000, 120], [45000, 180], [65000, 365],
+  [12000, 30], [30000, 90], [55000, 180], [99000, 360],
+  [475000, 1800], [900000, 3600], [1700000, 7200], [2600000, 10800],
 ];
 const HARGA_TARIK = 100;
 const HARGA_TARIK_10 = 1000;
@@ -1056,20 +1062,42 @@ function siapkanSkemaSuka(): Promise<void> {
  * terbaca di semua layar (chat, komentar, leaderboard) tanpa mengubah query lain. Gaya pita &
  * warna centang disimpan di `admin_tag_style` seperti moderator, tapi TANPA akses panel admin.
  */
-const HARGA_PREMIUM = 5000; // paket termurah (1 Minggu)
+const HARGA_PREMIUM = 12000; // paket termurah (1 Bulan = 30 hari, selaras Wibuku)
 const DURASI_PREMIUM_MS = 30 * 24 * 3600 * 1000;
 const TAG_PREMIUM = "PREMIUM";
-const PREMIUM_PACKAGES = [
+type PaketPremium = {
+  id: string;
+  name: string;
+  price: number;
+  duration_days: number;
+  duration_label: string;
+};
+/**
+ * Daftar paket Premium diselaraskan dengan halaman Premium Wibuku (premium.wibuku.app):
+ * durasi 30/90/180/360/1800/3600/7200/10800 hari dan harga yang tertera di halaman itu.
+ * Harga di Kyora tetap dalam Rupiah; pembayaran memakai QRIS dinamis per nominal.
+ */
+const PREMIUM_PACKAGES: readonly PaketPremium[] = [
+  { id: "1m", name: "1 Bulan", price: 12000, duration_days: 30, duration_label: "30 hari" },
+  { id: "3m", name: "3 Bulan", price: 30000, duration_days: 90, duration_label: "90 hari" },
+  { id: "6m", name: "6 Bulan", price: 55000, duration_days: 180, duration_label: "180 hari" },
+  { id: "12m", name: "12 Bulan", price: 99000, duration_days: 360, duration_label: "360 hari" },
+  { id: "60m", name: "60 Bulan", price: 475000, duration_days: 1800, duration_label: "1800 hari" },
+  { id: "120m", name: "120 Bulan", price: 900000, duration_days: 3600, duration_label: "3600 hari" },
+  { id: "240m", name: "240 Bulan", price: 1700000, duration_days: 7200, duration_label: "7200 hari" },
+  { id: "360m", name: "360 Bulan", price: 2600000, duration_days: 10800, duration_label: "10800 hari" },
+];
+/** Paket lama tetap dikenali supaya APK versi sebelumnya tidak langsung gagal saat checkout. */
+const PREMIUM_PACKAGES_LAMA: readonly PaketPremium[] = [
   { id: "1w", name: "1 Minggu", price: 5000, duration_days: 7, duration_label: "1 Minggu" },
-  { id: "1m", name: "1 Bulan", price: 10000, duration_days: 30, duration_label: "1 Bulan" },
   { id: "2m", name: "2 Bulan", price: 15000, duration_days: 60, duration_label: "2 Bulan" },
   { id: "4m", name: "4 Bulan", price: 30000, duration_days: 120, duration_label: "4 Bulan" },
-  { id: "6m", name: "6 Bulan", price: 45000, duration_days: 180, duration_label: "6 Bulan" },
   { id: "1y", name: "1 Tahun", price: 65000, duration_days: 365, duration_label: "1 Tahun" },
-] as const;
-function cariPaketPremium(id: string) {
+];
+function cariPaketPremium(id: string): PaketPremium | null {
   const k = id.trim().toLowerCase();
-  return PREMIUM_PACKAGES.find((p) => p.id === k) ?? null;
+  if (!k) return null;
+  return PREMIUM_PACKAGES.find((p) => p.id === k) ?? PREMIUM_PACKAGES_LAMA.find((p) => p.id === k) ?? null;
 }
 /**
  * QRIS pembayaran. Developer Utama mengisi QRIS-nya sendiri lewat Panel Transaksi (disimpan di
@@ -1329,23 +1357,24 @@ const GIFT_MAKS_ORANG = 100;
 /** Giveaway yang tidak habis diklaim berakhir setelah ini; sisanya kembali ke pemberi. */
 const GIFT_BERLAKU_HARI = 7;
 /**
- * Batas klaim: satu akun maksimal menerima 30 hari Premium per jendela klaim (bawaan 1 hari)
- * lewat klaim giveaway + gift langsung. Gift yang diterima ikut dihitung: kalau jatahnya sudah
- * terpakai, klaim berikutnya (termasuk dari pemberi yang sama) ditolak sampai jendela berikutnya,
- * tidak peduli berapa sisa Premium-nya. Jam reset & panjang jendela diatur dari Panel.
+ * Batas klaim selaras Wibuku: satu akun maksimal menerima 7 hari Premium per jendela klaim
+ * (bawaan 7 hari) lewat klaim giveaway + gift langsung. Gift yang diterima ikut dihitung: kalau
+ * jatahnya sudah terpakai, klaim berikutnya (termasuk dari pemberi yang sama) ditolak sampai
+ * jendela berikutnya, tidak peduli berapa sisa Premium-nya. Jam reset & panjang jendela diatur
+ * dari Panel.
  */
-const GIFT_BATAS_KLAIM_HARI = 30;
+const GIFT_BATAS_KLAIM_HARI = 7;
 /** Jam reset bawaan (WIB) bila `reset_jam` belum diatur di Panel. */
 const GIFT_JAM_RESET_BAWAAN = 6;
 /** Panjang jendela bawaan (hari) bila kunci jendela kosong. */
-const GIFT_JENDELA_BAWAAN = 1;
+const GIFT_JENDELA_BAWAAN = 7;
 /** Panjang jendela maksimum yang masuk akal (hari). */
 const GIFT_JENDELA_MAKS = 30;
 /** Bawaan limit gift/klaim bila Panel dan env kosong (lihat `docs/VPS.md`). */
-const GIFT_MAKS_HARI_CHAT_GLOBAL_BAWAAN = 30;
-const GIFT_MAKS_HARI_KOMENTAR_BAWAAN = 30;
-const GIFT_MAKS_PRIBADI_HARI_BAWAAN = 30;
-const PREMIUM_MAKS_HARI_BAWAAN = 60;
+const GIFT_MAKS_HARI_CHAT_GLOBAL_BAWAAN = 7;
+const GIFT_MAKS_HARI_KOMENTAR_BAWAAN = 7;
+const GIFT_MAKS_PRIBADI_HARI_BAWAAN = 7;
+const PREMIUM_MAKS_HARI_BAWAAN = 30;
 /**
  * Baca angka dari env VPS. Kosong / bukan angka / di luar rentang → `bawaan`, jadi env yang
  * salah tulis tidak pernah membuat server gagal jalan.
@@ -1379,15 +1408,16 @@ const ENV_GIFT = {
  * `app_settings.gift_limits`. Semua kunci opsional; data lama tetap jalan dengan bawaan.
  *  (Gift pribadi tidak punya batas sendiri: yang dihitung batas harian PENERIMA, `klaim_hari`.)
  *  • `jendela_gift_hari`          — panjang jendela SEMUA limit (gift, giveaway, klaim), 1–30 hari.
+ *                                   Bawaan 7 (selaras batas klaim 7 hari Wibuku).
  *  • `gift_maks_hari_chat_global` — total hari Premium giveaway per pemberi per jendela di Chat
- *                                   Global. Bawaan 30.
+ *                                   Global. Bawaan 7.
  *  • `gift_maks_hari_komentar`    — total hari Premium giveaway per pemberi per jendela di
- *                                   komentar episode. Bawaan 30.
- *  • `pribadi_hari`               — maks hari Premium dalam SATU gift pribadi. Bawaan 30.
+ *                                   komentar episode. Bawaan 7.
+ *  • `pribadi_hari`               — maks hari Premium dalam SATU gift pribadi. Bawaan 7.
  *  • `klaim_hari`                 — maks hari Premium yang boleh diterima satu akun per jendela
- *                                   klaim (klaim giveaway + gift langsung). Bawaan 30.
- *  • `premium_maks_hari`           — klaim ditutup bila sisa Premium penerima sudah ≥ angka ini
- *                                   (HARI). 0 = nonaktif. Bawaan 60. Klaim hanya mengisi sampai angka ini.
+ *                                   klaim (klaim giveaway + gift langsung). Bawaan 7.
+ *  • `premium_maks_hari`           — klaim/gift ditutup bila sisa Premium penerima sudah ≥ angka ini
+ *                                   (HARI). 0 = nonaktif. Bawaan 30. Klaim/gift hanya mengisi sampai angka ini.
  *  • `reset_jam`                  — jam reset SEMUA jendela limit, 0–23 WIB (UTC+7). Bawaan 6.
  */
 interface BatasGift {
@@ -1563,7 +1593,7 @@ const BAYAR_BERLAKU_MS = 15 * 60 * 1000;
 const NOMINAL_DIKUNCI_MS = 60 * 60 * 1000;
 
 /** Buat sesi checkout dengan nominal unik (harga + 1..999). Satu pernyataan, jadi tidak bisa bentrok. */
-async function buatCheckoutUnik(userId: string, pkg: (typeof PREMIUM_PACKAGES)[number]) {
+async function buatCheckoutUnik(userId: string, pkg: PaketPremium) {
   const t = tursoWajib();
   const lama = new Date(Date.now() - 5 * 60 * 1000).toISOString();
   const [ada] = await t.sql([{
@@ -1794,19 +1824,19 @@ async function tambahPremium(userId: string, menit: number): Promise<void> {
 }
 
 /**
- * Premium dari klaim giveaway: paling banyak [menit], dan sisa Premium penerima tidak boleh
- * melewati [maksJam] jam (0 = tanpa batas). Baris user dikunci supaya dua klaim yang bersamaan
+ * Premium dari klaim/gift: paling banyak [menit], dan sisa Premium penerima tidak boleh
+ * melewati [maksHari] hari (0 = tanpa batas). Baris user dikunci supaya dua klaim yang bersamaan
  * tidak sama-sama menghitung ruang yang sama. Mengembalikan menit yang benar-benar ditambahkan.
  */
-async function tambahPremiumKlaim(userId: string, menit: number, maksJam: number): Promise<number> {
+async function tambahPremiumKlaim(userId: string, menit: number, maksHari: number): Promise<number> {
   return await dbGift(async (tx) => {
     let masuk = menit;
-    if (maksJam > 0) {
+    if (maksHari > 0) {
       const [u] = await tx`
         SELECT GREATEST(EXTRACT(EPOCH FROM (COALESCE(premium_until, now()) - now())), 0) AS detik
           FROM public.users WHERE id::text = ${userId} FOR UPDATE`;
       if (!u) throw new Error("Akun penerima tidak ditemukan");
-      masuk = Math.min(menit, Math.floor((maksJam * 3600 - Number(u.detik)) / 60));
+      masuk = Math.min(menit, Math.floor((maksHari * 86400 - Number(u.detik)) / 60));
     }
     if (masuk <= 0) return 0;
     await tambahJamPremium(tx, userId, masuk);
@@ -1960,10 +1990,31 @@ async function buatGift(
           `Tunggu reset: jatah penuh lagi ${teksResetGift(batas, batas.jendelaKlaimHari)}.`,
       };
     }
+    // Batas sisa Premium penerima (premium_maks_hari) juga berlaku untuk gift langsung.
+    let ruangHari = Number.POSITIVE_INFINITY;
+    if (batas.premiumMaksHari > 0) {
+      const jamSisa = await jamPremiumTersisa(ke);
+      if (jamSisa >= batas.premiumMaksHari * 24) {
+        return {
+          galat: `Premium user ini sudah ${Math.floor(jamSisa / 24)} hari, gift ditutup sampai ` +
+            `sisanya di bawah ${batas.premiumMaksHari} hari.`,
+        };
+      }
+      ruangHari = Math.max(
+        0,
+        Math.floor((batas.premiumMaksHari * 24 * 60 - jamSisa * 60) / MENIT_PER_HARI),
+      );
+    }
+    const maksTerima = Math.min(sisa, ruangHari);
+    if (maksTerima <= 0) {
+      return {
+        galat: `Premium user ini sudah mencapai batas ${batas.premiumMaksHari} hari.`,
+      };
+    }
     // Sisa lebih kecil dari yang diminta: potong otomatis, jangan tolak.
-    hariPakai = Math.min(hari, sisa);
+    hariPakai = Math.min(hari, maksTerima);
     orangPakai = 1;
-    sisa -= hariPakai;
+    sisa = Math.max(0, sisa - hariPakai);
   } else {
     // Giveaway: satu slot tidak boleh melebihi batas klaim, kalau tidak tidak akan ada yang bisa mengklaimnya.
     if (hari > batas.klaimHari) {
@@ -2018,7 +2069,10 @@ async function buatGift(
         pesan, new Date(Date.now() + jedaDetik * 1000).toISOString(), konteks,
       ],
     }]);
-    if (ke) await tambahPremium(ke, hariPakai * MENIT_PER_HARI);
+    if (ke) {
+      const menitMasuk = await tambahPremiumKlaim(ke, hariPakai * MENIT_PER_HARI, batas.premiumMaksHari);
+      if (menitMasuk <= 0) throw new Error("Premium penerima sudah mencapai batas");
+    }
   } catch (err) {
     // Gagal di tengah jalan: catatan gift dibuang dan saldo pemberi dikembalikan utuh.
     await tursoWajib().sql([{ sql: "DELETE FROM premium_gifts WHERE id = ?", args: [id] }]).catch(() => {});
@@ -2065,7 +2119,7 @@ async function sisaJatahHariIni(userId: string, batas?: BatasGift): Promise<numb
 }
 
 /** Klaim satu slot. Kunci utama (gift_id, user_id) menjamin satu akun satu kali per giveaway. */
-async function klaimGift(id: string, userId: string): Promise<{ jam: number } | { galat: string }> {
+async function klaimGift(id: string, userId: string): Promise<{ jam: number; hari: number } | { galat: string }> {
   const t = tursoWajib();
   const [[g]] = await t.sql([{
     sql: "SELECT from_id, to_id, days, slots, claimed, closed, expires_at, claim_at FROM premium_gifts WHERE id = ?",
@@ -2082,7 +2136,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
   if (Number(g.claimed) >= Number(g.slots)) return { galat: "Kuota giveaway sudah habis" };
   if (String(g.claim_at ?? "") > sekarangIso()) return { galat: "Gift belum bisa diklaim, tunggu timernya habis" };
 
-  // Klaim ditutup bila sisa Premium penerima sudah mencapai batas (bawaan 60 jam, 0 = nonaktif).
+  // Klaim ditutup bila sisa Premium penerima sudah mencapai batas (bawaan 30 hari, 0 = nonaktif).
   const batas = await batasGift();
   if (batas.premiumMaksHari > 0) {
     const jamSisa = await jamPremiumTersisa(userId);
@@ -2134,7 +2188,7 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
     ]).catch(() => {});
   let menit = 0;
   try {
-    menit = await tambahPremiumKlaim(userId, Number(g.days) * MENIT_PER_HARI, batas.premiumMaksHari * 24);
+    menit = await tambahPremiumKlaim(userId, Number(g.days) * MENIT_PER_HARI, batas.premiumMaksHari);
   } catch (err) {
     // Saldo gagal bertambah: klaim dan slotnya dikembalikan supaya bisa dicoba lagi.
     await batalkanKlaim();
@@ -2144,13 +2198,14 @@ async function klaimGift(id: string, userId: string): Promise<{ jam: number } | 
     await batalkanKlaim();
     return { galat: `Premium kamu sudah mencapai batas ${batas.premiumMaksHari} hari.` };
   }
-  const jam = Math.max(1, Math.round(menit / 60)); // dilaporkan ke aplikasi
+  const jam = Math.max(1, Math.round(menit / 60)); // dilaporkan ke aplikasi (kompatibilitas)
+  const hari = Math.max(1, Math.floor(menit / MENIT_PER_HARI));
   // Bonus XP untuk PEMBERI giveaway, tiap ada yang berhasil klaim: 1 hari = 5 level (5.000 XP).
   // Slot yang tidak diklaim (dikembalikan) tidak memberi XP. Kegagalan XP hanya dicatat.
   await tambahXpGift(String(g.from_id), Number(g.days)).catch((e) => {
     console.error("[kyora] bonus XP pemberi giveaway gagal:", (e as Error).message);
   });
-  return { jam };
+  return { jam, hari };
 }
 
 /** Hapus Premium penuh dari satu user: masa aktif, paket, serta badge & centang PREMIUM. */
@@ -9330,7 +9385,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       const room = String(payload.room ?? "").trim();
       const episode = String(payload.episode_slug ?? "").trim();
       const orang = ke ? 1 : Number(payload.slots);
-      const maksHariGift = ke ? Math.max(GIFT_MAKS_HARI, (await batasGift()).pribadiHari) : GIFT_MAKS_HARI;
+      const batasInput = await batasGift();
+      const maksHariGift = ke
+        ? Math.max(1, batasInput.pribadiHari)
+        : Math.max(1, Math.min(GIFT_MAKS_HARI, batasInput.klaimHari));
       if (!Number.isInteger(hari) || hari < 1 || hari > maksHariGift) {
         return fail(400, `Jumlah hari harus 1–${maksHariGift}`);
       }
@@ -9472,7 +9530,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!me) return fail(401, "Login Google diperlukan");
       const hasil = await klaimGift(String(payload.id ?? ""), me.id.sub);
       if ("galat" in hasil) return fail(409, hasil.galat);
-      return ok({ ok: true, hours: hasil.jam });
+      return ok({ ok: true, hours: hasil.jam, days: hasil.hari });
     }
 
     /** QRIS pembayaran yang dipakai — dibaca Panel Transaksi. Khusus Developer Utama. */

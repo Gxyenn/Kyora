@@ -44,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kyora.app.data.AppUpdate
+import com.kyora.app.ui.components.latarUtama
 import com.kyora.app.ui.components.KyoraFaceAvatar
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraAccent
@@ -154,7 +155,7 @@ fun UpdateScreen(
     Box(
         modifier
             .fillMaxSize()
-            
+            .latarUtama()
             .systemBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {

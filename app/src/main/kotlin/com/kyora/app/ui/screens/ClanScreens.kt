@@ -181,11 +181,12 @@ fun ClanHubScreen(
         ClanIconPreviewScreen(onBack = { showIconPreview = false })
         return
     }
-    if (showHall && myData?.clan != null) {
+    val dataClan = myData
+    if (showHall && dataClan?.clan != null) {
         ClanHallScreen(
             api = api,
-            clanId = myData.clan.id,
-            isHost = myData.role == "leader" || myData.role == "vice",
+            clanId = dataClan.clan.id,
+            isHost = dataClan.role == "leader" || dataClan.role == "vice",
             onBack = { showHall = false },
         )
         return
@@ -325,10 +326,11 @@ fun ClanHubScreen(
         }
     }
 
-    if (showKelola && myData?.clan != null) {
+    val dataKelola = myData
+    if (showKelola && dataKelola?.clan != null) {
         KelolaClanSheet(
             api = api,
-            myData = myData,
+            myData = dataKelola,
             onDismiss = { showKelola = false },
             onChanged = { refreshKey++ },
             onLeftOrDisbanded = {

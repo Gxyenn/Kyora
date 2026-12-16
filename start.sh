@@ -16,9 +16,9 @@
 #  Pilihan lain diteruskan ke panel.sh.
 #
 #  Limit gift & klaim bisa diatur langsung ke .env (ditulis aman, idempoten):
-#      ./start.sh --jam-reset 6 --jendela-gift 1 \
-#                 --gift-chat-global 30 --gift-komentar 30 \
-#                 --klaim-hari 30 --premium-maks-hari 60
+#      ./start.sh --jam-reset 6 --jendela-gift 7 \
+#                 --gift-chat-global 7 --gift-komentar 7 \
+#                 --klaim-hari 7 --premium-maks-hari 30
 #      ./start.sh --limit-bawaan      tulis SEMUA nilai bawaan yang belum ada di .env
 #  Nilai bawaan ditulis otomatis saat memasang dan saat ./start.sh dijalankan pada
 #  server yang sudah terpasang — jadi tidak perlu menyebut flag satu per satu.
@@ -94,12 +94,12 @@ ADA_LIMIT=0
 # Bawaan limit — sama dengan bawaan backend (backend/server/index.ts). Dipakai bila .env
 # belum punya kuncinya, supaya setelan limit benar-benar ada di start.sh / .env.
 BAWAAN_JAM_RESET=6            # jam reset semua jendela limit (0–23 WIB)
-BAWAAN_JENDELA_GIFT=1         # panjang jendela limit gift (hari)
-BAWAAN_GIFT_CHAT=30           # total hari giveaway di Chat Global per jendela
-BAWAAN_GIFT_KOMENTAR=30       # total hari giveaway di Komentar per jendela
-BAWAAN_GIFT_PRIBADI=30        # maks hari dalam SATU gift pribadi
-BAWAAN_KLAIM_HARI=30          # maks hari diterima per jendela klaim
-BAWAAN_PREMIUM_MAKS_HARI=60   # klaim ditutup bila sisa Premium ≥ N hari (0 = nonaktif)
+BAWAAN_JENDELA_GIFT=7         # panjang jendela limit gift (hari) — selaras Wibuku
+BAWAAN_GIFT_CHAT=7            # total hari giveaway di Chat Global per jendela
+BAWAAN_GIFT_KOMENTAR=7        # total hari giveaway di Komentar per jendela
+BAWAAN_GIFT_PRIBADI=7         # maks hari dalam SATU gift pribadi
+BAWAAN_KLAIM_HARI=7           # maks hari diterima per jendela klaim
+BAWAAN_PREMIUM_MAKS_HARI=30   # klaim/gift ditutup bila sisa Premium ≥ N hari (0 = nonaktif)
 
 cek_kisaran() { # cek_kisaran NAMA NILAI MIN MAKS  (kosong = tidak diubah)
   [ -z "$2" ] && return 0
@@ -155,7 +155,7 @@ tulis_limit_bawaan() {
   pasang_bawaan KYORA_PREMIUM_MAKS_HARI            "$BAWAAN_PREMIUM_MAKS_HARI"
   if [ "$jumlah" -gt 0 ]; then
     echo "  Limit gift & klaim: $jumlah nilai bawaan ditulis ke $ENV_FILE."
-    echo "  Ubah kapan saja: ./start.sh --jam-reset 6 --klaim-hari 30 (lihat --help)."
+    echo "  Ubah kapan saja: ./start.sh --jam-reset 6 --klaim-hari 7 (lihat --help)."
   fi
   return 0
 }

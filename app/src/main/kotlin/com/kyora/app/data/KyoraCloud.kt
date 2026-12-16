@@ -1370,12 +1370,10 @@ class KyoraCloud {
                 mine = o.optBoolean("mine"),
                 own = o.optBoolean("own"),
                 ended = o.optBoolean("ended"),
-                full = o.optBoolean("full"),
-                batasHari = o.optInt("limit_days", 30),
                 klaimTutup = o.optBoolean("claim_closed"),
                 alasanKlaimTutup = o.optString("claim_closed_reason"),
                 premiumJam = o.optInt("premium_hours", 0),
-                klaimMaksJam = o.optInt("claim_max_hours", 60),
+                klaimMaksHari = o.optInt("claim_max_days", 30),
                 xpPerHari = o.optInt("xp_per_day", XP_GIFT_PER_HARI),
                 pesan = o.optString("message"),
                 bukaPada = if (sisa > 0) System.currentTimeMillis() + sisa else 0L,
@@ -1387,7 +1385,7 @@ class KyoraCloud {
 
     suspend fun klaimGift(id: String): Result<HasilKlaimGift> = runCatching {
         val d = call("POST", "/premium/gift/claim", JSONObject().put("id", id)).optJSONObject("data")
-        HasilKlaimGift(jam = d?.optInt("hours") ?: 0)
+        HasilKlaimGift(jam = d?.optInt("hours") ?: 0, hari = d?.optInt("days") ?: 0)
     }
 
     /** Info Premium milik sendiri, daftar paket, transaksi menunggu, dan penolakan terakhir. */
@@ -1400,7 +1398,7 @@ class KyoraCloud {
                 PremiumPackage(
                     id = p.optString("id"),
                     name = p.optString("name"),
-                    price = p.optInt("price", 5000),
+                    price = p.optInt("price", 12000),
                     durationDays = p.optInt("duration_days", 30),
                     durationLabel = p.optString("duration_label", p.optString("name")),
                 )
@@ -1414,7 +1412,7 @@ class KyoraCloud {
                 id = it.optString("id"),
                 packageId = it.optString("package_id", "1m"),
                 packageName = it.optString("package_name", "1 Bulan"),
-                amount = it.optInt("amount", 5000),
+                amount = it.optInt("amount", 12000),
                 durationDays = it.optInt("duration_days", 30),
                 proofUrl = it.optString("proof_url"),
                 status = it.optString("status", "pending"),
@@ -1426,7 +1424,7 @@ class KyoraCloud {
             PremiumRejectedInfo(
                 id = it.optString("id"),
                 packageName = it.optString("package_name", "1 Bulan"),
-                amount = it.optInt("amount", 5000),
+                amount = it.optInt("amount", 12000),
                 rejectionReason = it.optString("rejection_reason"),
                 decidedAt = it.optLong("decided_at", 0L),
             )
@@ -1437,7 +1435,7 @@ class KyoraCloud {
             PremiumHistoryItem(
                 id = h.optString("id"),
                 packageName = h.optString("package_name", "1 Bulan"),
-                amount = h.optInt("amount", 5000),
+                amount = h.optInt("amount", 12000),
                 status = h.optString("status", "pending"),
                 rejectionReason = h.optString("rejection_reason"),
                 createdAt = h.optLong("created_at", 0L),
@@ -1446,7 +1444,7 @@ class KyoraCloud {
         }
         PremiumInfo(
             history = history,
-            price = o.optInt("price", 5000),
+            price = o.optInt("price", 12000),
             days = o.optInt("days", 30),
             packages = packages,
             qris = o.optString("qris"),
@@ -1474,7 +1472,7 @@ class KyoraCloud {
             packageName = o.optString("package_name"),
             durationDays = o.optInt("duration_days", 30),
             durationLabel = o.optString("duration_label"),
-            amount = o.optInt("amount", 5000),
+            amount = o.optInt("amount", 12000),
             qris = o.optString("qris"),
             expiresAt = o.optLong("expires_at", 0L),
         )
@@ -1551,7 +1549,7 @@ class KyoraCloud {
                 durationDays = o.optInt("duration_days", 30),
                 status = o.optString("status"),
                 rejectionReason = o.optString("rejection_reason"),
-                amount = o.optInt("amount", 5000),
+                amount = o.optInt("amount", 12000),
                 createdAt = o.optLong("created_at", 0L),
                 decidedAt = o.optLong("decided_at", 0L),
                 premiumUntil = o.optLong("premium_until", 0L),
@@ -1982,7 +1980,11 @@ data class PremiumPackage(
 
 /** Bonus Kyrstal membeli Premium menurut lama paket (hari); sama dengan tabel di server. */
 fun bonusKyrstalPaket(hari: Int): Int = when {
-    hari >= 365 -> 20_000
+    hari >= 10800 -> 600_000
+    hari >= 7200 -> 400_000
+    hari >= 3600 -> 200_000
+    hari >= 1800 -> 100_000
+    hari >= 360 -> 20_000
     hari >= 180 -> 10_000
     hari >= 120 -> 6_500
     hari >= 60 -> 3_500
@@ -1991,13 +1993,16 @@ fun bonusKyrstalPaket(hari: Int): Int = when {
     else -> 0
 }
 
+/** Daftar paket bawaan bila server belum mengirim daftar; selaras dengan Wibuku. */
 fun defaultPremiumPackages(): List<PremiumPackage> = listOf(
-    PremiumPackage("1w", "1 Minggu", 5000, 7, "1 Minggu"),
-    PremiumPackage("1m", "1 Bulan", 10000, 30, "1 Bulan"),
-    PremiumPackage("2m", "2 Bulan", 15000, 60, "2 Bulan"),
-    PremiumPackage("4m", "4 Bulan", 30000, 120, "4 Bulan"),
-    PremiumPackage("6m", "6 Bulan", 45000, 180, "6 Bulan"),
-    PremiumPackage("1y", "1 Tahun", 65000, 365, "1 Tahun"),
+    PremiumPackage("1m", "1 Bulan", 12000, 30, "30 hari"),
+    PremiumPackage("3m", "3 Bulan", 30000, 90, "90 hari"),
+    PremiumPackage("6m", "6 Bulan", 55000, 180, "180 hari"),
+    PremiumPackage("12m", "12 Bulan", 99000, 360, "360 hari"),
+    PremiumPackage("60m", "60 Bulan", 475000, 1800, "1800 hari"),
+    PremiumPackage("120m", "120 Bulan", 900000, 3600, "3600 hari"),
+    PremiumPackage("240m", "240 Bulan", 1700000, 7200, "7200 hari"),
+    PremiumPackage("360m", "360 Bulan", 2600000, 10800, "10800 hari"),
 )
 
 /** QRIS pembayaran yang sedang dipakai (diatur Developer Utama di Panel Transaksi). */

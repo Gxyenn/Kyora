@@ -97,6 +97,7 @@ import com.kyora.app.data.GoogleSignInResult
 import com.kyora.app.data.Koneksi
 import com.kyora.app.data.KyoraLinks
 import com.kyora.app.ui.components.KyoraFaceAvatar
+import com.kyora.app.ui.components.latarUtama
 import com.kyora.app.ui.components.KyoraMark
 import com.kyora.app.ui.components.KyoraMascotCard
 import com.kyora.app.ui.icons.KyoraIcons
@@ -189,18 +190,10 @@ fun IntroAura(modifier: Modifier = Modifier) {
  */
 @Composable
 private fun Modifier.introSurface(): Modifier {
-    val gaya = StyleStore.aktif.value
-    // Latar dari tema chat hanya untuk Premium/admin/Developer — akun tanpa hak memakai bawaan.
-    val idLatar = if (com.kyora.app.KyoraApplication.repo.punyaAksesPremium()) gaya.idTemaLatar else "kyora"
-    val tema = remember(idLatar) { temaChat(idLatar) }
-    // Selalu mulai dari latar pekat: layar ini juga dibuka sebagai rute di atas layar lain
-    // (mis. login dari komentar). Tanpa latar pekat, layar di bawahnya ikut tembus.
-    val dasar = this.background(com.kyora.app.ui.components.LatarKyora)
-    return if (idLatar != "kyora") {
-        dasar.latarTema(tema, aktif = tema.beranimasi())
-    } else {
-        dasar
-    }
+    // SAMA persis dengan latar utama aplikasi (Home/Profil/Detail): gradasi LatarKyora + tema
+    // latar pilihan (khusus Premium/admin/Developer) + gelembung. Dulu layar pembuka menggambar
+    // latarnya sendiri tanpa gelembung, sehingga terlihat beda saat berpindah ke aplikasi.
+    return this.latarUtama()
 }
 
 

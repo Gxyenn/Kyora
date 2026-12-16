@@ -87,7 +87,9 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraViolet
 import com.kyora.app.ui.theme.KyoraVioletSoft
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.kyora.app.ui.theme.kacaCair
 
 /**
@@ -165,7 +167,11 @@ fun WatchScreen(
     var ditonton by remember { mutableStateOf<Map<String, com.kyora.app.data.HistoryEntry>>(emptyMap()) }
     // Episode yang sedang dituju saat berpindah episode. Selama tidak kosong, pemutar menampilkan
     // lapisan "sedang memuat" supaya perpindahan episode terlihat jelas — juga di layar penuh.
+    // Job & nomor urut memastikan perpindahan beruntun tidak saling menimpa dan overlay selalu
+    // ditutup walau pemuatan episode gagal/timeout.
     var switching by remember { mutableStateOf<String?>(null) }
+    var switchJob by remember { mutableStateOf<Job?>(null) }
+    var switchSeq by remember { mutableStateOf(0) }
     // Jendela intro/outro episode ini. Diambil di latar belakang, TIDAK menghalangi pemutaran:
     // tombol lewati muncul begitu datanya tiba, dan kalau tidak ada data sama sekali tidak ada
     // yang ditampilkan. Banyak judul - terutama donghua - memang belum punya datanya.
@@ -253,15 +259,31 @@ fun WatchScreen(
         currentSlug = slug
         currentPosition = 0L
         duration = 0L
-        scope.launch {
-            load(showSpinner = false)
-            (anime?.slug ?: episode?.animeSlug)?.let { ditonton = repo.watchedEpisodes(it) }
-            switching = null
+        menungguServer = false
+        val nomor = ++switchSeq
+        switchJob?.cancel()
+        switchJob = scope.launch {
+            try {
+                // Batas waktu supaya overlay tidak pernah nyangkut bila API episode tidak menjawab.
+                val selesai = withTimeoutOrNull(30_000L) {
+                    load(showSpinner = false)
+                    true
+                }
+                if (selesai == null && nomor == switchSeq) {
+                    error = "Episode terlalu lama dimuat. Coba lagi."
+                }
+                (anime?.slug ?: episode?.animeSlug)?.let { ditonton = repo.watchedEpisodes(it) }
+            } finally {
+                if (nomor == switchSeq) switching = null
+            }
         }
     }
 
     LaunchedEffect(episodeSlug) {
         // Rute berubah (dibuka dari detail/riwayat): keluar dari layar penuh.
+        switchJob?.cancel()
+        switchSeq++
+        switching = null
         fullscreen = false
         playbackSpeed = repo.playbackSpeed.coerceIn(0.5f, 2f)
 

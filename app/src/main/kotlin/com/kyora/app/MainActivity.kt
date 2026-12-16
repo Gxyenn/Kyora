@@ -466,7 +466,7 @@ private fun KyoraApp() {
         // cahayanya mengalir terus dan tidak terpotong saat layar berganti.
 
         // Gelembung lembut berjatuhan di belakang semua layar.
-        if (gate != EntryGate.Splash) com.kyora.app.ui.components.BubbleFall()
+        com.kyora.app.ui.components.BubbleFall()
 
         androidx.compose.animation.AnimatedContent(
             targetState = gate,

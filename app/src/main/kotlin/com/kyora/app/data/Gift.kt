@@ -15,16 +15,14 @@ data class StatusGift(
     /** Akun ini pemberinya. */
     val own: Boolean,
     val ended: Boolean,
-    /** Sisa Premium akun ini sudah mencapai [batasHari]: klaim ditutup sampai sisanya turun di bawah batas. */
-    val full: Boolean = false,
-    val batasHari: Int = 50,
-    /** Klaim ditutup karena sisa Premium sudah mencapai [klaimMaksJam] (bawaan 60 jam). */
+    /** Klaim ditutup karena sisa Premium sudah mencapai [klaimMaksHari] (bawaan 30 hari). */
     val klaimTutup: Boolean = false,
     /** Alasan siap-pakai dari server, ditampilkan di kartu klaim. */
     val alasanKlaimTutup: String = "",
     /** Sisa Premium akun ini dalam jam (dibulatkan ke bawah). */
     val premiumJam: Int = 0,
-    val klaimMaksJam: Int = 60,
+    /** Batas sisa Premium untuk klaim/gift dalam HARI (bawaan 30, selaras Wibuku). */
+    val klaimMaksHari: Int = 30,
     /** Bonus XP pemberi per hari Premium yang diberikan (5 level = 5.000 XP). */
     val xpPerHari: Int = XP_GIFT_PER_HARI,
     /** Pesan dari pemberi. */
@@ -41,8 +39,8 @@ object StatusGiftCache {
     val peta = androidx.compose.runtime.mutableStateMapOf<String, StatusGift>()
 }
 
-/** Hasil klaim giveaway: jam Premium yang masuk ke akun pengklaim. */
-data class HasilKlaimGift(val jam: Int)
+/** Hasil klaim giveaway: jam & hari Premium yang benar-benar masuk ke akun pengklaim. */
+data class HasilKlaimGift(val jam: Int, val hari: Int = 0)
 
 /**
  * Konteks pengiriman gift — menentukan limit server mana yang dipakai. Nilainya HARUS sama

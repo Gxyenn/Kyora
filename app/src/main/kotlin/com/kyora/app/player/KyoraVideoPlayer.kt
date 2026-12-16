@@ -899,7 +899,16 @@ fun KyoraVideoPlayer(
                 .aspectRatio(aspekKotak)
     }
 
+    // Media dianggap siap hanya bila pemutar benar-benar READY untuk episode yang tampil.
+    // Overlay pindah episode memakai syarat ini supaya tidak pernah menutupi video yang sudah
+    // berjalan (mis. state `switchingLabel` dari layar induk belum sempat dibersihkan).
+    val mediaSiap = playerError == null &&
+        playbackState == Player.STATE_READY &&
+        PlayerHub.loadedMediaId == mediaId &&
+        player.mediaItemCount > 0
+    val switchingAktif = switchingLabel != null && !mediaSiap
     val showLoading = playerError == null &&
+        !mediaSiap &&
         playbackState != Player.STATE_READY &&
         playbackState != Player.STATE_ENDED
 
@@ -1321,7 +1330,7 @@ fun KyoraVideoPlayer(
             skipTimes = skipTimes,
             // PiP tidak menghalangi: tombol tetap muncul di jendela kecil sekalipun. Dimatikan
             // lewat Pengaturan pemutar berarti tombolnya tidak pernah muncul sama sekali.
-            terhalang = locked || switchingLabel != null || !skipAktif,
+            terhalang = locked || switchingAktif || !skipAktif,
             onLewati = { selesai ->
                 lewatiBarusan = true
                 player.seekTo((selesai * 1000f).toLong())
@@ -1351,7 +1360,7 @@ fun KyoraVideoPlayer(
 
         // Ditampilkan menutupi seluruh area video (termasuk kontrol) selama episode baru dimuat,
         // jadi jelas bahwa perpindahan sedang berjalan, bukan aplikasi yang berhenti merespons.
-        switchingLabel?.let { label ->
+        switchingLabel?.takeIf { switchingAktif }?.let { label ->
             Box(
                 Modifier
                     .fillMaxSize()
