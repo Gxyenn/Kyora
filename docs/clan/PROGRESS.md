@@ -103,3 +103,34 @@ digabung ke `sql/penuh-basic.sql`; sekaligus melengkapi 20261227–20261229 yang
 | `deno test --allow-read backend/server/clan/` | 13/13 lulus |
 | `deno check backend/server/clan/*.ts` | 0 galat |
 | `sql/penuh-basic.sql` pada PGlite DB kosong | Lulus |
+
+### Fase 2 — Grade + Donasi (SELESAI)
+
+**Database:** `backend/migrations/20261231_kyora_clan_grade.sql` (terdaftar di `vps/migrasi.sh`,
+digabung ke `sql/penuh-basic.sql`).
+- `kyora_clan_grade_for_donation(total)` → grade 0..30 (grade n butuh `50·n²` kumulatif).
+- `kyora_clan_role_bonus_pct` (leader 20, vice 15, admiral 10, officer 5, member 0),
+  `kyora_clan_daily_limit(grade) = 100 + grade×50`,
+  `kyora_clan_claim_base(level) = least(10+(level-1)×5, 200)`,
+  `kyora_clan_claim_kyrstal = bulat(base × (1 + grade% + role%))`.
+- Tabel `clan_daily_donations`, kolom `clans.daily_target_pct` (0–100).
+- `kyora_clan_donate` mengecek batas harian per grade dan mencatat donasi harian.
+- `kyora_clan_claim_daily` memakai rumus grade + bonus role; `kyora_clan_daily_status` untuk
+  pratinjau; `kyora_clan_set_daily_target` (khusus Leader); `kyora_clan_donations_report`.
+
+**API:** `GET /clan/:id/daily-reward` kini mengembalikan grade/batas/target/donasi hari ini;
+`POST /clan/:id/daily-target`; `GET /clan/:id/donations?filter=belum_donasi|belum_target`.
+
+**UI:** kartu Beranda "Donasi kamu hari ini" vs batas + progres grade + target; dialog donasi
+stepper/Max (sisa batas)/Reset + preview EXP; tab Anggota → Donasi (hari ini/minggu/total,
+filter Belum donasi/Belum target); menu Target Donasi Harian di Kelola Clan (Leader).
+
+**Tes Fase 2:**
+| Tes | Hasil |
+|---|---|
+| PGlite SQL Fase 2 (`test_fase2.mjs`: ambang grade, bonus role, base, batas donasi harian, klaim, target, laporan) | 35/35 lulus |
+| `deno test --allow-read backend/server/clan/` | 15/15 lulus |
+| `sql/penuh-basic.sql` pada PGlite DB kosong | Lulus |
+
+Catatan penyimpangan kecil: rasio XP donasi tetap 10 XP per Kyrstal (perilaku lama yang sudah
+teruji di tahap 3), bukan 1 XP; pratinjau di UI menampilkan angka aktual 10 XP per Kyrstal.

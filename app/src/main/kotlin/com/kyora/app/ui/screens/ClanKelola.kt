@@ -47,6 +47,7 @@ import com.kyora.app.data.ClanApi
 import com.kyora.app.data.ClanInviteCandidate
 import com.kyora.app.data.ClanJoinRequestItem
 import com.kyora.app.data.ClanMeData
+import com.kyora.app.data.ClanDonationRow
 import com.kyora.app.data.ClanMemberItem
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.ui.components.Icon
@@ -69,7 +70,7 @@ import com.kyora.app.ui.theme.KyoraSecondary
 import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.launch
 
-private enum class SubKelola { TAMPILAN, KEBIJAKAN, MIN_LEVEL, PERMINTAAN, ROLE, UNDANG, TRANSFER, TUTORIAL }
+private enum class SubKelola { TAMPILAN, KEBIJAKAN, MIN_LEVEL, TARGET, PERMINTAAN, ROLE, UNDANG, TRANSFER, TUTORIAL }
 
 @Composable
 internal fun KelolaClanSheet(
@@ -97,6 +98,7 @@ internal fun KelolaClanSheet(
                 Text("Keanggotaan", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 if (perms.contains("edit_clan")) MenuKelola("Kebijakan Join", ClanIcons.JoinGate, "Terbuka / Persetujuan / Undangan") { sub = SubKelola.KEBIJAKAN }
                 if (perms.contains("edit_clan")) MenuKelola("Level Minimal", ClanIcons.LevelOrbit, "Syarat level masuk clan") { sub = SubKelola.MIN_LEVEL }
+                if (role == "leader") MenuKelola("Target Donasi Harian", ClanIcons.DailyArc, "0–100% dari klaim harian") { sub = SubKelola.TARGET }
                 if (perms.contains("review_requests")) MenuKelola("Permintaan Bergabung", ClanIcons.RoleAdmiral, "${myData.pendingRequestsCount} menunggu") { sub = SubKelola.PERMINTAAN }
                 if (perms.contains("change_role")) MenuKelola("Role & Kuota", ClanIcons.RoleLeader, "Atur jabatan anggota") { sub = SubKelola.ROLE }
                 if (perms.contains("invite_member")) MenuKelola("Undang Teman", ClanIcons.JoinGate, "Dari daftar teman Kyora") { sub = SubKelola.UNDANG }
@@ -132,6 +134,7 @@ internal fun KelolaClanSheet(
                         SubKelola.TAMPILAN -> "Logo & Warna"
                         SubKelola.KEBIJAKAN -> "Kebijakan Join"
                         SubKelola.MIN_LEVEL -> "Level Minimal"
+                        SubKelola.TARGET -> "Target Donasi Harian"
                         SubKelola.PERMINTAAN -> "Permintaan Bergabung"
                         SubKelola.ROLE -> "Role & Kuota"
                         SubKelola.UNDANG -> "Undang Teman"
@@ -147,6 +150,7 @@ internal fun KelolaClanSheet(
                 SubKelola.TAMPILAN -> KelolaTampilan(api, myData, onChanged)
                 SubKelola.KEBIJAKAN -> KelolaKebijakan(api, myData, onChanged)
                 SubKelola.MIN_LEVEL -> KelolaMinLevel(api, myData, onChanged)
+                SubKelola.TARGET -> KelolaTarget(api, myData, onChanged)
                 SubKelola.PERMINTAAN -> KelolaPermintaan(api, clan.id, onChanged)
                 SubKelola.ROLE -> KelolaRole(api, myData, onChanged)
                 SubKelola.UNDANG -> KelolaUndang(api, clan.id, onChanged)
@@ -283,6 +287,30 @@ private fun KelolaMinLevel(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
             scope.launch {
                 api.updateClan(clan.id, minLevel = nilai)
                     .onSuccess { Toast.makeText(ctx, "Level minimal disimpan", Toast.LENGTH_SHORT).show(); onChanged() }
+                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KelolaTarget(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clan = myData.clan ?: return
+    var pct by remember(clan.id) { mutableIntStateOf(clan.dailyTargetPct) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Target donasi harian tiap anggota dalam persen klaim harian.", color = KyoraMutedForeground, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TombolKecil("-10", KyoraSecondary, KyoraForeground) { pct = (pct - 10).coerceIn(0, 100) }
+            Text("$pct%", color = KyoraForeground, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            TombolKecil("+10", KyoraSecondary, KyoraForeground) { pct = (pct + 10).coerceIn(0, 100) }
+        }
+        Text("0% berarti target dimatikan.", color = KyoraMutedForeground, fontSize = 11.sp)
+        TombolKecil("Simpan Target", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+            scope.launch {
+                api.setDailyTarget(clan.id, pct)
+                    .onSuccess { Toast.makeText(ctx, "Target harian disimpan", Toast.LENGTH_SHORT).show(); onChanged() }
                     .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
             }
         }
@@ -474,6 +502,48 @@ private fun KelolaTransfer(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
     }
 }
 
+@Composable
+private fun ClanDonasiTab(
+    api: ClanApi,
+    clanId: String,
+    donations: List<ClanDonationRow>,
+    donationLoading: Boolean,
+    targetPct: Int,
+    donationFilter: String,
+    onFilter: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            listOf("" to "Semua", "belum_donasi" to "Belum donasi", "belum_target" to "Belum target").forEach { (k, label) ->
+                ChipPilih(label, donationFilter == k) { onFilter(k) }
+            }
+        }
+        if (targetPct > 0) Text("Target harian: $targetPct% dari klaim harian", color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+        when {
+            donationLoading -> ClanSkeletonList(3)
+            donations.isEmpty() -> ClanStateCard(icon = ClanIcons.DailyArc, title = "Belum Ada Data Donasi", subtitle = "Belum ada anggota yang cocok dengan filter ini.")
+            else -> LazyColumn(contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(donations, key = { it.userId }) { d ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            UserAvatar(name = d.name, avatarUrl = d.avatarUrl, size = 34.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(d.name, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("Grade ${if (d.grade > 0) angkaRomawi(d.grade) else "—"} · ${d.role}", color = KyoraMutedForeground, fontSize = 11.sp)
+                            }
+                            if (targetPct > 0) {
+                                Text(if (d.targetMet) "Tercapai" else "Belum target", color = if (d.targetMet) KyoraSuccess else KyoraGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text("Hari ini ${d.todayDonated} · Minggu ${d.weekDonated} · Total ${d.totalDonated} Kyrstal" + if (targetPct > 0) " · Target ${d.targetKyrstal}" else "", color = KyoraMutedForeground, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Tab Anggota di hub: cari, urutkan, dan sheet aksi anggota. */
 @Composable
 internal fun ClanAnggotaTab(
@@ -494,6 +564,11 @@ internal fun ClanAnggotaTab(
     var aksiMember by remember { mutableStateOf<ClanMemberItem?>(null) }
     var konfirmasi by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var subTab by remember { mutableStateOf("anggota") }
+    var donationFilter by remember { mutableStateOf("") }
+    var donations by remember { mutableStateOf<List<ClanDonationRow>>(emptyList()) }
+    var targetPct by remember { mutableIntStateOf(0) }
+    var donationLoading by remember { mutableStateOf(true) }
     val myId = KyoraApplication.repo.currentUser?.id
     val myRole = myData?.role
     val perms = myData?.permissions ?: emptySet()
@@ -504,6 +579,12 @@ internal fun ClanAnggotaTab(
         api.getMembers(clanId).onSuccess { members = it.items; loading = false }
             .onFailure { error = it.message ?: "Gagal memuat anggota."; loading = false }
         api.getContributions(clanId).onSuccess { kontribusi = it }
+        donationLoading = true
+        api.getDonations(clanId, donationFilter).onSuccess {
+            donations = it.items
+            targetPct = it.dailyTargetPct
+            donationLoading = false
+        }.onFailure { donationLoading = false }
     }
 
     val tampil = members.filter { it.name.contains(cari.trim(), ignoreCase = true) || (it.username ?: "").contains(cari.trim(), ignoreCase = true) }
@@ -516,7 +597,21 @@ internal fun ClanAnggotaTab(
             }
         }
 
+    if (subTab == "donasi") {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+                ChipPilih("Anggota", false) { subTab = "anggota" }
+                ChipPilih("Donasi", true) { subTab = "donasi" }
+            }
+            ClanDonasiTab(api, clanId, donations, donationLoading, targetPct, donationFilter, onFilter = { donationFilter = it; reload++ })
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+            ChipPilih("Anggota", true) { subTab = "anggota" }
+            ChipPilih("Donasi", false) { subTab = "donasi" }
+        }
         OutlinedTextField(
             value = cari,
             onValueChange = { cari = it },

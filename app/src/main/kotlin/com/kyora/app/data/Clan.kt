@@ -19,6 +19,8 @@ data class ClanSummary(
     val minLevel: Int = 1,
     /** Kebijakan join: open / approval / invite (cerminan membership_type). */
     val joinPolicy: String = "open",
+    /** Target donasi harian leader dalam persen klaim harian (0–100). */
+    val dailyTargetPct: Int = 0,
 )
 
 data class ClanSettings(
@@ -141,6 +143,36 @@ data class ClanDailyRewardStatus(
     val clanLevel: Int,
     val rewardKyrstal: Long,
     val rewardXp: Long,
+    val baseKyrstal: Long = 10,
+    val grade: Int = 0,
+    val gradeBonusPct: Int = 0,
+    val roleBonusPct: Int = 0,
+    val dailyLimit: Long = 100,
+    val todayDonated: Long = 0,
+    val totalDonated: Long = 0,
+    val nextGradeThreshold: Long? = null,
+    val dailyTargetPct: Int = 0,
+    val targetKyrstal: Long = 0,
+    val targetMet: Boolean = true,
+)
+
+data class ClanDonationRow(
+    val userId: String,
+    val name: String,
+    val username: String?,
+    val avatarUrl: String,
+    val role: String,
+    val grade: Int,
+    val todayDonated: Long,
+    val weekDonated: Long,
+    val totalDonated: Long,
+    val targetKyrstal: Long,
+    val targetMet: Boolean,
+)
+
+data class ClanDonationReport(
+    val dailyTargetPct: Int,
+    val items: List<ClanDonationRow>,
 )
 
 data class ClanLeaderboardItem(
@@ -228,6 +260,7 @@ class ClanApi(private val cloud: KyoraCloud) {
             "invite_only" -> "invite"
             else -> "open"
         }),
+        dailyTargetPct = o.optInt("daily_target_pct", 0),
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? =
@@ -553,7 +586,46 @@ class ClanApi(private val cloud: KyoraCloud) {
             clanLevel = d.optInt("clan_level", 1),
             rewardKyrstal = d.optLong("reward_kyrstal", 10),
             rewardXp = d.optLong("reward_xp", 50),
+            baseKyrstal = d.optLong("base_kyrstal", 10),
+            grade = d.optInt("grade", 0),
+            gradeBonusPct = d.optInt("grade_bonus_pct", 0),
+            roleBonusPct = d.optInt("role_bonus_pct", 0),
+            dailyLimit = d.optLong("daily_limit", 100),
+            todayDonated = d.optLong("today_donated", 0),
+            totalDonated = d.optLong("total_donated", 0),
+            nextGradeThreshold = if (d.has("next_grade_threshold") && !d.isNull("next_grade_threshold")) d.optLong("next_grade_threshold") else null,
+            dailyTargetPct = d.optInt("daily_target_pct", 0),
+            targetKyrstal = d.optLong("target_kyrstal", 0),
+            targetMet = d.optBoolean("target_met", true),
         )
+    }
+
+    suspend fun setDailyTarget(clanId: String, pct: Int): Result<Unit> = runCatching {
+        cloud.clanCall("POST", "/clan/$clanId/daily-target", JSONObject().put("pct", pct))
+        Unit
+    }
+
+    suspend fun getDonations(clanId: String, filter: String = ""): Result<ClanDonationReport> = runCatching {
+        val qs = if (filter.isNotBlank()) "?filter=${enc(filter)}" else ""
+        val data = cloud.clanCall("GET", "/clan/$clanId/donations$qs").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ClanDonationRow(
+                userId = o.optString("user_id"),
+                name = o.optString("name", "Pengguna"),
+                username = o.optStringOrNull("username"),
+                avatarUrl = o.optString("avatar_url"),
+                role = o.optString("role", "member"),
+                grade = o.optInt("grade", 0),
+                todayDonated = o.optLong("today_donated"),
+                weekDonated = o.optLong("week_donated"),
+                totalDonated = o.optLong("total_donated"),
+                targetKyrstal = o.optLong("target_kyrstal"),
+                targetMet = o.optBoolean("target_met", true),
+            )
+        }
+        ClanDonationReport(data.optInt("daily_target_pct", 0), items)
     }
 
     suspend fun claimDailyReward(clanId: String): Result<Unit> = runCatching {

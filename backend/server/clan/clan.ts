@@ -49,6 +49,7 @@ function bentukClan(c: any, memberCount: number) {
     join_policy: String(c.join_policy ?? (c.membership_type === "approval" ? "approval" : c.membership_type === "invite_only" ? "invite" : "open")),
     max_members: Number(c.max_members),
     min_level: Number(c.min_level ?? 1),
+    daily_target_pct: Number(c.daily_target_pct ?? 0),
     member_count: memberCount,
     status: String(c.status),
     created_by: c.created_by ? String(c.created_by) : null,

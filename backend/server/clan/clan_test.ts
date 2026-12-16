@@ -296,3 +296,70 @@ Deno.test("Fase 1: daftar clan mendukung section dan sort", async () => {
   assert(pathDipakai.includes("membership_type=eq.public"), pathDipakai);
   assert(pathDipakai.includes("order=name.asc,id.asc"), pathDipakai);
 });
+
+Deno.test("Fase 2: daily-reward memakai status grade dan daily-target tervalidasi", async () => {
+  const r = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/daily-reward", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001" }]);
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ role: "leader" }]);
+      return Promise.resolve([]);
+    },
+    rpcFn: (name) => {
+      assertEquals(name, "kyora_clan_daily_status");
+      return Promise.resolve({ ok: true, claim_date: "2026-12-16", grade: 2, daily_limit: 200, today_donated: 20, reward_kyrstal: 37, target_kyrstal: 19, target_met: false });
+    },
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  const json = await r.json();
+  assertEquals(json.data.grade, 2);
+  assertEquals(json.data.daily_limit, 200);
+  assertEquals(json.data.claimed, false);
+
+  const r400 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/daily-target", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { pct: 120 },
+  })));
+  assert(r400 !== null);
+  assertEquals(r400.status, 400);
+
+  let dipanggil = "";
+  const r200 = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/daily-target", "POST", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    body: { pct: 50 },
+    rpcFn: (name) => { dipanggil = name; return Promise.resolve({ ok: true, daily_target_pct: 50 }); },
+  })));
+  assert(r200 !== null);
+  assertEquals(r200.status, 200);
+  assertEquals(dipanggil, "kyora_clan_set_daily_target");
+});
+
+Deno.test("Fase 2: laporan donasi mendukung filter belum donasi & belum target", async () => {
+  const deps = buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => p.startsWith("clan_members?") ? Promise.resolve([{ role: "member" }]) : Promise.resolve([]),
+    rpcFn: (name) => {
+      assertEquals(name, "kyora_clan_donations_report");
+      return Promise.resolve({
+        ok: true, daily_target_pct: 50, items: [
+          { user_id: "a", today_donated: 0, target_met: false },
+          { user_id: "b", today_donated: 10, target_met: false },
+          { user_id: "c", today_donated: 20, target_met: true },
+        ],
+      });
+    },
+  });
+  const r = await tanganiRuteClan({
+    req: new Request("http://x/clan/00000000-0000-0000-0000-000000000001/donations?filter=belum_donasi"),
+    path: "/clan/00000000-0000-0000-0000-000000000001/donations",
+    method: "GET",
+    q: new URL("http://x/clan/00000000-0000-0000-0000-000000000001/donations?filter=belum_donasi").searchParams,
+    deps,
+  });
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  const json = await r.json();
+  assertEquals(json.data.items.length, 1);
+  assertEquals(json.data.items[0].user_id, "a");
+});

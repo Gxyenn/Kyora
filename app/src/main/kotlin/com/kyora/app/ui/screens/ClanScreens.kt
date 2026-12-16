@@ -376,12 +376,14 @@ private fun ClanBerandaTab(
     var notifs by remember { mutableStateOf<List<ClanNotificationItem>>(emptyList()) }
     var unreadNotif by remember { mutableIntStateOf(0) }
     var progresSaya by remember { mutableStateOf<ClanProfileData?>(null) }
+    var dailySaya by remember { mutableStateOf<ClanDailyRewardStatus?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var tutorialPage by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(myData?.clan?.id, reload) {
         val id = myData?.clan?.id ?: return@LaunchedEffect
         api.getClanProfile(id).onSuccess { progresSaya = it }
+        api.getDailyReward(id).onSuccess { dailySaya = it }
     }
     LaunchedEffect(myData?.clan?.id) {
         if (myData?.clan != null) api.getNotifications().onSuccess { (list, unread) ->
@@ -448,6 +450,50 @@ private fun ClanBerandaTab(
                                     .background(KyoraGold.copy(alpha = 0.14f))
                                     .kyoraClickable { onOpenKelola() }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            dailySaya?.let { d ->
+                item {
+                    val limit = d.dailyLimit.coerceAtLeast(1)
+                    val fraksi = (d.todayDonated.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
+                    val nextThreshold = d.nextGradeThreshold
+                    val gradeFrac = if (nextThreshold != null && nextThreshold > 0) {
+                        val prev = 50.0 * d.grade * d.grade
+                        ((d.totalDonated - prev) / (nextThreshold - prev)).toFloat().coerceIn(0f, 1f)
+                    } else 1f
+                    Column(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(KyoraCard).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Donasi kamu hari ini", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("${d.todayDonated} / ${d.dailyLimit} Kyrstal", color = KyoraPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))) {
+                            Box(Modifier.fillMaxWidth(fraksi).height(7.dp).background(KyoraPrimary))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            val labelGrade = if (d.grade <= 0) "Grade —" else "Grade ${angkaRomawi(d.grade)}"
+                            Text("$labelGrade · +${d.grade}% klaim · Role +${d.roleBonusPct}%", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${d.totalDonated} total", color = KyoraMutedForeground, fontSize = 11.sp)
+                        }
+                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
+                            Box(Modifier.fillMaxWidth(gradeFrac).height(5.dp).background(KyoraGold))
+                        }
+                        if (nextThreshold != null) {
+                            Text("Menuju Grade ${angkaRomawi(d.grade + 1)}: ${nextThreshold - d.totalDonated} Kyrstal lagi", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                        } else {
+                            Text("Grade maksimal XXX tercapai.", color = KyoraGold, fontSize = 10.5.sp)
+                        }
+                        if (d.dailyTargetPct > 0) {
+                            Text(
+                                if (d.targetMet) "Target harian tercapai (${d.dailyTargetPct}% = ${d.targetKyrstal} Kyrstal)."
+                                else "Target harian ${d.dailyTargetPct}% = ${d.targetKyrstal} Kyrstal, kurang ${(d.targetKyrstal - d.todayDonated).coerceAtLeast(0)}.",
+                                color = if (d.targetMet) KyoraSuccess else KyoraGold,
+                                fontSize = 11.sp,
                             )
                         }
                     }
@@ -1003,15 +1049,16 @@ internal fun ClanDetailView(
     }
 
     if (showDonateDialog) {
-        DonasiDialog(api = api, clanId = clanId, onDismiss = { showDonateDialog = false }, onDone = { reloadKey++; onChanged() })
+        DonasiDialog(api = api, clanId = clanId, status = dailyStatus, onDismiss = { showDonateDialog = false }, onDone = { reloadKey++; onChanged() })
     }
 }
 
 @Composable
-private fun DonasiDialog(api: ClanApi, clanId: String, onDismiss: () -> Unit, onDone: () -> Unit) {
+private fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardStatus?, onDismiss: () -> Unit, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var amt by remember { mutableStateOf(50L) }
+    val sisa = ((status?.dailyLimit ?: 100L) - (status?.todayDonated ?: 0L)).coerceAtLeast(0L)
+    var amt by remember { mutableStateOf(minOf(50L, sisa.coerceAtLeast(1L))) }
     var note by remember { mutableStateOf("") }
     KyoraAlertDialog(
         onDismissRequest = onDismiss,
@@ -1024,10 +1071,13 @@ private fun DonasiDialog(api: ClanApi, clanId: String, onDismiss: () -> Unit, on
                     TombolKecil("+", KyoraSecondary, KyoraForeground) { amt += 10 }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TombolKecil("Max", KyoraPrimary.copy(alpha = 0.2f), KyoraPrimary) { amt = 99999 }
+                    TombolKecil("Max", KyoraPrimary.copy(alpha = 0.2f), KyoraPrimary) { amt = sisa.coerceAtLeast(1L) }
                     TombolKecil("Reset", KyoraSecondary, KyoraForeground) { amt = 1 }
                 }
-                Text("Preview: +${amt * 10} XP clan", color = KyoraSuccess, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                if (status != null) {
+                    Text("Batas harian: ${status.todayDonated}/${status.dailyLimit} · sisa $sisa Kyrstal", color = KyoraMutedForeground, fontSize = 11.sp)
+                }
+                Text("Preview: +${amt * 10} XP clan" + if (amt >= 10) " · +${amt / 10} level akun" else "", color = KyoraSuccess, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("Catatan (opsional)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
@@ -1180,3 +1230,16 @@ private fun CreateClanDialog(
 
 /** Panel detail yang dibuka dari tombol menu di halaman detail clan. */
 private enum class PanelClan { ANGGOTA, INFO, WALLET, ITEM, PENGATURAN }
+
+
+/** Angka Romawi untuk label Grade I..XXX. */
+internal fun angkaRomawi(n: Int): String {
+    if (n <= 0) return "—"
+    val nilai = listOf(10 to "X", 9 to "IX", 5 to "V", 4 to "IV", 1 to "I")
+    var sisa = n.coerceAtMost(39)
+    val sb = StringBuilder()
+    for ((v, s) in nilai) {
+        while (sisa >= v) { sb.append(s); sisa -= v }
+    }
+    return sb.toString()
+}
