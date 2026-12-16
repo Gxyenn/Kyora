@@ -1332,6 +1332,7 @@ private fun KyoraShell(
                 LeaderboardScreen(
                     onBack = { nav.popBackStack() },
                     tabAwal = entri.arguments?.getInt("tab") ?: 0,
+                    onOpenProfile = { id -> profileId = id },
                 )
             }
         }

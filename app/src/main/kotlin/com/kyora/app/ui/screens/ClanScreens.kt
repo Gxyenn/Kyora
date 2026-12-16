@@ -55,6 +55,7 @@ import com.kyora.app.data.ClanLedgerItem
 import com.kyora.app.data.ClanMeData
 import com.kyora.app.data.ClanMemberItem
 import com.kyora.app.data.ClanProfileData
+import com.kyora.app.data.ClanProgression
 import com.kyora.app.data.ClanSummary
 import com.kyora.app.data.ClanWalletSummary
 import com.kyora.app.ui.components.Icon
@@ -82,7 +83,6 @@ private enum class HubTab(val label: String) {
     BERANDA("Beranda"),
     CLAN_SAYA("Clan"),
     CHAT("Chat"),
-    PERINGKAT("Peringkat"),
 }
 
 private enum class DetailSubTab(val label: String) {
@@ -187,7 +187,6 @@ fun ClanHubScreen(
                     HubTab.BERANDA -> if (aktif) ClanIcons.ClanCrestActive else ClanIcons.ClanCrest
                     HubTab.CLAN_SAYA -> if (aktif) ClanIcons.LevelOrbitActive else ClanIcons.LevelOrbit
                     HubTab.CHAT -> if (aktif) ClanIcons.ClanChatActive else ClanIcons.ClanChat
-                    HubTab.PERINGKAT -> if (aktif) ClanIcons.LeaderboardPodiumActive else ClanIcons.LeaderboardPodium
                 }
                 Row(
                     Modifier
@@ -276,13 +275,6 @@ fun ClanHubScreen(
                         )
                     }
                 }
-                HubTab.PERINGKAT -> ClanLeaderboardTab(
-                    api = api,
-                    onSelectClan = { cid ->
-                        selectedClanId = cid
-                        tab = HubTab.CLAN_SAYA
-                    },
-                )
             }
         }
     }
@@ -326,6 +318,12 @@ private fun ClanBerandaTab(
     var clans by remember { mutableStateOf<List<ClanSummary>>(emptyList()) }
     var invites by remember { mutableStateOf<List<ClanInviteItem>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
+    var progresSaya by remember { mutableStateOf<ClanProgression?>(null) }
+
+    LaunchedEffect(myData?.clan?.id) {
+        val id = myData?.clan?.id ?: return@LaunchedEffect
+        api.getClanProfile(id).onSuccess { progresSaya = it.progression }
+    }
 
     LaunchedEffect(query, filterType, reload) {
         listLoading = true
@@ -363,7 +361,8 @@ private fun ClanBerandaTab(
                     Text("Clan Saya", color = KyoraMutedForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     BannerClanProfil(
                         clan = myData.clan,
-                        level = 1,
+                        level = progresSaya?.level ?: 1,
+                        progres = progresSaya?.progress,
                         onClick = { onOpenClan(myData.clan.id) },
                     )
                 }
@@ -483,17 +482,16 @@ private fun ClanBerandaTab(
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(42.dp).clip(CircleShape).background(KyoraPrimary.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(ClanIcons.ClanCrest, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(22.dp))
-                    }
+                    EmblemClan(c.logoUrl, c.tag, warnaClan(c.id), 48.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("${c.name} [${c.tag}]", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${c.memberCount}/${c.maxMembers} anggota · ${c.membershipType}",
+                            "${c.memberCount}/${c.maxMembers} anggota · " + when (c.membershipType) {
+                                "public" -> "Publik"
+                                "approval" -> "Persetujuan"
+                                else -> "Undangan"
+                            },
                             color = KyoraMutedForeground,
                             fontSize = 11.5.sp,
                         )
@@ -539,7 +537,7 @@ private fun ClanBerandaTab(
 }
 
 @Composable
-private fun ClanDetailView(
+internal fun ClanDetailView(
     api: ClanApi,
     clanId: String,
     myData: ClanMeData?,
@@ -567,7 +565,7 @@ private fun ClanDetailView(
     val isMyClan = myData?.clan?.id == clanId
     val perms = if (isMyClan) myData?.permissions ?: emptySet() else emptySet()
 
-    LaunchedEffect(clanId, reloadKey) {
+    LaunchedEffect(clanId, reloadKey, isMyClan) {
         loading = true
         error = null
         api.getClanProfile(clanId).onSuccess { p ->
@@ -613,31 +611,37 @@ private fun ClanDetailView(
                     BannerClanProfil(
                         clan = p.clan,
                         level = p.progression.level,
+                        progres = progAnim,
+                        keteranganXp = "${p.progression.xp} XP · kurang ${p.progression.xpToNextLevel} XP ke level berikutnya",
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
 
-                // XP & Level bar
-                item {
-                    Column(
-                        Modifier
-                            .padding(horizontal = 16.dp)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(KyoraCard)
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(ClanIcons.LevelOrbitActive, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Level ${p.progression.level}", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (p.topContributors.isNotEmpty()) {
+                    item {
+                        Column(
+                            Modifier
+                                .padding(horizontal = 16.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(KyoraCard)
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("Kontributor Teratas", color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth()) {
+                                p.topContributors.take(3).forEachIndexed { i, k ->
+                                    Column(
+                                        Modifier.weight(1f).kyoraClickable { onOpenProfile(k.userId) },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        UserAvatar(name = k.name, avatarUrl = k.avatarUrl, size = 44.dp)
+                                        Text("#${i + 1} ${k.name}", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${k.totalXp} XP", color = KyoraMutedForeground, fontSize = 10.5.sp)
+                                    }
+                                }
                             }
-                            Text("${p.progression.xp} XP · kurang ${p.progression.xpToNextLevel}", color = KyoraMutedForeground, fontSize = 11.5.sp)
-                        }
-                        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(KyoraSecondary)) {
-                            Box(Modifier.fillMaxWidth(progAnim).fillMaxHeight().clip(RoundedCornerShape(50)).background(KyoraPrimary))
                         }
                     }
                 }
@@ -998,6 +1002,40 @@ private fun ClanDetailView(
             dismissButton = {
                 TextButton(onClick = { showDonateDialog = false }) { Text("Batal", color = KyoraMutedForeground) }
             },
+        )
+    }
+}
+
+/** Halaman detail satu clan di luar hub — dibuka dari Leaderboard. */
+@Composable
+internal fun ClanDetailLayar(clanId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
+    val api = remember { ClanApi(KyoraApplication.repo.cloud) }
+    var myData by remember { mutableStateOf<ClanMeData?>(null) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var lihatIkon by remember { mutableStateOf(false) }
+
+    LaunchedEffect(refreshKey) { api.getMyClan().onSuccess { myData = it } }
+
+    if (lihatIkon) {
+        BackHandler { lihatIkon = false }
+        ClanIconPreviewScreen(onBack = { lihatIkon = false })
+        return
+    }
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().kyoraAmbientGlow()) {
+        com.kyora.app.ui.components.KyoraPageTitle(
+            title = "Clan",
+            onBack = onBack,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            ringkas = true,
+        )
+        ClanDetailView(
+            api = api,
+            clanId = clanId,
+            myData = myData,
+            onOpenProfile = onOpenProfile,
+            onChanged = { refreshKey++ },
+            onOpenIconPreview = { lihatIkon = true },
         )
     }
 }

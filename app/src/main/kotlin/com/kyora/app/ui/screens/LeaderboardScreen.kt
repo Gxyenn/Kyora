@@ -97,11 +97,12 @@ import com.kyora.app.ui.theme.KyoraViolet
  * login, tetapi dialog meminta pengguna masuk lebih dulu supaya ID Kyora-nya bisa ditautkan.
  */
 @Composable
-fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
+fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0, onOpenProfile: (String) -> Unit = {}) {
     val repo = KyoraApplication.repo
     // Tab Donatur dihapus — Leaderboard hanya Level.
     // Tab awal dari banner Explore: 2 = Giveaway; lainnya = Level.
-    var tab by rememberSaveable { mutableIntStateOf(if (tabAwal == 1) 1 else 2) }
+    var tab by rememberSaveable { mutableIntStateOf(if (tabAwal == 1 || tabAwal == 3) tabAwal else 2) }
+    var clanDipilih by rememberSaveable { mutableStateOf<String?>(null) }
     // Daftar mulai dari cache (bila ada) supaya halaman langsung terisi tanpa "memuat"; server
     // hanya ditanya lagi bila cache kedaluwarsa atau pengguna menekan "Segarkan".
     var daftar by remember { mutableStateOf(repo.donasiTersimpan().orEmpty()) }
@@ -152,6 +153,11 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
         memuatGiveaway = false
     }
 
+    clanDipilih?.let { id ->
+        ClanDetailLayar(clanId = id, onBack = { clanDipilih = null }, onOpenProfile = onOpenProfile)
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -159,7 +165,11 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
     ) {
         KyoraPageTitle(
             title = "Leaderboard",
-            subtitle = if (tab == 2) "Peringkat pemberi giveaway Premium" else "Peringkat XP dari waktu menonton",
+            subtitle = when (tab) {
+                2 -> "Peringkat pemberi giveaway Premium"
+                3 -> "Peringkat clan"
+                else -> "Peringkat XP dari waktu menonton"
+            },
             onBack = onBack,
             modifier = Modifier.padding(horizontal = 16.dp),
             ringkas = true,
@@ -167,12 +177,12 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
 
         Spacer(Modifier.height(4.dp))
 
-        // Pemilih papan: Giveaway | Level (tab Donatur sudah dihapus).
+        // Pemilih papan: Giveaway | Level | Clan (tab Donatur sudah dihapus).
         Row(
             Modifier.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(2 to "Giveaway", 1 to "Level").forEach { (nomor, label) ->
+            listOf(2 to "Giveaway", 1 to "Level", 3 to "Clan").forEach { (nomor, label) ->
                 val aktif = tab == nomor
                 Text(
                     label,
@@ -288,6 +298,11 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
                     }
                 }
             }
+        } else if (tab == 3) {
+            Box(Modifier.weight(1f)) {
+                val api = remember { com.kyora.app.data.ClanApi(repo.cloud) }
+                PapanClan(api = api, onSelectClan = { clanDipilih = it })
+            }
         } else {
             Box(Modifier.weight(1f)) {
                 when {
@@ -346,7 +361,7 @@ fun LeaderboardScreen(onBack: () -> Unit, tabAwal: Int = 0) {
  * (tanpa border, semburat warna + kilau, podium 2 · 1 · 3), hanya tanpa pager karena satu tab satu banner.
  */
 @Composable
-private fun BannerTiga(label: String, aksen: Color, baris: List<BarisPapan>) {
+internal fun BannerTiga(label: String, aksen: Color, baris: List<BarisPapan>) {
     val bentuk = RoundedCornerShape(28.dp)
     Column(
         Modifier
