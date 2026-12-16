@@ -44,3 +44,6 @@
 -keepclassmembers class * {
     @androidx.compose.runtime.Composable <methods>;
 }
+-keep class androidx.credentials.playservices.** { *; }
+-keep class com.google.android.gms.auth.api.identity.** { *; }
+-keep class * extends androidx.credentials.CredentialProvider { *; }

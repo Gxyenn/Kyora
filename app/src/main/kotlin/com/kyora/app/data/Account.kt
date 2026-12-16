@@ -10,6 +10,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import org.json.JSONObject
 
@@ -61,10 +62,15 @@ object GoogleAuth {
             )
         }
 
-        val pertama = minta(context, clientId, hanyaAkunTerdaftar = false, pilihOtomatis = true)
-        // Berhasil, dibatalkan pengguna, atau tidak ada akun sama sekali → tidak perlu diulang.
-        if (pertama !is GoogleSignInResult.Failed) return pertama
-        return minta(context, clientId, hanyaAkunTerdaftar = true, pilihOtomatis = false)
+        // Login dipicu tombol → pakai alur "Sign in with Google" (dialog pemilih akun penuh).
+        // One Tap (GetGoogleIdOption) sering gagal di sebagian HP: kena cooldown setelah sheet
+        // pernah ditutup (muncul sebagai "dibatalkan"/NoCredential walau user tidak menyentuh
+        // apa-apa), Play Services lama, atau tidak ada akun yang pernah memberi izin. Alur tombol
+        // tidak kena cooldown dan selalu mengembalikan ID token. One Tap hanya cadangan.
+        val pertama = mintaTombol(context, clientId)
+        if (pertama is GoogleSignInResult.Success || pertama is GoogleSignInResult.Cancelled) return pertama
+        val kedua = minta(context, clientId, hanyaAkunTerdaftar = false, pilihOtomatis = false)
+        return if (kedua is GoogleSignInResult.Success || kedua is GoogleSignInResult.Cancelled) kedua else pertama.gabung(kedua)
     }
 
     /**
@@ -78,8 +84,19 @@ object GoogleAuth {
                 "GOOGLE_WEB_CLIENT_ID belum diisi di data/Social.kt. Lihat README.md."
             )
         }
-        return minta(context, clientId, hanyaAkunTerdaftar = true, pilihOtomatis = false)
+        // Pemilih akun penuh: bisa memilih / menambah akun mana pun di HP.
+        val hasil = mintaTombol(context, clientId)
+        if (hasil is GoogleSignInResult.Success || hasil is GoogleSignInResult.Cancelled) return hasil
+        return minta(context, clientId, hanyaAkunTerdaftar = false, pilihOtomatis = false)
     }
+
+    /** Alur tombol "Sign in with Google" ([GetSignInWithGoogleOption]). */
+    private suspend fun mintaTombol(context: Context, clientId: String): GoogleSignInResult =
+        ambil(context, GetSignInWithGoogleOption.Builder(clientId).build())
+
+    /** Pesan akhir: utamakan pesan yang paling menjelaskan (Unavailable > Failed). */
+    private fun GoogleSignInResult.gabung(lain: GoogleSignInResult): GoogleSignInResult =
+        if (this is GoogleSignInResult.Unavailable) this else lain
 
     /** Satu permintaan kredensial dengan pengaturan tertentu. */
     private suspend fun minta(
@@ -88,16 +105,22 @@ object GoogleAuth {
         hanyaAkunTerdaftar: Boolean,
         pilihOtomatis: Boolean,
     ): GoogleSignInResult {
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(hanyaAkunTerdaftar)
+            .setServerClientId(clientId)
+            .setAutoSelectEnabled(pilihOtomatis)
+            .build()
+        return ambil(context, googleIdOption)
+    }
+
+    private suspend fun ambil(
+        context: Context,
+        option: androidx.credentials.CredentialOption,
+    ): GoogleSignInResult {
         return try {
             val credentialManager = CredentialManager.create(context)
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(hanyaAkunTerdaftar)
-                .setServerClientId(clientId)
-                .setAutoSelectEnabled(pilihOtomatis)
-                .build()
-
             val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
+                .addCredentialOption(option)
                 .build()
 
             val result = credentialManager.getCredential(

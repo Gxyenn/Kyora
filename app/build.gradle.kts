@@ -209,7 +209,7 @@ dependencies {
     // Login Google lewat Google Account Picker (Credential Manager API).
     // credentials → API inti; credentials-play-services-auth → jembatan ke Google Play Services;
     // googleid → tipe kredensial ID token Google + parser JWT-nya.
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }
