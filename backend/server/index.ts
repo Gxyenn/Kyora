@@ -5195,6 +5195,18 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
 
 
     /* ------------------------------------------------------------------ panel VPS ---- */
+    /**
+     * Panel VPS memeriksa apakah `KYORA_PANEL_TOKEN`-nya benar-benar diterima backend.
+     *
+     * Tanpa rute ini, panel hanya bisa menebak: rute panel yang lain bersifat mengubah data
+     * (memberi Premium, mengirim push, mengunggah QRIS), jadi tidak boleh dipakai sebagai
+     * uji coba. Rute ini tidak mengubah apa pun — hanya menjawab 200 bila token panel cocok.
+     */
+    if (path === "/panel/check" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
+      return ok({ ok: true, panel: true });
+    }
+
     /** Beri Premium tanpa memotong saldo siapa pun: `user_id`, atau `semua: true`. */
     if (path === "/panel/premium" && method === "POST") {
       if (!dariPanel(req)) return fail(403, "Khusus panel VPS");

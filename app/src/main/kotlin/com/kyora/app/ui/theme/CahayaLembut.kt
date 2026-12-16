@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * **Soft ambient glow** — cahaya ungu tipis yang menyebar halus di belakang sebuah elemen.
+ * **Soft ambient glow** — cahaya tipis berwarna aksen yang menyebar halus di belakang elemen.
  *
  * Bukan neon dan bukan bayangan keras: yang digambar hanya satu gradien radial elips dengan
  * pudar bertahap (alfa turun pelan menuju transparan), jadi cahayanya larut ke latar gelap

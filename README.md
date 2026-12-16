@@ -371,6 +371,7 @@ Katalog anime dipanggil langsung oleh aplikasi, jadi aplikasi tetap berfungsi ta
 | `POST /media` | unggah **avatar, bukti, qris** ke database sendiri (biner mentah, `X-Jenis`); jenis lain ditolak 400 |
 | `POST /upload` | jalur warisan APK lama: teruskan gambar ke Imgur → catbox (chat/gift/background/stiker) |
 | `POST /panel/qris` | unggah gambar QRIS dari Panel VPS ke `media.kind='qris'` (khusus panel) |
+| `GET /panel/check` | panel memastikan `KYORA_PANEL_TOKEN`-nya diterima backend (200 = cocok, 403 = tidak) |
 | `GET/DELETE /media/<id>` | sajikan/hapus media; tautan `/media/<id>` dipakai Coil |
 | `GET /health` | cek koneksi database |
 

@@ -1,18 +1,21 @@
 package com.kyora.app.ui.theme
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/* ══════════════════════════════════════════════════════════════════════════════════════════
+/* ══════════════════════════════════════════════════════════════════════════════════════════════
  *  KACA CAIR (liquid glass)
  *
  *  Kaca di Kyora bukan sekadar "putih 10%" yang datar. Ia dibentuk dari empat lapisan tipis
@@ -21,39 +24,123 @@ import androidx.compose.ui.unit.dp
  *   1. **Isi** — gradien vertikal: lebih terang di tepi atas, memudar di tengah, sedikit
  *      menyala lagi di kaki kartu. Inilah yang membuat permukaan terasa melengkung, bukan
  *      seperti stiker datar.
- *   2. **Kilau** — pantulan cahaya miring dari kiri atas (specular). Sangat tipis (≤8%), hanya
+ *   2. **Kilau** — pantulan cahaya miring dari kiri atas (specular). Sangat tipis (≤10%), hanya
  *      untuk memberi kesan basah/mengkilap.
  *   3. **Garis** — tepi dengan gradien: terang di sisi cahaya, hampir hilang di tengah, lalu
  *      menyala tipis di sisi seberang. Ini yang menciptakan efek "refraksi" khas kaca.
  *   4. **Bayangan** — jatuh lembut dengan semburat warna aksen, jadi kartu tampak mengapung di
  *      atas latar gelap tanpa perlu blok warna padat.
  *
- *  Semua lapisan memakai putih transparan sehingga tetap netral terhadap tema: aksen hanya
- *  hadir di bayangan. Dengan begitu kaca ini bekerja untuk kedelapan aksen Kyora.
- * ══════════════════════════════════════════════════════════════════════════════════════════ */
+ *  Catatan penting: dulu lapisan 2–4 hanya ada di komentar. `KacaCairKilau` dan `KacaCairGaris`
+ *  bernilai `Transparent`, dan `kacaCair()` mengabaikan parameter `kilau`, `garis`, `aksen`, serta
+ *  `elevasi` — hasilnya kaca datar tanpa tepi. Sekarang semuanya benar-benar digambar, dan
+ *  parameternya dipakai.
+ *
+ *  Lapisan 1–3 memakai putih transparan sehingga tetap netral terhadap tema; aksen hanya hadir
+ *  di bayangan dan di ujung gradien tepi. Dengan begitu kaca ini bekerja untuk kedelapan aksen.
+ * ══════════════════════════════════════════════════════════════════════════════════════════════ */
 
 /**
  * Lapisan 1 — isi kaca: **putih transparan**, sedikit lebih terang di tepi atas lalu memudar.
  *
- * Sebelumnya berupa gradien gelap pekat (#172136 → #131C2F) sehingga setiap kartu menutup latar
- * halaman. Kini latar tembus: warna khas halaman (semburat ungu, bintang, sampul) tetap terlihat,
- * dan kartu hanya menambah satu lapis kabut putih tipis di atasnya.
+ * Latar tembus: warna khas halaman (semburat aksen, bintang, sampul) tetap terlihat, dan kartu
+ * hanya menambah satu lapis kabut putih tipis di atasnya.
  */
 val KacaCairIsi: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x1AFFFFFF))
 
-/** Lapisan 2 — pantulan miring dari kiri atas (specular). */
-val KacaCairKilau: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+/**
+ * Lapisan 2 — pantulan miring dari kiri atas (specular).
+ *
+ * Putih 10% di sudut cahaya, memudar ke transparan sebelum separuh kartu. Dulu `Transparent`.
+ */
+val KacaCairKilau: Brush = Brush.linearGradient(
+    0f to Color(0x1AFFFFFF),
+    0.45f to Color(0x08FFFFFF),
+    1f to Color.Transparent,
+    start = Offset.Zero,
+    end = Offset.Infinite,
+)
 
-/** Lapisan 3 — garis tepi: terang di sisi cahaya, hampir hilang di tengah, menyala tipis di seberang. */
-val KacaCairGaris: Brush = androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+/**
+ * Lapisan 3 — garis tepi: terang di sisi cahaya, hampir hilang di tengah, menyala tipis di
+ * seberang dengan warna aksen. Dulu `Transparent`, sehingga kaca tidak punya tepi sama sekali.
+ */
+val KacaCairGaris: Brush = Brush.linearGradient(
+    0f to Color(0x38FFFFFF),
+    0.5f to Color(0x0FFFFFFF),
+    1f to Color(0x24FFFFFF),
+    start = Offset.Zero,
+    end = Offset.Infinite,
+)
 
 /** Isi kaca untuk permukaan kecil (chip, tile, baris) — lebih ringan dari [KacaCairIsi]. */
 val KacaCairIsiTipis: Brush = androidx.compose.ui.graphics.SolidColor(Color(0x14FFFFFF))
 
 /**
- * Permukaan kaca (glassmorphism): isi putih tembus pandang bergradien, kilau miring, dan garis
- * tepi bergradasi. Latar hidup di belakangnya tetap terlihat menembus. Tanpa bayangan — bayangan
- * di balik permukaan tembus pandang justru tampak kotor.
+ * Lapisan 2–4 di atas isi kaca: kilau, konten, lalu garis tepi.
+ *
+ * Dipisah sebagai satu fungsi supaya [kacaCair], [kacaCairTipis], dan [kacaCairDatar] memakai
+ * lapisan yang sama — dulu masing-masing hanya menggambar isi, jadi tidak ada yang punya tepi.
+ */
+private fun Modifier.lapisanKaca(
+    shape: Shape,
+    aksen: Color,
+    kilau: Boolean,
+    garis: Boolean,
+): Modifier = this.drawWithContent {
+    val tebal = 1.dp.toPx()
+    // Satu outline dipakai untuk semua lapisan supaya kilau tidak pernah "bocor" ke sudut
+    // persegi saat `potong = false` (mis. kartu dengan foto berbingkai).
+    val outline = shape.createOutline(size, layoutDirection, this)
+
+    if (kilau) {
+        // 2a. Pantulan miring dari kiri atas.
+        drawOutline(
+            outline = outline,
+            brush = Brush.linearGradient(
+                0f to Color(0x1AFFFFFF),
+                0.5f to Color(0x05FFFFFF),
+                1f to Color.Transparent,
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+            ),
+        )
+        // 2b. Semburat aksen tipis di kaki kartu: kaca terasa "berisi", bukan kosong.
+        drawOutline(
+            outline = outline,
+            brush = Brush.verticalGradient(
+                0f to Color.Transparent,
+                1f to aksen.copy(alpha = 0.10f),
+                startY = size.height * 0.55f,
+                endY = size.height,
+            ),
+        )
+    }
+
+    drawContent()
+
+    if (garis) {
+        // 3. Tepi bergradasi: terang di sisi cahaya, tipis di tengah, beraksen di seberang.
+        drawOutline(
+            outline = outline,
+            brush = Brush.linearGradient(
+                0f to Color(0x40FFFFFF),
+                0.5f to Color(0x12FFFFFF),
+                1f to aksen.copy(alpha = 0.30f),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+            ),
+            style = Stroke(width = tebal),
+        )
+    }
+}
+
+/**
+ * Permukaan kaca (glassmorphism): isi putih tembus pandang, kilau miring, garis tepi bergradasi,
+ * dan bayangan lembut berwarna aksen. Latar hidup di belakangnya tetap terlihat menembus.
+ *
+ * [elevasi] dipakai untuk bayangan: `0.dp` mematikan bayangan sepenuhnya (mis. untuk panel yang
+ * menempel di sheet dan tidak boleh terlihat mengapung).
  */
 fun Modifier.kacaCair(
     shape: Shape = RoundedCornerShape(22.dp),
@@ -71,8 +158,21 @@ fun Modifier.kacaCair(
      */
     potong: Boolean = true,
 ): Modifier {
-    val m = if (potong) this.clip(shape) else this
-    return m.background(KacaCairIsi, shape)
+    var m: Modifier = this
+    if (elevasi > 0.dp) {
+        // 4. Bayangan berwarna aksen: kartu tampak mengapung tanpa blok warna padat.
+        m = m.shadow(
+            elevation = elevasi,
+            shape = shape,
+            clip = false,
+            ambientColor = aksen.copy(alpha = 0.35f),
+            spotColor = aksen.copy(alpha = 0.45f),
+        )
+    }
+    if (potong) m = m.clip(shape)
+    return m
+        .background(KacaCairIsi, shape)
+        .lapisanKaca(shape, aksen, kilau, garis)
 }
 
 /**
@@ -86,16 +186,31 @@ fun Modifier.kacaCairTipis(
     /** Lihat [kacaCair] — `false` bila barisnya memuat foto berbingkai/tag Developer. */
     potong: Boolean = true,
 ): Modifier {
-    val m = if (potong) this.clip(shape) else this
-    return m.background(KacaCairIsiTipis, shape)
+    var m: Modifier = this
+    if (elevasi > 0.dp) {
+        m = m.shadow(
+            elevation = elevasi,
+            shape = shape,
+            clip = false,
+            ambientColor = aksen.copy(alpha = 0.25f),
+            spotColor = aksen.copy(alpha = 0.30f),
+        )
+    }
+    if (potong) m = m.clip(shape)
+    return m
+        .background(KacaCairIsiTipis, shape)
+        .lapisanKaca(shape, aksen, kilau = false, garis = true)
 }
 
-/** Kaca datar — untuk panel yang menempel (mis. di dalam sheet). */
+/** Kaca datar — untuk panel yang menempel (mis. di dalam sheet). Tanpa bayangan, tetap bertepi. */
 fun Modifier.kacaCairDatar(
     shape: Shape = RoundedCornerShape(18.dp),
+    aksen: Color = KyoraPrimary,
     /** Lihat [kacaCair] — `false` bila panelnya memuat foto berbingkai/tag Developer. */
     potong: Boolean = true,
 ): Modifier {
     val m = if (potong) this.clip(shape) else this
-    return m.background(KacaCairIsiTipis, shape)
+    return m
+        .background(KacaCairIsiTipis, shape)
+        .lapisanKaca(shape, aksen, kilau = false, garis = true)
 }

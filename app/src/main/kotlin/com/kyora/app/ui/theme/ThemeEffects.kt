@@ -503,7 +503,7 @@ private fun gambarEfek(tema: TemaChat, t: Float, b: Bintang, scope: DrawScope): 
                     style = Stroke(width = 1.2f),
                 )
             }
-            // Gelombang biru di kaki layar.
+            // Gelombang beraksen di kaki layar.
             val path = Path()
             path.moveTo(0f, size.height)
             val langkah = size.width / 4f

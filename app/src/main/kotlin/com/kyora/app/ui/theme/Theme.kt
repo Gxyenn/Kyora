@@ -8,7 +8,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -42,8 +41,11 @@ private val KyoraColors = darkColorScheme(
     onSurfaceVariant = KyoraMutedForeground,
     error = KyoraDestructive,
     onError = KyoraPrimaryForeground,
-    outline = Color.Transparent,
-    outlineVariant = Color.Transparent,
+    // Material memakai `outline` untuk tepi OutlinedTextField, Divider, dan garis kartu. Dulu
+    // keduanya `Color.Transparent`, jadi semua komponen Material tampil tanpa tepi dan menyatu
+    // dengan latar gelap. Sekarang diisi garis rambut yang sama dengan kaca Kyora.
+    outline = KyoraHairline,
+    outlineVariant = KyoraHairlineSoft,
     scrim = KyoraBackground,
 )
 

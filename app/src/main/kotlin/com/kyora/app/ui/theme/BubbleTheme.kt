@@ -99,12 +99,18 @@ val KATEGORI_TEMA = listOf("Alam", "Neon", "Perayaan", "Gaya", "Aksesori", "Rama
  * Semuanya gratis dan langsung tersedia — tidak ada pembelian di dalam aplikasi. Tema hanya
  * mengubah **tampilan** obrolan; tidak ada efek samping ke data atau performa di luar animasi.
  */
-val KATALOG_TEMA: List<TemaChat> = listOf(
+val KATALOG_TEMA: List<TemaChat>
+    // Dibangun ulang setiap kali dibaca, bukan disimpan sebagai `val` sekali jalan: tema "Kyora"
+    // memakai warna aksen aktif, jadi kalau disimpan ia akan terbekukan pada aksen yang aktif
+    // saat aplikasi pertama kali dibuka. Daftarnya hanya belasan objek kecil, jadi murah.
+    get() = daftarTema()
+
+private fun daftarTema(): List<TemaChat> = listOf(
     /* ------------------------------------------------------------------------ bawaan ---- */
     TemaChat(
         id = "kyora",
         nama = "Kyora",
-        deskripsi = "Tema bawaan — ungu lembut tanpa animasi ramai.",
+        deskripsi = "Tema bawaan — mengikuti warna aksen pilihanmu, tanpa animasi ramai.",
         kategori = "Gaya",
         efek = EfekChat.HALUS,
         dari = KyoraChatFrom,

@@ -96,6 +96,11 @@ siapkan_docker() {
 dk() { if [ -n "$DOCKER_SUDO" ]; then sudo docker "$@"; else docker "$@"; fi; }
 dc() { dk compose "$@"; }
 
+layanan_jalan() { # layanan_jalan NAMA → 0 bila container-nya sedang berjalan
+  dc ps -a --format '{{.Service}}|{{.State}}' 2>/dev/null \
+    | awk -F'|' -v s="$1" '$1 == s && $2 == "running" { ada = 1 } END { exit !ada }'
+}
+
 alamat_otomatis() { # IP publik VPS; kalau gagal IP lokal
   local ip=""
   ip=$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)
@@ -166,33 +171,61 @@ ambil_health() {
   fi
 }
 
+sql_db() { # sql_db "SQL" → satu baris jawaban psql (kosong bila gagal)
+  dc exec -T db psql -U postgres -d postgres -Atc "$1" 2>/dev/null | head -n1 | tr -d '\r' || true
+}
+
+tabel_ada() { # tabel_ada schema.tabel → 0 bila tabelnya ada
+  [ "$(sql_db "select to_regclass('$1') is not null")" = "t" ]
+}
+
 ambil_data() { # lebih jarang (query ke database)
   local out
-  out="$(dc exec -T db psql -U postgres -d postgres -Atc \
-    "select pg_size_pretty(pg_database_size('postgres')) || '|' || (select count(*) from public.users)" 2>/dev/null | head -n1 || true)"
-  if [[ "$out" == *"|"* ]]; then PG_UKURAN="${out%%|*}"; PG_USER="${out##*|}"; else PG_UKURAN="-"; PG_USER="-"; fi
+  # Ukuran database dan jumlah pengguna diambil TERPISAH: dulu keduanya satu query,
+  # sehingga tabel `users` yang belum ada (pemasangan baru) membuat seluruh baris DATA
+  # kosong tanpa penjelasan. Sekarang yang gagal hanya bagiannya sendiri.
+  PG_UKURAN="$(sql_db "select pg_size_pretty(pg_database_size(current_database()))")"
+  [ -n "$PG_UKURAN" ] || PG_UKURAN="-"
+  PG_USER="-"
+  if tabel_ada public.users; then
+    out="$(sql_db "select count(*) from public.users")"
+    [[ "$out" =~ ^[0-9]+$ ]] && PG_USER="$out"
+  fi
   LOG_ERR="$(dc logs --since 5m --no-color kyora 2>&1 | grep -ciE 'error|fatal|panic|exception' || true)"
   [[ "$LOG_ERR" =~ ^[0-9]+$ ]] || LOG_ERR=0
   LOG_AKHIR="$(dc logs --tail 4 --no-color kyora 2>&1 | sed 's/^[^|]*| *//' | cut -c1-$((LEBAR-6)) || true)"
 }
 
 ambil_ringkasan() {
-  local out qris skema b r
-  out="$(dc exec -T db psql -U postgres -d postgres -Atc \
-    "select coalesce((select value->>'payload' from public.app_settings where key = 'premium_qris'), '') || '|' || coalesce((select nama from (select nama from kyora_infra.migrasi union all select nama from public.skema_terpasang) s order by (nama ~ '^[0-9]') desc, nama desc limit 1), '-')" 2>/dev/null | head -n1 || true)"
-  if [[ "$out" == *"|"* ]]; then
-    qris="${out%%|*}"; skema="${out##*|}"
-    [ -n "$qris" ] && RING_QRIS="terpasang" || RING_QRIS="bawaan"
-    [ -n "$skema" ] && RING_SKEMA="$skema" || RING_SKEMA="-"
+  local ada qris skema b r hasil
+  RING_QRIS="-"; RING_SKEMA="-"; RING_BACKUP="-"; RING_PENDING="-"; RING_PENDAPATAN="-"
+  # Cek keberadaan tabel lebih dulu. Query lama menyebut public.app_settings,
+  # kyora_infra.migrasi, dan public.skema_terpasang sekaligus; satu tabel saja yang belum
+  # ada (mis. setelah git pull sebelum ./migrasi.sh) membuat SELURUH query gagal dan
+  # dashboard menampilkan baris DATA kosong.
+  ada="$(sql_db "select (to_regclass('public.app_settings') is not null)::int || '|' || (to_regclass('kyora_infra.migrasi') is not null)::int || '|' || (to_regclass('public.skema_terpasang') is not null)::int")"
+  local ada_setting=0 ada_migrasi=0 ada_skema=0
+  if [[ "$ada" =~ ^[01]\|[01]\|[01]$ ]]; then
+    IFS='|' read -r ada_setting ada_migrasi ada_skema <<<"$ada"
   fi
+  if [ "$ada_setting" = 1 ]; then
+    qris="$(sql_db "select coalesce(value->>'payload','') from public.app_settings where key = 'premium_qris'")"
+    [ -n "$qris" ] && RING_QRIS="terpasang" || RING_QRIS="bawaan"
+  fi
+  skema=""
+  if [ "$ada_migrasi" = 1 ]; then
+    skema="$(sql_db "select nama from kyora_infra.migrasi order by nama desc limit 1")"
+  fi
+  if [ -z "$skema" ] && [ "$ada_skema" = 1 ]; then
+    skema="$(sql_db "select nama from public.skema_terpasang order by nama desc limit 1")"
+  fi
+  [ -n "$skema" ] && RING_SKEMA="$skema"
   b="$(ls -1t "$BK"/postgres-*.dump 2>/dev/null | head -n1 || true)"
-  [ -n "$b" ] && RING_BACKUP="$(basename "$b")" || RING_BACKUP="-"
+  [ -n "$b" ] && RING_BACKUP="$(basename "$b")"
 
-  RING_PENDING="-"; RING_PENDAPATAN="-"
   [ -n "$(env_ambil KYORA_PANEL_TOKEN)" ] || return 0
   r="$(api GET '/premium/requests?status=all' 2>/dev/null || true)"
   [ -n "$r" ] || return 0
-  local hasil
   hasil="$(printf '%s' "$r" | python3 -I -c 'import json,sys,time,datetime
 try: d=json.load(sys.stdin) or []
 except Exception: sys.exit(0)
@@ -200,7 +233,7 @@ kini=datetime.datetime.now()
 awal=kini.replace(day=1,hour=0,minute=0,second=0,microsecond=0).timestamp()*1000
 p=sum(1 for x in d if x.get("status")=="pending")
 rev=sum(int(x.get("amount") or 0) for x in d if x.get("status")=="approved" and int(x.get("created_at") or 0) >= awal)
-print("%d|%s" % (p, format(rev, ",").replace(",", ".")))')"
+print("%d|%s" % (p, format(rev, ",").replace(",", ".")))' 2>/dev/null || true)"
   [[ "$hasil" == *"|"* ]] && { RING_PENDING="${hasil%%|*}"; RING_PENDAPATAN="${hasil##*|}"; }
 }
 
@@ -492,10 +525,53 @@ tanya_angka() { # tanya_angka VAR "pertanyaan" "penjelasan" min maks → minta_a
 # ================================================================== API ========
 # Permintaan dikirim dari container `cron` ke backend lewat jaringan internal Docker.
 # Token & isi dikirim lewat stdin, jadi tidak muncul di daftar proses.
+
+KODE_HTTP=""   # diisi curl_cron: kode status HTTP terakhir (000 = tidak tersambung)
+
+curl_cron() { # konfigurasi curl di stdin → isi balasan di stdout; KODE_HTTP = kode
+  # Satu tempat untuk semua permintaan. Dulu setiap pemanggil menelan stderr curl dan
+  # melaporkan "Backend tidak bisa dihubungi" untuk SEMUA kegagalan, termasuk saat
+  # container cron sendiri yang mati atau saat backend menjawab 401/403. Sekarang
+  # penyebabnya dibedakan dan kode HTTP-nya ikut ditampilkan.
+  local out rc err tmp
+  KODE_HTTP=""
+  if ! dk info >/dev/null 2>&1; then
+    echo "  Docker tidak menjawab. Cek: sudo systemctl status docker" >&2
+    return 1
+  fi
+  if ! layanan_jalan cron; then
+    echo "  Container cron tidak berjalan, jadi permintaan ke backend tidak terkirim." >&2
+    echo "  Nyalakan: docker compose up -d cron   (atau lihat menu Server → Lihat log)" >&2
+    return 1
+  fi
+  tmp="$(mktemp)" || return 1
+  out="$(dc exec -T cron curl -sS -m 120 -w '\n%{http_code}' -K - 2>"$tmp")"
+  rc=$?
+  err="$(tr -d '\r' <"$tmp" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n1)"
+  rm -f "$tmp"
+  if [[ "$out" == *$'\n'* ]]; then
+    KODE_HTTP="${out##*$'\n'}"
+    out="${out%$'\n'*}"
+  fi
+  [[ "$KODE_HTTP" =~ ^[0-9]{3}$ ]] || KODE_HTTP=""
+  if [ "$rc" -ne 0 ] || [ -z "$KODE_HTTP" ] || [ "$KODE_HTTP" = "000" ]; then
+    KODE_HTTP="${KODE_HTTP:-000}"
+    if printf '%s' "$err" | grep -qiE 'could not resolve|failed to connect|connection refused|timed out|no route|empty reply|reset by peer'; then
+      echo "  Backend tidak menjawab (kode $KODE_HTTP). Container kyora mungkin mati atau belum siap." >&2
+      echo "  Cek: docker compose ps kyora  ·  docker compose logs --tail 40 kyora" >&2
+    else
+      echo "  Gagal menghubungi backend (kode $KODE_HTTP)${err:+: $err}" >&2
+    fi
+    return 1
+  fi
+  printf '%s' "$out"
+}
+
 api_berkas() { # api_berkas JALUR BERKAS MIME → isi "data" di stdout
-  local jalur="$1" berkas="$2" mime="$3" cfg out
+  local jalur="$1" berkas="$2" mime="$3" cfg hasil rc
   [ -f "$berkas" ] || { echo "  Berkas tidak ditemukan: $berkas" >&2; return 1; }
-  cfg="$(mktemp)" || return 1
+  command -v python3 >/dev/null 2>&1 || { echo "  python3 diperlukan: apt install -y python3" >&2; return 1; }
+  cfg="$(mktemp)" && hasil="$(mktemp)" || return 1
   chmod 600 "$cfg"
   TK="$(env_ambil KYORA_API_TOKEN)" PT="$(env_ambil KYORA_PANEL_TOKEN)" JALUR="$jalur" MIME="$mime" python3 -I -c 'import os
 e=os.environ
@@ -505,22 +581,36 @@ for baris in ["url = "+q("http://kyora:8787"+e["JALUR"]),
               "header = "+q("x-kyora-token: "+e["TK"]),
               "header = "+q("x-kyora-panel: "+e["PT"]),
               "header = "+q("content-type: "+e["MIME"])]:
-    print(baris)' > "$cfg" || { rm -f "$cfg"; return 1; }
+    print(baris)' >"$cfg" || { rm -f "$cfg" "$hasil"; echo "  Gagal menyiapkan permintaan." >&2; return 1; }
 
   # Konfigurasi curl (berisi token) dikirim lewat stdin ke berkas sementara DI DALAM
   # container, lalu berkas gambar dikirim sebagai stdin pada panggilan kedua. Dengan begitu
   # token tidak pernah muncul di daftar proses host.
-  dc exec -T cron sh -c 'umask 077; cat > /tmp/kyora-unggah.cfg' < "$cfg" || { rm -f "$cfg"; return 1; }
+  if ! dc exec -T cron sh -c 'umask 077; cat > /tmp/kyora-unggah.cfg' <"$cfg"; then
+    rm -f "$cfg" "$hasil"
+    echo "  Container cron tidak bisa menerima berkas (mati atau belum siap)." >&2
+    return 1
+  fi
   rm -f "$cfg"
   # shellcheck disable=SC2016  # $kode sengaja diekspansi di dalam container.
-  out="$(dc exec -T cron sh -c 'curl -sS -m 120 -K /tmp/kyora-unggah.cfg --data-binary @-; kode=$?; rm -f /tmp/kyora-unggah.cfg; exit $kode' < "$berkas" 2>/dev/null)" || {
-    echo "  Backend tidak bisa dihubungi. Cek menu Server." >&2; return 1;
-  }
-  printf '%s' "$out" | python3 -I -c 'import json,sys
+  if ! dc exec -T cron sh -c 'curl -sS -m 120 -w "\n%{http_code}" -K /tmp/kyora-unggah.cfg --data-binary @-; kode=$?; rm -f /tmp/kyora-unggah.cfg; exit $kode' <"$berkas" >"$hasil" 2>/dev/null; then
+    rm -f "$hasil"
+    echo "  Backend tidak menjawab saat mengunggah berkas. Cek menu Server → Lihat log." >&2
+    return 1
+  fi
+  KODE_HTTP="$(tail -n1 "$hasil" 2>/dev/null | tr -d '\r')"
+  sed '$d' "$hasil" >"$hasil.badan" 2>/dev/null && mv "$hasil.badan" "$hasil"
+  [[ "$KODE_HTTP" =~ ^[0-9]{3}$ ]] || KODE_HTTP="000"
+  KODE="$KODE_HTTP" python3 -I -c 'import json,sys,os
+kode=os.environ.get("KODE") or "?"
 try: d=json.load(sys.stdin)
-except Exception: sys.exit("  Jawaban backend tidak terbaca.")
-if "error" in d: sys.exit("  Gagal: "+str(d["error"]))
-print(json.dumps(d.get("data")))'
+except Exception: sys.exit("  Jawaban backend tidak terbaca (HTTP %s)." % kode)
+if isinstance(d,dict) and "error" in d: sys.exit("  Gagal (HTTP %s): %s" % (kode, d["error"]))
+if kode[:1] in ("4","5"): sys.exit("  Backend menolak unggahan (HTTP %s)." % kode)
+print(json.dumps(d.get("data") if isinstance(d,dict) else d))' <"$hasil"
+  rc=$?
+  rm -f "$hasil"
+  return $rc
 }
 
 js() { # js kunci=teks kunci:=json → objek JSON
@@ -534,19 +624,36 @@ print(json.dumps(d))' "$@"
 }
 
 api() { # api METODE JALUR [json] → isi "data" di stdout; gagal → pesan di stderr
-  local out
-  out="$(METODE="$1" JALUR="$2" BADAN="${3:-}" TK="$(env_ambil KYORA_API_TOKEN)" PT="$(env_ambil KYORA_PANEL_TOKEN)" python3 -I -c 'import os
+  local cfg hasil rc
+  command -v python3 >/dev/null 2>&1 || { echo "  python3 diperlukan: apt install -y python3" >&2; return 1; }
+  cfg="$(mktemp)" && hasil="$(mktemp)" || return 1
+  chmod 600 "$cfg"
+  if ! METODE="$1" JALUR="$2" BADAN="${3:-}" TK="$(env_ambil KYORA_API_TOKEN)" PT="$(env_ambil KYORA_PANEL_TOKEN)" python3 -I -c 'import os
 e=os.environ
 def q(s): return "\"" + s.replace("\\","\\\\").replace("\"","\\\"") + "\""
 c=["url = "+q("http://kyora:8787"+e["JALUR"]),"request = "+q(e["METODE"]),
    "header = "+q("x-kyora-token: "+e["TK"]),"header = "+q("x-kyora-panel: "+e["PT"])]
 if e["BADAN"]: c+=["header = "+q("content-type: application/json"),"data-raw = "+q(e["BADAN"])]
-print("\n".join(c))' | dc exec -T cron curl -sS -m 120 -K - 2>/dev/null)" || { echo "  Backend tidak bisa dihubungi. Cek menu Server." >&2; return 1; }
-  printf '%s' "$out" | python3 -I -c 'import json,sys
+print("\n".join(c))' >"$cfg"; then
+    rm -f "$cfg" "$hasil"
+    echo "  Gagal menyiapkan permintaan (python3 bermasalah)." >&2
+    return 1
+  fi
+  if ! curl_cron <"$cfg" >"$hasil"; then
+    rm -f "$cfg" "$hasil"
+    return 1
+  fi
+  rm -f "$cfg"
+  KODE="$KODE_HTTP" python3 -I -c 'import json,sys,os
+kode=os.environ.get("KODE") or "?"
 try: d=json.load(sys.stdin)
-except Exception: sys.exit("  Jawaban backend tidak terbaca.")
-if "error" in d: sys.exit("  Gagal: "+str(d["error"]))
-print(json.dumps(d.get("data")))'
+except Exception: sys.exit("  Jawaban backend tidak terbaca (HTTP %s)." % kode)
+if isinstance(d,dict) and "error" in d: sys.exit("  Gagal (HTTP %s): %s" % (kode, d["error"]))
+if kode[:1] in ("4","5"): sys.exit("  Backend menolak permintaan (HTTP %s)." % kode)
+print(json.dumps(d.get("data") if isinstance(d,dict) else d))' <"$hasil"
+  rc=$?
+  rm -f "$hasil"
+  return $rc
 }
 
 kirim() { # kirim "pesan sukses" METODE JALUR [json]
@@ -558,15 +665,31 @@ kirim() { # kirim "pesan sukses" METODE JALUR [json]
 
 # daftar JSON-array "label python" → ID[] & LABEL[]  (karakter kontrol dibuang)
 daftar() { # daftar "$json" 'ekspresi_id' 'ekspresi_label'
+  # Satu baris JSON yang bentuknya tak terduga TIDAK boleh mematikan seluruh menu.
+  # Dulu `"|".join([...])` di ekspresi id melempar TypeError begitu backend mengirim
+  # `public_id` sebagai angka (bigint), dan menu Premium/Blokir langsung mati dengan
+  # traceback. Sekarang setiap medan dipaksa jadi teks, dan baris yang gagal dievaluasi
+  # tetap ditampilkan (kosong) supaya sisanya masih bisa dipilih.
   ID=(); LABEL=()
   local i l
   while IFS=$'\t' read -r i l; do ID+=("$i"); LABEL+=("$l"); done < <(
     printf '%s' "$1" | EI="$2" EL="$3" python3 -I -c 'import json,sys,os,time
-def tgl(ms): return time.strftime("%d-%m-%Y %H:%M",time.localtime(ms/1000)) if ms else "-"
+def tgl(ms):
+    try: ms=float(ms)
+    except (TypeError,ValueError): return "-"
+    return time.strftime("%d-%m-%Y %H:%M",time.localtime(ms/1000)) if ms else "-"
 def bersih(s): return "".join(c if c.isprintable() else " " for c in str(s))
-for x in json.load(sys.stdin) or []:
+try: d=json.load(sys.stdin)
+except Exception: sys.exit(0)
+if isinstance(d,dict): d=[d]
+for x in d or []:
+    if not isinstance(x,dict): continue
     g={"x":x,"tgl":tgl}
-    print(bersih(eval(os.environ["EI"],g))+"\t"+bersih(eval(os.environ["EL"],g)))')
+    keluaran=[]
+    for kunci in ("EI","EL"):
+        try: keluaran.append(bersih(eval(os.environ[kunci],g)))
+        except Exception: keluaran.append("")
+    print("\t".join(keluaran))')
 }
 uri() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
 
@@ -911,11 +1034,20 @@ for p in d.get("packages", []):
 # Satu menu untuk SEMUA jendela: gift ke user yang sama, giveaway Chat Global, giveaway Komentar,
 # dan klaim. `reset_jam` (WIB) berlaku untuk semuanya.
 limit_gift() {
-  local r v jg ph gc kk kh rj km baru
+  local r v jg ph gc kk kh rj km baru catatan
   while true; do
-    r="$(api GET /settings)" || return 1
-    v="$(printf '%s' "$r" | python3 -I -c 'import json,sys
-g=(json.load(sys.stdin) or {}).get("gift_limits") or {}
+    # Nilai awal = bawaan backend. Bila /settings gagal atau gift_limits masih kosong,
+    # menu TETAP terbuka dengan angka bawaan; dulu `read` gagal dan `printf '%02d' ""`
+    # melempar "integer expression expected" sehingga seluruh menu mati.
+    jg=1; ph=30; gc=30; kk=30; kh=30; rj=6; km=60; catatan=""
+    r="$(api GET /settings 2>/dev/null)" || r=""
+    v=""
+    if [ -n "$r" ]; then
+      v="$(printf '%s' "$r" | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin) or {}
+except Exception: sys.exit(0)
+g=d.get("gift_limits") or {}
+if not isinstance(g,dict): g={}
 def n(k,b,mn,mx):
     try: x=int(g.get(k,b))
     except Exception: x=b
@@ -923,10 +1055,15 @@ def n(k,b,mn,mx):
 print(n("jendela_gift_hari",1,1,30),
       n("pribadi_hari",30,1,365),n("gift_maks_hari_chat_global",30,1,365),
       n("gift_maks_hari_komentar",30,1,365),n("klaim_hari",30,1,365),
-      n("reset_jam",6,0,23),n("premium_maks_hari",60,0,3650))')" || return 1
-    read -r jg ph gc kk kh rj km <<< "$v"
+      n("reset_jam",6,0,23),n("premium_maks_hari",60,0,3650))' 2>/dev/null)"
+    fi
+    if [[ "$v" =~ ^[0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]]; then
+      read -r jg ph gc kk kh rj km <<<"$v"
+    else
+      catatan="  (setelan belum terbaca · memakai nilai bawaan)"
+    fi
     local rjt; rjt="$(printf '%02d.00' "$rj")"
-    pilih "$(printf 'Limit & Reset — batas gift & klaim\n  Angka di kanan = nilai sekarang · reset %02d.00 WIB' "$rj")" \
+    pilih "$(printf 'Limit & Reset — batas gift & klaim\\n  Angka di kanan = nilai sekarang · reset %02d.00 WIB%s' "$rj" "$catatan")" \
         "Hitungan limit diulang tiap · ${jg} hari" \
         "Maksimal per 1 kiriman · ${ph} hari" \
         "Batas gift di Chat Global · ${gc} hari" \
@@ -1033,11 +1170,17 @@ menu_admin() {
 setelan() { # setelan KUNCI kunci:=json... → gabung dengan nilai lama lalu simpan
   local kunci="$1" lama baru tambah; shift
   lama="$(api GET /settings)" || return 1
+  # Balasan kosong / bukan JSON tidak boleh menghasilkan traceback python: anggap saja
+  # belum ada setelan, lalu simpan nilai baru apa adanya.
+  [ -n "$lama" ] || lama="{}"
   tambah="$(js "$@")" || return 1
   baru="$(printf '%s' "$lama" | K="$kunci" T="$tambah" python3 -I -c 'import json,sys,os
-v=(json.load(sys.stdin) or {}).get(os.environ["K"]) or {}
+try: d=json.load(sys.stdin) or {}
+except Exception: d={}
+v=d.get(os.environ["K"]) or {}
+if not isinstance(v,dict): v={}
 v.update(json.loads(os.environ["T"]))
-print(json.dumps({"key":os.environ["K"],"value":v}))')"
+print(json.dumps({"key":os.environ["K"],"value":v}))')" || { echo "  Gagal menyiapkan setelan."; return 1; }
   kirim "Pengaturan disimpan." PUT /settings "$baru"
 }
 
@@ -1102,11 +1245,24 @@ menu_aplikasi() {
 
 # -------------------------------------------------------------- server & domain ---
 ubah_env() { # ubah_env KUNCI "keterangan"
-  local v=""
+  local v="" keluaran
   printf '  %s\n  Sekarang: %s\n' "$2" "$(env_ambil "$1")"
   read -r -p "  Nilai baru (kosong = batal): " v || true
   [ -n "$v" ] || { echo "  Dibatalkan."; return 0; }
-  env_paksa "$1" "$v" && dc up -d kyora >/dev/null 2>&1 && echo "  Disimpan, backend dinyalakan ulang."
+  if ! env_paksa "$1" "$v"; then
+    echo "  Gagal menulis $ENV_FILE (periksa izin berkas)." >&2
+    return 1
+  fi
+  # Jangan telan pesan docker compose: kalau backend gagal dinyalakan, pengguna harus
+  # melihat alasannya (port bentrok, image rusak, .env tidak valid, ...).
+  if keluaran="$(dc up -d kyora 2>&1)"; then
+    echo "  Disimpan, backend dinyalakan ulang."
+  else
+    printf '  %sxx Nilai tersimpan, tetapi backend GAGAL dinyalakan ulang:%s\n' "$C_MERAH" "$C_MATI" >&2
+    printf '%s\n' "$keluaran" | sed 's/^/    /' >&2
+    printf '  Perbaiki .env atau jalankan menu Server → Lihat log.\n' >&2
+    return 1
+  fi
 }
 
 menu_server() {
@@ -1123,11 +1279,22 @@ menu_server() {
       6) ubah_env KYORA_OWNER_EMAILS "Email Developer utama (pisahkan dengan koma). Akunnya harus sudah pernah login." ;;
       7) ubah_env KYORA_ADMIN_EMAILS "Email admin bawaan (pisahkan dengan koma)." ;;
       8) menu_env ;;
-      9) if git -C "$DIR/.." pull --ff-only && { echo "  Menerapkan migrasi database..."; bash "$DIR/migrasi.sh" || { echo "  Migrasi GAGAL — backend tidak dibangun ulang. Perbaiki pesan di atas, lalu coba lagi." >&2; false; }; } && dc up -d --build kyora && dc restart postgrest >/dev/null 2>&1 && dc restart caddy; then
+      9) local keluaran
+         # Migrasi database dijalankan SEBELUM build: backend baru tidak boleh hidup di skema lama.
+         # Seluruh keluarannya ditangkap supaya saat gagal panel bisa menunjukkan penyebabnya.
+         if keluaran="$(git -C "$DIR/.." pull --ff-only 2>&1)" \
+            && keluaran+="$( { echo '  Menerapkan migrasi database...'; bash "$DIR/migrasi.sh"; } 2>&1)" \
+            && keluaran+="$(dc up -d --build kyora 2>&1)" \
+            && keluaran+="$(dc restart postgrest 2>&1)" \
+            && keluaran+="$(dc restart caddy 2>&1)"; then
            # Panel yang sedang jalan masih memakai kode lama: muat ulang supaya menu baru muncul.
            printf '\n  Update selesai. Panel akan dibuka ulang.\n'
            jeda
            exec bash "$DIR/panel.sh"
+         else
+           printf '  %sxx Update GAGAL. Pesan dari perintah:%s\n' "$C_MERAH" "$C_MATI" >&2
+           printf '%s\n' "$keluaran" | tail -n 20 | sed 's/^/    /' >&2
+           printf '  Backend yang lama tetap berjalan. Perbaiki penyebabnya lalu ulangi.\n' >&2
          fi ;;
     esac
     jeda
@@ -1143,6 +1310,25 @@ siapkan_panel() { # pasang KYORA_PANEL_TOKEN sekali; backend perlu dibangun ulan
     env_hapus KYORA_PANEL_TOKEN
     echo "Gagal membangun backend. Perbaiki pesan di atas lalu jalankan lagi." >&2; exit 1
   fi
+  # Token baru hanya berguna kalau backend benar-benar MEMBACA-nya. Backend perlu waktu
+  # boot setelah build, jadi tunggu sampai satu rute khusus panel menjawab (maks ~60 dtk).
+  # Dulu token ditulis lalu dianggap beres; kalau build memakai cache lama, semua menu
+  # panel gagal 403 tanpa penjelasan.
+  local i
+  printf '  Menunggu backend menerima token panel '
+  for i in $(seq 1 30); do
+    if api GET '/panel/check' >/dev/null 2>&1; then
+      printf '\n  %sok Token panel diterima backend.%s\n' "$C_HIJAU" "$C_MATI"
+      return 0
+    fi
+    printf '.'
+    sleep 2
+  done
+  printf '\n'
+  printf '  %sxx Token panel BELUM diterima backend.%s\n' "$C_MERAH" "$C_MATI" >&2
+  printf '  Coba: docker compose up -d --build --force-recreate kyora cron\n' >&2
+  printf '  Lalu buka menu Server → Diagnosa untuk melihat penyebabnya.\n' >&2
+  return 1
 }
 env_hapus() { local t; t=$(mktemp "$ENV_FILE.XXXXXX") && grep -v "^$1=" "$ENV_FILE" > "$t"; chmod 600 "$t"; mv "$t" "$ENV_FILE"; }
 
@@ -1249,7 +1435,7 @@ menu_database() {
 
 # ------------------------------------------------------------------ setelan env --
 menu_setelan() {
-  local -a baris=() kunci=(); local l k v n
+  local -a baris=() kunci=(); local l k v n keluaran
   while true; do
     baris=(); kunci=()
     while IFS= read -r l; do
@@ -1271,10 +1457,137 @@ menu_setelan() {
       [[ "$k" =~ ^[A-Z_][A-Z0-9_]*$ ]] || { echo "  Nama tidak valid."; jeda; continue; }
       case "$k" in POSTGRES_PASSWORD|JWT_SECRET|SERVICE_ROLE_KEY|AUTHENTICATOR_PASSWORD|PUBLIC_URL)
         echo "  $k dipakai database/server, tidak boleh dihapus dari sini."; jeda; continue ;; esac
-      yakin "Hapus $k dari .env?" && { env_hapus "$k"; dc up -d kyora >/dev/null 2>&1; echo "  Dihapus."; }
+      if yakin "Hapus $k dari .env?"; then
+        env_hapus "$k"
+        if keluaran="$(dc up -d kyora 2>&1)"; then
+          echo "  Dihapus."
+        else
+          printf '  %sxx Dihapus, tetapi backend gagal dinyalakan ulang:%s\n' "$C_MERAH" "$C_MATI" >&2
+          printf '%s\n' "$keluaran" | sed 's/^/    /' >&2
+        fi
+      fi
       jeda
     fi
   done
+}
+
+# ------------------------------------------------------------------ diagnosa ---
+# Satu tempat untuk menjawab "kenapa panel/aplikasi tidak jalan?". Setiap baris
+# menyebut pemeriksaan, hasilnya, dan langkah perbaikannya.
+diagnosa() {
+  local gagal=0 peringatan=0 b svc state health sisa k v r nerr owner
+  cek_ok()   { printf '  %sok%s %s\n' "$C_HIJAU" "$C_MATI" "$1"; }
+  cek_no()   { printf '  %sxx%s %s\n' "$C_MERAH" "$C_MATI" "$1"; gagal=$((gagal + 1)); }
+  cek_warn() { printf '  %s!!%s %s\n' "$C_KUNING" "$C_MATI" "$1"; peringatan=$((peringatan + 1)); }
+
+  printf '%sDiagnosa Kyora%s  %s\n\n' "$C_TEBAL" "$C_MATI" "$(date '+%d-%m-%Y %H:%M:%S')"
+
+  # 1. Docker
+  if dk info >/dev/null 2>&1; then cek_ok "Docker daemon menjawab."
+  else cek_no "Docker daemon tidak menjawab. Jalankan: sudo systemctl start docker"; fi
+
+  # 2. Container
+  local -a daftar=()
+  mapfile -t daftar < <(dc ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' 2>/dev/null)
+  if [ "${#daftar[@]}" -eq 0 ]; then
+    cek_no "Tidak ada container sama sekali. Jalankan ./pasang.sh lalu ./panel.sh lagi."
+  else
+    for b in "${daftar[@]}"; do
+      IFS='|' read -r svc state health sisa <<<"$b"
+      [ -n "$svc" ] || continue
+      if [ "$state" != "running" ]; then
+        cek_no "Container $svc tidak jalan (status: ${state:-tidak ada}). Nyalakan: docker compose up -d $svc"
+      elif [ "$health" = "unhealthy" ]; then
+        cek_no "Container $svc jalan tetapi TIDAK SEHAT (healthcheck gagal). Lihat log-nya."
+      else
+        cek_ok "Container $svc jalan."
+      fi
+    done
+  fi
+
+  # 3. .env wajib
+  for k in PUBLIC_URL POSTGRES_PASSWORD JWT_SECRET KYORA_API_TOKEN KYORA_PANEL_TOKEN; do
+    v="$(env_ambil "$k")"
+    if [ -z "$v" ]; then
+      cek_no ".env: $k kosong. Jalankan ./siapkan.sh atau isi lewat menu Setelan."
+    elif rahasia "$k"; then
+      cek_ok ".env: $k terisi (${#v} karakter)."
+    else
+      cek_ok ".env: $k = $v"
+    fi
+  done
+
+  # 4. Token panel benar-benar diterima backend
+  if r="$(api GET '/panel/check' 2>/dev/null)"; then
+    cek_ok "Token panel diterima backend (HTTP $KODE_HTTP)."
+  else
+    cek_no "Backend menolak/mengabaikan token panel (HTTP ${KODE_HTTP:-000}). Bangun ulang: docker compose up -d --build --force-recreate kyora cron"
+  fi
+
+  # 5. Endpoint /health
+  ambil_health
+  if [ "$H_LOKAL" = "200" ]; then cek_ok "Endpoint /health lokal menjawab 200 (${H_LOKAL_MS} ms)."
+  else cek_no "Endpoint /health lokal menjawab ${H_LOKAL:-000}. Backend belum siap atau port tertutup."; fi
+  if [ -n "$H_PUB" ]; then
+    if [ "$H_PUB" = "200" ]; then cek_ok "Endpoint publik $(env_ambil PUBLIC_URL) menjawab 200 (${H_PUB_MS} ms)."
+    else cek_no "Endpoint publik $(env_ambil PUBLIC_URL) menjawab ${H_PUB}. Cek DNS, sertifikat, dan port 80/443."; fi
+  fi
+
+  # 6. Email pemilik
+  owner="$(env_ambil KYORA_OWNER_EMAILS)"
+  if [ -z "$owner" ]; then
+    cek_warn "KYORA_OWNER_EMAILS kosong: tidak ada akun yang otomatis menjadi pemilik."
+  elif printf '%s' "$owner" | grep -Eq '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+'; then
+    cek_ok "Email pemilik: $owner"
+  else
+    cek_warn "KYORA_OWNER_EMAILS tidak terlihat seperti email: $owner"
+  fi
+
+  # 7. Postgres
+  if [ "$(sql_db 'select 1')" = "1" ]; then
+    cek_ok "Postgres menjawab (ukuran $(sql_db "select pg_size_pretty(pg_database_size(current_database()))"))."
+    if tabel_ada public.users; then
+      cek_ok "Tabel public.users ada ($(sql_db 'select count(*) from public.users') baris)."
+    else
+      cek_warn "Tabel public.users belum ada. Jalankan ./migrasi.sh (atau menu Database → Run SQL)."
+    fi
+  else
+    cek_no "Postgres tidak menjawab. Cek container db dan POSTGRES_PASSWORD di .env."
+  fi
+
+  # 8. sqld (chat, gift, transaksi)
+  if layanan_jalan sqld; then
+    if dc exec -T cron curl -sS -m 5 -o /dev/null -w '%{http_code}' http://sqld:8080/health 2>/dev/null | grep -q '200'; then
+      cek_ok "sqld menjawab 200 di http://sqld:8080/health."
+    else
+      cek_warn "Container sqld jalan tetapi /health tidak menjawab 200 (chat/gift bisa gagal)."
+    fi
+  else
+    cek_no "Container sqld tidak jalan. Chat, gift, dan transaksi tidak bisa disimpan."
+  fi
+
+  # 9. Log backend
+  nerr="$(dc logs --since 5m --no-color kyora 2>&1 | grep -ciE 'error|fatal|panic|exception' || true)"
+  [[ "$nerr" =~ ^[0-9]+$ ]] || nerr=0
+  if [ "$nerr" -eq 0 ]; then cek_ok "Log backend bersih dalam 5 menit terakhir."
+  else cek_warn "$nerr baris error di log backend (5 menit terakhir). Lihat menu Server → Lihat log."; fi
+
+  # 10. Sumber daya
+  ambil_host
+  if [ "${DISK_PCT:-0}" -ge 90 ]; then cek_no "Disk hampir penuh (${DISK_PCT}%). Kosongkan log/backup lama."
+  elif [ "${DISK_PCT:-0}" -ge 80 ]; then cek_warn "Disk ${DISK_PCT}% terpakai (${DISK_PAKAI}/${DISK_TOT} GB)."
+  else cek_ok "Disk ${DISK_PCT}% terpakai (${DISK_PAKAI}/${DISK_TOT} GB)."; fi
+  if [ "${RAM_PCT:-0}" -ge 90 ]; then cek_warn "RAM ${RAM_PCT}% terpakai (${RAM_PAKAI}/${RAM_TOT} MB)."
+  else cek_ok "RAM ${RAM_PCT}% terpakai (${RAM_PAKAI}/${RAM_TOT} MB)."; fi
+
+  printf '\n'
+  if [ "$gagal" -eq 0 ] && [ "$peringatan" -eq 0 ]; then
+    printf '  %sSemua pemeriksaan lolos.%s\n' "$C_HIJAU$C_TEBAL" "$C_MATI"
+  elif [ "$gagal" -eq 0 ]; then
+    printf '  %sTidak ada masalah wajib, tetapi ada %d hal yang perlu diperhatikan.%s\n' "$C_KUNING" "$peringatan" "$C_MATI"
+  else
+    printf '  %s%d masalah wajib dan %d peringatan. Perbaiki baris bertanda xx lebih dulu.%s\n' "$C_MERAH" "$gagal" "$peringatan" "$C_MATI"
+  fi
 }
 
 menu_utama() {
@@ -1283,7 +1596,7 @@ menu_utama() {
   siapkan_panel
   while pilih "KYORA PANEL  ·  $(env_ambil PUBLIC_URL)" "Cari pengguna" "Premium & Gift" "Blokir akun" \
       "Admin" "Aplikasi (perawatan, pengumuman, notifikasi)" "Server & Domain" "Database & Backup" "Setelan (.env)" \
-      "Dashboard real-time"; do
+      "Dashboard real-time" "Diagnosa (cek cepat)"; do
     case "$PILIH" in
       0) menu_pengguna ;;
       1) menu_premium ;;
@@ -1294,6 +1607,7 @@ menu_utama() {
       6) menu_database ;;
       7) menu_setelan ;;
       8) dashboard; trap 'printf "\033[?25h\033[0m\n"' EXIT ;;
+      9) diagnosa; jeda ;;
     esac
   done
 }
