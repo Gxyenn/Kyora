@@ -1123,7 +1123,7 @@ menu_server() {
       6) ubah_env KYORA_OWNER_EMAILS "Email Developer utama (pisahkan dengan koma). Akunnya harus sudah pernah login." ;;
       7) ubah_env KYORA_ADMIN_EMAILS "Email admin bawaan (pisahkan dengan koma)." ;;
       8) menu_env ;;
-      9) if git -C "$DIR/.." pull --ff-only && dc up -d --build kyora && dc restart caddy; then
+      9) if git -C "$DIR/.." pull --ff-only && { echo "  Menerapkan migrasi database..."; bash "$DIR/migrasi.sh" || { echo "  Migrasi GAGAL — backend tidak dibangun ulang. Perbaiki pesan di atas, lalu coba lagi." >&2; false; }; } && dc up -d --build kyora && dc restart postgrest >/dev/null 2>&1 && dc restart caddy; then
            # Panel yang sedang jalan masih memakai kode lama: muat ulang supaya menu baru muncul.
            printf '\n  Update selesai. Panel akan dibuka ulang.\n'
            jeda

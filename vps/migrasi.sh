@@ -7,8 +7,17 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 DB="${1:-postgres}"
+# Docker tanpa sudo bila bisa; bila tidak, pakai sudo (sama seperti start.sh, panel.sh, sql-jalan.sh).
+# Tanpa ini, di VPS yang butuh sudo, `docker compose exec` gagal "permission denied" dan migrasi
+# tidak pernah berjalan — fitur baru (mis. Clan) lalu menjawab "Terjadi kesalahan di server".
+DCK="docker"
+if [ -z "${PSQL:-}" ] || [ -z "${PG_DUMP:-}" ]; then
+  if ! docker info >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1 && sudo docker info >/dev/null 2>&1; then
+    DCK="sudo docker"
+  fi
+fi
 # PSQL bisa ditimpa untuk pengujian tanpa Docker.
-PSQL="${PSQL:-docker compose exec -T db psql -U postgres}"
+PSQL="${PSQL:-$DCK compose exec -T db psql -U postgres}"
 q() { $PSQL -d "$DB" -X -q -v ON_ERROR_STOP=1 "$@"; }
 
 # Urutan berdasarkan ketergantungan, BUKAN nama berkas. Migrasi baru wajib ditambahkan di sini.
@@ -56,7 +65,7 @@ fi
 if [ "$DB" = postgres ] && [ -n "$(q -Atc "SELECT to_regclass('public.users')")" ]; then
   dir="${BACKUP_DIR:-$HOME/backup}"; mkdir -p "$dir"
   cad="$dir/sebelum-migrasi-$(date +%Y%m%d-%H%M%S).dump"
-  ${PG_DUMP:-docker compose exec -T db pg_dump -U postgres} -d "$DB" -Fc > "$cad"
+  ${PG_DUMP:-$DCK compose exec -T db pg_dump -U postgres} -d "$DB" -Fc > "$cad"
   [ -s "$cad" ] || { echo "Cadangan gagal, migrasi dibatalkan."; exit 1; }
   echo "Cadangan sebelum migrasi: $cad"
 fi

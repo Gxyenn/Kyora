@@ -204,6 +204,13 @@ perbarui() {
   echo "  Sekarang di: $(git log -1 --format='%h %s')"
   tulis_limit_bawaan
   if terpasang; then
+    echo "  Menerapkan migrasi database (tabel/fungsi baru)…"
+    if ! bash "$VPS/migrasi.sh"; then
+      echo "  Migrasi GAGAL — backend tidak dibangun ulang supaya tidak jalan di skema lama." >&2
+      echo "  Baca pesan di atas, perbaiki, lalu jalankan: cd vps && ./migrasi.sh" >&2
+      return 1
+    fi
+    ( cd "$VPS" && dk compose restart postgrest >/dev/null 2>&1 ) || true
     echo "  Membangun ulang backend supaya kode baru dipakai…"
     if ( cd "$VPS" && dk compose up -d --build kyora >/dev/null 2>&1 ); then
       echo "  Backend dinyalakan ulang."
@@ -212,7 +219,6 @@ perbarui() {
     fi
     echo "  Memeriksa kesehatan sqld (chat/komentar/gift)…"
     bash "$VPS/sehat-sqld.sh" || echo "  sqld belum sehat; lihat $VPS/sehat-sqld.log" >&2
-    echo "  Sekali saja setelah update: cd vps && ./migrasi.sh (menerapkan migrasi database baru)."
   fi
   return 0
 }

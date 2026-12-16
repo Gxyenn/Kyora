@@ -71,6 +71,9 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
+import com.kyora.app.ui.theme.KyoraGold
+import com.kyora.app.ui.theme.KyoraDestructive
+import com.kyora.app.ui.theme.KyoraSuccess
 import com.kyora.app.ui.theme.LatarAtas
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -148,40 +151,28 @@ fun ClanHubScreen(
             .fillMaxSize()
             .kyoraAmbientGlow(),
     ) {
-        // Header
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    KyoraIcons.ArrowBack,
-                    contentDescription = "Kembali",
-                    tint = KyoraForeground,
-                    modifier = Modifier.size(24.dp).kyoraClickable(onClick = onBack),
-                )
-                Spacer(Modifier.width(12.dp))
-                Icon(ClanIcons.ClanCrestActive, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Clan Kyora", color = KyoraForeground, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            if (myData?.clan == null && !myLoading) {
-                Text(
-                    "+ Buat Clan",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(KyoraAksiIsi)
-                        .kyoraClickable { showCreateDialog = true }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-        }
+        // Header: komponen judul yang sama dengan Leaderboard/Afinitas (sudah memakai statusBarsPadding).
+        com.kyora.app.ui.components.KyoraPageTitle(
+            title = "Clan",
+            onBack = onBack,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            ringkas = true,
+            actions = {
+                if (myData?.clan == null && !myLoading) {
+                    Text(
+                        "+ Buat Clan",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KyoraAksiIsi)
+                            .kyoraClickable { showCreateDialog = true }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            },
+        )
 
         // Tab Bar dengan ikon aktif/non-aktif
         Row(
@@ -405,7 +396,7 @@ private fun ClanBerandaTab(
                     }
                     Text(
                         "Terima",
-                        color = Color(0xFF34D399),
+                        color = KyoraSuccess,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.kyoraClickable {
@@ -420,7 +411,7 @@ private fun ClanBerandaTab(
                     )
                     Text(
                         "Tolak",
-                        color = Color(0xFFF87171),
+                        color = KyoraDestructive,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.kyoraClickable {
@@ -692,7 +683,7 @@ private fun ClanDetailView(
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(ClanIcons.WalletHexActive, contentDescription = null, tint = Color(0xFFF5C451), modifier = Modifier.size(20.dp))
+                                Icon(ClanIcons.WalletHexActive, contentDescription = null, tint = KyoraGold, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text("Donasi Clan", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
@@ -753,7 +744,7 @@ private fun ClanDetailView(
                                             Text(m.name, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                                             if (m.online) {
                                                 Spacer(Modifier.width(6.dp))
-                                                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF34D399)))
+                                                Box(Modifier.size(7.dp).clip(CircleShape).background(KyoraSuccess))
                                             }
                                         }
                                         Spacer(Modifier.height(3.dp))
@@ -762,7 +753,7 @@ private fun ClanDetailView(
                                     if (isMyClan && perms.contains("kick_member") && m.role != "leader") {
                                         Text(
                                             "Kick",
-                                            color = Color(0xFFF87171),
+                                            color = KyoraDestructive,
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.kyoraClickable {
@@ -786,14 +777,14 @@ private fun ClanDetailView(
                                     if (myData?.role == "leader") {
                                         Text(
                                             "Bubarkan Clan",
-                                            color = Color(0xFFF87171),
+                                            color = KyoraDestructive,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(50))
-                                                .background(Color(0xFFF87171).copy(alpha = 0.14f))
+                                                .background(KyoraDestructive.copy(alpha = 0.14f))
                                                 .kyoraClickable {
                                                     scope.launch {
                                                         api.disbandClan(clanId).onSuccess {
@@ -807,14 +798,14 @@ private fun ClanDetailView(
                                     } else {
                                         Text(
                                             "Keluar Clan",
-                                            color = Color(0xFFF87171),
+                                            color = KyoraDestructive,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(50))
-                                                .background(Color(0xFFF87171).copy(alpha = 0.14f))
+                                                .background(KyoraDestructive.copy(alpha = 0.14f))
                                                 .kyoraClickable {
                                                     scope.launch {
                                                         api.leaveClan(clanId).onSuccess {
@@ -902,7 +893,7 @@ private fun ClanDetailView(
                                         Text(cos.description, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     when {
-                                        cos.equipped -> Text("Dipakai", color = Color(0xFF34D399), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        cos.equipped -> Text("Dipakai", color = KyoraSuccess, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                         cos.owned && perms.contains("edit_clan") -> Text(
                                             "Pasang",
                                             color = Color.White,
@@ -950,7 +941,7 @@ private fun ClanDetailView(
                                         val isOut = l.txType == "spend" || l.txType == "cosmetic_purchase"
                                         Text(
                                             "${if (isOut) "-" else "+"}${l.amount}",
-                                            color = if (isOut) Color(0xFFF87171) else Color(0xFF34D399),
+                                            color = if (isOut) KyoraDestructive else KyoraSuccess,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                         )

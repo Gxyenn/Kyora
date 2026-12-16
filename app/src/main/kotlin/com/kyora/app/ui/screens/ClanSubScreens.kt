@@ -62,6 +62,9 @@ import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
+import com.kyora.app.ui.theme.KyoraGold
+import com.kyora.app.ui.theme.KyoraDestructive
+import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -199,12 +202,12 @@ internal fun ClanChatTab(
             }
             Text(
                 "$onlineCount online",
-                color = Color(0xFF34D399),
+                color = KyoraSuccess,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF34D399).copy(alpha = 0.14f))
+                    .background(KyoraSuccess.copy(alpha = 0.14f))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
@@ -248,13 +251,13 @@ internal fun ClanChatTab(
                                 RoleBadgeChip(m.role)
                                 if (m.online) {
                                     Spacer(Modifier.width(6.dp))
-                                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF34D399)))
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(KyoraSuccess))
                                 }
                                 Spacer(Modifier.weight(1f))
                                 if (canModerate) {
                                     Text(
                                         "Hapus",
-                                        color = Color(0xFFF87171),
+                                        color = KyoraDestructive,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.kyoraClickable {
@@ -445,7 +448,7 @@ internal fun ClanLeaderboardTab(
                 ) {
                     Text(
                         "#${row.rank}",
-                        color = if (row.rank <= 3) Color(0xFFF5C451) else KyoraMutedForeground,
+                        color = if (row.rank <= 3) KyoraGold else KyoraMutedForeground,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.width(36.dp),
@@ -674,7 +677,7 @@ internal fun ClanSettingsTab(
                         }
                         Text(
                             "Terima",
-                            color = Color(0xFF34D399),
+                            color = KyoraSuccess,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.kyoraClickable {
@@ -687,7 +690,7 @@ internal fun ClanSettingsTab(
                         )
                         Text(
                             "Tolak",
-                            color = Color(0xFFF87171),
+                            color = KyoraDestructive,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.kyoraClickable {
