@@ -341,7 +341,7 @@ class ClanApi(private val cloud: KyoraCloud) {
     }
 
     suspend fun getMembers(clanId: String, cursor: String? = null): Result<PagedList<ClanMemberItem>> = runCatching {
-        val qs = if (!cursor.isNullOrBlank()) "?limit=30&cursor=${enc(cursor)}" else "?limit=30"
+        val qs = if (!cursor.isNullOrBlank()) "?limit=30&cursor=${enc(cursor)}" else "?limit=50"
         val data = cloud.clanCall("GET", "/clan/$clanId/members$qs").getJSONObject("data")
         val arr = data.optJSONArray("items") ?: JSONArray()
         val items = (0 until arr.length()).map {
@@ -357,6 +357,16 @@ class ClanApi(private val cloud: KyoraCloud) {
             )
         }
         PagedList(items, data.optStringOrNull("next_cursor"))
+    }
+
+    /** XP kontribusi per anggota (userId → total XP). */
+    suspend fun getContributions(clanId: String): Result<Map<String, Long>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/contributions?limit=50").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).associate {
+            val o = arr.getJSONObject(it)
+            o.optString("user_id") to o.optLong("total_xp")
+        }
     }
 
     suspend fun kickMember(clanId: String, userId: String): Result<Unit> = runCatching {

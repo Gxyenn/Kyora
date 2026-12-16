@@ -183,7 +183,7 @@ internal fun PapanClan(
 
 private fun nilaiClan(metric: String, c: ClanLeaderboardItem): String = when (metric) {
     "level" -> "Lv.${c.level}"
-    "activity" -> "${formatRupiah(c.score)} poin"
+    "activity" -> "${formatRupiah(c.score)} aktivitas"
     else -> "${formatRupiah(c.score)} XP"
 }
 

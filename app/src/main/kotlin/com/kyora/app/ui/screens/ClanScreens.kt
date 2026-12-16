@@ -51,6 +51,7 @@ import com.kyora.app.data.ClanApi
 import com.kyora.app.data.ClanCosmeticItem
 import com.kyora.app.data.ClanDailyRewardStatus
 import com.kyora.app.data.ClanInviteItem
+import com.kyora.app.data.ClanLeaderboardItem
 import com.kyora.app.data.ClanLedgerItem
 import com.kyora.app.data.ClanMeData
 import com.kyora.app.data.ClanMemberItem
@@ -318,6 +319,7 @@ private fun ClanBerandaTab(
     var clans by remember { mutableStateOf<List<ClanSummary>>(emptyList()) }
     var invites by remember { mutableStateOf<List<ClanInviteItem>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
+    var peringkat by remember { mutableStateOf<Map<String, ClanLeaderboardItem>>(emptyMap()) }
     var progresSaya by remember { mutableStateOf<ClanProgression?>(null) }
 
     LaunchedEffect(myData?.clan?.id) {
@@ -329,6 +331,7 @@ private fun ClanBerandaTab(
         listLoading = true
         listError = null
         api.getMyInvites().onSuccess { invites = it }
+        api.getLeaderboard("xp", "all").onSuccess { daftar -> peringkat = daftar.associateBy { it.clanId } }
         api.listClans(query.trim(), filterType).onSuccess {
             clans = it.items
             listLoading = false
@@ -471,7 +474,7 @@ private fun ClanBerandaTab(
                     subtitle = "Belum ada clan yang cocok dengan pencarianmu.",
                 )
             }
-            else -> items(clans, key = { it.id }) { c ->
+            else -> items(clans.sortedBy { peringkat[it.id]?.rank ?: Int.MAX_VALUE }, key = { it.id }) { c ->
                 Row(
                     Modifier
                         .padding(horizontal = 16.dp)
@@ -487,6 +490,7 @@ private fun ClanBerandaTab(
                     Column(Modifier.weight(1f)) {
                         Text("${c.name} [${c.tag}]", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
+                            (peringkat[c.id]?.let { "#${it.rank} · Lv.${it.level} · " } ?: "") +
                             "${c.memberCount}/${c.maxMembers} anggota · " + when (c.membershipType) {
                                 "public" -> "Publik"
                                 "approval" -> "Persetujuan"
@@ -559,6 +563,8 @@ internal fun ClanDetailView(
     var activities by remember { mutableStateOf<List<ClanActivityItem>>(emptyList()) }
     var walletInfo by remember { mutableStateOf<Pair<ClanWalletSummary, List<ClanLedgerItem>>?>(null) }
     var cosmetics by remember { mutableStateOf<List<ClanCosmeticItem>>(emptyList()) }
+    var kontribusi by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var konfirmasi by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showDonateDialog by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
@@ -576,6 +582,7 @@ internal fun ClanDetailView(
             loading = false
         }
         api.getMembers(clanId).onSuccess { members = it.items }
+        api.getContributions(clanId).onSuccess { kontribusi = it }
         api.getAnnouncements(clanId).onSuccess { announcements = it }
         api.getCosmetics(clanId).onSuccess { cosmetics = it }
         if (isMyClan) {
@@ -704,7 +711,13 @@ internal fun ClanDetailView(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        DetailSubTab.entries.forEach { st ->
+                        DetailSubTab.entries.filter {
+                            when (it) {
+                                DetailSubTab.ANGGOTA, DetailSubTab.INFO -> true
+                                DetailSubTab.EKONOMI -> isMyClan
+                                DetailSubTab.PENGATURAN -> perms.any { izin -> izin in setOf("edit_clan", "review_requests", "invite_member") }
+                            }
+                        }.forEach { st ->
                             val sel = subTab == st
                             Text(
                                 st.label,
@@ -730,7 +743,12 @@ internal fun ClanDetailView(
                                 ClanStateCard(ClanIcons.ClanCrest, "Belum Ada Anggota", "Daftar anggota kosong.")
                             }
                         } else {
-                            items(members, key = { it.userId }) { m ->
+                            val urut = members.sortedWith(
+                                compareByDescending<ClanMemberItem> { peringkatJabatan(it.role) }
+                                    .thenByDescending { kontribusi[it.userId] ?: 0L }
+                                    .thenBy { it.joinedAt },
+                            )
+                            items(urut, key = { it.userId }) { m ->
                                 Row(
                                     Modifier
                                         .padding(horizontal = 16.dp)
@@ -752,19 +770,23 @@ internal fun ClanDetailView(
                                             }
                                         }
                                         Spacer(Modifier.height(3.dp))
-                                        RoleBadgeChip(m.role)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            RoleBadgeChip(m.role)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("${kontribusi[m.userId] ?: 0L} XP", color = KyoraMutedForeground, fontSize = 11.sp)
+                                        }
                                     }
-                                    if (isMyClan && perms.contains("kick_member") && m.role != "leader") {
+                                    if (isMyClan && perms.contains("kick_member") && peringkatJabatan(myData?.role) > peringkatJabatan(m.role)) {
                                         Text(
                                             "Kick",
                                             color = KyoraDestructive,
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.kyoraClickable {
-                                                scope.launch {
+                                                konfirmasi = "Keluarkan ${m.name} dari clan?" to { scope.launch {
                                                     api.kickMember(clanId, m.userId).onSuccess { reloadKey++ }
                                                         .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
-                                                }
+                                                }; Unit }
                                             }.padding(horizontal = 8.dp, vertical = 4.dp),
                                         )
                                     }
@@ -790,12 +812,12 @@ internal fun ClanDetailView(
                                                 .clip(RoundedCornerShape(50))
                                                 .background(KyoraDestructive.copy(alpha = 0.14f))
                                                 .kyoraClickable {
-                                                    scope.launch {
+                                                    konfirmasi = "Bubarkan clan ini? Tidak bisa dibatalkan." to { scope.launch {
                                                         api.disbandClan(clanId).onSuccess {
                                                             Toast.makeText(ctx, "Clan dibubarkan", Toast.LENGTH_SHORT).show()
                                                             onChanged()
                                                         }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
-                                                    }
+                                                    }; Unit }
                                                 }
                                                 .padding(vertical = 10.dp),
                                         )
@@ -811,12 +833,12 @@ internal fun ClanDetailView(
                                                 .clip(RoundedCornerShape(50))
                                                 .background(KyoraDestructive.copy(alpha = 0.14f))
                                                 .kyoraClickable {
-                                                    scope.launch {
+                                                    konfirmasi = "Keluar dari clan ini?" to { scope.launch {
                                                         api.leaveClan(clanId).onSuccess {
                                                             Toast.makeText(ctx, "Berhasil keluar dari clan", Toast.LENGTH_SHORT).show()
                                                             onChanged()
                                                         }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_SHORT).show() }
-                                                    }
+                                                    }; Unit }
                                                 }
                                                 .padding(vertical = 10.dp),
                                         )
@@ -974,6 +996,22 @@ internal fun ClanDetailView(
         }
     }
 
+    konfirmasi?.let { (judul, aksi) ->
+        AlertDialog(
+            onDismissRequest = { konfirmasi = null },
+            containerColor = LatarAtas,
+            title = { Text(judul, color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            confirmButton = {
+                TextButton(onClick = { konfirmasi = null; aksi() }) {
+                    Text("Ya", color = KyoraDestructive, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { konfirmasi = null }) { Text("Batal", color = KyoraMutedForeground) }
+            },
+        )
+    }
+
     if (showDonateDialog) {
         var amt by remember { mutableStateOf("50") }
         var note by remember { mutableStateOf("") }
@@ -1004,6 +1042,16 @@ internal fun ClanDetailView(
             },
         )
     }
+}
+
+/** Urutan jabatan, sama dengan `PERINGKAT_ROLE` di server. */
+private fun peringkatJabatan(role: String?): Int = when (role) {
+    "leader" -> 50
+    "vice" -> 40
+    "admiral" -> 30
+    "officer" -> 20
+    "member" -> 10
+    else -> 0
 }
 
 /** Halaman detail satu clan di luar hub — dibuka dari Leaderboard. */
