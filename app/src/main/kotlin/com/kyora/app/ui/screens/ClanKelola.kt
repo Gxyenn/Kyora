@@ -2,8 +2,6 @@ package com.kyora.app.ui.screens
 
 import android.widget.Toast
 import com.kyora.app.ui.components.warnaKolomPopup
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +50,6 @@ import com.kyora.app.data.ClanInviteCandidate
 import com.kyora.app.data.ClanJoinRequestItem
 import com.kyora.app.data.ClanMeData
 import com.kyora.app.data.ClanMemberItem
-import com.kyora.app.data.ImageUpload
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.KyoraAlertDialog
 import com.kyora.app.ui.components.KyoraSheet
@@ -207,33 +204,17 @@ private fun MenuKelola(label: String, ikon: androidx.compose.ui.graphics.vector.
 
 @Composable
 private fun KelolaTampilan(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val clan = myData.clan ?: return
-    var mengunggah by remember { mutableStateOf(false) }
-    val pilihLogo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            mengunggah = true
-            ImageUpload.uploadMedia(ctx, uri, "image")
-                .mapCatching { url -> api.updateClan(clan.id, logoUrl = url).getOrThrow() }
-                .onSuccess { Toast.makeText(ctx, "Logo clan diperbarui", Toast.LENGTH_SHORT).show(); onChanged() }
-                .onFailure { Toast.makeText(ctx, it.message ?: "Unggahan gagal", Toast.LENGTH_LONG).show() }
-            mengunggah = false
-        }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             EmblemClan(clan.logoUrl, clan.tag, warnaClan(clan.id), 64.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Logo Clan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Warna clan mengikuti ID clan: ${clan.tag}", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                Text("Ikon Clan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Bentuk badge terbuka mengikuti level clan dan warna bisa didapat dari Gacha.", color = KyoraMutedForeground, fontSize = 11.5.sp)
             }
         }
-        TombolKecil(if (mengunggah) "Mengunggah..." else "Ganti Logo", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
-            if (!mengunggah) pilihLogo.launch("image/*")
-        }
+        Text("Logo foto tidak lagi dipakai. Setiap clan memakai ikon geometris Kyora yang melengkung agar mudah dikenali di daftar, banner, dan profil.", color = KyoraMutedForeground, fontSize = 11.sp)
         Text("Banner clan dan identitas lengkap dapat diatur lewat ganti nama/tag di menu identitas.", color = KyoraMutedForeground, fontSize = 11.sp)
     }
 }

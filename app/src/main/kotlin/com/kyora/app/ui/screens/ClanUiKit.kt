@@ -91,6 +91,7 @@ internal fun LogoClanBulat(
     warna: Color,
     ukuran: Dp = 56.dp,
     ring: Color = KyoraGold,
+    tier: String = "",
 ) {
     val luar = ukuran + 8.dp
     Box(
@@ -107,22 +108,11 @@ internal fun LogoClanBulat(
                 .background(Color(0xFF1B1828)),
             contentAlignment = Alignment.Center,
         ) {
-            if (logoUrl.isNotBlank()) {
-                AsyncImage(
-                    model = logoUrl,
-                    contentDescription = tag,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(ukuran).clip(CircleShape),
-                )
-            } else {
-                Text(
-                    tag.take(3).uppercase(),
-                    color = KyoraForeground,
-                    fontSize = (ukuran.value * 0.28f).sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                )
-            }
+            BentukBadgeClan(
+                tier = tier.ifBlank { tierDariSeed(tag) },
+                warna = warna,
+                ukuran = ukuran * 0.78f,
+            )
         }
     }
 }
@@ -136,6 +126,8 @@ internal fun HeroClanCard(
     xpLabel: String,
     weeklyXp: Long,
     weeklyRank: Int?,
+    badgeTier: String = "bulat",
+    topContributors: List<ClanContributor> = emptyList(),
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
@@ -150,7 +142,7 @@ internal fun HeroClanCard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LogoClanBulat(clan.logoUrl, clan.tag, aksen, 60.dp)
+            LogoClanBulat(clan.logoUrl, clan.tag, aksen, 60.dp, tier = badgeTier)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,6 +174,28 @@ internal fun HeroClanCard(
             StatHero("${clan.memberCount}/${clan.maxMembers}", "Anggota", Modifier.weight(1f))
             StatHero(formatRupiah(weeklyXp), "Minggu ini", Modifier.weight(1f))
             StatHero(weeklyRank?.let { "#$it" } ?: "—", "Peringkat", Modifier.weight(1f))
+        }
+        if (topContributors.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                topContributors.take(3).forEach { contributor ->
+                    UserAvatar(
+                        name = contributor.name,
+                        avatarUrl = contributor.avatarUrl,
+                        size = 30.dp,
+                        userId = contributor.userId,
+                        frameStyle = contributor.avatarFrame,
+                        animasi = false,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    "Kontributor clan",
+                    color = KyoraMutedForeground,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
         }
         Box(
             Modifier
@@ -347,6 +361,7 @@ internal fun BarisClanPeringkat(
     nama: String,
     sub: String,
     teksAksen: String,
+    level: Int = 1,
     modifier: Modifier = Modifier,
     aksenId: String = nama,
     onClick: () -> Unit,
@@ -370,7 +385,7 @@ internal fun BarisClanPeringkat(
             modifier = Modifier.width(24.dp),
         )
         Spacer(Modifier.width(6.dp))
-        LogoClanBulat(logoUrl, tag, warna, 44.dp, ring = if (peringkat <= 3) KyoraGold else warna.copy(alpha = 0.8f))
+        LogoClanBulat(logoUrl, tag, warna, 44.dp, ring = if (peringkat <= 3) KyoraGold else warna.copy(alpha = 0.8f), tier = tierDariLevel(level))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

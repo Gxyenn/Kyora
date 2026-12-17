@@ -89,7 +89,6 @@ internal fun ClanSayaBeranda(
     onOpenDetail: (String) -> Unit,
     onOpenKelola: () -> Unit,
     onOpenChat: () -> Unit,
-    onOpenHall: () -> Unit,
     onOpenPeringkat: () -> Unit,
     onChanged: () -> Unit,
 ) {
@@ -143,6 +142,8 @@ internal fun ClanSayaBeranda(
                 xpLabel = xpLabel,
                 weeklyXp = profil?.weeklyXp ?: 0L,
                 weeklyRank = profil?.weeklyRank,
+                badgeTier = profil?.badgeTier ?: "bulat",
+                topContributors = profil?.topContributors.orEmpty(),
                 onClick = { onOpenDetail(clanId) },
             )
         }
@@ -151,7 +152,6 @@ internal fun ClanSayaBeranda(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 ShortcutClan("Donasi", ClanIcons.WalletHexActive, Modifier.weight(1f)) { bukaDonasi = true }
                 ShortcutClan("Gacha", ClanIcons.CosmeticBadge, Modifier.weight(1f)) { bukaGacha = true }
-                ShortcutClan("Hall", ClanIcons.ClanCrestActive, Modifier.weight(1f), onOpenHall)
                 if (bisaKelola) {
                     ShortcutClan("Kelola", ClanIcons.LevelOrbit, Modifier.weight(1f), onOpenKelola)
                 }

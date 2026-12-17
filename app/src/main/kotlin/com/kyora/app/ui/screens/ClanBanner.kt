@@ -24,7 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.kyora.app.data.ClanSummary
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.kyoraClickable
@@ -42,6 +41,22 @@ internal fun warnaClan(id: String): Color {
     return palet[Math.floorMod(id.hashCode(), palet.size)]
 }
 
+internal fun tierDariSeed(seed: String): String = when (Math.floorMod(seed.hashCode(), 5)) {
+    0 -> "bulat"
+    1 -> "perisai"
+    2 -> "bintang"
+    3 -> "kristal"
+    else -> "mahkota"
+}
+
+internal fun tierDariLevel(level: Int): String = when {
+    level >= 50 -> "mahkota"
+    level >= 35 -> "kristal"
+    level >= 20 -> "bintang"
+    level >= 10 -> "perisai"
+    else -> "bulat"
+}
+
 /** Lambang clan: logo bila ada, kalau tidak huruf TAG di atas latar warna clan. */
 @Composable
 internal fun EmblemClan(logoUrl: String, tag: String, warna: Color, ukuran: Dp) {
@@ -54,22 +69,7 @@ internal fun EmblemClan(logoUrl: String, tag: String, warna: Color, ukuran: Dp) 
             .background(warna.copy(alpha = 0.28f)),
         contentAlignment = Alignment.Center,
     ) {
-        if (logoUrl.isNotBlank()) {
-            AsyncImage(
-                model = logoUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(ukuran).clip(bentuk),
-            )
-        } else {
-            Text(
-                tag.take(3),
-                color = KyoraForeground,
-                fontSize = (ukuran.value * 0.26f).sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-            )
-        }
+        BentukBadgeClan(tierDariSeed(tag), warna, ukuran * 0.72f)
     }
 }
 

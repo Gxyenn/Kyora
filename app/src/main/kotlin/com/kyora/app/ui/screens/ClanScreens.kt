@@ -92,8 +92,6 @@ import java.util.UUID
 private enum class HubTab(val label: String) {
     BERANDA("Beranda"),
     CHAT("Chat"),
-    ANGGOTA("Anggota"),
-    LEVEL("Level"),
     PERINGKAT("Peringkat"),
 }
 
@@ -160,7 +158,6 @@ fun ClanHubScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showIconPreview by remember { mutableStateOf(false) }
     var showKelola by remember { mutableStateOf(false) }
-    var showHall by remember { mutableStateOf(false) }
 
     var myData by remember { mutableStateOf<ClanMeData?>(null) }
     var myLoading by remember { mutableStateOf(true) }
@@ -185,16 +182,6 @@ fun ClanHubScreen(
         return
     }
     val dataClan = myData
-    if (showHall && dataClan?.clan != null) {
-        ClanHallScreen(
-            api = api,
-            clanId = dataClan.clan.id,
-            isHost = dataClan.role == "leader" || dataClan.role == "vice",
-            onBack = { showHall = false },
-        )
-        return
-    }
-
     BackHandler {
         if (detailClanId != null) {
             detailClanId = null
@@ -209,7 +196,6 @@ fun ClanHubScreen(
         com.kyora.app.ui.components.KyoraPageTitle(
             title = when {
                 myData?.clan != null && tab == HubTab.CHAT -> "Chat Clan"
-                myData?.clan != null && tab == HubTab.LEVEL -> "Level Clan"
                 myData?.clan != null && tab == HubTab.PERINGKAT -> "Peringkat Clan"
                 else -> "Clan"
             },
@@ -256,8 +242,6 @@ fun ClanHubScreen(
                     listOf(
                         HubTab.BERANDA to "Beranda",
                         HubTab.CHAT to "Chat",
-                        HubTab.ANGGOTA to "Anggota",
-                        HubTab.LEVEL to "Level",
                         HubTab.PERINGKAT to "Peringkat",
                     )
                 } else {
@@ -282,7 +266,6 @@ fun ClanHubScreen(
                         onOpenDetail = { detailClanId = it },
                         onOpenKelola = { showKelola = true },
                         onOpenChat = { tab = HubTab.CHAT },
-                        onOpenHall = { showHall = true },
                         onOpenPeringkat = { tab = HubTab.PERINGKAT },
                         onChanged = { refreshKey++ },
                     ) else ClanBerandaTab(
@@ -313,42 +296,6 @@ fun ClanHubScreen(
                                 canModerate = myData?.permissions?.contains("moderate_chat") == true,
                                 onOpenProfile = onOpenProfile,
                             )
-                        }
-                    }
-                    HubTab.ANGGOTA -> {
-                        val dataAnggota = myData
-                        val cid = dataAnggota?.clan?.id
-                        if (dataAnggota == null || cid == null || dataAnggota.role == null) {
-                            ClanStateCard(
-                                icon = ClanIcons.RoleLeader,
-                                title = "Belum Ada Clan",
-                                subtitle = "Daftar anggota clan akan tampil setelah kamu bergabung.",
-                                actionLabel = "Cari Clan",
-                                onAction = { tab = HubTab.BERANDA },
-                            )
-                        } else {
-                            ClanAnggotaTab(
-                                api = api,
-                                clanId = cid,
-                                myData = dataAnggota,
-                                refreshKey = refreshKey,
-                                onOpenProfile = onOpenProfile,
-                                onChanged = { refreshKey++ },
-                            )
-                        }
-                    }
-                    HubTab.LEVEL -> {
-                        val cid = myData?.clan?.id
-                        if (cid == null) {
-                            ClanStateCard(
-                                icon = ClanIcons.LevelOrbit,
-                                title = "Belum Ada Clan",
-                                subtitle = "Tingkat clan akan tampil setelah kamu bergabung.",
-                                actionLabel = "Cari Clan",
-                                onAction = { tab = HubTab.BERANDA },
-                            )
-                        } else {
-                            ClanLevelTab(api = api, clanId = cid, refreshKey = refreshKey)
                         }
                     }
                     HubTab.PERINGKAT -> PapanClan(api = api, onSelectClan = { detailClanId = it })
@@ -555,6 +502,7 @@ private fun ClanBerandaTab(
                     nama = c.name,
                     sub = "Lv ${c.level} · ${c.memberCount}/${c.maxMembers} anggota · Min Lv ${c.minLevel}",
                     teksAksen = "${formatRupiah(c.totalXp)} EXP clan",
+                    level = c.level,
                     aksenId = c.id,
                     onClick = { onOpenClan(c.id) },
                 )
