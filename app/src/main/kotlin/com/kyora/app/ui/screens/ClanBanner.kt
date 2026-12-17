@@ -1,5 +1,11 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -127,8 +134,7 @@ internal fun EmblemClan(
 }
 
 /**
- * Gambar vektor emblem di dalam medali clan: mendukung seluruh emblem gacha baru
- * (`naga`, `pedang`, `roh`, `salib`, `api`, `bulan`, `sayap`, `kristal`, `mahkota`, `bintang`, `perisai`, `bulat`).
+ * Gambar vektor emblem di dalam medali clan: 16 desain detail (termasuk Imortal beranimasi).
  */
 @Composable
 internal fun GambarEmblemMedali(
@@ -136,19 +142,83 @@ internal fun GambarEmblemMedali(
     warna: Color,
     ukuran: Dp,
     modifier: Modifier = Modifier,
+    animasi: Boolean = true,
 ) {
-    val terang = campurWarnaBadge(warna, Color.White, 0.45f)
+    val kode = emblem.lowercase()
+    val adalahImortal = kode.startsWith("imortal")
+    val fase = if (animasi && (adalahImortal || kode in setOf("naga", "phoenix", "api", "mahkota", "kristal", "sayap", "salib"))) {
+        rememberInfiniteTransition(label = "emblemAnim").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(3_600, easing = LinearEasing), RepeatMode.Restart),
+            label = "faseEmblem",
+        ).value
+    } else 0f
+
+    val terang = campurWarnaBadge(warna, Color.White, 0.48f)
+    val gelap = campurWarnaBadge(warna, Color.Black, 0.32f)
     val emas = Color(0xFFFFCA45)
+    val cyanImortal = Color(0xFF7DF9FF)
+
     Canvas(modifier.size(ukuran)) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
         val cy = h / 2f
-        val r = minOf(w, h) * 0.44f
+        val r = minOf(w, h) * 0.45f
+        val denyut = sin(fase * 2f * PI.toFloat()) * 0.5f + 0.5f
 
-        when (emblem.lowercase()) {
-            "naga" -> {
-                // Siluet kepala & tanduk naga menyala
+        when (kode) {
+            "imortal_aurora" -> {
+                // Halo prismatik berputar + sayap kristal + inti galaksi surgawi
+                rotate(fase * 360f, pivot = Offset(cx, cy)) {
+                    drawCircle(
+                        Brush.sweepGradient(listOf(cyanImortal, Color(0xFFB06BFF), emas, Color(0xFFFF4D6D), cyanImortal)),
+                        radius = r * 0.90f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = r * 0.14f),
+                    )
+                }
+                for (arah in listOf(-1f, 1f)) {
+                    val sayap = Path().apply {
+                        moveTo(cx, cy + r * 0.25f)
+                        lineTo(cx + arah * r * 0.95f, cy - r * 0.48f)
+                        lineTo(cx + arah * r * 0.62f, cy + r * 0.05f)
+                        lineTo(cx + arah * r * 0.85f, cy + r * 0.28f)
+                        lineTo(cx + arah * r * 0.30f, cy + r * 0.52f)
+                        close()
+                    }
+                    drawPath(sayap, Brush.verticalGradient(listOf(Color.White, cyanImortal, Color(0xFF7052E8))))
+                }
+                gambarKilauEmpat(Offset(cx, cy), r * (0.56f + 0.12f * denyut), Color.White)
+                drawCircle(cyanImortal, radius = r * 0.18f, center = Offset(cx, cy))
+            }
+            "imortal_naga" -> {
+                // Cincin bintang berputar + Naga Surgawi Cyan-Emas
+                rotate(-fase * 360f, pivot = Offset(cx, cy)) {
+                    drawCircle(
+                        Brush.sweepGradient(listOf(emas, cyanImortal, Color.White, emas)),
+                        radius = r * 0.92f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = r * 0.12f),
+                    )
+                }
+                val p = Path().apply {
+                    moveTo(cx - r * 0.72f, cy + r * 0.62f)
+                    cubicTo(cx - r * 0.80f, cy - r * 0.12f, cx - r * 0.30f, cy - r * 0.80f, cx + r * 0.26f, cy - r * 0.86f)
+                    lineTo(cx + r * 0.04f, cy - r * 0.44f)
+                    lineTo(cx + r * 0.68f, cy - r * 0.50f)
+                    lineTo(cx + r * 0.34f, cy - r * 0.14f)
+                    lineTo(cx + r * 0.86f, cy + r * 0.08f)
+                    lineTo(cx + r * 0.28f, cy + r * 0.36f)
+                    lineTo(cx + r * 0.56f, cy + r * 0.50f)
+                    cubicTo(cx + r * 0.12f, cy + r * 0.78f, cx - r * 0.35f, cy + r * 0.84f, cx - r * 0.72f, cy + r * 0.62f)
+                    close()
+                }
+                drawPath(p, Brush.linearGradient(listOf(Color.White, cyanImortal, emas)))
+                drawCircle(Color(0xFFFF4D6D), radius = r * (0.11f + 0.03f * denyut), center = Offset(cx + r * 0.14f, cy - r * 0.14f))
+            }
+            "naga", "naga_surya" -> {
                 val p = Path().apply {
                     moveTo(cx - r * 0.78f, cy + r * 0.68f)
                     cubicTo(cx - r * 0.85f, cy - r * 0.15f, cx - r * 0.35f, cy - r * 0.85f, cx + r * 0.28f, cy - r * 0.92f)
@@ -161,11 +231,54 @@ internal fun GambarEmblemMedali(
                     cubicTo(cx + r * 0.15f, cy + r * 0.82f, cx - r * 0.38f, cy + r * 0.88f, cx - r * 0.78f, cy + r * 0.68f)
                     close()
                 }
-                drawPath(p, Brush.linearGradient(listOf(terang, warna, campurWarnaBadge(warna, Color.Black, 0.35f))))
-                drawCircle(Color.White, radius = r * 0.11f, center = Offset(cx + r * 0.16f, cy - r * 0.14f))
+                drawPath(p, Brush.linearGradient(listOf(terang, warna, gelap)))
+                drawCircle(Color.White.copy(alpha = 0.7f + 0.3f * denyut), radius = r * 0.12f, center = Offset(cx + r * 0.16f, cy - r * 0.14f))
             }
-            "pedang" -> {
-                // Perisai emas/warna dengan siluet pedang cahaya di tengah
+            "serigala" -> {
+                // Crest kepala serigala tajam dengan telinga & mata menyala
+                val p = Path().apply {
+                    moveTo(cx, cy + r * 0.88f)
+                    lineTo(cx + r * 0.56f, cy + r * 0.28f)
+                    lineTo(cx + r * 0.82f, cy - r * 0.10f)
+                    lineTo(cx + r * 0.58f, cy - r * 0.28f)
+                    lineTo(cx + r * 0.68f, cy - r * 0.88f)
+                    lineTo(cx + r * 0.22f, cy - r * 0.44f)
+                    lineTo(cx, cy - r * 0.56f)
+                    lineTo(cx - r * 0.22f, cy - r * 0.44f)
+                    lineTo(cx - r * 0.68f, cy - r * 0.88f)
+                    lineTo(cx - r * 0.58f, cy - r * 0.28f)
+                    lineTo(cx - r * 0.82f, cy - r * 0.10f)
+                    lineTo(cx - r * 0.56f, cy + r * 0.28f)
+                    close()
+                }
+                drawPath(p, Brush.verticalGradient(listOf(terang, warna, gelap)))
+                drawLine(Color.White, Offset(cx - r * 0.38f, cy - r * 0.08f), Offset(cx - r * 0.14f, cy + r * 0.04f), strokeWidth = r * 0.13f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(cx + r * 0.38f, cy - r * 0.08f), Offset(cx + r * 0.14f, cy + r * 0.04f), strokeWidth = r * 0.13f, cap = StrokeCap.Round)
+            }
+            "katana" -> {
+                // Bulan merah/aksen + dua katana bersilang tajam
+                drawCircle(warna.copy(alpha = 0.55f), radius = r * 0.68f, center = Offset(cx, cy))
+                drawLine(Color.White, Offset(cx - r * 0.72f, cy - r * 0.72f), Offset(cx + r * 0.72f, cy + r * 0.72f), strokeWidth = r * 0.16f, cap = StrokeCap.Round)
+                drawLine(terang, Offset(cx + r * 0.72f, cy - r * 0.72f), Offset(cx - r * 0.72f, cy + r * 0.72f), strokeWidth = r * 0.16f, cap = StrokeCap.Round)
+                drawCircle(emas, radius = r * 0.18f, center = Offset(cx, cy))
+            }
+            "singa" -> {
+                // Surai singa 8 sudut + wajah kerajaan
+                val surai = Path().apply {
+                    for (i in 0 until 16) {
+                        val rad = if (i % 2 == 0) r * 0.94f else r * 0.66f
+                        val a = (i * PI / 8.0 - PI / 2.0).toFloat()
+                        val px = cx + cos(a) * rad
+                        val py = cy + sin(a) * rad
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                drawPath(surai, Brush.radialGradient(listOf(emas, warna, gelap)))
+                drawCircle(Color(0xFF1A142B), radius = r * 0.44f, center = Offset(cx, cy))
+                gambarKilauEmpat(Offset(cx, cy), r * 0.30f, emas)
+            }
+            "pedang", "pedang_suci" -> {
                 val perisai = Path().apply {
                     moveTo(cx, cy - r * 0.90f)
                     lineTo(cx + r * 0.76f, cy - r * 0.54f)
@@ -180,7 +293,6 @@ internal fun GambarEmblemMedali(
                 drawLine(Color.White, Offset(cx - r * 0.38f, cy - r * 0.14f), Offset(cx + r * 0.38f, cy - r * 0.14f), strokeWidth = r * 0.18f, cap = StrokeCap.Round)
             }
             "roh" -> {
-                // Roh/slime imut berkilau dengan mata bercahaya (seperti SNAP / SOL / NATE)
                 val badan = Path().apply {
                     moveTo(cx, cy - r * 0.82f)
                     cubicTo(cx + r * 0.75f, cy - r * 0.62f, cx + r * 0.95f, cy + r * 0.08f, cx + r * 0.78f, cy + r * 0.60f)
@@ -195,8 +307,7 @@ internal fun GambarEmblemMedali(
                 drawCircle(Color.White, radius = r * 0.05f, center = Offset(cx + r * 0.25f, cy + r * 0.04f))
             }
             "salib" -> {
-                // Salib kaisar + mahkota emas kecil (seperti WIBU / SKYY)
-                drawCircle(warna.copy(alpha = 0.38f), radius = r * 0.86f, center = Offset(cx, cy))
+                drawCircle(warna.copy(alpha = 0.38f + 0.18f * denyut), radius = r * 0.86f, center = Offset(cx, cy))
                 drawLine(emas, Offset(cx, cy - r * 0.55f), Offset(cx, cy + r * 0.68f), strokeWidth = r * 0.22f, cap = StrokeCap.Round)
                 drawLine(emas, Offset(cx - r * 0.48f, cy - r * 0.05f), Offset(cx + r * 0.48f, cy - r * 0.05f), strokeWidth = r * 0.22f, cap = StrokeCap.Round)
                 val m = Path().apply {
@@ -209,25 +320,23 @@ internal fun GambarEmblemMedali(
                 }
                 drawPath(m, Color.White)
             }
-            "api" -> {
-                // Lidah api phoenix berlapis
+            "api", "phoenix" -> {
                 val luar = Path().apply {
-                    moveTo(cx, cy - r * 0.95f)
+                    moveTo(cx, cy - r * (0.92f + 0.08f * denyut))
                     cubicTo(cx + r * 0.72f, cy - r * 0.32f, cx + r * 0.86f, cy + r * 0.45f, cx, cy + r * 0.92f)
-                    cubicTo(cx - r * 0.86f, cy + r * 0.45f, cx - r * 0.72f, cy - r * 0.32f, cx, cy - r * 0.95f)
+                    cubicTo(cx - r * 0.86f, cy + r * 0.45f, cx - r * 0.72f, cy - r * 0.32f, cx, cy - r * (0.92f + 0.08f * denyut))
                     close()
                 }
-                drawPath(luar, Brush.verticalGradient(listOf(terang, warna)))
+                drawPath(luar, Brush.verticalGradient(listOf(emas, terang, warna)))
                 val inti = Path().apply {
                     moveTo(cx, cy - r * 0.36f)
                     cubicTo(cx + r * 0.38f, cy + r * 0.05f, cx + r * 0.36f, cy + r * 0.55f, cx, cy + r * 0.82f)
                     cubicTo(cx - r * 0.36f, cy + r * 0.55f, cx - r * 0.38f, cy + r * 0.05f, cx, cy - r * 0.36f)
                     close()
                 }
-                drawPath(inti, Color.White.copy(alpha = 0.85f))
+                drawPath(inti, Color.White.copy(alpha = 0.88f))
             }
             "bulan" -> {
-                // Bulan sabit mistis + bintang empat sudut
                 val sabit = Path().apply {
                     addOval(Rect(cx - r * 0.82f, cy - r * 0.82f, cx + r * 0.82f, cy + r * 0.82f))
                 }
@@ -239,11 +348,10 @@ internal fun GambarEmblemMedali(
                 gambarKilauEmpat(Offset(cx + r * 0.34f, cy - r * 0.22f), r * 0.34f, Color.White)
             }
             "sayap" -> {
-                // Sepasang sayap valkyrie
                 for (arah in listOf(-1f, 1f)) {
                     val s = Path().apply {
                         moveTo(cx, cy + r * 0.45f)
-                        cubicTo(cx + arah * r * 0.25f, cy - r * 0.25f, cx + arah * r * 0.65f, cy - r * 0.78f, cx + arah * r * 0.95f, cy - r * 0.68f)
+                        cubicTo(cx + arah * r * 0.25f, cy - r * 0.25f, cx + arah * r * 0.65f, cy - r * (0.76f + 0.06f * denyut), cx + arah * r * 0.95f, cy - r * 0.68f)
                         lineTo(cx + arah * r * 0.68f, cy - r * 0.18f)
                         lineTo(cx + arah * r * 0.88f, cy + r * 0.02f)
                         lineTo(cx + arah * r * 0.52f, cy + r * 0.26f)
@@ -262,7 +370,7 @@ internal fun GambarEmblemMedali(
                     close()
                 }
                 drawPath(p, Brush.verticalGradient(listOf(Color.White, terang, warna)))
-                drawCircle(Color.White.copy(alpha = 0.75f), radius = r * 0.20f, center = Offset(cx, cy))
+                gambarKilauEmpat(Offset(cx, cy), r * (0.30f + 0.10f * denyut), Color.White)
             }
             "mahkota" -> {
                 val p = Path().apply {
@@ -276,8 +384,9 @@ internal fun GambarEmblemMedali(
                     close()
                 }
                 drawPath(p, Brush.verticalGradient(listOf(Color.White, emas, warna)))
+                drawCircle(Color.White.copy(alpha = 0.6f + 0.4f * denyut), radius = r * 0.12f, center = Offset(cx, cy + r * 0.22f))
             }
-            "bintang" -> {
+            "bintang", "bintang_nova" -> {
                 val p = Path().apply {
                     for (i in 0 until 10) {
                         val rad = if (i % 2 == 0) r * 0.92f else r * 0.42f
@@ -355,9 +464,24 @@ fun LencanaClanBadge(
         else -> 0
     }
     val emblemAktif = emblem.ifBlank { tier.ifBlank { "bulat" } }
-    val adaSayapKiri = tingkat >= 4
-    val adaMahkota = tingkat >= 2
-    val adaPermataUjung = tingkat >= 3
+    val adalahImortal = emblemAktif.lowercase().startsWith("imortal") ||
+        warnaHex.equals("#00E5FF", ignoreCase = true) ||
+        warnaHex.equals("#7DF9FF", ignoreCase = true)
+    val adaSayapKiri = tingkat >= 4 || adalahImortal
+    val adaMahkota = tingkat >= 2 || adalahImortal
+    val adaPermataUjung = tingkat >= 3 || adalahImortal
+
+    val faseAnim = if (tingkat >= 2 || adalahImortal) {
+        rememberInfiniteTransition(label = "badgeClanAnim").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(if (adalahImortal) 2_600 else 3_800, easing = LinearEasing),
+                RepeatMode.Restart,
+            ),
+            label = "faseBadge",
+        ).value
+    } else 0f
 
     val ekstraKiri = if (adaSayapKiri) tinggi * 0.22f else 0.dp
     val diameterMedali = tinggi * 0.80f
@@ -430,14 +554,37 @@ fun LencanaClanBadge(
                 close()
             }
 
-            drawPath(
-                pitaPath,
+            val pitaBrush = if (adalahImortal) {
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF4F46E5), Color(0xFF00E5FF), Color(0xFFA855F7), Color(0xFF7DF9FF)),
+                    startX = cx,
+                    endX = kananUjung,
+                )
+            } else {
                 Brush.horizontalGradient(
                     listOf(warnaGelap, warnaDasar, warnaTerang),
                     startX = cx,
                     endX = kananUjung,
-                ),
-            )
+                )
+            }
+            drawPath(pitaPath, pitaBrush)
+            // Sapuan kilau diagonal berjalan di atas pita untuk tier menengah ke atas / Imortal.
+            if (tingkat >= 2 || adalahImortal) {
+                val sapuX = cx + (kananUjung - cx) * (faseAnim * 1.4f - 0.2f)
+                val lebarSapu = (kananUjung - cx) * 0.28f
+                drawPath(
+                    pitaPath,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = if (adalahImortal) 0.42f else 0.24f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(sapuX - lebarSapu, atasY),
+                        end = Offset(sapuX + lebarSapu, bawahY),
+                    ),
+                )
+            }
             // Kilau kaca halus di paruh atas pita.
             val kilauAtas = Path().apply {
                 moveTo(cx, atasY)
@@ -513,6 +660,10 @@ fun LencanaClanBadge(
             // 4) Lingkaran Medali di depan sisi kiri pita (menciptakan potongan lengkung yang mulus).
             drawCircle(Color(0xAA07060E), radius = medaliR * 1.06f, center = Offset(cx, cy))
             val cincinBrush = when {
+                adalahImortal -> Brush.sweepGradient(
+                    listOf(Color(0xFF7DF9FF), Color(0xFFB06BFF), emasTerang, Color(0xFFFF4D6D), Color(0xFF7DF9FF)),
+                    center = Offset(cx, cy),
+                )
                 tingkat >= 3 -> Brush.linearGradient(
                     listOf(emasTerang, emasUtama, emasTua, emasTerang),
                     start = Offset(cx - medaliR, cy - medaliR),
@@ -529,7 +680,13 @@ fun LencanaClanBadge(
                     end = Offset(cx + medaliR, cy + medaliR),
                 )
             }
-            drawCircle(cincinBrush, radius = medaliR, center = Offset(cx, cy))
+            if (adalahImortal || tingkat >= 3) {
+                rotate(faseAnim * 360f, pivot = Offset(cx, cy)) {
+                    drawCircle(cincinBrush, radius = medaliR, center = Offset(cx, cy))
+                }
+            } else {
+                drawCircle(cincinBrush, radius = medaliR, center = Offset(cx, cy))
+            }
             drawCircle(
                 Brush.radialGradient(
                     listOf(campurWarnaBadge(warnaDasar, Color(0xFF1A162D), 0.58f), Color(0xFF120F20)),

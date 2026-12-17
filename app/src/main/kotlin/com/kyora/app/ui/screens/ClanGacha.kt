@@ -109,6 +109,7 @@ internal fun warnaRarity(rarity: String): Color = when (rarity) {
     "E" -> Color(0xFFB06BFF)
     "L" -> Color(0xFFFFC53D)
     "M" -> Color(0xFFFF4D6D)
+    "I" -> Color(0xFF7DF9FF)
     else -> Color(0xFF9CA3C7)
 }
 
@@ -118,10 +119,12 @@ internal fun labelRarity(rarity: String): String = when (rarity) {
     "E" -> "Epik"
     "L" -> "Legendaris"
     "M" -> "Mythic"
+    "I" -> "Imortal"
     else -> rarity
 }
 
 private fun urutanRarity(rarity: String): Int = when (rarity) {
+    "I" -> 6
     "M" -> 5
     "L" -> 4
     "E" -> 3
@@ -611,7 +614,7 @@ internal fun ClanGachaTab(
     // ── Popup Info Peluang & Pity ───────────────────────────────────────────────────────────
     if (bukaPeluang) {
         PopupAltarClan(judul = "Info Peluang", warnaAksen = warnaAktif, onTutup = { bukaPeluang = false }) {
-            listOf("M", "L", "E", "R", "C").forEach { kode ->
+            listOf("I", "M", "L", "E", "R", "C").forEach { kode ->
                 val warna = warnaRarity(kode)
                 val persen = g.rates[kode] ?: 0
                 val refund = g.refunds[kode] ?: 0L
@@ -712,6 +715,7 @@ internal fun ClanGachaTab(
             r.results.forEachIndexed { idx, item ->
                 terbuka = idx + 1
                 when (item.rarity) {
+                    "I" -> { suara.mulaiAngin(); suara.kartuLegendaris(); delay(2_000) }
                     "M" -> { suara.mulaiAngin(); suara.kartuLegendaris(); delay(1_600) }
                     "L" -> { suara.kartuLegendaris(); delay(1_100) }
                     "E" -> { suara.kartuEpik(); delay(680) }
@@ -1387,8 +1391,8 @@ private fun DaftarHadiahClanDialog(
     bentukAktif: String,
     onTutup: () -> Unit,
 ) {
-    val tingkatUrut = listOf("M", "L", "E", "R", "C")
-    var tingkat by remember { mutableStateOf("M") }
+    val tingkatUrut = listOf("I", "M", "L", "E", "R", "C")
+    var tingkat by remember { mutableStateOf("I") }
     var lihat by remember { mutableStateOf<ClanGachaItem?>(null) }
     val daftar = remember(info.items, tingkat) { info.items.filter { it.rarity == tingkat } }
     val peluangTingkat = info.rates[tingkat] ?: 0
