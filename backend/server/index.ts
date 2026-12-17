@@ -9769,7 +9769,37 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!id) return fail(400, "ID transaksi wajib diisi");
       const setuju = payload.approve === true;
       const alasan = setuju ? "" : (String(payload.reason ?? "").trim().slice(0, 200) || "Bukti pembayaran tidak valid");
-      const hasil = await putuskanPremium(id, setuju, alasan, who!.sub);
+      let hasil = await putuskanPremium(id, setuju, alasan, who!.sub);
+      if (hasil === "tidak-ada") {
+        // Daftar Panel Transaksi juga memuat sesi QRIS (`premium_checkouts`) yang belum terbayar;
+        // id-nya id checkout, bukan id `premium_requests`. Tanpa cabang ini approve/tolak pada
+        // baris itu selalu "Transaksi tidak ditemukan".
+        const t = tursoWajib();
+        if (setuju) {
+          const [[co]] = await t.sql([{
+            sql: `UPDATE premium_checkouts SET status = 'paid'
+                   WHERE id = ? AND status = 'created'
+               RETURNING id, user_id, package_id, package_name, duration_days, amount`,
+            args: [id],
+          }]);
+          if (co) {
+            await aktifkanDariCheckout(co as Checkout, Number(co.amount) || 0);
+            hasil = "ok";
+          } else {
+            const [ada] = await t.sql([{ sql: "SELECT 1 AS ada FROM premium_checkouts WHERE id = ?", args: [id] }]);
+            if (ada.length) hasil = "sudah";
+          }
+        } else {
+          const [[co]] = await t.sql([{
+            sql: `UPDATE premium_checkouts SET status = 'rejected'
+                   WHERE id = ? AND status = 'created' RETURNING id`,
+            args: [id],
+          }]);
+          if (co) return ok({ ok: true, status: "rejected" });
+          const [ada] = await t.sql([{ sql: "SELECT 1 AS ada FROM premium_checkouts WHERE id = ?", args: [id] }]);
+          if (ada.length) hasil = "sudah";
+        }
+      }
       if (hasil === "tidak-ada") return fail(404, "Transaksi tidak ditemukan");
       if (hasil === "sudah") return fail(409, "Transaksi ini sudah diputuskan sebelumnya");
       // deno-lint-ignore no-explicit-any
