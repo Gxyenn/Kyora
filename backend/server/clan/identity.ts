@@ -89,29 +89,6 @@ export const penanganIdentitas: PenanganRute = async (k: KonteksClan) => {
       return deps.ok(res);
     }
 
-    // POST /clan/:id/bulletin — papan pengumuman (officer+)
-    const matchBulletin = path.match(/^\/clan\/([^/]+)\/bulletin$/);
-    if (matchBulletin && method === "POST") {
-      const me = await deps.identify(req);
-      wajibLogin(me);
-      const clanId = wajibUuid(matchBulletin[1], "ID clan");
-      const body = await deps.readBody();
-      const text = String(body.text ?? "").replace(/<[^>]*>/g, "").trim();
-      if (text.length > 1000) throw tidakValid("Papan pengumuman maksimal 1000 karakter.");
-      if (mengandungKataTerlarang(text)) throw tidakValid("Papan pengumuman memuat kata yang tidak boleh dipakai.");
-      const pinned = body.pinned === undefined ? null : body.pinned === true;
-      const res = cekRpcOk(
-        await deps.rpcJson("kyora_clan_set_bulletin", {
-          p_actor: me.sub,
-          p_clan_id: clanId,
-          p_text: text,
-          p_pinned: pinned,
-        }),
-        "Gagal menyimpan papan pengumuman clan.",
-      );
-      return deps.ok(res);
-    }
-
     return null;
   } catch (err) {
     return keBalasan(err, deps.fail);

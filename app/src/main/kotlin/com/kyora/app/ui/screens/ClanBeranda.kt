@@ -94,7 +94,6 @@ internal fun ClanSayaBeranda(
     var galat by remember(clanId) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var bukaDonasi by remember { mutableStateOf(false) }
-    var pengumumanPenuh by remember { mutableStateOf(false) }
     var aksiMember by remember { mutableStateOf<ClanMemberItem?>(null) }
     var mengklaim by remember { mutableStateOf(false) }
 
@@ -218,32 +217,6 @@ internal fun ClanSayaBeranda(
                             modifier = Modifier.kyoraClickable { reload++ },
                         )
                     }
-                }
-            }
-        }
-
-        if (clan.bulletinText.isNotBlank()) {
-            item {
-                Kartu {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ClanIcons.AnnouncementMegaphone, contentDescription = null, tint = KyoraGold, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (clan.bulletinPinned) "PENGUMUMAN" else "PAPAN PENGUMUMAN",
-                            color = KyoraGold,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp,
-                        )
-                    }
-                    Text(
-                        clan.bulletinText,
-                        color = KyoraForeground,
-                        fontSize = 12.5.sp,
-                        maxLines = if (pengumumanPenuh) Int.MAX_VALUE else 6,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().kyoraClickable { pengumumanPenuh = !pengumumanPenuh },
-                    )
                 }
             }
         }

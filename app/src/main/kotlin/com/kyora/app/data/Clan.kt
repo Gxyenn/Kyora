@@ -398,15 +398,6 @@ data class ClanChatMsg(
     val createdAt: String,
 )
 
-data class ClanAnnouncementItem(
-    val id: String,
-    val title: String,
-    val body: String,
-    val pinned: Boolean,
-    val authorName: String,
-    val createdAt: String,
-)
-
 data class ClanActivityItem(
     val id: String,
     val actionType: String,
@@ -1177,36 +1168,6 @@ class ClanApi(private val cloud: KyoraCloud) {
         Unit
     }
 
-    suspend fun getAnnouncements(clanId: String): Result<List<ClanAnnouncementItem>> = runCatching {
-        val data = cloud.clanCall("GET", "/clan/$clanId/announcements?limit=20").getJSONObject("data")
-        val arr = data.optJSONArray("items") ?: JSONArray()
-        (0 until arr.length()).map {
-            val o = arr.getJSONObject(it)
-            ClanAnnouncementItem(
-                id = o.optString("id"),
-                title = o.optString("title"),
-                body = o.optString("body"),
-                pinned = o.optBoolean("pinned", false),
-                authorName = o.optString("author_name", "Pengurus"),
-                createdAt = o.optString("created_at"),
-            )
-        }
-    }
-
-    suspend fun postAnnouncement(clanId: String, title: String, body: String, pinned: Boolean): Result<Unit> = runCatching {
-        cloud.clanCall(
-            "POST",
-            "/clan/$clanId/announcements",
-            JSONObject().put("title", title).put("body", body).put("pinned", pinned),
-        )
-        Unit
-    }
-
-    suspend fun deleteAnnouncement(clanId: String, annId: String): Result<Unit> = runCatching {
-        cloud.clanCall("DELETE", "/clan/$clanId/announcements/$annId")
-        Unit
-    }
-
     suspend fun getInviteCandidates(): Result<List<ClanInviteCandidate>> = runCatching {
         val data = cloud.clanCall("GET", "/clan/invite-candidates").getJSONObject("data")
         val arr = data.optJSONArray("items") ?: JSONArray()
@@ -1465,10 +1426,5 @@ class ClanApi(private val cloud: KyoraCloud) {
                 createdAt = o.optString("created_at"),
             )
         }
-    }
-
-    suspend fun setBulletin(clanId: String, text: String, pinned: Boolean): Result<Unit> = runCatching {
-        cloud.clanCall("POST", "/clan/$clanId/bulletin", JSONObject().put("text", text).put("pinned", pinned))
-        Unit
     }
 }

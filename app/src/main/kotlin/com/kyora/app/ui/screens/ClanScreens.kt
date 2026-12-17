@@ -52,7 +52,6 @@ import com.kyora.app.data.ClanActivityItem
 import com.kyora.app.data.ClanConfig
 import com.kyora.app.data.ClanContributionInfo
 import com.kyora.app.data.ClanLevelData
-import com.kyora.app.data.ClanAnnouncementItem
 import com.kyora.app.data.ClanApi
 import com.kyora.app.data.ClanCosmeticItem
 import com.kyora.app.data.ClanDailyRewardStatus
@@ -661,7 +660,6 @@ internal fun ClanDetailView(
     var detail by remember { mutableStateOf<ClanDetailData?>(null) }
     var members by remember { mutableStateOf<List<ClanMemberItem>>(emptyList()) }
     var dailyStatus by remember { mutableStateOf<ClanDailyRewardStatus?>(null) }
-    var announcements by remember { mutableStateOf<List<ClanAnnouncementItem>>(emptyList()) }
     var activities by remember { mutableStateOf<List<ClanActivityItem>>(emptyList()) }
     var walletInfo by remember { mutableStateOf<Pair<ClanWalletSummary, List<ClanLedgerItem>>?>(null) }
     var kontribusiDonasi by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
@@ -691,7 +689,6 @@ internal fun ClanDetailView(
                 semua.distinctBy { it.userId }
             }
             val dContrib = async { api.getContributionsInfo(clanId) }
-            val dAnn = async { api.getAnnouncements(clanId) }
             val dDon = if (isMyClan) async { api.getDonations(clanId, "") } else null
             val dDaily = if (isMyClan) async { api.getDailyReward(clanId) } else null
             val dWal = if (isMyClan) async { api.getWallet(clanId) } else null
@@ -707,7 +704,6 @@ internal fun ClanDetailView(
             dDet.await().onSuccess { detail = it }
             members = dMem.await()
             dContrib.await().onSuccess { kontribusiInfo = it }
-            dAnn.await().onSuccess { announcements = it }
             dDon?.await()?.onSuccess { report ->
                 kontribusiDonasi = report.items.associate { it.userId to it.totalDonated }
             }
@@ -834,15 +830,6 @@ internal fun ClanDetailView(
                         )
                     }
                 }
-
-                // Pengumuman clan (tanpa tabel informasi terpisah)
-                if (p.clan.bulletinText.isNotBlank()) {
-                    DetailKartu("Papan Pengumuman", ClanIcons.AnnouncementMegaphone) {
-                        Text(p.clan.bulletinText, color = KyoraForeground, fontSize = 12.5.sp, lineHeight = 18.sp)
-                    }
-                }
-
-
 
                 if (isMyClan) {
                     val ketua = myData?.role == "leader"

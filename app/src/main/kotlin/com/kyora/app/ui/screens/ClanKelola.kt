@@ -72,7 +72,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class SubKelola { BULLETIN, KEBIJAKAN, PERMINTAAN, ROLE, UNDANG, TRANSFER }
+private enum class SubKelola { KEBIJAKAN, PERMINTAAN, ROLE, UNDANG, TRANSFER }
 
 @Composable
 internal fun KelolaClanSheet(
@@ -93,13 +93,10 @@ internal fun KelolaClanSheet(
 
     KyoraSheet(onDismiss = onDismiss, permukaanKaca = true, tinggiMaks = 0.82f) {
         if (sub == null) {
-            val adaKelola = perms.contains("post_announcement") || perms.contains("edit_clan") || role == "leader" ||
+            val adaKelola = perms.contains("edit_clan") || role == "leader" ||
                 perms.contains("review_requests") || perms.contains("change_role") || perms.contains("invite_member")
             SheetHeader(if (adaKelola) "Kelola Clan" else "Menu Clan", "${clan.name} [${clan.tag}]", ClanIcons.LevelOrbit)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (perms.contains("post_announcement")) {
-                    MenuKelola("Papan Pengumuman", ClanIcons.AnnouncementMegaphone, "Atur pengumuman di Beranda") { sub = SubKelola.BULLETIN }
-                }
                 if (perms.contains("edit_clan")) {
                     MenuKelola("Kebijakan Join", ClanIcons.JoinGate, "Terbuka / Persetujuan / Undangan") { sub = SubKelola.KEBIJAKAN }
                 }
@@ -141,7 +138,6 @@ internal fun KelolaClanSheet(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     when (sub) {
-                        SubKelola.BULLETIN -> "Papan Pengumuman"
                         SubKelola.KEBIJAKAN -> "Kebijakan Join"
                         SubKelola.PERMINTAAN -> "Permintaan Bergabung"
                         SubKelola.ROLE -> "Role & Kuota"
@@ -154,7 +150,6 @@ internal fun KelolaClanSheet(
             }
             Spacer(Modifier.height(12.dp))
             when (sub) {
-                SubKelola.BULLETIN -> KelolaBulletin(api, myData, onChanged)
                 SubKelola.KEBIJAKAN -> KelolaKebijakan(api, myData, onChanged)
                 SubKelola.PERMINTAAN -> KelolaPermintaan(api, clan.id, onChanged)
                 SubKelola.ROLE -> KelolaRole(api, myData, onChanged)
@@ -332,30 +327,6 @@ private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> U
                     Text("${if (r.kind == "name") "Nama" else "Tag"}: ${r.oldValue} → ${r.newValue}", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     Text("${r.status} · ${r.costKyrstal} Kyrstal · ${waktuRelatifIso(r.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KelolaBulletin(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val clan = myData.clan ?: return
-    var teks by remember(clan.id, clan.bulletinText) { mutableStateOf(clan.bulletinText) }
-    var pinned by remember(clan.id, clan.bulletinPinned) { mutableStateOf(clan.bulletinPinned) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Satu teks pengumuman untuk seluruh clan. Officer ke atas bisa mengubahnya.", color = KyoraMutedForeground, fontSize = 11.5.sp)
-        OutlinedTextField(value = teks, onValueChange = { if (it.length <= 1000) teks = it }, label = { Text("Isi papan pengumuman (maks 1000)") }, colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().kyoraClickable { pinned = !pinned }) {
-            Checkbox(checked = pinned, onCheckedChange = { pinned = it })
-            Text("Sematkan di Beranda", color = KyoraForeground, fontSize = 12.sp)
-        }
-        TombolKecil("Simpan Papan Pengumuman", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
-            scope.launch {
-                api.setBulletin(clan.id, teks.trim(), pinned)
-                    .onSuccess { Toast.makeText(ctx, "Papan pengumuman disimpan", Toast.LENGTH_SHORT).show(); onChanged() }
-                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
             }
         }
     }
