@@ -1649,7 +1649,7 @@ menu_clan() {
   while pilih "Clan" "Statistik keseluruhan clan" "Daftar & pencarian clan" \
       "Detail clan & anggota" "Riwayat transaksi kas" "Riwayat aktivitas clan" \
       "Moderasi clan (suspend / aktifkan)" "Suspend & hapus clan dengan alasan" \
-      "Pengaturan ekonomi & gacha" "Audit log tindakan administrator"; do
+      "Pengaturan ekonomi & gacha" "Katalog item & statistik gacha" "Audit log tindakan administrator"; do
     case "$PILIH" in
       0)
         r="$(api GET /panel/clan/stats)" || { jeda; continue; }
@@ -1731,6 +1731,29 @@ for k in ("create_cost_kyrstal","create_min_level","daily_base_limit","daily_gra
         yakin "Simpan pengaturan ekonomi & gacha?" && \
           kirim "Pengaturan clan disimpan." POST /panel/clan/action "$(js "actor=$(clan_actor)" "action=update_settings" "settings:=$isi")" ;;
       8)
+        local qclan=""
+        read -r -p "  ID clan (kosong = statistik semua clan): " qclan || true
+        if [ -n "$qclan" ]; then
+          r="$(api GET "/panel/clan/gacha?clan_id=$(uri "$qclan")")" || { jeda; continue; }
+        else
+          r="$(api GET /panel/clan/gacha)" || { jeda; continue; }
+        fi
+        printf '%s' "$r" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin); s=d.get("stats") or {}
+print("  Total pull       : %s (baris pity %s)" % (s.get("total_pulls",0), s.get("pity_rows",0)))
+print("  Item aktif       : %s" % s.get("active_items",0))
+print("  Item dimiliki    : %s" % s.get("inventory_count",0))
+print("  Riwayat terbaru  : %s pull (duplikat %s, refund %s Kyrstal)" % (s.get("recent_pulls",0), s.get("recent_duplicates",0), s.get("recent_refund_kyrstal",0)))
+rc=s.get("recent_rarity") or {}
+print("  Rarity (recent)  : C %s | R %s | E %s | L %s | M %s" % (rc.get("C",0), rc.get("R",0), rc.get("E",0), rc.get("L",0), rc.get("M",0)))
+print("  Katalog item:")
+for x in d.get("items") or []:
+    print("    %-14s %-6s %-3s w=%-3s ikon=%-8s %s" % (x.get("id"), x.get("kind"), x.get("rarity"), x.get("weight",1), x.get("icon") or "-", x.get("name")))
+print("  Riwayat terbaru:")
+for x in d.get("recent") or []:
+    t=(x.get("created_at") or "")[:16].replace("T"," ")
+    print("    %s  %-3s %-26s dup=%s refund=%s" % (t, x.get("rarity"), (x.get("item_name") or x.get("item_id") or "-")[:26], x.get("is_duplicate"), x.get("refund_kyrstal",0)))' ;;
+      9)
         r="$(api GET '/panel/clan/audit?limit=100')" || { jeda; continue; }
         clan_audit_tampil "$r" ;;
     esac

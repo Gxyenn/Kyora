@@ -5340,14 +5340,15 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
       if (!dariPanel(req)) return fail(403, "Khusus panel VPS");
       const id = String(q.get("id") ?? "").trim();
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return fail(400, "ID clan tidak valid.");
-      const [clanRows, prog, wallet, members, pity, inventory, gachaHist] = await Promise.all([
+      const [clanRows, prog, wallet, members, pity, inventory, gachaHist, gachaItems] = await Promise.all([
         rows(`clans?select=*&id=eq.${enc(id)}&limit=1`),
         rows(`clan_progression?select=*&clan_id=eq.${enc(id)}&limit=1`),
         rows(`clan_wallets?select=*&clan_id=eq.${enc(id)}&limit=1`),
         rows(`clan_members?select=user_id,role,joined_at&clan_id=eq.${enc(id)}&order=joined_at.asc&limit=200`),
         rows(`clan_gacha_pity?select=*&clan_id=eq.${enc(id)}&limit=1`),
         rows(`clan_gacha_inventory?select=item_id,acquired_at&clan_id=eq.${enc(id)}&limit=200`),
-        rows(`clan_gacha_history?select=id,item_id,rarity,is_duplicate,refund_kyrstal,created_at&clan_id=eq.${enc(id)}&order=created_at.desc&limit=20`),
+        rows(`clan_gacha_history?select=id,item_id,item_name,rarity,is_duplicate,refund_kyrstal,created_at&clan_id=eq.${enc(id)}&order=created_at.desc&limit=20`),
+        rows(`clan_gacha_items?select=id,name,kind,icon,color_hex&limit=200`),
       ]);
       if (!clanRows.length) return fail(404, "Clan tidak ditemukan.");
       // deno-lint-ignore no-explicit-any
@@ -5357,6 +5358,19 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         : [];
       // deno-lint-ignore no-explicit-any
       const userMap = new Map((users as any[]).map((u) => [String(u.id), u]));
+      // deno-lint-ignore no-explicit-any
+      const gachaItemMap = new Map((gachaItems as any[]).map((it) => [String(it.id), it]));
+      // deno-lint-ignore no-explicit-any
+      const gachaHistory = (gachaHist as any[]).map((h) => {
+        const it = gachaItemMap.get(String(h.item_id));
+        return {
+          ...h,
+          item_name: String(h.item_name || it?.name || h.item_id),
+          kind: String(it?.kind ?? ""),
+          icon: String(it?.icon ?? ""),
+          color_hex: String(it?.color_hex ?? ""),
+        };
+      });
       return ok({
         clan: clanRows[0],
         progression: prog[0] ?? { xp: 0, level: 1 },
@@ -5371,7 +5385,65 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         }),
         gacha_pity: pity[0] ?? { pulls_since_legendary: 0, pulls_since_mythic: 0, total_pulls: 0 },
         gacha_inventory_count: (inventory as any[]).length,
-        gacha_history: gachaHist,
+        gacha_history: gachaHistory,
+      });
+    }
+
+    /** Katalog item gacha + statistik gacha (global atau satu clan). */
+    if (path === "/panel/clan/gacha" && method === "GET") {
+      if (!dariPanel(req)) return fail(403, "Khusus panel vps");
+      const clanId = String(q.get("clan_id") ?? "").trim();
+      if (clanId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clanId)) {
+        return fail(400, "ID clan tidak valid.");
+      }
+      const filter = clanId ? `&clan_id=eq.${enc(clanId)}` : "";
+      const [catalog, pity, inventory, history] = await Promise.all([
+        rows(`clan_gacha_items?select=*&order=rarity.asc,kind.asc,name.asc&limit=300`),
+        rows(`clan_gacha_pity?select=*${filter}&limit=10000`),
+        rows(`clan_gacha_inventory?select=item_id${filter}&limit=10000`),
+        rows(`clan_gacha_history?select=item_id,item_name,rarity,is_duplicate,refund_kyrstal,created_at${filter}&order=created_at.desc&limit=100`),
+      ]);
+      // deno-lint-ignore no-explicit-any
+      const itemMap = new Map((catalog as any[]).map((it) => [String(it.id), it]));
+      const rarityCounts: Record<string, number> = { C: 0, R: 0, E: 0, L: 0, M: 0 };
+      let refundTotal = 0;
+      let dupTotal = 0;
+      // deno-lint-ignore no-explicit-any
+      for (const h of history as any[]) {
+        const r = String(h.rarity ?? "C");
+        rarityCounts[r] = (rarityCounts[r] ?? 0) + 1;
+        refundTotal += Number(h.refund_kyrstal ?? 0);
+        if (h.is_duplicate) dupTotal += 1;
+      }
+      // deno-lint-ignore no-explicit-any
+      const totalPulls = (pity as any[]).reduce((n, p) => n + Number(p.total_pulls ?? 0), 0);
+      return ok({
+        // deno-lint-ignore no-explicit-any
+        items: (catalog as any[]).map((it) => ({
+          ...it,
+          weight: Number(it.weight ?? 1),
+          icon: String(it.icon ?? (it.kind === "warna" ? "warna" : "perisai")),
+        })),
+        stats: {
+          total_pulls: totalPulls,
+          pity_rows: (pity as any[]).length,
+          inventory_count: (inventory as any[]).length,
+          active_items: (catalog as any[]).filter((it) => it.is_active !== false).length,
+          recent_pulls: (history as any[]).length,
+          recent_rarity: rarityCounts,
+          recent_duplicates: dupTotal,
+          recent_refund_kyrstal: refundTotal,
+        },
+        // deno-lint-ignore no-explicit-any
+        recent: (history as any[]).map((h) => {
+          const it = itemMap.get(String(h.item_id));
+          return {
+            ...h,
+            item_name: String(h.item_name || it?.name || h.item_id),
+            kind: String(it?.kind ?? ""),
+            icon: String(it?.icon ?? ""),
+          };
+        }),
       });
     }
 

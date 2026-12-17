@@ -1,8 +1,8 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,10 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.ClanApi
@@ -41,10 +39,11 @@ import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.theme.KyoraAksiIsi
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 
-/** Papan peringkat clan — tab "Clan" di [LeaderboardScreen]. */
+/** Papan peringkat clan — tab "Peringkat" di hub Clan. */
 @Composable
 internal fun PapanClan(
     api: ClanApi,
@@ -73,21 +72,21 @@ internal fun PapanClan(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         season?.let { s ->
             item {
                 Row(
                     Modifier
-                        .padding(horizontal = 16.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(KyoraPrimary.copy(alpha = 0.14f))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(ClanInfoLatar)
+                        .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(ClanIcons.LeaderboardPodiumActive, contentDescription = null, tint = KyoraPrimary, modifier = Modifier.size(22.dp))
+                    Icon(ClanIcons.LeaderboardPodiumActive, contentDescription = null, tint = Color(0xFF9B8CFF), modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(s.name, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
@@ -98,10 +97,7 @@ internal fun PapanClan(
         }
 
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("xp" to "XP", "level" to "Level", "activity" to "Aktivitas").forEach { (k, label) ->
                     val aktif = metric == k
                     Text(
@@ -120,10 +116,7 @@ internal fun PapanClan(
         }
 
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("weekly" to "Mingguan", "monthly" to "Bulanan", "all" to "Keseluruhan").forEach { (k, label) ->
                     val aktif = period == k
                     Text(
@@ -134,6 +127,7 @@ internal fun PapanClan(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(if (aktif) KyoraPrimary.copy(alpha = 0.18f) else KyoraCard)
+                            .border(1.dp, if (aktif) KyoraPrimary.copy(alpha = 0.35f) else KyoraHairline, RoundedCornerShape(50))
                             .kyoraClickable { period = k }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -159,23 +153,17 @@ internal fun PapanClan(
                     subtitle = "Belum ada clan yang masuk papan peringkat pada periode ini.",
                 )
             }
-            else -> {
-                item(key = "podium-clan") {
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        BannerTiga(
-                            label = "CLAN",
-                            aksen = KyoraPrimary,
-                            baris = items.map {
-                                BarisPapan(
-                                    it.rank, it.name, it.logoUrl,
-                                    nilaiClan(metric, it), "${it.memberCount} anggota",
-                                    warnaPeringkat(it.rank),
-                                )
-                            },
-                        )
-                    }
-                }
-                items(items, key = { it.clanId }) { row -> KartuClan(row, nilaiClan(metric, row)) { onSelectClan(row.clanId) } }
+            else -> items(items, key = { it.clanId }) { row ->
+                BarisClanPeringkat(
+                    peringkat = row.rank,
+                    logoUrl = row.logoUrl,
+                    tag = row.tag,
+                    nama = row.name,
+                    sub = "Lv ${row.level} · ${row.memberCount} anggota · ${formatRupiah(row.totalXp)} EXP total",
+                    teksAksen = nilaiClan(metric, row),
+                    aksenId = row.clanId,
+                    onClick = { onSelectClan(row.clanId) },
+                )
             }
         }
     }
@@ -184,32 +172,5 @@ internal fun PapanClan(
 private fun nilaiClan(metric: String, c: ClanLeaderboardItem): String = when (metric) {
     "level" -> "Lv.${c.level}"
     "activity" -> "${formatRupiah(c.score)} aktivitas"
-    else -> "${formatRupiah(c.score)} XP"
-}
-
-@Composable
-private fun KartuClan(row: ClanLeaderboardItem, nilai: String, onClick: () -> Unit) {
-    val atas = row.rank <= 3
-    val aksen = warnaPeringkat(row.rank)
-    Row(
-        Modifier
-            .padding(horizontal = 16.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(listOf(if (atas) aksen.copy(alpha = 0.18f) else KyoraCard, KyoraCard, KyoraCard)))
-            .kyoraClickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LencanaPeringkat(row.rank, ukuran = 32.dp)
-        Spacer(Modifier.width(10.dp))
-        EmblemClan(row.logoUrl, row.tag, warnaClan(row.clanId), 46.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(row.name, color = KyoraForeground, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("[${row.tag}] · Lv.${row.level} · ${row.memberCount} anggota", color = KyoraMutedForeground, fontSize = 11.5.sp, maxLines = 1)
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(nilai, color = if (atas) aksen else KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
-    }
+    else -> "${formatRupiah(c.score)} EXP"
 }

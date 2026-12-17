@@ -617,3 +617,55 @@ Deno.test("Fase 5: Clan Hall — GET state, update host tervalidasi, heartbeat, 
   assert(rDenied !== null);
   assertEquals(rDenied.status, 403);
 });
+
+Deno.test("Fase 6: daftar level clan dari konstanta backend + kuota wakil", async () => {
+  const r = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/levels", "GET", buatDeps({
+    rowsFn: (p) => {
+      if (p.startsWith("clans?")) return Promise.resolve([{ id: "00000000-0000-0000-0000-000000000001", max_members: 45 }]);
+      if (p.startsWith("clan_progression?")) return Promise.resolve([{ xp: 1000, level: 2 }]);
+      return Promise.resolve([]);
+    },
+  })));
+  assert(r !== null);
+  assertEquals(r.status, 200);
+  const d = (await r.json()).data;
+  assertEquals(d.current_level, 2);
+  assertEquals(d.max_members, 45);
+  const lv1 = d.groups[0].levels[0];
+  assertEquals(lv1.level, 1);
+  assertEquals(lv1.min_xp, 0);
+  assertEquals(lv1.max_vice, 1);
+  assertEquals(lv1.achieved, true);
+  const lv3 = d.groups[0].levels[2];
+  assertEquals(lv3.min_xp, 3000);
+  assertEquals(lv3.achieved, false);
+  assertEquals(d.groups.length, 5);
+});
+
+Deno.test("Fase 6: config publik & riwayat gacha membawa nama item", async () => {
+  const rCfg = await tanganiRuteClan(konteks("/clan/config", "GET", buatDeps({
+    rowsFn: (p) => p.startsWith("clan_admin_settings?")
+      ? Promise.resolve([{ create_cost_kyrstal: 1200, create_min_level: 25, gacha_cost_single: 110, gacha_cost_ten: 950, pity_legendary: 50, pity_mythic: 100 }])
+      : Promise.resolve([]),
+  })));
+  assert(rCfg !== null);
+  assertEquals(rCfg.status, 200);
+  const cfg = (await rCfg.json()).data;
+  assertEquals(cfg.create_cost_kyrstal, 1200);
+  assertEquals(cfg.create_min_level, 25);
+
+  const rHist = await tanganiRuteClan(konteks("/clan/00000000-0000-0000-0000-000000000001/gacha/history", "GET", buatDeps({
+    user: { sub: "u1", email: "u1@t.test", name: "U1", avatar: "" },
+    rowsFn: (p) => {
+      if (p.startsWith("clan_members?")) return Promise.resolve([{ role: "member" }]);
+      if (p.startsWith("clan_gacha_history?")) return Promise.resolve([{ id: "h1", item_id: "emblem_c_1", item_name: "", rarity: "C", is_duplicate: false, refund_kyrstal: 0, created_at: "2026-12-17T00:00:00Z" }]);
+      if (p.startsWith("clan_gacha_items?")) return Promise.resolve([{ id: "emblem_c_1", name: "Emblem Biru Senja", kind: "emblem", icon: "perisai", color_hex: "#8B5CF6" }]);
+      return Promise.resolve([]);
+    },
+  })));
+  assert(rHist !== null);
+  assertEquals(rHist.status, 200);
+  const h = (await rHist.json()).data.items[0];
+  assertEquals(h.item_name, "Emblem Biru Senja");
+  assertEquals(h.icon, "perisai");
+});

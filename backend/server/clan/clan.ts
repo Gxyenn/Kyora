@@ -37,7 +37,7 @@ async function hitungAnggotaMap(deps: KonteksClan["deps"], clanIds: string[]): P
 }
 
 // deno-lint-ignore no-explicit-any
-function bentukClan(c: any, memberCount: number) {
+function bentukClan(c: any, memberCount: number, prog?: any) {
   return {
     id: String(c.id),
     name: String(c.name),
@@ -52,6 +52,8 @@ function bentukClan(c: any, memberCount: number) {
     daily_target_pct: Number(c.daily_target_pct ?? 0),
     member_count: memberCount,
     status: String(c.status),
+    level: Number(prog?.level ?? 1),
+    total_xp: Number(prog?.xp ?? 0),
     created_by: c.created_by ? String(c.created_by) : null,
     created_at: String(c.created_at),
     updated_at: String(c.updated_at),
@@ -108,13 +110,36 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       const hasMore = list.length > limit;
       const slice = hasMore ? list.slice(0, limit) : list;
       // deno-lint-ignore no-explicit-any
-      const counts = await hitungAnggotaMap(deps, slice.map((c: any) => String(c.id)));
+      const ids = slice.map((c: any) => String(c.id));
       // deno-lint-ignore no-explicit-any
-      const items = slice.map((c: any) => bentukClan(c, counts.get(String(c.id)) ?? 0));
+      const counts = await hitungAnggotaMap(deps, ids);
+      const progRows = ids.length
+        ? await deps.rows(`clan_progression?select=clan_id,xp,level&clan_id=in.(${ids.map(enc).join(",")})&limit=${ids.length}`)
+        : [];
+      // deno-lint-ignore no-explicit-any
+      const progMap = new Map((progRows as any[]).map((p) => [String(p.clan_id), p]));
+      // deno-lint-ignore no-explicit-any
+      const items = slice.map((c: any) => bentukClan(c, counts.get(String(c.id)) ?? 0, progMap.get(String(c.id))));
       const last = slice.at(-1);
       const next_cursor = hasMore && last ? encodeCursor(String(last.created_at), String(last.id)) : null;
 
       return deps.ok({ items, next_cursor });
+    }
+
+    // GET /clan/config — pengaturan publik biaya & syarat buat clan (dari clan_admin_settings)
+    if (path === "/clan/config" && method === "GET") {
+      const rows = await deps.rows(
+        `clan_admin_settings?select=create_cost_kyrstal,create_min_level,gacha_cost_single,gacha_cost_ten,pity_legendary,pity_mythic&id=eq.1&limit=1`,
+      );
+      const s = rows[0] ?? {};
+      return deps.ok({
+        create_cost_kyrstal: Number(s.create_cost_kyrstal ?? 1000),
+        create_min_level: Number(s.create_min_level ?? 20),
+        gacha_cost_single: Number(s.gacha_cost_single ?? 100),
+        gacha_cost_ten: Number(s.gacha_cost_ten ?? 900),
+        pity_legendary: Number(s.pity_legendary ?? 50),
+        pity_mythic: Number(s.pity_mythic ?? 100),
+      });
     }
 
     // GET /clan/me — clan milik pengguna saat ini
@@ -211,7 +236,7 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
     const matchId = path.match(/^\/clan\/([^/]+)$/);
     if (matchId && method === "GET") {
       const idStr = matchId[1];
-      if (idStr === "list" || idStr === "me" || idStr === "invites" || idStr === "requests") {
+      if (idStr === "list" || idStr === "me" || idStr === "config" || idStr === "levels" || idStr === "invites" || idStr === "requests") {
         return null;
       }
       const clanId = wajibUuid(idStr, "ID clan");

@@ -39,18 +39,47 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       const ownedSet = new Set(inventory.map((o: any) => String(o.item_id)));
       // deno-lint-ignore no-explicit-any
       const equippedMap = new Map(equipped.map((e: any) => [String(e.kind), String(e.item_id)]));
-      return deps.ok({
-        // deno-lint-ignore no-explicit-any
-        items: catalog.map((c: any) => ({
+      // deno-lint-ignore no-explicit-any
+      const itemMap = new Map(catalog.map((c: any) => [String(c.id), c]));
+      // Hitung peluang per item dari rate rarity dibagi jumlah item aktif pada rarity itu.
+      const rates = { C: 60, R: 25, E: 10, L: 4, M: 1 } as Record<string, number>;
+      const jumlahRarity: Record<string, number> = {};
+      // deno-lint-ignore no-explicit-any
+      for (const c of catalog as any[]) {
+        const r = String(c.rarity);
+        jumlahRarity[r] = (jumlahRarity[r] ?? 0) + 1;
+      }
+      // deno-lint-ignore no-explicit-any
+      const items = catalog.map((c: any) => {
+        const r = String(c.rarity);
+        const chance = (rates[r] ?? 0) / Math.max(1, jumlahRarity[r] ?? 1);
+        return {
           ...c,
+          weight: Number(c.weight ?? 1),
+          icon: String(c.icon ?? (c.kind === "warna" ? "warna" : "perisai")),
+          chance_percent: Math.round(chance * 10000) / 10000,
           owned: ownedSet.has(String(c.id)),
           equipped: equippedMap.get(String(c.kind)) === String(c.id),
-        })),
+        };
+      });
+      // deno-lint-ignore no-explicit-any
+      const historyLengkap = (history as any[]).map((h) => {
+        const it = itemMap.get(String(h.item_id));
+        return {
+          ...h,
+          item_name: String(h.item_name || it?.name || h.item_id),
+          kind: String(it?.kind ?? ""),
+          icon: String(it?.icon ?? (it?.kind === "warna" ? "warna" : "perisai")),
+          color_hex: String(it?.color_hex ?? "#8B5CF6"),
+        };
+      });
+      return deps.ok({
+        items,
         inventory,
         equipped,
         pity: pity[0] ?? { pulls_since_legendary: 0, pulls_since_mythic: 0, total_pulls: 0 },
-        history,
-        rates: { C: 60, R: 25, E: 10, L: 4, M: 1 },
+        history: historyLengkap,
+        rates,
         costs: { single: 100, ten: 900 },
         refunds: { C: 10, R: 25, E: 60, L: 150, M: 400 },
       });
@@ -99,10 +128,24 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
       if (!mem.length) throw dilarang("Hanya anggota clan yang bisa melihat riwayat gacha.");
       const limit = parseLimit(q, 30, 50);
-      const items = await deps.rows(
-        `clan_gacha_history?select=*&clan_id=eq.${enc(clanId)}&order=created_at.desc,id.desc&limit=${limit}`,
-      );
-      return deps.ok({ items });
+      const [items, catalog] = await Promise.all([
+        deps.rows(`clan_gacha_history?select=*&clan_id=eq.${enc(clanId)}&order=created_at.desc,id.desc&limit=${limit}`),
+        deps.rows(`clan_gacha_items?select=id,name,kind,icon,color_hex&limit=200`),
+      ]);
+      // deno-lint-ignore no-explicit-any
+      const itemMap = new Map((catalog as any[]).map((c) => [String(c.id), c]));
+      // deno-lint-ignore no-explicit-any
+      const lengkap = (items as any[]).map((h) => {
+        const it = itemMap.get(String(h.item_id));
+        return {
+          ...h,
+          item_name: String(h.item_name || it?.name || h.item_id),
+          kind: String(it?.kind ?? ""),
+          icon: String(it?.icon ?? (it?.kind === "warna" ? "warna" : "perisai")),
+          color_hex: String(it?.color_hex ?? "#8B5CF6"),
+        };
+      });
+      return deps.ok({ items: lengkap });
     }
 
     return null;

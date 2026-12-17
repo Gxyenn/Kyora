@@ -38,7 +38,7 @@ for n in 20260926_kyora_v2 20260928_kyora_reply_push_pinned 20260929_kyora_avata
   20261223_kyora_clan_tahap2 20261224_kyora_clan_tahap3 \
   20261225_kyora_clan_tahap4 20261226_kyora_clan_tahap5 \
   20261227_kyora_clan_peringkat 20261228_kyora_clan_min_level \
-  20261229_kyora_clan_syarat_buat_cooldown 20261230_kyora_clan_kelola 20261231_kyora_clan_grade 20270101_kyora_clan_gacha 20270102_kyora_clan_identitas 20270103_kyora_clan_hall 20270104_kyora_premium_wibuku 20270105_kyora_push_event_log 20270106_kyora_gift_tanpa_limit 20270107_kyora_paket_harga_baru 20270108_kyora_clan_revisi; do BERKAS+=("$M/$n.sql"); done
+  20261229_kyora_clan_syarat_buat_cooldown 20261230_kyora_clan_kelola 20261231_kyora_clan_grade 20270101_kyora_clan_gacha 20270102_kyora_clan_identitas 20270103_kyora_clan_hall 20270104_kyora_premium_wibuku 20270105_kyora_push_event_log 20270106_kyora_gift_tanpa_limit 20270107_kyora_paket_harga_baru 20270108_kyora_clan_revisi 20270109_kyora_clan_gacha_katalog; do BERKAS+=("$M/$n.sql"); done
 
 # Tanpa pipe ke `grep -q`: dengan `pipefail`, grep yang keluar lebih awal membuat printf kena SIGPIPE
 # (status 141) begitu daftarnya lebih besar dari buffer 4 KB, sehingga berkas yang SUDAH terdaftar

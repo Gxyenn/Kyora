@@ -231,15 +231,22 @@ Donasi, Gacha, Hall, dan Kelola dibuka sebagai halaman/tombol sekunder.
   50 × grade²; klaim harian maksimal 1× per hari (Asia/Jakarta). XP hanya progression internal.
   Semua transaksi kas tercatat di `clan_wallet_ledger`.
 - **Gacha:** 1× = 100 Kyrstal, 10× = 900 Kyrstal dari kas clan; pity Legendary 50 dan Mythic 100;
-  hasil & riwayat dapat dilihat anggota.
+  hasil & riwayat dapat dilihat anggota. Katalog item aktif (`clan_gacha_items`) berisi 34 item
+  emblem/warna lintas rarity Common/Rare/Epic/Legendary/Mythic dengan bobot `weight`, ikon, dan
+  peluang per item (rate rarity dibagi jumlah item rarity); riwayat menyimpan `item_id` +
+  `item_name`. UI Gacha punya tab Katalog, hasil 1×/10× menampilkan item + rarity, dan riwayat
+  menampilkan nama item. Tab **Level** menampilkan daftar tingkat (syarat XP, kapasitas anggota
+  clan, kuota wakil, status tercapai) dari endpoint `/clan/:id/levels` yang membaca konstanta
+  kurva XP & badge yang sama dengan SQL.
 - **Hall:** status pemutaran tersinkron via polling, daftar penonton, dan chat Hall; video tidak
   diputar langsung di dalam Hall.
 - **Panel VPS:** menu **Clan** di `vps/panel.sh` berisi statistik, daftar/pencarian, detail &
   anggota, riwayat transaksi kas, riwayat aktivitas, moderasi, suspend/hapus dengan alasan,
-  pengaturan ekonomi & gacha, serta audit log tindakan administrator (`clan_admin_audit`).
+  pengaturan ekonomi & gacha, katalog item & statistik gacha (`/panel/clan/gacha`), serta audit
+  log tindakan administrator (`clan_admin_audit`).
   Endpoint panel memakai header `x-kyora-panel` (`KYORA_PANEL_TOKEN`).
 
-Migrasi terkait: `20261222`–`20270108_kyora_clan_revisi.sql` (sudah masuk `vps/migrasi.sh` dan
+Migrasi terkait: `20261222`–`20270109_kyora_clan_gacha_katalog.sql` (sudah masuk `vps/migrasi.sh` dan
 `sql/penuh-basic.sql`).
 
 ## 5b. Media di database sendiri

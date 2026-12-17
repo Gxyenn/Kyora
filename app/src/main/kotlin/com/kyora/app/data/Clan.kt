@@ -30,6 +30,9 @@ data class ClanSummary(
     val bulletinText: String = "",
     val bulletinPinned: Boolean = false,
     val bulletinUpdatedAt: String? = null,
+    /** Level & total XP progression dari backend (daftar clan). */
+    val level: Int = 1,
+    val totalXp: Long = 0,
 )
 
 data class ClanIdentityCheck(
@@ -110,6 +113,56 @@ data class ClanContributor(
     val dailyXp: Long,
     val totalDonated: Long,
     val dailyDonated: Long,
+    val weeklyXp: Long = 0,
+)
+
+/** Ringkasan kontribusi XP anggota (dipakai tab Anggota). */
+data class ClanContributionInfo(
+    val totalXp: Long,
+    val weeklyXp: Long,
+    val dailyXp: Long,
+    val totalDonated: Long,
+)
+
+/** Pengaturan publik clan dari backend (`/clan/config`). */
+data class ClanConfig(
+    val createCostKyrstal: Long = 1000,
+    val createMinLevel: Int = 20,
+    val gachaCostSingle: Long = 100,
+    val gachaCostTen: Long = 900,
+    val pityLegendary: Int = 50,
+    val pityMythic: Int = 100,
+)
+
+/** Satu baris tingkat clan pada tab Level. */
+data class ClanLevelItem(
+    val level: Int,
+    val name: String,
+    val badgeTier: String,
+    val badgeLabel: String,
+    val minXp: Long,
+    val nextXp: Long,
+    val maxMembers: Int,
+    val maxVice: Int,
+    val achieved: Boolean,
+)
+
+data class ClanLevelGroup(
+    val badgeTier: String,
+    val label: String,
+    val from: Int,
+    val to: Int,
+    val levels: List<ClanLevelItem>,
+)
+
+data class ClanLevelData(
+    val currentLevel: Int,
+    val xp: Long,
+    val maxMembers: Int,
+    val badgeTier: String,
+    val badgeLabel: String,
+    val nextBadgeLevel: Int?,
+    val groups: List<ClanLevelGroup>,
 )
 
 data class ClanProfileData(
@@ -120,6 +173,8 @@ data class ClanProfileData(
     val topContributors: List<ClanContributor>,
     val badgeTier: String = "bulat",
     val nextBadgeLevel: Int? = null,
+    val weeklyXp: Long = 0,
+    val weeklyRank: Int? = null,
 )
 
 data class ClanGachaItem(
@@ -132,6 +187,9 @@ data class ClanGachaItem(
     val symbol: String,
     val owned: Boolean,
     val equipped: Boolean,
+    val icon: String = "",
+    val weight: Int = 1,
+    val chancePercent: Double = 0.0,
 )
 
 data class ClanGachaPity(
@@ -143,6 +201,10 @@ data class ClanGachaPity(
 data class ClanGachaHistoryItem(
     val id: String,
     val itemId: String,
+    val itemName: String = "",
+    val kind: String = "",
+    val icon: String = "",
+    val colorHex: String = "#8B5CF6",
     val rarity: String,
     val isDuplicate: Boolean,
     val refundKyrstal: Long,
@@ -153,6 +215,10 @@ data class ClanGachaInfo(
     val items: List<ClanGachaItem>,
     val pity: ClanGachaPity,
     val history: List<ClanGachaHistoryItem>,
+    val rates: Map<String, Int> = mapOf("C" to 60, "R" to 25, "E" to 10, "L" to 4, "M" to 1),
+    val refunds: Map<String, Long> = mapOf("C" to 10L, "R" to 25L, "E" to 60L, "L" to 150L, "M" to 400L),
+    val costSingle: Long = 100,
+    val costTen: Long = 900,
 )
 
 data class ClanGachaResultItem(
@@ -163,6 +229,8 @@ data class ClanGachaResultItem(
     val colorHex: String,
     val isDuplicate: Boolean,
     val refundKyrstal: Long,
+    val icon: String = "",
+    val weight: Int = 1,
 )
 
 data class ClanGachaPullResult(
@@ -382,6 +450,8 @@ class ClanApi(private val cloud: KyoraCloud) {
         bulletinText = o.optString("bulletin_text", ""),
         bulletinPinned = o.optBoolean("bulletin_pinned", false),
         bulletinUpdatedAt = o.optStringOrNull("bulletin_updated_at"),
+        level = o.optInt("level", 1).coerceAtLeast(1),
+        totalXp = o.optLong("total_xp", 0),
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? =
@@ -538,6 +608,59 @@ class ClanApi(private val cloud: KyoraCloud) {
             topContributors = tops,
             badgeTier = data.optString("badge_tier", "bulat"),
             nextBadgeLevel = if (data.has("next_badge_level") && !data.isNull("next_badge_level")) data.optInt("next_badge_level") else null,
+            weeklyXp = data.optLong("weekly_xp", 0),
+            weeklyRank = if (data.has("weekly_rank") && !data.isNull("weekly_rank")) data.optInt("weekly_rank") else null,
+        )
+    }
+
+    suspend fun getConfig(): Result<ClanConfig> = runCatching {
+        val d = cloud.clanCall("GET", "/clan/config").getJSONObject("data")
+        ClanConfig(
+            createCostKyrstal = d.optLong("create_cost_kyrstal", 1000),
+            createMinLevel = d.optInt("create_min_level", 20),
+            gachaCostSingle = d.optLong("gacha_cost_single", 100),
+            gachaCostTen = d.optLong("gacha_cost_ten", 900),
+            pityLegendary = d.optInt("pity_legendary", 50),
+            pityMythic = d.optInt("pity_mythic", 100),
+        )
+    }
+
+    suspend fun getLevels(clanId: String): Result<ClanLevelData> = runCatching {
+        val d = cloud.clanCall("GET", "/clan/$clanId/levels").getJSONObject("data")
+        val gArr = d.optJSONArray("groups") ?: JSONArray()
+        val groups = (0 until gArr.length()).map { gi ->
+            val g = gArr.getJSONObject(gi)
+            val lArr = g.optJSONArray("levels") ?: JSONArray()
+            val levels = (0 until lArr.length()).map { li ->
+                val o = lArr.getJSONObject(li)
+                ClanLevelItem(
+                    level = o.optInt("level", 1),
+                    name = o.optString("name", "Bulat"),
+                    badgeTier = o.optString("badge_tier", "bulat"),
+                    badgeLabel = o.optString("badge_label", "Bulat"),
+                    minXp = o.optLong("min_xp", 0),
+                    nextXp = o.optLong("next_xp", 0),
+                    maxMembers = o.optInt("max_members", 30),
+                    maxVice = o.optInt("max_vice", 1),
+                    achieved = o.optBoolean("achieved", false),
+                )
+            }
+            ClanLevelGroup(
+                badgeTier = g.optString("badge_tier", "bulat"),
+                label = g.optString("label", ""),
+                from = g.optInt("from", 1),
+                to = g.optInt("to", 1),
+                levels = levels,
+            )
+        }
+        ClanLevelData(
+            currentLevel = d.optInt("current_level", 1),
+            xp = d.optLong("xp", 0),
+            maxMembers = d.optInt("max_members", 30),
+            badgeTier = d.optString("badge_tier", "bulat"),
+            badgeLabel = d.optString("badge_label", "Bulat"),
+            nextBadgeLevel = if (d.has("next_badge_level") && !d.isNull("next_badge_level")) d.optInt("next_badge_level") else null,
+            groups = groups,
         )
     }
 
@@ -593,6 +716,21 @@ class ClanApi(private val cloud: KyoraCloud) {
         (0 until arr.length()).associate {
             val o = arr.getJSONObject(it)
             o.optString("user_id") to o.optLong("total_xp")
+        }
+    }
+
+    /** XP kontribusi lengkap per anggota (total, minggu ini, hari ini, donasi). */
+    suspend fun getContributionsInfo(clanId: String): Result<Map<String, ClanContributionInfo>> = runCatching {
+        val data = cloud.clanCall("GET", "/clan/$clanId/contributions?limit=50").getJSONObject("data")
+        val arr = data.optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).associate {
+            val o = arr.getJSONObject(it)
+            o.optString("user_id") to ClanContributionInfo(
+                totalXp = o.optLong("total_xp"),
+                weeklyXp = o.optLong("weekly_xp", 0),
+                dailyXp = o.optLong("daily_xp", 0),
+                totalDonated = o.optLong("total_donated"),
+            )
         }
     }
 
@@ -935,6 +1073,9 @@ class ClanApi(private val cloud: KyoraCloud) {
                 symbol = o.optString("symbol"),
                 owned = o.optBoolean("owned", false),
                 equipped = o.optBoolean("equipped", false),
+                icon = o.optString("icon", ""),
+                weight = o.optInt("weight", 1),
+                chancePercent = o.optDouble("chance_percent", 0.0),
             )
         }
         val p = data.optJSONObject("pity") ?: JSONObject()
@@ -944,12 +1085,21 @@ class ClanApi(private val cloud: KyoraCloud) {
             ClanGachaHistoryItem(
                 id = o.optString("id"),
                 itemId = o.optString("item_id"),
+                itemName = o.optString("item_name", ""),
+                kind = o.optString("kind", ""),
+                icon = o.optString("icon", ""),
+                colorHex = o.optString("color_hex", "#8B5CF6"),
                 rarity = o.optString("rarity", "C"),
                 isDuplicate = o.optBoolean("is_duplicate", false),
                 refundKyrstal = o.optLong("refund_kyrstal", 0),
                 createdAt = o.optString("created_at"),
             )
         }
+        val ratesObj = data.optJSONObject("rates") ?: JSONObject()
+        val refundsObj = data.optJSONObject("refunds") ?: JSONObject()
+        val costsObj = data.optJSONObject("costs") ?: JSONObject()
+        val rates = listOf("C", "R", "E", "L", "M").associateWith { ratesObj.optInt(it, 0) }
+        val refunds = listOf("C", "R", "E", "L", "M").associateWith { refundsObj.optLong(it, 0L) }
         ClanGachaInfo(
             items = items,
             pity = ClanGachaPity(
@@ -958,6 +1108,10 @@ class ClanApi(private val cloud: KyoraCloud) {
                 totalPulls = p.optLong("total_pulls", 0),
             ),
             history = history,
+            rates = rates,
+            refunds = refunds,
+            costSingle = costsObj.optLong("single", 100),
+            costTen = costsObj.optLong("ten", 900),
         )
     }
 
@@ -974,6 +1128,8 @@ class ClanApi(private val cloud: KyoraCloud) {
                 colorHex = o.optString("color_hex", "#8B5CF6"),
                 isDuplicate = o.optBoolean("is_duplicate", false),
                 refundKyrstal = o.optLong("refund_kyrstal", 0),
+                icon = o.optString("icon", ""),
+                weight = o.optInt("weight", 1),
             )
         }
         ClanGachaPullResult(

@@ -50,7 +50,8 @@ Catatan:
 
 Menu **Clan** di `panel.sh` menyediakan statistik keseluruhan, daftar & pencarian clan,
 detail clan & anggota, riwayat transaksi kas, riwayat aktivitas, moderasi (suspend/aktifkan),
-suspend & hapus dengan alasan, pengaturan ekonomi & gacha, dan audit log administrator.
+suspend & hapus dengan alasan, pengaturan ekonomi & gacha, katalog item & statistik gacha
+(`GET /panel/clan/gacha`), dan audit log administrator.
 Semua aksi admin memakai endpoint `/panel/clan/*` yang dilindungi `x-kyora-panel` dan dicatat
 di tabel `clan_admin_audit`.
 
@@ -60,7 +61,8 @@ untuk join/request/approve/undangan, donasi 1 Kyrstal = 10 XP clan, level maks 5
 level 50 × level baru, batas donasi harian 100 + grade × 50, grade maks 30 (50 × grade²),
 klaim harian maks 1×, gacha 1× = 100 / 10× = 900 dengan pity L 50 & M 100 dari kas clan.
 
-Migrasi baru: `backend/migrations/20270108_kyora_clan_revisi.sql` (idempoten, terdaftar di
+Migrasi baru: `backend/migrations/20270108_kyora_clan_revisi.sql` dan
+`backend/migrations/20270109_kyora_clan_gacha_katalog.sql` (idempoten, terdaftar di
 `vps/migrasi.sh` dan `sql/penuh-basic.sql`).
 
 ## Media (kebijakan hibrida)

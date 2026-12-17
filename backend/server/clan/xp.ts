@@ -34,6 +34,55 @@ export function nextBadgeLevel(level: number): number | null {
   return null;
 }
 
+/** Label tier badge clan (sama dengan `kyora_clan_badge_tier` di migrasi). */
+export const LABEL_TIER: Record<string, string> = {
+  bulat: "Bulat",
+  perisai: "Perisai",
+  bintang: "Bintang",
+  kristal: "Kristal",
+  mahkota: "Mahkota",
+};
+
+/** Rentang tampilan tingkat di tab Level (batas mengikuti ambang `badgeTier`). */
+export const GRUP_LEVEL: { badge_tier: string; label: string; from: number; to: number }[] = [
+  { badge_tier: "bulat", label: "TINGKAT DASAR · LV 1-9", from: 1, to: 9 },
+  { badge_tier: "perisai", label: "TINGKAT PERISAI · LV 10-19", from: 10, to: 19 },
+  { badge_tier: "bintang", label: "TINGKAT BINTANG · LV 20-34", from: 20, to: 34 },
+  { badge_tier: "kristal", label: "TINGKAT KRISTAL · LV 35-49", from: 35, to: 49 },
+  { badge_tier: "mahkota", label: "TINGKAT MAHKOTA · LV 50", from: 50, to: 50 },
+];
+
+/** Kuota wakil per level — sama dengan `kyora_clan_role_quota(p_level, 'vice')` = 1. */
+export function kuotaViceLevel(_level: number): number {
+  return 1;
+}
+
+/** Daftar tingkat clan turunan dari kurva XP & ambang badge yang sama dengan SQL. */
+export function daftarLevelClan(currentLevel: number, maxMembers: number) {
+  const levelAktif = Math.max(1, Math.min(currentLevel, LEVEL_MAKS));
+  const groups = GRUP_LEVEL.map((g) => {
+    const levels = [];
+    for (let l = g.from; l <= g.to; l++) {
+      const tier = badgeTier(l);
+      const minXp = xpMinimalLevel(l);
+      const nextXp = l < LEVEL_MAKS ? xpMinimalLevel(l + 1) : minXp;
+      levels.push({
+        level: l,
+        name: LABEL_TIER[tier] ?? tier,
+        badge_tier: tier,
+        badge_label: LABEL_TIER[tier] ?? tier,
+        min_xp: minXp,
+        next_xp: nextXp,
+        max_members: Math.max(1, maxMembers),
+        max_vice: kuotaViceLevel(l),
+        achieved: l <= levelAktif,
+      });
+    }
+    return { ...g, levels };
+  });
+  return { current_level: levelAktif, groups };
+}
+
 export function xpMinimalLevel(level: number): number {
   const l = Math.max(1, Math.min(level, LEVEL_MAKS));
   return 500 * (l - 1) * l;
@@ -68,6 +117,28 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
   const { path, method, q, deps } = k;
 
   try {
+    // GET /clan/:id/levels — daftar tingkat clan + status tercapai (dari konstanta backend)
+    const matchLevels = path.match(/^\/clan\/([^/]+)\/levels$/);
+    if (matchLevels && method === "GET") {
+      const clanId = wajibUuid(matchLevels[1], "ID clan");
+      const clans = await deps.rows(`clans?select=id,max_members&id=eq.${enc(clanId)}&status=eq.active&limit=1`);
+      if (!clans.length) throw tidakDitemukan("Clan tidak ditemukan.");
+      const progRows = await deps.rows(`clan_progression?select=xp,level&clan_id=eq.${enc(clanId)}&limit=1`);
+      const prog = progRows[0] ?? { xp: 0, level: 1 };
+      const info = infoProgresXp(Number(prog.xp ?? 0));
+      const maxMembers = Number(clans[0].max_members ?? 30);
+      const daftar = daftarLevelClan(info.level, maxMembers);
+      return deps.ok({
+        ...daftar,
+        xp: info.xp,
+        progression: info,
+        max_members: maxMembers,
+        badge_tier: badgeTier(info.level),
+        badge_label: LABEL_TIER[badgeTier(info.level)] ?? badgeTier(info.level),
+        next_badge_level: nextBadgeLevel(info.level),
+      });
+    }
+
     // GET /clan/:id/profile — profil lengkap + statistik ekonomi clan
     const matchProfile = path.match(/^\/clan\/([^/]+)\/profile$/);
     if (matchProfile && method === "GET") {
@@ -75,11 +146,13 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
       const clans = await deps.rows(`clans?select=*&id=eq.${enc(clanId)}&status=eq.active&limit=1`);
       if (!clans.length) throw tidakDitemukan("Clan tidak ditemukan.");
 
-      const [progRows, walletRows, membersRows, topContrib] = await Promise.all([
+      const sejakMinggu = new Date(Date.now() - 7 * 86400_000).toISOString();
+      const [progRows, walletRows, membersRows, topContrib, weeklyRows] = await Promise.all([
         deps.rows(`clan_progression?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_wallets?select=*&clan_id=eq.${enc(clanId)}&limit=1`),
         deps.rows(`clan_members?select=user_id&clan_id=eq.${enc(clanId)}&limit=500`),
         deps.rows(`clan_member_contributions?select=user_id,total_xp,total_donated&clan_id=eq.${enc(clanId)}&order=total_xp.desc,user_id.asc&limit=5`),
+        deps.rows(`clan_wallet_ledger?select=amount&clan_id=eq.${enc(clanId)}&tx_type=eq.donation&created_at=gte.${enc(sejakMinggu)}&limit=5000`),
       ]);
 
       const prog = progRows[0] ?? { xp: 0, level: 1 };
@@ -88,12 +161,27 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
       const usersMap = await petaPengguna(deps, topContrib.map((c: any) => String(c.user_id)));
 
       const infoProg = infoProgresXp(Number(prog.xp ?? 0));
+      const weeklyXp = (weeklyRows as any[]).reduce((n, r) => n + Number(r.amount ?? 0) * 10, 0);
+      let weeklyRank: number | null = null;
+      try {
+        const lb = await deps.rpcJson("kyora_clan_leaderboard", {
+          p_metric: "xp", p_period: "weekly", p_limit: 50, p_offset: 0,
+        });
+        const found = Array.isArray(lb?.items)
+          ? lb.items.find((it: any) => String(it.clan_id) === clanId)
+          : null;
+        if (found && Number.isFinite(Number(found.rank))) weeklyRank = Number(found.rank);
+      } catch {
+        weeklyRank = null;
+      }
       return deps.ok({
         clan: clans[0],
         member_count: membersRows.length,
         progression: infoProg,
         badge_tier: badgeTier(infoProg.level),
         next_badge_level: nextBadgeLevel(infoProg.level),
+        weekly_xp: weeklyXp,
+        weekly_rank: weeklyRank,
         wallet: {
           balance: Number(wallet.balance ?? 0),
           total_in: Number(wallet.total_in ?? 0),
@@ -137,6 +225,16 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
       const usersMap = await petaPengguna(deps, slice.map((c: any) => String(c.user_id)));
 
       const todayJakarta = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+      const sejakMinggu = new Date(Date.now() - 7 * 86400_000).toISOString();
+      const weeklyRows = await deps.rows(
+        `clan_wallet_ledger?select=actor_id,amount&clan_id=eq.${enc(clanId)}&tx_type=eq.donation&created_at=gte.${enc(sejakMinggu)}&limit=5000`,
+      );
+      const weeklyMap = new Map<string, number>();
+      for (const r of weeklyRows as any[]) {
+        const uid = String(r.actor_id ?? "");
+        if (!uid) continue;
+        weeklyMap.set(uid, (weeklyMap.get(uid) ?? 0) + Number(r.amount ?? 0) * 10);
+      }
       // deno-lint-ignore no-explicit-any
       const items = slice.map((c: any) => {
         const u = usersMap.get(String(c.user_id));
@@ -147,6 +245,7 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
           username: u?.username ? String(u.username) : null,
           avatar_url: u ? String(u.avatar_url ?? "") : "",
           total_xp: Number(c.total_xp ?? 0),
+          weekly_xp: weeklyMap.get(String(c.user_id)) ?? 0,
           daily_xp: sameDay ? Number(c.daily_xp ?? 0) : 0,
           total_donated: Number(c.total_donated ?? 0),
           daily_donated: sameDay ? Number(c.daily_donated ?? 0) : 0,
