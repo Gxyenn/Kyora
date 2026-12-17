@@ -343,7 +343,7 @@ private fun PopupKristal(judul: String, onTutup: () -> Unit, isi: @Composable ()
             Text(
                 judul.uppercase(),
                 style = TextStyle(
-                    brush = Brush.verticalGradient(listOf(Color.White, Color(0xFF958CFF))),
+                    brush = Brush.verticalGradient(listOf(Color.White, Color(0xFF7052E8))),
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
@@ -363,7 +363,7 @@ private fun TombolPopup(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.horizontalGradient(listOf(Color(0xFF958CFF), Color(0xFF5B52E8))), RoundedCornerShape(50))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF8368F0), Color(0xFF7052E8))), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -417,7 +417,7 @@ private fun TombolTarik(label: String, emas: Boolean, harga: Int, bebas: Boolean
     val kilap by rememberInfiniteTransition(label = "tombol").animateFloat(
         -1f, 2f, infiniteRepeatable(tween(2_600, easing = LinearEasing)), label = "kilap",
     )
-    val warna = if (emas) listOf(Color(0xFF958CFF), Color(0xFF5B52E8))
+    val warna = if (emas) listOf(Color(0xFF8368F0), Color(0xFF7052E8))
     else listOf(Color(0xFF322D5E), Color(0xFF211E3F))
     val teks = Color.White
     Column(

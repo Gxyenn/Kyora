@@ -39,8 +39,8 @@ import kotlin.math.sin
 
 // Palet mengikuti ikon Kyora: periwinkle ke ungu-biru di atas dasar gelap.
 private val Gelap = Color(0xFF131219)
-private val Indigo = Color(0xFF5B52E8)
-private val Periwinkle = Color(0xFF958CFF)
+private val Indigo = Color(0xFF563AC7)
+private val Periwinkle = Color(0xFF7052E8)
 private val Muda = Color(0xFFE3E0FF)
 private const val TAU = (2 * PI).toFloat()
 

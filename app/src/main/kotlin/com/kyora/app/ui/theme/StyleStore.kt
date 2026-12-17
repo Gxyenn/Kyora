@@ -41,11 +41,11 @@ val KATALOG_AKSEN: List<Aksen> = listOf(
         // v2.82: ungu kebiruan (indigo-periwinkle), minimalis & transparan. `primary` (teks/ikon)
         // periwinkle lembut; isian aksi (`actionFrom`, `bannerFrom`, `chatFrom`) indigo TEMBUS
         // PANDANG, dengan semburat putih tipis yang ditambahkan di KyoraPrimaryBrush.
-        primary = 0xFF958CFF.toInt(),
-        glowTop = 0xFF3730A3.toInt(), glowBottom = 0xFF6C74F0.toInt(),
-        actionFrom = 0xFF7067FE.toInt(), actionTo = 0x40FFFFFF.toInt(),
-        bannerFrom = 0x666C74F0.toInt(), bannerTo = 0x26FFFFFF.toInt(),
-        chatFrom = 0x996C74F0.toInt(), chatTo = 0x40FFFFFF.toInt(),
+        primary = 0xFF7052E8.toInt(),
+        glowTop = 0xFF432CA8.toInt(), glowBottom = 0xFF7052E8.toInt(),
+        actionFrom = 0xFF7052E8.toInt(), actionTo = 0x40FFFFFF.toInt(),
+        bannerFrom = 0x667052E8.toInt(), bannerTo = 0x26FFFFFF.toInt(),
+        chatFrom = 0x997052E8.toInt(), chatTo = 0x40FFFFFF.toInt(),
     ),
     Aksen(
         "hutan", "Hutan Pinus",

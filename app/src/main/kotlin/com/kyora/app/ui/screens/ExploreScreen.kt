@@ -168,7 +168,7 @@ fun ExploreScreen(
 
 private val PINK_MENU = Color(0xFFFF6B9D)
 private val BIRU_MENU = Color(0xFF38BDF8)
-private val UNGU_MENU = Color(0xFF958CFF)
+private val UNGU_MENU = Color(0xFF7052E8)
 
 /** Satu kartu menu di kisi Explore. */
 private class MenuExplore(

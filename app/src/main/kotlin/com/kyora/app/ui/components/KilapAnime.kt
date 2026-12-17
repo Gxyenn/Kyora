@@ -43,7 +43,7 @@ private fun DrawScope.bintang(c: Offset, r: Float) {
  * Bingkai tipis dengan **kilap anime**: seberkas cahaya menyapu bingkai, disusul bintang yang
  * berkelip di dua sudut. Dipakai hemat, hanya pada elemen yang memang ingin ditonjolkan.
  */
-fun Modifier.kilapAnime(sudut: Dp, warna: Color = Color(0xFF958CFF)): Modifier = composed {
+fun Modifier.kilapAnime(sudut: Dp, warna: Color = Color(0xFF7052E8)): Modifier = composed {
     val t by rememberInfiniteTransition(label = "kilapAnime").animateFloat(
         0f, 1f, infiniteRepeatable(tween(2_800, easing = LinearEasing)), label = "t",
     )

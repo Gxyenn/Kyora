@@ -46,19 +46,19 @@ fun IkonKyrstal(ukuran: Dp = 20.dp, modifier: Modifier = Modifier) {
             drawPath(path, Brush.verticalGradient(listOf(Color(atas), Color(bawah))))
 
         drawCircle(
-            Brush.radialGradient(listOf(Color(0x99958CFF), Color.Transparent), p(0.5f, 0.55f), w * 0.62f),
+            Brush.radialGradient(listOf(Color(0x997052E8), Color.Transparent), p(0.5f, 0.55f), w * 0.62f),
             w * 0.62f, p(0.5f, 0.55f),
         )
         // Serpihan kiri & kanan.
-        isi(jalur(0.14f, 0.40f, 0.34f, 0.58f, 0.34f, 0.88f, 0.10f, 0.68f), 0xFFB9B3FF, 0xFF3F37B8)
-        isi(jalur(0.88f, 0.46f, 0.68f, 0.60f, 0.66f, 0.88f, 0.92f, 0.70f), 0xFF958CFF, 0xFF3F37B8)
+        isi(jalur(0.14f, 0.40f, 0.34f, 0.58f, 0.34f, 0.88f, 0.10f, 0.68f), 0xFFB8A6FF, 0xFF432CA8)
+        isi(jalur(0.88f, 0.46f, 0.68f, 0.60f, 0.66f, 0.88f, 0.92f, 0.70f), 0xFF7052E8, 0xFF432CA8)
         // Prisma utama: tiga bidang.
-        isi(jalur(0.50f, 0.02f, 0.27f, 0.30f, 0.37f, 0.38f), 0xFFFFFFFF, 0xFFD9D5FF)
-        isi(jalur(0.50f, 0.02f, 0.37f, 0.38f, 0.63f, 0.38f), 0xFFF1F0FF, 0xFFB9B3FF)
-        isi(jalur(0.50f, 0.02f, 0.73f, 0.30f, 0.63f, 0.38f), 0xFFD9D5FF, 0xFF7D74F5)
-        isi(jalur(0.27f, 0.30f, 0.37f, 0.38f, 0.37f, 0.80f, 0.27f, 0.70f), 0xFFA8A1FF, 0xFF453CC4)
-        isi(jalur(0.37f, 0.38f, 0.63f, 0.38f, 0.63f, 0.80f, 0.50f, 0.98f, 0.37f, 0.80f), 0xFF958CFF, 0xFF362EA6)
-        isi(jalur(0.63f, 0.38f, 0.73f, 0.30f, 0.73f, 0.70f, 0.63f, 0.80f), 0xFF6D64EE, 0xFF2A2385)
+        isi(jalur(0.50f, 0.02f, 0.27f, 0.30f, 0.37f, 0.38f), 0xFFFFFFFF, 0xFFD9CFFF)
+        isi(jalur(0.50f, 0.02f, 0.37f, 0.38f, 0.63f, 0.38f), 0xFFF2EEFF, 0xFFB8A6FF)
+        isi(jalur(0.50f, 0.02f, 0.73f, 0.30f, 0.63f, 0.38f), 0xFFD9CFFF, 0xFF8368F0)
+        isi(jalur(0.27f, 0.30f, 0.37f, 0.38f, 0.37f, 0.80f, 0.27f, 0.70f), 0xFFA48EFF, 0xFF4C33B8)
+        isi(jalur(0.37f, 0.38f, 0.63f, 0.38f, 0.63f, 0.80f, 0.50f, 0.98f, 0.37f, 0.80f), 0xFF7052E8, 0xFF3C2699)
+        isi(jalur(0.63f, 0.38f, 0.73f, 0.30f, 0.73f, 0.70f, 0.63f, 0.80f), 0xFF6344DC, 0xFF2B1A78)
         drawPath(
             jalur(0.50f, 0.02f, 0.73f, 0.30f, 0.73f, 0.70f, 0.50f, 0.98f, 0.27f, 0.70f, 0.27f, 0.30f),
             Color.White.copy(alpha = 0.7f),

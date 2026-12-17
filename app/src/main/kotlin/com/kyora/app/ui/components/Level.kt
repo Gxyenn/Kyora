@@ -735,7 +735,7 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
                             translationY = (1f - m) * 18.dp.toPx()
                         }
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF958CFF).copy(alpha = 0.18f))
+                        .background(Color(0xFF7052E8).copy(alpha = 0.18f))
                         .padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

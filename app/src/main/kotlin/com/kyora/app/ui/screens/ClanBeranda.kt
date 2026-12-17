@@ -282,7 +282,6 @@ internal fun ClanSayaBeranda(
             onChanged = { reload++; onChanged() },
         )
     }
-    @Suppress("UNUSED_EXPRESSION")
 }
 
 @Composable

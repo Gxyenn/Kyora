@@ -135,12 +135,12 @@ val WarnaPremium = Color(0xFFF5F4F8)
 private val KartuPremium = Color(0x1AFFFFFF)
 
 /** Token aksen ungu khas Kyora untuk banner & tab Premium. */
-private val UnguPremium = Color(0x666C74F0)
-private val UnguPremiumPekat = Color(0x4D4A52C9)
-private val UnguPremiumTerang = Color(0xFFAAB4FF)
-private val UnguPremiumLatar = Color(0xFF1E2166)
-private val KartuPremiumUngu = Color(0x266C74F0)
-private val GarisPremiumUngu = Color(0x4D9AA6FF)
+private val UnguPremium = Color(0x667052E8)
+private val UnguPremiumPekat = Color(0x4D5438C4)
+private val UnguPremiumTerang = Color(0xFFB8A6FF)
+private val UnguPremiumLatar = Color(0xFF23185E)
+private val KartuPremiumUngu = Color(0x267052E8)
+private val GarisPremiumUngu = Color(0x4DA794FF)
 
 private enum class LangkahBeliPremium {
     PILIH_PAKET,
@@ -947,7 +947,7 @@ fun BannerPremium(
 
     // Palet pekat khusus banner ini: tiga warna Premium di atas sengaja transparan (untuk chip),
     // sehingga banner terlihat pucat; di sini ungu kebiruan Kyora dipakai penuh.
-    val ungu = Color(0xFF6C74F0)
+    val ungu = Color(0xFF7052E8)
     val unguGelap = Color(0xFF4A52C9)
     val bentuk = RoundedCornerShape(24.dp)
     Column(

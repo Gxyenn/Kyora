@@ -289,7 +289,7 @@ val KyoraPrimaryBrush: androidx.compose.ui.graphics.Brush
     get() {
         val dasar = Color(aksenAktif().actionFrom)
         return androidx.compose.ui.graphics.Brush.linearGradient(
-            0f to campur(dasar, Color.White, 0.18f),
+            0f to campur(dasar, Color.White, 0.06f),
             1f to dasar,
         )
     }
