@@ -90,6 +90,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+private enum class ClanAtasTab { BERANDA, GACHA }
+
 /** Ubah timestamp ISO server menjadi kalimat relatif ("2 jam lalu"). */
 internal fun waktuRelatifIso(iso: String): String {
     if (iso.isBlank()) return "baru saja"
@@ -148,6 +150,7 @@ fun ClanHubScreen(
     val api = remember { ClanApi(KyoraApplication.repo.cloud) }
     val scope = rememberCoroutineScope()
 
+    var tab by remember { mutableStateOf(ClanAtasTab.BERANDA) }
     var detailClanId by remember { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showIconPreview by remember { mutableStateOf(false) }
@@ -180,18 +183,22 @@ fun ClanHubScreen(
     }
     val dataClan = myData
     BackHandler {
-        if (detailClanId != null) {
-            detailClanId = null
-        } else {
-            onBack()
+        when {
+            detailClanId != null -> detailClanId = null
+            myData?.clan != null && tab != ClanAtasTab.BERANDA -> tab = ClanAtasTab.BERANDA
+            else -> onBack()
         }
     }
 
     Column(modifier = Modifier.fillMaxSize().kyoraAmbientGlow()) {
         com.kyora.app.ui.components.KyoraPageTitle(
-            title = "Clan",
+            title = if (myData?.clan != null && detailClanId == null && tab == ClanAtasTab.GACHA) "Gacha Clan" else "Clan",
             onBack = {
-                if (detailClanId != null) detailClanId = null else onBack()
+                when {
+                    detailClanId != null -> detailClanId = null
+                    myData?.clan != null && tab != ClanAtasTab.BERANDA -> tab = ClanAtasTab.BERANDA
+                    else -> onBack()
+                }
             },
             modifier = Modifier.padding(horizontal = 16.dp),
             ringkas = true,
@@ -224,17 +231,41 @@ fun ClanHubScreen(
                 onBackToList = { detailClanId = null },
             )
         } else {
+            if (myData?.clan != null) {
+                SegmentedTabClan(
+                    items = listOf(
+                        ClanAtasTab.BERANDA.name to "Beranda",
+                        ClanAtasTab.GACHA.name to "Gacha",
+                    ),
+                    selected = tab.name,
+                    onSelect = { kode -> ClanAtasTab.entries.firstOrNull { it.name == kode }?.let { tab = it } },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            } else if (tab != ClanAtasTab.BERANDA) {
+                tab = ClanAtasTab.BERANDA
+            }
             Spacer(Modifier.height(6.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (myData?.clan != null) ClanSayaBeranda(
-                    api = api,
-                    myData = myData!!,
-                    refreshKey = refreshKey,
-                    onOpenProfile = onOpenProfile,
-                    onOpenDetail = { detailClanId = it },
-                    onOpenKelola = { showKelola = true },
-                    onChanged = { refreshKey++ },
-                ) else ClanBerandaTab(
+                val aktif = myData
+                if (aktif?.clan != null) {
+                    when (tab) {
+                        ClanAtasTab.BERANDA -> ClanSayaBeranda(
+                            api = api,
+                            myData = aktif,
+                            refreshKey = refreshKey,
+                            onOpenProfile = onOpenProfile,
+                            onOpenDetail = { detailClanId = it },
+                            onOpenKelola = { showKelola = true },
+                            onChanged = { refreshKey++ },
+                        )
+                        ClanAtasTab.GACHA -> ClanGachaTab(
+                            api = api,
+                            myData = aktif,
+                            refreshKey = refreshKey,
+                            onChanged = { refreshKey++ },
+                        )
+                    }
+                } else ClanBerandaTab(
                     api = api,
                     myData = myData,
                     myLoading = myLoading,
@@ -257,6 +288,7 @@ fun ClanHubScreen(
             onChanged = { refreshKey++ },
             onLeftOrDisbanded = {
                 showKelola = false
+                tab = ClanAtasTab.BERANDA
                 refreshKey++
             },
             onOpenTutorial = {

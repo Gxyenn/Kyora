@@ -72,7 +72,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class SubKelola { GACHA, KEBIJAKAN, PERMINTAAN, ROLE, UNDANG, TRANSFER }
+private enum class SubKelola { KEBIJAKAN, PERMINTAAN, ROLE, UNDANG, TRANSFER }
 
 @Composable
 internal fun KelolaClanSheet(
@@ -97,9 +97,6 @@ internal fun KelolaClanSheet(
                 perms.contains("review_requests") || perms.contains("change_role") || perms.contains("invite_member")
             SheetHeader(if (adaKelola) "Kelola Clan" else "Menu Clan", "${clan.name} [${clan.tag}]", ClanIcons.LevelOrbit)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (role == "leader" || role == "vice") {
-                    MenuKelola("Gacha Badge & Warna", ClanIcons.BadgeBintang, "Tarik & pasang emblem/warna clan") { sub = SubKelola.GACHA }
-                }
                 if (perms.contains("edit_clan")) {
                     MenuKelola("Kebijakan Join", ClanIcons.JoinGate, "Terbuka / Persetujuan / Undangan") { sub = SubKelola.KEBIJAKAN }
                 }
@@ -125,7 +122,7 @@ internal fun KelolaClanSheet(
                         }
                     }
                 } else {
-                    MenuKelola("Keluar Clan", ClanIcons.InviteLock, "Ada jeda 24 jam untuk bergabung lagi", bahaya = true) {
+                    MenuKelola("Keluar Clan", ClanIcons.InviteLock, "Jeda 24 jam khusus untuk kembali ke clan ini", bahaya = true) {
                         konfirmasi = "Keluar dari clan ${clan.name}?" to {
                             scope.launch {
                                 api.leaveClan(clan.id).onSuccess { onLeftOrDisbanded() }
@@ -141,7 +138,6 @@ internal fun KelolaClanSheet(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     when (sub) {
-                        SubKelola.GACHA -> "Gacha Badge & Warna"
                         SubKelola.KEBIJAKAN -> "Kebijakan Join"
                         SubKelola.PERMINTAAN -> "Permintaan Bergabung"
                         SubKelola.ROLE -> "Role & Kuota"
@@ -154,7 +150,6 @@ internal fun KelolaClanSheet(
             }
             Spacer(Modifier.height(12.dp))
             when (sub) {
-                SubKelola.GACHA -> KelolaGacha(api, clan.id, onChanged)
                 SubKelola.KEBIJAKAN -> KelolaKebijakan(api, myData, onChanged)
                 SubKelola.PERMINTAAN -> KelolaPermintaan(api, clan.id, onChanged)
                 SubKelola.ROLE -> KelolaRole(api, myData, onChanged)
@@ -335,20 +330,6 @@ private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> U
             }
         }
     }
-}
-
-@Composable
-private fun KelolaGacha(api: ClanApi, clanId: String, onChanged: () -> Unit) {
-    var saldo by remember { mutableStateOf(0L) }
-    var muat by remember { mutableIntStateOf(0) }
-    LaunchedEffect(clanId, muat) { api.getWallet(clanId).onSuccess { saldo = it.first.balance } }
-    GachaClanContent(
-        api = api,
-        clanId = clanId,
-        canManage = true,
-        walletBalance = saldo,
-        onChanged = { muat++; onChanged() },
-    )
 }
 
 @Composable
