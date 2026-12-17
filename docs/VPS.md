@@ -118,36 +118,29 @@ dengan halaman Premium Wibuku (`https://premium.wibuku.app`):
 
 ## Limit gift & klaim Premium (menu **Limit & Reset**)
 
-Semua jendela limit memakai **satu jam reset** (`reset_jam`, WIB) dan bisa diatur dari Panel
-(**Premium & Gift → Limit & Reset**) atau dari `.env`. Angka limit dihitung dalam **hari Premium**,
-bukan jumlah kiriman.
+Pengiriman gift **tidak berkuota**:
+
+- **Gift pribadi**: bebas hari dan jumlah kirim (dibatasi saldo Premium pemberi), tanpa bonus
+  LV/Kyrstal. Potongan 0,5 hari tiap 1 hari tetap berlaku.
+- **Giveaway Chat Global & Komentar**: maks 30 hari per orang, bebas jumlah kirim.
+
+Yang bisa diatur dari Panel (**Premium & Gift → Limit & Reset**) atau `.env` hanya batas **klaim**:
 
 | Setelan Panel (`app_settings.gift_limits`) | Env VPS | Bawaan | Arti |
 |---|---|---|---|
-| `jendela_gift_hari` | `KYORA_GIFT_JENDELA_HARI` | 7 | Panjang hitungan ulang SEMUA limit: gift, giveaway, klaim (1–30 hari). Selaras batas klaim 7 hari Wibuku |
-| `pribadi_hari` | `KYORA_GIFT_MAKS_HARI_PRIBADI` | 7 | Maks hari dalam **satu** gift pribadi |
-| `gift_maks_hari_chat_global` | `KYORA_GIFT_MAKS_HARI_CHAT_GLOBAL` | 7 | Total hari giveaway per pemberi per jendela di **Chat Global** |
-| `gift_maks_hari_komentar` | `KYORA_GIFT_MAKS_HARI_KOMENTAR` | 7 | Total hari giveaway per pemberi per jendela di **Komentar** |
-| `klaim_hari` | `KYORA_KLAIM_HARI` | 7 | Maks hari yang boleh **diterima** satu akun per jendela klaim (selaras Wibuku) |
-| `premium_maks_hari` | `KYORA_PREMIUM_MAKS_HARI` | 30 | Klaim/gift ditutup bila sisa Premium penerima **≥ N hari**; `0` = nonaktif |
-| `reset_jam` | `KYORA_JAM_RESET` | 6 | Jam reset **semua** jendela, 0–23 WIB |
+| `jendela_gift_hari` | `KYORA_GIFT_JENDELA_HARI` | 7 | Panjang jendela klaim (1–30 hari) |
+| `klaim_hari` | `KYORA_KLAIM_HARI` | 30 | Maks hari yang boleh **diklaim** satu akun per jendela. Gift pribadi tidak dihitung |
+| `premium_maks_hari` | `KYORA_PREMIUM_MAKS_HARI` | 30 | Klaim ditutup bila sisa Premium pengklaim **≥ N hari**; `0` = nonaktif |
+| `reset_jam` | `KYORA_JAM_RESET` | 6 | Jam reset jendela klaim, 0–23 WIB |
 
 Urutan prioritas: **Panel (`app_settings`) → env `.env` → bawaan kode**. Nilai Panel menang,
 jadi mengubah env tidak akan berpengaruh selama kuncinya sudah diisi dari Panel.
 
 Catatan perilaku:
 
-- Sisa jatah yang lebih kecil dari permintaan **dipotong otomatis**, kiriman tetap jalan
-  (mis. sisa 1 hari, minta 2 → terkirim 1 hari). Server mengembalikan `days`, `trimmed`,
-  `remaining_days`, dan `reset_in_ms`.
-- Gift pribadi dibatasi dua lapis: jatah terima PENERIMA (`klaim_hari`, gift + klaim) dan sisa
-  Premium maksimum penerima (`premium_maks_hari`). Bila sisa jatah/ruang lebih kecil dari permintaan,
-  hari dipotong otomatis dan pemberi hanya membayar hari yang benar-benar terkirim.
 - Klaim giveaway hanya mengisi sampai `premium_maks_hari`: sisa 29 hari + klaim 7 hari = jadi 30 hari
-  (masuk 1 hari, selebihnya hangus). Aturan yang sama berlaku untuk gift langsung ke satu user.
-- Aplikasi membaca `GET /premium/gift/quota?to=<id>&context=<chat_global|komentar|profil>` untuk
-  membatasi pilihan hari dan menampilkan sisa jatah + waktu reset.
-- Klaim/gift yang ditolak karena batas Premium memakai pesan dalam **hari**:
+  (masuk 1 hari, selebihnya hangus).
+- Klaim yang ditolak karena batas Premium memakai pesan dalam **hari**:
   `Premium kamu masih X hari, klaim ditutup sampai sisanya di bawah 30 hari.` dan ditampilkan di kartu
   klaim (bukan toast).
 - Konteks gift dikirim aplikasi lewat field `context` (`profil`, `chat_global`, `komentar`).
@@ -163,12 +156,11 @@ Mengubah dari CLI (aman, idempoten — hanya baris kunci itu yang diubah di `.en
 
 ```bash
 ./start.sh --jam-reset 6 --jendela-gift 7 \
-           --gift-chat-global 7 --gift-komentar 7 \
-           --klaim-hari 7 --premium-maks-hari 30
+           --klaim-hari 30 --premium-maks-hari 30
 ```
 
 Backend dinyalakan ulang otomatis bila server sudah terpasang. Migrasi database:
-`backend/migrations/20261221_kyora_limit_gift.sql` (idempoten; nilai lama tidak ditimpa).
+`backend/migrations/20270106_kyora_gift_tanpa_limit.sql` (idempoten; `klaim_hari` diset 30).
 
 ### Nilai bawaan ditulis otomatis
 
@@ -180,9 +172,7 @@ belum ada** — nilai dari Panel atau hasil edit manual tidak pernah ditimpa:
 ./start.sh --limit-bawaan    # tulis/lengkapi nilai bawaan sekarang, lalu tampilkan isinya
 ```
 
-Bawaannya (selaras paket & batas klaim Premium Wibuku): `reset_jam 6`, `jendela_gift_hari 7`,
-`gift_maks_hari_chat_global 7`, `gift_maks_hari_komentar 7`, `pribadi_hari 7`,
-`klaim_hari 7`, `premium_maks_hari 30`.
+Bawaannya: `reset_jam 6`, `jendela_gift_hari 7`, `klaim_hari 30`, `premium_maks_hari 30`.
 
 ## Memperbarui server
 
