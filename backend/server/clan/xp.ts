@@ -196,6 +196,17 @@ export const penanganXp: PenanganRute = async (k: KonteksClan) => {
             avatar_url: u ? String(u.avatar_url ?? "") : "",
             total_xp: Number(c.total_xp ?? 0),
             total_donated: Number(c.total_donated ?? 0),
+            role_global: u ? String(u.role ?? "member") : "member",
+            tag: u ? String(u.tag ?? "") : "",
+            is_developer: u?.is_developer === true,
+            dev_tag_style: u ? String(u.dev_tag_style ?? "") : "",
+            admin_tag_style: u ? String(u.admin_tag_style ?? "") : "",
+            avatar_frame: u ? String(u.avatar_frame ?? "") : "",
+            leader_level_rank: Number(u?.leader_level_rank ?? 0) || 0,
+            leader_donor_rank: Number(u?.leader_donor_rank ?? 0) || 0,
+            leader_giveaway_rank: Number(u?.leader_giveaway_rank ?? 0) || 0,
+            premium_aktif: u?.premium_until ? Date.parse(String(u.premium_until)) > Date.now() : false,
+            premium_tag_style: u ? String(u.premium_tag_style ?? "") : "",
           };
         }),
       });

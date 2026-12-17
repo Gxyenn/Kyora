@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.kyora.app.data.ClanContributor
 import com.kyora.app.data.ClanLevelItem
 import com.kyora.app.data.ClanMemberItem
 import com.kyora.app.data.ClanSummary
@@ -50,6 +51,7 @@ import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
 import com.kyora.app.ui.theme.KyoraSuccess
+import com.kyora.app.ui.theme.KyoraGold
 
 internal fun warnaTierClan(tier: String): Color = when (tier) {
     "perisai" -> KyoraPrimary
@@ -523,5 +525,79 @@ internal fun KontenLevelClan(data: com.kyora.app.data.ClanLevelData, modifier: M
             )
             g.levels.forEach { lv -> KartuLevelClan(lv) }
         }
+    }
+}
+
+/** Baris kontributor clan (3 teratas): kartu daftar polos seperti daftar clan, lengkap dengan bingkai & lencana. */
+@Composable
+internal fun BarisKontributorClan(
+    peringkat: Int,
+    kontributor: ClanContributor,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val peranGlobal = UserRole.fromWire(kontributor.userRole)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(ClanKaca)
+            .kyoraClickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "#$peringkat",
+            color = if (peringkat <= 3) KyoraGold else KyoraMutedForeground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.width(30.dp),
+        )
+        UserAvatar(
+            name = kontributor.name,
+            avatarUrl = kontributor.avatarUrl,
+            size = 44.dp,
+            userId = kontributor.userId,
+            frameStyle = kontributor.avatarFrame.ifBlank { kodeBingkaiUntuk(kontributor.userId, kontributor.avatarFrame) },
+            animasi = false,
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NamaBercentang(
+                    name = kontributor.name,
+                    centang = warnaCentang(
+                        kontributor.isDeveloper,
+                        peranGlobal,
+                        kontributor.tag,
+                        kontributor.devTagStyle,
+                        kontributor.adminTagStyle,
+                        kontributor.userId,
+                    ),
+                    fontSize = 13.5f,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            LencanaPeran(
+                isOwner = kontributor.isDeveloper,
+                role = peranGlobal,
+                tag = kontributor.tag,
+                devTagStyle = kontributor.devTagStyle,
+                adminTagStyle = kontributor.adminTagStyle,
+                fontSize = 9.5f,
+                userId = kontributor.userId,
+                jarakAwal = 0.dp,
+                levelRank = kontributor.levelRank,
+                donorRank = kontributor.donorRank,
+                giveawayRank = kontributor.giveawayRank,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "${formatRupiah(kontributor.totalDonated)} Kyrstal",
+            color = KyoraMutedForeground,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }

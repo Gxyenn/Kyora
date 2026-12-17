@@ -785,19 +785,16 @@ internal fun ClanDetailView(
                 }
 
                 // Kontributor (3 teratas) di atas daftar anggota
-                DetailKartu("Kontributor", ClanIcons.RoleLeader) {
-                    if (p.topContributors.isEmpty()) {
-                        Text("Belum ada kontributor.", color = KyoraMutedForeground, fontSize = 12.sp)
-                    } else {
-                        p.topContributors.take(3).forEachIndexed { i, k ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().kyoraClickable { onOpenProfile(k.userId) }) {
-                                Text("#${i + 1}", color = KyoraGold, fontSize = 11.5.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(24.dp))
-                                UserAvatar(name = k.name, avatarUrl = k.avatarUrl, size = 34.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text(k.name, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${k.totalDonated} Kyrstal", color = KyoraMutedForeground, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                Text("Kontributor", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (p.topContributors.isEmpty()) {
+                    Text("Belum ada kontributor.", color = KyoraMutedForeground, fontSize = 12.sp)
+                } else {
+                    p.topContributors.take(3).forEachIndexed { i, k ->
+                        BarisKontributorClan(
+                            peringkat = i + 1,
+                            kontributor = k,
+                            onClick = { onOpenProfile(k.userId) },
+                        )
                     }
                 }
 

@@ -114,6 +114,17 @@ data class ClanContributor(
     val totalDonated: Long,
     val dailyDonated: Long,
     val weeklyXp: Long = 0,
+    val avatarFrame: String = "",
+    val userRole: String = "member",
+    val tag: String = "",
+    val isDeveloper: Boolean = false,
+    val devTagStyle: String = "",
+    val adminTagStyle: String = "",
+    val levelRank: Int = 0,
+    val donorRank: Int = 0,
+    val giveawayRank: Int = 0,
+    val premium: Boolean? = null,
+    val premiumStyle: String? = null,
 )
 
 /** Ringkasan kontribusi XP anggota (dipakai tab Anggota). */
@@ -436,6 +447,63 @@ class ClanApi(private val cloud: KyoraCloud) {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    /** Catat lencana/bingkai anggota ke catatan bersama supaya tampil sama seperti di chat/profil. */
+    private fun catatLencana(
+        uid: String,
+        roleGlobal: String,
+        tag: String,
+        isDeveloper: Boolean,
+        devTagStyle: String,
+        adminTagStyle: String,
+        avatarFrame: String,
+        levelRank: Int,
+        donorRank: Int,
+        giveawayRank: Int,
+        premium: Boolean?,
+        premiumStyle: String?,
+    ) {
+        if (uid.isBlank()) return
+        val lama = ProfilLencana[uid]
+        ProfilLencana.catat(
+            uid,
+            ProfilLencana.Info(
+                developer = isDeveloper,
+                role = UserRole.fromWire(roleGlobal),
+                tag = tag,
+                devTagStyle = devTagStyle,
+                adminTagStyle = adminTagStyle,
+                bingkai = avatarFrame,
+                levelRank = levelRank,
+                donorRank = donorRank,
+                giveawayRank = giveawayRank,
+                premium = premium ?: lama?.premium,
+                premiumStyle = premiumStyle ?: lama?.premiumStyle,
+            ),
+            lengkapDeveloper = true,
+        )
+    }
+
+    /** Ambil kelengkapan lencana/bingkai dari profil publik (cadangan bila server clan belum mengirimnya). */
+    private suspend fun lengkapiDariProfil(uid: String): KyoraUser? {
+        if (uid.isBlank()) return null
+        val u = cloud.profile(uid).getOrNull() ?: return null
+        catatLencana(
+            uid = u.id,
+            roleGlobal = u.role.wire,
+            tag = u.tag,
+            isDeveloper = u.isDeveloper || AccountConfig.isOwner(u.email),
+            devTagStyle = u.devTagStyle,
+            adminTagStyle = u.adminTagStyle,
+            avatarFrame = u.avatarFrame,
+            levelRank = u.levelRank,
+            donorRank = u.donorRank,
+            giveawayRank = u.giveawayRank,
+            premium = u.premiumUntil > System.currentTimeMillis(),
+            premiumStyle = u.premiumTagStyle,
+        )
+        return u
+    }
+
     private fun parseClan(o: JSONObject): ClanSummary = ClanSummary(
         id = o.optString("id"),
         name = o.optString("name"),
@@ -590,17 +658,63 @@ class ClanApi(private val cloud: KyoraCloud) {
         val p = data.getJSONObject("progression")
         val w = data.getJSONObject("wallet")
         val topArr = data.optJSONArray("top_contributors") ?: JSONArray()
+        val topLengkap = topArr.length() == 0 || topArr.getJSONObject(0).has("tag")
         val tops = (0 until topArr.length()).map {
             val o = topArr.getJSONObject(it)
+            val uid = o.optString("user_id")
+            if (topLengkap) {
+                catatLencana(
+                    uid,
+                    roleGlobal = o.optString("role_global", "member"),
+                    tag = o.optString("tag", ""),
+                    isDeveloper = o.optBoolean("is_developer", false),
+                    devTagStyle = o.optString("dev_tag_style", ""),
+                    adminTagStyle = o.optString("admin_tag_style", ""),
+                    avatarFrame = o.optString("avatar_frame", ""),
+                    levelRank = o.optInt("leader_level_rank", 0),
+                    donorRank = o.optInt("leader_donor_rank", 0),
+                    giveawayRank = o.optInt("leader_giveaway_rank", 0),
+                    premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else null,
+                    premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else null,
+                )
+            }
             ClanContributor(
-                userId = o.optString("user_id"),
+                userId = uid,
                 name = o.optString("name", "Pengguna"),
                 avatarUrl = o.optString("avatar_url"),
                 totalXp = o.optLong("total_xp"),
                 dailyXp = o.optLong("daily_xp"),
                 totalDonated = o.optLong("total_donated"),
                 dailyDonated = o.optLong("daily_donated"),
+                avatarFrame = o.optString("avatar_frame", ""),
+                userRole = o.optString("role_global", "member"),
+                tag = o.optString("tag", ""),
+                isDeveloper = o.optBoolean("is_developer", false),
+                devTagStyle = o.optString("dev_tag_style", ""),
+                adminTagStyle = o.optString("admin_tag_style", ""),
+                levelRank = o.optInt("leader_level_rank", 0),
+                donorRank = o.optInt("leader_donor_rank", 0),
+                giveawayRank = o.optInt("leader_giveaway_rank", 0),
+                premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else null,
+                premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else null,
             )
+        }.let { daftar ->
+            // Backend lama belum mengirim lencana/bingkai kontributor: ambil dari profil publik.
+            if (topLengkap) daftar else daftar.map { k -> lengkapiDariProfil(k.userId)?.let { u ->
+                k.copy(
+                    avatarFrame = u.avatarFrame,
+                    userRole = u.role.wire,
+                    tag = u.tag,
+                    isDeveloper = u.isDeveloper,
+                    devTagStyle = u.devTagStyle,
+                    adminTagStyle = u.adminTagStyle,
+                    levelRank = u.levelRank,
+                    donorRank = u.donorRank,
+                    giveawayRank = u.giveawayRank,
+                    premium = u.premiumUntil > System.currentTimeMillis(),
+                    premiumStyle = u.premiumTagStyle,
+                )
+            } ?: k }
         }
         ClanProfileData(
             clan = c.copy(memberCount = mc),
@@ -706,31 +820,24 @@ class ClanApi(private val cloud: KyoraCloud) {
         val qs = if (!cursor.isNullOrBlank()) "?limit=30&cursor=${enc(cursor)}" else "?limit=50"
         val data = cloud.clanCall("GET", "/clan/$clanId/members$qs").getJSONObject("data")
         val arr = data.optJSONArray("items") ?: JSONArray()
-        val items = (0 until arr.length()).map {
+        val serverLengkap = arr.length() == 0 || arr.getJSONObject(0).has("role_global")
+        val awal = (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             val uid = o.optString("user_id")
             if (o.has("avatar_frame") || o.has("dev_tag_style") || o.has("tag")) {
-                val lama = ProfilLencana[uid]
-                ProfilLencana.catat(
+                catatLencana(
                     uid,
-                    ProfilLencana.Info(
-                        developer = o.optBoolean("is_developer", false),
-                        role = UserRole.fromWire(o.optString("role_global", "member")),
-                        tag = o.optString("tag", ""),
-                        devTagStyle = o.optString("dev_tag_style", ""),
-                        adminTagStyle = o.optString("admin_tag_style", ""),
-                        bingkai = if (o.has("avatar_frame")) o.optString("avatar_frame", "")
-                        else lama?.bingkai.orEmpty(),
-                        levelRank = if (o.has("leader_level_rank")) o.optInt("leader_level_rank", 0)
-                        else lama?.levelRank ?: 0,
-                        donorRank = if (o.has("leader_donor_rank")) o.optInt("leader_donor_rank", 0)
-                        else lama?.donorRank ?: 0,
-                        giveawayRank = if (o.has("leader_giveaway_rank")) o.optInt("leader_giveaway_rank", 0)
-                        else lama?.giveawayRank ?: 0,
-                        premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else lama?.premium,
-                        premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else lama?.premiumStyle,
-                    ),
-                    lengkapDeveloper = o.has("is_developer"),
+                    roleGlobal = o.optString("role_global", "member"),
+                    tag = o.optString("tag", ""),
+                    isDeveloper = o.optBoolean("is_developer", false),
+                    devTagStyle = o.optString("dev_tag_style", ""),
+                    adminTagStyle = o.optString("admin_tag_style", ""),
+                    avatarFrame = o.optString("avatar_frame", ""),
+                    levelRank = o.optInt("leader_level_rank", 0),
+                    donorRank = o.optInt("leader_donor_rank", 0),
+                    giveawayRank = o.optInt("leader_giveaway_rank", 0),
+                    premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else null,
+                    premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else null,
                 )
             }
             ClanMemberItem(
@@ -754,6 +861,23 @@ class ClanApi(private val cloud: KyoraCloud) {
                 premium = if (o.has("premium_aktif")) o.optBoolean("premium_aktif") else null,
                 premiumStyle = if (o.has("premium_tag_style")) o.optString("premium_tag_style") else null,
             )
+        }
+        val items = if (serverLengkap) awal else awal.map { m ->
+            lengkapiDariProfil(m.userId)?.let { u ->
+                m.copy(
+                    avatarFrame = u.avatarFrame,
+                    userRole = u.role.wire,
+                    tag = u.tag,
+                    isDeveloper = u.isDeveloper,
+                    devTagStyle = u.devTagStyle,
+                    adminTagStyle = u.adminTagStyle,
+                    levelRank = u.levelRank,
+                    donorRank = u.donorRank,
+                    giveawayRank = u.giveawayRank,
+                    premium = u.premiumUntil > System.currentTimeMillis(),
+                    premiumStyle = u.premiumTagStyle,
+                )
+            } ?: m
         }
         PagedList(items, data.optStringOrNull("next_cursor"))
     }
