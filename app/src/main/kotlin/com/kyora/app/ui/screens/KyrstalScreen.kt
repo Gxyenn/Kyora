@@ -225,9 +225,34 @@ fun KyrstalScreen(onBack: () -> Unit, onOpenPremium: () -> Unit = {}) {
                             .padding(horizontal = 18.dp, vertical = 12.dp),
                     )
                 }
-                Row(Modifier.padding(top = 6.dp)) {
-                    TautanKecil("Info peluang") { bukaInfo = true }
-                    TautanKecil("Lihat hadiah Border") { bukaHadiah = true }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.verticalGradient(listOf(KyoraPrimary.copy(alpha = 0.22f), Color(0x1AFFFFFF))))
+                            .clickable { bukaInfo = true }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Info Peluang", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Rate & Pity ›", color = KyoraPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFFC53D).copy(alpha = 0.22f), Color(0x1AFFFFFF))))
+                            .clickable { bukaHadiah = true }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Lihat Hadiah", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("${KatalogBorderGacha.total} Border ›", color = Color(0xFFFFC53D), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 pesan?.let {
                     Text(it, color = KyoraPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

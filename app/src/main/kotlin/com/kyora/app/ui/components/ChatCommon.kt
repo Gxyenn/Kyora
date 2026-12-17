@@ -618,9 +618,9 @@ fun ChatBubble(
                                         KyoraIdChip(authorPublicId, fontSize = 10f)
                                     }
                                 }
-                                FlowRow(
+                                Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     LencanaPeran(
                                         isOwner = authorIsOwner,

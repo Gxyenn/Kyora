@@ -126,8 +126,19 @@ class MainActivity : ComponentActivity() {
         PushNotifier.bersihkanRingkasan(this)
         PushRouter.isiDari(intent)
         setContent {
-            KyoraTheme {
-                KyoraApp()
+            val dm = resources.displayMetrics
+            val lebarPx = minOf(dm.widthPixels, dm.heightPixels).toFloat()
+            val basisDp = if (resources.configuration.smallestScreenWidthDp >= 600) 600f else 390f
+            val densityTetap = androidx.compose.ui.unit.Density(
+                density = (lebarPx / basisDp).coerceIn(1.5f, 4.5f),
+                fontScale = 1f,
+            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides densityTetap,
+            ) {
+                KyoraTheme {
+                    KyoraApp()
+                }
             }
         }
         pakaiRefreshRateTerbaik()

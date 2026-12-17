@@ -162,12 +162,24 @@ internal fun GambarEmblemMedali(
     animasi: Boolean = true,
 ) {
     val kode = emblem.lowercase()
-    val adalahImortal = kode.startsWith("imortal")
-    val fase = if (animasi && (adalahImortal || kode in setOf("naga", "phoenix", "api", "mahkota", "kristal", "sayap", "salib"))) {
+    val adalahEpikKode = kode.startsWith("e_") || kode.startsWith("imortal")
+    val indeksKode = kode.substringAfter("_", "").toIntOrNull()
+    val motifEfektif = when {
+        kode.startsWith("b_") && indeksKode != null -> {
+            val daftarBasic = listOf("perisai", "roh", "bintang", "bulan", "pedang", "api", "salib", "sayap", "kristal", "serigala", "katana", "singa")
+            daftarBasic[(indeksKode - 1).coerceAtLeast(0) % daftarBasic.size]
+        }
+        kode.startsWith("e_") && indeksKode != null -> {
+            val daftarEpik = listOf("imortal_aurora", "imortal_naga", "naga", "phoenix", "katana", "sayap", "mahkota", "kristal", "serigala", "singa")
+            daftarEpik[(indeksKode - 1).coerceAtLeast(0) % daftarEpik.size]
+        }
+        else -> kode
+    }
+    val fase = if (animasi && (adalahEpikKode || motifEfektif in setOf("naga", "phoenix", "api", "mahkota", "kristal", "sayap", "salib"))) {
         rememberInfiniteTransition(label = "emblemAnim").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(3_600, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(3_200, easing = LinearEasing), RepeatMode.Restart),
             label = "faseEmblem",
         ).value
     } else 0f
@@ -185,7 +197,7 @@ internal fun GambarEmblemMedali(
         val r = minOf(w, h) * 0.45f
         val denyut = sin(fase * 2f * PI.toFloat()) * 0.5f + 0.5f
 
-        when (kode) {
+        when (motifEfektif) {
             "imortal_aurora" -> {
                 // Halo prismatik berputar + sayap kristal + inti galaksi surgawi
                 rotate(fase * 360f, pivot = Offset(cx, cy)) {
@@ -490,6 +502,7 @@ fun LencanaClanBadge(
     val emblemAktif = emblem.ifBlank { tier.ifBlank { "bulat" } }
     val hexUpper = warnaHex.trim().uppercase()
     val adalahImortal = emblemAktif.lowercase().startsWith("imortal") ||
+        emblemAktif.lowercase().startsWith("e_") ||
         hexUpper == "#00E5FF" || hexUpper == "#7DF9FF"
     val adalahMythic = !adalahImortal && (
         emblemAktif.lowercase() in setOf("phoenix", "naga") ||
@@ -531,7 +544,7 @@ fun LencanaClanBadge(
             val kiriSayapPx = ekstraKiri.toPx()
             val medaliR = (diameterMedali.toPx()) / 2f
             val cx = kiriSayapPx + medaliR
-            val cy = h * 0.54f
+            val cy = h * 0.50f
 
             val emasTerang = Color(0xFFFFE07D)
             val emasUtama = Color(0xFFF5B301)
@@ -741,7 +754,7 @@ fun LencanaClanBadge(
         // Ikon Emblem tepat di pusat lingkaran medali.
         Box(
             modifier = Modifier
-                .offset(x = ekstraKiri, y = tinggi * 0.04f)
+                .offset(x = ekstraKiri)
                 .size(diameterMedali),
             contentAlignment = Alignment.Center,
         ) {
@@ -752,14 +765,13 @@ fun LencanaClanBadge(
             )
         }
 
-        // Teks TAG tebal putih di tengah area pita lengkung.
+        // Teks TAG tebal putih tepat di tengah area pita lengkung (tanpa geser font padding).
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = tinggi * 0.04f)
                 .padding(
-                    start = ekstraKiri + diameterMedali + tinggi * 0.06f,
-                    end = tinggi * (if (adaPermataUjung) 0.34f else 0.24f),
+                    start = ekstraKiri + diameterMedali + tinggi * 0.04f,
+                    end = tinggi * (if (adaPermataUjung) 0.34f else 0.22f),
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -767,15 +779,17 @@ fun LencanaClanBadge(
                 text = teksTag,
                 color = Color.White,
                 fontSize = ukuranFont,
+                lineHeight = ukuranFont,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 0.5.sp,
                 maxLines = 1,
                 softWrap = false,
                 style = TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
                     shadow = Shadow(
                         color = Color(0xBF080612),
-                        offset = Offset(0f, 1.5f),
-                        blurRadius = 3f,
+                        offset = Offset(0f, 1f),
+                        blurRadius = 2.5f,
                     ),
                 ),
             )
@@ -785,11 +799,11 @@ fun LencanaClanBadge(
 
 /**
  * Badge clan kompak untuk baris nama pengguna (chat, komentar, profil, leaderboard, anggota).
- * Otomatis menyesuaikan tinggi dengan [fontSize] dan memakai [LencanaClanBadge] lengkung yang sama.
+ * Otomatis menyesuaikan tinggi dengan [fontSize] agar sejajar presisi dengan LevelChip.
  */
 @Composable
 fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 9.5f) {
-    val tinggi = (fontSize * 2.35f).coerceIn(20f, 36f).dp
+    val tinggi = (fontSize * 2.05f).coerceIn(19f, 34f).dp
     LencanaClanBadge(
         tag = lencana.tag,
         tier = lencana.tier.ifBlank { "bulat" },

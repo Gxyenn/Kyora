@@ -446,12 +446,30 @@ internal fun ClanGachaTab(
                 }
 
                 Row(
-                    Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TautanGachaClan("Info peluang") { bukaPeluang = true }
-                    TautanGachaClan("Lihat hadiah") { bukaHadiah = true }
-                    TautanGachaClan("Riwayat") { bukaRiwayat = true }
+                    KartuAksiGacha(
+                        judul = "Info Peluang",
+                        sub = "Basic 75% · Epik 25%",
+                        aksen = KyoraPrimary,
+                        modifier = Modifier.weight(1f),
+                        onClick = { bukaPeluang = true },
+                    )
+                    KartuAksiGacha(
+                        judul = "Lihat Hadiah",
+                        sub = "${g.items.size} item ›",
+                        aksen = KyoraGold,
+                        modifier = Modifier.weight(1f),
+                        onClick = { bukaHadiah = true },
+                    )
+                    KartuAksiGacha(
+                        judul = "Riwayat",
+                        sub = "${g.history.size} tarik",
+                        aksen = Color(0xFF38BDF8),
+                        modifier = Modifier.weight(1f),
+                        onClick = { bukaRiwayat = true },
+                    )
                 }
 
                 pesanGalat?.let {
@@ -614,10 +632,10 @@ internal fun ClanGachaTab(
     // ── Popup Info Peluang & Pity ───────────────────────────────────────────────────────────
     if (bukaPeluang) {
         PopupAltarClan(judul = "Info Peluang", warnaAksen = warnaAktif, onTutup = { bukaPeluang = false }) {
-            listOf("I", "M", "L", "E", "R", "C").forEach { kode ->
+            listOf("E", "C").forEach { kode ->
                 val warna = warnaRarity(kode)
-                val persen = g.rates[kode] ?: 0
-                val refund = g.refunds[kode] ?: 0L
+                val persen = g.rates[kode] ?: if (kode == "E") 25 else 75
+                val refund = g.refunds[kode] ?: 20L
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -637,10 +655,10 @@ internal fun ClanGachaTab(
                 }
             }
             Text(
-                "• Tempa 10x dijamin minimal 1 item Rare atau lebih tinggi.\n" +
-                    "• Pity Legendary dijamin di tarikan ke-${config.pityLegendary} (${g.pity.pullsSinceLegendary}/${config.pityLegendary}).\n" +
-                    "• Pity Mythic dijamin di tarikan ke-${config.pityMythic} (${g.pity.pullsSinceMythic}/${config.pityMythic}).\n" +
-                    "• Emblem & Warna yang dipasang Leader/Vice otomatis berlaku seragam pada badge seluruh anggota clan di chat & komentar.",
+                "• Hanya ada 2 tingkat: Basic (75%) & Epik Beranimasi (25%).\n" +
+                    "• Tempa 10x dijamin minimal 1 item Epik Beranimasi.\n" +
+                    "• Setiap item duplikat otomatis diganti +20 Kyrstal kembali ke Kas Clan.\n" +
+                    "• Logo & Warna yang dipasang Leader/Vice otomatis berlaku seragam pada badge seluruh anggota clan.",
                 color = Color(0xFFD6D2F2),
                 fontSize = 11.5.sp,
                 lineHeight = 17.sp,
@@ -1117,6 +1135,31 @@ private fun TombolSummonClan(
 }
 
 @Composable
+private fun KartuAksiGacha(
+    judul: String,
+    sub: String,
+    aksen: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(aksen.copy(alpha = 0.20f), KacaIsi),
+                ),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(judul, color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(sub, color = aksen, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun TautanGachaClan(label: String, onClick: () -> Unit) {
     Text(
         label,
@@ -1391,8 +1434,8 @@ private fun DaftarHadiahClanDialog(
     bentukAktif: String,
     onTutup: () -> Unit,
 ) {
-    val tingkatUrut = listOf("I", "M", "L", "E", "R", "C")
-    var tingkat by remember { mutableStateOf("I") }
+    val tingkatUrut = listOf("E", "C")
+    var tingkat by remember { mutableStateOf("E") }
     var lihat by remember { mutableStateOf<ClanGachaItem?>(null) }
     val daftar = remember(info.items, tingkat) { info.items.filter { it.rarity == tingkat } }
     val peluangTingkat = info.rates[tingkat] ?: 0

@@ -118,10 +118,15 @@ fun ProfileBackdrop(
             // tertutup medianya sendiri.
             SkeletonLatar(Modifier.matchParentSize())
             if (type == "video") {
-                // MP4: tanpa suara, berulang terus seperti GIF. Blur tidak diterapkan pada video
-                // (memproses video berlapis terlalu berat untuk HP). Skeleton tergambar DI
-                // BELAKANG pemutar, jadi terlihat sampai bingkai pertama video siap.
-                LatarVideo(url, Modifier.matchParentSize(), scale, shiftX, shiftY)
+                LatarVideo(
+                    url = url,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(if (blur) Modifier.blur(12.dp) else Modifier),
+                    scale = scale,
+                    shiftX = shiftX,
+                    shiftY = shiftY,
+                )
             } else {
                 val modelBuram = rememberModelBuram(url)
                 SubcomposeAsyncImage(
@@ -138,10 +143,18 @@ fun ProfileBackdrop(
                             translationX = shiftX * size.width
                             translationY = shiftY * size.height
                         }
-                        .then(if (blur) Modifier.blur(7.dp) else Modifier),
+                        .then(if (blur) Modifier.blur(12.dp) else Modifier),
                     loading = {
                         SkeletonLatar(Modifier.matchParentSize())
                     },
+                )
+            }
+            if (blur) {
+                // Lapisan kabut lembut supaya efek blur tetap terasa konsisten di GIF, video, dan Android < 12.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(Color(0x44141222)),
                 )
             }
             // Lapisan blur khusus zona pudar: salinan gambar yang diburamkan kuat, hanya terlihat di
