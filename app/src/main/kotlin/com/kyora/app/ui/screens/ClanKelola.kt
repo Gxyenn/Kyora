@@ -51,7 +51,6 @@ import com.kyora.app.data.ClanIdentityReview
 import com.kyora.app.data.ClanInviteCandidate
 import com.kyora.app.data.ClanJoinRequestItem
 import com.kyora.app.data.ClanMeData
-import com.kyora.app.data.ClanDonationRow
 import com.kyora.app.data.ClanMemberItem
 import com.kyora.app.data.ImageUpload
 import com.kyora.app.ui.components.Icon
@@ -606,220 +605,79 @@ private fun KelolaTransfer(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
     }
 }
 
+/** Sheet aksi satu anggota: profil, ganti role, tambah teman, keluarkan. */
 @Composable
-private fun ClanDonasiTab(
+internal fun SheetAksiAnggota(
     api: ClanApi,
     clanId: String,
-    donations: List<ClanDonationRow>,
-    donationLoading: Boolean,
-    targetPct: Int,
-    donationFilter: String,
-    onFilter: (String) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-            listOf("" to "Semua", "belum_donasi" to "Belum donasi", "belum_target" to "Belum target").forEach { (k, label) ->
-                ChipPilih(label, donationFilter == k) { onFilter(k) }
-            }
-        }
-        if (targetPct > 0) Text("Target harian: $targetPct% dari klaim harian", color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
-        when {
-            donationLoading -> ClanSkeletonList(3)
-            donations.isEmpty() -> ClanStateCard(icon = ClanIcons.DailyArc, title = "Belum Ada Data Donasi", subtitle = "Belum ada anggota yang cocok dengan filter ini.")
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(donations, key = { it.userId }) { d ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            UserAvatar(name = d.name, avatarUrl = d.avatarUrl, size = 34.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(d.name, color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text("Grade ${if (d.grade > 0) angkaRomawi(d.grade) else "—"} · ${d.role}", color = KyoraMutedForeground, fontSize = 11.sp)
-                            }
-                            if (targetPct > 0) {
-                                Text(if (d.targetMet) "Tercapai" else "Belum target", color = if (d.targetMet) KyoraSuccess else KyoraGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Text("Hari ini ${d.todayDonated} · Minggu ${d.weekDonated} · Total ${d.totalDonated} Kyrstal" + if (targetPct > 0) " · Target ${d.targetKyrstal}" else "", color = KyoraMutedForeground, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Tab Anggota di hub: cari, urutkan, dan sheet aksi anggota. */
-@Composable
-internal fun ClanAnggotaTab(
-    api: ClanApi,
-    clanId: String,
-    myData: ClanMeData?,
+    myData: ClanMeData,
+    m: ClanMemberItem,
+    xp: Long,
+    onDismiss: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onChanged: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var members by remember { mutableStateOf<List<ClanMemberItem>>(emptyList()) }
-    var kontribusi by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var cari by remember { mutableStateOf("") }
-    var urut by remember { mutableStateOf("role") }
-    var aksiMember by remember { mutableStateOf<ClanMemberItem?>(null) }
+    // Scope aplikasi layar tetap hidup setelah sheet ditutup, jadi permintaan tidak batal.
+    val scope = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main) }
     var konfirmasi by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    var subTab by remember { mutableStateOf("anggota") }
-    var donationFilter by remember { mutableStateOf("") }
-    var donations by remember { mutableStateOf<List<ClanDonationRow>>(emptyList()) }
-    var targetPct by remember { mutableIntStateOf(0) }
-    var donationLoading by remember { mutableStateOf(true) }
     val myId = KyoraApplication.repo.currentUser?.id
-    val myRole = myData?.role
-    val perms = myData?.permissions ?: emptySet()
-
-    LaunchedEffect(clanId, reload) {
-        loading = true
-        error = null
-        api.getMembers(clanId).onSuccess { members = it.items; loading = false }
-            .onFailure { error = it.message ?: "Gagal memuat anggota."; loading = false }
-        api.getContributions(clanId).onSuccess { kontribusi = it }
-        donationLoading = true
-        api.getDonations(clanId, donationFilter).onSuccess {
-            donations = it.items
-            targetPct = it.dailyTargetPct
-            donationLoading = false
-        }.onFailure { donationLoading = false }
-    }
-
-    val tampil = members.filter { it.name.contains(cari.trim(), ignoreCase = true) || (it.username ?: "").contains(cari.trim(), ignoreCase = true) }
-        .let { list ->
-            when (urut) {
-                "donasi" -> list.sortedByDescending { kontribusi[it.userId] ?: 0L }
-                "gabung" -> list.sortedBy { it.joinedAt }
-                "level" -> list.sortedByDescending { it.level }
-                else -> list.sortedByDescending { peringkatJabatan(it.role) }
-            }
-        }
-
-    if (subTab == "donasi") {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
-                ChipPilih("Anggota", false) { subTab = "anggota" }
-                ChipPilih("Donasi", true) { subTab = "donasi" }
-            }
-            ClanDonasiTab(api, clanId, donations, donationLoading, targetPct, donationFilter, onFilter = { donationFilter = it; reload++ })
-        }
-        return
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
-            ChipPilih("Anggota", true) { subTab = "anggota" }
-            ChipPilih("Donasi", false) { subTab = "donasi" }
-        }
-        OutlinedTextField(
-            value = cari,
-            onValueChange = { cari = it },
-            placeholder = { Text("Cari anggota...", color = KyoraMutedForeground, fontSize = 13.sp) },
-            singleLine = true,
-            colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
-            shape = RoundedCornerShape(22.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("role" to "Role", "donasi" to "Donasi", "gabung" to "Gabung", "level" to "Level").forEach { (k, label) ->
-                ChipPilih(label, urut == k) { urut = k }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        when {
-            loading -> ClanSkeletonList(4)
-            error != null -> ClanStateCard(icon = ClanIcons.ClanCrest, title = "Anggota Gagal Dimuat", subtitle = error ?: "Terjadi kesalahan.", actionLabel = "Coba Lagi", onAction = { reload++ })
-            tampil.isEmpty() -> ClanStateCard(icon = ClanIcons.RoleMember, title = "Tidak Ada Anggota", subtitle = if (cari.isBlank()) "Clan ini belum punya anggota." else "Tidak ada anggota yang cocok dengan pencarian.")
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tampil, key = { it.userId }) { m ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard).kyoraClickable { aksiMember = m }.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 40.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(m.name, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                if (m.online) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(7.dp).clip(CircleShape).background(KyoraSuccess)) }
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RoleBadgeChip(m.role)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Lv.${m.level} · ${kontribusi[m.userId] ?: 0L} XP", color = KyoraMutedForeground, fontSize = 11.sp)
-                            }
-                        }
-                        Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(18.dp))
-                    }
+    val myRole = myData.role
+    val perms = myData.permissions
+    val bisaKelola = perms.contains("kick_member") && peringkatJabatan(myRole) > peringkatJabatan(m.role)
+    val bisaUbahRole = perms.contains("change_role") && peringkatJabatan(myRole) > peringkatJabatan(m.role)
+    val teman = m.userId != myId
+    KyoraSheet(onDismiss = { if (konfirmasi == null) onDismiss() }, permukaanKaca = true) {
+        SheetHeader(m.name, "Lv.${m.level} · ${xp} XP", ClanIcons.RoleMember)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 48.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    m.username?.let { Text("@$it", color = KyoraMutedForeground, fontSize = 11.5.sp) }
+                    Text("Bergabung ${waktuRelatifIso(m.joinedAt)}", color = KyoraMutedForeground, fontSize = 11.5.sp)
                 }
+                RoleBadgeChip(m.role)
             }
-        }
-    }
-
-    aksiMember?.let { m ->
-        val bisaKelola = perms.contains("kick_member") && peringkatJabatan(myRole) > peringkatJabatan(m.role)
-        val bisaUbahRole = perms.contains("change_role") && peringkatJabatan(myRole) > peringkatJabatan(m.role)
-        val teman = m.userId != myId
-        KyoraSheet(onDismiss = { aksiMember = null }, permukaanKaca = true) {
-            SheetHeader(m.name, "Lv.${m.level} · ${kontribusi[m.userId] ?: 0L} XP", ClanIcons.RoleMember)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 48.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        m.username?.let { Text("@$it", color = KyoraMutedForeground, fontSize = 11.5.sp) }
-                        Text("Bergabung ${waktuRelatifIso(m.joinedAt)}", color = KyoraMutedForeground, fontSize = 11.5.sp)
-                    }
-                    RoleBadgeChip(m.role)
-                }
-                MenuKelola("Lihat Profil", ClanIcons.RoleMember, "Buka profil publik") {
-                    aksiMember = null; onOpenProfile(m.userId)
-                }
-                if (bisaUbahRole) {
-                    Text("Ganti Role", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("member", "officer", "admiral", "vice").forEach { target ->
-                            if (peringkatJabatan(myRole) > peringkatJabatan(target)) {
-                                ChipPilih(target.replaceFirstChar { it.uppercase() }, m.role == target) {
-                                    if (m.role != target) {
-                                        aksiMember = null
-                                        scope.launch {
-                                            api.changeRole(clanId, m.userId, target)
-                                                .onSuccess { Toast.makeText(ctx, "Role diperbarui", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
-                                                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
-                                        }
+            MenuKelola("Lihat Profil", ClanIcons.RoleMember, "Buka profil publik") {
+                onDismiss(); onOpenProfile(m.userId)
+            }
+            if (bisaUbahRole) {
+                Text("Ganti Role", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("member", "officer", "admiral", "vice").forEach { target ->
+                        if (peringkatJabatan(myRole) > peringkatJabatan(target)) {
+                            ChipPilih(target.replaceFirstChar { it.uppercase() }, m.role == target) {
+                                if (m.role != target) {
+                                    onDismiss()
+                                    scope.launch {
+                                        api.changeRole(clanId, m.userId, target)
+                                            .onSuccess { Toast.makeText(ctx, "Role diperbarui", Toast.LENGTH_SHORT).show(); onChanged() }
+                                            .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                if (teman) {
-                    MenuKelola("Tambah Teman", ClanIcons.JoinGate, "Kirim permintaan pertemanan") {
-                        aksiMember = null
-                        scope.launch {
-                            KyoraApplication.repo.cloud.requestFriend(m.userId)
-                                .onSuccess { Toast.makeText(ctx, "Permintaan teman dikirim", Toast.LENGTH_SHORT).show() }
-                                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
-                        }
+            }
+            if (teman) {
+                MenuKelola("Tambah Teman", ClanIcons.JoinGate, "Kirim permintaan pertemanan") {
+                    onDismiss()
+                    scope.launch {
+                        KyoraApplication.repo.cloud.requestFriend(m.userId)
+                            .onSuccess { Toast.makeText(ctx, "Permintaan teman dikirim", Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                     }
                 }
-                if (bisaKelola) {
-                    MenuKelola("Keluarkan dari Clan", ClanIcons.InviteLock, "Butuh konfirmasi", bahaya = true) {
-                        aksiMember = null
-                        konfirmasi = "Keluarkan ${m.name} dari clan?" to {
-                            scope.launch {
-                                api.kickMember(clanId, m.userId)
-                                    .onSuccess { Toast.makeText(ctx, "Anggota dikeluarkan", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
-                                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
-                            }
+            }
+            if (bisaKelola) {
+                MenuKelola("Keluarkan dari Clan", ClanIcons.InviteLock, "Butuh konfirmasi", bahaya = true) {
+                    konfirmasi = "Keluarkan ${m.name} dari clan?" to {
+                        scope.launch {
+                            api.kickMember(clanId, m.userId)
+                                .onSuccess { Toast.makeText(ctx, "Anggota dikeluarkan", Toast.LENGTH_SHORT).show(); onChanged(); onDismiss() }
+                                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
                         }
                     }
                 }
@@ -837,7 +695,6 @@ internal fun ClanAnggotaTab(
         )
     }
 }
-
 
 @Composable
 internal fun ActivityLogPanel(api: ClanApi, clanId: String) {
