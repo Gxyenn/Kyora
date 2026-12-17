@@ -322,91 +322,43 @@ fun LencanaPeran(
     val tag = catatan?.tag ?: tag
     @Suppress("NAME_SHADOWING")
     val devTagStyle = catatan?.devTagStyle?.ifBlank { null } ?: devTagStyle
-    @Suppress("NAME_SHADOWING")
-    val adminTagStyle = catatan?.adminTagStyle?.ifBlank { null } ?: adminTagStyle
-    // Catatan yang ada selalu menang — termasuk peringkat 0 — supaya data baris yang basi tidak
-    // membuat tag/bingkai peringkat tetap menempel setelah pengguna turun dari top 3.
-    val levelRankEfektif = catatan?.levelRank ?: levelRank
-    val donorRankEfektif = catatan?.donorRank ?: donorRank
-    val giveawayRankEfektif = catatan?.giveawayRank ?: giveawayRank
-    val developer = isOwner || catatan?.developer == true ||
-        tag.trim().equals("developer", ignoreCase = true)
-    // Admin hanya mendapat lencana bila memang punya label/gaya pita. Tag atau gaya yang kosong
-    // tidak boleh menghasilkan badge apa pun (dulu selalu jatuh ke pita ADMIN bawaan).
-    // Premium memakai pita & gaya seperti moderator (gaya di adminTagStyle), tanpa panel admin.
-    // Premium TIDAK punya badge/pita lagi — hanya centang di samping nama ([warnaCentang]).
-    val admin = !hanyaPeringkat &&
-        ((catatan?.role ?: role) == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
-    val tagTampil = tag.isNotBlank() && !adalahTagPremium(tag)
-    val peranTampil = !hanyaPeringkat && (developer || admin)
-    // Developer/Admin/Moderator yang juga Premium aktif: tag-nya tetap peran, jadi badge PREMIUM
-    // digambar TAMBAHAN di sebelahnya (dua badge sekaligus), bukan menggantikan.
-    val premiumTambahan = false
-    // Level dan/atau Giveaway: pemegang top 3 di kedua papan menampilkan dua tag berdampingan.
-    val tagPeringkatSemua = daftarTagPeringkat(levelRankEfektif, giveawayRankEfektif)
+    val developer = !hanyaPeringkat && (
+        isOwner || catatan?.developer == true ||
+            tag.trim().equals("developer", ignoreCase = true)
+        )
+    // Title Moderator/Admin dan pita Top Leaderboard disembunyikan;
+    // setiap pengguna yang bergabung di clan menampilkan Badge Clan lengkung seragam.
     val lencanaClan = if (hanyaPeringkat) null else com.kyora.app.data.LencanaClanStore[userId]
-    if (!peranTampil && !premiumTambahan && tagPeringkatSemua.isEmpty() && lencanaClan == null) return
-    // Susunan tetap DUA daftar ke bawah, supaya tidak acak-acakan:
-    //   baris 1 → peran (DEVELOPER / MODERATOR / ADMIN) + PREMIUM
-    //   baris 2 → tag peringkat (TOP LEVEL, TOP GIVEAWAY)
-    // Tiap baris yang kosong tidak digambar, jadi pengguna dengan satu jenis badge saja tetap
-    // tampil satu baris seperti biasa.
+    if (!developer && lencanaClan == null) return
+
     val susunan = when {
         rataTengah -> Alignment.CenterHorizontally
         rataKanan -> Alignment.End
         else -> Alignment.Start
     }
     val susunanBaris = when {
-        rataTengah -> Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
-        rataKanan -> Arrangement.spacedBy(4.dp, Alignment.End)
-        else -> Arrangement.spacedBy(4.dp, Alignment.Start)
+        rataTengah -> Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        rataKanan -> Arrangement.spacedBy(5.dp, Alignment.End)
+        else -> Arrangement.spacedBy(5.dp, Alignment.Start)
     }
-    val barisPeranAda = !hanyaPeringkat && (peranTampil || tagTampil)
-    Column(
+    Row(
         modifier = Modifier.padding(start = jarakAwal),
-        horizontalAlignment = susunan,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = susunanBaris,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (barisPeranAda) {
-            Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
-                if (peranTampil && denganMedali) {
-                    if (developer) DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
-                    else AdminBadge(size = (fontSize + 3f).dp)
-                }
-                if (!hanyaPeringkat && (peranTampil || tagTampil)) {
-                    val gaya = when {
-                        developer -> devTagStyle.ifBlank { "amber.kapsul.none" }
-                        admin -> adminTagStyle.ifBlank { "azure.kapsul.none" }
-                        else -> "slate.kapsul.none"
-                    }
-                    TagDevBanner(
-                        style = gayaTagDev(gaya),
-                        // Teks pita mengikuti TITLE pengguna (mis. "MODERATOR") — label DEVELOPER/ADMIN
-                        // hanya dipakai bila title-nya kosong, bukan menimpa title yang sudah ada.
-                        teks = tag.ifBlank { if (developer) "DEVELOPER" else "ADMIN" }.uppercase(),
-                        fontSize = fontSize,
-                        tingkat = if (developer) TingkatTagDev.DEVELOPER else TingkatTagDev.ADMIN,
-                    )
-                }
-                if (premiumTambahan) {
-                    TagDevBanner(
-                        // Gaya custom dari pemilik akun (disimpan terpisah dari badge peran); bawaan: amber.
-                        style = gayaTagDev(catatan?.premiumStyle?.ifBlank { null } ?: "amber.kapsul.none"),
-                        teks = TAG_PREMIUM,
-                        fontSize = fontSize,
-                        tingkat = TingkatTagDev.ADMIN,
-                    )
-                }
+        if (developer) {
+            if (denganMedali) {
+                DevBadge(size = (fontSize + 3f).dp, gaya = devTagStyle)
             }
+            TagDevBanner(
+                style = gayaTagDev(devTagStyle.ifBlank { "amber.kapsul.none" }),
+                teks = "DEVELOPER",
+                fontSize = fontSize,
+                tingkat = TingkatTagDev.DEVELOPER,
+            )
         }
         if (lencanaClan != null) {
             com.kyora.app.ui.screens.LencanaClanChip(lencanaClan, fontSize = fontSize)
-        }
-        if (tagPeringkatSemua.isNotEmpty()) {
-            Row(horizontalArrangement = susunanBaris, verticalAlignment = Alignment.CenterVertically) {
-                // Satu pita saja: top di dua papan → "TOP LV1/GV2".
-                TagPeringkatSemua(levelRank = levelRankEfektif, giveawayRank = giveawayRankEfektif, fontSize = fontSize)
-            }
         }
     }
 }

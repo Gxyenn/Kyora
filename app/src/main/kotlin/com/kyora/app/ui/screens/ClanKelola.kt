@@ -72,7 +72,7 @@ import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class SubKelola { KEBIJAKAN, PERMINTAAN, ROLE, UNDANG, TRANSFER }
+private enum class SubKelola { PENGATURAN, KEBIJAKAN, PERMINTAAN, ROLE, UNDANG, TRANSFER }
 
 @Composable
 internal fun KelolaClanSheet(
@@ -97,6 +97,11 @@ internal fun KelolaClanSheet(
                 perms.contains("review_requests") || perms.contains("change_role") || perms.contains("invite_member")
             SheetHeader(if (adaKelola) "Kelola Clan" else "Menu Clan", "${clan.name} [${clan.tag}]", ClanIcons.LevelOrbit)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MenuKelola(
+                    "Pengaturan & Evolusi Logo",
+                    ClanIcons.CosmeticBadge,
+                    if (perms.contains("edit_clan")) "Preview logo naik level, banner & deskripsi" else "Preview perubahan logo & warna tiap level clan",
+                ) { sub = SubKelola.PENGATURAN }
                 if (perms.contains("edit_clan")) {
                     MenuKelola("Kebijakan Join", ClanIcons.JoinGate, "Terbuka / Persetujuan / Undangan") { sub = SubKelola.KEBIJAKAN }
                 }
@@ -138,6 +143,7 @@ internal fun KelolaClanSheet(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     when (sub) {
+                        SubKelola.PENGATURAN -> "Pengaturan & Evolusi Logo"
                         SubKelola.KEBIJAKAN -> "Kebijakan Join"
                         SubKelola.PERMINTAAN -> "Permintaan Bergabung"
                         SubKelola.ROLE -> "Role & Kuota"
@@ -150,6 +156,7 @@ internal fun KelolaClanSheet(
             }
             Spacer(Modifier.height(12.dp))
             when (sub) {
+                SubKelola.PENGATURAN -> KelolaPengaturanDanEvolusi(api, myData, onChanged)
                 SubKelola.KEBIJAKAN -> KelolaKebijakan(api, myData, onChanged)
                 SubKelola.PERMINTAAN -> KelolaPermintaan(api, clan.id, onChanged)
                 SubKelola.ROLE -> KelolaRole(api, myData, onChanged)
@@ -327,6 +334,105 @@ private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> U
                     Text("${if (r.kind == "name") "Nama" else "Tag"}: ${r.oldValue} → ${r.newValue}", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     Text("${r.status} · ${r.costKyrstal} Kyrstal · ${waktuRelatifIso(r.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KelolaPengaturanDanEvolusi(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) {
+    val clan = myData.clan ?: return
+    val levelSekarang = clan.level
+    val daftarEvolusi = listOf(
+        Triple("bulat", 1, "#64748B" to "Dasar"),
+        Triple("perisai", 10, "#38BDF8" to "Perisai"),
+        Triple("bintang", 20, "#7052E8" to "Bintang"),
+        Triple("kristal", 35, "#F59E0B" to "Kristal"),
+        Triple("mahkota", 50, "#F43F5E" to "Imperial"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "EVOLUSI LOGO & WARNA LEVEL CLAN",
+            color = KyoraMutedForeground,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.8.sp,
+        )
+        Text(
+            "Saat Level Clan naik, bentuk logo, mahkota, dan warna dasar badge ikut berevolusi otomatis (berbeda dengan Emblem & Warna eksklusif dari Gacha).",
+            color = KyoraMutedForeground,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+        )
+        daftarEvolusi.forEach { (kodeTier, minLv, info) ->
+            val (hexWarna, namaTier) = info
+            val terbuka = levelSekarang >= minLv
+            val aktif = tierDariLevel(levelSekarang) == kodeTier
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (aktif) KyoraPrimary.copy(alpha = 0.18f) else ClanKaca)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LencanaClanBadge(
+                    tag = clan.tag,
+                    tier = kodeTier,
+                    warnaHex = hexWarna,
+                    emblem = kodeTier,
+                    tinggi = 30.dp,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "$namaTier · Lv.$minLv",
+                        color = KyoraForeground,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (aktif) "Tingkat clan saat ini (Lv.$levelSekarang)"
+                        else if (terbuka) "Sudah terbuka"
+                        else "Terbuka di Clan Lv.$minLv",
+                        color = KyoraMutedForeground,
+                        fontSize = 10.5.sp,
+                    )
+                }
+                Text(
+                    when {
+                        aktif -> "Aktif"
+                        terbuka -> "Terbuka"
+                        else -> "Lv.$minLv"
+                    },
+                    color = when {
+                        aktif -> KyoraSuccess
+                        terbuka -> KyoraPrimary
+                        else -> KyoraMutedForeground
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        if (myData.permissions.contains("edit_clan")) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "PENGATURAN PROFIL CLAN",
+                color = KyoraMutedForeground,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.8.sp,
+            )
+            Box(Modifier.fillMaxWidth().height(360.dp)) {
+                ClanSettingsTab(
+                    api = api,
+                    clan = clan,
+                    settings = myData.settings,
+                    permissions = myData.permissions,
+                    onUpdated = onChanged,
+                    onOpenIconPreview = {},
+                )
             }
         }
     }

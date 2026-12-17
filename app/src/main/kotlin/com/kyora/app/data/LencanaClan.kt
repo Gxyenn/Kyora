@@ -1,6 +1,8 @@
 package com.kyora.app.data
 
-import java.util.concurrent.ConcurrentHashMap
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshots.Snapshot
+import org.json.JSONObject
 
 /**
  * Gaya badge clan milik satu pengguna. Semua anggota satu clan memakai gaya yang sama:
@@ -13,14 +15,40 @@ data class LencanaClan(
     val emblem: String,
 )
 
-/** Catatan gaya badge clan per pengguna, diisi tiap kali payload penulis (chat/komentar) diurai. */
+/** Catatan gaya badge clan reaktif per pengguna di seluruh layar. */
 object LencanaClanStore {
-    private val peta = ConcurrentHashMap<String, LencanaClan>()
+    private val peta = mutableStateMapOf<String, LencanaClan>()
 
     operator fun get(userId: String): LencanaClan? = if (userId.isBlank()) null else peta[userId]
 
+    @Synchronized
     fun catat(userId: String, lencana: LencanaClan?) {
         if (userId.isBlank()) return
-        if (lencana == null || lencana.tag.isBlank()) peta.remove(userId) else peta[userId] = lencana
+        Snapshot.withMutableSnapshot {
+            if (lencana == null || lencana.tag.isBlank()) {
+                if (peta.containsKey(userId)) peta.remove(userId)
+            } else if (peta[userId] != lencana) {
+                peta[userId] = lencana
+            }
+        }
+    }
+
+    /** Baca `clan_tag`, `clan_tier`, `clan_color`, `clan_emblem` dari JSON bila tersedia. */
+    fun catatDariJson(userId: String, o: JSONObject) {
+        if (userId.isBlank() || !o.has("clan_tag")) return
+        val tag = o.optString("clan_tag").trim()
+        if (tag.isBlank()) {
+            catat(userId, null)
+        } else {
+            catat(
+                userId,
+                LencanaClan(
+                    tag = tag,
+                    tier = o.optString("clan_tier"),
+                    warnaHex = o.optString("clan_color"),
+                    emblem = o.optString("clan_emblem"),
+                ),
+            )
+        }
     }
 }

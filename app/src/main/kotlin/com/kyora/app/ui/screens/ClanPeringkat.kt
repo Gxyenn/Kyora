@@ -1,6 +1,8 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,18 +26,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyora.app.data.ClanApi
 import com.kyora.app.data.ClanLeaderboardItem
-import com.kyora.app.data.ClanSeasonInfo
+import com.kyora.app.data.ClanSummary
 import com.kyora.app.ui.components.Icon
+import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
+import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.theme.KyoraForeground
+import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
+import com.kyora.app.ui.theme.KyoraPrimary
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
-/** Papan peringkat clan di Leaderboard — satu daftar gabungan tanpa pemisahan metrik/periode. */
+/** Papan peringkat clan di Leaderboard — satu daftar gabungan tanpa Season, lengkap dengan bar Clan Kamu. */
 @Composable
 internal fun PapanClan(
     api: ClanApi,
@@ -43,84 +54,139 @@ internal fun PapanClan(
 ) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var season by remember { mutableStateOf<ClanSeasonInfo?>(null) }
     var items by remember { mutableStateOf<List<ClanLeaderboardItem>>(emptyList()) }
+    var clanSaya by remember { mutableStateOf<ClanSummary?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        api.getSeasons().onSuccess { season = it }
-    }
 
     LaunchedEffect(reloadKey) {
         loading = true
         error = null
-        api.getLeaderboard("xp", "all").onSuccess {
-            items = it
-            loading = false
-        }.onFailure {
-            error = it.message ?: "Gagal memuat leaderboard."
-            loading = false
+        coroutineScope {
+            val dLb = async { api.getLeaderboard("xp", "all") }
+            val dMe = async { api.getMyClan() }
+            dMe.await().onSuccess { clanSaya = it.clan }
+            dLb.await().onSuccess {
+                items = it
+                loading = false
+            }.onFailure {
+                error = it.message ?: "Gagal memuat leaderboard."
+                loading = false
+            }
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        season?.let { s ->
-            item {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .bannerKacaClan(RoundedCornerShape(20.dp))
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(ClanIcons.LeaderboardPodiumActive, contentDescription = null, tint = ClanUngu, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(s.name, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        Text("Berakhir: ${s.endsAt.take(10)}", color = KyoraMutedForeground, fontSize = 11.5.sp)
-                    }
+    val myClan = clanSaya
+    val myRank = remember(items, myClan) {
+        if (myClan == null) null else items.firstOrNull { it.clanId == myClan.id }?.rank
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = if (myClan != null) 180.dp else 120.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when {
+                loading -> item { ClanSkeletonList(5) }
+                error != null -> item {
+                    ClanStateCard(
+                        icon = ClanIcons.LeaderboardPodium,
+                        title = "Leaderboard Gagal Dimuat",
+                        subtitle = error ?: "Terjadi kesalahan.",
+                        actionLabel = "Coba Lagi",
+                        onAction = { reloadKey++ },
+                    )
+                }
+                items.isEmpty() -> item {
+                    ClanStateCard(
+                        icon = ClanIcons.LeaderboardPodium,
+                        title = "Belum Ada Peringkat",
+                        subtitle = "Belum ada clan yang masuk papan peringkat saat ini.",
+                    )
+                }
+                else -> items(items, key = { it.clanId }) { row ->
+                    BarisClanPeringkat(
+                        peringkat = row.rank,
+                        logoUrl = row.logoUrl,
+                        bannerUrl = row.bannerUrl,
+                        equippedColorHex = row.equippedColorHex,
+                        equippedEmblemIcon = row.equippedEmblemIcon,
+                        tag = row.tag,
+                        nama = row.name,
+                        sub = "${row.memberCount} anggota · ${formatRupiah(row.totalXp)} EXP",
+                        teksAksen = "",
+                        level = row.level,
+                        aksenId = row.clanId,
+                        onClick = { onSelectClan(row.clanId) },
+                    )
                 }
             }
         }
 
-        when {
-            loading -> item { ClanSkeletonList(5) }
-            error != null -> item {
-                ClanStateCard(
-                    icon = ClanIcons.LeaderboardPodium,
-                    title = "Leaderboard Gagal Dimuat",
-                    subtitle = error ?: "Terjadi kesalahan.",
-                    actionLabel = "Coba Lagi",
-                    onAction = { reloadKey++ },
+        // Bar mengambang bawah untuk posisi Clan Kamu (persis referensi foto).
+        if (myClan != null) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 108.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                KyoraPrimary.copy(alpha = 0.38f),
+                                Color(0xEE1E1A36),
+                            ),
+                        ),
+                    )
+                    .kyoraClickable { onSelectClan(myClan.id) }
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    myRank?.let { "#$it" } ?: "★",
+                    color = KyoraForeground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.width(30.dp),
                 )
-            }
-            items.isEmpty() -> item {
-                ClanStateCard(
-                    icon = ClanIcons.LeaderboardPodium,
-                    title = "Belum Ada Peringkat",
-                    subtitle = "Belum ada clan yang masuk papan peringkat saat ini.",
+                LencanaClanBadge(
+                    tag = myClan.tag,
+                    tier = tierDariLevel(myClan.level),
+                    warnaHex = myClan.equippedColorHex,
+                    emblem = myClan.equippedEmblemIcon,
+                    tinggi = 30.dp,
                 )
-            }
-            else -> items(items, key = { it.clanId }) { row ->
-                BarisClanPeringkat(
-                    peringkat = row.rank,
-                    logoUrl = row.logoUrl,
-                    bannerUrl = row.bannerUrl,
-                    equippedColorHex = row.equippedColorHex,
-                    equippedEmblemIcon = row.equippedEmblemIcon,
-                    tag = row.tag,
-                    nama = row.name,
-                    sub = "Lv ${row.level} · ${row.memberCount} anggota",
-                    teksAksen = "${formatRupiah(row.totalXp)} EXP",
-                    level = row.level,
-                    aksenId = row.clanId,
-                    onClick = { onSelectClan(row.clanId) },
-                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Clan kamu · ${myClan.name}",
+                        color = KyoraForeground,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Lv ${myClan.level}",
+                            color = KyoraGold,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            " · ${namaTingkatLevelClan(myClan.level)}",
+                            color = KyoraMutedForeground,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
+                Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraForeground, modifier = Modifier.size(18.dp))
             }
         }
     }

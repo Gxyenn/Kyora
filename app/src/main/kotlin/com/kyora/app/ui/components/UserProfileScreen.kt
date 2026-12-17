@@ -892,16 +892,15 @@ private fun RoleChips(
     donorRank: Int,
     giveawayRank: Int = 0,
 ) {
-    if (isOwner || isDeveloper ||
-        (isAdmin && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
-    ) {
+    val punyaLencanaClan = com.kyora.app.data.LencanaClanStore[userId] != null
+    if (isOwner || isDeveloper || punyaLencanaClan) {
         LencanaPeran(
             isOwner = isOwner || isDeveloper,
             role = role,
             tag = tag,
             devTagStyle = devTagStyle,
             adminTagStyle = adminTagStyle,
-            fontSize = 9f,
+            fontSize = 10f,
             denganMedali = false,
             userId = userId,
             levelRank = levelRank,
@@ -911,15 +910,7 @@ private fun RoleChips(
         )
         return
     }
-    // Member biasa: tag peringkat Leaderboard (bila memegang top 1–3), selain itu MEMBER biasa.
-    val tagRank = daftarTagPeringkat(levelRank, giveawayRank)
-    if (tagRank.isNotEmpty()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TagPeringkatSemua(levelRank = levelRank, giveawayRank = giveawayRank, fontSize = 9f)
-        }
-    } else {
-        Chip(tag.ifBlank { "MEMBER" }, KyoraMutedForeground)
-    }
+    Chip("MEMBER", KyoraMutedForeground)
 }
 
 @Composable

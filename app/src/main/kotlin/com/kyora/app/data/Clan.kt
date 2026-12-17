@@ -552,8 +552,32 @@ class ClanApi(private val cloud: KyoraCloud) {
         val perms = buildSet {
             for (i in 0 until permsArr.length()) add(permsArr.optString(i))
         }
+        val parsedClan = clanObj?.let(::parseClan)
+        val uid = com.kyora.app.KyoraApplication.repo.currentUser?.id.orEmpty()
+        if (uid.isNotBlank()) {
+            if (parsedClan == null) {
+                LencanaClanStore.catat(uid, null)
+            } else {
+                val tierLvl = when {
+                    parsedClan.level >= 50 -> "mahkota"
+                    parsedClan.level >= 35 -> "kristal"
+                    parsedClan.level >= 20 -> "bintang"
+                    parsedClan.level >= 10 -> "perisai"
+                    else -> "bulat"
+                }
+                LencanaClanStore.catat(
+                    uid,
+                    LencanaClan(
+                        tag = parsedClan.tag,
+                        tier = tierLvl,
+                        warnaHex = parsedClan.equippedColorHex,
+                        emblem = parsedClan.equippedEmblemIcon,
+                    ),
+                )
+            }
+        }
         ClanMeData(
-            clan = clanObj?.let(::parseClan),
+            clan = parsedClan,
             role = memObj?.optStringOrNull("role"),
             permissions = perms,
             settings = setObj?.let {

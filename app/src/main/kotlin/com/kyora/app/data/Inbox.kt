@@ -862,6 +862,7 @@ internal fun parsePublicProfile(o: JSONObject?): PublicProfile? {
         ),
         lengkapDeveloper = o.has("is_developer") || o.has("is_owner"),
     )
+    LencanaClanStore.catatDariJson(id, o)
     return PublicProfile(
         id = id,
         name = o.optString("name").ifBlank { "Pengguna" },

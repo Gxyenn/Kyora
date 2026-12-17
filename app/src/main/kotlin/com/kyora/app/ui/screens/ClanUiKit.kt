@@ -167,26 +167,34 @@ internal fun HeroClanCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LogoClanBulat(clan.logoUrl, clan.tag, aksen, 60.dp, ring = if (level >= 35) KyoraGold else aksen, tier = emblemAktif)
+            LencanaClanBadge(
+                tag = clan.tag,
+                tier = tierDariLevel(level),
+                warnaHex = clan.equippedColorHex,
+                emblem = clan.equippedEmblemIcon,
+                tinggi = 38.dp,
+            )
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    clan.name,
+                    color = KyoraForeground,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        clan.name,
-                        color = KyoraForeground,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        "Lv $level",
+                        color = KyoraGold,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
                     )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TagBadgeGlow(clan.tag, aksen)
                     Text(
-                        "${labelTier(badgeTier)} · $policyLabel",
+                        " · ${namaTingkatLevelClan(level)} · $policyLabel",
                         color = KyoraMutedForeground,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -470,31 +478,43 @@ internal fun BarisClanPeringkat(
                 modifier = Modifier.width(26.dp),
             )
             Spacer(Modifier.width(6.dp))
-            LogoClanBulat(
-                logoUrl = logoUrl,
+            LencanaClanBadge(
                 tag = tag,
-                warna = warna,
-                ukuran = 46.dp,
-                ring = if (peringkat <= 3) warnaRank else warna.copy(alpha = 0.8f),
-                tier = bentuk,
+                tier = tierDariLevel(level),
+                warnaHex = equippedColorHex,
+                emblem = equippedEmblemIcon,
+                tinggi = 32.dp,
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    nama,
+                    color = KyoraForeground,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        nama,
-                        color = KyoraForeground,
-                        fontSize = 14.sp,
+                        "Lv $level",
+                        color = KyoraGold,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        " · ${namaTingkatLevelClan(level)}",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    TagBadgeGlow(tag, warna)
                 }
-                Text(sub, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (sub.isNotBlank()) {
+                    Text(sub, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (teksAksen.isNotBlank()) {
-                    Text(teksAksen, color = warna, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(teksAksen, color = warna, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

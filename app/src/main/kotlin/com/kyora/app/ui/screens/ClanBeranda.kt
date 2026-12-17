@@ -114,7 +114,17 @@ internal fun ClanSayaBeranda(
             dProfil.await().onSuccess { profil = it }.onFailure { galat = it.message }
             dHarian.await().onSuccess { harian = it }
             dKontribusi.await().onSuccess { kontribusi = it }
-            anggota = dAnggota.await()
+            val daftarAnggota = dAnggota.await()
+            anggota = daftarAnggota
+            val cAktif = profil?.clan ?: clan
+            val lvlAktif = profil?.progression?.level ?: cAktif.level
+            val lencana = com.kyora.app.data.LencanaClan(
+                tag = cAktif.tag,
+                tier = tierDariLevel(lvlAktif),
+                warnaHex = cAktif.equippedColorHex,
+                emblem = cAktif.equippedEmblemIcon,
+            )
+            daftarAnggota.forEach { com.kyora.app.data.LencanaClanStore.catat(it.userId, lencana) }
         }
         memuat = false
     }

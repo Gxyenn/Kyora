@@ -327,7 +327,9 @@ internal fun parseUser(o: JSONObject): KyoraUser {
         backgroundShiftX = o.optDouble("background_shift_x", 0.0).toFloat().coerceIn(-0.5f, 0.5f),
         backgroundShiftY = o.optDouble("background_shift_y", 0.0).toFloat().coerceIn(-0.5f, 0.5f),
         publicId = o.optString("public_id").takeIf { it.isNotBlank() }.orEmpty(),
-    )
+    ).also { u ->
+        LencanaClanStore.catatDariJson(u.id, o)
+    }
 }
 
 internal fun CommentAuthor.toJson(): JSONObject = JSONObject()
@@ -393,15 +395,7 @@ internal fun parseAuthor(o: JSONObject?): CommentAuthor {
         giveawayRank = o.optInt("leader_giveaway_rank", 0),
         clanTag = o.optString("clan_tag"),
     ).also { penulis ->
-        LencanaClanStore.catat(
-            penulis.id,
-            if (penulis.clanTag.isBlank()) null else LencanaClan(
-                tag = penulis.clanTag,
-                tier = o.optString("clan_tier"),
-                warnaHex = o.optString("clan_color"),
-                emblem = o.optString("clan_emblem"),
-            ),
-        )
+        LencanaClanStore.catatDariJson(penulis.id, o)
     }
 }
 

@@ -936,12 +936,6 @@ private fun KartuPeringkat(
                     fontSize = 15f,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                // Tag peringkat "TOP LEVEL/TOP DONATUR" — hanya untuk tiga teratas, gayanya
-                // mengikuti posisi (top 1 megah, top 2 sedang, top 3 sederhana).
-                if (papan != null) {
-                    Spacer(Modifier.width(6.dp))
-                    TagPeringkat(papan = papan, rank = rank, fontSize = 7f)
-                }
             }
             // Baris 2: #id dan badge sebaris, sama seperti di chat.
             com.kyora.app.ui.components.BarisBadge(publicId = publicId, lencana = badge)

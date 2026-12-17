@@ -548,16 +548,15 @@ private fun IdentityCard(
         // ── Peran & peringkat (maks. dua baris, rata tengah) ───
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-            if (sebagaiDeveloper ||
-                (role == UserRole.ADMIN && (tag.isNotBlank() || adminTagStyle.isNotBlank()))
-            ) {
+            val punyaLencanaClan = com.kyora.app.data.LencanaClanStore[userId] != null
+            if (sebagaiDeveloper || punyaLencanaClan) {
                 com.kyora.app.ui.components.LencanaPeran(
                     isOwner = sebagaiDeveloper,
                     role = role,
                     tag = tag,
                     devTagStyle = devTagStyle,
                     adminTagStyle = adminTagStyle,
-                    fontSize = 10f,
+                    fontSize = 10.5f,
                     denganMedali = false,
                     userId = userId,
                     jarakAwal = 0.dp,
@@ -566,11 +565,6 @@ private fun IdentityCard(
                     giveawayRank = giveawayRank,
                     rataTengah = true,
                 )
-            } else if (com.kyora.app.ui.components.daftarTagPeringkat(levelRank, giveawayRank).isNotEmpty()) {
-                // Member biasa yang memegang top 1–3 Leaderboard: tag peringkatnya tetap tampil.
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kyora.app.ui.components.TagPeringkatSemua(levelRank = levelRank, giveawayRank = giveawayRank, fontSize = 10f)
-                }
             } else {
                 Text(
                     pangkat,

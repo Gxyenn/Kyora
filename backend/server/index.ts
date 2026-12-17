@@ -4208,6 +4208,7 @@ const mapUser = (r: any) => ({
   // peringkat — otomatis berganti bila posisi di papan berubah.
   leader_level_rank: Number(r.leader_level_rank) || 0, premium_aktif: premiumAktifDari(r.premium_until), premium_tag_style: r.premium_tag_style ?? "",
   leader_donor_rank: Number(r.leader_donor_rank) || 0, leader_giveaway_rank: Number(r.leader_giveaway_rank) || 0,
+  ...badgeClanDari(r.id),
   // Background kartu profil (semua pengguna). Gambar/GIF diproksi supaya alamat penyimpanan
   // tidak bocor; video memakai URL asli karena pemutar butuh akses langsung (range request).
   // Khusus Premium/admin/Developer: bila masa aktif habis, background tidak lagi ditampilkan
@@ -5069,7 +5070,10 @@ function topTiga(entries: { rank: number; userId?: string; user_id?: string }[])
  * sama dengan papan Level: Developer/pemilik tidak ikut, peringkat selalu unik (1,2,3).
  */
 async function hitungEntriGiveaway(batas: number) {
-  await siapkanSkemaGift();
+  await Promise.all([
+    siapkanSkemaGift(),
+    segarkanTagClan().catch(() => {}),
+  ]);
   // Ambil lebih banyak: sebagian baris dibuang (Developer/pemilik) dan kita tetap ingin daftar penuh.
   const ambil = Math.max(1, Math.min(Math.floor(batas * 2 + 20), 400));
   const [agregat] = await tursoWajib().sql([{
@@ -5117,6 +5121,7 @@ async function hitungEntriGiveaway(batas: number) {
       admin_tag_style: String(u.admin_tag_style ?? ""),
       dev_tag_style: String(u.dev_tag_style ?? ""),
       avatar_frame: String(u.avatar_frame ?? ""),
+      ...badgeClanDari(id),
     });
     if (entries.length >= batas) break;
   }
@@ -5849,7 +5854,10 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * pesan sendiri akan tampil di sisi lawan bicara. Itu bug "pesanku ada di kiri".
      */
     if (path === "/me" && method === "GET") {
-      await sapuPremiumKedaluwarsa().catch(() => {});
+      await Promise.all([
+        sapuPremiumKedaluwarsa().catch(() => {}),
+        segarkanTagClan().catch(() => {}),
+      ]);
       const me = await identifyAndSave(req, {});
       if (!me) return fail(401, "Login Google diperlukan");
       const r = me.row ?? {};
@@ -7358,6 +7366,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * bukan informasi yang perlu dibuka ke semua orang.
      */
     if (path === "/people" && method === "GET") {
+      await segarkanTagClan().catch(() => {});
       const me = await identify(req, q.get("sub"), q.get("email"));
       if (!me) return fail(401, "Login Google diperlukan");
       const id = String(q.get("id") ?? "");
@@ -7413,6 +7422,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
         background_shift_x: Number(u.background_shift_x ?? 0) || 0,
         background_shift_y: Number(u.background_shift_y ?? 0) || 0,
         is_owner: OWNER_EMAILS.has(String(u.email ?? "").trim().toLowerCase()),
+        ...badgeClanDari(u.id),
         created_at: ms(u.created_at),
         last_seen_at: ms(u.last_seen_at),
         // Online = terlihat dalam 75 detik terakhir (klien mengirim ping tiap ±30 detik).
@@ -7903,6 +7913,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
      * Query: `limit` (bawaan 100, maksimal 200).
      */
     if (path === "/leaderboard/level" && method === "GET") {
+      await segarkanTagClan().catch(() => {});
       const batas = Math.max(1, Math.min(Math.floor(Number(q.get("limit")) || 100), 100));
       const kunci = `lv:${batas}`;
       const cached = cacheLevel.get(kunci);
@@ -7955,6 +7966,7 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
           admin_tag_style: String(u.admin_tag_style ?? ""),
           dev_tag_style: String(u.dev_tag_style ?? ""),
           avatar_frame: String(u.avatar_frame ?? ""),
+          ...badgeClanDari(r.user_id),
         });
         if (entries.length >= batas) break;
       }

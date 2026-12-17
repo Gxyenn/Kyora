@@ -105,18 +105,18 @@ import kotlin.math.sin
 private const val TAU_CLAN = (PI * 2.0).toFloat()
 
 internal fun warnaRarity(rarity: String): Color = when (rarity) {
-    "R" -> Color(0xFF38BDF8)
-    "E" -> Color(0xFFA855F7)
-    "L" -> KyoraGold
-    "M" -> Color(0xFFF43F5E)
-    else -> Color(0xFF94A3B8)
+    "R" -> Color(0xFF4ADE80)
+    "E" -> Color(0xFFB06BFF)
+    "L" -> Color(0xFFFFC53D)
+    "M" -> Color(0xFFFF4D6D)
+    else -> Color(0xFF9CA3C7)
 }
 
 internal fun labelRarity(rarity: String): String = when (rarity) {
-    "C" -> "Common"
-    "R" -> "Rare"
-    "E" -> "Epic"
-    "L" -> "Legendary"
+    "C" -> "Basic"
+    "R" -> "Langka"
+    "E" -> "Epik"
+    "L" -> "Legendaris"
     "M" -> "Mythic"
     else -> rarity
 }
@@ -140,26 +140,18 @@ internal fun labelTier(tier: String): String = when (tier) {
 /** Bentuk emblem badge clan sesuai tier level atau emblem gacha. */
 @Composable
 internal fun BentukBadgeClan(tier: String, warna: Color, ukuran: Dp = 56.dp) {
-    if (tier == "bulat") {
-        Box(
-            Modifier.size(ukuran).clip(CircleShape).background(warna.copy(alpha = 0.20f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(ukuran * 0.62f).clip(CircleShape).background(warna))
-        }
-    } else {
-        val ikon = when (tier) {
-            "perisai" -> ClanIcons.BadgePerisai
-            "bintang" -> ClanIcons.BadgeBintang
-            "kristal" -> ClanIcons.BadgeKristal
-            else -> ClanIcons.BadgeMahkota
-        }
-        Box(
-            Modifier.size(ukuran).clip(RoundedCornerShape(ukuran * 0.26f)).background(warna.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(ikon, contentDescription = labelTier(tier), tint = warna, modifier = Modifier.size(ukuran * 0.62f))
-        }
+    Box(
+        Modifier
+            .size(ukuran)
+            .clip(RoundedCornerShape(ukuran * 0.28f))
+            .background(warna.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        GambarEmblemMedali(
+            emblem = tier,
+            warna = warna,
+            ukuran = ukuran * 0.72f,
+        )
     }
 }
 
@@ -501,7 +493,6 @@ internal fun ClanGachaTab(
                         "semua" to "Semua (${dimilikiSemua.size})",
                         "emblem" to "Emblem (${dimilikiSemua.count { it.kind == "emblem" }})",
                         "warna" to "Warna (${dimilikiSemua.count { it.kind == "warna" }})",
-                        "tier" to "Tier Level",
                     ).forEach { (kode, label) ->
                         ChipPilih(label, filterKoleksi == kode) { filterKoleksi = kode }
                     }
@@ -587,6 +578,7 @@ internal fun ClanGachaTab(
                                     KartuKoleksiClan(
                                         item = item,
                                         tagClan = clan.tag,
+                                        tierLevel = tierDariLevel(clan.level),
                                         hexAktif = hexAktif,
                                         bentukAktif = bentukAktif,
                                         canManage = canManage,
@@ -609,6 +601,7 @@ internal fun ClanGachaTab(
         DaftarHadiahClanDialog(
             info = g,
             tagClan = clan.tag,
+            tierLevel = tierDariLevel(clan.level),
             hexAktif = hexAktif,
             bentukAktif = bentukAktif,
             onTutup = { bukaHadiah = false },
@@ -1168,6 +1161,7 @@ private fun VisualItemGachaClan(
 private fun KartuKoleksiClan(
     item: ClanGachaItem,
     tagClan: String,
+    tierLevel: String,
     hexAktif: String,
     bentukAktif: String,
     canManage: Boolean,
@@ -1205,7 +1199,7 @@ private fun KartuKoleksiClan(
         LencanaClanChip(
             LencanaClan(
                 tag = tagClan,
-                tier = emblemPreview,
+                tier = tierLevel,
                 warnaHex = hexPreview,
                 emblem = emblemPreview,
             ),
@@ -1388,6 +1382,7 @@ private fun TombolPopupClan(label: String, warnaAksen: Color, onClick: () -> Uni
 private fun DaftarHadiahClanDialog(
     info: ClanGachaInfo,
     tagClan: String,
+    tierLevel: String,
     hexAktif: String,
     bentukAktif: String,
     onTutup: () -> Unit,
@@ -1534,7 +1529,7 @@ private fun DaftarHadiahClanDialog(
                 LencanaClanChip(
                     LencanaClan(
                         tag = tagClan,
-                        tier = emblemPreview,
+                        tier = tierLevel,
                         warnaHex = hexPreview,
                         emblem = emblemPreview,
                     ),

@@ -152,12 +152,14 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
         filter += `&or=(created_at.lt.${enc(cursor.t)},and(created_at.eq.${enc(cursor.t)},id.lt.${enc(cursor.id)}))`;
       }
 
+      const sortCustom = sort === "level" || sort === "members";
+      const fetchLimit = sortCustom ? 200 : limit + 1;
       const urutan = sort === "name" ? "name.asc,id.asc" : "created_at.desc,id.desc";
       const list = await deps.rows(
-        `clans?select=*&${filter}&order=${urutan}&limit=${limit + 1}`,
+        `clans?select=*&${filter}&order=${urutan}&limit=${fetchLimit}`,
       );
-      const hasMore = list.length > limit;
-      const slice = hasMore ? list.slice(0, limit) : list;
+      const hasMore = !sortCustom && list.length > limit;
+      const slice = sortCustom ? list : (hasMore ? list.slice(0, limit) : list);
       // deno-lint-ignore no-explicit-any
       const ids = slice.map((c: any) => String(c.id));
       const [counts, progRows, equippedMap] = await Promise.all([
@@ -170,7 +172,12 @@ export const penanganClan: PenanganRute = async (k: KonteksClan) => {
       // deno-lint-ignore no-explicit-any
       const progMap = new Map((progRows as any[]).map((p) => [String(p.clan_id), p]));
       // deno-lint-ignore no-explicit-any
-      const items = slice.map((c: any) => bentukClan(c, counts.get(String(c.id)) ?? 0, progMap.get(String(c.id)), equippedMap.get(String(c.id))));
+      let items = slice.map((c: any) => bentukClan(c, counts.get(String(c.id)) ?? 0, progMap.get(String(c.id)), equippedMap.get(String(c.id))));
+      if (sort === "level") {
+        items = items.sort((a, b) => (b.level - a.level) || (b.total_xp - a.total_xp) || a.name.localeCompare(b.name)).slice(0, limit);
+      } else if (sort === "members") {
+        items = items.sort((a, b) => (b.member_count - a.member_count) || (b.level - a.level) || a.name.localeCompare(b.name)).slice(0, limit);
+      }
       const last = slice.at(-1);
       const next_cursor = hasMore && last ? encodeCursor(String(last.created_at), String(last.id)) : null;
 

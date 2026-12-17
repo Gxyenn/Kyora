@@ -1,5 +1,6 @@
 package com.kyora.app.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,8 +19,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -26,19 +38,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.kyora.app.data.ClanSummary
+import com.kyora.app.data.LencanaClan
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Warna identitas clan: tetap untuk ID yang sama, supaya tiap clan punya ciri sendiri. */
 @Composable
 internal fun warnaClan(id: String): Color {
-    val palet = listOf(KyoraPrimary, Color(0xFF38BDF8), Color(0xFF2DD4BF), KyoraGold, Color(0xFFFF6B9D))
+    val palet = listOf(KyoraPrimary, Color(0xFF38BDF8), Color(0xFF14B8A6), KyoraGold, Color(0xFFF43F5E))
     return palet[Math.floorMod(id.hashCode(), palet.size)]
 }
 
@@ -74,7 +89,22 @@ internal fun tierDariLevel(level: Int): String = when {
     else -> "bulat"
 }
 
-/** Lambang clan: memakai emblem gacha terpasang atau bentuk badge sesuai tier level clan. */
+internal fun namaTingkatLevelClan(level: Int): String = when {
+    level >= 50 -> "Imperial"
+    level >= 35 -> "Mahkota"
+    level >= 20 -> "Kristal"
+    level >= 10 -> "Perisai"
+    else -> "Dasar"
+}
+
+private fun campurWarnaBadge(a: Color, b: Color, t: Float): Color = Color(
+    red = (a.red + (b.red - a.red) * t).coerceIn(0f, 1f),
+    green = (a.green + (b.green - a.green) * t).coerceIn(0f, 1f),
+    blue = (a.blue + (b.blue - a.blue) * t).coerceIn(0f, 1f),
+    alpha = 1f,
+)
+
+/** Lambang clan mandiri (dipakai untuk pratinjau ikon tunggal). */
 @Composable
 internal fun EmblemClan(
     logoUrl: String,
@@ -84,22 +114,496 @@ internal fun EmblemClan(
     tier: String = "",
     level: Int = 1,
 ) {
-    val bentuk = RoundedCornerShape(ukuran * 0.28f)
     val bentukAktif = tier.ifBlank { tierDariLevel(level) }
     Box(
         Modifier
             .size(ukuran)
-            .clip(bentuk)
-            .background(warna.copy(alpha = 0.28f)),
+            .clip(RoundedCornerShape(ukuran * 0.32f))
+            .background(warna.copy(alpha = 0.22f)),
         contentAlignment = Alignment.Center,
     ) {
-        BentukBadgeClan(bentukAktif, warna, ukuran * 0.72f)
+        GambarEmblemMedali(bentukAktif, warna, ukuran * 0.74f)
     }
 }
 
 /**
- * Banner Clan ringkas: sampul (bila ada), lambang, nama, level, dan jumlah anggota.
- * Tidak menampilkan XP mentah; progres level tetap dihitung di backend.
+ * Gambar vektor emblem di dalam medali clan: mendukung seluruh emblem gacha baru
+ * (`naga`, `pedang`, `roh`, `salib`, `api`, `bulan`, `sayap`, `kristal`, `mahkota`, `bintang`, `perisai`, `bulat`).
+ */
+@Composable
+internal fun GambarEmblemMedali(
+    emblem: String,
+    warna: Color,
+    ukuran: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val terang = campurWarnaBadge(warna, Color.White, 0.45f)
+    val emas = Color(0xFFFFCA45)
+    Canvas(modifier.size(ukuran)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = minOf(w, h) * 0.44f
+
+        when (emblem.lowercase()) {
+            "naga" -> {
+                // Siluet kepala & tanduk naga menyala
+                val p = Path().apply {
+                    moveTo(cx - r * 0.78f, cy + r * 0.68f)
+                    cubicTo(cx - r * 0.85f, cy - r * 0.15f, cx - r * 0.35f, cy - r * 0.85f, cx + r * 0.28f, cy - r * 0.92f)
+                    lineTo(cx + r * 0.05f, cy - r * 0.48f)
+                    lineTo(cx + r * 0.72f, cy - r * 0.55f)
+                    lineTo(cx + r * 0.38f, cy - r * 0.18f)
+                    lineTo(cx + r * 0.92f, cy + r * 0.05f)
+                    lineTo(cx + r * 0.32f, cy + r * 0.34f)
+                    lineTo(cx + r * 0.62f, cy + r * 0.48f)
+                    cubicTo(cx + r * 0.15f, cy + r * 0.82f, cx - r * 0.38f, cy + r * 0.88f, cx - r * 0.78f, cy + r * 0.68f)
+                    close()
+                }
+                drawPath(p, Brush.linearGradient(listOf(terang, warna, campurWarnaBadge(warna, Color.Black, 0.35f))))
+                drawCircle(Color.White, radius = r * 0.11f, center = Offset(cx + r * 0.16f, cy - r * 0.14f))
+            }
+            "pedang" -> {
+                // Perisai emas/warna dengan siluet pedang cahaya di tengah
+                val perisai = Path().apply {
+                    moveTo(cx, cy - r * 0.90f)
+                    lineTo(cx + r * 0.76f, cy - r * 0.54f)
+                    lineTo(cx + r * 0.66f, cy + r * 0.22f)
+                    lineTo(cx, cy + r * 0.92f)
+                    lineTo(cx - r * 0.66f, cy + r * 0.22f)
+                    lineTo(cx - r * 0.76f, cy - r * 0.54f)
+                    close()
+                }
+                drawPath(perisai, Brush.verticalGradient(listOf(terang, warna)))
+                drawLine(Color.White, Offset(cx, cy - r * 0.62f), Offset(cx, cy + r * 0.58f), strokeWidth = r * 0.20f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(cx - r * 0.38f, cy - r * 0.14f), Offset(cx + r * 0.38f, cy - r * 0.14f), strokeWidth = r * 0.18f, cap = StrokeCap.Round)
+            }
+            "roh" -> {
+                // Roh/slime imut berkilau dengan mata bercahaya (seperti SNAP / SOL / NATE)
+                val badan = Path().apply {
+                    moveTo(cx, cy - r * 0.82f)
+                    cubicTo(cx + r * 0.75f, cy - r * 0.62f, cx + r * 0.95f, cy + r * 0.08f, cx + r * 0.78f, cy + r * 0.60f)
+                    cubicTo(cx + r * 0.52f, cy + r * 0.88f, cx - r * 0.52f, cy + r * 0.88f, cx - r * 0.78f, cy + r * 0.60f)
+                    cubicTo(cx - r * 0.95f, cy + r * 0.08f, cx - r * 0.75f, cy - r * 0.62f, cx, cy - r * 0.82f)
+                    close()
+                }
+                drawPath(badan, Brush.radialGradient(listOf(terang, warna), center = Offset(cx - r * 0.2f, cy - r * 0.2f), radius = r * 1.2f))
+                drawCircle(Color(0xFF161326), radius = r * 0.13f, center = Offset(cx - r * 0.28f, cy + r * 0.08f))
+                drawCircle(Color(0xFF161326), radius = r * 0.13f, center = Offset(cx + r * 0.28f, cy + r * 0.08f))
+                drawCircle(Color.White, radius = r * 0.05f, center = Offset(cx - r * 0.31f, cy + r * 0.04f))
+                drawCircle(Color.White, radius = r * 0.05f, center = Offset(cx + r * 0.25f, cy + r * 0.04f))
+            }
+            "salib" -> {
+                // Salib kaisar + mahkota emas kecil (seperti WIBU / SKYY)
+                drawCircle(warna.copy(alpha = 0.38f), radius = r * 0.86f, center = Offset(cx, cy))
+                drawLine(emas, Offset(cx, cy - r * 0.55f), Offset(cx, cy + r * 0.68f), strokeWidth = r * 0.22f, cap = StrokeCap.Round)
+                drawLine(emas, Offset(cx - r * 0.48f, cy - r * 0.05f), Offset(cx + r * 0.48f, cy - r * 0.05f), strokeWidth = r * 0.22f, cap = StrokeCap.Round)
+                val m = Path().apply {
+                    moveTo(cx - r * 0.42f, cy - r * 0.48f)
+                    lineTo(cx - r * 0.32f, cy - r * 0.82f)
+                    lineTo(cx, cy - r * 0.62f)
+                    lineTo(cx + r * 0.32f, cy - r * 0.82f)
+                    lineTo(cx + r * 0.42f, cy - r * 0.48f)
+                    close()
+                }
+                drawPath(m, Color.White)
+            }
+            "api" -> {
+                // Lidah api phoenix berlapis
+                val luar = Path().apply {
+                    moveTo(cx, cy - r * 0.95f)
+                    cubicTo(cx + r * 0.72f, cy - r * 0.32f, cx + r * 0.86f, cy + r * 0.45f, cx, cy + r * 0.92f)
+                    cubicTo(cx - r * 0.86f, cy + r * 0.45f, cx - r * 0.72f, cy - r * 0.32f, cx, cy - r * 0.95f)
+                    close()
+                }
+                drawPath(luar, Brush.verticalGradient(listOf(terang, warna)))
+                val inti = Path().apply {
+                    moveTo(cx, cy - r * 0.36f)
+                    cubicTo(cx + r * 0.38f, cy + r * 0.05f, cx + r * 0.36f, cy + r * 0.55f, cx, cy + r * 0.82f)
+                    cubicTo(cx - r * 0.36f, cy + r * 0.55f, cx - r * 0.38f, cy + r * 0.05f, cx, cy - r * 0.36f)
+                    close()
+                }
+                drawPath(inti, Color.White.copy(alpha = 0.85f))
+            }
+            "bulan" -> {
+                // Bulan sabit mistis + bintang empat sudut
+                val sabit = Path().apply {
+                    addOval(Rect(cx - r * 0.82f, cy - r * 0.82f, cx + r * 0.82f, cy + r * 0.82f))
+                }
+                val potong = Path().apply {
+                    addOval(Rect(cx - r * 0.32f, cy - r * 0.95f, cx + r * 1.05f, cy + r * 0.55f))
+                }
+                val hasil = Path().apply { op(sabit, potong, androidx.compose.ui.graphics.PathOperation.Difference) }
+                drawPath(hasil, Brush.linearGradient(listOf(terang, warna)))
+                gambarKilauEmpat(Offset(cx + r * 0.34f, cy - r * 0.22f), r * 0.34f, Color.White)
+            }
+            "sayap" -> {
+                // Sepasang sayap valkyrie
+                for (arah in listOf(-1f, 1f)) {
+                    val s = Path().apply {
+                        moveTo(cx, cy + r * 0.45f)
+                        cubicTo(cx + arah * r * 0.25f, cy - r * 0.25f, cx + arah * r * 0.65f, cy - r * 0.78f, cx + arah * r * 0.95f, cy - r * 0.68f)
+                        lineTo(cx + arah * r * 0.68f, cy - r * 0.18f)
+                        lineTo(cx + arah * r * 0.88f, cy + r * 0.02f)
+                        lineTo(cx + arah * r * 0.52f, cy + r * 0.26f)
+                        cubicTo(cx + arah * r * 0.42f, cy + r * 0.58f, cx + arah * r * 0.18f, cy + r * 0.68f, cx, cy + r * 0.45f)
+                        close()
+                    }
+                    drawPath(s, Brush.verticalGradient(listOf(Color.White, terang, warna)))
+                }
+            }
+            "kristal" -> {
+                val p = Path().apply {
+                    moveTo(cx, cy - r * 0.95f)
+                    lineTo(cx + r * 0.72f, cy)
+                    lineTo(cx, cy + r * 0.95f)
+                    lineTo(cx - r * 0.72f, cy)
+                    close()
+                }
+                drawPath(p, Brush.verticalGradient(listOf(Color.White, terang, warna)))
+                drawCircle(Color.White.copy(alpha = 0.75f), radius = r * 0.20f, center = Offset(cx, cy))
+            }
+            "mahkota" -> {
+                val p = Path().apply {
+                    moveTo(cx - r * 0.80f, cy + r * 0.58f)
+                    lineTo(cx - r * 0.86f, cy - r * 0.34f)
+                    lineTo(cx - r * 0.32f, cy + r * 0.12f)
+                    lineTo(cx, cy - r * 0.68f)
+                    lineTo(cx + r * 0.32f, cy + r * 0.12f)
+                    lineTo(cx + r * 0.86f, cy - r * 0.34f)
+                    lineTo(cx + r * 0.80f, cy + r * 0.58f)
+                    close()
+                }
+                drawPath(p, Brush.verticalGradient(listOf(Color.White, emas, warna)))
+            }
+            "bintang" -> {
+                val p = Path().apply {
+                    for (i in 0 until 10) {
+                        val rad = if (i % 2 == 0) r * 0.92f else r * 0.42f
+                        val a = (i * PI / 5.0 - PI / 2.0).toFloat()
+                        val px = cx + cos(a) * rad
+                        val py = cy + sin(a) * rad
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                drawPath(p, Brush.verticalGradient(listOf(Color.White, terang, warna)))
+            }
+            "perisai" -> {
+                val p = Path().apply {
+                    moveTo(cx, cy - r * 0.90f)
+                    lineTo(cx + r * 0.76f, cy - r * 0.54f)
+                    lineTo(cx + r * 0.66f, cy + r * 0.24f)
+                    lineTo(cx, cy + r * 0.92f)
+                    lineTo(cx - r * 0.66f, cy + r * 0.24f)
+                    lineTo(cx - r * 0.76f, cy - r * 0.54f)
+                    close()
+                }
+                drawPath(p, Brush.verticalGradient(listOf(terang, warna)))
+                gambarKilauEmpat(Offset(cx, cy - r * 0.04f), r * 0.38f, Color.White)
+            }
+            else -> {
+                drawCircle(Brush.radialGradient(listOf(Color.White, terang, warna)), radius = r * 0.76f, center = Offset(cx, cy))
+            }
+        }
+    }
+}
+
+private fun DrawScope.gambarKilauEmpat(pusat: Offset, jari: Float, warna: Color) {
+    if (jari <= 0f) return
+    val tipis = jari * 0.24f
+    val p = Path().apply {
+        moveTo(pusat.x, pusat.y - jari)
+        lineTo(pusat.x + tipis, pusat.y - tipis)
+        lineTo(pusat.x + jari, pusat.y)
+        lineTo(pusat.x + tipis, pusat.y + tipis)
+        lineTo(pusat.x, pusat.y + jari)
+        lineTo(pusat.x - tipis, pusat.y + tipis)
+        lineTo(pusat.x - jari, pusat.y)
+        lineTo(pusat.x - tipis, pusat.y - tipis)
+        close()
+    }
+    drawPath(p, warna)
+}
+
+/**
+ * **Badge Clan Lengkung** (medali bundar berlapis + mahkota/sayap sesuai tier level + pita
+ * lengkung meruncing berwarna gacha dengan kilau & teks TAG tebal).
+ *
+ * Dipakai seragam di chat, komentar, profil, daftar anggota, Cari Clan, Leaderboard Clan,
+ * preview Explore, dan Gacha Clan.
+ */
+@Composable
+fun LencanaClanBadge(
+    tag: String,
+    tier: String = "bulat",
+    warnaHex: String = "",
+    emblem: String = "",
+    tinggi: Dp = 24.dp,
+    modifier: Modifier = Modifier,
+) {
+    val teksTag = tag.trim().uppercase().ifBlank { "CLAN" }.take(6)
+    val warnaDasar = parseWarnaHex(warnaHex, KyoraPrimary)
+    val warnaTerang = campurWarnaBadge(warnaDasar, Color.White, 0.34f)
+    val warnaGelap = campurWarnaBadge(warnaDasar, Color.Black, 0.28f)
+    val tingkat = when (tier.lowercase()) {
+        "mahkota", "imperial" -> 4
+        "kristal" -> 3
+        "bintang" -> 2
+        "perisai" -> 1
+        else -> 0
+    }
+    val emblemAktif = emblem.ifBlank { tier.ifBlank { "bulat" } }
+    val adaSayapKiri = tingkat >= 4
+    val adaMahkota = tingkat >= 2
+    val adaPermataUjung = tingkat >= 3
+
+    val ekstraKiri = if (adaSayapKiri) tinggi * 0.22f else 0.dp
+    val diameterMedali = tinggi * 0.80f
+    // Lebar pita menyesuaikan panjang huruf TAG supaya selalu proporsional & tidak terpotong.
+    val lebarTeksPerkiraan = tinggi * (0.36f * teksTag.length.coerceAtLeast(3))
+    val lebarTotal = ekstraKiri + diameterMedali + lebarTeksPerkiraan + tinggi * 0.62f
+    val ukuranFont = (tinggi.value * 0.37f).coerceAtLeast(8.5f).sp
+
+    Box(
+        modifier = modifier.width(lebarTotal).height(tinggi),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            val h = size.height
+            val w = size.width
+            val kiriSayapPx = ekstraKiri.toPx()
+            val medaliR = (diameterMedali.toPx()) / 2f
+            val cx = kiriSayapPx + medaliR
+            val cy = h * 0.54f
+
+            val emasTerang = Color(0xFFFFE07D)
+            val emasUtama = Color(0xFFF5B301)
+            val emasTua = Color(0xFFB4690E)
+            val perakTerang = Color(0xFFF1F5F9)
+            val perakTua = Color(0xFF94A3B8)
+
+            // 1) Duri sayap emas melengkung di sisi kiri medali (khusus tier tertinggi / Imperial-Mahkota).
+            if (adaSayapKiri) {
+                val sudutSayap = listOf(-0.62f, 0f, 0.62f)
+                sudutSayap.forEachIndexed { idx, s ->
+                    val panjang = medaliR * (if (idx == 1) 1.48f else 1.32f)
+                    val arah = PI.toFloat() + s
+                    val ujungX = cx + cos(arah) * panjang
+                    val ujungY = cy + sin(arah) * (panjang * 0.78f)
+                    val p = Path().apply {
+                        moveTo(cx - medaliR * 0.72f, cy + s * medaliR * 0.55f - medaliR * 0.22f)
+                        quadraticBezierTo(
+                            cx - medaliR * 1.12f,
+                            ujungY - medaliR * 0.14f,
+                            ujungX,
+                            ujungY,
+                        )
+                        quadraticBezierTo(
+                            cx - medaliR * 1.02f,
+                            ujungY + medaliR * 0.18f,
+                            cx - medaliR * 0.68f,
+                            cy + s * medaliR * 0.55f + medaliR * 0.22f,
+                        )
+                        close()
+                    }
+                    drawPath(p, Brush.horizontalGradient(listOf(emasTerang, emasUtama, emasTua)))
+                }
+            }
+
+            // 2) Pita lengkung meruncing di kanan medali.
+            val pitaTinggi = h * 0.58f
+            val atasY = cy - pitaTinggi / 2f
+            val bawahY = cy + pitaTinggi / 2f
+            val panahLebar = pitaTinggi * 0.44f
+            val kananUjung = w - h * 0.04f
+            val bahuKanan = kananUjung - panahLebar
+            val lengkungDalam = pitaTinggi * 0.05f
+
+            val pitaPath = Path().apply {
+                moveTo(cx, atasY)
+                quadraticBezierTo((cx + bahuKanan) * 0.5f, atasY + lengkungDalam, bahuKanan, atasY)
+                lineTo(kananUjung, cy)
+                lineTo(bahuKanan, bawahY)
+                quadraticBezierTo((cx + bahuKanan) * 0.5f, bawahY - lengkungDalam, cx, bawahY)
+                close()
+            }
+
+            drawPath(
+                pitaPath,
+                Brush.horizontalGradient(
+                    listOf(warnaGelap, warnaDasar, warnaTerang),
+                    startX = cx,
+                    endX = kananUjung,
+                ),
+            )
+            // Kilau kaca halus di paruh atas pita.
+            val kilauAtas = Path().apply {
+                moveTo(cx, atasY)
+                quadraticBezierTo((cx + bahuKanan) * 0.5f, atasY + lengkungDalam, bahuKanan, atasY)
+                lineTo((bahuKanan + kananUjung) * 0.5f, (atasY + cy) * 0.5f)
+                lineTo(cx, cy - pitaTinggi * 0.04f)
+                close()
+            }
+            drawPath(kilauAtas, Color.White.copy(alpha = 0.16f))
+
+            val warnaGarisPita = when {
+                tingkat >= 4 -> Brush.horizontalGradient(listOf(emasUtama, Color.White.copy(alpha = 0.85f), emasTerang))
+                tingkat >= 2 -> Brush.horizontalGradient(listOf(perakTerang, Color.White, warnaTerang))
+                else -> Brush.horizontalGradient(listOf(warnaTerang, Color.White.copy(alpha = 0.75f)))
+            }
+            drawPath(
+                pitaPath,
+                warnaGarisPita,
+                style = Stroke(width = (h * 0.042f).coerceAtLeast(1f), join = StrokeJoin.Round),
+            )
+
+            // Permata ketupat kecil di ujung kanan panah pita (tier Kristal/Mahkota).
+            if (adaPermataUjung) {
+                val permataPusat = Offset(kananUjung - panahLebar * 0.62f, cy)
+                val rPermata = pitaTinggi * 0.15f
+                val ketupat = Path().apply {
+                    moveTo(permataPusat.x, permataPusat.y - rPermata)
+                    lineTo(permataPusat.x + rPermata, permataPusat.y)
+                    lineTo(permataPusat.x, permataPusat.y + rPermata)
+                    lineTo(permataPusat.x - rPermata, permataPusat.y)
+                    close()
+                }
+                drawPath(ketupat, emasTerang)
+            }
+
+            // Kilau bintang 4 sudut di kiri-atas teks TAG & tepi bawah pita (persis referensi foto).
+            gambarKilauEmpat(
+                Offset(cx + medaliR * 1.18f, atasY + pitaTinggi * 0.25f),
+                pitaTinggi * 0.16f,
+                Color.White.copy(alpha = 0.92f),
+            )
+            if (tingkat >= 1) {
+                gambarKilauEmpat(
+                    Offset((cx + medaliR + bahuKanan) * 0.54f, bawahY - pitaTinggi * 0.04f),
+                    pitaTinggi * 0.13f,
+                    Color.White.copy(alpha = 0.85f),
+                )
+            }
+
+            // 3) Mahkota 3 puncak bertengger di puncak medali (tier Bintang ke atas).
+            if (adaMahkota) {
+                val lebarM = medaliR * 0.82f
+                val dasarMY = cy - medaliR * 0.82f
+                val puncakMY = cy - medaliR * 1.34f
+                val mahkotaPath = Path().apply {
+                    moveTo(cx - lebarM * 0.78f, dasarMY)
+                    lineTo(cx - lebarM * 0.92f, puncakMY + (dasarMY - puncakMY) * 0.26f)
+                    lineTo(cx - lebarM * 0.34f, dasarMY - (dasarMY - puncakMY) * 0.32f)
+                    lineTo(cx, puncakMY)
+                    lineTo(cx + lebarM * 0.34f, dasarMY - (dasarMY - puncakMY) * 0.32f)
+                    lineTo(cx + lebarM * 0.92f, puncakMY + (dasarMY - puncakMY) * 0.26f)
+                    lineTo(cx + lebarM * 0.78f, dasarMY)
+                    close()
+                }
+                val brushMahkota = if (tingkat >= 3) {
+                    Brush.verticalGradient(listOf(emasTerang, emasUtama, emasTua), startY = puncakMY, endY = dasarMY)
+                } else {
+                    Brush.verticalGradient(listOf(Color.White, perakTerang, perakTua), startY = puncakMY, endY = dasarMY)
+                }
+                drawPath(mahkotaPath, brushMahkota)
+            }
+
+            // 4) Lingkaran Medali di depan sisi kiri pita (menciptakan potongan lengkung yang mulus).
+            drawCircle(Color(0xAA07060E), radius = medaliR * 1.06f, center = Offset(cx, cy))
+            val cincinBrush = when {
+                tingkat >= 3 -> Brush.linearGradient(
+                    listOf(emasTerang, emasUtama, emasTua, emasTerang),
+                    start = Offset(cx - medaliR, cy - medaliR),
+                    end = Offset(cx + medaliR, cy + medaliR),
+                )
+                tingkat >= 1 -> Brush.linearGradient(
+                    listOf(Color.White, warnaTerang, perakTua),
+                    start = Offset(cx - medaliR, cy - medaliR),
+                    end = Offset(cx + medaliR, cy + medaliR),
+                )
+                else -> Brush.linearGradient(
+                    listOf(warnaTerang, warnaDasar),
+                    start = Offset(cx - medaliR, cy - medaliR),
+                    end = Offset(cx + medaliR, cy + medaliR),
+                )
+            }
+            drawCircle(cincinBrush, radius = medaliR, center = Offset(cx, cy))
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(campurWarnaBadge(warnaDasar, Color(0xFF1A162D), 0.58f), Color(0xFF120F20)),
+                    center = Offset(cx, cy),
+                    radius = medaliR * 0.86f,
+                ),
+                radius = medaliR * 0.83f,
+                center = Offset(cx, cy),
+            )
+        }
+
+        // Ikon Emblem tepat di pusat lingkaran medali.
+        Box(
+            modifier = Modifier
+                .offset(x = ekstraKiri, y = tinggi * 0.04f)
+                .size(diameterMedali),
+            contentAlignment = Alignment.Center,
+        ) {
+            GambarEmblemMedali(
+                emblem = emblemAktif,
+                warna = campurWarnaBadge(warnaDasar, Color.White, 0.18f),
+                ukuran = diameterMedali * 0.66f,
+            )
+        }
+
+        // Teks TAG tebal putih di tengah area pita lengkung.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = tinggi * 0.04f)
+                .padding(
+                    start = ekstraKiri + diameterMedali + tinggi * 0.06f,
+                    end = tinggi * (if (adaPermataUjung) 0.34f else 0.24f),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = teksTag,
+                color = Color.White,
+                fontSize = ukuranFont,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = Color(0xBF080612),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 3f,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * Badge clan kompak untuk baris nama pengguna (chat, komentar, profil, leaderboard, anggota).
+ * Otomatis menyesuaikan tinggi dengan [fontSize] dan memakai [LencanaClanBadge] lengkung yang sama.
+ */
+@Composable
+fun LencanaClanChip(lencana: LencanaClan, fontSize: Float = 9.5f) {
+    val tinggi = (fontSize * 2.35f).coerceIn(20f, 36f).dp
+    LencanaClanBadge(
+        tag = lencana.tag,
+        tier = lencana.tier.ifBlank { "bulat" },
+        warnaHex = lencana.warnaHex,
+        emblem = lencana.emblem,
+        tinggi = tinggi,
+    )
+}
+
+/**
+ * Banner Clan ringkas: sampul (bila ada), badge clan lengkung, nama, level, dan jumlah anggota.
  */
 @Composable
 internal fun BannerClanProfil(
@@ -112,6 +616,7 @@ internal fun BannerClanProfil(
 ) {
     val bentuk = RoundedCornerShape(22.dp)
     val aksen = warnaIdentitasClan(clan)
+    val tierLvl = tierDariLevel(level)
     Column(
         modifier
             .fillMaxWidth()
@@ -147,7 +652,13 @@ internal fun BannerClanProfil(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                EmblemClan(clan.logoUrl, clan.tag, aksen, 56.dp, tier = emblemIdentitasClan(clan, tierDariLevel(level)), level = level)
+                LencanaClanBadge(
+                    tag = clan.tag,
+                    tier = tierLvl,
+                    warnaHex = clan.equippedColorHex,
+                    emblem = clan.equippedEmblemIcon,
+                    tinggi = 36.dp,
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -159,7 +670,7 @@ internal fun BannerClanProfil(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "[${clan.tag}] · Level $level · ${clan.memberCount}/${clan.maxMembers} anggota",
+                        "Lv $level · ${namaTingkatLevelClan(level)} · ${clan.memberCount}/${clan.maxMembers} anggota",
                         color = KyoraMutedForeground,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -175,33 +686,5 @@ internal fun BannerClanProfil(
                 Text(keteranganXp, color = KyoraMutedForeground, fontSize = 11.sp)
             }
         }
-    }
-}
-
-/**
- * Badge clan kecil di samping nama (chat, komentar, daftar). Bentuk, warna, dan emblem
- * mengikuti gaya yang dipasang ketua clan, jadi seluruh anggota tampil seragam.
- */
-@Composable
-fun LencanaClanChip(lencana: com.kyora.app.data.LencanaClan, fontSize: Float = 9.5f) {
-    val warna = parseWarnaHex(lencana.warnaHex, KyoraPrimary)
-    val bentuk = lencana.emblem.ifBlank { lencana.tier.ifBlank { "bulat" } }
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(warna.copy(alpha = 0.18f))
-            .padding(start = 4.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BentukBadgeClan(bentuk, warna, (fontSize + 4f).dp)
-        Spacer(Modifier.width(3.dp))
-        Text(
-            lencana.tag.uppercase(),
-            color = warna,
-            fontSize = fontSize.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            softWrap = false,
-        )
     }
 }

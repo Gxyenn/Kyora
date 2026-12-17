@@ -523,7 +523,7 @@ data class LevelLeaderEntry(
             adminTagStyle = o.optString("admin_tag_style"),
             devTagStyle = o.optString("dev_tag_style"),
             avatarFrame = o.optString("avatar_frame"),
-        )
+        ).also { e -> LencanaClanStore.catatDariJson(e.userId, o) }
     }
 }
 
@@ -566,6 +566,6 @@ data class GiveawayLeaderEntry(
             adminTagStyle = o.optString("admin_tag_style"),
             devTagStyle = o.optString("dev_tag_style"),
             avatarFrame = o.optString("avatar_frame"),
-        )
+        ).also { e -> LencanaClanStore.catatDariJson(e.userId, o) }
     }
 }

@@ -234,6 +234,8 @@ internal class BarisPapan(
     val bingkai: String? = null,
     /** Warna centang di samping nama; `null` = tanpa centang. */
     val centang: Color? = null,
+    /** Badge clan lengkung (khusus halaman podium Clan). */
+    val lencanaClan: com.kyora.app.data.LencanaClan? = null,
 )
 
 internal val EMAS = Color(0xFFFFC53D)
@@ -261,34 +263,38 @@ private val KILAU_BINTANG = listOf(
     floatArrayOf(0.84f, 0.62f, 0.9f),
 )
 
-/** Kode tab/halaman banner: sama dengan kode tab di [LeaderboardScreen] (1 = Level, 2 = Giveaway). */
+/** Kode tab/halaman banner: sama dengan kode tab di [LeaderboardScreen] (1 = Level, 2 = Giveaway, 3 = Clan). */
 private const val TAB_LEVEL = 1
 private const val TAB_GIVEAWAY = 2
+private const val TAB_CLAN = 3
 
 /** Warna aksen banner per tab. */
-private fun aksenTab(tab: Int): Color = if (tab == TAB_GIVEAWAY) WARNA_GIVEAWAY else KyoraPrimary
+private fun aksenTab(tab: Int): Color = when (tab) {
+    TAB_GIVEAWAY -> WARNA_GIVEAWAY
+    TAB_CLAN -> BIRU_MENU
+    else -> KyoraPrimary
+}
 
 /**
  * Banner Leaderboard di Explore: **podium tiga teratas** (1-2-3) dengan efek hidup.
  *
- * Isinya **dua halaman**: **Giveaway** (pertama) lalu **Level** (kedua), dengan tab Giveaway/Level
- * di dalam banner. Banner berpindah sendiri dari Giveaway ke Level tiap beberapa detik (lalu
- * kembali), bisa juga digeser manual atau dipilih lewat tab. Banner baru digambar setelah kedua
- * daftar selesai dimuat, jadi tidak ada halaman kosong yang sempat tampil lalu bergeser sendiri.
- * Mengetuk banner membuka Leaderboard di tab yang sedang terlihat.
+ * Isinya **tiga halaman**: **Giveaway**, **Level**, dan **Clan**.
  */
 @Composable
 private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
     val repo = KyoraApplication.repo
-    // Data terakhir yang sudah dimuat dipakai langsung (tanpa "Memuat…"); server hanya ditanya
-    // lagi bila cache-nya sudah kedaluwarsa.
+    val clanApi = remember { com.kyora.app.data.ClanApi(repo.cloud) }
     var giveaway by remember { mutableStateOf(repo.giveawayTersimpan()) }
     var level by remember { mutableStateOf(repo.levelTersimpan(10)) }
+    var clan by remember { mutableStateOf<List<com.kyora.app.data.ClanLeaderboardItem>?>(null) }
     LaunchedEffect(Unit) {
         repo.leaderboardGiveaway().onSuccess { giveaway = it }.onFailure { if (giveaway == null) giveaway = emptyList() }
     }
     LaunchedEffect(Unit) {
         repo.leaderboardLevel(10).onSuccess { level = it }.onFailure { if (level == null) level = emptyList() }
+    }
+    LaunchedEffect(Unit) {
+        clanApi.getLeaderboard("xp", "all").onSuccess { clan = it }.onFailure { if (clan == null) clan = emptyList() }
     }
 
     val dGiveaway = giveaway
@@ -297,7 +303,7 @@ private fun BannerLeaderboard(onBuka: (Int) -> Unit) {
         BannerKerangka(tab = TAB_GIVEAWAY, onKlik = {}, onPilihTab = null) { PodiumHalaman(null, kosong = "") }
         return
     }
-    BannerIsi(dGiveaway, dLevel, onBuka)
+    BannerIsi(dGiveaway, dLevel, clan.orEmpty(), onBuka)
 }
 
 /**
@@ -406,12 +412,12 @@ private fun BannerKerangka(
             )
         }
         Spacer(Modifier.height(8.dp))
-        // Tab di dalam banner: Giveaway | Level. Warna chip aktif mengikuti aksen tab-nya.
+        // Tab di dalam banner: Giveaway | Level | Clan. Warna chip aktif mengikuti aksen tab-nya.
         Row(
             Modifier.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf(TAB_GIVEAWAY to "GIVEAWAY", TAB_LEVEL to "LEVEL").forEach { (nomor, label) ->
+            listOf(TAB_GIVEAWAY to "GIVEAWAY", TAB_LEVEL to "LEVEL", TAB_CLAN to "CLAN").forEach { (nomor, label) ->
                 val aktif = tab == nomor
                 val warna = aksenTab(nomor)
                 Text(
@@ -438,10 +444,11 @@ private fun BannerKerangka(
 private fun BannerIsi(
     giveaway: List<GiveawayLeaderEntry>,
     level: List<LevelLeaderEntry>,
+    clan: List<com.kyora.app.data.ClanLeaderboardItem>,
     onBuka: (Int) -> Unit,
 ) {
-    // Urutan halaman: Giveaway dulu, lalu Level.
-    val halaman = listOf(TAB_GIVEAWAY, TAB_LEVEL)
+    // Urutan halaman: Giveaway → Level → Clan.
+    val halaman = listOf(TAB_GIVEAWAY, TAB_LEVEL, TAB_CLAN)
     val banyak = halaman.size
     // Sengaja `remember`, bukan `rememberPagerState`: posisi tidak disimpan, jadi banner selalu
     // mulai dari Giveaway dan tidak pernah dipulihkan dalam keadaan setengah geser.
@@ -487,8 +494,8 @@ private fun BannerIsi(
             // 0 = halaman ini di tengah, 1 = sudah sepenuhnya di luar. Dipakai memudarkan dan
             // mengecilkan halaman yang sedang bergeser supaya peralihannya mulus.
             val jarak = abs((pager.currentPage - indeks) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-            val baris: List<BarisPapan> = if (halaman[indeks] == TAB_GIVEAWAY) {
-                giveaway.map {
+            val baris: List<BarisPapan> = when (halaman[indeks]) {
+                TAB_GIVEAWAY -> giveaway.map {
                     BarisPapan(
                         it.rank, it.username, it.avatarUrl,
                         "${com.kyora.app.ui.screens.formatRupiah(it.totalDays.toLong())} hari",
@@ -498,8 +505,23 @@ private fun BannerIsi(
                         centang = centangGiveaway(it),
                     )
                 }
-            } else {
-                level.map {
+                TAB_CLAN -> clan.map {
+                    BarisPapan(
+                        rank = it.rank,
+                        nama = it.name,
+                        avatar = it.logoUrl,
+                        nilai = "Lv.${it.level}",
+                        keterangan = "${it.memberCount} anggota",
+                        aksen = warnaPeringkat(it.rank),
+                        lencanaClan = com.kyora.app.data.LencanaClan(
+                            tag = it.tag,
+                            tier = tierDariLevel(it.level),
+                            warnaHex = it.equippedColorHex,
+                            emblem = it.equippedEmblemIcon,
+                        ),
+                    )
+                }
+                else -> level.map {
                     BarisPapan(
                         it.rank, it.username, it.avatarUrl,
                         "Lv.${it.level}", "${com.kyora.app.ui.screens.formatRupiah(it.xp)} XP",
@@ -519,7 +541,11 @@ private fun BannerIsi(
             ) {
                 PodiumHalaman(
                     baris,
-                    kosong = if (halaman[indeks] == TAB_GIVEAWAY) "Belum ada giveaway" else "Belum ada peringkat level",
+                    kosong = when (halaman[indeks]) {
+                        TAB_GIVEAWAY -> "Belum ada giveaway"
+                        TAB_CLAN -> "Belum ada peringkat clan"
+                        else -> "Belum ada peringkat level"
+                    },
                 )
             }
         }
@@ -680,7 +706,15 @@ private fun KolomPodium(
                     )
                 }
             }
-            if (b != null) {
+            if (b?.lencanaClan != null) {
+                LencanaClanBadge(
+                    tag = b.lencanaClan.tag,
+                    tier = b.lencanaClan.tier,
+                    warnaHex = b.lencanaClan.warnaHex,
+                    emblem = b.lencanaClan.emblem,
+                    tinggi = if (juara) 34.dp else 28.dp,
+                )
+            } else if (b != null) {
                 UserAvatar(
                     avatarUrl = b.avatar.ifBlank { null },
                     name = b.nama,
