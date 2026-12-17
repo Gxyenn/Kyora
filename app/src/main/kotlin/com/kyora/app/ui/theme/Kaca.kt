@@ -5,7 +5,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,7 +27,7 @@ import androidx.compose.ui.unit.dp
  *      untuk memberi kesan basah/mengkilap.
  *   3. **Garis** — tepi dengan gradien: terang di sisi cahaya, hampir hilang di tengah, lalu
  *      menyala tipis di sisi seberang. Ini yang menciptakan efek "refraksi" khas kaca.
- *   4. **Bayangan** — jatuh lembut dengan semburat warna aksen, jadi kartu tampak mengapung di
+ *   4. **Pendar** — cahaya lembut berwarna aksen (bukan bayangan elevasi), jadi kartu tampak mengapung di
  *      atas latar gelap tanpa perlu blok warna padat.
  *
  *  Catatan penting: dulu lapisan 2–4 hanya ada di komentar. `KacaCairKilau` dan `KacaCairGaris`
@@ -161,13 +160,9 @@ fun Modifier.kacaCair(
     var m: Modifier = this
     if (elevasi > 0.dp) {
         // 4. Bayangan berwarna aksen: kartu tampak mengapung tanpa blok warna padat.
-        m = m.shadow(
-            elevation = elevasi,
-            shape = shape,
-            clip = false,
-            ambientColor = aksen.copy(alpha = 0.35f),
-            spotColor = aksen.copy(alpha = 0.45f),
-        )
+        // Bukan `Modifier.shadow`: bayangan elevasi Android digambar di balik permukaan, dan
+        // karena isi kaca tembus pandang ia terlihat sebagai kotak/garis gelap di dalam kartu.
+        m = m.cahayaLembut(aksen, jangkauan = elevasi, intensitas = 0.10f)
     }
     if (potong) m = m.clip(shape)
     return m
@@ -188,13 +183,9 @@ fun Modifier.kacaCairTipis(
 ): Modifier {
     var m: Modifier = this
     if (elevasi > 0.dp) {
-        m = m.shadow(
-            elevation = elevasi,
-            shape = shape,
-            clip = false,
-            ambientColor = aksen.copy(alpha = 0.25f),
-            spotColor = aksen.copy(alpha = 0.30f),
-        )
+        // Bukan `Modifier.shadow`: bayangan elevasi Android digambar di balik permukaan, dan
+        // karena isi kaca tembus pandang ia terlihat sebagai kotak/garis gelap di dalam kartu.
+        m = m.cahayaLembut(aksen, jangkauan = elevasi, intensitas = 0.10f)
     }
     if (potong) m = m.clip(shape)
     return m

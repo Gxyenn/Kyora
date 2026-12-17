@@ -62,8 +62,6 @@ import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.icons.RoleBadgeChip
-import com.kyora.app.ui.theme.KyoraAksiIsi
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraDestructive
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
@@ -171,7 +169,7 @@ internal fun KelolaClanSheet(
                     Text("3. Kumpulkan Kyrstal lewat donasi untuk naik level, buka gacha emblem, dan ganti identitas.", color = KyoraForeground, fontSize = 12.5.sp)
                     Text("4. Officer ke atas dapat menulis papan pengumuman dan menyematkannya di Beranda.", color = KyoraForeground, fontSize = 12.5.sp)
                     Spacer(Modifier.height(4.dp))
-                    TombolKecil("Buka Panduan Ikon Clan", KyoraAksiIsi) { onOpenTutorial() }
+                    TombolKecil("Buka Panduan Ikon Clan", ClanUnguPenuh) { onOpenTutorial() }
                 }
                 null -> Unit
             }
@@ -192,7 +190,7 @@ internal fun KelolaClanSheet(
 @Composable
 private fun MenuKelola(label: String, ikon: androidx.compose.ui.graphics.vector.ImageVector, sub: String, bahaya: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard).kyoraClickable(onClick = onClick).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca).kyoraClickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(if (bahaya) KyoraDestructive.copy(alpha = 0.16f) else KyoraPrimary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -233,7 +231,7 @@ private fun KelolaTampilan(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
                 Text("Warna clan mengikuti ID clan: ${clan.tag}", color = KyoraMutedForeground, fontSize = 11.5.sp)
             }
         }
-        TombolKecil(if (mengunggah) "Mengunggah..." else "Ganti Logo", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+        TombolKecil(if (mengunggah) "Mengunggah..." else "Ganti Logo", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
             if (!mengunggah) pilihLogo.launch("image/*")
         }
         Text("Banner clan dan identitas lengkap dapat diatur lewat ganti nama/tag di menu identitas.", color = KyoraMutedForeground, fontSize = 11.sp)
@@ -287,7 +285,7 @@ private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> U
         }
         Text("Status review: nama ${clan.nameReviewStatus}, tag ${clan.tagReviewStatus}", color = KyoraMutedForeground, fontSize = 11.sp)
         if (memeriksa) Text("Memeriksa ketersediaan...", color = KyoraMutedForeground, fontSize = 10.5.sp)
-        TombolKecil("Simpan Identitas", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+        TombolKecil("Simpan Identitas", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
             val namaBaru = name.trim().takeIf { it != clan.name }
             val tagBaru = tag.trim().uppercase().takeIf { it != clan.tag }
             if (namaBaru == null && tagBaru == null) return@TombolKecil
@@ -300,7 +298,7 @@ private fun KelolaIdentitas(api: ClanApi, myData: ClanMeData, onChanged: () -> U
         if (reviews.isNotEmpty()) {
             Text("Antrian Review", color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             reviews.take(5).forEach { r ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard).padding(10.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ClanKaca).padding(10.dp)) {
                     Text("${if (r.kind == "name") "Nama" else "Tag"}: ${r.oldValue} → ${r.newValue}", color = KyoraForeground, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     Text("${r.status} · ${r.costKyrstal} Kyrstal · ${waktuRelatifIso(r.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }
@@ -323,7 +321,7 @@ private fun KelolaBulletin(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
             Checkbox(checked = pinned, onCheckedChange = { pinned = it })
             Text("Sematkan di Beranda", color = KyoraForeground, fontSize = 12.sp)
         }
-        TombolKecil("Simpan Papan Pengumuman", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+        TombolKecil("Simpan Papan Pengumuman", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
             scope.launch {
                 api.setBulletin(clan.id, teks.trim(), pinned)
                     .onSuccess { Toast.makeText(ctx, "Papan pengumuman disimpan", Toast.LENGTH_SHORT).show(); onChanged() }
@@ -344,7 +342,7 @@ private fun KelolaKebijakan(api: ClanApi, myData: ClanMeData, onChanged: () -> U
         Text("Pilih siapa yang bisa bergabung ke clan.", color = KyoraMutedForeground, fontSize = 12.sp)
         opsi.forEach { (k, label) ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (pilihan == k) KyoraPrimary.copy(alpha = 0.18f) else KyoraCard).kyoraClickable { pilihan = k }.padding(12.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (pilihan == k) KyoraPrimary.copy(alpha = 0.18f) else ClanKaca).kyoraClickable { pilihan = k }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(16.dp).clip(CircleShape).background(if (pilihan == k) KyoraPrimary else KyoraSecondary))
@@ -362,7 +360,7 @@ private fun KelolaKebijakan(api: ClanApi, myData: ClanMeData, onChanged: () -> U
                 }
             }
         }
-        TombolKecil("Simpan Kebijakan", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+        TombolKecil("Simpan Kebijakan", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
             val membership = when (pilihan) { "approval" -> "approval"; "invite" -> "invite_only"; else -> "public" }
             scope.launch {
                 api.updateClan(clan.id, membershipType = membership)
@@ -386,7 +384,7 @@ private fun KelolaMinLevel(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
             Text("Lv. $nilai", color = KyoraForeground, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             TombolKecil("+5", KyoraSecondary, KyoraForeground) { nilai = (nilai + 5).coerceAtMost(99995) }
         }
-        TombolKecil("Simpan Level Minimal", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+        TombolKecil("Simpan Level Minimal", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
             scope.launch {
                 api.updateClan(clan.id, minLevel = nilai)
                     .onSuccess { Toast.makeText(ctx, "Level minimal disimpan", Toast.LENGTH_SHORT).show(); onChanged() }
@@ -410,7 +408,7 @@ private fun KelolaTarget(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit
             TombolKecil("+10", KyoraSecondary, KyoraForeground) { pct = (pct + 10).coerceIn(0, 100) }
         }
         Text("0% berarti target dimatikan.", color = KyoraMutedForeground, fontSize = 11.sp)
-        TombolKecil("Simpan Target", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) {
+        TombolKecil("Simpan Target", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) {
             scope.launch {
                 api.setDailyTarget(clan.id, pct)
                     .onSuccess { Toast.makeText(ctx, "Target harian disimpan", Toast.LENGTH_SHORT).show(); onChanged() }
@@ -437,7 +435,7 @@ private fun KelolaPermintaan(api: ClanApi, clanId: String, onChanged: () -> Unit
             loading -> Text("Memuat permintaan...", color = KyoraMutedForeground, fontSize = 12.sp)
             items.isEmpty() -> Text("Tidak ada permintaan bergabung yang menunggu.", color = KyoraMutedForeground, fontSize = 12.sp)
             else -> items.forEach { r ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     UserAvatar(name = r.name, avatarUrl = r.avatarUrl, size = 34.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -483,7 +481,7 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Kuota role untuk Level $level: Vice ${kuota["vice"]}, Admiral ${kuota["admiral"]}, Officer ${kuota["officer"]}.", color = KyoraMutedForeground, fontSize = 11.5.sp)
         members.filter { it.role != "leader" && peringkatJabatan(myData.role) > peringkatJabatan(it.role) }.forEach { m ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 30.dp)
                     Spacer(Modifier.width(8.dp))
@@ -526,14 +524,14 @@ private fun KelolaUndang(api: ClanApi, clanId: String, onChanged: () -> Unit) {
             loading -> Text("Memuat daftar teman...", color = KyoraMutedForeground, fontSize = 12.sp)
             kandidat.isEmpty() -> Text("Belum ada teman yang bisa diundang.", color = KyoraMutedForeground, fontSize = 12.sp)
             else -> kandidat.forEach { c ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     UserAvatar(name = c.name, avatarUrl = c.avatarUrl, size = 34.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.name, color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         c.username?.let { Text("@$it", color = KyoraMutedForeground, fontSize = 11.sp) }
                     }
-                    TombolKecil("Undang", KyoraAksiIsi) {
+                    TombolKecil("Undang", ClanUnguPenuh) {
                         scope.launch {
                             api.inviteMember(clanId, c.userId)
                                 .onSuccess { Toast.makeText(ctx, "Undangan terkirim ke ${c.name}", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
@@ -564,7 +562,7 @@ private fun KelolaTransfer(api: ClanApi, myData: ClanMeData, onChanged: () -> Un
             Text("Cari anggota yang akan menjadi Leader baru.", color = KyoraMutedForeground, fontSize = 12.sp)
             if (members.isEmpty()) Text("Belum ada anggota lain.", color = KyoraMutedForeground, fontSize = 12.sp)
             members.forEach { m ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard).kyoraClickable { kandidat = m; paham = false }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).kyoraClickable { kandidat = m; paham = false }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     UserAvatar(name = m.name, avatarUrl = m.avatarUrl, size = 34.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -731,7 +729,7 @@ internal fun ActivityLogPanel(api: ClanApi, clanId: String) {
             error != null -> Text(error ?: "Gagal", color = KyoraDestructive, fontSize = 12.sp)
             items.isEmpty() -> Text("Belum ada aktivitas yang cocok.", color = KyoraMutedForeground, fontSize = 12.sp)
             else -> items.forEach { a ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard).padding(10.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ClanKaca).padding(10.dp)) {
                     Text("${labelAktivitas(a.actionType)} · ${a.summary}", color = KyoraForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Text("${a.actorName ?: "Sistem"} · ${waktuRelatifIso(a.createdAt)}", color = KyoraMutedForeground, fontSize = 10.5.sp)
                 }

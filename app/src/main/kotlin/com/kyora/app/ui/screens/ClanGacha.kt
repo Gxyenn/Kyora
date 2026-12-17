@@ -2,7 +2,6 @@ package com.kyora.app.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,11 +46,8 @@ import com.kyora.app.ui.components.KyoraAlertDialog
 import com.kyora.app.ui.components.KyoraSheet
 import com.kyora.app.ui.components.SheetHeader
 import com.kyora.app.ui.icons.ClanIcons
-import com.kyora.app.ui.theme.KyoraAksiIsi
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
-import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
@@ -124,7 +120,7 @@ internal fun BentukBadgeSheet(level: Int, tier: String, onDismiss: () -> Unit) {
             tiers.forEach { (kode, lvl, label) ->
                 val aktif = kode == tier
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (aktif) KyoraPrimary.copy(alpha = 0.16f) else KyoraCard).padding(12.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (aktif) KyoraPrimary.copy(alpha = 0.16f) else ClanKaca).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BentukBadgeClan(kode, if (aktif) KyoraPrimary else KyoraMutedForeground, 44.dp)
@@ -203,8 +199,8 @@ internal fun GachaClanContent(
         when (tab) {
             "gacha" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard)
-                        .border(1.dp, KyoraHairline, RoundedCornerShape(16.dp)).padding(10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca)
+                        .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(ClanIcons.WalletHexActive, contentDescription = null, tint = KyoraGold, modifier = Modifier.size(18.dp))
@@ -262,8 +258,8 @@ internal fun GachaClanContent(
                 katalog.forEach { item ->
                     val warna = warnaRarity(item.rarity)
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard)
-                            .border(1.dp, KyoraHairline, RoundedCornerShape(16.dp)).padding(10.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca)
+                            .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IkonItemGacha(item.kind, item.icon.ifBlank { item.symbol }, warna, Modifier.size(36.dp))
@@ -306,8 +302,8 @@ internal fun GachaClanContent(
                 dimiliki.forEach { item ->
                     val warna = warnaRarity(item.rarity)
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard)
-                            .border(1.dp, KyoraHairline, RoundedCornerShape(16.dp)).padding(10.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca)
+                            .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IkonItemGacha(item.kind, item.icon.ifBlank { item.symbol }, warna, Modifier.size(34.dp))
@@ -317,7 +313,7 @@ internal fun GachaClanContent(
                             Text("${labelRarity(item.rarity)} · ${item.description}", color = KyoraMutedForeground, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (item.equipped) Text("Dipakai", color = KyoraSuccess, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        else if (canManage) TombolKecil("Pasang", KyoraAksiIsi) {
+                        else if (canManage) TombolKecil("Pasang", ClanUnguPenuh) {
                             scope.launch {
                                 api.equipGachaItem(clanId, item.id)
                                     .onSuccess { Toast.makeText(ctx, "Item dipasang", Toast.LENGTH_SHORT).show(); reload++; onChanged() }
@@ -332,8 +328,8 @@ internal fun GachaClanContent(
                 g.history.forEach { h ->
                     val warna = warnaRarity(h.rarity)
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard)
-                            .border(1.dp, KyoraHairline, RoundedCornerShape(14.dp)).padding(10.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ClanKaca)
+                            .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IkonItemGacha(h.kind, h.icon, warna, Modifier.size(32.dp))
@@ -372,8 +368,8 @@ internal fun GachaClanContent(
                     items(list) { r ->
                         val warna = warnaRarity(r.rarity)
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard)
-                                .border(1.dp, warna.copy(alpha = 0.35f), RoundedCornerShape(14.dp)).padding(8.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ClanKaca)
+                                .background(warna.copy(alpha = 0.12f)).padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IkonItemGacha(r.kind, r.icon, warna, Modifier.size(34.dp))

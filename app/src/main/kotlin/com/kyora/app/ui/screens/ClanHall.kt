@@ -52,8 +52,6 @@ import com.kyora.app.ui.components.kyoraAmbientGlow
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.KyoraAksiIsi
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
@@ -172,7 +170,7 @@ internal fun ClanHallScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text("Penonton aktif (${d.viewers.size})", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         if (isHost) {
-                            TombolKecil(if (showPicker) "Tutup Picker" else "Pilih Tontonan", KyoraAksiIsi) { showPicker = !showPicker }
+                            TombolKecil(if (showPicker) "Tutup Picker" else "Pilih Tontonan", ClanUnguPenuh) { showPicker = !showPicker }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -211,7 +209,7 @@ internal fun ClanHallScreen(
                             onAction = if (isHost) ({ showPicker = true }) else null,
                         )
                     } else {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(KyoraCard).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(ClanKaca).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(room.animeTitle.ifBlank { room.animeSlug }, color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(room.episodeTitle.ifBlank { room.episodeSlug }, color = KyoraMutedForeground, fontSize = 12.sp)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -224,7 +222,7 @@ internal fun ClanHallScreen(
                                     TombolKecil("-10 dtk", KyoraSecondary, KyoraForeground, Modifier.weight(1f)) {
                                         kirimState(room.animeSlug, room.animeTitle, room.episodeSlug, room.episodeTitle, (posSekarang - 10).coerceAtLeast(0.0), playing)
                                     }
-                                    TombolKecil(if (playing) "Jeda" else "Putar", KyoraAksiIsi, modifier = Modifier.weight(1f)) {
+                                    TombolKecil(if (playing) "Jeda" else "Putar", ClanUnguPenuh, modifier = Modifier.weight(1f)) {
                                         kirimState(room.animeSlug, room.animeTitle, room.episodeSlug, room.episodeTitle, posSekarang, !playing)
                                     }
                                     TombolKecil("+10 dtk", KyoraSecondary, KyoraForeground, Modifier.weight(1f)) {
@@ -272,7 +270,7 @@ internal fun ClanHallScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Box(
-                        Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(if (draft.isNotBlank()) KyoraAksiIsi else KyoraCard).kyoraClickable(enabled = draft.isNotBlank()) {
+                        Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(if (draft.isNotBlank()) ClanUnguPenuh else ClanKaca).kyoraClickable(enabled = draft.isNotBlank()) {
                             val txt = draft.trim()
                             if (txt.isEmpty()) return@kyoraClickable
                             draft = ""
@@ -322,7 +320,7 @@ private fun HallPicker(
             if (d.episodes.isEmpty()) Text("Belum ada episode.", color = KyoraMutedForeground, fontSize = 11.5.sp)
             d.episodes.take(30).forEach { ep ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard)
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ClanKaca)
                         .kyoraClickable { onPilih(d.slug, d.title, ep.slug, ep.title) }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -342,7 +340,7 @@ private fun HallPicker(
             else -> LazyColumn(Modifier.height(220.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(daftar, key = { it.slug }) { a ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KyoraCard)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ClanKaca)
                             .kyoraClickable {
                                 if (!memuatDetail) {
                                     memuatDetail = true

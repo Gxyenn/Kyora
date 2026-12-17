@@ -2,7 +2,6 @@ package com.kyora.app.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,10 +58,8 @@ import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.components.warnaKolomPopup
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
-import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSuccess
@@ -361,8 +358,8 @@ internal fun ClanLevelTab(
                 }
                 item {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard)
-                            .border(1.dp, KyoraHairline, RoundedCornerShape(18.dp)).padding(12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca)
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -508,8 +505,8 @@ internal fun ClanAnggotaTab(
 @Composable
 private fun Kartu(isi: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KyoraCard)
-            .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClanKaca)
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) { isi() }
 }
@@ -524,8 +521,7 @@ private fun Bilah(fraksi: Float, warna: Color, tinggi: Dp) {
 @Composable
 private fun ShortcutClan(label: String, ikon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(76.dp).clip(RoundedCornerShape(18.dp)).background(KyoraCard)
-            .border(1.dp, KyoraHairline, RoundedCornerShape(18.dp))
+        modifier.height(76.dp).clip(RoundedCornerShape(18.dp)).background(ClanKaca)
             .kyoraClickable(onClick = onClick).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

@@ -1,7 +1,6 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,10 +35,7 @@ import com.kyora.app.data.ClanSeasonInfo
 import com.kyora.app.ui.components.Icon
 import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
-import com.kyora.app.ui.theme.KyoraAksiIsi
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
-import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 
@@ -81,12 +77,11 @@ internal fun PapanClan(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(ClanInfoLatar)
-                        .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
+                        .bannerKacaClan(RoundedCornerShape(20.dp))
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(ClanIcons.LeaderboardPodiumActive, contentDescription = null, tint = Color(0xFF9B8CFF), modifier = Modifier.size(22.dp))
+                    Icon(ClanIcons.LeaderboardPodiumActive, contentDescription = null, tint = ClanUngu, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(s.name, color = KyoraForeground, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
@@ -107,7 +102,7 @@ internal fun PapanClan(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (aktif) KyoraAksiIsi else KyoraCard)
+                            .background(if (aktif) ClanUnguPenuh else ClanKaca)
                             .kyoraClickable { metric = k }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     )
@@ -126,8 +121,7 @@ internal fun PapanClan(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (aktif) KyoraPrimary.copy(alpha = 0.18f) else KyoraCard)
-                            .border(1.dp, if (aktif) KyoraPrimary.copy(alpha = 0.35f) else KyoraHairline, RoundedCornerShape(50))
+                            .background(if (aktif) KyoraPrimary.copy(alpha = 0.18f) else ClanKaca)
                             .kyoraClickable { period = k }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )

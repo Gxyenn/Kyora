@@ -68,13 +68,10 @@ import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.icons.RoleBadgeChip
-import com.kyora.app.ui.theme.KyoraAksiIsi
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
-import com.kyora.app.ui.theme.KyoraGold
 import com.kyora.app.ui.theme.KyoraDestructive
 import com.kyora.app.ui.theme.KyoraSuccess
 import kotlinx.coroutines.delay
@@ -120,7 +117,7 @@ internal fun ClanStateCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(KyoraCard)
+            .background(ClanKaca)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -143,7 +140,7 @@ internal fun ClanStateCard(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(KyoraAksiIsi)
+                    .background(ClanUnguPenuh)
                     .kyoraClickable(onClick = onAction)
                     .padding(horizontal = 18.dp, vertical = 9.dp),
             )
@@ -255,7 +252,7 @@ internal fun ClanChatTab(
                                 Modifier
                                     .widthIn(max = 280.dp)
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(if (sendiri) KyoraAksiIsi else KyoraCard)
+                                    .background(if (sendiri) ClanUnguPenuh else ClanKaca)
                                     .padding(horizontal = 13.dp, vertical = 9.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -308,7 +305,7 @@ internal fun ClanChatTab(
                 Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(if (draft.isNotBlank() && !sending) KyoraAksiIsi else KyoraCard)
+                    .background(if (draft.isNotBlank() && !sending) ClanUnguPenuh else ClanKaca)
                     .kyoraClickable(enabled = draft.isNotBlank() && !sending) {
                         val txt = draft.trim()
                         if (txt.isEmpty()) return@kyoraClickable
@@ -405,7 +402,7 @@ internal fun ClanSettingsTab(
         if (canEdit) {
             item {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(KyoraCard).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(ClanKaca).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("Profil & Tipe Keanggotaan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -442,7 +439,7 @@ internal fun ClanSettingsTab(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (sel) KyoraAksiIsi else KyoraSecondary)
+                                    .background(if (sel) ClanUnguPenuh else KyoraSecondary)
                                     .kyoraClickable { memType = k }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             )
@@ -457,7 +454,7 @@ internal fun ClanSettingsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(50))
-                            .background(KyoraAksiIsi)
+                            .background(ClanUnguPenuh)
                             .kyoraClickable {
                                 scope.launch {
                                     api.updateClan(clan.id, description = desc, membershipType = memType, minLevel = (minLevel.toIntOrNull() ?: 1).coerceIn(1, 99999))
@@ -474,7 +471,7 @@ internal fun ClanSettingsTab(
         if (permissions.contains("edit_settings")) {
             item {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(KyoraCard).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(ClanKaca).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("Pengaturan Undangan", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -491,7 +488,7 @@ internal fun ClanSettingsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(50))
-                            .background(KyoraAksiIsi)
+                            .background(ClanUnguPenuh)
                             .kyoraClickable {
                                 scope.launch {
                                     api.updateSettings(clan.id, cooldown.toIntOrNull() ?: 30, maxInv.toIntOrNull() ?: 20)
@@ -508,7 +505,7 @@ internal fun ClanSettingsTab(
         if (canInvite) {
             item {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(KyoraCard).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(ClanKaca).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("Undang Anggota", color = KyoraForeground, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -530,7 +527,7 @@ internal fun ClanSettingsTab(
             } else {
                 items(requests, key = { it.id }) { r ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard).padding(12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         UserAvatar(name = r.name, avatarUrl = r.avatarUrl, size = 34.dp)
@@ -575,7 +572,7 @@ internal fun ClanSettingsTab(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(KyoraCard)
+                    .background(ClanKaca)
                     .kyoraClickable(onClick = onOpenIconPreview)
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -613,7 +610,7 @@ internal fun ClanIconPreviewScreen(onBack: () -> Unit) {
         }
         items(all, key = { it.first }) { (label, icon) ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KyoraCard).padding(12.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {

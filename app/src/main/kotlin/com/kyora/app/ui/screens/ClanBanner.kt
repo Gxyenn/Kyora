@@ -92,11 +92,12 @@ internal fun BannerClanProfil(
         modifier
             .fillMaxWidth()
             .clip(bentuk)
-            .background(KyoraCard)
+            .background(ClanKaca)
             .then(if (onClick != null) Modifier.kyoraClickable(onClick = onClick) else Modifier),
     ) {
         if (clan.bannerUrl.isNotBlank()) {
-            Box(Modifier.fillMaxWidth().height(100.dp)) {
+            val kilau = if (isReduceMotion()) Modifier else Modifier.kilauBanner(ClanUngu)
+            Box(Modifier.fillMaxWidth().height(100.dp).then(kilau)) {
                 AsyncImage(
                     model = clan.bannerUrl,
                     contentDescription = clan.name,
@@ -106,13 +107,13 @@ internal fun BannerClanProfil(
             }
         } else {
             Box(
-                Modifier.fillMaxWidth().height(68.dp).background(aksen.copy(alpha = 0.18f)),
+                Modifier.fillMaxWidth().height(68.dp).bannerKacaClan(RoundedCornerShape(0.dp)),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
                     ClanIcons.ClanCrestActive,
                     contentDescription = null,
-                    tint = aksen.copy(alpha = 0.55f),
+                    tint = ClanUngu.copy(alpha = 0.70f),
                     modifier = Modifier.padding(end = 20.dp).size(46.dp),
                 )
             }

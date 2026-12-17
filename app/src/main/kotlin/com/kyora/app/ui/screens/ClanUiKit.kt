@@ -1,7 +1,6 @@
 package com.kyora.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,21 +39,12 @@ import com.kyora.app.ui.components.kyoraClickable
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.icons.RoleBadgeChip
-import com.kyora.app.ui.theme.KyoraAksiIsi
-import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
-import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
 import com.kyora.app.ui.theme.KyoraSuccess
-
-/** Palet gelap cosmic aurora untuk komponen clan (tetap turunan aksen Kyora). */
-internal val ClanHeroMulai = Color(0xFF2A1E4A)
-internal val ClanHeroTengah = Color(0xFF1B1630)
-internal val ClanHeroAkhir = Color(0xFF12202B)
-internal val ClanInfoLatar = Color(0xFF1C1B33)
 
 internal fun warnaTierClan(tier: String): Color = when (tier) {
     "perisai" -> KyoraPrimary
@@ -71,8 +61,7 @@ internal fun TagBadgeGlow(teks: String, warna: Color = KyoraPrimary, modifier: M
     Box(
         modifier
             .clip(bentuk)
-            .background(Brush.horizontalGradient(listOf(warna.copy(alpha = 0.42f), warna.copy(alpha = 0.18f))))
-            .border(1.dp, warna.copy(alpha = 0.62f), bentuk)
+            .background(warna.copy(alpha = 0.34f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -148,9 +137,7 @@ internal fun HeroClanCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(bentuk)
-            .background(Brush.linearGradient(listOf(ClanHeroMulai, ClanHeroTengah, ClanHeroAkhir)))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), bentuk)
+            .bannerKacaClan(bentuk)
             .then(if (onClick != null) Modifier.kyoraClickable(onClick = onClick) else Modifier)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -201,12 +188,12 @@ internal fun HeroClanCard(
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(50))
-                    .background(Brush.horizontalGradient(listOf(KyoraPrimary, Color(0xFF38BDF8)))),
+                    .background(ClanUngu),
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(xpLabel, color = KyoraMutedForeground, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text("+${formatRupiah(weeklyXp)} minggu ini", color = Color(0xFF9B8CFF), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Text("+${formatRupiah(weeklyXp)} minggu ini", color = ClanUngu, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -231,8 +218,7 @@ internal fun SegmentedTabClan(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF1B1926))
-            .border(1.dp, KyoraHairline, RoundedCornerShape(50))
+            .background(ClanKaca)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +229,7 @@ internal fun SegmentedTabClan(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(50))
-                    .background(if (aktif) KyoraAksiIsi else Color.Transparent)
+                    .background(if (aktif) ClanUnguPenuh else Color.Transparent)
                     .kyoraClickable { onSelect(kode) }
                     .padding(vertical = 9.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -275,7 +261,7 @@ internal fun TombolPilLebar(
             .fillMaxWidth()
             .height(50.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (aktif) KyoraAksiIsi else KyoraAksiIsi.copy(alpha = 0.32f))
+            .background(if (aktif) ClanUnguPenuh else ClanUnguPenuh.copy(alpha = 0.32f))
             .then(if (aktif) Modifier.kyoraClickable(onClick = onClick) else Modifier)
             .padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.Center,
@@ -300,12 +286,11 @@ internal fun BannerInfoClan(teks: String, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(ClanInfoLatar)
-            .border(1.dp, KyoraPrimary.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+            .background(ClanKaca)
             .padding(13.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(KyoraIcons.Info, contentDescription = null, tint = Color(0xFF9B8CFF), modifier = Modifier.size(18.dp))
+        Icon(KyoraIcons.Info, contentDescription = null, tint = ClanUngu, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(9.dp))
         Text(teks, color = KyoraForeground.copy(alpha = 0.86f), fontSize = 12.sp, lineHeight = 17.sp)
     }
@@ -319,8 +304,7 @@ internal fun KartuLevelClan(item: ClanLevelItem, modifier: Modifier = Modifier) 
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(KyoraCard)
-            .border(1.dp, if (item.achieved) warna.copy(alpha = 0.22f) else KyoraHairline, RoundedCornerShape(20.dp))
+            .background(ClanKaca)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -365,8 +349,7 @@ internal fun BarisClanPeringkat(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp))
+            .background(ClanKaca)
             .kyoraClickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -396,7 +379,7 @@ internal fun BarisClanPeringkat(
                 TagBadgeGlow(tag, warna)
             }
             Text(sub, color = KyoraMutedForeground, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(teksAksen, color = Color(0xFF9B8CFF), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(teksAksen, color = ClanUngu, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -415,8 +398,7 @@ internal fun BarisAnggotaClan(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(KyoraCard)
-            .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp))
+            .background(ClanKaca)
             .kyoraClickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -425,7 +407,7 @@ internal fun BarisAnggotaClan(
             Modifier
                 .size(50.dp)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(warna, KyoraPrimary, KyoraGold)))
+                .background(ClanUngu.copy(alpha = 0.55f))
                 .padding(2.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -490,8 +472,8 @@ internal fun KontenLevelClan(data: com.kyora.app.data.ClanLevelData, modifier: M
             "EXP clan berasal dari donasi anggota (1 Kyrstal = 10 XP, sebelum bonus). Tiap tingkat menaikkan syarat XP, kapasitas anggota mengikuti pengaturan clan, dan kuota wakil mengikuti aturan role server.",
         )
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard)
-                .border(1.dp, KyoraHairline, RoundedCornerShape(18.dp)).padding(12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca)
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {

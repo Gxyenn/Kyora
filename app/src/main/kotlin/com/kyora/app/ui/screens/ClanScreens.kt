@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,12 +78,10 @@ import com.kyora.app.ui.components.warnaKolomPopup
 import com.kyora.app.ui.icons.ClanIcons
 import com.kyora.app.ui.icons.KyoraIcons
 import com.kyora.app.ui.icons.RoleBadgeChip
-import com.kyora.app.ui.theme.KyoraAksiIsi
 import com.kyora.app.ui.theme.KyoraCard
 import com.kyora.app.ui.theme.KyoraDestructive
 import com.kyora.app.ui.theme.KyoraForeground
 import com.kyora.app.ui.theme.KyoraGold
-import com.kyora.app.ui.theme.KyoraHairline
 import com.kyora.app.ui.theme.KyoraMutedForeground
 import com.kyora.app.ui.theme.KyoraPrimary
 import com.kyora.app.ui.theme.KyoraSecondary
@@ -234,7 +231,7 @@ fun ClanHubScreen(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(KyoraAksiIsi)
+                            .background(ClanUnguPenuh)
                             .kyoraClickable { showCreateDialog = true }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     )
@@ -475,8 +472,8 @@ private fun ClanBerandaTab(
             }
             items(invites, key = { it.id }) { inv ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KyoraCard)
-                        .border(1.dp, KyoraHairline, RoundedCornerShape(20.dp)).padding(12.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClanKaca)
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -505,8 +502,7 @@ private fun ClanBerandaTab(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rekomendasi.forEachIndexed { idx, c ->
                             Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(KyoraCard)
-                                    .border(1.dp, KyoraHairline, RoundedCornerShape(18.dp))
+                                Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(ClanKaca)
                                     .kyoraClickable { onOpenClan(c.clanId) }.padding(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -570,9 +566,7 @@ private fun ClanBerandaTab(
 private fun ClanOnboardingCard(config: ClanConfig, onOpenCreate: () -> Unit) {
     val bentuk = RoundedCornerShape(24.dp)
     Column(
-        Modifier.fillMaxWidth().clip(bentuk)
-            .background(Brush.linearGradient(listOf(Color(0xFF2A1E4A), Color(0xFF1B1630), Color(0xFF141B2A))))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), bentuk)
+        Modifier.fillMaxWidth().bannerKacaClan(bentuk)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -615,7 +609,7 @@ private fun KartuClanBrowse(
         else -> "Terbuka" to KyoraSuccess
     }
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KyoraCard).kyoraClickable(onClick = onClick).padding(14.dp),
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClanKaca).kyoraClickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EmblemClan(clan.logoUrl, clan.tag, warnaClan(clan.id), 48.dp)
@@ -637,7 +631,7 @@ private fun KartuClanBrowse(
         }
         if (!milikku && !penuh) {
             val label = if (clan.joinPolicy == "open") "Gabung" else if (clan.joinPolicy == "approval") "Ajukan" else "Lihat"
-            TombolKecil(label, KyoraAksiIsi) {
+            TombolKecil(label, ClanUnguPenuh) {
                 if (clan.joinPolicy == "open") onJoin() else if (clan.joinPolicy == "approval") onRequest() else onClick()
             }
         }
@@ -855,7 +849,7 @@ internal fun ClanDetailView(
                                 Text("Saldo kas", color = KyoraMutedForeground, fontSize = 11.sp)
                                 Text("${p.wallet.balance} Kyrstal", color = KyoraForeground, fontSize = 16.sp, fontWeight = FontWeight.Black)
                             }
-                            TombolKecil("Donasi", KyoraAksiIsi) { showDonateDialog = true }
+                            TombolKecil("Donasi", ClanUnguPenuh) { showDonateDialog = true }
                         }
                         val ledger = walletInfo?.second.orEmpty()
                         if (ledger.isEmpty()) {
@@ -910,7 +904,7 @@ internal fun ClanDetailView(
                     val bisaAtur = perms.any { it == "edit_clan" || it == "edit_settings" || it == "review_requests" || it == "invite_member" }
                     if (bisaAtur) {
                         Text("Ubah profil, kebijakan join, level minimal, undangan, dan permintaan bergabung sesuai role-mu.", color = KyoraMutedForeground, fontSize = 12.sp)
-                        TombolKecil("Buka Pengaturan Clan", KyoraAksiIsi, modifier = Modifier.fillMaxWidth()) { panel = PanelClan.PENGATURAN }
+                        TombolKecil("Buka Pengaturan Clan", ClanUnguPenuh, modifier = Modifier.fillMaxWidth()) { panel = PanelClan.PENGATURAN }
                     } else {
                         Text("Pengaturan clan hanya dapat diubah oleh pengurus sesuai hak akses role.", color = KyoraMutedForeground, fontSize = 12.sp)
                     }
@@ -968,7 +962,7 @@ internal fun ClanDetailView(
 @Composable
 private fun DetailKartu(judul: String, ikon: ImageVector, isi: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KyoraCard).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClanKaca).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1056,7 +1050,7 @@ internal fun DonasiDialog(api: ClanApi, clanId: String, status: ClanDailyRewardS
 @Composable
 internal fun TombolBesar(label: String, ikon: ImageVector, utama: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(48.dp).clip(RoundedCornerShape(50)).background(if (utama) KyoraAksiIsi else KyoraSecondary).kyoraClickable(onClick = onClick),
+        modifier.height(48.dp).clip(RoundedCornerShape(50)).background(if (utama) ClanUnguPenuh else KyoraSecondary).kyoraClickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1080,7 +1074,7 @@ private fun TombolMenu(label: String, ikon: ImageVector, warna: Color, modifier:
 }
 
 @Composable
-internal fun TombolKecil(label: String, latar: Color = KyoraAksiIsi, teks: Color = Color.White, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun TombolKecil(label: String, latar: Color = ClanUnguPenuh, teks: Color = Color.White, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(
         label,
         color = teks,
@@ -1098,13 +1092,13 @@ internal fun ChipPilih(label: String, aktif: Boolean, onClick: () -> Unit) {
         color = if (aktif) Color.White else KyoraMutedForeground,
         fontSize = 11.5.sp,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (aktif) KyoraAksiIsi else KyoraCard).kyoraClickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (aktif) ClanUnguPenuh else ClanKaca).kyoraClickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
 @Composable
 private fun BarisPanel(isi: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(KyoraCard).padding(12.dp), verticalAlignment = Alignment.CenterVertically, content = isi)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca).padding(12.dp), verticalAlignment = Alignment.CenterVertically, content = isi)
 }
 
 @Composable
