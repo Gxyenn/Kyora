@@ -220,7 +220,12 @@ internal fun GachaClanContent(
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (!canManage) {
-                    Text("Hanya Leader atau Vice yang bisa menarik gacha.", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                    Text(
+                        "Hanya Leader atau Vice yang bisa menarik gacha. Kamu tetap bisa melihat katalog, item yang dimiliki, dan riwayat.",
+                        color = KyoraMutedForeground,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) {

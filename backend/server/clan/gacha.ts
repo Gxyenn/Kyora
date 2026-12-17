@@ -91,6 +91,12 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       const me = await deps.identify(req);
       wajibLogin(me);
       const clanId = wajibUuid(matchPull[1], "ID clan");
+      const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
+      if (!mem.length) throw dilarang("Hanya anggota clan yang bisa melakukan gacha clan.");
+      const role = String((mem[0] as { role?: string }).role ?? "");
+      if (role !== "leader" && role !== "vice") {
+        throw dilarang("Hanya Leader atau Vice yang bisa menarik gacha clan.");
+      }
       const body = await deps.readBody();
       const count = body.count === undefined ? 1 : Number(body.count);
       if (!Number.isInteger(count) || (count !== 1 && count !== 10)) {
@@ -109,6 +115,12 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       const me = await deps.identify(req);
       wajibLogin(me);
       const clanId = wajibUuid(matchEquip[1], "ID clan");
+      const mem = await deps.rows(`clan_members?select=role&clan_id=eq.${enc(clanId)}&user_id=eq.${enc(me.sub)}&limit=1`);
+      if (!mem.length) throw dilarang("Hanya anggota clan yang bisa memasang item gacha clan.");
+      const role = String((mem[0] as { role?: string }).role ?? "");
+      if (role !== "leader" && role !== "vice") {
+        throw dilarang("Hanya Leader atau Vice yang bisa memasang emblem/warna clan.");
+      }
       const body = await deps.readBody();
       const itemId = String(body.item_id ?? "").trim();
       if (!itemId) throw tidakValid("item_id wajib diisi.");

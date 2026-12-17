@@ -100,6 +100,8 @@ internal fun ClanSayaBeranda(
     var harian by remember(clanId) { mutableStateOf<ClanDailyRewardStatus?>(null) }
     var donasi by remember(clanId) { mutableStateOf<List<ClanDonationRow>>(emptyList()) }
     var aktivitas by remember(clanId) { mutableStateOf<List<ClanActivityItem>>(emptyList()) }
+    var anggota by remember(clanId) { mutableStateOf<List<ClanMemberItem>>(emptyList()) }
+    var kontribusi by remember(clanId) { mutableStateOf<Map<String, ClanContributionInfo>>(emptyMap()) }
     var memuat by remember(clanId) { mutableStateOf(true) }
     var galat by remember(clanId) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -113,6 +115,15 @@ internal fun ClanSayaBeranda(
         api.getDailyReward(clanId).onSuccess { harian = it }
         api.getDonations(clanId, "").onSuccess { donasi = it.items }
         api.getActivity(clanId).onSuccess { aktivitas = it }
+        api.getContributionsInfo(clanId).onSuccess { kontribusi = it }
+        val semuaAnggota = mutableListOf<ClanMemberItem>()
+        var kursor: String? = null
+        do {
+            val hal = api.getMembers(clanId, kursor).getOrNull() ?: break
+            semuaAnggota += hal.items
+            anggota = semuaAnggota.distinctBy { it.userId }
+            kursor = hal.nextCursor
+        } while (kursor != null)
         memuat = false
     }
 
@@ -122,6 +133,7 @@ internal fun ClanSayaBeranda(
     val adaTarget = targetPct > 0 && totalTarget > 0
     val bisaKelola = myData.role == "leader" || myData.role == "vice" ||
         myData.role == "admiral" || myData.role == "officer"
+    val bisaGacha = myData.role == "leader" || myData.role == "vice"
     val level = profil?.progression?.level ?: 1
     val xpLabel = if (level >= 50) {
         "Level maksimum tercapai"
@@ -151,10 +163,48 @@ internal fun ClanSayaBeranda(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 ShortcutClan("Donasi", ClanIcons.WalletHexActive, Modifier.weight(1f)) { bukaDonasi = true }
-                ShortcutClan("Gacha", ClanIcons.CosmeticBadge, Modifier.weight(1f)) { bukaGacha = true }
+                if (bisaGacha) {
+                    ShortcutClan("Gacha", ClanIcons.CosmeticBadge, Modifier.weight(1f)) { bukaGacha = true }
+                }
                 if (bisaKelola) {
                     ShortcutClan("Kelola", ClanIcons.LevelOrbit, Modifier.weight(1f), onOpenKelola)
                 }
+            }
+        }
+
+        // Daftar anggota tepat di bawah banner clan.
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Anggota Clan", color = KyoraForeground, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${anggota.size} anggota", color = KyoraMutedForeground, fontSize = 11.sp)
+            }
+        }
+        if (memuat) {
+            item { ClanSkeletonList(3) }
+        } else if (anggota.isEmpty()) {
+            item {
+                Text(
+                    "Belum ada anggota.",
+                    color = KyoraMutedForeground,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
+            }
+        } else {
+            val urut = anggota.sortedWith(
+                compareByDescending<ClanMemberItem> { peringkatJabatan(it.role) }
+                    .thenByDescending { kontribusi[it.userId]?.weeklyXp ?: 0L }
+                    .thenByDescending { kontribusi[it.userId]?.totalXp ?: 0L }
+                    .thenBy { it.joinedAt },
+            )
+            items(urut, key = { "anggota-${it.userId}" }) { m ->
+                val k = kontribusi[m.userId]
+                BarisAnggotaClan(
+                    member = m,
+                    weeklyXp = k?.weeklyXp ?: 0L,
+                    totalXp = k?.totalXp ?: 0L,
+                    onClick = { onOpenProfile(m.userId) },
+                )
             }
         }
 
@@ -304,7 +354,7 @@ internal fun ClanSayaBeranda(
             GachaClanContent(
                 api = api,
                 clanId = clanId,
-                canManage = myData.role == "leader" || myData.role == "vice",
+                canManage = bisaGacha,
                 walletBalance = profil?.wallet?.balance ?: 0L,
                 onChanged = { reload++; onChanged() },
             )
