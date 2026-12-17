@@ -223,6 +223,11 @@ data class ClanGachaHistoryItem(
     val isDuplicate: Boolean,
     val refundKyrstal: Long,
     val createdAt: String,
+    val batchSize: Int = 1,
+    val actorName: String = "",
+    val actorAvatar: String = "",
+    val actorPublicId: String = "",
+    val actorRole: String = "",
 )
 
 data class ClanGachaInfo(
@@ -263,6 +268,7 @@ data class ClanMemberItem(
     val avatarUrl: String,
     val online: Boolean,
     val level: Int = 1,
+    val publicId: String = "",
     /** Bingkai avatar (border) milik anggota. */
     val avatarFrame: String = "",
     /** Peran global (admin/developer/member) untuk centang & lencana. */
@@ -854,6 +860,7 @@ class ClanApi(private val cloud: KyoraCloud) {
                 avatarUrl = o.optString("avatar_url"),
                 online = o.optBoolean("online", false),
                 level = o.optInt("level", 1).coerceAtLeast(1),
+                publicId = o.optString("public_id", "").takeIf { it != "null" }.orEmpty(),
                 avatarFrame = o.optString("avatar_frame", ""),
                 userRole = o.optString("role_global", "member"),
                 tag = o.optString("tag", ""),
@@ -1271,6 +1278,11 @@ class ClanApi(private val cloud: KyoraCloud) {
                 isDuplicate = o.optBoolean("is_duplicate", false),
                 refundKyrstal = o.optLong("refund_kyrstal", 0),
                 createdAt = o.optString("created_at"),
+                batchSize = o.optInt("batch_size", 1).coerceAtLeast(1),
+                actorName = o.optString("actor_name", ""),
+                actorAvatar = o.optString("actor_avatar", ""),
+                actorPublicId = o.optString("actor_public_id", "").takeIf { it != "null" }.orEmpty(),
+                actorRole = o.optString("actor_role", ""),
             )
         }
         val ratesObj = data.optJSONObject("rates") ?: JSONObject()

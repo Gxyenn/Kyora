@@ -2,8 +2,45 @@
  * Kyora · Clan · modul gacha emblem/warna, pity, refund duplikat, dan riwayat pull.
  */
 import { dilarang, keBalasan, tidakDitemukan, tidakValid } from "./errors.ts";
-import type { KonteksClan, PenanganRute } from "./types.ts";
-import { cekRpcOk, enc, parseLimit, wajibLogin, wajibUuid } from "./validation.ts";
+import type { ClanDeps, KonteksClan, PenanganRute } from "./types.ts";
+import { cekRpcOk, enc, parseLimit, petaPengguna, wajibLogin, wajibUuid } from "./validation.ts";
+
+async function lengkapiRiwayatGacha(
+  deps: ClanDeps,
+  clanId: string,
+  // deno-lint-ignore no-explicit-any
+  history: any[],
+  // deno-lint-ignore no-explicit-any
+  itemMap: Map<string, any>,
+) {
+  const actorIds = [...new Set(history.map((h) => String(h.actor_id ?? "")).filter(Boolean))];
+  const [usersMap, memberRows] = await Promise.all([
+    petaPengguna(deps, actorIds),
+    actorIds.length
+      ? deps.rows(
+        `clan_members?select=user_id,role&clan_id=eq.${enc(clanId)}&user_id=in.(${actorIds.map(enc).join(",")})&limit=${actorIds.length}`,
+      )
+      : Promise.resolve([]),
+  ]);
+  // deno-lint-ignore no-explicit-any
+  const roleMap = new Map((memberRows as any[]).map((m) => [String(m.user_id), String(m.role ?? "member")]));
+  return history.map((h) => {
+    const it = itemMap.get(String(h.item_id));
+    const u = usersMap.get(String(h.actor_id ?? ""));
+    return {
+      ...h,
+      item_name: String(h.item_name || it?.name || h.item_id),
+      kind: String(it?.kind ?? ""),
+      icon: String(it?.icon ?? (it?.kind === "warna" ? "warna" : "perisai")),
+      color_hex: String(it?.color_hex ?? "#8B5CF6"),
+      batch_size: Number(h.batch_size ?? 1),
+      actor_name: u ? String(u.name ?? "Pengguna") : "",
+      actor_avatar: u ? String(u.avatar_url ?? "") : "",
+      actor_public_id: u && u.public_id != null ? String(u.public_id) : "",
+      actor_role: roleMap.get(String(h.actor_id ?? "")) ?? "member",
+    };
+  });
+}
 
 export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
   const { req, path, method, q, deps } = k;
@@ -62,17 +99,7 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
           equipped: equippedMap.get(String(c.kind)) === String(c.id),
         };
       });
-      // deno-lint-ignore no-explicit-any
-      const historyLengkap = (history as any[]).map((h) => {
-        const it = itemMap.get(String(h.item_id));
-        return {
-          ...h,
-          item_name: String(h.item_name || it?.name || h.item_id),
-          kind: String(it?.kind ?? ""),
-          icon: String(it?.icon ?? (it?.kind === "warna" ? "warna" : "perisai")),
-          color_hex: String(it?.color_hex ?? "#8B5CF6"),
-        };
-      });
+      const historyLengkap = await lengkapiRiwayatGacha(deps, clanId, history as unknown[], itemMap);
       return deps.ok({
         items,
         inventory,
@@ -146,17 +173,7 @@ export const penanganGacha: PenanganRute = async (k: KonteksClan) => {
       ]);
       // deno-lint-ignore no-explicit-any
       const itemMap = new Map((catalog as any[]).map((c) => [String(c.id), c]));
-      // deno-lint-ignore no-explicit-any
-      const lengkap = (items as any[]).map((h) => {
-        const it = itemMap.get(String(h.item_id));
-        return {
-          ...h,
-          item_name: String(h.item_name || it?.name || h.item_id),
-          kind: String(it?.kind ?? ""),
-          icon: String(it?.icon ?? (it?.kind === "warna" ? "warna" : "perisai")),
-          color_hex: String(it?.color_hex ?? "#8B5CF6"),
-        };
-      });
+      const lengkap = await lengkapiRiwayatGacha(deps, clanId, items as unknown[], itemMap);
       return deps.ok({ items: lengkap });
     }
 

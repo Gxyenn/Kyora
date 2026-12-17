@@ -78,7 +78,9 @@ private enum class SubKelola { TAMPILAN, IDENTITAS, BULLETIN, KEBIJAKAN, MIN_LEV
 internal fun KelolaClanSheet(
     api: ClanApi,
     myData: ClanMeData,
+    walletBalance: Long = 0L,
     onDismiss: () -> Unit,
+    onOpenGacha: () -> Unit = {},
     onChanged: () -> Unit,
     onLeftOrDisbanded: () -> Unit,
     onOpenTutorial: () -> Unit,
@@ -90,47 +92,136 @@ internal fun KelolaClanSheet(
     val perms = myData.permissions
     var sub by remember { mutableStateOf<SubKelola?>(null) }
     var konfirmasi by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val aksenClan = warnaIdentitasClan(clan)
+    val emblemClan = emblemIdentitasClan(clan, tierDariLevel(clan.level))
 
-    KyoraSheet(onDismiss = onDismiss, permukaanKaca = true, tinggiMaks = 0.82f) {
+    KyoraSheet(onDismiss = onDismiss, permukaanKaca = true, tinggiMaks = 0.86f) {
         if (sub == null) {
-            val adaTampilan = perms.contains("edit_clan") || perms.contains("post_announcement")
-            val adaKeanggotaan = perms.contains("edit_clan") || role == "leader" ||
-                perms.contains("review_requests") || perms.contains("change_role") || perms.contains("invite_member")
-            SheetHeader(if (adaTampilan || adaKeanggotaan) "Kelola Clan" else "Menu Clan", "${clan.name} [${clan.tag}]", ClanIcons.LevelOrbit)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (adaTampilan) {
-                    Text("Tampilan", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    if (perms.contains("edit_clan")) MenuKelola("Banner & Deskripsi", ClanIcons.CosmeticBadge, "Ubah sampul banner & deskripsi clan") { sub = SubKelola.TAMPILAN }
-                    if (perms.contains("edit_clan")) MenuKelola("Ganti Nama & Tag", ClanIcons.RoleMember, "Nama 500 · Tag 300 Kyrstal · cooldown 30 hari") { sub = SubKelola.IDENTITAS }
-                    if (perms.contains("post_announcement")) MenuKelola("Papan Pengumuman", ClanIcons.AnnouncementMegaphone, "Satu teks, bisa disematkan di Beranda") { sub = SubKelola.BULLETIN }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Menu Clan", color = KyoraForeground, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text("Tutorial dan pilihan lain untuk clan ini.", color = KyoraMutedForeground, fontSize = 12.sp)
                 }
-                if (adaKeanggotaan) {
-                    Text("Keanggotaan", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    if (perms.contains("edit_clan")) MenuKelola("Kebijakan Join", ClanIcons.JoinGate, "Terbuka / Persetujuan / Undangan") { sub = SubKelola.KEBIJAKAN }
-                    if (perms.contains("edit_clan")) MenuKelola("Level Minimal", ClanIcons.LevelOrbit, "Syarat level masuk clan") { sub = SubKelola.MIN_LEVEL }
-                    if (role == "leader") MenuKelola("Target Donasi Harian", ClanIcons.DailyArc, "0–100% dari klaim harian") { sub = SubKelola.TARGET }
-                    if (perms.contains("review_requests")) MenuKelola("Permintaan Bergabung", ClanIcons.RoleAdmiral, "${myData.pendingRequestsCount} menunggu") { sub = SubKelola.PERMINTAAN }
-                    if (perms.contains("change_role")) MenuKelola("Role & Kuota", ClanIcons.RoleLeader, "Atur jabatan anggota") { sub = SubKelola.ROLE }
-                    if (perms.contains("invite_member")) MenuKelola("Undang Teman", ClanIcons.JoinGate, "Dari daftar teman Kyora") { sub = SubKelola.UNDANG }
-                    if (role == "leader") MenuKelola("Pindah Leader", ClanIcons.RoleLeader, "Serahkan kepemimpinan") { sub = SubKelola.TRANSFER }
+
+                // Kartu Ringkasan Clan
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ClanKaca)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ClanTagRibbon(
+                        tag = clan.tag,
+                        warna = aksenClan,
+                        emblemTier = emblemClan,
+                        compact = true,
+                        showCrown = clan.level >= 50,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(clan.name, color = KyoraForeground, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Lv ${clan.level} · ${clan.memberCount} anggota", color = KyoraMutedForeground, fontSize = 11.5.sp)
+                    }
                 }
-                Text("Lainnya", color = KyoraMutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                MenuKelola("Tutorial Clan", ClanIcons.AnnouncementMegaphone, "Panduan singkat fitur clan") { sub = SubKelola.TUTORIAL }
-                if (role == "leader") {
-                    MenuKelola("Bubarkan Clan", ClanIcons.InviteLock, "Tidak bisa dibatalkan", bahaya = true) {
-                        konfirmasi = "Bubarkan clan ${clan.name}? Tidak bisa dibatalkan." to {
-                            scope.launch {
-                                api.disbandClan(clan.id).onSuccess { onLeftOrDisbanded() }
-                                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+
+                // Section TAMPILAN
+                SectionHeaderAksen("TAMPILAN", Color(0xFFF43F5E))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca),
+                ) {
+                    BarisMenuClan(
+                        label = "Gacha emblem dan warna",
+                        ikon = ClanIcons.CosmeticBadge,
+                        tintIkon = KyoraGold,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Icon(ClanIcons.WalletHexActive, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(14.dp))
+                                Text(formatRupiah(walletBalance), color = KyoraForeground, fontSize = 12.5.sp, fontWeight = FontWeight.Black)
+                            }
+                        },
+                        onClick = { onDismiss(); onOpenGacha() },
+                    )
+                    if (perms.contains("edit_clan")) {
+                        PemisahMenu()
+                        BarisMenuClan("Banner & Deskripsi", ClanIcons.CosmeticBadge, ClanUngu) { sub = SubKelola.TAMPILAN }
+                        PemisahMenu()
+                        BarisMenuClan("Ganti Nama & Tag", ClanIcons.RoleMember, ClanUngu) { sub = SubKelola.IDENTITAS }
+                    }
+                    if (perms.contains("post_announcement")) {
+                        PemisahMenu()
+                        BarisMenuClan("Papan Pengumuman", ClanIcons.AnnouncementMegaphone, KyoraGold) { sub = SubKelola.BULLETIN }
+                    }
+                }
+
+                // Section KEANGGOTAAN
+                SectionHeaderAksen("KEANGGOTAAN", Color(0xFFF43F5E))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca),
+                ) {
+                    BarisMenuClan("Peran dan kuota", ClanIcons.ClanCrestActive, ClanUngu) { sub = SubKelola.ROLE }
+                    if (perms.contains("edit_clan")) {
+                        PemisahMenu()
+                        BarisMenuClan("Kebijakan Join", ClanIcons.JoinGate, ClanUngu) { sub = SubKelola.KEBIJAKAN }
+                        PemisahMenu()
+                        BarisMenuClan("Level Minimal", ClanIcons.LevelOrbit, ClanUngu) { sub = SubKelola.MIN_LEVEL }
+                    }
+                    if (role == "leader") {
+                        PemisahMenu()
+                        BarisMenuClan("Target Donasi Harian", ClanIcons.DailyArc, KyoraGold) { sub = SubKelola.TARGET }
+                    }
+                    if (perms.contains("review_requests")) {
+                        PemisahMenu()
+                        BarisMenuClan(
+                            label = "Permintaan Bergabung",
+                            ikon = ClanIcons.RoleAdmiral,
+                            tintIkon = KyoraGold,
+                            trailing = if (myData.pendingRequestsCount > 0) {
+                                {
+                                    Text(
+                                        "${myData.pendingRequestsCount}",
+                                        color = KyoraGold,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                }
+                            } else null,
+                        ) { sub = SubKelola.PERMINTAAN }
+                    }
+                    if (role == "leader") {
+                        PemisahMenu()
+                        BarisMenuClan("Pindah Leader", ClanIcons.RoleLeader, KyoraGold) { sub = SubKelola.TRANSFER }
+                    }
+                }
+
+                // Section LAINNYA
+                SectionHeaderAksen("LAINNYA", Color(0xFFF43F5E))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ClanKaca),
+                ) {
+                    if (perms.contains("invite_member")) {
+                        BarisMenuClan("Undang teman", ClanIcons.JoinGate, KyoraSuccess) { sub = SubKelola.UNDANG }
+                        PemisahMenu()
+                    }
+                    BarisMenuClan("Tutorial clan", KyoraIcons.Info, KyoraMutedForeground) { sub = SubKelola.TUTORIAL }
+                    PemisahMenu()
+                    if (role == "leader") {
+                        BarisMenuClan("Bubarkan clan", KyoraIcons.Logout, KyoraDestructive, bahaya = true, tampilPanah = false) {
+                            konfirmasi = "Bubarkan clan ${clan.name}? Tidak bisa dibatalkan." to {
+                                scope.launch {
+                                    api.disbandClan(clan.id).onSuccess { onLeftOrDisbanded() }
+                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                                }
                             }
                         }
-                    }
-                } else {
-                    MenuKelola("Keluar Clan", ClanIcons.InviteLock, "Ada jeda 24 jam untuk bergabung lagi", bahaya = true) {
-                        konfirmasi = "Keluar dari clan ${clan.name}?" to {
-                            scope.launch {
-                                api.leaveClan(clan.id).onSuccess { onLeftOrDisbanded() }
-                                    .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                    } else {
+                        BarisMenuClan("Keluar dari clan", KyoraIcons.Logout, KyoraDestructive, bahaya = true, tampilPanah = false) {
+                            konfirmasi = "Keluar dari clan ${clan.name}?" to {
+                                scope.launch {
+                                    api.leaveClan(clan.id).onSuccess { onLeftOrDisbanded() }
+                                        .onFailure { Toast.makeText(ctx, it.message ?: "Gagal", Toast.LENGTH_LONG).show() }
+                                }
                             }
                         }
                     }
@@ -149,7 +240,7 @@ internal fun KelolaClanSheet(
                         SubKelola.MIN_LEVEL -> "Level Minimal"
                         SubKelola.TARGET -> "Target Donasi Harian"
                         SubKelola.PERMINTAAN -> "Permintaan Bergabung"
-                        SubKelola.ROLE -> "Role & Kuota"
+                        SubKelola.ROLE -> "Peran dan Kuota"
                         SubKelola.UNDANG -> "Undang Teman"
                         SubKelola.TRANSFER -> "Pindah Leader"
                         SubKelola.TUTORIAL -> "Tutorial Clan"
@@ -171,10 +262,10 @@ internal fun KelolaClanSheet(
                 SubKelola.UNDANG -> KelolaUndang(api, clan.id, onChanged)
                 SubKelola.TRANSFER -> KelolaTransfer(api, myData, onChanged)
                 SubKelola.TUTORIAL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. Atur kebijakan join dan level minimal di menu Kelola Clan.", color = KyoraForeground, fontSize = 12.5.sp)
-                    Text("2. Ajak teman lewat menu Undang Teman; mereka menerima undangan di Beranda.", color = KyoraForeground, fontSize = 12.5.sp)
-                    Text("3. Kumpulkan Kyrstal lewat donasi untuk naik level, buka gacha emblem, dan ganti identitas.", color = KyoraForeground, fontSize = 12.5.sp)
-                    Text("4. Officer ke atas dapat menulis papan pengumuman dan menyematkannya di Beranda.", color = KyoraForeground, fontSize = 12.5.sp)
+                    Text("1. Donasi Kyrstal tiap hari untuk menaikkan Grade, XP clan, dan saldo Treasury.", color = KyoraForeground, fontSize = 12.5.sp)
+                    Text("2. Klaim hadiah harian clan untuk bonus Kyrstal sesuai Grade dan role kamu.", color = KyoraForeground, fontSize = 12.5.sp)
+                    Text("3. Leader & Vice dapat memakai Treasury clan untuk Gacha emblem dan warna.", color = KyoraForeground, fontSize = 12.5.sp)
+                    Text("4. Gunakan pintasan Chat, Hall, Gacha, dan Peringkat langsung dari Beranda clan.", color = KyoraForeground, fontSize = 12.5.sp)
                     Spacer(Modifier.height(4.dp))
                     TombolKecil("Buka Panduan Ikon Clan", ClanUnguPenuh) { onOpenTutorial() }
                 }
@@ -191,6 +282,58 @@ internal fun KelolaClanSheet(
             dismissButton = { TextButton(onClick = { konfirmasi = null }) { Text("Batal") } },
             bahaya = true,
         )
+    }
+}
+
+@Composable
+private fun PemisahMenu() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+}
+
+@Composable
+private fun BarisMenuClan(
+    label: String,
+    ikon: androidx.compose.ui.graphics.vector.ImageVector,
+    tintIkon: Color,
+    bahaya: Boolean = false,
+    tampilPanah: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .kyoraClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tintIkon.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(ikon, contentDescription = null, tint = tintIkon, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            label,
+            color = if (bahaya) KyoraDestructive else KyoraForeground,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+        if (tampilPanah) {
+            Spacer(Modifier.width(6.dp))
+            Icon(KyoraIcons.ChevronRight, contentDescription = null, tint = KyoraMutedForeground, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -533,11 +676,12 @@ private fun KelolaRole(api: ClanApi, myData: ClanMeData, onChanged: () -> Unit) 
         "admiral" to 1 + level / 10,
         "officer" to 2 + level / 5,
     )
-    val dapatDiatur = members.filter { it.role != "leader" && peringkatJabatan(myData.role) > peringkatJabatan(it.role) }
+    val bisaUbah = myData.permissions.contains("change_role")
+    val dapatDiatur = if (bisaUbah) members.filter { it.role != "leader" && peringkatJabatan(myData.role) > peringkatJabatan(it.role) } else emptyList()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Kuota role untuk Level $level: Vice ${kuota["vice"]}, Admiral ${kuota["admiral"]}, Officer ${kuota["officer"]}.", color = KyoraMutedForeground, fontSize = 11.5.sp)
         if (dapatDiatur.isEmpty()) {
-            Text("Belum ada anggota dengan jabatan di bawahmu untuk diatur.", color = KyoraMutedForeground, fontSize = 12.sp)
+            Text(if (bisaUbah) "Belum ada anggota dengan jabatan di bawahmu untuk diatur." else "Hanya pengurus dengan izin yang dapat mengubah peran anggota.", color = KyoraMutedForeground, fontSize = 12.sp)
         }
         dapatDiatur.forEach { m ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClanKaca).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
