@@ -722,7 +722,7 @@ internal fun ActivityLogPanel(api: ClanApi, clanId: String) {
             onValueChange = { query = it },
             placeholder = { Text("Cari pelaku atau target...", color = KyoraMutedForeground, fontSize = 12.sp) },
             singleLine = true,
-            colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
+            colors = warnaKolomPopup(),
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth(),
         )

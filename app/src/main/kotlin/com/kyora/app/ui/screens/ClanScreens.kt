@@ -495,7 +495,7 @@ private fun ClanBerandaTab(
                     onValueChange = { query = it },
                     placeholder = { Text("Cari nama atau tag clan...", color = KyoraMutedForeground, fontSize = 13.sp) },
                     singleLine = true,
-                    colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
+                    colors = warnaKolomPopup(),
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )

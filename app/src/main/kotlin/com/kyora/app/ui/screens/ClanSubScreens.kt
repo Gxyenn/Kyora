@@ -299,7 +299,7 @@ internal fun ClanChatTab(
                 onValueChange = { if (it.length <= 1000) draft = it },
                 placeholder = { Text("Tulis pesan clan...", color = KyoraMutedForeground, fontSize = 13.sp) },
                 singleLine = true,
-                colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
+                colors = warnaKolomPopup(),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f),
             )

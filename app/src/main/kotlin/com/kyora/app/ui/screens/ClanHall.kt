@@ -266,7 +266,7 @@ internal fun ClanHallScreen(
                         onValueChange = { if (it.length <= 300) draft = it },
                         placeholder = { Text("Tulis pesan Hall...", color = KyoraMutedForeground, fontSize = 12.sp) },
                         singleLine = true,
-                        colors = warnaKolomPopup(), shape = RoundedCornerShape(18.dp),
+                        colors = warnaKolomPopup(),
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier.weight(1f),
                     )
