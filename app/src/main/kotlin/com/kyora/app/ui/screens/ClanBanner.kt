@@ -71,10 +71,27 @@ internal fun parseWarnaHex(hex: String?, fallback: Color): Color {
     return runCatching { Color(android.graphics.Color.parseColor(clean)) }.getOrDefault(fallback)
 }
 
-/** Warna identitas aktif clan: utamakan warna gacha terpasang, lalu warna bawaan ID clan. */
+/** Warna dasar otomatis berdasarkan Level Clan (bila belum memasang warna gacha). */
+internal fun warnaLevelClan(level: Int): Color = when {
+    level >= 50 -> Color(0xFFF43F5E)
+    level >= 35 -> Color(0xFFF59E0B)
+    level >= 20 -> Color(0xFF7052E8)
+    level >= 10 -> Color(0xFF38BDF8)
+    else -> Color(0xFF64748B)
+}
+
+internal fun hexLevelClan(level: Int): String = when {
+    level >= 50 -> "#F43F5E"
+    level >= 35 -> "#F59E0B"
+    level >= 20 -> "#7052E8"
+    level >= 10 -> "#38BDF8"
+    else -> "#64748B"
+}
+
+/** Warna identitas aktif clan: utamakan warna gacha terpasang, lalu warna evolusi level clan. */
 @Composable
 internal fun warnaIdentitasClan(clan: ClanSummary): Color =
-    parseWarnaHex(clan.equippedColorHex, warnaClan(clan.id))
+    parseWarnaHex(clan.equippedColorHex, warnaLevelClan(clan.level))
 
 /** Bentuk emblem aktif clan: utamakan emblem gacha terpasang, lalu tier level clan. */
 internal fun emblemIdentitasClan(clan: ClanSummary, fallbackTier: String = ""): String =
@@ -453,9 +470,6 @@ fun LencanaClanBadge(
     modifier: Modifier = Modifier,
 ) {
     val teksTag = tag.trim().uppercase().ifBlank { "CLAN" }.take(6)
-    val warnaDasar = parseWarnaHex(warnaHex, KyoraPrimary)
-    val warnaTerang = campurWarnaBadge(warnaDasar, Color.White, 0.34f)
-    val warnaGelap = campurWarnaBadge(warnaDasar, Color.Black, 0.28f)
     val tingkat = when (tier.lowercase()) {
         "mahkota", "imperial" -> 4
         "kristal" -> 3
@@ -463,20 +477,37 @@ fun LencanaClanBadge(
         "perisai" -> 1
         else -> 0
     }
+    val warnaFallbackTier = when (tingkat) {
+        4 -> Color(0xFFF43F5E)
+        3 -> Color(0xFFF59E0B)
+        2 -> Color(0xFF7052E8)
+        1 -> Color(0xFF38BDF8)
+        else -> Color(0xFF64748B)
+    }
+    val warnaDasar = parseWarnaHex(warnaHex, warnaFallbackTier)
+    val warnaTerang = campurWarnaBadge(warnaDasar, Color.White, 0.34f)
+    val warnaGelap = campurWarnaBadge(warnaDasar, Color.Black, 0.28f)
     val emblemAktif = emblem.ifBlank { tier.ifBlank { "bulat" } }
+    val hexUpper = warnaHex.trim().uppercase()
     val adalahImortal = emblemAktif.lowercase().startsWith("imortal") ||
-        warnaHex.equals("#00E5FF", ignoreCase = true) ||
-        warnaHex.equals("#7DF9FF", ignoreCase = true)
-    val adaSayapKiri = tingkat >= 4 || adalahImortal
-    val adaMahkota = tingkat >= 2 || adalahImortal
-    val adaPermataUjung = tingkat >= 3 || adalahImortal
+        hexUpper == "#00E5FF" || hexUpper == "#7DF9FF"
+    val adalahMythic = !adalahImortal && (
+        emblemAktif.lowercase() in setOf("phoenix", "naga") ||
+            hexUpper == "#BE123C" || hexUpper == "#581C87" || hexUpper == "#FF4D6D"
+        )
+    val adalahLegendaris = !adalahImortal && !adalahMythic && (
+        hexUpper == "#D97706" || hexUpper == "#92400E" || hexUpper == "#1E40AF" || hexUpper == "#F59E0B"
+        )
+    val adaSayapKiri = tingkat >= 4 || adalahImortal || adalahMythic
+    val adaMahkota = tingkat >= 2 || adalahImortal || adalahMythic || adalahLegendaris
+    val adaPermataUjung = tingkat >= 3 || adalahImortal || adalahMythic || adalahLegendaris
 
-    val faseAnim = if (tingkat >= 2 || adalahImortal) {
+    val faseAnim = if (tingkat >= 2 || adalahImortal || adalahMythic || adalahLegendaris) {
         rememberInfiniteTransition(label = "badgeClanAnim").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                tween(if (adalahImortal) 2_600 else 3_800, easing = LinearEasing),
+                tween(if (adalahImortal) 2_400 else if (adalahMythic) 3_000 else 3_800, easing = LinearEasing),
                 RepeatMode.Restart,
             ),
             label = "faseBadge",
@@ -554,14 +585,23 @@ fun LencanaClanBadge(
                 close()
             }
 
-            val pitaBrush = if (adalahImortal) {
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF4F46E5), Color(0xFF00E5FF), Color(0xFFA855F7), Color(0xFF7DF9FF)),
+            val pitaBrush = when {
+                adalahImortal -> Brush.horizontalGradient(
+                    listOf(Color(0xFF4F46E5), Color(0xFF00E5FF), Color(0xFFB06BFF), Color(0xFF7DF9FF)),
                     startX = cx,
                     endX = kananUjung,
                 )
-            } else {
-                Brush.horizontalGradient(
+                adalahMythic -> Brush.horizontalGradient(
+                    listOf(Color(0xFF2D0A1B), warnaDasar, Color(0xFFFF4D6D), Color(0xFFFFCA45)),
+                    startX = cx,
+                    endX = kananUjung,
+                )
+                adalahLegendaris -> Brush.horizontalGradient(
+                    listOf(warnaGelap, warnaDasar, Color(0xFFFFC53D)),
+                    startX = cx,
+                    endX = kananUjung,
+                )
+                else -> Brush.horizontalGradient(
                     listOf(warnaGelap, warnaDasar, warnaTerang),
                     startX = cx,
                     endX = kananUjung,
