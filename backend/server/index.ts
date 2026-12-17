@@ -5283,7 +5283,9 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
     await Promise.all([siapkanSkemaSync(), siapkanSkemaTeman(), siapkanSkemaPush()].map((p) =>
       p.catch((e) => console.error("[kyora] siapkan skema gagal:", (e as Error).message))
     ));
-    if (method === "GET") await segarkanTagClan();
+    // Latar belakang: memuat ribuan baris anggota clan tidak boleh menahan request pengguna.
+    // Request pertama memakai peta lama (kosong); yang berikutnya sudah terisi.
+    if (method === "GET") void segarkanTagClan();
 
     // Clan: modul sendiri di ./clan/. Mengembalikan null untuk rute yang bukan miliknya, jadi rute
     // lain di bawah tidak terpengaruh.
