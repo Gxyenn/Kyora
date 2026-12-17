@@ -1,5 +1,7 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.permukaanPopup
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -123,8 +125,8 @@ internal fun DaftarHadiahBorder(info: KyrstalInfo, suara: SuaraGacha, onTutup: (
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(8.dp)
-                    .background(Color(0xFF15131F), RoundedCornerShape(28.dp))
+                    .padding(16.dp)
+                    .permukaanPopup()
                     .clickable { lihat = null }
                     .padding(vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

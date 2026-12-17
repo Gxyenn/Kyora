@@ -1,5 +1,7 @@
 package com.kyora.app.ui.screens
 
+import com.kyora.app.ui.components.permukaanPopup
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -332,7 +334,7 @@ private fun PopupKristal(judul: String, onTutup: () -> Unit, isi: @Composable ()
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = muncul.value; scaleY = muncul.value }
-                .background(Brush.verticalGradient(listOf(Color(0xFF282352), Color(0xFF191731), Color(0xFF131219))), RoundedCornerShape(28.dp))
+                .permukaanPopup()
                 .kilapAnime(28.dp)
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

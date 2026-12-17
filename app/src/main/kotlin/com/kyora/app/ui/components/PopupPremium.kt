@@ -153,10 +153,10 @@ fun PopupPremiumTerbuka(data: PremiumRayakanData, onTutup: () -> Unit) {
                     alpha = masuk.value.coerceIn(0f, 1f)
                 }
                 .clip(bentuk)
-                .background(com.kyora.app.ui.theme.LatarAtas.copy(alpha = if (supportsBlur) 0.84f else 0.96f))
+                .background(com.kyora.app.ui.theme.KyoraSheetSurface)
                 .background(
                     Brush.verticalGradient(
-                        listOf(AKSEN.copy(alpha = 0.24f), AKSEN.copy(alpha = 0.06f), KyoraCard),
+                        listOf(AKSEN.copy(alpha = 0.20f), AKSEN.copy(alpha = 0.04f), Color.Transparent),
                     ),
                 )
                 .kilauBanner(AKSEN)

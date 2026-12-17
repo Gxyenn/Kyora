@@ -662,12 +662,11 @@ fun PopupXp(hasil: HasilXp, animasiNaik: Boolean, onTutup: () -> Unit) {
                     scaleY = 0.6f + 0.4f * masuk.value
                     alpha = masuk.value.coerceIn(0f, 1f)
                 }
-                // Permukaan kaca yang sama dengan popup lain (KyoraSheetSurface + semburat putih).
+                // Permukaan kaca gelap tembus yang sama dengan popup lain (KyoraSheetSurface).
                 // Sengaja tidak memakai `permukaanPopup()` karena ini overlay, bukan Dialog, dan
                 // efek kaburnya akan ikut memburamkan popup ini sendiri.
                 .clip(RoundedCornerShape(28.dp))
                 .background(com.kyora.app.ui.theme.KyoraSheetSurface)
-                .background(Color.White.copy(alpha = 0.06f))
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
